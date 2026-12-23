@@ -33,9 +33,10 @@ const WALK_PAUSE: Duration = Duration::from_millis(10);
 const WALK_BATCH: usize = 200;
 
 /// Names apitorrent gives its own temporary files; never library files.
-const TEMP_SUFFIXES: [&str; 3] = [
+const TEMP_SUFFIXES: [&str; 4] = [
     ".apitorrent-copy",
     ".apitorrent-unshare",
+    ".apitorrent-adopt",
     crate::dedupe::TEMP_SUFFIX,
 ];
 

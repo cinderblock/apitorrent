@@ -46,6 +46,7 @@ apitorrent-unpack = { path = "crates/apitorrent-unpack" }
 apitorrent-mount = { path = "crates/apitorrent-mount" }
 apitorrent-i2p = { path = "crates/apitorrent-i2p" }
 apitorrent-rtc = { path = "crates/apitorrent-rtc" }
+apitorrent-dlna = { path = "crates/apitorrent-dlna" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }

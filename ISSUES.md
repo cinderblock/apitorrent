@@ -169,6 +169,14 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
+## The server doesn't start without a default route
+
+Seen 2026-12-23 on the build host, in a container on a Docker network made with `--internal`, which has an
+address but no default route: `ERROR apitorrentd: could not start error=I/O error: No such device
+(os error 19)`. With `--no-lsd` it starts. To reproduce: `docker network create --internal x`, then
+run `apitorrentd` in a container on it. Why it matters: a server that starts before its network is up,
+or on a network without a gateway, stays down.
+
 ## The network interface leak test can hang in CI
 
 Seen 2026-12-21 9:55 PM PST (2026-12-22 05:55Z) in [CI run
@@ -186,3 +194,11 @@ Again 2026-12-22 12:51 PM PST (20:51Z) in [CI run
 51163223863](https://github.com/cinderblock/apitorrent/actions/runs/51163223863) (first attempt),
 in another test: `two_vpns_share_the_torrents_and_a_backup_waits` never printed its first step,
 while the other two passed. It ran for 42 minutes until the run was cancelled; the re-run passed.
+
+## Web: some colored labels are a little too faint in the light theme
+
+Seen 2026-12-23 4:30 AM PST (12:30Z) in a headless browser. Small text should have a contrast of at
+least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint) has 4.27, and the
+open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
+the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
+hard to read for people with weak sight, and the same two color pairs may be used elsewhere.

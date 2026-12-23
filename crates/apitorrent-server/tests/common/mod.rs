@@ -122,6 +122,7 @@ impl AuthFixture {
                 &CreateTokenRequest {
                     name: "tests".into(),
                     scope: TokenScope::Full,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,
@@ -138,6 +139,7 @@ impl AuthFixture {
             let req = CreateTokenRequest {
                 name: "t".into(),
                 scope: TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             };
             self.auth.create_token(p, &req, &meta).unwrap().token

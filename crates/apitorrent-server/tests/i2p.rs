@@ -115,6 +115,7 @@ async fn who_may_only_look_changes_no_network() {
     let request = CreateTokenRequest {
         name: "read".into(),
         scope: TokenScope::Read,
+        purpose: apitorrent_auth::TokenPurpose::Api,
         expires_in_days: None,
     };
     let meta = ClientMeta::default();

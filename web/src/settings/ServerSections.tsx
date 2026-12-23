@@ -24,9 +24,11 @@ import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, LinesInput, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
+import { CrossSeedCard } from "./CrossSeedCard";
 import { I2pCard } from "./I2pCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { McpCard } from "./McpCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
@@ -448,6 +450,7 @@ export function NetworkSection(props: DraftProps) {
       <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
 
       <I2pCard value={draft.i2p} saved={saved.i2p} onChange={(i2p) => update({ i2p })} />
+      <McpCard {...props} />
     </>
   );
 }
@@ -796,7 +799,8 @@ const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
   { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.` },
 ];
 
-export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps) {
+export function LibrarySection(props: DraftProps) {
+  const { draft, update, saved, serverAdmin } = props;
   const lib = draft.library;
   const set = (patch: Partial<Settings["library"]>) => update({ library: { ...lib, ...patch } });
   return (
@@ -836,6 +840,9 @@ export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps
           onChange={(updatedVersions) => set({ updatedVersions })}
         />
       </SettingCard>
+
+      {/* An older server doesn't have it. */}
+      {draft.crossSeed && <CrossSeedCard {...props} />}
 
       <SettingCard title={t`Share between running torrents`}>
         <SettingRow

@@ -204,6 +204,7 @@ fn admin(f: &AuthFixture) -> (String, String) {
             &CreateTokenRequest {
                 name: "script".into(),
                 scope: TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta,
@@ -368,6 +369,7 @@ fn read_token(f: &AuthFixture) -> String {
             &CreateTokenRequest {
                 name: "reader".into(),
                 scope: TokenScope::Read,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta,
@@ -528,6 +530,17 @@ async fn plugins_check_api_tokens_through_the_auth_database() {
     for not in [session, PASSWORD, "apt_nope", ""] {
         assert!(creds.verify_token(not, 1).unwrap().is_none(), "{not}");
     }
+    // Nor is a token for one part of the server.
+    let admin = f.auth.authenticate_session(session).unwrap().unwrap();
+    let req = CreateTokenRequest {
+        name: "assistant".into(),
+        scope: TokenScope::Full,
+        purpose: apitorrent_auth::TokenPurpose::Assistant,
+        expires_in_days: None,
+    };
+    let meta = ClientMeta::default();
+    let assistant = f.auth.create_token(&admin, &req, &meta).unwrap().token;
+    assert!(creds.verify_token(&assistant, 1).unwrap().is_none());
     // Revoking the token: every later check says so.
     let p = f.auth.authenticate_session(session).unwrap().unwrap();
     f.auth

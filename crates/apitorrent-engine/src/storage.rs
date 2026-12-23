@@ -492,7 +492,7 @@ impl FileStorage {
             // then rename the copy over the link. The other torrent keeps the original
             // inode.
             self.close(file);
-            let tmp = path.with_extension("apitorrent-unshare");
+            let tmp = beside(path, "apitorrent-unshare");
             let _ = std::fs::remove_file(&tmp);
             if reflink_copy::reflink(path, &tmp).is_err() {
                 std::fs::copy(path, &tmp)?;
@@ -1494,7 +1494,7 @@ impl Storage for FileStorage {
         }
         // Make it beside the target, then rename over it, so a half-made file never sits
         // at the path.
-        let tmp = path.with_extension("apitorrent-adopt");
+        let tmp = beside(path, "apitorrent-adopt");
         let _ = std::fs::remove_file(&tmp);
         let done = if how.hard_link && std::fs::hard_link(from, &tmp).is_ok() {
             Adopted::HardLink
@@ -1616,6 +1616,16 @@ fn make_writable(path: &Path) -> io::Result<bool> {
 pub fn flush_copy(path: &Path) -> io::Result<()> {
     make_writable(path)?;
     OpenOptions::new().write(true).open(path)?.sync_all()
+}
+
+/// Where a file's new content is made before it takes the file's place: in the same folder,
+/// under a name of its own that ends in `.ending`. `a.mkv` and `a.nfo` can be replaced at the same
+/// time, so it goes by the whole name, and by a hash of it, since a longer name may not fit.
+pub fn beside(path: &Path, ending: &str) -> PathBuf {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let mut h = DefaultHasher::new();
+    path.file_name().hash(&mut h);
+    path.with_file_name(format!(".{:016x}.{ending}", h.finish()))
 }
 
 /// Open a file for reading and writing, creating it (and its directory) if needed. A new
@@ -2005,6 +2015,62 @@ mod tests {
             vec![5u8; 40_000],
             "the other torrent's file is untouched"
         );
+    }
+
+    /// Two linked files that differ only in their extension, each given its own copy at the same
+    /// time: neither gets the other's bytes, and no file that was there changes.
+    #[test]
+    fn files_with_the_same_stem_are_unshared_apart() {
+        const PIECE: usize = 16 * 1024;
+        const VIDEO: usize = 64 * PIECE;
+        let bytes = TorrentBuilder::new("x", Version::V1)
+            .piece_length(PIECE as u64)
+            .file(FileSource::from_bytes(&["a.mkv"], vec![5; VIDEO]))
+            .file(FileSource::from_bytes(&["a.nfo"], vec![6; PIECE]))
+            .build()
+            .unwrap();
+        let t = Torrent::from_bytes(&bytes).unwrap();
+        let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
+        for _ in 0..20 {
+            let root = tempfile::tempdir().unwrap();
+            let (other, mine) = (root.path().join("other"), root.path().join("mine"));
+            for dir in [&other, &mine] {
+                std::fs::create_dir_all(dir.join("x")).unwrap();
+            }
+            let theirs = [("x/a.mkv", vec![5u8; VIDEO]), ("x/a.nfo", vec![6; PIECE])];
+            for (name, bytes) in &theirs {
+                std::fs::write(other.join(name), bytes).unwrap();
+                std::fs::hard_link(other.join(name), mine.join(name)).unwrap();
+            }
+            let s = FileStorage::new(
+                &paths(&mine),
+                Layout::from_info(&t.info),
+                &rel,
+                None,
+                pool(),
+            );
+            s.set_linked(&[0, 1]);
+            let start = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                for (at, byte) in [(0, 8), (VIDEO, 9)] {
+                    let (s, start) = (&s, &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        s.write(at as u64, &[byte; PIECE]).unwrap();
+                    });
+                }
+            });
+            s.sync().unwrap();
+            assert_eq!(s.linked(), [false, false]);
+            let mut video = vec![5u8; VIDEO];
+            video[..PIECE].fill(8);
+            assert!(std::fs::read(mine.join("x/a.mkv")).unwrap() == video);
+            assert!(std::fs::read(mine.join("x/a.nfo")).unwrap() == [9; PIECE]);
+            for (name, bytes) in &theirs {
+                assert!(&std::fs::read(other.join(name)).unwrap() == bytes);
+            }
+            assert_eq!(std::fs::read_dir(mine.join("x")).unwrap().count(), 2);
+        }
     }
 
     /// Replacing an open file: the swap runs on the closed file, later reads see the new

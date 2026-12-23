@@ -39,6 +39,7 @@ async fn a_spaces_users_edit_their_entrys_trackers() {
                 &CreateTokenRequest {
                     name: "t".into(),
                     scope,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,
@@ -245,6 +246,7 @@ async fn a_tracker_passkey_is_replaced_everywhere() {
             &CreateTokenRequest {
                 name: "t".into(),
                 scope: TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta,

@@ -10,6 +10,7 @@ import type { DeviceInfo } from "../api/generated/DeviceInfo";
 import type { FileLink } from "../api/generated/FileLink";
 import type { PasskeyInfo } from "../api/generated/PasskeyInfo";
 import type { SessionInfo } from "../api/generated/SessionInfo";
+import type { TokenPurpose } from "../api/generated/TokenPurpose";
 import type { TokenScope } from "../api/generated/TokenScope";
 import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
@@ -21,6 +22,7 @@ import { createPasskey, passkeysSupported } from "./webauthn";
 import { DevicesSection, readPairCode } from "./DevicesSection";
 import { useSpaceContext } from "../spaces/context";
 import { desktop, isDesktop } from "../desktop/bridge";
+import { ConnectAssistant } from "../settings/McpCard";
 import { ROLE_TEXT } from "../users/format";
 
 interface Props {
@@ -388,6 +390,32 @@ const EXPIRY_CHOICES: { label: string; days: number | null }[] = [
   { label: tr`1 year`, days: 365 },
 ];
 
+/** What a token is for, and what its access is called there. */
+/** `access`: what the two scopes are called. A token for media only ever reads it. */
+const TOKEN_PURPOSES: { purpose: TokenPurpose; label: string; access?: { read: string; full: string } }[] = [
+  { purpose: "api", label: tr`Scripts and apps`, access: { read: tr`Read only`, full: tr`Full access` } },
+  { purpose: "assistant", label: tr`AI assistant`, access: { read: tr`Read only`, full: tr`Read and control` } },
+  { purpose: "media", label: tr`Another server (for TVs)` },
+];
+
+function tokenAccess({ purpose, scope }: ApiTokenInfo): string {
+  if (purpose === "assistant") return scope === "full" ? tr`AI assistant: read and control` : tr`AI assistant: read only`;
+  if (purpose === "media") return tr`Shared media (read only)`;
+  return scope === "full" ? tr`Full` : tr`Read only`;
+}
+
+function Segments<T extends string>({ label, value, choices, onChange }: { label: string; value: T; choices: [T, string][]; onChange: (value: T) => void }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {choices.map(([v, text]) => (
+        <button key={v} type="button" className={v === value ? "active" : undefined} aria-pressed={v === value} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TokensSection({
   tokens,
   busy,
@@ -400,19 +428,21 @@ function TokensSection({
   onCreated: (t: CreatedToken) => void;
 }) {
   const [name, setName] = useState("");
+  const [purpose, setPurpose] = useState<TokenPurpose>("api");
   const [scope, setScope] = useState<TokenScope>("read");
   const [expiry, setExpiry] = useState(0);
   // With several spaces, a token works in the one it was made in: say which.
   const space = useSpaceContext();
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
+  const access = TOKEN_PURPOSES.find((p) => p.purpose === purpose)?.access;
   const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? tr`space ${id}`;
   return (
     <section className="account-section">
       <h3><Trans>API tokens</Trans></h3>
       <p className="muted">
         <Trans>
-          For scripts and other apps. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
-          manage passkeys, passwords or other tokens.
+          For scripts, other apps, and AI assistants. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
+          manage passkeys, passwords, or other tokens.
         </Trans>
         {spaces && space && (
           <>
@@ -440,7 +470,7 @@ function TokensSection({
             <tr key={t.id}>
               <td>{t.name}</td>
               {spaces && <td>{spaceName(t.space)}</td>}
-              <td>{t.scope === "full" ? tr`Full` : tr`Read only`}</td>
+              <td>{tokenAccess(t)}</td>
               <td>
                 <code>{t.prefix}…</code>
               </td>
@@ -481,7 +511,8 @@ function TokensSection({
           void change(async () => {
             const t = await authApi.createToken({
               name,
-              scope,
+              scope: access ? scope : "read",
+              purpose,
               expiresInDays: EXPIRY_CHOICES[expiry]?.days ?? null,
             });
             setName("");
@@ -496,10 +527,8 @@ function TokensSection({
           aria-label={tr`Token name`}
           required
         />
-        <select value={scope} onChange={(e) => setScope(e.target.value as TokenScope)} aria-label={tr`Access`}>
-          <option value="read"><Trans>Read only</Trans></option>
-          <option value="full"><Trans>Full access</Trans></option>
-        </select>
+        <Segments label={tr`Used by`} value={purpose} choices={TOKEN_PURPOSES.map((p) => [p.purpose, p.label])} onChange={setPurpose} />
+        {access && <Segments label={tr`Access`} value={scope} choices={[["read", access.read], ["full", access.full]]} onChange={setScope} />}
         <select value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} aria-label={tr`Expires`}>
           {EXPIRY_CHOICES.map((c, i) => (
             <option key={c.label} value={i}>
@@ -511,6 +540,11 @@ function TokensSection({
           <Trans>Create token</Trans>
         </button>
       </form>
+      {purpose === "media" && (
+        <p className="muted">
+          <Trans>For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else.</Trans>
+        </p>
+      )}
     </section>
   );
 }
@@ -625,6 +659,7 @@ function ShowToken({ created, onClose }: { created: CreatedToken; onClose: () =>
       <p className="token-box">
         <code>{created.token}</code>
       </p>
+      {created.info.purpose === "assistant" && <ConnectAssistant />}
       <div className="actions">
         <button
           type="button"

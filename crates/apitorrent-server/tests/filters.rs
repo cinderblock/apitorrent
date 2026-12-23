@@ -29,6 +29,7 @@ async fn each_person_keeps_their_own() {
         let req = CreateTokenRequest {
             name: "t".into(),
             scope,
+            purpose: apitorrent_auth::TokenPurpose::Api,
             expires_in_days: None,
         };
         f.auth

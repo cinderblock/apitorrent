@@ -56,7 +56,7 @@ two for that torrent.
   proxy doesn't turn I2P off.
 - **Bring-up**: keys are loaded, or made and saved before going online. Damaged keys are
   reported, never replaced. Tries again after 5 seconds, up to every 2 minutes.
-- **Stored** as `torrents.network` (migration 36: 0 ordinary, 2 both, 3 I2P after having been on
+- **Stored** as `torrents.network` (migration 37: 0 ordinary, 2 both, 3 I2P after having been on
   the ordinary network, anything else I2P). Keys
   in `meta` (`i2p_keys`, `i2p_keys_mixed`), left out of backups: a backup restored on another
   server gets new addresses there.
@@ -85,7 +85,8 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 13. Fetches of the torrent's own URLs
 14. Peers added by hand, and those in a magnet link
 15. Tracker plugins, which look a torrent up on its tracker's website: never asked about a torrent
-    that is only on I2P. Other plugins, and programs the user runs on events, do what the user
+    that is only on I2P. The same goes for cross-seeding, which asks indexers through search
+    plugins. Other plugins, and programs the user runs on events, do what the user
     set them up for, and may tell others about any torrent.
 
 ## Steps
@@ -139,6 +140,9 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
   torrent that one space has by its v1 hash and another by its v2 hash; a magnet link to I2P for
   a torrent another space already has, which went by that torrent's trackers; requests of a magnet
   link that was moved while they were under way; and limits that both addresses shared. All fixed.
+- 2026-12-23: merging with cross-seed search made a new leak: it would have asked indexers on the
+  ordinary network about torrents that are only on I2P. It never searches for those now. The
+  same question is worth asking of every later feature that names a torrent to somebody.
 - What remains: a torrent added on I2P that later goes on the ordinary network, because its user
   moves it or another space adds it, was seen at the *alone* address until then. The UI warns
   before the first. A torrent that is removed and added again is a new one.

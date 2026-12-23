@@ -131,6 +131,10 @@ Most of this is built.
   they are read, so nothing takes up space twice. In uncompressed archives, you can download only
   the files you want. On Linux, media servers can read them too, through
   [a read-only folder](#a-folder-for-media-servers).
+- **On your TV.** Turn on the [media server](#on-your-tv-dlna) (DLNA), and TVs, consoles, and players on
+  your network can browse and play the films, music, and pictures you share, even while they
+  download. It can also show the shared media of your other apitorrent servers, such as a seedbox. It
+  is off until you turn it on.
 - **Archives, unpacked.** If you want unpacked copies on disk, RAR, ZIP, and 7z archives can also
   unpack automatically when a torrent finishes: for every torrent, for a label group, or for one torrent. Each
   archive unpacks into a new folder, next to it or inside a folder you choose. The archives stay,
@@ -194,6 +198,10 @@ Most of this is built.
   but never changed, and identical files that were downloaded separately are merged
   into links to free the space, soon after a torrent finishes. Files of imported torrents
   are only reported until you say to merge them. Shared files are copy-on-write, so one torrent never changes another's data.
+- **Cross-seeding.** Seed what you have on your other trackers too. apitorrent searches your
+  indexers for torrents with the same files, links the files you have, checks them, and seeds
+  complete matches without downloading the data again. Search for one torrent from its menu, or
+  turn on the paced automatic search for finished torrents. [More about it](#cross-seeding).
 - **Automation.** Plugins watch sources such as feeds and Ubuntu releases and offer what
   they find. Rules decide what to fetch (the latest N, with a label, tags, a folder, and
   only the files you want) and what to retire, keep a stable "latest" path, and signed channels push
@@ -214,8 +222,8 @@ Most of this is built.
   Chinese. The translations are machine-made, and
   [corrections are welcome](docs/translating.md).
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
-  Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
-  also run a program of yours when one is added or finishes.
+  Telegram, Slack, Pushover, Gotify, Discord, or a webhook when a torrent is added, finishes,
+  or has an error. The server can also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
   cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
   tokens.
@@ -446,7 +454,8 @@ current version keeps running.
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
-- `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
+- `plugins/notifications`: messages through ntfy, email, Telegram, Slack, Pushover, Gotify,
+  Discord, or a webhook (see below).
 - `plugins/torznab`: torrent search through Torznab endpoints (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
@@ -470,6 +479,34 @@ own endpoints, and only a server admin can change them.
 A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
 or several, and add them with the usual options. The server downloads the .torrent files, so API keys
 never reach the browser.
+
+### Cross-seeding
+
+The indexers you set up for [torrent search](#torrent-search) can also find other torrents with
+the files you already have, so you can seed those too:
+
+- **One torrent**: choose **Cross-seed…** in the menu of a finished torrent.
+- **All finished torrents**: turn it on under Settings, Library, Cross-seeding. It is off until
+  you do. It searches for one torrent at a time, a minute apart, and asks each indexer about at
+  most 100 torrents in 24 hours. You can change both. Check your indexers' rules about automatic
+  searches first.
+
+Torrents that are only on I2P are never searched for, since the indexers would learn of them.
+
+apitorrent compares names and sizes, then downloads the `.torrent` files that could match and
+compares their files with yours. File and folder names may differ. A match whose files are all
+here is added with links to them and the tag `cross-seed`, checked in full, and then seeded. If
+some of its files are missing, it is listed, and you can add it, which downloads the rest, or
+dismiss it. You can have those added automatically too, in Settings.
+
+Your files are never moved, renamed, or changed. The links go in a `cross-seeds` folder in the
+original torrent's save folder, or in a folder you choose, and take no extra space. That folder
+needs to be on the same drive as your downloads.
+
+The idea, and the care not to burden trackers with it, come from
+[cross-seed](https://www.cross-seed.org), which does much more: it matches files that aren't in
+any torrent, follows new releases as they are announced, and works with several clients. It works
+with apitorrent too, through the API below.
 
 ### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed, phone apps)
 
@@ -505,12 +542,14 @@ sends a full update, and an SSL torrent's private key can be set but not read.
 apitorrent doesn't use it.
 
 **Phone apps** for qBittorrent connect the same way. The API was checked against the source code of
-[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and
-[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), covering every call they make for
-torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop version was
-also tried with apitorrent; neither app has been tested on a phone yet. Their pages for RSS, search,
-the log, and qBittorrent's preferences stay empty or show an error, because those are handled on
-apitorrent's own pages, not in this API.
+[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS),
+[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), and
+[qRemote](https://github.com/taylorcox75/qRemote) (iPhone, in the App Store), covering the calls they
+make for torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop
+version was also tried with apitorrent; none of the apps has been tested on a phone yet. In
+qRemote, enter the host with the URL base after it, choose API Key, and paste the token. The apps'
+pages for RSS, search, the log, and qBittorrent's preferences stay empty or show an error, because
+those are handled on apitorrent's own pages, not in this API.
 
 ### Adding from a link (`remote-add`)
 
@@ -554,6 +593,14 @@ settings.
   username and password. Many providers want an app password, which you make in your
   account's security settings. Email is always sent over an encrypted connection: TLS
   (port 465), or STARTTLS (port 587) if your provider gives that.
+- **Telegram**: send `/newbot` to @BotFather for a bot and its token. Send your new bot a
+  message, since it can't start a chat, and enter your chat ID, which a bot such as
+  @userinfobot tells you. For a group or a channel, add the bot there and enter that one's ID.
+- **Slack**: a webhook URL from an app of yours at [api.slack.com/apps](https://api.slack.com/apps)
+  (Incoming Webhooks, Add New Webhook).
+- **Pushover** (phone and desktop): your user key, and the API token of an application you
+  make at [pushover.net](https://pushover.net/apps/build).
+- **Gotify**: your server's URL, and the token of an application you make there under Apps.
 - **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
 - **Webhook**: a URL of yours, which gets a POST with JSON for every event:
   `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
@@ -562,9 +609,9 @@ settings.
   a token, set its `Authorization` header, such as `Bearer abc123`.
 
 A server on your own network is given by its IP address, and a mail server there needs a
-certificate for that address that the system trusts. The ntfy topic and token, the mail
-password, the Discord and webhook URLs, and the `Authorization` header are never shown
-again once saved, and never logged. Events a few seconds apart share one
+certificate for that address that the system trusts. The ntfy topic, every token and key, the
+mail password, the Slack, Discord, and webhook URLs, and the `Authorization` header are never
+shown again once saved, and never logged. Events a few seconds apart share one
 message, except on a webhook. A message that can't be delivered is tried again for a few
 minutes. Torrents imported from another client don't count as added.
 
@@ -1185,6 +1232,46 @@ says why, and apitorrent keeps trying.
   with `rclone mount --read-only --http-url "https://…/Show/" :http: /srv/media`. This shows only
   that folder, and only for as long as the link works.
 
+#### On your TV (DLNA)
+
+apitorrent can be a media server for the TVs, consoles, and players on your network. They find it
+automatically, list the films, music, and pictures you share, and play them, even while they are still
+downloading. Files are sent as they are, so a TV plays only the formats it supports. Subtitle files
+next to a film are included, for TVs that support them.
+
+It is off until a server admin turns it on, in Settings → Network → Shared media:
+
+1. Choose what to share: everything in a [space](#spaces), or only some labels. At first, nothing is
+   shared.
+2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
+3. On the TV, open its media player or list of sources, and choose "apitorrent".
+
+**DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
+choose one you trust. Only devices on that network can connect. They see the names of your torrents
+and files, but no trackers, file paths on the server, or anything else in apitorrent.
+
+- **Firewall**: let in TCP port 8743 (you can change it) and UDP port 1900 from your network.
+- **In Docker**: TVs can find the server only with [host networking](#docker).
+- **Tested with** Kodi 21 and VLC 3. If your TV can't find or play something, please
+  [tell us](https://github.com/cinderblock/apitorrent/issues) which TV it is.
+- **Not on TVs yet**: files inside archives.
+
+**From your other servers.** An apitorrent at home can also show the media of your other apitorrent
+servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, which
+keeps no copy, and the other server doesn't need DLNA.
+
+1. On the other server, open Settings → Network → Shared media, choose what to share, and save. Leave
+   DLNA off.
+2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
+   space's shared media and nothing else, and you can revoke it there at any time.
+3. At home, open Settings → Network → Media from other servers, and add the server: a name for its
+   folder, its `https://` address, and the token. If it uses a self-signed certificate, also enter its
+   pairing code, from Settings → HTTPS there.
+4. If the media server for TVs isn't on at home yet, turn it on, as above.
+
+The connection between the servers is always encrypted, and the certificate is always checked.
+Backups leave these servers out, because of their tokens.
+
 #### From a web server you already run
 
 If a web server already lists the download folder, such as nginx with `autoindex`, the web UI
@@ -1262,6 +1349,17 @@ apitorrent remove 3fa9 --trash
   says where each shell's goes.
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
   `docker exec apitorrent apitorrent list`.
+
+## AI assistants
+
+An AI assistant, such as Claude Code, Claude Desktop, or VS Code, can list your torrents, find out
+why one is stuck, add new ones, and control them. It connects over MCP (Model Context Protocol),
+which is off until a server admin turns it on in Settings → Network → AI assistants.
+
+Make an AI assistant token on your Account page. It works only for MCP, can be read only, and
+never gives the assistant more rights than you have. Removing torrents takes two calls, so the
+assistant can show you what would go before it confirms, and files go to the trash by default.
+[Connecting an AI assistant](docs/mcp.md) has the steps.
 
 ## Prometheus
 

@@ -47,6 +47,7 @@ const BASE: Settings = {
     folderRescanHours: 24,
     shareRate: 0,
   },
+  crossSeed: { automatic: false, incomplete: "offer", pauseSecs: 60, perDay: 100, repeatDays: 30, folder: "" },
   encryption: "enabled",
   seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
   peerPort: 51413,
@@ -76,6 +77,7 @@ const BASE: Settings = {
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   peerCountries: { enabled: true, file: "" },
   i2p: { enabled: false, host: "127.0.0.1", port: 7656, tunnelLength: 3, tunnelCount: 3 },
+  mcp: { enabled: false },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
   webrtc: { enabled: true, stunServer: "" },
@@ -84,6 +86,7 @@ const BASE: Settings = {
   trash: { byDefault: false, keepDays: 30 },
   readOnlyFolder: { enabled: false, path: "", everyone: false },
   backup: { everyDays: 0, keep: 5, folder: "" },
+  media: { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" } },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };

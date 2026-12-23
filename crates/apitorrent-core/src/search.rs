@@ -57,19 +57,19 @@ struct Search {
 #[derive(Default)]
 struct Found {
     sources: Vec<SearchProgress>,
-    hits: Vec<Hit>,
+    hits: Vec<SearchedHit>,
     /// By their first hit, so in the order they came. `None` for one merged into another.
     torrents: Vec<Option<Same>>,
     /// Which of `torrents` has a hash, a page, or a name.
     by_key: HashMap<String, usize>,
 }
 
-struct Hit {
+pub(crate) struct SearchedHit {
     /// The plugin it came from.
-    plugin: String,
-    indexer: String,
+    pub plugin: String,
+    pub indexer: String,
     hashes: Option<InfoHashes>,
-    hit: SearchHit,
+    pub hit: SearchHit,
 }
 
 /// Hits that are the same torrent.
@@ -87,8 +87,8 @@ impl Same {
     }
 }
 
-impl Hit {
-    fn new(source: &SearchSource, hit: SearchHit) -> Self {
+impl SearchedHit {
+    pub(crate) fn new(source: &SearchSource, hit: SearchHit) -> Self {
         let given = hit.info_hash.as_deref().map(str::trim).and_then(|h| {
             let kind = if h.len() == 64 { "btmh:1220" } else { "btih:" };
             Magnet::parse(&format!("magnet:?xt=urn:{kind}{h}")).ok()
@@ -101,6 +101,15 @@ impl Hit {
             hashes: given.or(magnet).map(|m| m.info_hashes),
             hit,
         }
+    }
+
+    /// The torrent ids it may have here.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = String> + use<> {
+        let hashes = self.hashes.as_ref();
+        let v1 = hashes.and_then(InfoHashes::get_v1).map(|h| h.to_hex());
+        let v2 = hashes.and_then(InfoHashes::get_v2).map(|h| h.to_hex());
+        let id = hashes.map(InfoHashes::id_string);
+        v1.into_iter().chain(v2).chain(id)
     }
 
     /// Two hits that share one of these are the same torrent, unless their hashes differ. The
@@ -138,7 +147,7 @@ impl Hit {
     clippy::cast_sign_loss,
     reason = "checked, and out of range is the largest there is"
 )]
-fn whole(n: Option<f64>) -> Option<u64> {
+pub(crate) fn whole(n: Option<f64>) -> Option<u64> {
     n.filter(|n| n.is_finite() && *n >= 0.0).map(|n| n as u64)
 }
 
@@ -147,7 +156,7 @@ fn count(n: Option<f64>) -> Option<u32> {
 }
 
 impl Found {
-    fn add(&mut self, hit: Hit) {
+    fn add(&mut self, hit: SearchedHit) {
         let keys = hit.keys();
         let (v1, v2) = hit
             .hashes
@@ -197,11 +206,11 @@ impl Found {
 
     /// The hits that are the same torrent as `result`, which may have been merged since it was
     /// shown. The ones with the most seeders come first.
-    fn hits_of(&self, result: &str) -> Vec<&Hit> {
+    fn hits_of(&self, result: &str) -> Vec<&SearchedHit> {
         let Ok(id) = result.parse::<usize>() else {
             return Vec::new();
         };
-        let mut hits: Vec<&Hit> = self
+        let mut hits: Vec<&SearchedHit> = self
             .torrents
             .iter()
             .flatten()
@@ -259,7 +268,7 @@ impl Core {
             .expect("search lock poisoned") = Some(plugins);
     }
 
-    fn torrent_search(&self) -> Option<Arc<dyn TorrentSearch>> {
+    pub(crate) fn torrent_search(&self) -> Option<Arc<dyn TorrentSearch>> {
         self.inner
             .searches
             .plugins
@@ -337,7 +346,7 @@ impl Core {
                             f.sources[i].status = SearchStatus::Done;
                             f.sources[i].found = u32::try_from(hits.len()).unwrap_or(u32::MAX);
                             for h in hits {
-                                f.add(Hit::new(&source, h));
+                                f.add(SearchedHit::new(&source, h));
                             }
                         }
                         Err(e) => {
@@ -511,7 +520,8 @@ impl Core {
             .ok_or_else(|| error.unwrap_or_else(over))
     }
 
-    async fn follow_result(
+    /// The torrent that a result's link leads to.
+    pub(crate) async fn follow_result(
         &self,
         plugins: &dyn TorrentSearch,
         space: SpaceId,
@@ -569,13 +579,13 @@ mod tests {
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    fn hit(source: &str, title: &str, size: f64) -> Hit {
+    fn hit(source: &str, title: &str, size: f64) -> SearchedHit {
         let source = SearchSource {
             plugin: "p".into(),
             id: source.into(),
             name: source.into(),
         };
-        Hit::new(
+        SearchedHit::new(
             &source,
             SearchHit {
                 title: title.into(),
@@ -585,17 +595,17 @@ mod tests {
         )
     }
 
-    fn with(mut h: Hit, change: impl FnOnce(&mut SearchHit)) -> Hit {
+    fn with(mut h: SearchedHit, change: impl FnOnce(&mut SearchHit)) -> SearchedHit {
         change(&mut h.hit);
         let source = SearchSource {
             plugin: h.plugin,
             id: String::new(),
             name: h.indexer,
         };
-        Hit::new(&source, h.hit)
+        SearchedHit::new(&source, h.hit)
     }
 
-    fn shown(hits: Vec<Hit>) -> Vec<(String, usize)> {
+    fn shown(hits: Vec<SearchedHit>) -> Vec<(String, usize)> {
         let mut f = Found::default();
         for h in hits {
             f.add(h);
@@ -615,8 +625,8 @@ mod tests {
 
     #[test]
     fn the_same_torrent_is_shown_once() {
-        let hash = |h: Hit, v: &str| with(h, |x| x.info_hash = Some(v.to_uppercase()));
-        let page = |h: Hit, v: &str| with(h, |x| x.details = Some(v.into()));
+        let hash = |h: SearchedHit, v: &str| with(h, |x| x.info_hash = Some(v.to_uppercase()));
+        let page = |h: SearchedHit, v: &str| with(h, |x| x.details = Some(v.into()));
         // By hash, wherever it was found and whatever it is called there.
         assert_eq!(
             shown(vec![
@@ -672,7 +682,7 @@ mod tests {
     #[test]
     fn a_merged_result_keeps_its_ids_and_the_best_numbers() {
         let mut f = Found::default();
-        let seeds = |h: Hit, n: f64| {
+        let seeds = |h: SearchedHit, n: f64| {
             with(h, |x| {
                 x.info_hash = Some(A.into());
                 x.seeders = Some(n);

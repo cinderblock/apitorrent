@@ -810,7 +810,7 @@ impl Inner {
 }
 
 /// Listeners that hand their connections to one server.
-struct Door {
+pub(crate) struct Door {
     open: HashMap<SocketAddr, JoinHandle<()>>,
     /// Addresses that should be open and can't be, and why.
     problems: std::collections::BTreeMap<SocketAddr, String>,
@@ -824,7 +824,7 @@ struct Door {
 }
 
 impl Door {
-    fn new(tls: Option<TlsAcceptor>) -> (Self, Incoming) {
+    pub(crate) fn new(tls: Option<TlsAcceptor>) -> (Self, Incoming) {
         let (tx, rx) = mpsc::channel(64);
         let door = Self {
             open: HashMap::new(),
@@ -845,7 +845,7 @@ impl Door {
     }
 
     /// Open `addr`; `beside` is what else will be. Returns the address with its port.
-    fn open_now(
+    pub(crate) fn open_now(
         &mut self,
         addr: SocketAddr,
         beside: &[SocketAddr],
@@ -865,13 +865,13 @@ impl Door {
         Ok(on)
     }
 
-    fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         for (_, task) in self.open.drain() {
             task.abort();
         }
     }
 
-    fn keep(&self, addresses: Vec<SocketAddr>) {
+    pub(crate) fn keep(&self, addresses: Vec<SocketAddr>) {
         self.kept.send_replace(Arc::from(addresses));
     }
 

@@ -14,6 +14,7 @@ apitorrent-bencode.workspace = true
 apitorrent-client.workspace = true
 apitorrent-deluge.workspace = true
 apitorrent-dht.workspace = true
+apitorrent-dlna.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-engine.workspace = true
 apitorrent-i2p.workspace = true

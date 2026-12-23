@@ -18,9 +18,15 @@ import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
+import type { CrossSeedAdded } from "./generated/CrossSeedAdded";
+import type { CrossSeedOverview } from "./generated/CrossSeedOverview";
+import type { CrossSeedState } from "./generated/CrossSeedState";
 import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
+import type { AddMediaServerRequest } from "./generated/AddMediaServerRequest";
+import type { MediaServer } from "./generated/MediaServer";
+import type { MediaStatus } from "./generated/MediaStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SearchSources } from "./generated/SearchSources";
 import type { SearchState } from "./generated/SearchState";
@@ -433,6 +439,15 @@ export const api = {
     request<void>("POST", `/torrents/${enc(id)}/held/release`, { files: files ?? null }),
 };
 
+/** `/api/v1/media`: the media server for TVs, and the other servers whose media it shows
+    (server admins only). */
+export const mediaApi = {
+  status: () => request<MediaStatus>("GET", "/media/status"),
+  /** The server is asked first, so a wrong address or token is refused. */
+  addServer: (req: AddMediaServerRequest) => request<MediaServer>("POST", "/media/servers", req),
+  removeServer: (id: string) => request<void>("DELETE", `/media/servers/${enc(id)}`),
+};
+
 /** `/api/v1/library`: dedupe and library folders (server admins only). */
 export const libraryApi = {
   status: () => request<LibraryStatus>("GET", "/library"),
@@ -441,6 +456,18 @@ export const libraryApi = {
   addFolder: (path: string) => request<LibraryFolder>("POST", "/library/folders", { path }),
   removeFolder: (id: number) => request<void>("DELETE", `/library/folders/${id}`),
   rescanFolder: (id: number) => request<void>("POST", `/library/folders/${id}/scan`),
+};
+
+/** Looking for torrents on the space's other indexers, to seed what matches (who may add torrents). */
+export const crossSeedApi = {
+  overview: () => request<CrossSeedOverview>("GET", "/cross-seed"),
+  state: (id: string) => request<CrossSeedState>("GET", `/torrents/${enc(id)}/cross-seed`),
+  /** Search when its turn comes. Within an hour of the last time, it answers with what that found. */
+  start: (id: string) => request<CrossSeedState>("POST", `/torrents/${enc(id)}/cross-seed`),
+  /** Add a match that wasn't added, and download what is missing. */
+  add: (id: string, match: string) => request<CrossSeedAdded>("POST", `/torrents/${enc(id)}/cross-seed/${enc(match)}`),
+  /** Take a match off the list. */
+  dismiss: (id: string, match: string) => request<void>("DELETE", `/torrents/${enc(id)}/cross-seed/${enc(match)}`),
 };
 
 /** `/api/v1/trash`: what is in the server's trash (server admins only). */

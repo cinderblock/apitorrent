@@ -3,7 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::auth::{
-    ApiTokenInfo, PasskeyInfo, Role, SessionInfo, SessionMethod, TokenScope, UserInfo,
+    ApiTokenInfo, PasskeyInfo, Role, SessionInfo, SessionMethod, TokenPurpose, TokenScope, UserInfo,
 };
 
 use crate::secret::Digest32;
@@ -53,6 +53,24 @@ fn scope_from(s: &str) -> TokenScope {
         TokenScope::Full
     } else {
         TokenScope::Read
+    }
+}
+
+pub(crate) fn purpose_str(p: TokenPurpose) -> &'static str {
+    match p {
+        TokenPurpose::Api => "api",
+        TokenPurpose::Assistant => "assistant",
+        TokenPurpose::Media => "media",
+    }
+}
+
+/// `None` for one this version doesn't know.
+fn purpose_from(s: &str) -> Option<TokenPurpose> {
+    match s {
+        "api" => Some(TokenPurpose::Api),
+        "assistant" => Some(TokenPurpose::Assistant),
+        "media" => Some(TokenPurpose::Media),
+        _ => None,
     }
 }
 
@@ -391,30 +409,35 @@ pub(crate) struct TokenRow {
 }
 
 const TOKEN_COLS: &str =
-    "id, user_id, name, scope, prefix, created_at, expires_at, last_used_at, space_id";
+    "id, user_id, name, scope, prefix, created_at, expires_at, last_used_at, space_id, purpose";
 
-fn token_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TokenRow> {
-    Ok(TokenRow {
+/// `None` for a token whose purpose this version doesn't know: it works nowhere.
+fn token_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Option<TokenRow>> {
+    let Some(purpose) = purpose_from(&r.get::<_, String>(9)?) else {
+        return Ok(None);
+    };
+    Ok(Some(TokenRow {
         user_id: r.get(1)?,
         info: ApiTokenInfo {
             id: r.get(0)?,
             name: r.get(2)?,
             scope: scope_from(&r.get::<_, String>(3)?),
+            purpose,
             prefix: r.get(4)?,
             created_at: r.get(5)?,
             expires_at: r.get(6)?,
             last_used_at: r.get(7)?,
             space: r.get(8)?,
         },
-    })
+    }))
 }
 
 pub(crate) fn insert_token(c: &Connection, t: &TokenRow, hash: &Digest32) -> rusqlite::Result<()> {
     let i = &t.info;
     c.execute(
         "INSERT INTO api_tokens (id, user_id, name, scope, token_hash, prefix, created_at, expires_at,
-             space_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             space_id, purpose)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             i.id,
             t.user_id,
@@ -424,7 +447,8 @@ pub(crate) fn insert_token(c: &Connection, t: &TokenRow, hash: &Digest32) -> rus
             i.prefix,
             i.created_at,
             i.expires_at,
-            i.space
+            i.space,
+            purpose_str(i.purpose)
         ],
     )?;
     Ok(())
@@ -437,6 +461,7 @@ pub(crate) fn token_by_hash(c: &Connection, hash: &Digest32) -> rusqlite::Result
         token_row,
     )
     .optional()
+    .map(Option::flatten)
 }
 
 pub(crate) fn touch_token(c: &Connection, id: &str, now: i64) -> rusqlite::Result<()> {
@@ -451,7 +476,9 @@ pub(crate) fn tokens_for_user(c: &Connection, user: &str) -> rusqlite::Result<Ve
     let mut stmt = c.prepare(&format!(
         "SELECT {TOKEN_COLS} FROM api_tokens WHERE user_id = ?1 ORDER BY created_at"
     ))?;
-    stmt.query_map([user], token_row)?.collect()
+    stmt.query_map([user], token_row)?
+        .filter_map(Result::transpose)
+        .collect()
 }
 
 pub(crate) fn delete_token(c: &Connection, user: &str, id: &str) -> rusqlite::Result<bool> {

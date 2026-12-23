@@ -213,6 +213,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
             &CreateTokenRequest {
                 name: format!("{scope:?}"),
                 scope,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta,
@@ -744,6 +745,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
             &CreateTokenRequest {
                 name: "sonarr-tv".into(),
                 scope: TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta,

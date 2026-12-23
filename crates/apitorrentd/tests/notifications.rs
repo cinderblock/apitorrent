@@ -152,7 +152,7 @@ async fn a_torrent_is_announced_to_every_service() {
     )
     .unwrap();
     host.install(bundle).await.unwrap();
-    host.approve("notifications".into(), "1.1.1".into())
+    host.approve("notifications".into(), "1.2.0".into())
         .await
         .unwrap();
     let [topic, token, discord, hook, hook_token, password] = SECRETS;

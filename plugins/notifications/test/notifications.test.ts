@@ -5,13 +5,14 @@ import { ApitorrentError, createTestHost } from "@apitorrent/plugin-sdk/testing"
 
 import manifestJson from "../manifest.json";
 import plugin, { MAX_WAITING, timing, type Settings } from "../src/index";
-import { clipBytes, compose, oneLine, sizeText, withoutAddresses, type Notice } from "../src/message";
-import { discordText } from "../src/services";
+import { clipBytes, clipChars, compose, oneLine, sizeText, withoutAddresses, type Notice } from "../src/message";
+import { discordText, slackText, telegramText } from "../src/services";
 
 const manifest = manifestJson as unknown as PluginManifest;
 
 const TOPIC = "topic-nobody-may-see";
 const DISCORD = "https://discord.example/api/webhooks/123/discord-key";
+const SLACK = "https://slack.example/services/T0/B0/slack-key";
 const HOOK = "https://hook.example/in?key=hook-key";
 const ALL: Partial<Settings> = {
   onAdded: true,
@@ -22,11 +23,30 @@ const ALL: Partial<Settings> = {
   emailServer: "smtp.example.com",
   emailUsername: "me@example.com",
   emailPassword: "mail-password",
+  telegramBotToken: "123456:telegram-token",
+  telegramChatId: "-1001234",
+  slackWebhookUrl: SLACK,
+  pushoverUserKey: "pushover-user",
+  pushoverToken: "pushover-token",
+  gotifyServer: "https://gotify.example/push/",
+  gotifyToken: "gotify-token",
   discordWebhookUrl: DISCORD,
   webhookUrl: HOOK,
   webhookAuthorization: "Bearer hook-token",
 };
-const SECRETS = [TOPIC, "tk_ntfy-token", "discord-key", "hook-key", "hook-token", "mail-password"];
+const SECRETS = [
+  TOPIC,
+  "tk_ntfy-token",
+  "telegram-token",
+  "slack-key",
+  "pushover-user",
+  "pushover-token",
+  "gotify-token",
+  "discord-key",
+  "hook-key",
+  "hook-token",
+  "mail-password",
+];
 
 const torrent = (over: Partial<TorrentSummary> = {}): TorrentSummary =>
   ({
@@ -51,6 +71,7 @@ const failed = (error: string, over?: Partial<TorrentSummary>) =>
 
 interface Sent {
   host: string;
+  path: string;
   headers: Headers;
   body: any;
 }
@@ -89,7 +110,8 @@ async function setup(
     email: mail,
     async fetch(request) {
       expect(request.method).toBe("POST");
-      sent.push({ host: new URL(request.url).host, headers: request.headers, body: await request.json() });
+      const { host, pathname } = new URL(request.url);
+      sent.push({ host, path: pathname, headers: request.headers, body: await request.json() });
       return await answer(sent.length, request);
     },
   });
@@ -109,7 +131,7 @@ async function setup(
 test("a finished torrent reaches every service that is set up", async () => {
   const { host, until } = await setup(ALL);
   await host.emit(finished());
-  const sent = await until(3);
+  const sent = await until(7);
   await until(1, host.emails);
   expect(host.emails[0]).toMatchObject({
     server: "smtp.example.com",
@@ -132,6 +154,40 @@ test("a finished torrent reaches every service that is set up", async () => {
     tags: ["white_check_mark"],
     priority: 3,
   });
+
+  const telegram = to("api.telegram.org");
+  expect(telegram.path).toBe("/bot123456:telegram-token/sendMessage");
+  expect(telegram.body).toEqual({
+    chat_id: "-1001234",
+    text: "Torrent finished\nubuntu-26.04.iso (1.4 GB)",
+    link_preview_options: { is_disabled: true },
+  });
+
+  const slack = to("slack.example");
+  expect(slack.body).toEqual({
+    text: "Torrent finished: ubuntu-26.04.iso (1.4 GB)",
+    blocks: [
+      { type: "header", text: { type: "plain_text", text: "Torrent finished", emoji: false } },
+      { type: "section", text: { type: "plain_text", text: "ubuntu-26.04.iso (1.4 GB)", emoji: false } },
+    ],
+  });
+
+  const pushover = to("api.pushover.net");
+  expect(pushover.path).toBe("/1/messages.json");
+  expect(pushover.body).toEqual({
+    token: "pushover-token",
+    user: "pushover-user",
+    title: "Torrent finished",
+    message: "ubuntu-26.04.iso (1.4 GB)",
+    priority: 0,
+    timestamp: expect.any(Number),
+  });
+  expect(Math.abs(pushover.body.timestamp - Date.now() / 1000)).toBeLessThan(60);
+
+  const gotify = to("gotify.example");
+  expect(gotify.path).toBe("/push/message");
+  expect(gotify.headers.get("authorization")).toBe("Bearer gotify-token");
+  expect(gotify.body).toEqual({ title: "Torrent finished", message: "ubuntu-26.04.iso (1.4 GB)", priority: 5 });
 
   const discord = to("discord.example");
   expect(discord.body.embeds[0]).toMatchObject({ title: "Torrent finished" });
@@ -180,7 +236,7 @@ test("nothing is sent when nothing is set up", async () => {
 });
 
 test("many at once are one message, and each its own for a webhook", async () => {
-  const { host, sent, until } = await setup({ ...ALL, discordWebhookUrl: undefined });
+  const { host, sent, until } = await setup({ onAdded: true, ntfyTopic: TOPIC, ntfyServer: "https://ntfy.example", webhookUrl: HOOK });
   for (let i = 0; i < 25; i++) await host.emit(finished({ name: `t${i}`, size: 0 }));
   await until(26);
   await Bun.sleep(20);
@@ -266,7 +322,8 @@ test("email is set up with a server and an address, and says who it's from", asy
 test("email is tried again when that can help", async () => {
   const errors = ["try_later", "unreachable", null, "sign_in_refused", "refused", "invalid_request"];
   let n = 0;
-  const { host, until } = await setup({ ...ALL, ntfyTopic: "", webhookUrl: "", discordWebhookUrl: "" }, undefined, () => {
+  const { emailTo, emailServer, emailUsername, emailPassword } = ALL;
+  const { host, until } = await setup({ emailTo, emailServer, emailUsername, emailPassword }, undefined, () => {
     const code = errors[n++];
     if (code) throw new ApitorrentError(code, "535 no mail-password, see https://help.example/?key=hook-key");
   });
@@ -288,6 +345,10 @@ test("a test says how each service went, without a secret", async () => {
   const { host, sent } = await setup(ALL, (_, request) => {
     const { host } = new URL(request.url);
     if (host === "ntfy.example") return new Response(null, { status: 200 });
+    if (host === "api.telegram.org") throw new TypeError(`error sending request for url (${request.url})`);
+    if (host === "slack.example") return new Response("invalid_token", { status: 403 });
+    if (host === "api.pushover.net") return Response.json({ user: "pushover-user is invalid", status: 0 }, { status: 400 });
+    if (host === "gotify.example") return new Response(null, { status: 401 });
     if (host === "discord.example") return new Response(`{"message":"${DISCORD}"}`, { status: 404 });
     throw new TypeError(`error sending request for url (${HOOK}): Bearer hook-token`);
   });
@@ -297,14 +358,22 @@ test("a test says how each service went, without a secret", async () => {
     results: [
       { name: "ntfy", ok: true },
       { name: "Email", ok: true },
+      { name: "Telegram", ok: false, problem: "api.telegram.org: error sending request for url (api.telegram.org" },
+      { name: "Slack", ok: false, problem: expect.stringContaining("slack.example answered 403: the webhook wasn't accepted.") },
+      { name: "Pushover", ok: false, problem: expect.stringContaining("api.pushover.net answered 400: the user key or") },
+      { name: "Gotify", ok: false, problem: expect.stringContaining("gotify.example answered 401: the app token") },
       { name: "Discord", ok: false, problem: expect.stringContaining("discord.example answered 404: nothing was found there.") },
       { name: "Webhook", ok: false, problem: expect.stringContaining("hook.example: error sending request") },
     ],
   });
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  expect(sent.map((s) => s.body.event ?? s.body.title ?? s.body.embeds[0].title).sort()).toEqual([
+  expect(sent.map((s) => s.body.event ?? s.body.title ?? s.body.embeds?.[0].title ?? s.body.text).sort()).toEqual([
     "Test from apitorrent",
     "Test from apitorrent",
+    "Test from apitorrent",
+    "Test from apitorrent",
+    "Test from apitorrent\nNotifications work.",
+    "Test from apitorrent: Notifications work.",
     "test",
   ]);
 });
@@ -322,10 +391,57 @@ test("a test needs write access, and a redirect isn't followed", async () => {
 test("every address and key is a write-only setting", () => {
   const properties = manifestJson.settings.properties as Record<string, { writeOnly?: boolean }>;
   const secret = Object.keys(properties).filter((k) => properties[k]!.writeOnly);
-  expect(secret.sort()).toEqual(["discordWebhookUrl", "emailPassword", "ntfyToken", "ntfyTopic", "webhookAuthorization", "webhookUrl"]);
+  expect(secret.sort()).toEqual([
+    "discordWebhookUrl",
+    "emailPassword",
+    "gotifyToken",
+    "ntfyToken",
+    "ntfyTopic",
+    "pushoverToken",
+    "pushoverUserKey",
+    "slackWebhookUrl",
+    "telegramBotToken",
+    "webhookAuthorization",
+    "webhookUrl",
+  ]);
+});
+
+test("an error stands out, and a service half set up gets nothing", async () => {
+  const { host, sent, until } = await setup({
+    pushoverUserKey: "pushover-user",
+    pushoverToken: "pushover-token",
+    gotifyServer: "https://gotify.example",
+    gotifyToken: "gotify-token",
+    telegramBotToken: "123456:telegram-token",
+  });
+  await host.emit(failed("disk full"));
+  await until(2);
+  await Bun.sleep(20);
+  expect(sent.map((s) => [s.host, s.body.priority]).sort()).toEqual([
+    ["api.pushover.net", 1],
+    ["gotify.example", 8],
+  ]);
+});
+
+test("Pushover isn't asked again once its messages are used up, and Telegram is when it says to wait", async () => {
+  const { pushoverUserKey, pushoverToken, telegramBotToken, telegramChatId } = ALL;
+  const { host, sent, until } = await setup(
+    { pushoverUserKey, pushoverToken, telegramBotToken, telegramChatId },
+    (_, request) =>
+      new URL(request.url).host === "api.pushover.net" || sent.filter((s) => s.host === "api.telegram.org").length < 2
+        ? new Response(null, { status: 429 })
+        : new Response(),
+  );
+  await host.emit(finished());
+  await until(3);
+  await Bun.sleep(20);
+  expect(sent.map((s) => s.host).sort()).toEqual(["api.pushover.net", "api.telegram.org", "api.telegram.org"]);
+  expect(logged.join("\n")).toContain("Pushover: not delivered: api.pushover.net answered 429: the application has sent all");
 });
 
 test("a name is only text", () => {
+  expect(telegramText("by @someone")).toBe("by @\u2060someone");
+  expect(slackText("<!channel> & <https://e.example|x>")).toBe("&lt;!channel&gt; &amp; &lt;https://e.example|x&gt;");
   expect(oneLine("a\nb\u0000c \u202egpj.exe", 50)).toBe("a b c  gpj.exe");
   expect(oneLine("😀".repeat(10), 4)).toBe("😀😀😀…");
   expect(discordText("@everyone [x](https://e.example) **b** <@1>")).toBe(
@@ -346,4 +462,6 @@ test("what a message says", () => {
   expect([0, 999, 1000, 1_400_000_000, 250e9, 999.9e9].map(sizeText)).toEqual(["0 B", "999 B", "1.0 kB", "1.4 GB", "250 GB", "1.0 TB"]);
   expect(clipBytes("ééé", 6)).toBe("ééé");
   expect(clipBytes("éééé", 7)).toBe("éé…");
+  expect(clipChars("😀😀", 4)).toBe("😀😀");
+  expect(clipChars("😀😀😀", 4)).toBe("😀…");
 });

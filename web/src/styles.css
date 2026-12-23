@@ -2199,6 +2199,11 @@ button.auth-secondary {
   max-width: 100%;
 }
 
+/* In line with the fields beside it, which have the form's gap around them. */
+.inline-form .segmented {
+  margin-bottom: 0;
+}
+
 button.link.danger-text {
   color: var(--err);
 }
