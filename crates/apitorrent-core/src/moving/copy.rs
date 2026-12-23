@@ -111,7 +111,10 @@ impl Ours {
     }
 
     fn valid(&self, piece: u32, data: &[u8]) -> bool {
-        self.hashes.verify(piece, data) == Verdict::Valid
+        self.hashes
+            .verify(piece, data)
+            .inspect_err(|e| tracing::error!(piece, error = %e, "could not check a piece"))
+            .is_ok_and(|v| v == Verdict::Valid)
     }
 
     /// Which of `pieces` are here, by checking them. Reads the disk.

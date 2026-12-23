@@ -1,10 +1,11 @@
 //! Piece verification for v1 (SHA-1 over the piece) and v2 (merkle subtrees per file).
 
 use std::collections::HashMap;
+use std::io;
 use std::sync::Arc;
 
 use apitorrent_metainfo::merkle::{self, BLOCK_SIZE};
-use apitorrent_metainfo::{Info, Sha1Hash, Sha256Hash, Torrent, V1Pieces};
+use apitorrent_metainfo::{Info, RawInfo, Sha1Hash, Sha256Hash, Torrent, V1Pieces};
 
 /// The outcome of checking one piece.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,14 +117,27 @@ impl PieceHashes {
         self.layers.insert(root, layer);
     }
 
-    /// Check `data`, which must be the whole of piece `piece`.
-    pub fn verify(&self, piece: u32, data: &[u8]) -> Verdict {
+    /// Bring the v1 hashes into memory, if they are on disk (see [`Info::shelve`]). While
+    /// the answer lives, [`Self::verify`] reads nothing and can't fail. May block.
+    pub fn open(&self) -> io::Result<Arc<RawInfo>> {
+        self.v1.open().map_err(|e| unreadable(&e))
+    }
+
+    /// Check `data`, which must be the whole of piece `piece`. An error means that the
+    /// hashes couldn't be read, which says nothing about the piece. May block.
+    pub fn verify(&self, piece: u32, data: &[u8]) -> io::Result<Verdict> {
         let idx = piece as usize;
-        if let Some(expected) = self.v1.get(idx)
+        if let Some(expected) = self.v1.get(idx).map_err(|e| unreadable(&e))?
             && Sha1Hash::digest(data) != expected
         {
-            return Verdict::Invalid;
+            return Ok(Verdict::Invalid);
         }
+        Ok(self.verify_v2(piece, data))
+    }
+
+    /// [`Self::verify`], once the v1 hash, if there is one, has passed.
+    fn verify_v2(&self, piece: u32, data: &[u8]) -> Verdict {
+        let idx = piece as usize;
         let Some(v2) = self.v2_pieces.get(idx).copied().flatten() else {
             return if self.v1.is_empty() {
                 Verdict::Unknown
@@ -175,6 +189,10 @@ impl PieceHashes {
     }
 }
 
+fn unreadable(e: &io::Error) -> io::Error {
+    io::Error::new(e.kind(), format!("could not read the piece hashes: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,13 +238,13 @@ mod tests {
                 let end = (start + pl).min(space.len());
                 let mut chunk = space[start..end].to_vec();
                 assert_eq!(
-                    hashes.verify(piece, &chunk),
+                    hashes.verify(piece, &chunk).unwrap(),
                     Verdict::Valid,
                     "{version:?} {piece}"
                 );
                 chunk[0] ^= 0xff;
                 assert_eq!(
-                    hashes.verify(piece, &chunk),
+                    hashes.verify(piece, &chunk).unwrap(),
                     Verdict::Invalid,
                     "{version:?} {piece}"
                 );
@@ -251,11 +269,13 @@ mod tests {
         let (t, space) = space(Version::V2);
         let hashes = PieceHashes::from_info(&t.info, HashMap::new());
         // File a spans several pieces, so it needs its layer.
-        assert_eq!(hashes.verify(0, &space[..32 * 1024]), Verdict::Unknown);
+        let first = hashes.verify(0, &space[..32 * 1024]).unwrap();
+        assert_eq!(first, Verdict::Unknown);
         // File b fits in one piece, so its root is enough.
         let last = u32::try_from(t.info.piece_count()).unwrap() - 1;
         let start = last as usize * 32 * 1024;
-        assert_eq!(hashes.verify(last, &space[start..]), Verdict::Valid);
+        let last = hashes.verify(last, &space[start..]).unwrap();
+        assert_eq!(last, Verdict::Valid);
     }
 }
 
@@ -278,7 +298,7 @@ mod piece_size_tests {
         let h = PieceHashes::new(&t);
         for (i, chunk) in data.chunks(16 * 1024).enumerate() {
             assert_eq!(
-                h.verify(u32::try_from(i).unwrap(), chunk),
+                h.verify(u32::try_from(i).unwrap(), chunk).unwrap(),
                 Verdict::Valid,
                 "piece {i}"
             );

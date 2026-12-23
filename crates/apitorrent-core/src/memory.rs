@@ -190,7 +190,7 @@ impl Core {
                     state: heap.state,
                     connections: heap.connections,
                     copy: Arc::as_ptr(&e.torrent).addr(),
-                    metadata: e.metadata_bytes,
+                    metadata: e.metadata_bytes + e.torrent.info.memory_size() as u64,
                     records: record_bytes(k, e) + summaries.get(k).copied().unwrap_or(0),
                 }
             });

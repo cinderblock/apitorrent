@@ -17,6 +17,7 @@ mod info;
 mod magnet;
 pub mod merkle;
 pub mod sanitize;
+mod shelf;
 mod torrent;
 
 pub use create::{CreateError, FileSource, TorrentBuilder};
@@ -24,4 +25,5 @@ pub use error::MetainfoError;
 pub use hash::{InfoHashes, ParseHashError, Sha1Hash, Sha256Hash};
 pub use info::{FileAttributes, FileEntry, Info, Limits, V1Pieces, Version};
 pub use magnet::{Magnet, MagnetError};
+pub use shelf::{Keep, RawInfo, TorrentSource};
 pub use torrent::Torrent;

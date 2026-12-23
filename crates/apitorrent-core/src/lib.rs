@@ -233,13 +233,32 @@ impl CoreError {
     }
 }
 
+/// A torrent's `.torrent` file in the database, for the piece hashes that aren't kept in
+/// memory. Never read one while holding the database: this takes it.
+struct StoredTorrent {
+    db: Arc<Mutex<Database>>,
+    id: TorrentId,
+}
+
+impl apitorrent_metainfo::TorrentSource for StoredTorrent {
+    fn read(&self) -> std::io::Result<Vec<u8>> {
+        self.db
+            .lock()
+            .expect("database lock poisoned")
+            .torrent_file(&self.id)
+            .map_err(std::io::Error::other)?
+            .ok_or_else(|| std::io::Error::other("the torrent is no longer in the database"))
+    }
+}
+
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent facts about a torrent"
 )]
 struct Entry {
     torrent: Arc<Torrent>,
-    /// What `torrent` takes up in memory (see `memory`).
+    /// What `torrent` takes up in memory (see `memory`), but for its info dictionary, whose
+    /// piece hashes come and go.
     metadata_bytes: u64,
     /// The swarm's engine torrent, shared with the torrent's entries in other spaces.
     handle: TorrentHandle,
@@ -3891,6 +3910,30 @@ impl Core {
     /// Start tracking an entry. The first entry of a torrent starts its swarm in the engine,
     /// at its own save path; a later one (another space) joins that swarm, and gets its
     /// files in its own save path as they complete (see `place_secondaries`).
+    /// Let a torrent's piece hashes leave memory while nothing needs them: the database has
+    /// them too, in its `.torrent`. If it doesn't, they stay.
+    async fn shelve(&self, key: &Key, torrent: &Torrent) {
+        let stored = key.clone();
+        match self.db(move |db| db.contains(&stored)).await {
+            Ok(true) => {}
+            Ok(false) => {
+                tracing::error!(torrent = %key, "a torrent started before it was saved");
+                return;
+            }
+            Err(e) => {
+                tracing::error!(torrent = %key, error = %e, "could not look the torrent up; its piece hashes stay in memory");
+                return;
+            }
+        }
+        let source = Arc::new(StoredTorrent {
+            db: self.inner.db.clone(),
+            id: key.id.clone(),
+        });
+        torrent
+            .info
+            .shelve(source, &library::samples(&torrent.info));
+    }
+
     async fn spawn_entry(&self, s: Spawn) -> Result<TorrentId, CoreError> {
         let Spawn {
             key,
@@ -3996,6 +4039,7 @@ impl Core {
             handle.add_entry(entry).await;
             tracing::info!(torrent = %key, "joined the swarm another space runs");
         }
+        self.shelve(&key, &torrent).await;
         let files = torrent.info.files.len();
         let (hashes, started) = (torrent.info_hashes(), handle.clone());
         self.inner

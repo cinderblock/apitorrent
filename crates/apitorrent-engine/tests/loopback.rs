@@ -1519,7 +1519,11 @@ async fn magnet_then_download(version: Version) {
         .await
         .unwrap_or_else(|_| panic!("metadata fetch timed out: {:?}", fetch.status()))
         .expect("fetch finished");
-    assert_eq!(&fetched.info[..], fx.torrent.info.raw(), "{version:?}");
+    assert_eq!(
+        fetched.info[..],
+        fx.torrent.info.raw().unwrap()[..],
+        "{version:?}"
+    );
     assert!(fetched.peers.contains(&seeder.listen_addr().into()));
 
     let bytes = apitorrent_engine::metadata::torrent_file(&fetched.info, &[], &[]);
@@ -1575,7 +1579,7 @@ async fn magnet_ignores_peers_without_the_torrent() {
         .await
         .expect("metadata fetch timed out")
         .expect("fetch finished");
-    assert_eq!(&fetched.info[..], fx.torrent.info.raw());
+    assert_eq!(fetched.info[..], fx.torrent.info.raw().unwrap()[..]);
 }
 
 /// Peer exchange: B only knows A, A knows the seeder. B learns of the seeder from A and
@@ -2011,7 +2015,7 @@ async fn magnet_found_through_the_dht() {
         .await
         .unwrap_or_else(|_| panic!("no metadata via the DHT: {:?}", fetch.status()))
         .expect("fetch finished");
-    assert_eq!(&fetched.info[..], fx.torrent.info.raw());
+    assert_eq!(fetched.info[..], fx.torrent.info.raw().unwrap()[..]);
     assert!(fetched.peers.contains(&seeder.listen_addr().into()));
     assert!(leecher.uplinks(None)[0].dht.is_some());
     assert!(leecher.dht_state().await.is_some_and(|s| !s.is_empty()));
@@ -2664,4 +2668,92 @@ async fn peers_added_by_hand_say_what_stops_them() {
     leecher.set_networks(server(backup)).unwrap();
     let answers = add(&[seeder.listen_addr()]).await;
     assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
+}
+
+/// A stored `.torrent` that counts its reads, and can be lost.
+struct Stored {
+    bytes: std::sync::Mutex<Option<Vec<u8>>>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl apitorrent_metainfo::TorrentSource for Stored {
+    fn read(&self) -> std::io::Result<Vec<u8>> {
+        self.reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let bytes = self.bytes.lock().unwrap().clone();
+        bytes.ok_or_else(|| std::io::Error::other("lost"))
+    }
+}
+
+/// A seed's piece hashes leave memory. They come back, once, for a peer that asks for the
+/// metadata and for a recheck; when they can't be read, that is an error, not missing data.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_seed_lets_go_of_its_piece_hashes() {
+    use apitorrent_metainfo::Magnet;
+
+    // Over 16 KiB of metadata, so a peer asks for more than one piece of it.
+    let content = data(16 * 1024 * 1000, 7);
+    let bytes = TorrentBuilder::new("big.bin", Version::V1)
+        .piece_length(16 * 1024)
+        .file(FileSource::from_bytes(&[], content.clone()))
+        .build()
+        .unwrap();
+    let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
+    let whole = torrent.info.raw().unwrap().to_vec();
+    let stored = Arc::new(Stored {
+        bytes: std::sync::Mutex::new(Some(bytes)),
+        reads: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let reads = || stored.reads.load(std::sync::atomic::Ordering::Relaxed);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("big.bin"), &content).unwrap();
+    let seeder = Session::start(local_config()).await.unwrap();
+    let seed = seeder
+        .add_torrent(AddTorrent::new(torrent.clone(), dir.path().to_path_buf()))
+        .unwrap();
+    torrent.info.shelve(stored.clone(), &[]);
+    seed.wait_finished().await;
+    wait_for("the hashes to go", || {
+        torrent.info.raw_in_memory().is_none()
+    })
+    .await;
+    assert_eq!(reads(), 0, "the first check had them");
+
+    let magnet = Magnet::parse(&format!(
+        "magnet:?xt=urn:btih:{}&x.pe={}",
+        torrent.info.info_hashes().get_v1().unwrap().to_hex(),
+        seeder.listen_addr()
+    ))
+    .unwrap();
+    let leecher = Session::start(local_config()).await.unwrap();
+    let mut fetch = leecher.fetch_metadata(&magnet, None, Via::Internet);
+    let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
+        .await
+        .expect("metadata fetch timed out")
+        .expect("fetch finished");
+    assert_eq!(fetched.info[..], whole[..]);
+    assert_eq!(reads(), 1, "one read for all its pieces");
+
+    seed.recheck().await;
+    wait_for("the recheck", || {
+        seed.stats().state == TorrentState::Seeding && seed.stats().pieces_have == 1000
+    })
+    .await;
+    seed.shutdown().await;
+
+    // Lost: the check fails, rather than finding nothing.
+    let again = seeder
+        .add_torrent(AddTorrent {
+            have: Some(Bitfield::full(1000)),
+            ..AddTorrent::new(torrent.clone(), dir.path().to_path_buf())
+        })
+        .unwrap();
+    again.wait_finished().await;
+    wait_for("the hashes to go again", || {
+        torrent.info.raw_in_memory().is_none()
+    })
+    .await;
+    *stored.bytes.lock().unwrap() = None;
+    again.recheck().await;
+    wait_for("the error", || again.stats().state == TorrentState::Error).await;
 }
