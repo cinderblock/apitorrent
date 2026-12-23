@@ -75,7 +75,7 @@ without WebSocket trackers has none.
 8. **No STUN server unless the user names one.** No TURN. See "Questions".
 9. **Limits.** SDP 16 KiB, tracker messages 64 KiB, 5 offers per announce, 50 seconds per offer, 25
    seconds to connect. Of the addresses a stranger names, at most 8 are tried, and 2 with one IP. The
-   session takes at most 24 offers at once, and 10 a second. That is a budget of its own, so that
+   session takes at most 24 offers at once, and 10 a second, of which one torrent gets 4. That is a budget of its own, so that
    strangers can't use up the one for connections we open ourselves, nor the 24 places for peers that
    took our offers. The torrent is
    asked first whether it wants the peer. An address that isn't public is never tried unless the tracker
@@ -107,7 +107,9 @@ without WebSocket trackers has none.
       `bittorrent-tracker` 11.2.3 of our own
 - [x] Binary size and idle memory, measured
 - [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`).
-      A second one of the fixes: 6 more, all fixed
+      A second one of the fixes: 6 more, all fixed. A third one of those: 5, none serious, all fixed
+- [x] The Network page and a torrent's peers and trackers, looked at in a headless browser with mocked
+      answers: light and dark, 1280, 390, and 320 px, English and German. Two layout fixes
 - [x] Full CI on the joined branch (`e6219e0b`), with the leak tests seeing WebRTC:
       [51339344971](https://github.com/cinderblock/apitorrent/actions/runs/51339344971)
 
@@ -143,6 +145,15 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
 - A `stopped` overtook the `started` before it: that one waits for the peer port and maybe for STUN.
   The tracker then had a stopped torrent for good. Each announce carries a token now, which stopping
   ends at once.
+- Not reporting the announces that were given up was wrong: one given up while a private torrent moved
+  to another interface left its tier "in flight" for good. Every announce has a number now and is
+  always reported, and only the tier that waits for that number listens.
+- A WebSocket tracker knows a peer by its id, whatever the connection. So the end of an old connection,
+  or the goodbye of another entry of the torrent, also ends what was announced over a new one. The
+  goodbye goes first now, and the entry that stays is announced again.
+- Comparing the address packets leave from only when it is used wasn't enough: a session that starts
+  offline has nothing to compare with. It is looked at every 5 seconds now, and every second while
+  offline.
 - A tracker that refused a torrent, or didn't answer, gets no `stopped` when it is taken off the list.
   Its connection stayed and went on to bring peers. What the announcers don't use any more is now
   ended by comparing (`Post::only_at`).
