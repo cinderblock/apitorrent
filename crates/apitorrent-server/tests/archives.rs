@@ -433,7 +433,8 @@ async fn only_some_files_of_an_archive_are_downloaded() {
         ("films.tar", tar.into_inner().unwrap()),
         ("note.txt", b"note".to_vec()),
     ];
-    let s = Server::new().await;
+    // Patient, because the archive's headers come slowly.
+    let s = Server::patient(Duration::from_secs(20)).await;
     let id = s.add(&torrent(&files), &s.token).await;
     wait_for(&s.core, &key(&id), TorrentState::Downloading).await;
     // Slow, so that the choice is made in time.

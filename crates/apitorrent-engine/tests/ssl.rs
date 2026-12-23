@@ -76,6 +76,8 @@ impl Peer {
         };
         // Its files are checked, whether or not it has a certificate.
         eventually("the check", || peer.handle.checked().is_some()).await;
+        // The first stats come right after it.
+        eventually("its stats", || !peer.handle.stats().entries.is_empty()).await;
         peer
     }
 
