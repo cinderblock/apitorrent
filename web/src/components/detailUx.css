@@ -812,7 +812,8 @@
   background: color-mix(in srgb, var(--err) 14%, transparent);
 }
 
-.tracker-badge-pending {
+.tracker-badge-pending,
+.tracker-badge-unused {
   color: var(--muted);
   background: var(--surface-2);
 }

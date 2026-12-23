@@ -1601,6 +1601,10 @@ msgstr "{utp} uTP · {tcp} TCP"
 msgid "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
 msgstr "{waiting, plural, one {# Magnet-Link ausgelassen, der noch auf seine Metadaten wartet.} other {# Magnet-Links ausgelassen, die noch auf ihre Metadaten warten.}}"
 
+#: src/components/StatusTips.tsx
+msgid "{webrtc} WebRTC"
+msgstr "{webrtc} WebRTC"
+
 #: src/rules/cleanup.ts
 msgid "{when}: {what}"
 msgstr "{when}: {what}"
@@ -2652,6 +2656,10 @@ msgid "Appearance"
 msgstr "Darstellung"
 
 #: src/settings/ServerSections.tsx
+msgid "Applies immediately. While this is off, WebSocket trackers aren't contacted."
+msgstr "Gilt sofort. Solange dies aus ist, werden WebSocket-Tracker nicht kontaktiert."
+
+#: src/settings/ServerSections.tsx
 msgid "Applies once a ratio or a time is set"
 msgstr "Gilt, sobald eine Ratio oder eine Zeit festgelegt ist"
 
@@ -3646,6 +3654,10 @@ msgstr "sich mit den Hosts verbinden, die Sie in seiner Einstellung `{p}` eingeb
 #: src/plugins/settingsSchema.ts
 msgid "connect to the hosts you enter in its `{p}` setting, on your own network too"
 msgstr "sich mit den Hosts verbinden, die Sie in seiner Einstellung `{p}` eingeben, auch in Ihrem eigenen Netzwerk"
+
+#: src/settings/ServerSections.tsx
+msgid "Connect to WebTorrent peers"
+msgstr "Mit WebTorrent-Peers verbinden"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Connect with this profile to check mappings against the server."
@@ -4957,6 +4969,10 @@ msgstr "Außer passende Dateien"
 msgid "except tagged {tags}"
 msgstr "außer mit Tag {tags}"
 
+#: src/settings/ServerSections.tsx
+msgid "Exchange data with people who use torrents in a web browser. This applies only to torrents with a WebSocket tracker (ws:// or wss://): the tracker introduces peers, and they connect directly over WebRTC. The tracker and those peers see your IP address, as with any other tracker or peer."
+msgstr "Daten mit Personen austauschen, die Torrents im Webbrowser verwenden. Das betrifft nur Torrents mit einem WebSocket-Tracker (ws:// oder wss://): Der Tracker vermittelt Peers, und diese verbinden sich direkt über WebRTC. Der Tracker und diese Peers sehen Ihre IP-Adresse, wie jeder andere Tracker oder Peer auch."
+
 #: src/components/torrentMenuModel.tsx
 msgid "Exclude"
 msgstr "Ausschließen"
@@ -5239,8 +5255,8 @@ msgid "Flags"
 msgstr "Flags"
 
 #: src/components/DetailPane.tsx
-msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
-msgstr "Flags: O von uns aufgebaute Verbindung, C wir drosseln ihn (choke), I wir wollen seine Teile, c er drosselt uns, i er will unsere Teile, P auf Bewährung (Verdacht auf fehlerhafte Daten, erhält nur ganze Teile), U über uTP, E verschlüsselt."
+msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, W over WebRTC, E encrypted."
+msgstr "Flags: O von uns aufgebaute Verbindung, C wir drosseln ihn (choke), I wir wollen seine Teile, c er drosselt uns, i er will unsere Teile, P auf Bewährung (Verdacht auf fehlerhafte Daten, erhält nur ganze Teile), U über uTP, W über WebRTC, E verschlüsselt."
 
 #: src/components/FilesTreeTab.tsx
 msgid "Flat"
@@ -7898,8 +7914,8 @@ msgid "Not added: this IP address is on a blocklist"
 msgstr "Nicht hinzugefügt: Diese IP-Adresse steht auf einer Sperrliste"
 
 #: src/components/trackerTiers.ts
-msgid "Not an http, https or udp tracker URL: {urls}"
-msgstr "Keine Tracker-URL mit http, https oder udp: {urls}"
+msgid "Not an http, https, udp, ws, or wss tracker URL: {urls}"
+msgstr "Keine Tracker-URL mit http, https, udp, ws oder wss: {urls}"
 
 #: src/components/DetailPane.tsx
 msgid "Not announced yet"
@@ -8026,6 +8042,14 @@ msgstr "Nicht Tracker"
 #: src/components/Unpacking.tsx
 msgid "Not unpacked"
 msgstr "Nicht entpackt"
+
+#: src/components/DetailPane.tsx
+msgid "Not used"
+msgstr "Nicht verwendet"
+
+#: src/settings/ServerSections.tsx
+msgid "Not used while a proxy is set (under Proxy, below). WebRTC can't go through a proxy, so WebSocket trackers aren't contacted."
+msgstr "Wird nicht verwendet, solange ein Proxy eingestellt ist (weiter unten unter „Proxy“). WebRTC kann nicht über einen Proxy laufen, daher werden WebSocket-Tracker nicht kontaktiert."
 
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
@@ -8386,6 +8410,10 @@ msgstr "optional"
 #: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Optional"
 msgstr "Optional"
+
+#: src/settings/ServerSections.tsx
+msgid "Optional: none is used unless you enter one. It helps browsers connect when the peer port isn't open to the internet. This outside server sees your IP address."
+msgstr "Optional: Ohne Eintrag wird keiner verwendet. Er hilft Browsern beim Verbinden, wenn der Peer-Port aus dem Internet nicht erreichbar ist. Dieser externe Server sieht Ihre IP-Adresse."
 
 #: src/components/FoundClients.tsx
 msgid "Options…"
@@ -10982,6 +11010,10 @@ msgstr "SSL"
 msgid "SSL certificate"
 msgstr "SSL-Zertifikat"
 
+#: src/components/DetailPane.tsx
+msgid "SSL torrents don't use WebSocket trackers."
+msgstr "SSL-Torrents verwenden keine WebSocket-Tracker."
+
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
 msgstr "Fester „Neueste“-Pfad"
@@ -11162,6 +11194,10 @@ msgstr "eigene Daten speichern"
 #: src/settings/ServerSections.tsx
 msgid "Stored, never shown ({state})"
 msgstr "Gespeichert, nie angezeigt ({state})"
+
+#: src/settings/ServerSections.tsx
+msgid "STUN server"
+msgstr "STUN-Server"
 
 #: src/components/chartMenuModel.tsx
 msgid "Style"
@@ -11535,8 +11571,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "Der Import findet {clients} auf diesem Server und behält Dateien, Fortschritt und Labels jedes Torrents bei."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, Proxy und Länder der Peers"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, and peer countries"
+msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, WebTorrent, Proxy und Länder der Peers"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -11773,6 +11809,10 @@ msgstr "Der Standardordner des Bereichs"
 #: src/components/ImportWizard.tsx
 msgid "The space's short name takes lowercase letters, digits and hyphens."
 msgstr "Der Kurzname des Bereichs darf nur Kleinbuchstaben, Ziffern und Bindestriche enthalten."
+
+#: src/settings/model.ts
+msgid "The STUN server must be a host name or an IP address, with an optional port (host or host:port)."
+msgstr "Der STUN-Server muss ein Hostname oder eine IP-Adresse sein, optional mit Port (Host oder Host:Port)."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "The ticked ones replace the space's settings; the seed limits go on each imported torrent, since spaces have none of their own."
@@ -12390,8 +12430,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker-Passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank webtorrent webrtc websocket browser webbrowser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -13155,6 +13195,10 @@ msgstr "Weboberfläche"
 msgctxt "qBittorrent's, inside a sentence"
 msgid "Web UI"
 msgstr "Weboberfläche"
+
+#: src/components/DetailPane.tsx
+msgid "WebSocket trackers aren't used while WebTorrent is off or a proxy is set."
+msgstr "WebSocket-Tracker werden nicht verwendet, solange WebTorrent aus oder ein Proxy eingestellt ist."
 
 #: src/settings/altSpeeds.ts
 msgid "Wed"

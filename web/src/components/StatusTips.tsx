@@ -138,7 +138,9 @@ export function ConnectionsTip({
     if (active > 0) {
       rows.push([t`Peers`, `${plural({ seeds: detail.seeds }, { one: "# seed", other: "# seeds" })} · ${plural({ leechers: detail.leechers }, { one: "# leecher", other: "# leechers" })}`]);
       rows.push([t`Direction`, t`${{ incoming: detail.incoming }} in · ${{ outgoing: detail.outgoing }} out`]);
-      rows.push([t`Transport`, t`${{ utp: detail.utpPeers }} uTP · ${{ tcp: detail.tcpPeers }} TCP`]);
+      const transports = [t`${{ utp: detail.utpPeers }} uTP · ${{ tcp: detail.tcpPeers }} TCP`];
+      if (detail.webrtcPeers > 0) transports.push(t`${{ webrtc: detail.webrtcPeers }} WebRTC`);
+      rows.push([t`Transport`, transports.join(" · ")]);
       rows.push([t`Encrypted`, t`${{ encrypted: detail.encrypted }} of ${active}`]);
     }
     const transport = detail.proxyPeers ? t`TCP only (proxy)` : detail.utp ? t`TCP + uTP` : t`TCP only`;

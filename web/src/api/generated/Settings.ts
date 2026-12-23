@@ -21,6 +21,7 @@ import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { Unpack } from "./Unpack";
 import type { WatchFolder } from "./WatchFolder";
+import type { WebRtcSettings } from "./WebRtcSettings";
 
 /**
  * Instance-wide settings. Rates are bytes per second; 0 means unlimited throughout.
@@ -164,4 +165,9 @@ backup: BackupSettings,
  * without it keeps the stored ones, so a client that doesn't know this setting can't
  * send traffic out another way; the API always gives it.
  */
-networks: NetworkSettings, };
+networks: NetworkSettings, 
+/**
+ * Peers in web browsers. A settings update without it keeps the stored one, so a client
+ * that doesn't know this setting can't turn it on; the API always gives it.
+ */
+webrtc: WebRtcSettings, };

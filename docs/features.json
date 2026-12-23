@@ -215,7 +215,7 @@
         },
         {
           "name": "WebTorrent peers",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "partly",

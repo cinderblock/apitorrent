@@ -23,6 +23,7 @@ import type {
   TorrentDetail,
   TorrentState,
   TorrentSummary,
+  TrackerInfo,
 } from "@apitorrent/plugin-sdk";
 
 import { joinPath } from "./paths";
@@ -99,7 +100,7 @@ export function contentPath(t: TorrentSummary, d: TorrentDetail | undefined): st
 }
 
 function trackerUrl(d: TorrentDetail | undefined): string {
-  const working = d?.trackerStatus.find((s) => !s.error && s.peers !== null);
+  const working = d?.trackerStatus.find((s) => !s.error && answered(s));
   return working?.url ?? "";
 }
 
@@ -300,6 +301,11 @@ const TRACKER_NOT_CONTACTED = 1;
 const TRACKER_WORKING = 2;
 const TRACKER_NOT_WORKING = 4;
 
+/** Whether a tracker has answered. One over WebSocket counts the swarm, but lists no peers. */
+function answered(s: TrackerInfo): boolean {
+  return s.peers !== null || s.seeders !== null || s.leechers !== null;
+}
+
 /** `torrents/trackers`: the DHT, PeX and LSD pseudo-entries first, as qBittorrent lists them. */
 export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
   const pseudo = ["** [DHT] **", "** [PeX] **", "** [LSD] **"].map((url) => ({
@@ -318,7 +324,7 @@ export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
     num_leeches: s.leechers ?? -1,
     num_peers: s.peers ?? -1,
     num_seeds: s.seeders ?? -1,
-    status: s.error ? TRACKER_NOT_WORKING : s.peers === null ? TRACKER_NOT_CONTACTED : TRACKER_WORKING,
+    status: s.unused ? TRACKER_DISABLED : s.error ? TRACKER_NOT_WORKING : answered(s) ? TRACKER_WORKING : TRACKER_NOT_CONTACTED,
     tier: s.tier,
     url: s.url,
   }));
@@ -364,7 +370,7 @@ function peer(t: TorrentSummary, p: PeerInfo) {
   const { ip, port } = splitAddress(p.address) ?? { ip: p.address, port: 0 };
   return {
     client: p.client,
-    connection: p.flags.includes("U") ? "μTP" : "BT",
+    connection: p.flags.includes("U") ? "μTP" : p.flags.includes("W") ? "WebRTC" : "BT",
     country_code: p.country?.toLowerCase() ?? "",
     dl_speed: p.downloadRate,
     downloaded: p.downloaded,

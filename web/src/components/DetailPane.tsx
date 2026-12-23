@@ -642,6 +642,7 @@ function PeerList({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
               >
                 <td className="cell-path">
                   <CopyableValue value={p.address} what={tr`peer address`} />
+                  {p.flags.includes("W") && <span className="chip">WebRTC</span>}
                   {!readOnly && (
                     <button
                       type="button"
@@ -680,7 +681,7 @@ function PeerList({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
       <p className="hint muted">
         <Trans>
           Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
-          pieces only), U over uTP, E encrypted.
+          pieces only), U over uTP, W over WebRTC, E encrypted.
         </Trans>
       </p>
       {detail.countriesFrom && (
@@ -934,9 +935,11 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                     <div className="tracker-status-line">
                       <span className={`tracker-badge tracker-badge-${state}`}>
                         <span className="tracker-dot" aria-hidden="true" />
-                        {state === "working" ? tr`Working` : state === "error" ? tr`Error` : tr`Pending`}
+                        {state === "working" ? tr`Working` : state === "error" ? tr`Error` : state === "unused" ? tr`Not used` : tr`Pending`}
                       </span>
-                      {t.error ? (
+                      {state === "unused" ? (
+                        <span className="muted">{detail.ssl ? tr`SSL torrents don't use WebSocket trackers.` : tr`WebSocket trackers aren't used while WebTorrent is off or a proxy is set.`}</span>
+                      ) : t.error ? (
                         <span className="tracker-error-msg">{t.error}</span>
                       ) : state === "pending" ? (
                         <span className="muted"><Trans>Not announced yet</Trans></span>

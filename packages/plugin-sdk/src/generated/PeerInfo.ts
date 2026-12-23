@@ -11,7 +11,7 @@ address: string, client: string, progress: number, downloadRate: number, uploadR
 /**
  * One letter each, like other clients show: `O` outbound, `C` we choke it, `I` we're
  * interested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,
- * `E` encrypted.
+ * `W` over WebRTC, `E` encrypted.
  */
 flags: string, 
 /**

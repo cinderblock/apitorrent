@@ -98,8 +98,9 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-wire` | The sans-IO peer wire protocol: handshake, messages, extension protocol. Pure state machines, no sockets. |
 | `crates/apitorrent-mse` | Message Stream Encryption (MSE/PE): sans-IO initiator and receiver handshakes, and `MseStream` over any async byte stream. |
 | `crates/apitorrent-utp` | uTP (BEP 29) with LEDBAT congestion control: a sans-IO connection, a socket multiplexer and tokio streams. |
-| `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP or uTP, encrypted or not, and drives the DHT. |
-| `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy. Pure codecs plus a shared async client. |
+| `crates/apitorrent-rtc` | WebRTC data channels as byte streams (`str0m`, sans-IO): offers and answers that name only the addresses they are given, on a UDP port shared with uTP. |
+| `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
+| `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
@@ -165,7 +166,7 @@ licence notices intact.
 | Core protocol | BEP 3, 6 (fast), 10 (extension protocol), 20 (peer id), 21 (partial seeds: `upload_only` in the handshake and libtorrent's `upload_only` message), libtorrent's `lt_donthave` |
 | Metadata | BEP 9 (magnet metadata), 12 (multitracker), 47 (pad files, attributes), 52 (v2, hybrid), 53 (magnet file selection) |
 | Discovery | BEP 5 (DHT), 11 (PEX), 14 (LSD), 15 (UDP tracker), 23 (compact), 7 / 32 (IPv6), 48 (scrape) |
-| Transport | TCP, BEP 29 (uTP), BEP 55 (holepunch), MSE/PE encryption, TLS for SSL torrents, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
+| Transport | TCP, BEP 29 (uTP), WebRTC data channels (WebTorrent), BEP 55 (holepunch), MSE/PE encryption, TLS for SSL torrents, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
 | Data | BEP 19 (webseeds), 17 (HTTP seeds). Not BEP 30, the superseded v1 merkle extension. |
 | Picking | rarest-first with availability tracking, priorities, sequential and streaming deadlines, first and last pieces first, endgame |
 | Choking | tit-for-tat with optimistic unchoke, a rate-based seed choker, upload slots (per session, or per torrent), BEP 16 super-seeding (libtorrent's non-strict mode: a peer gets a new piece once it has one it was shown) |
@@ -211,6 +212,29 @@ certificate its publisher signed, and nobody else. It works as in libtorrent
 - The user's certificate belongs to a torrent in a space (`certificates` table, `PUT
   /torrents/{id}/certificate`). Its private key is stored like the proxy password: never given back,
   logged, or exported, but in backups. Imports from qBittorrent and Deluge bring certificates along.
+
+**WebTorrent.** Peers in web browsers speak the ordinary peer protocol over WebRTC data channels, and
+WebSocket trackers (`ws://`, `wss://`) introduce them (`apitorrent_engine::webrtc`,
+`apitorrent_tracker::ws`, `apitorrent-rtc`; the wire details are in
+[`plans/webtorrent.md`](../plans/webtorrent.md)):
+
+- A WebSocket tracker is in the tiers like any other. An announce that wants peers carries up to five
+  offers, which the tracker passes to peers of its choice; their answers, and other peers' offers, come
+  back over the same connection. TLS certificates are checked as for HTTPS trackers.
+- WebRTC shares the peer port's UDP socket with uTP; the first bytes of a datagram tell them apart. So
+  the network interfaces and the port forward hold for it as they do for uTP. Nothing is opened until a
+  torrent has a WebSocket tracker to announce to.
+- An offer or answer names only the peer port on public addresses we already know, or the LAN address
+  when the tracker itself isn't on a public address. No server is asked for more unless the user names
+  a STUN server (`Settings::webrtc`). There is no TURN.
+- WebRTC can't go through a proxy. With any proxy set, with the setting off, and for SSL torrents, whose
+  peers must show the publisher's certificate, WebSocket trackers are listed as unused
+  (`TrackerInfo::unused`) and never contacted.
+- An offer from a stranger is only answered while the torrent wants peers, and within the connection
+  limits and rate. Addresses on the blocklist, banned ones, and ones that aren't public (unless the
+  tracker isn't either) are never sent anything. Sizes, counts, and times have limits.
+- These peers aren't dialed again, aren't passed on over PEX, and don't count as proof that the port is
+  open. A peer that is connected over TCP or uTP as well keeps that connection.
 
 **Requests and uploads.** A peer may queue up to our `reqq` requests (2000). Queued requests are read from disk only as its send budget allows: piece
 bytes being read or not yet written to its socket stay under about one second of its

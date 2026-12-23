@@ -42,7 +42,7 @@ export function tiersProblem(tiers: string[][]): string | null {
   const twice = duplicateUrls(tiers);
   if (twice.length > 0) return t`Listed twice: ${{ urls: twice.join(", ") }}`;
   const bad = badUrls(tiers);
-  return bad.length > 0 ? t`Not an http, https or udp tracker URL: ${{ urls: bad.join(", ") }}` : null;
+  return bad.length > 0 ? t`Not an http, https, udp, ws, or wss tracker URL: ${{ urls: bad.join(", ") }}` : null;
 }
 
 /** Move the tier at `index` up (`-1`) or down (`+1`); out of range leaves it. */
@@ -65,12 +65,12 @@ export function duplicateUrls(tiers: string[][]): string[] {
   return twice;
 }
 
-/** Lines that aren't http, https or udp URLs (the server refuses those). */
+/** Lines that aren't http, https, udp, ws, or wss URLs (the server refuses those). */
 export function badUrls(tiers: string[][]): string[] {
   return tiers.flat().filter((u) => {
     try {
       const url = new URL(u);
-      return !["http:", "https:", "udp:"].includes(url.protocol) || url.hostname === "";
+      return !["http:", "https:", "udp:", "ws:", "wss:"].includes(url.protocol) || url.hostname === "";
     } catch {
       return true;
     }

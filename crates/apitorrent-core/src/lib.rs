@@ -653,6 +653,7 @@ impl Core {
         let spaces: BTreeMap<SpaceId, Space> =
             db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
         session_config.networks = settings::networks(&settings, spaces.values());
+        session_config.webrtc = settings::webrtc(&settings);
         // Force proxy: what can't go through the proxy doesn't start at all, whatever the
         // discovery settings say (`ports::apply_discovery` only ever turns these off).
         if settings::forces_proxy(&settings) {
@@ -784,7 +785,7 @@ impl Core {
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
     /// keeps the stored one, an empty string removes it. Settings without `networks`
-    /// keep the network interfaces.
+    /// keep the network interfaces, and those without `webrtc` keep that.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
         match new.proxy.password.as_deref() {
             None => new.proxy.password = self.settings().proxy.password,
@@ -798,6 +799,9 @@ impl Core {
         new.unpack_password_count = 0;
         if new.networks.is_none() {
             new.networks = self.settings().networks;
+        }
+        if new.webrtc.is_none() {
+            new.webrtc = self.settings().webrtc;
         }
         new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
@@ -863,11 +867,18 @@ impl Core {
         let session = &self.inner.session;
         self.apply_speeds();
         session.set_encryption(settings::encryption_policy(s.encryption));
+        // On both sides of the proxy, so that turning one off never lets the other's peers
+        // through in between.
+        let webrtc = settings::webrtc(&s);
+        if !webrtc.on {
+            set_webrtc(session, webrtc.clone());
+        }
         if let Err(e) = session.set_proxy(settings::proxy_settings(&s.proxy)) {
             // Only stored settings from another version could get here; new ones are
             // validated, and a valid proxy always applies.
             tracing::error!(error = %e, "the proxy settings don't apply");
         }
+        set_webrtc(session, webrtc);
         session.set_connection_limits(
             s.max_connections as usize,
             s.max_half_open as usize,
@@ -5881,6 +5892,7 @@ impl Core {
                     warning: t.warning,
                     notes: t.quirks.iter().copied().map(tracker_note).collect(),
                     next_announce_at: t.next.map(unix_ms),
+                    unused: t.unused,
                 })
                 .collect(),
         })
@@ -6039,9 +6051,10 @@ impl Core {
             mut incoming,
             mut outgoing,
             mut utp_peers,
+            mut webrtc_peers,
             mut tcp_peers,
             mut encrypted,
-        ) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+        ) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
         {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             for (key, entry) in torrents.iter() {
@@ -6052,7 +6065,8 @@ impl Core {
                 incoming = incoming.saturating_add(es.incoming);
                 outgoing = outgoing.saturating_add(es.peers.saturating_sub(es.incoming));
                 utp_peers = utp_peers.saturating_add(es.utp);
-                tcp_peers = tcp_peers.saturating_add(es.peers.saturating_sub(es.utp));
+                webrtc_peers = webrtc_peers.saturating_add(es.webrtc);
+                tcp_peers = tcp_peers.saturating_add(es.peers.saturating_sub(es.utp + es.webrtc));
                 encrypted = encrypted.saturating_add(es.encrypted);
             }
         }
@@ -6073,9 +6087,11 @@ impl Core {
             incoming,
             outgoing,
             utp_peers,
+            webrtc_peers,
             tcp_peers,
             encrypted,
             utp: s.utp_enabled(),
+            webrtc: s.webrtc_active(),
             encryption: settings.encryption,
             proxy_peers,
             force_proxy: s.forced(),
@@ -6576,6 +6592,7 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
             seeds: 0,
             incoming: 0,
             utp: 0,
+            webrtc: 0,
             encrypted: 0,
             tracker_seeds: None,
             tracker_leechers: None,
@@ -6786,6 +6803,7 @@ fn peer_info(
         (p.peer_interested, 'i'),
         (p.on_parole, 'P'),
         (p.transport == Transport::Utp, 'U'),
+        (p.transport == Transport::WebRtc, 'W'),
         (p.encrypted, 'E'),
     ] {
         if on {
@@ -7047,6 +7065,12 @@ fn held_dir_for(data_dir: &std::path::Path, save_path: &std::path::Path) -> Path
     }
 }
 
+fn set_webrtc(session: &Session, settings: apitorrent_engine::WebRtc) {
+    if let Err(e) = session.set_webrtc(settings) {
+        tracing::error!(error = %e, "the WebRTC setting doesn't apply");
+    }
+}
+
 /// Makes concurrent probes' file names unique.
 static PROBE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -7054,7 +7078,7 @@ static PROBE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 const MAX_TRACKERS: usize = 200;
 
 /// Announce tiers as given by a user: trimmed, empty tiers dropped, each URL `http`,
-/// `https` or `udp` and listed once.
+/// `https`, `udp`, `ws`, or `wss` and listed once.
 fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -7067,11 +7091,12 @@ fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
             }
             let ok = url.len() <= 2048
                 && url::Url::parse(&url).is_ok_and(|u| {
-                    matches!(u.scheme(), "http" | "https" | "udp") && u.host().is_some()
+                    matches!(u.scheme(), "http" | "https" | "udp" | "ws" | "wss")
+                        && u.host().is_some()
                 });
             if !ok {
                 return Err(CoreError::InvalidRequest(format!(
-                    "{url:?} is not an http, https or udp tracker URL"
+                    "{url:?} is not an http, https, udp, ws, or wss tracker URL"
                 )));
             }
             if !seen.insert(url.clone()) {

@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_engine::netif;
 use apitorrent_engine::{NetworkMember, NetworkSet, Networks, SessionConfig, UplinkReport};
-use apitorrent_types::network::{self, NetworkChoice, NetworkSettings};
+use apitorrent_types::network::{self, NetworkChoice, NetworkSettings, WebRtcSettings};
 use apitorrent_types::spaces::Space;
 use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
@@ -59,12 +59,13 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
         networks: Some(NetworkSettings::default()),
+        webrtc: Some(WebRtcSettings::default()),
     }
 }
 
 /// The settings as the database has them, or the defaults when it has none. Settings that
-/// don't parse are replaced by the defaults too, except for the network interfaces: losing
-/// those would send traffic out another way.
+/// don't parse are replaced by the defaults too, except for the network interfaces and WebRTC:
+/// losing those would send traffic out another way.
 ///
 /// # Errors
 ///
@@ -84,8 +85,35 @@ pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Sett
     });
     Ok(Settings {
         networks,
+        webrtc: Some(stored_webrtc(json)),
         ..settings
     })
+}
+
+/// The stored WebRTC settings: the defaults when they are from before there were any, and off
+/// when they can't be read.
+fn stored_webrtc(json: &str) -> WebRtcSettings {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        webrtc: Option<WebRtcSettings>,
+    }
+    match serde_json::from_str::<Stored>(json) {
+        Ok(stored) => stored.webrtc.unwrap_or_default(),
+        Err(_) => WebRtcSettings {
+            enabled: false,
+            ..WebRtcSettings::default()
+        },
+    }
+}
+
+/// The engine's WebRTC settings for these. A STUN server that isn't one was refused when it was
+/// set.
+pub fn webrtc(s: &Settings) -> apitorrent_engine::WebRtc {
+    let s = s.webrtc.clone().unwrap_or_default();
+    apitorrent_engine::WebRtc {
+        on: s.enabled,
+        stun: s.stun_server.parse().ok(),
+    }
 }
 
 /// Which network interfaces the stored settings name. Those from before there could be
@@ -376,6 +404,13 @@ pub fn validate(s: &Settings) -> Result<(), String> {
             return Err("a peer port and the DHT port must differ".into());
         }
     }
+    if let Some(w) = &s.webrtc
+        && !w.stun_server.trim().is_empty()
+    {
+        w.stun_server
+            .parse::<apitorrent_engine::StunServer>()
+            .map_err(|e| e.to_string())?;
+    }
     crate::blocklist::validate(&s.blocklist)?;
     crate::countries::validate(&s.peer_countries)?;
     crate::speeds::validate(&s.alt_speeds)?;
@@ -553,6 +588,12 @@ mod tests {
         // Without any they were never set. When they can't be read, nothing may start.
         assert_eq!(networks(&read("{}").unwrap(), []), any);
         assert!(read(r#"{"networks": {"interfaces": 7}}"#).is_err());
+        // WebRTC stays off when it was, and when that can't be read.
+        for webrtc in [r#"{"enabled": false}"#, "7"] {
+            let json = format!(r#"{{"maxConnections": "many", "webrtc": {webrtc}}}"#);
+            assert!(!super::webrtc(&read(&json).unwrap()).on, "{webrtc}");
+        }
+        assert!(super::webrtc(&read("{}").unwrap()).on);
         assert!(read(r#"{"networks": {"interfaces": [{"backup": true}]}}"#).is_err());
         assert!(read("{").is_err());
         // Settings stored before there were any.

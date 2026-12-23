@@ -209,6 +209,7 @@ describe("multiDetailModel", () => {
               warning: null,
               notes: [],
               nextAnnounceAt: null,
+              unused: false,
             },
             {
               url: "udp://beta.example:6969",
@@ -220,6 +221,7 @@ describe("multiDetailModel", () => {
               warning: null,
               notes: [],
               nextAnnounceAt: null,
+              unused: false,
             },
           ],
         }),

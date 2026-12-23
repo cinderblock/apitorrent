@@ -1707,6 +1707,7 @@ export function MultiPeersTab({
             >
               <td className="cell-path">
                 <CopyableValue value={p.address} what={tr`peer address`} />
+                {p.flags.includes("W") && <span className="chip">WebRTC</span>}
                 {!readOnly && (
                   <button
                     type="button"

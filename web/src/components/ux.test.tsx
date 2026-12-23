@@ -244,6 +244,7 @@ describe("TrackersTab", () => {
           warning: null,
           notes: [],
           nextAnnounceAt: null,
+          unused: false,
         },
         {
           url: "udp://backup.example.org:6969/announce",
@@ -255,6 +256,7 @@ describe("TrackersTab", () => {
           warning: "slow announce",
           notes: [],
           nextAnnounceAt: Date.UTC(2026, 11, 19, 21, 51),
+          unused: false,
         },
       ],
       true,

@@ -346,7 +346,7 @@ export function aggregateTrackers(
           const st = trackerState(info);
           if (st === "working") a.workingCount++;
           else if (st === "error") a.errorCount++;
-          else a.pendingCount++;
+          else if (st === "pending") a.pendingCount++;
         }
         if (info.error) a.errors.add(info.error);
         if (info.warning) a.warnings.add(info.warning);

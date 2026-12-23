@@ -94,9 +94,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, and peer countries`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "peerCountries"],
     visible: always,
   },
   {
@@ -264,6 +264,7 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
+  if (!isStunServer(draft.webrtc.stunServer)) out.push({ section: "network", message: t`The STUN server must be a host name or an IP address, with an optional port (host or host:port).` });
   const altSpeeds = altSpeedsProblem(draft.altSpeeds);
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
@@ -271,6 +272,16 @@ export function draftProblems(draft: Settings): Problem[] {
   const countries = countriesProblem(draft.peerCountries);
   if (countries) out.push({ section: "network", message: countries });
   return out;
+}
+
+/** Whether the daemon takes this as a STUN server: empty, `host`, `host:port`, or those after `stun:`. */
+export function isStunServer(text: string): boolean {
+  const server = text.trim().replace(/^stun:/, "");
+  if (text.trim() === "") return true;
+  // A bare IPv6 address has no port.
+  if (/^[0-9a-f:.]*:[0-9a-f.]*:[0-9a-f:.]*$/i.test(server)) return true;
+  const m = /^(?:\[[0-9a-f:.]+\]|[^\s:/?@[\]]+)(?::(\d{1,5}))?$/i.exec(server);
+  return m !== null && (m[1] === undefined || (Number(m[1]) > 0 && Number(m[1]) <= 65535));
 }
 
 /** The draft as it is sent: names, hosts, paths, the interfaces and the blocklist's source trimmed. */
@@ -285,6 +296,7 @@ export function forSaving(draft: Settings): Settings {
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    webrtc: { ...draft.webrtc, stunServer: draft.webrtc.stunServer.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },

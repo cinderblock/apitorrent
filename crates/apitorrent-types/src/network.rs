@@ -41,6 +41,30 @@ pub struct NetworkChoice {
     pub peer_port: u16,
 }
 
+/// Peers in web browsers, over WebRTC, which WebSocket trackers (`ws://` and `wss://`) bring
+/// together. Applies at once. They can't go through a proxy, so while one is set, none are met
+/// and those trackers aren't contacted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct WebRtcSettings {
+    /// While it is off, WebSocket trackers aren't contacted either.
+    pub enabled: bool,
+    /// A STUN server, `host` or `host:port`, that is asked how the internet sees the peer port.
+    /// It helps browsers reach us when the port isn't open, and it learns our IP address.
+    /// Empty: none is asked.
+    pub stun_server: String,
+}
+
+impl Default for WebRtcSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            stun_server: String::new(),
+        }
+    }
+}
+
 /// How a network interface is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
