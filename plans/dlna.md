@@ -64,7 +64,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   DLNA. It is added only with the right pairing code. Kodi browses its folder through the first
   server, plays a film from it, and skips ahead; the first server keeps no copy. Its token gets 403
   for the list of torrents. Once revoked, the first server says the token isn't accepted.
-- [ ] Clippy for Windows, full CI on the branch
+- [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
 - [ ] A real TV: only the user can try
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
