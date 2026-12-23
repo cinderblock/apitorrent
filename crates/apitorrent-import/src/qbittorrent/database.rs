@@ -207,6 +207,10 @@ fn stored(row: &Row<'_>) -> Result<Stored, rusqlite::Error> {
         stopped: on("stopped")?,
         forced: text(row, "operating_mode")?.as_deref() == Some("Forced"),
         queue: None,
-        own_certificate: filled("ssl_certificate")?.is_some(),
+        certificate: super::certificate(
+            filled("ssl_certificate")?,
+            filled("ssl_private_key")?,
+            filled("ssl_dh_params")?,
+        ),
     })
 }

@@ -232,6 +232,14 @@ pub(crate) struct Add {
     /// Put them at the front of the queue.
     #[arg(long)]
     pub(crate) first: bool,
+
+    /// For SSL torrents: the certificate their publisher gave you, a PEM file on this computer.
+    #[arg(long, value_name = "FILE", requires = "key")]
+    pub(crate) certificate: Option<PathBuf>,
+
+    /// The certificate's private key, a PEM file without a passphrase.
+    #[arg(long, value_name = "FILE", requires = "certificate")]
+    pub(crate) key: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

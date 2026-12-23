@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use apitorrent_bencode::{DecodeOptions, Dict, Value};
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
 use crate::files::Files;
@@ -92,7 +93,7 @@ struct Stored {
     /// Started outside the queue.
     forced: bool,
     queue: Option<u32>,
-    own_certificate: bool,
+    certificate: Option<CertificateFiles>,
 }
 
 /// qBittorrent's share limits, of a torrent, of a category or global. A value below zero is
@@ -495,7 +496,11 @@ fn from_fastresume(id: &str, resume: Vec<u8>, metadata: Option<Vec<u8>>) -> Resu
         stopped: stopped(d),
         forced: !libtorrent::flag(d, b"paused") && !libtorrent::flag(d, b"auto_managed"),
         queue: None,
-        own_certificate: filled(b"qBt-sslCertificate").is_some(),
+        certificate: certificate(
+            filled(b"qBt-sslCertificate"),
+            filled(b"qBt-sslPrivateKey"),
+            filled(b"qBt-sslDhParams"),
+        ),
         metadata,
         resume: Vec::new(),
         saved_at: None,
@@ -582,10 +587,21 @@ fn torrent(
         .values()
         .any(|n| n.ends_with(UNFINISHED))
         .then(|| UNFINISHED.to_owned());
-    if s.own_certificate {
-        t.not_carried.push("its own SSL certificate".to_owned());
-    }
+    t.certificate = s.certificate;
     Ok(t)
+}
+
+/// What an SSL torrent's peers are shown, if it is all there.
+fn certificate(
+    certificate: Option<String>,
+    key: Option<String>,
+    dh_params: Option<String>,
+) -> Option<CertificateFiles> {
+    Some(CertificateFiles {
+        certificate: certificate?,
+        private_key: Some(key?),
+        dh_params,
+    })
 }
 
 /// The magnet link of a torrent that has no metadata yet.

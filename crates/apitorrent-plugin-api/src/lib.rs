@@ -81,6 +81,7 @@ mod export {
             crate::PluginRouteAuth::export_all(&cfg),
             apitorrent_types::TorrentDetail::export_all(&cfg),
             apitorrent_types::AddTorrentRequest::export_all(&cfg),
+            apitorrent_types::ssl::StoredCertificate::export_all(&cfg),
             crate::PluginCaller::export_all(&cfg),
             crate::PluginManifest::export_all(&cfg),
             apitorrent_types::automation::ReleaseCandidate::export_all(&cfg),

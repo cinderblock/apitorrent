@@ -150,6 +150,7 @@ impl AddOptions {
             move_completed,
             unpack,
             queue_top,
+            certificate: None,
         }
     }
 }

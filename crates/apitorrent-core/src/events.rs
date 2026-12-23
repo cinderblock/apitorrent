@@ -242,6 +242,7 @@ pub(crate) mod tests {
             save_path: String::new(),
             private: false,
             error: None,
+            certificate_problem: None,
             queue_position: 0,
             forced: false,
             group: None,

@@ -24,6 +24,7 @@ mod authn;
 mod automation_routes;
 mod backup_routes;
 mod base_path;
+mod certificate_routes;
 mod content_routes;
 mod create_routes;
 mod download;
@@ -399,6 +400,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_label))
         .routes(routes!(routes::set_tags))
         .routes(routes!(routes::set_trackers))
+        .merge(certificate_routes::router())
         .routes(routes!(routes::add_peers))
         .routes(routes!(routes::queue_move))
         .routes(routes!(routes::force_start))

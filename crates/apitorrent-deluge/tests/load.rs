@@ -236,6 +236,56 @@ fn missing_pieces_are_warnings_not_failures() {
     assert_eq!(state.warnings.len(), 2, "{:?}", state.warnings);
 }
 
+/// An SSL torrent's own certificate comes over, or else the default one.
+#[test]
+fn certificates_of_ssl_torrents() {
+    let dir = fake_deluge();
+    let ssl = TorrentBuilder::new("pack", Version::V1)
+        .file(FileSource::from_bytes(&[], vec![1; 40_000]))
+        .ssl_cert("the publisher's")
+        .build()
+        .unwrap();
+    let state = dir.path().join("state");
+    std::fs::write(state.join(format!("{B}.torrent")), ssl).unwrap();
+    let conf = |on: bool| {
+        let text = format!(r#"{{"file": 1, "format": 1}}{{"ssl_torrents": {on}}}"#);
+        std::fs::write(dir.path().join("core.conf"), text).unwrap();
+    };
+    let certs = dir.path().join("ssl_torrents_certs");
+    std::fs::create_dir(&certs).unwrap();
+    let write = |name: &str| std::fs::write(certs.join(name), name).unwrap();
+    let found = || {
+        let state = load(&dir);
+        let of = |id: &str| {
+            let t = state.torrents.iter().find(|t| t.id == id).unwrap();
+            let c = t.certificate.clone()?;
+            Some((c.certificate, c.private_key.unwrap(), c.dh_params))
+        };
+        let warned = state.warnings.iter().any(|w| w.starts_with(B));
+        assert_eq!(of(A), None, "not an SSL torrent");
+        (of(B), warned)
+    };
+    let files = |name: &str, dh: Option<&str>| {
+        let file = |name: &str, part: &str| format!("{name}.{part}.pem");
+        let dh = dh.map(|name| file(name, "dh"));
+        Some((file(name, "crt"), file(name, "key"), dh))
+    };
+
+    conf(true);
+    assert_eq!(found(), (None, true));
+    write("default.crt.pem");
+    write("default.key.pem");
+    write("default.dh.pem");
+    assert_eq!(found(), (files("default", Some("default")), false));
+    write(&format!("{B}.crt.pem"));
+    assert_eq!(found(), (files("default", Some("default")), false));
+    write(&format!("{B}.key.pem"));
+    assert_eq!(found(), (files(B, Some("default")), false));
+    // Deluge doesn't use them with the setting off.
+    conf(false);
+    assert_eq!(found(), (None, false));
+}
+
 #[test]
 fn not_a_deluge_directory() {
     let dir = tempfile::tempdir().unwrap();

@@ -10,6 +10,7 @@ pub mod backup;
 mod blocklist;
 mod by_hand;
 pub mod catch_up;
+mod certificates;
 pub mod client_import;
 pub mod clients;
 pub mod content;
@@ -185,6 +186,12 @@ pub enum CoreError {
     /// The same work is already running (an import into the space, say).
     #[error("{0}")]
     Busy(String),
+    /// A certificate or its key can't be used (see `certificates`).
+    #[error("{0}")]
+    Certificate(apitorrent_engine::ssl::BadCertificate),
+    /// A certificate for a torrent that takes none, or that doesn't say so yet.
+    #[error("{0}")]
+    NotSsl(&'static str),
     /// Files couldn't go to the trash (see `trash`).
     #[error("{0}")]
     Trash(String),
@@ -212,6 +219,8 @@ impl CoreError {
             CoreError::OtherOwner(_) => "other_owner",
             CoreError::Private => "private_torrent",
             CoreError::Busy(_) => "busy",
+            CoreError::Certificate(e) => certificates::code(*e),
+            CoreError::NotSsl(_) => "not_ssl_torrent",
             CoreError::Trash(_) => "trash_failed",
             CoreError::Fetch(_) => "fetch_failed",
             CoreError::NeedsCopy(_) => "needs_copy",
@@ -284,6 +293,8 @@ struct Entry {
     moving: bool,
     /// Why its last move to another save path failed.
     move_error: Option<String>,
+    /// What an SSL torrent's peers are shown (see `certificates`).
+    certificate: Option<Box<apitorrent_engine::ssl::PeerCertificate>>,
     /// The engine's stats as `refresh` last saw them: it rebuilds a summary only when
     /// they changed, or after a write to the torrents map. Follows `handle`.
     stats_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
@@ -962,7 +973,7 @@ impl Core {
                 } else {
                     e.slow_since = None;
                 }
-                if !e.paused && stats.error.is_none() {
+                if !e.paused && stats.error.is_none() && mine.certificate.is_none() {
                     by_space
                         .entry(key.space)
                         .or_default()
@@ -986,7 +997,10 @@ impl Core {
             }
             let active = settings::plan(&chosen, &q);
             for (key, e) in torrents.iter_mut() {
-                if e.paused || e.handle.stats().error.is_some() {
+                let stats = e.handle.stats();
+                // One without a certificate that works can't run, so it takes nobody's turn.
+                let cant = entry_stats(&stats, key).certificate.is_some();
+                if e.paused || stats.error.is_some() || cant {
                     continue;
                 }
                 let run = active.contains(&key.to_string());
@@ -2394,6 +2408,7 @@ impl Core {
                         t.there,
                         &choices,
                     )),
+                    certificate: t.certificate.clone(),
                 })
                 .collect();
             let imported: Vec<db::ImportedRow> =
@@ -2525,6 +2540,7 @@ impl Core {
             seed: t.seed,
             files: t.files.clone(),
             imported: Some(imported.clone()),
+            certificate: t.certificate.clone(),
         };
         let mut stored = self.db(move |db| db.insert_imported(&[new])).await?;
         stored.pop().expect("one was stored")?;
@@ -3535,6 +3551,7 @@ impl Core {
                     files,
                     trackers,
                     private: torrent.info.private,
+                    ssl: torrent.info.ssl_cert.is_some(),
                     comment: torrent.comment.clone(),
                     has_metadata: true,
                     suggested_space,
@@ -3577,6 +3594,7 @@ impl Core {
                     files: Vec::new(),
                     trackers,
                     private: false,
+                    ssl: false,
                     comment: None,
                     has_metadata: false,
                     suggested_space,
@@ -3635,6 +3653,9 @@ impl Core {
                 .await;
         }
         self.validate_add_options(space, &req, None)?;
+        if req.certificate.is_some() {
+            return Err(certificates::with_magnet());
+        }
         let tags = tags::checked(&req.tags)?;
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
@@ -3788,6 +3809,7 @@ impl Core {
         let low_space =
             !file_options.reserve && self.waits_for_room(file_options.downloads_to(&save_path));
         let group = settings::group_for(&self.settings(), label.as_deref()).map(str::to_owned);
+        let certificate = self.certificate_of(&key, &torrent.info).await?;
         let entry = EntryParams {
             key: key.engine(),
             trackers: Some(trackers.clone()),
@@ -3795,6 +3817,7 @@ impl Core {
             group: group.clone(),
             space: Some(engine_space(key.space)),
             paused: paused || queued,
+            certificate: certificate.as_deref().cloned(),
             tracker_session,
         };
         let (handle, joined) = {
@@ -3814,6 +3837,7 @@ impl Core {
                         peers,
                         unwanted: engine_policy(unwanted),
                         paused: entry.paused,
+                        certificate: entry.certificate.clone(),
                         tracker_session: entry.tracker_session.clone(),
                         file_priorities: Some(file_priorities.clone()),
                         file_pieces: file_options.wanted_pieces(),
@@ -3888,6 +3912,7 @@ impl Core {
                     move_errors: HashMap::new(),
                     moving: false,
                     move_error: None,
+                    certificate,
                 },
             );
         if joined {
@@ -3965,6 +3990,7 @@ impl Core {
         }
         let files = torrent.info.files.len();
         self.validate_add_options(space, &req, Some(files))?;
+        certificates::for_new(&torrent.info, req.certificate.as_ref())?;
         let tags = tags::checked(&req.tags)?;
         let chosen = req.file_priorities.is_some();
         let mut prios = match req.file_priorities {
@@ -4049,7 +4075,12 @@ impl Core {
         };
         let queue_position = row.queue_position;
         let added_at = row.added_at;
-        self.db(move |db| db.insert_torrent(&row)).await?;
+        let (k, certificate) = (key.clone(), req.certificate);
+        self.db(move |db| {
+            db.insert_torrent(&row)?;
+            certificate.map_or(Ok(()), |c| db.set_certificate(&k, Some(&c)))
+        })
+        .await?;
         if file_options != crate::files::FileOptions::default() {
             let json = serde_json::to_string(&file_options).expect("file options serialize");
             let k = key.clone();
@@ -5399,6 +5430,7 @@ impl Core {
                     group: x.group.clone(),
                     space: Some(engine_space(k.space)),
                     paused: x.paused || x.queued,
+                    certificate: x.certificate.as_deref().cloned(),
                     tracker_session: None,
                 })
                 .collect();
@@ -5412,6 +5444,7 @@ impl Core {
                 parts_path: Some(self.parts_path(id)),
                 unwanted: engine_policy(e.unwanted),
                 paused: e.paused || e.queued,
+                certificate: e.certificate.as_deref().cloned(),
                 file_priorities: Some(merged),
                 file_pieces,
                 limits: engine_limits(e.limits),
@@ -5687,6 +5720,7 @@ impl Core {
                 archives: Vec::new(),
                 first_last: file_options.first_last,
                 super_seed: file_options.super_seed,
+                ssl: None,
             });
         }
         let (torrent, handle, prios, unwanted_policy, limits, naming, trackers) = {
@@ -5702,10 +5736,11 @@ impl Core {
                 e.trackers.clone(),
             )
         };
-        let (file_options, move_errors, names, for_now) = {
+        let (ssl, file_options, move_errors, names, for_now) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
             (
+                certificates::status(&torrent.info, e.certificate.as_deref()),
                 e.files.clone(),
                 e.move_errors.clone(),
                 Self::shown_paths(e),
@@ -5808,6 +5843,7 @@ impl Core {
             archives: self.archives(key),
             first_last: file_options.first_last,
             super_seed: file_options.super_seed,
+            ssl,
             seed_limits: seed.limits,
             effective_seed_limits,
             seeding_secs: seed.seed_ms / 1000,
@@ -6531,6 +6567,7 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
         .unwrap_or(EntryStats {
             key: k,
             paused: true,
+            certificate: None,
             downloaded: 0,
             uploaded: 0,
             download_rate: 0,
@@ -6601,6 +6638,8 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
             TorrentState::Moving
         } else if e.paused {
             TorrentState::Paused
+        } else if mine.certificate.is_some() && state != TorrentState::Checking {
+            TorrentState::Error
         } else if e.queued && stats.error.is_none() {
             TorrentState::Queued
         } else {
@@ -6627,7 +6666,11 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         tags: e.tags.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
-        error: stats.error.or_else(|| e.move_error.clone()),
+        error: stats
+            .error
+            .or_else(|| mine.certificate.map(|p| p.to_string()))
+            .or_else(|| e.move_error.clone()),
+        certificate_problem: mine.certificate.map(certificates::problem),
         queue_position: e.queue_position,
         forced: e.forced,
         group: e.group.clone(),
@@ -6687,6 +6730,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
         error: status.last_error,
+        certificate_problem: None,
         queue_position: p.queue_position,
         forced: p.forced,
         group: None,
