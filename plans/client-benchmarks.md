@@ -208,14 +208,18 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    (2.1–3.7 cores); the prebuild took 2:42–5:36 PM PST (all seeding 10,004.9 s), round 0 ran, exit 4
    as expected. The host was busy meanwhile (19.3 cores in round 0: blower simulation and a CI build),
    which only touches the unmeasured round and the template's build. The blower thread says it will
-   stop or pause by 4:00 AM. **The night started 2026-12-23 4:05 AM PST**, pinned; Transmission's S4
-   6 of 6 ok by 4:20 AM. **To judge at the 12:15 PM check:** qBittorrent's S5-10k `r5 a1` (logged ok
-   7:19:11 AM PST, 3.17 s). The build host orchestrator thread reports another build compiled from
-   7:15:14 to about 7:18:40 AM (inside the pinning, but sharing memory, cache, and disk; 1-min load
-   about 32), and another job peaked at about 6.7 cores near 7:15:52. Compare the run's time
-   window, `hostCoresMean`, speed, CPU, and memory with the other rounds. If it overlapped, rerun it
-   (before noon under tonight's pinning; later pinning needs a new yes from the user). Also look at
-   Transmission's "status call unanswered after 30 s" lines, about 4:08-4:15 AM. After: as step 8.
+   stop or pause by 4:00 AM. **Night done 2026-12-23,
+   4:05-7:32 AM PST:** 54 of 54 runs ok, 0 tainted, pinning reverted (both slices empty). Copied back,
+   68 files, hashes match. SOURCES repointed, reports refilled and corrected. **qBittorrent's S5-10k
+   `r5 a1`, judged: kept.** Its restart, list, and idle parts ended before the other build began
+   (7:15:14 AM); only its stop overlapped (7:14:14-7:19:11 AM; other work 8.2 cores on average, 0.1%
+   of the client's cores): 297 s against 180-181 s. The median stop is 181 s with or without it, so no
+   rerun is needed; METHODOLOGY says so. The load check didn't cover the stop: fixed in `runner.ts`.
+   Transmission's S4 with default settings: 170 -> 121 s on a quiet host. rqbit's S5-10k list with
+   live status: 21.3 ms against apitorrent's 17.8 (was 6.82 without). Earlier-run counts are now 34
+   of 125 with a round above load 8, none mostly busy. Left: Neon review, the user's reading, fstrim
+   and unmount of the bench disk (not while Router M0 is timing, until ~8:15 AM PST).
+   Pushes to master wait for the orchestrator thread's go too.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 26b0e17f, which is only on this branch.
