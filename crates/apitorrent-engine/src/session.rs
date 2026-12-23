@@ -1677,13 +1677,19 @@ struct SkeyIndex(Arc<Shared>, Arc<Uplink>);
 
 impl apitorrent_mse::SkeyLookup for SkeyIndex {
     fn lookup(&self, req2: &[u8; 20]) -> Option<Sha1Hash> {
-        self.0
+        // A statement of its own, so the table is free again before the torrent map is locked:
+        // adding and removing a torrent lock them the other way around.
+        let hash = self
+            .0
             .skeys
             .lock()
             .expect("skey table poisoned")
-            .lookup(req2)
-            // Answering would tell that it is here.
-            .filter(|h| self.0.reached_on(&self.1, h, false).is_some())
+            .lookup(req2)?;
+        // Answering for a torrent that isn't used here would tell that it exists.
+        self.0
+            .reached_on(&self.1, &hash, false)
+            .is_some()
+            .then_some(hash)
     }
 }
 
@@ -1972,4 +1978,53 @@ fn reachability(
             .and_then(|m| m.status().external_ip),
     };
     uplink.reach.report(&inputs, std::time::Instant::now())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use apitorrent_mse::SkeyLookup as _;
+
+    use super::*;
+
+    /// Adding a torrent locks the torrents and then the keys. An encrypted peer that arrives
+    /// meanwhile must not hold the keys while it waits for the torrents, or both wait forever.
+    #[tokio::test]
+    async fn an_encrypted_peer_and_a_new_torrent_dont_wait_for_each_other() {
+        let session = Session::start(SessionConfig {
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
+            ..SessionConfig::default()
+        })
+        .await
+        .unwrap();
+        let shared = session.shared.clone();
+        let hash = Sha1Hash([7; 20]);
+        shared.skeys.lock().unwrap().insert(hash);
+        let index = SkeyIndex(shared.clone(), shared.main_uplink().unwrap());
+
+        let torrents = shared.torrents.lock().unwrap();
+        let (started, starts) = std::sync::mpsc::channel();
+        let lookup = std::thread::spawn(move || {
+            started.send(()).unwrap();
+            index.lookup(&apitorrent_mse::req2(&hash))
+        });
+        starts.recv().unwrap();
+        // Long enough for the lookup to be waiting for the torrents.
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!lookup.is_finished(), "it looks at the torrents too");
+        let end = Instant::now() + Duration::from_secs(5);
+        let free = loop {
+            if shared.skeys.try_lock().is_ok() {
+                break true;
+            }
+            if Instant::now() > end {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        drop(torrents);
+        assert_eq!(lookup.join().unwrap(), None, "no such torrent");
+        assert!(free, "the keys were held while waiting for the torrents");
+    }
 }
