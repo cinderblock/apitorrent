@@ -92,6 +92,9 @@ pub(crate) enum Command {
     Limits(Limits),
     /// Show speeds, connections, and totals.
     Stats,
+    /// Connect an AI assistant that starts a program and talks to it (MCP over standard input
+    /// and output). The server's MCP server must be on.
+    Mcp,
     /// Sign in to a server. Give its address, or the name of one you have.
     Login(Login),
     /// Sign out of a server, and forget it.

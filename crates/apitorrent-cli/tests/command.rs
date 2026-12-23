@@ -487,3 +487,53 @@ fn completions_need_no_server() {
         assert!(script.contains("delete-files"), "{shell}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_assistant_through_standard_input() {
+    let f = Fixture::new().await;
+    f.sign_in().await;
+    let hello = json!({
+        "jsonrpc": "2.0", "id": "a", "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": { "name": "test", "version": "1" },
+        },
+    });
+    let list = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": "list_torrents", "arguments": {} },
+    });
+    let ready = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    let input = format!("{hello}\n{ready}\n\n{list}\nnot json\n");
+    let answers = |r: &Ran| -> Vec<Value> {
+        assert_eq!(r.code, 0, "{}", r.err);
+        let lines = r.out.lines().map(serde_json::from_str);
+        lines.collect::<Result<_, _>>().unwrap()
+    };
+    let to = |answers: &[Value], id: Value| -> Value {
+        let mut found = answers.iter().filter(|a| a["id"] == id);
+        let one = found.next().unwrap_or_else(|| panic!("{answers:?}"));
+        assert!(found.next().is_none(), "{answers:?}");
+        one.clone()
+    };
+
+    // Off, as it is at first: the assistant is told why, and what isn't a request isn't answered.
+    let r = f.run_with("mcp", input.as_bytes()).await;
+    let got = answers(&r);
+    assert_eq!(got.len(), 3, "{got:?}");
+    let why = to(&got, json!(2))["error"]["message"].clone();
+    assert!(why.as_str().unwrap().contains("is off"), "{why}");
+
+    let mut settings = f.core.settings();
+    settings.mcp.enabled = true;
+    f.core.set_settings(settings).await.unwrap();
+    let got = answers(&f.run_with("mcp", input.as_bytes()).await);
+    assert_eq!(got.len(), 3, "{got:?}");
+    let hello = to(&got, json!("a"));
+    assert_eq!(hello["result"]["serverInfo"]["name"], "apitorrent");
+    let list = to(&got, json!(2));
+    assert_eq!(list["result"]["structuredContent"]["total"], 0, "{list}");
+    assert_eq!(to(&got, Value::Null)["error"]["code"], -32700);
+    f.end().await;
+}
