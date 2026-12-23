@@ -130,6 +130,11 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
   - i2pd closes the other waiting `STREAM ACCEPT`s whenever one gets a connection. We ask again
     a second later, and the one that got it asks again at once.
   - The daemon doesn't start in such a network with local discovery on; see `ISSUES.md`.
+- 2026-12-23 8:12–8:14 AM PST (16:12–16:14Z): the same transfer again, with `batch/full-coverage`
+  at `78367581` (a debug build), i2pd 3.0.0, and the same script. Passed at the first try: 3 MB by
+  the tracker at 104 kB/s, 1 MB by magnet link at 49 kB/s, finding the peer included. The daemons
+  were connected only to their own routers. After the router's restart, and after the daemon's,
+  the address was the one from before.
 - 2026-12-23: an independent review found no way from an I2P-only torrent to the ordinary
   network. It did find that a torrent moved from the ordinary network to I2P, or whose other
   entry was paused, went on at the *alone* address, which linked that address to our IP address.

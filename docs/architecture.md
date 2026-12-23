@@ -670,8 +670,9 @@ each month under CC BY 4.0. The licence asks for a link to DB-IP where its data 
 under the peer list and in the settings.
 
 The daemon and the desktop app download it (about 4 MB, from `download.db-ip.com`, with no key)
-when someone looks at a torrent with peers, and again in a new month while someone does. A server
-nobody looks at downloads nothing. The download goes the way the blocklist's does: through the
+when someone looks at a torrent with peers that have an IP address, and again in a new month while
+someone does. A server nobody looks at downloads nothing, and neither does looking at peers on I2P,
+which have no country. The download goes the way the blocklist's does: through the
 torrents' network interface and the proxy. It is kept in `<data dir>/countries`, and in memory
 (about 8 MB) until ten minutes after the last look. The settings can switch it off, or name a file
 of one's own; then nothing is downloaded. Without a database the list simply has no countries.

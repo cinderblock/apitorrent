@@ -5973,8 +5973,7 @@ impl Core {
             .into_iter()
             .filter(|p| p.entry == entry)
             .collect();
-        // Without peers there is nothing to look up, nor to download for it.
-        let countries = (!peers.is_empty()).then(|| self.countries()).flatten();
+        let countries = self.countries_for(peers.iter().map(|p| p.addr.ip()));
         Ok(TorrentDetail {
             top_folder_clash: file_options.top_folder_clash.clone(),
             original_name: file_options
