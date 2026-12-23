@@ -772,7 +772,7 @@ const DEDUPE: readonly Choice<Settings["library"]["dedupe"]>[] = [
 const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
   { value: "keepSeeding", label: t`Keep it`, description: t`The torrent stays as is, and its details name the newer version.` },
   { value: "removeKeepFiles", label: t`Remove, keep files`, description: t`Its files stay on disk.` },
-  { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.` },
+  { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.`, tone: "warn" },
 ];
 
 export function LibrarySection(props: DraftProps) {
