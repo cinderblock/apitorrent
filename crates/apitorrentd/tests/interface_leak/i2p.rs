@@ -138,7 +138,7 @@ fn a_torrent_on_i2p_is_nowhere_else() {
     let mut w = World::with(vec![
         Batch::on_i2p(HIDDEN[0]),
         Batch::on_i2p(HIDDEN[1]),
-        Batch::new(ORDINARY),
+        Batch::over_webrtc(ORDINARY),
     ]);
     let i2p = I2p::start(&w, &w.dir.path().join("i2p"));
     let port = i2p.router.addr().port();

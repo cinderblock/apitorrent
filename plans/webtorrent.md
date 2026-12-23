@@ -1,7 +1,7 @@
 # WebTorrent peers
 
 Step 22 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/webtorrent`, from `gaps/ssl-torrents`
-(`f8c9ec0d`), and joined with `gaps/i2p` (`59a5fdd4`), so it merges after both.
+(`f8c9ec0d`), and joined with `gaps/i2p` (`907e6651`, which has `batch/full-coverage` as of `1437d601`), so it merges after both.
 
 ## Goal
 
@@ -143,6 +143,10 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
 - A tracker that refused a torrent, or didn't answer, gets no `stopped` when it is taken off the list.
   Its connection stayed and went on to bring peers. What the announcers don't use any more is now
   ended by comparing (`Post::only_at`).
+- The leak test never saw WebRTC ("never seen: PeerWebRtc/IPv4"), for two reasons of its own. Its
+  internet used documentation addresses, which `may_try` refuses. And its seeding peers can't look up
+  names where they run, so they never joined the WebSocket tracker, and the daemon had nobody to meet.
+  They announce by address now, and that torrent has no web seed: it arrives over WebRTC or not at all.
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.

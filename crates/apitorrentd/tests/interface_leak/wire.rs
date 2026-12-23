@@ -376,11 +376,11 @@ fn asked_for(query: &[u8]) -> String {
 /// isn't let through.
 fn refusal(packet: &[u8], protocol: u8, payload: &[u8]) -> bool {
     const RESET: u8 = 4;
-    const OWN4: &[u8] = &[198, 51, 100, 2];
     const OWN6: &[u8] = &[0x20, 1, 0x0d, 0xb8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    let own4 = crate::HOME.parse::<Ipv4Addr>().unwrap().octets();
     // Where a packet's source and destination are, and what the source must be.
     let (from, to, own) = if packet[0] >> 4 == 4 {
-        (12, 16, OWN4)
+        (12, 16, own4.as_slice())
     } else {
         (8, 24, OWN6)
     };

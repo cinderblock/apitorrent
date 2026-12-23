@@ -166,6 +166,7 @@ fn a_bound_daemon_sends_nothing_any_other_way() {
     w.on_clear
         .assert_none(&[Kind::Stun], 9, "no STUN server is set");
     assert_eq!(w.internets[0].named(), [HOME.to_owned()].into());
+    w.wait_until_done(0);
 
     step("bound: everything goes through the VPN");
     w.set(|s| {
@@ -368,7 +369,9 @@ fn blocklist(n: usize) -> Value {
 
 impl World {
     fn new() -> Self {
-        Self::with((0..6).map(Batch::new).collect())
+        let mut batches = vec![Batch::over_webrtc(0)];
+        batches.extend((1..6).map(Batch::new));
+        Self::with(batches)
     }
 
     fn with(batches: Vec<Batch>) -> Self {
