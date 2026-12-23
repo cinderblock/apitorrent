@@ -34,7 +34,7 @@ use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, credits_account
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::PeerKey;
-use crate::route::{Lease, Route};
+use crate::route::{Lease, Route, Tenant, Via};
 use crate::session::Shared;
 use crate::torrent::Incoming;
 use crate::voices::{Heard, Outgoing, VoiceId, Voices};
@@ -130,7 +130,7 @@ impl Drop for Carried {
                 if let Err(e) = out.uplink.say_goodbye(&out.job.url, req).await {
                     tracing::debug!(
                         url = %apitorrent_tracker::passkey::redact(&out.job.url),
-                        error = %e,
+                        error = %apitorrent_tracker::passkey::redact_text(&e),
                         "metadata fetch: `stopped` failed"
                     );
                 }
@@ -245,6 +245,8 @@ impl MetadataFetch {
 
 struct FetchPeer {
     addr: PeerAddr,
+    /// It may know which client we are.
+    introduced: bool,
     /// Our peer port on the uplink it is on, where there are ports.
     listen_port: Option<u16>,
     tx: Option<mpsc::UnboundedSender<PeerCmd>>,
@@ -257,9 +259,10 @@ struct FetchPeer {
 }
 
 impl FetchPeer {
-    fn new(addr: PeerAddr, listen_port: Option<u16>) -> Self {
+    fn new(addr: PeerAddr, listen_port: Option<u16>, introduced: bool) -> Self {
         Self {
             addr,
+            introduced,
             listen_port,
             tx: None,
             ut_metadata: None,
@@ -289,8 +292,8 @@ struct Fetcher {
     pieces: Vec<Option<(Bytes, PeerAddr)>>,
     last_dht: Option<Instant>,
     last_error: Option<String>,
-    /// Whose network interfaces it uses.
-    space: Option<Arc<str>>,
+    /// Whose network interfaces it uses, and the networks it is on.
+    tenant: Arc<Tenant>,
     /// It keeps to one address at a time, as a private torrent does: some tracker in the link
     /// keeps an account's counts.
     private: bool,
@@ -306,6 +309,7 @@ struct Fetcher {
 pub(crate) fn start(
     shared: Arc<Shared>,
     space: Option<&str>,
+    via: Via,
     hashes: InfoHashes,
     trackers: &[String],
     peers: Vec<PeerAddr>,
@@ -323,7 +327,9 @@ pub(crate) fn start(
     ));
     // The tiers `torrent_file` gives the torrent: one tracker each.
     let tiers: Vec<Vec<String>> = trackers.iter().map(|t| vec![t.clone()]).collect();
-    let route = shared.route(space);
+    let tenant = Tenant::new(space, via);
+    shared.i2p().want(via);
+    let route = tenant.route(&shared.routes()).clone();
     let voices = Voices::new(
         tiers,
         crate::torrent::announce_hashes(&hashes),
@@ -336,7 +342,7 @@ pub(crate) fn start(
     let (answers_tx, answers) = mpsc::unbounded_channel();
     let (met_tx, met) = mpsc::unbounded_channel();
     let mut f = Fetcher {
-        space: space.map(Arc::from),
+        tenant,
         private: trackers.iter().any(|t| credits_accounts(t, false)),
         route,
         turn: 0,
@@ -396,7 +402,7 @@ impl Fetcher {
     /// After a change of network, start over with every peer seen: failing to reach them, or
     /// the trackers, said nothing about them.
     fn follow_network(&mut self) {
-        let route = self.shared.route(self.space.as_deref());
+        let route = self.tenant.route(&self.shared.routes()).clone();
         if Arc::ptr_eq(&route, &self.route) {
             return;
         }
@@ -544,8 +550,7 @@ impl Fetcher {
                 upgrade: v2.map(|v2| v2.truncated()),
             }
         });
-        let space = self.space.as_ref();
-        let sending = crate::torrent::send_announce(&self.shared, space, out, req, seeking);
+        let sending = crate::torrent::send_announce(&self.shared, &self.tenant, out, req, seeking);
         tokio::spawn(async move {
             let (out, result) = sending.await;
             let _ = answers.send((out.voice, out.job, result));
@@ -556,9 +561,9 @@ impl Fetcher {
         let now = Instant::now();
         match result {
             None => self.voices().on_cut_off(voice, job, now),
-            Some(Ok(resp)) => {
-                self.voices().on_success(voice, job, &resp, now);
-                self.add(resp.peers);
+            Some(Ok(told)) => {
+                self.voices().on_success(voice, job, &told, now);
+                self.add(told.into_peers());
             }
             Some(Err(e)) => {
                 tracing::debug!(
@@ -579,10 +584,10 @@ impl Fetcher {
         let lease = Lease {
             generation: met.way.generation,
             webrtc: true,
-            ..(self.shared).lease(&met.way.uplink, self.space.clone(), self.private)
+            ..(self.shared).lease(&met.way.uplink, &self.tenant, self.private)
         };
         let key = self.shared.next_key();
-        self.peers.insert(key, FetchPeer::new(met.addr, None));
+        self.peers.insert(key, FetchPeer::new(met.addr, None, true));
         tokio::spawn(peer::run_inbound(
             met.stream,
             met.handshake,
@@ -623,17 +628,18 @@ impl Fetcher {
                 continue;
             };
             let identity = self.route.identity_on(uplink, self.private);
-            let lease = self.shared.lease(uplink, self.space.clone(), self.private);
+            let lease = self.shared.lease(uplink, &self.tenant, self.private);
             let key = self.shared.next_key();
             let port = addr.socket().map(|_| uplink.port());
-            self.peers.insert(key, FetchPeer::new(addr.clone(), port));
+            let peer = FetchPeer::new(addr.clone(), port, !uplink.is_overlay());
+            self.peers.insert(key, peer);
             // Whether the torrent is private isn't known before its metadata: a magnet
             // link's swarm came from the DHT or trackers, so it is treated as public.
             let ours = peer::our_handshake(
                 self.wire_hash(),
                 identity.peer_id,
                 self.hashes.get_v2().is_some(),
-                self.shared.config.dht.is_some(),
+                self.shared.config.dht.is_some() && !uplink.is_overlay(),
             );
             tokio::spawn(peer::run_outbound(
                 addr,
@@ -667,7 +673,7 @@ impl Fetcher {
                     return None;
                 }
                 let mut ext = ExtensionHandshake {
-                    client: Some(self.shared.config.client_name.clone()),
+                    client: (p.introduced).then(|| self.shared.config.client_name.clone()),
                     listen_port: p.listen_port,
                     ..Default::default()
                 };

@@ -105,6 +105,18 @@
               }
             ]
           },
+          "network": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TorrentNetwork",
+                "description": "`None`: as its trackers suggest (see `AddTorrentRequest::network`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "paused": {
             "default": false,
             "type": "boolean"
@@ -216,6 +228,7 @@
           "notRunning",
           "noSlot",
           "noNetwork",
+          "otherNetwork",
           "banned",
           "blocklisted"
         ],
@@ -241,7 +254,7 @@
         "description": "`POST /torrents/{id}/peers`: peers to try now. Not for private torrents, whose peers come\nfrom their trackers alone.",
         "properties": {
           "peers": {
-            "description": "`203.0.113.5:6881` or `[2001:db8::1]:6881` each. One that isn't refuses them all.",
+            "description": "`203.0.113.5:6881`, `[2001:db8::1]:6881`, or a name on I2P ending in `.b32.i2p` each. One\nthat isn't refuses them all.",
             "items": {
               "type": "string"
             },
@@ -401,6 +414,17 @@
               {
                 "$ref": "#/components/schemas/MoveCompleted",
                 "description": "Per-torrent move-when-complete override (`None`: follow group or instance default)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TorrentNetwork",
+                "description": "The networks it is on. `None`: only I2P when its trackers are all on I2P, or when some\nare and I2P is on; otherwise the ordinary network."
               },
               {
                 "type": "null"
@@ -4996,6 +5020,151 @@
         ],
         "type": "string"
       },
+      "I2pSettings": {
+        "description": "The I2P router that torrents on I2P use, through its SAM interface. Applies at once.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "While it is off, torrents on I2P wait.",
+            "type": "boolean"
+          },
+          "host": {
+            "default": "127.0.0.1",
+            "description": "The host name or IP address of its SAM interface. A router on another machine is\nreached over the network interfaces torrents may use, and what goes there isn't\nencrypted.",
+            "type": "string"
+          },
+          "port": {
+            "default": 7656,
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tunnelCount": {
+            "default": 3,
+            "description": "Tunnels each way, 1 to 16. More is faster, and more work for the router.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tunnelLength": {
+            "default": 3,
+            "description": "Routers each tunnel passes through, 1 to 7. More hides us better and is slower.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "I2pState": {
+        "description": "How one of our addresses on I2P is doing.",
+        "oneOf": [
+          {
+            "description": "I2P is off in the settings.",
+            "properties": {
+              "state": {
+                "enum": [
+                  "off"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "No torrent needs the address.",
+            "properties": {
+              "state": {
+                "enum": [
+                  "unused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "On its way onto the network, which can take minutes.",
+            "properties": {
+              "state": {
+                "enum": [
+                  "connecting"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "address": {
+                "description": "Our name there, ending in `.b32.i2p`.",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "up"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Its torrents wait. It is tried again.",
+            "properties": {
+              "detail": {
+                "description": "Why, in English.",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "problem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail",
+              "state"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "I2pStatus": {
+        "description": "How I2P is doing. Torrents that are on the ordinary network too have an address of their\nown, so that it says nothing about those that are only on I2P.",
+        "properties": {
+          "alone": {
+            "$ref": "#/components/schemas/I2pState",
+            "default": {
+              "state": "off"
+            },
+            "description": "For torrents that are only on I2P."
+          },
+          "mixed": {
+            "$ref": "#/components/schemas/I2pState",
+            "default": {
+              "state": "off"
+            },
+            "description": "For torrents that are on the ordinary network too."
+          }
+        },
+        "type": "object"
+      },
       "ImportFilter": {
         "description": "Which of the client's torrents to import. Each list that isn't empty must\nmatch (a torrent matches a list when it matches any entry); empty lists and `None`\ndon't filter.",
         "properties": {
@@ -7500,7 +7669,7 @@
         "description": "A connected peer.",
         "properties": {
           "address": {
-            "description": "`ip:port`.",
+            "description": "`ip:port`, or for a peer on I2P its name there, ending in `.b32.i2p`.",
             "type": "string"
           },
           "client": {
@@ -9699,6 +9868,10 @@
               }
             ]
           },
+          "i2p": {
+            "$ref": "#/components/schemas/I2pStatus",
+            "description": "How I2P is doing. Daemons from before this don't send it."
+          },
           "libraryBytes": {
             "description": "Bytes the content library supplied across the torrents here, so they weren't\ndownloaded.",
             "format": "int64",
@@ -9891,6 +10064,18 @@
         },
         "type": "object"
       },
+      "SetNetworkRequest": {
+        "description": "`PUT /torrents/{id}/network`: move a torrent to other networks. Its connections on those it\nleaves are closed.",
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/TorrentNetwork"
+          }
+        },
+        "required": [
+          "network"
+        ],
+        "type": "object"
+      },
       "SetSeedLimitsRequest": {
         "description": "A torrent's own seed limits. `null` follows its group's, or the instance's.",
         "properties": {
@@ -10059,6 +10244,17 @@
               "$ref": "#/components/schemas/GroupSettings"
             },
             "type": "array"
+          },
+          "i2p": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/I2pSettings",
+                "description": "The I2P router for torrents on I2P. Applies at once. A settings update without it keeps\nthe stored one; the API always gives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "library": {
             "$ref": "#/components/schemas/LibrarySettings"
@@ -12092,6 +12288,15 @@
         },
         "type": "object"
       },
+      "TorrentNetwork": {
+        "description": "The networks a torrent is on.",
+        "enum": [
+          "internet",
+          "i2p",
+          "both"
+        ],
+        "type": "string"
+      },
       "TorrentPreview": {
         "description": "What the daemon learned from inspecting a `.torrent` file or magnet link before adding.",
         "properties": {
@@ -12131,6 +12336,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "network": {
+            "$ref": "#/components/schemas/TorrentNetwork",
+            "description": "The networks it is on when it is added without saying (see\n`AddTorrentRequest::network`). Daemons from before this don't send it."
           },
           "private": {
             "type": "boolean"
@@ -12396,6 +12605,10 @@
           "name": {
             "description": "The name it is shown under (see `files::SetNameRequest`).",
             "type": "string"
+          },
+          "network": {
+            "$ref": "#/components/schemas/TorrentNetwork",
+            "description": "The networks it is on. While I2P isn't up (see `SessionStats::i2p`), one that is only\nthere waits. Daemons from before this don't send it."
           },
           "peers": {
             "format": "int32",
@@ -21605,6 +21818,52 @@
           }
         },
         "summary": "Rename a torrent in the list.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/network": {
+      "put": {
+        "description": "On I2P it uses nothing else, and waits while the I2P router can't be reached. On both, whoever\nmeets it in both places can tell that they are the same client, so I2P no longer hides the\nserver's IP address. Its connections on a network it leaves are closed.",
+        "operationId": "setNetwork",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNetworkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Move a torrent to other networks: the ordinary one, I2P, or both.",
         "tags": [
           "Torrents"
         ]

@@ -7,6 +7,7 @@ import { SavesStatus } from "../desktop/SavesStatus";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
+import { i2pOverall } from "../settings/i2p";
 import { networkShort } from "../settings/networks";
 import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
 import { HoverPanel } from "./HoverPanel";
@@ -19,6 +20,7 @@ import {
   ConnectionsTip,
   connectionTone,
   DhtTip,
+  I2pTip,
   dhtTone,
   IconDht,
   IconLibrary,
@@ -185,6 +187,7 @@ export function StatusBar({
   }
   const reach = reachSummary(stats.reachability);
   const network = networkShort(stats.networks);
+  const i2p = i2pOverall(stats.i2p);
   // With several in use, each has a port and a router of its own.
   const inUse = stats.networks.filter((n) => n.inUse && n.state === "up");
   const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
@@ -239,6 +242,16 @@ export function StatusBar({
       >
         <DhtTip nodes={stats.dhtNodes} detail={dhtDetail} offReason={dhtOffReason} />
       </Tip>
+      {i2p && (
+        <Tip
+          label={i2p.state === "up" ? t`I2P connected` : i2p.state === "connecting" ? t`I2P connecting` : t`I2P unavailable`}
+          className="status-tip"
+          buttonClassName={toneClass("status-seg", i2p.state === "problem" ? "err" : i2p.state === "connecting" ? "muted" : "default")}
+          trigger={<span>I2P</span>}
+        >
+          <I2pTip status={stats.i2p} />
+        </Tip>
+      )}
       {stats.banned > 0 && (
         <Tip
           label={plural({ banned: stats.banned }, { one: "# banned peer", other: "# banned peers" })}

@@ -6,6 +6,7 @@
  */
 export type AddPeersRequest = { 
 /**
- * `203.0.113.5:6881` or `[2001:db8::1]:6881` each. One that isn't refuses them all.
+ * `203.0.113.5:6881`, `[2001:db8::1]:6881`, or a name on I2P ending in `.b32.i2p` each. One
+ * that isn't refuses them all.
  */
 peers: Array<string>, };

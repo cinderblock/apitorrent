@@ -10,6 +10,7 @@ import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
+import { i2pProblem } from "./i2p";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
 import { countriesProblem } from "./peerCountries";
@@ -94,9 +95,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, and peer countries`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "peerCountries"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, and peer countries`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries"],
     visible: always,
   },
   {
@@ -265,6 +266,8 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
   if (!isStunServer(draft.webrtc.stunServer)) out.push({ section: "network", message: t`The STUN server must be a host name or an IP address, with an optional port (host or host:port).` });
+  const i2p = i2pProblem(draft.i2p);
+  if (i2p) out.push({ section: "network", message: i2p });
   const altSpeeds = altSpeedsProblem(draft.altSpeeds);
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
@@ -297,6 +300,7 @@ export function forSaving(draft: Settings): Settings {
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     webrtc: { ...draft.webrtc, stunServer: draft.webrtc.stunServer.trim() },
+    i2p: { ...draft.i2p, host: draft.i2p.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },

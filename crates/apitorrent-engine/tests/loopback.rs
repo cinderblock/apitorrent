@@ -9,7 +9,7 @@ use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::netif::{Binding, Net};
 use apitorrent_engine::{
     AddTorrent, NetworkMember, NetworkSet, Networks, PeerAddr, Session, SessionConfig,
-    TorrentState, Transport,
+    TorrentState, Transport, Via,
 };
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 
@@ -1514,7 +1514,7 @@ async fn magnet_then_download(version: Version) {
     let magnet = Magnet::parse(&uri).unwrap();
 
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&magnet, None);
+    let mut fetch = leecher.fetch_metadata(&magnet, None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .unwrap_or_else(|_| panic!("metadata fetch timed out: {:?}", fetch.status()))
@@ -1570,7 +1570,7 @@ async fn magnet_ignores_peers_without_the_torrent() {
         seeder.listen_addr()
     );
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None);
+    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .expect("metadata fetch timed out")
@@ -1730,7 +1730,7 @@ async fn v2_magnet(files: Vec<(Vec<String>, Vec<u8>)>, piece_length: u64) {
     let v2 = torrent.info.info_hashes().get_v2().unwrap().to_hex();
     let uri = format!("magnet:?xt=urn:btmh:1220{v2}&x.pe={}", seeder.listen_addr());
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None);
+    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .expect("metadata fetch timed out")
@@ -2006,7 +2006,7 @@ async fn magnet_found_through_the_dht() {
     .unwrap();
     let v1 = fx.torrent.info.info_hashes().get_v1().unwrap().to_hex();
     let magnet = Magnet::parse(&format!("magnet:?xt=urn:btih:{v1}")).unwrap();
-    let mut fetch = leecher.fetch_metadata(&magnet, None);
+    let mut fetch = leecher.fetch_metadata(&magnet, None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(60), fetch.wait())
         .await
         .unwrap_or_else(|_| panic!("no metadata via the DHT: {:?}", fetch.status()))
@@ -2630,6 +2630,12 @@ async fn peers_added_by_hand_say_what_stops_them() {
         .set_networks(server(NetworkSet::only(to(MISSING))))
         .unwrap();
     wait_for("the interface to go", || leech.stats().peers == 0).await;
+    let answers = add(&[seeder.listen_addr()]).await;
+    assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
+    // The same with nothing but a backup.
+    let mut backup = NetworkSet::only(to(MISSING));
+    backup.members[0].backup = true;
+    leecher.set_networks(server(backup)).unwrap();
     let answers = add(&[seeder.listen_addr()]).await;
     assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
 }

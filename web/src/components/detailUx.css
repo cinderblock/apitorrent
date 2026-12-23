@@ -818,6 +818,22 @@
   background: var(--surface-2);
 }
 
+.network-choice {
+  display: grid;
+  gap: 6px;
+}
+
+.network-choice .check {
+  align-items: baseline;
+  margin: 0;
+}
+
+.network-warning {
+  margin: 0 0 8px;
+  color: var(--warn);
+  overflow-wrap: break-word;
+}
+
 .tracker-error-msg {
   color: var(--err);
   overflow-wrap: break-word;

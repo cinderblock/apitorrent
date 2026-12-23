@@ -22,6 +22,8 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
+import { i2pWait } from "../settings/i2p";
+import { useI2pStatus } from "../settings/useI2pStatus";
 import { AddPeers } from "./AddPeers";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
@@ -35,6 +37,7 @@ import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { NetworkEditor } from "./NetworkEditor";
 import { TorrentUnpacking } from "./Unpacking";
 import { unpackBusy } from "./unpackModel";
 import { rootOf } from "./renameModel";
@@ -44,6 +47,7 @@ import { copyText, showToast } from "./Toast";
 import { PiecesTab } from "./PiecesTab";
 import { WebLink } from "./WebLink";
 import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
+import { unusedTracker } from "./torrentNetwork";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
 
@@ -836,7 +840,9 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
         <p className="muted">
           {detail.summary.private
             ? tr`No trackers configured.`
-            : tr`No trackers. Peers come from the DHT, peer exchange, and the local network.`}
+            : detail.summary.network === "i2p"
+              ? tr`No trackers. On I2P, peers come only from trackers, peer exchange, and peers you add.`
+              : tr`No trackers. Peers come from the DHT, peer exchange, and the local network.`}
         </p>
         {editButton}
       </div>
@@ -938,7 +944,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                         {state === "working" ? tr`Working` : state === "error" ? tr`Error` : state === "unused" ? tr`Not used` : tr`Pending`}
                       </span>
                       {state === "unused" ? (
-                        <span className="muted">{detail.ssl ? tr`SSL torrents don't use WebSocket trackers.` : tr`WebSocket trackers aren't used while WebTorrent is off or a proxy is set.`}</span>
+                        <span className="muted">{unusedTracker(detail.summary.network, t.url, !!detail.ssl)}</span>
                       ) : t.error ? (
                         <span className="tracker-error-msg">{t.error}</span>
                       ) : state === "pending" ? (
@@ -1062,6 +1068,9 @@ export function DetailPane({
   const [resizing, setResizing] = useState(false);
   const folderWord = tr`folder path`;
   const { detail, error, refetch } = useDetail(summary.id, summary, tab === "trackers" ? TRACKERS_MS : null);
+  const i2p = useI2pStatus(summary.network !== "internet" || tab === "general");
+  const running = summary.state !== "paused" && summary.state !== "queued" && !summary.waitingIn;
+  const waitsForI2p = i2p && running ? i2pWait(summary.network, i2p) : null;
 
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
@@ -1173,6 +1182,11 @@ export function DetailPane({
         {error && <p className="error-text">{error}</p>}
         {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
         {summary.waitingIn && <WaitingBanner key={`waiting-${summary.id}`} summary={summary} origin={summary.waitingIn} readOnly={readOnly} />}
+        {waitsForI2p && (
+          <p key={`i2p-${summary.id}`} className="network-warning" role="status">
+            {summary.network === "i2p" ? <Trans>This torrent is waiting for I2P. {ph({ reason: waitsForI2p })}</Trans> : <Trans>This torrent is using only the Internet for now. {ph({ reason: waitsForI2p })}</Trans>}
+          </p>
+        )}
         {tab === "general" && (
           <dl className="facts">
             <Row label={tr`Name`} value={summary.name} />
@@ -1337,6 +1351,9 @@ export function DetailPane({
                   <CopyableValue value={summary.infoHashV2} what={tr`info-hash v2`} />
                 }
               />
+            )}
+            {(summary.network !== "internet" || (i2p && i2p.alone.state !== "off")) && (
+              <Row label={tr`Network`} value={<NetworkEditor key={summary.id} id={summary.id} network={summary.network} readOnly={readOnly} refetch={refetch} />} />
             )}
             {summary.private && <Row label={tr`Private`} value={tr`Yes: trackers only`} />}
             {detail?.comment && <Row label={tr`Comment`} value={detail.comment} />}

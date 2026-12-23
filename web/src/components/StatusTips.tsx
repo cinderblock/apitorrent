@@ -7,7 +7,10 @@ import type { DhtDetail } from "../api/generated/DhtDetail";
 import type { DhtOffReason } from "../api/generated/DhtOffReason";
 import type { DhtTableStats } from "../api/generated/DhtTableStats";
 import type { EncryptionPolicy } from "../api/generated/EncryptionPolicy";
+import type { I2pState } from "../api/generated/I2pState";
+import type { I2pStatus } from "../api/generated/I2pStatus";
 import { formatBytes } from "../format";
+import { i2pWords } from "../settings/i2p";
 import { CopyableValue } from "./CopyableValue";
 
 export type StatusTone = "default" | "muted" | "ok" | "warn" | "err";
@@ -198,6 +201,31 @@ function dhtTables(detail: DhtDetail): [string, DhtTableStats][] {
   ];
   const several = new Set(all.map(([, table]) => table.interface)).size > 1;
   return all.map(([family, table]) => [several && table.interface !== null ? `${table.interface} ${family}` : family, table]);
+}
+
+/** How each of our addresses on I2P is doing. */
+export function I2pTip({ status }: { status: I2pStatus }) {
+  const parts: [string, I2pState][] = [
+    [t`Torrents on I2P only`, status.alone],
+    [t`Torrents on the Internet and I2P`, status.mixed],
+  ];
+  return (
+    <span className="status-detail">
+      <span className="status-detail-head">
+        <span className="status-detail-title">I2P</span>
+      </span>
+      {parts.map(([label, state]) => {
+        const words = i2pWords(state);
+        return (
+          words && (
+            <span key={label} className="status-note">
+              <strong>{label}</strong> {words.text}
+            </span>
+          )
+        );
+      })}
+    </span>
+  );
 }
 
 /** Hover breakdown for DHT routing tables, lookups, query health, and peer store. */

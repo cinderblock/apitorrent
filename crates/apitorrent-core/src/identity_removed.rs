@@ -163,6 +163,7 @@ mod tests {
             upload_rate: 0,
             max_connections: None,
             upload_slots: None,
+            network: apitorrent_types::i2p::TorrentNetwork::Internet,
             magnet: None,
             naming: 0,
             linked: None,

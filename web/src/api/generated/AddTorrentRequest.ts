@@ -6,6 +6,7 @@ import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
 import type { TopFolder } from "./TopFolder";
 import type { TorrentLimits } from "./TorrentLimits";
+import type { TorrentNetwork } from "./TorrentNetwork";
 import type { Unpack } from "./Unpack";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
@@ -67,4 +68,9 @@ queueTop?: boolean,
 /**
  * For an SSL torrent: the certificate its peers see. It can be given later, too.
  */
-certificate?: CertificateFiles, };
+certificate?: CertificateFiles, 
+/**
+ * The networks it is on. `None`: only I2P when its trackers are all on I2P, or when some
+ * are and I2P is on; otherwise the ordinary network.
+ */
+network?: TorrentNetwork, };

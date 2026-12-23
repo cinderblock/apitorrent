@@ -65,6 +65,10 @@ impl PeerAddr {
         self.host().ip()
     }
 
+    pub(crate) fn is_i2p(&self) -> bool {
+        matches!(self, Self::I2p(_))
+    }
+
     /// Whether it can be connected to, now that we know it.
     pub(crate) fn dialable(&self) -> bool {
         !matches!(self, Self::WebRtc(_))

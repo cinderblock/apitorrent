@@ -88,7 +88,7 @@ describe("addTorrentModel", () => {
     ssl: false,
       comment: null,
       hasMetadata: true,
-      alreadyInSpaces: [],
+      alreadyInSpaces: [], network: "internet",
       source: null,
     };
     const previews: TorrentPreview[] = [
@@ -264,7 +264,7 @@ describe("addTorrentModel", () => {
     ssl: false,
       comment: null,
       hasMetadata: true,
-      alreadyInSpaces: [],
+      alreadyInSpaces: [], network: "internet",
       source: null,
       suggestedSpace: null,
     };

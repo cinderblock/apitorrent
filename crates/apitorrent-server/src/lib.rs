@@ -401,6 +401,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_tags))
         .routes(routes!(routes::set_trackers))
         .merge(certificate_routes::router())
+        .routes(routes!(routes::set_network))
         .routes(routes!(routes::add_peers))
         .routes(routes!(routes::queue_move))
         .routes(routes!(routes::force_start))

@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_engine::{
-    AddTorrent, PeerHost, ProxySettings, Session, SessionConfig, TorrentHandle, Transport, WebRtc,
+    AddTorrent, PeerHost, ProxySettings, Session, SessionConfig, TorrentHandle, Transport, Via,
+    WebRtc,
 };
 use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 use apitorrent_proxy::testing::TestProxy;
@@ -206,7 +207,7 @@ async fn a_magnet_link_works() {
         peers: Vec::new(),
         select_only: None,
     };
-    let mut fetch = session.fetch_metadata(&magnet, None);
+    let mut fetch = session.fetch_metadata(&magnet, None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait());
     let fetched = fetched.await.expect("in time").expect("metadata");
     assert_eq!(&fetched.info[..], torrent.info.raw());

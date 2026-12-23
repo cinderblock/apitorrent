@@ -1,0 +1,123 @@
+# WebTorrent peers
+
+Step 22 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/webtorrent`, from `gaps/ssl-torrents`
+(`f8c9ec0d`), and joined with `gaps/i2p` (`07639836`), so it merges after both.
+
+## Goal
+
+Exchange pieces with peers in web browsers. They are found through WebSocket trackers (`ws://`,
+`wss://`), and connected over WebRTC data channels that carry the ordinary peer protocol, in both
+directions. No address leaves this computer that the user's network settings keep in.
+
+## The wire, from webtorrent's source
+
+Read 2026-12-23: `bittorrent-tracker` 11.2.3 (`bd09d7c0`), `webtorrent` 3.0.21 (`dd9f8ae0`), and
+`@thaunknown/simple-peer` 10.1.2 (`84f7f829`).
+
+- Messages are JSON. Info hashes, peer ids, and offer ids are strings of 20 characters, one per byte
+  (so bytes above 127 are two bytes of UTF-8). The server refuses any other length.
+- Announce: `{action: "announce", info_hash, peer_id, uploaded, downloaded, left, event, numwant,
+  trackerid?, offers: [{offer: {type, sdp}, offer_id}]}`. No event means an update. At most 5 offers
+  at a time in the browser client, 10 in the server; none with `stopped` or `completed`.
+- The server passes each offer to one other peer, picked at random, as `{action: "announce", offer,
+  offer_id, peer_id, info_hash}`. The answer goes back as `{action: "announce", info_hash, peer_id,
+  to_peer_id, answer, offer_id}`, and arrives with `answer`, `offer_id`, and `peer_id`.
+- Every announce without an answer gets `{action: "announce", info_hash, complete, incomplete,
+  interval}`, `stopped` included. The interval is 2 minutes by default. A failure is `{"failure
+  reason", info_hash}`, or without a hash when the message couldn't be read.
+- **The server ties a connection to the first peer id it hears on it**, so one connection serves one
+  peer id.
+- An offer lives 50 seconds.
+- No trickle: the SDP has every candidate. The side that offers creates the one data channel,
+  ordered and reliable, with binary messages.
+- **Both sides send their BitTorrent handshake at once** when the channel opens. No encryption of
+  BitTorrent's own: the channel is DTLS.
+- When a peer id is already connected, the new connection is the one that goes.
+
+## The library
+
+**str0m 0.26** (2026-11-22; MIT or Apache-2.0; about two million downloads in 90 days). It does no
+input or output: we give it datagrams and send what it returns. That is the reason for it. Every
+socket, every address offered, and every address sent to is ours to choose, which is what the rules
+on leaks need. It uses the same cryptography library as rustls does here, so nothing else is linked in.
+
+| Looked at | Why not |
+| --- | --- |
+| `webrtc` 0.21 | Opens its own sockets and gathers addresses itself |
+| `datachannel` 0.16 | C++ (libdatachannel), MPL-2.0, sockets of its own |
+| `libwebrtc` 0.5 | Google's whole library, with a very large C++ build |
+
+Costs: binary size and idle memory are **still to be measured**. A connection's state is about 20 KiB.
+
+## Decisions
+
+1. **One UDP port.** WebRTC uses the peer port that uTP uses. The first bytes of a datagram tell them
+   apart (`looks_like_stun` in `apitorrent-utp`). One port is mapped and forwarded, and the interface
+   binding holds for it as it does for uTP.
+2. **We write our own SDP** (`apitorrent-rtc/src/sdp.rs`), with only the addresses we were given, and
+   read others' with a small parser of our own.
+3. **What an offer or answer names**: the public address we already know (from trackers, port
+   mapping, or peers) with the peer port, and a public address of the interface itself. A LAN address
+   only when the tracker itself is on the LAN. Nothing else, so an interface that is not in use is
+   never named.
+4. **With any proxy, WebRTC is off**, for peers, for trackers, or forced: UDP from the browser side
+   can't go through it. WebSocket trackers are then listed as unused, and nothing connects to them.
+5. **SSL torrents don't use it.** Their peers must show the publisher's certificate, which a
+   browser's data channel has no way to show.
+6. **Torrents that are only on I2P don't use it**: it is UDP straight to the peer. One that is on
+   both networks uses it on the ordinary one. A WebSocket tracker on I2P is never used.
+7. **Private torrents** use their own WebSocket trackers and nothing else. Addresses met over WebRTC
+   never go into peer exchange, and are never dialed.
+8. **No STUN server unless the user names one.** No TURN. See "Questions".
+9. **Limits.** SDP 16 KiB, tracker messages 64 KiB, 16 candidates, 5 offers per announce, 50 seconds
+   per offer, 25 seconds to connect. An address that isn't public is never tried unless the tracker
+   is on the LAN, so a stranger can't point us at a router. Blocklists and bans are checked for every
+   address before anything is sent there.
+10. **When we have the same peer over TCP or uTP too**, that connection stays: it costs less.
+
+## Where it is
+
+- `crates/apitorrent-rtc`: offers, answers, and a data channel as a byte stream.
+- `crates/apitorrent-tracker/src/ws.rs`: the tracker's side. One connection per tracker and peer id,
+  shared by its torrents, opened again after 10 to 20 seconds and then ever later.
+- `crates/apitorrent-engine/src/webrtc.rs`: the two together, for torrents and for magnet links.
+
+## Steps
+
+- [x] Data channels over a shared UDP port (`890e2ed7`)
+- [x] WebSocket trackers (`594c0c56`)
+- [x] Engine: addresses, the hub of each interface, announces, connections, and magnet links
+      (`2cdcf0d4`)
+- [x] Settings, API, web UI, translations, docs, README, `features.json` (`e274bf75`)
+- [x] Leak tests: a proxy, a bound interface, and what an offer names (`a59ea4b2`)
+- [x] Joined with step 20
+- [ ] Transfers with webtorrent in a headless browser, both ways
+- [ ] Binary size and idle memory, measured
+
+## Findings
+
+- Two apitorrents can't have two WebRTC connections between the same pair of ports: datagrams are
+  sorted by address once DTLS runs.
+- A struct literal keeps the locks its fields take until it is complete. `new_uplink` held the
+  proxy's lock that way while `webrtc()` asked for it, and every session with WebRTC on hung at its
+  start. `common()` asks first.
+- "Has no socket address" meant "is on I2P" in step 20's peer exchange. A WebRTC peer has none
+  either, and would have been sent I2P addresses. `PeerAddr::is_i2p` asks what is meant.
+- A connection opened only to see its local address was closed again before the announce came. It now
+  waits 10 seconds for one.
+
+## Questions
+
+1. **On by default?** Recommended: on. Nothing is contacted unless a torrent lists a WebSocket
+   tracker. Then the tracker and the peers it picks learn the public address, as with any other
+   tracker. It is off with a proxy, and costs next to nothing while unused.
+2. **A STUN server by default?** Recommended: none. Without one, a browser behind NAT still reaches us
+   when our port is open, which is the usual case for a server. When our port is closed, STUN would
+   let more browsers connect, but a company we'd have to pick would see the address of every user.
+   The setting takes a server of the user's choice.
+
+## Not to do
+
+- No public trackers or swarms in tests.
+- Don't rebase onto `origin/master`: the commits of steps 20 and 21 would get new hashes.
+- No TURN server of anyone's.

@@ -52,6 +52,8 @@ pub struct Target<'a> {
     pub options: &'a ImportOptions,
     /// The queue position of the first imported torrent.
     pub first_position: u32,
+    /// Whether I2P is on here, which decides the networks of torrents with trackers there.
+    pub i2p: bool,
 }
 
 /// One torrent to add.
@@ -677,6 +679,7 @@ pub fn files_problems(
         limits_per_torrent: false,
         options: &ImportOptions::default(),
         first_position: 0,
+        i2p: false,
     };
     // Such a path (a Windows one on Linux, say) isn't used: the plan has the default folder.
     let elsewhere: std::collections::HashMap<String, &str> = state
@@ -985,6 +988,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     linked: None,
                     file_paths: None,
                     trackers: None,
+                    network: crate::i2p::guess(crate::i2p::places(&magnet), t.i2p),
                 };
                 position += 1;
                 out.magnets.push(PlannedMagnet {
@@ -1099,6 +1103,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                 .as_ref()
                 .map(|p| serde_json::to_string(p).expect("paths serialize")),
             trackers: None,
+            network: crate::i2p::guess(crate::tracker_urls(&torrent), t.i2p),
         };
         position += 1;
         // A torrent's limits include the global ones it follows, so only one that differs
@@ -2000,6 +2005,15 @@ pub fn run_offline(
         Some(db) => db.torrent_ids(space_id).map_err(|e| e.to_string())?,
         None => HashSet::new(),
     };
+    let i2p = match &db {
+        Some(db) => {
+            let stored = db.meta(crate::SETTINGS_KEY).map_err(|e| e.to_string())?;
+            let session = apitorrent_engine::SessionConfig::default();
+            let settings = crate::settings::from_stored(stored.as_deref(), &session)?;
+            crate::i2p::config(&settings).is_some()
+        }
+        None => false,
+    };
     let first_position = match &db {
         Some(db) => db
             .next_queue_position(space_id)
@@ -2018,6 +2032,7 @@ pub fn run_offline(
         limits_per_torrent: space_id != DEFAULT_SPACE && req.options.settings.seed_limits,
         options: &req.options,
         first_position,
+        i2p,
     };
     let mut state = state;
     let not_selected = select(&mut state, &req.filter, &req.map, &download_dir);
@@ -2311,6 +2326,7 @@ mod tests {
                 limits_per_torrent: false,
                 options,
                 first_position: 0,
+                i2p: false,
             },
         )
     }
@@ -2478,6 +2494,7 @@ mod tests {
                 limits_per_torrent: false,
                 options: &ImportOptions::default(),
                 first_position: 0,
+                i2p: false,
             },
         );
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();

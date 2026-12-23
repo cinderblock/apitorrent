@@ -8,11 +8,12 @@
 //! costs the user their account.
 
 use std::collections::HashSet;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::time::Duration;
 
-use apitorrent_engine::ByHand;
 use apitorrent_engine::ban::Blocked;
+use apitorrent_engine::{ByHand, PeerAddr};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::{AddPeerOutcome, AddPeersReport, AddedPeer};
 
 use crate::{Core, CoreError, Key};
@@ -20,22 +21,38 @@ use crate::{Core, CoreError, Key};
 /// The most one request may add.
 const MAX: usize = 1000;
 
-/// A peer's address as people write it: `203.0.113.5:6881` or `[2001:db8::1]:6881`.
-fn address(text: &str) -> Option<SocketAddr> {
-    let addr: SocketAddr = text.trim().parse().ok()?;
-    let ip = addr.ip().to_canonical();
+/// A peer's address as people write it: `203.0.113.5:6881`, `[2001:db8::1]:6881`, or its name on
+/// I2P, ending in `.b32.i2p`.
+fn address(text: &str) -> Option<PeerAddr> {
+    let addr: PeerAddr = text.trim().parse().ok()?;
+    let Some(socket) = addr.socket() else {
+        return Some(addr);
+    };
+    let ip = socket.ip().to_canonical();
     let nobody = ip.is_unspecified()
         || ip.is_multicast()
         || matches!(ip, IpAddr::V4(v4) if v4.is_broadcast());
-    (addr.port() != 0 && !nobody).then(|| match addr {
-        // As it is, with its scope.
-        SocketAddr::V6(v6) if ip.is_ipv6() => v6.into(),
-        _ => SocketAddr::new(ip, addr.port()),
+    (socket.port() != 0 && !nobody).then(|| {
+        if socket.is_ipv6() && ip.is_ipv6() {
+            // As it is, with its scope.
+            addr
+        } else {
+            std::net::SocketAddr::new(ip, socket.port()).into()
+        }
     })
 }
 
+/// Whether a torrent on these networks can use a peer at this address.
+fn reaches(network: TorrentNetwork, peer: &PeerAddr) -> bool {
+    match network {
+        TorrentNetwork::Internet => peer.socket().is_some(),
+        TorrentNetwork::I2p => peer.socket().is_none(),
+        TorrentNetwork::Both => true,
+    }
+}
+
 /// Every address once, in order; or which aren't one.
-fn addresses(peers: &[String]) -> Result<Vec<SocketAddr>, CoreError> {
+fn addresses(peers: &[String]) -> Result<Vec<PeerAddr>, CoreError> {
     if peers.is_empty() {
         return Err(CoreError::InvalidRequest("no peers given".into()));
     }
@@ -49,7 +66,7 @@ fn addresses(peers: &[String]) -> Result<Vec<SocketAddr>, CoreError> {
     let mut bad = Vec::new();
     for (i, text) in peers.iter().enumerate() {
         match address(text) {
-            Some(a) if seen.insert(a) => out.push(a),
+            Some(a) if seen.insert(a.clone()) => out.push(a),
             Some(_) => {}
             None => bad.push(format!("{} (`{}`)", i + 1, text.trim())),
         }
@@ -58,7 +75,7 @@ fn addresses(peers: &[String]) -> Result<Vec<SocketAddr>, CoreError> {
         return Ok(out);
     }
     Err(CoreError::InvalidRequest(format!(
-        "not a peer's address and port, like 203.0.113.5:6881 or [2001:db8::1]:6881: number {}",
+        "not a peer's address and port, like 203.0.113.5:6881 or [2001:db8::1]:6881, nor a name on I2P ending in .b32.i2p: number {}",
         bad.join(", ")
     )))
 }
@@ -105,6 +122,7 @@ impl Core {
                 ByHand::NotRunning => AddPeerOutcome::NotRunning,
                 ByHand::NoSlot => AddPeerOutcome::NoSlot,
                 ByHand::NoNetwork => AddPeerOutcome::NoNetwork,
+                ByHand::OtherNetwork => AddPeerOutcome::OtherNetwork,
                 ByHand::Blocked(why) => refused(why),
                 ByHand::Dialing(end) => match tokio::time::timeout_at(until, end).await {
                     Ok(Ok(Ok(()))) => AddPeerOutcome::Connected,
@@ -128,18 +146,24 @@ impl Core {
 
     /// The same for a magnet link that waits for its metadata. Whether it is private isn't
     /// known yet, and it needs a peer to find out. `None` when it isn't one.
-    fn add_peers_to_fetch(&self, key: &Key, peers: &[SocketAddr]) -> Option<AddPeersReport> {
+    fn add_peers_to_fetch(&self, key: &Key, peers: &[PeerAddr]) -> Option<AddPeersReport> {
         let mut pending = self.inner.pending.write().expect("pending lock poisoned");
         let p = pending.get_mut(key)?;
-        let blocked: Vec<Option<Blocked>> = peers
+        let refusals: Vec<Option<AddPeerOutcome>> = peers
             .iter()
-            .map(|a| self.inner.session.blocked(&a.ip().into()))
+            .map(|a| {
+                if reaches(p.network, a) {
+                    self.inner.session.blocked(&a.host()).map(refused)
+                } else {
+                    Some(AddPeerOutcome::OtherNetwork)
+                }
+            })
             .collect();
-        let good: Vec<SocketAddr> = peers
+        let good: Vec<PeerAddr> = peers
             .iter()
-            .zip(&blocked)
-            .filter(|(_, b)| b.is_none())
-            .map(|(a, _)| *a)
+            .zip(&refusals)
+            .filter(|(_, r)| r.is_none())
+            .map(|(a, _)| a.clone())
             .collect();
         let outcome = if p
             .announce
@@ -154,10 +178,10 @@ impl Core {
         };
         let peers = peers
             .iter()
-            .zip(blocked)
-            .map(|(a, blocked)| AddedPeer {
+            .zip(refusals)
+            .map(|(a, refusal)| AddedPeer {
                 address: a.to_string(),
-                outcome: blocked.map_or(outcome, refused),
+                outcome: refusal.unwrap_or(outcome),
                 detail: None,
             })
             .collect();
@@ -168,6 +192,8 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const I2P: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.b32.i2p";
 
     fn list(peers: &[&str]) -> Vec<String> {
         peers.iter().map(|&p| p.to_owned()).collect()
@@ -180,15 +206,23 @@ mod tests {
             "[2001:db8::1]:51413",
             "203.0.113.5:6881",
             "[::ffff:203.0.113.5]:6881",
+            I2P,
         ]))
         .unwrap();
         assert_eq!(
             got,
-            [
-                "203.0.113.5:6881".parse().unwrap(),
-                "[2001:db8::1]:51413".parse().unwrap()
-            ]
+            ["203.0.113.5:6881", "[2001:db8::1]:51413", I2P]
+                .map(|a| a.parse::<PeerAddr>().unwrap())
         );
+    }
+
+    #[test]
+    fn a_peer_is_only_for_torrents_on_its_network() {
+        let (here, there) = (address("203.0.113.5:1").unwrap(), address(I2P).unwrap());
+        let on = |n| (reaches(n, &here), reaches(n, &there));
+        assert_eq!(on(TorrentNetwork::Internet), (true, false));
+        assert_eq!(on(TorrentNetwork::I2p), (false, true));
+        assert_eq!(on(TorrentNetwork::Both), (true, true));
     }
 
     #[test]

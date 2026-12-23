@@ -197,6 +197,8 @@ impl There {
             limits_per_torrent: false,
             options: &choices.options,
             first_position: 0,
+            // The torrent is here already, on networks of its own.
+            i2p: false,
         };
         let planned = client_import::plan(&state, &target).torrents.pop()?;
         let files = &planned.torrent.info.files;
@@ -716,6 +718,7 @@ impl Core {
             .get(key)
             .map(|p| crate::PendingSnapshot {
                 imported: true,
+                network: p.network,
                 held_path: held_path.clone(),
                 paused: p.paused,
                 forced: p.forced,
@@ -790,6 +793,7 @@ impl Core {
             peers: Vec::new(),
             tracker_session: None,
             trackers: torrent.trackers.clone(),
+            network: link.network,
             torrent,
             save_path: now.place.save_path,
             held_path: link.held_path,

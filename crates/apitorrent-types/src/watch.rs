@@ -106,6 +106,10 @@ pub struct AddOptions {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
     pub queue_top: bool,
+    /// `None`: as its trackers suggest (see [`AddTorrentRequest::network`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub network: Option<crate::i2p::TorrentNetwork>,
 }
 
 impl AddOptions {
@@ -130,6 +134,7 @@ impl AddOptions {
             move_completed,
             unpack,
             queue_top,
+            network,
         } = self;
         AddTorrentRequest {
             source,
@@ -151,6 +156,7 @@ impl AddOptions {
             unpack,
             queue_top,
             certificate: None,
+            network,
         }
     }
 }

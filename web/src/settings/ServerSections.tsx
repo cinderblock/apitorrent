@@ -24,6 +24,7 @@ import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, LinesInput, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
+import { I2pCard } from "./I2pCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
@@ -337,7 +338,7 @@ const ENCRYPTION: readonly Choice<Settings["encryption"]>[] = [
 ];
 
 export function NetworkSection(props: DraftProps) {
-  const { draft, update } = props;
+  const { draft, update, saved } = props;
   return (
     <>
       <NetworkCards {...props} />
@@ -445,6 +446,8 @@ export function NetworkSection(props: DraftProps) {
       </SettingCard>
 
       <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
+
+      <I2pCard value={draft.i2p} saved={saved.i2p} onChange={(i2p) => update({ i2p })} />
     </>
   );
 }

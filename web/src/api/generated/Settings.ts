@@ -6,6 +6,7 @@ import type { DiscoverySettings } from "./DiscoverySettings";
 import type { EncryptionPolicy } from "./EncryptionPolicy";
 import type { FileOrder } from "./FileOrder";
 import type { GroupSettings } from "./GroupSettings";
+import type { I2pSettings } from "./I2pSettings";
 import type { LibrarySettings } from "./LibrarySettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
@@ -166,6 +167,11 @@ backup: BackupSettings,
  * send traffic out another way; the API always gives it.
  */
 networks: NetworkSettings, 
+/**
+ * The I2P router for torrents on I2P. Applies at once. A settings update without it keeps
+ * the stored one; the API always gives it.
+ */
+i2p: I2pSettings,
 /**
  * Peers in web browsers. A settings update without it keeps the stored one, so a client
  * that doesn't know this setting can't turn it on; the API always gives it.

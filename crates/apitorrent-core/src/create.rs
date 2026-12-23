@@ -642,7 +642,8 @@ impl Core {
         let have = Bitfield::full(pieces);
         let priorities = vec![4; torrent.info.files.len()];
         let now = now_ms();
-        let trackers = self.trackers_for_new(&torrent);
+        let network = self.network_for_new(None, crate::tracker_urls(&torrent));
+        let trackers = self.trackers_for_new(&torrent, network);
         let options = FileOptions {
             // These files are where someone chose: no group's or instance's setting moves
             // them.
@@ -684,6 +685,7 @@ impl Core {
             trackers: trackers
                 .as_ref()
                 .map(|t| serde_json::to_string(t).expect("tiers serialize")),
+            network,
         };
         let queue_position = row.queue_position;
         self.db(move |db| db.insert_torrent(&row)).await?;
@@ -696,6 +698,7 @@ impl Core {
                 key: key.clone(),
                 peers: Vec::new(),
                 trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
+                network,
                 torrent,
                 save_path: made.save_path.clone(),
                 held_path,

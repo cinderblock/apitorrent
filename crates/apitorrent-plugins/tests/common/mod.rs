@@ -100,6 +100,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         label: None,
         save_path: "/downloads".to_owned(),
         private: false,
+        network: apitorrent_types::i2p::TorrentNetwork::Internet,
         error: None,
         queue_position: 0,
         forced: false,

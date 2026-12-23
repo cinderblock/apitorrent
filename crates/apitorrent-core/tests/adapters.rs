@@ -16,6 +16,7 @@ use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_plugin_api::{
     BoxFuture, PackQuery, TorrentUpdate, TrackerAdapters, UnregisteredQuery, UpdateFetch,
 };
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::library::UpdatedVersions;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
@@ -343,6 +344,31 @@ async fn a_tracker_adapter_finds_the_pack_and_retires_the_singles() {
         pack_queries: Mutex::new(Vec::new()),
     });
     core.set_tracker_adapters(Some(adapter.clone()));
+
+    // One that is only on I2P isn't asked about: adapters use the ordinary network.
+    core.set_network(&k(&s1), TorrentNetwork::I2p)
+        .await
+        .unwrap();
+    core.set_network(&k(&s2), TorrentNetwork::I2p)
+        .await
+        .unwrap();
+    core.retire_superseded().await;
+    assert!(adapter.pack_queries.lock().unwrap().is_empty());
+    for id in [&s1, &s2] {
+        core.set_network(&k(id), TorrentNetwork::Internet)
+            .await
+            .unwrap();
+        while core.detail(&k(id)).await.unwrap().tracker_status[0]
+            .error
+            .is_none()
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no announce failure once back"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
 
     // The adapter calls both singles unregistered; neither is superseded yet, so it is
     // asked for their pack, which the core adds (once: the second add is a duplicate).

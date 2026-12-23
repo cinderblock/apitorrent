@@ -27,7 +27,7 @@ use apitorrent_metainfo::Sha1Hash;
 use apitorrent_netif::{Net, is_public};
 use apitorrent_rtc::{Channel, Hub, Port, Reach, Sending};
 use apitorrent_tracker::ws::{Ends, Introduction, MAX_OFFERS, OfferId, Reply, WebSocketTrackers};
-use apitorrent_tracker::{AnnounceEvent, AnnounceRequest, AnnounceResponse};
+use apitorrent_tracker::{AnnounceEvent, AnnounceRequest};
 use apitorrent_utp::UtpSocket;
 use apitorrent_wire::PeerId;
 use tokio::io::AsyncWriteExt as _;
@@ -41,7 +41,7 @@ use crate::reachability::Reachability;
 use crate::route::Lease;
 use crate::session::{CameIn, Shared};
 use crate::torrent::{ActorMsg, EntryKey, Incoming};
-use crate::uplink::Uplink;
+use crate::uplink::{Told, Uplink};
 
 /// How long an offer can be answered.
 const OFFER_LIVES: Duration = Duration::from_secs(50);
@@ -502,12 +502,12 @@ pub(crate) async fn announce(
     seeking: Option<Seeking>,
     url: &str,
     req: AnnounceRequest,
-) -> Result<AnnounceResponse, String> {
+) -> Result<Told, String> {
     let uplink = lease.uplink.clone();
     let trackers = &uplink.rtc.trackers;
     let failed = |e: apitorrent_tracker::TrackerError| e.to_string();
     let Some(seeking) = seeking.filter(|_| req.event != AnnounceEvent::Stopped) else {
-        return uplink.say_goodbye(url, req).await.map_err(failed);
+        return uplink.say_goodbye(url, req).await;
     };
     let ends = trackers.open(url, req.peer_id).await.map_err(failed)?;
     let side = Arc::new(OurSide {
@@ -529,7 +529,8 @@ pub(crate) async fn announce(
     let (tx, introductions) = mpsc::channel(INTRODUCTIONS);
     tokio::spawn(meet(side, Arc::downgrade(&post.0), introductions));
     drop(post);
-    (trackers.announce(url, req, offers, tx).await).map_err(failed)
+    let told = trackers.announce(url, req, offers, tx).await;
+    told.map(Told::from).map_err(failed)
 }
 
 async fn make_offers(

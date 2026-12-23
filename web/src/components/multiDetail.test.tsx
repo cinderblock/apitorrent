@@ -19,7 +19,7 @@ function makeSummary(id: string, overrides: Partial<TorrentSummary> = {}): Torre
     unfinishedDir: null,
     lowSpaceOn: null,
     reservation: null,
-    allSkipped: false, certificateProblem: null,
+    allSkipped: false, certificateProblem: null, network: "internet",
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",

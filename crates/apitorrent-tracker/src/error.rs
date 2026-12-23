@@ -83,6 +83,12 @@ pub enum TrackerError {
     /// (HTTP or SOCKS4). It isn't reached around the proxy.
     #[error("UDP trackers can't be reached through an HTTP or SOCKS4 proxy")]
     UdpNotProxied,
+    /// A tracker on I2P, asked for on the ordinary network.
+    #[error("this tracker is on I2P, and this torrent doesn't use I2P")]
+    OnlyOverI2p,
+    /// A tracker on I2P that isn't an HTTP one.
+    #[error("{0} trackers aren't supported over I2P, only http ones")]
+    UnsupportedOverI2p(String),
 }
 
 impl TrackerError {

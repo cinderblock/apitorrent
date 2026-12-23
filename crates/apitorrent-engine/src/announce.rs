@@ -407,7 +407,14 @@ impl Announcer {
         jobs
     }
 
-    pub(crate) fn on_success(&mut self, job: &Job, resp: &AnnounceResponse, now: Instant) {
+    /// `peers`: how many it named.
+    pub(crate) fn on_success(
+        &mut self,
+        job: &Job,
+        resp: &AnnounceResponse,
+        peers: usize,
+        now: Instant,
+    ) {
         let Some(tier) = self.tier(job) else { return };
         if job.event == AnnounceEvent::Stopped {
             tier.stopping = false;
@@ -438,8 +445,7 @@ impl Announcer {
         tier.next = now + wait;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
             // A WebSocket tracker names none. It introduces them, one at a time.
-            s.peers = (!is_websocket(&job.url))
-                .then(|| u32::try_from(resp.peers.len()).unwrap_or(u32::MAX));
+            s.peers = (!is_websocket(&job.url)).then(|| u32::try_from(peers).unwrap_or(u32::MAX));
             s.seeders = resp.seeders;
             s.leechers = resp.leechers;
             s.error = None;
@@ -784,23 +790,23 @@ mod tests {
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].event, AnnounceEvent::Started);
         assert!(a.due(t0, NONE).is_empty(), "in flight");
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
         assert!(a.due(t0 + Duration::from_secs(1799), NONE).is_empty());
         let jobs = a.due(t0 + Duration::from_mins(30), NONE);
         assert_eq!(jobs[0].event, AnnounceEvent::None);
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
 
         a.completed(t0);
         let jobs = a.due(t0, NONE);
         assert_eq!(jobs[0].event, AnnounceEvent::Completed);
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
 
         let stops = a.stop(t0, NONE);
         assert_eq!(stops.len(), 1);
         assert_eq!(stops[0].event, AnnounceEvent::Stopped);
         // After a stop, the next announce starts again, once the stop is answered.
         assert!(a.due(t0, NONE).is_empty(), "waits for the stop's answer");
-        a.on_success(&stops[0], &response(1800), t0);
+        a.on_success(&stops[0], &response(1800), 0, t0);
         assert_eq!(a.due(t0, NONE)[0].event, AnnounceEvent::Started);
     }
 
@@ -816,7 +822,7 @@ mod tests {
         let t0 = Instant::now();
         let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = a.due(t0, NONE).remove(0);
-        a.on_success(&start, &response(1800), t0);
+        a.on_success(&start, &response(1800), 0, t0);
         let stop = a.stop(t0, NONE).remove(0);
         assert!(a.stop(t0, NONE).is_empty(), "one stop is enough");
         // A failed stop releases the tier too.
@@ -826,7 +832,7 @@ mod tests {
         // An unanswered stop holds the tier for STOP_WAIT, then gives up.
         let mut b = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = b.due(t0, NONE).remove(0);
-        b.on_success(&start, &response(1800), t0);
+        b.on_success(&start, &response(1800), 0, t0);
         let stop = b.stop(t0, NONE).remove(0);
         assert!(
             b.due(t0 + STOP_WAIT.saturating_sub(Duration::from_secs(1)), NONE)
@@ -835,7 +841,7 @@ mod tests {
         let late = b.due(t0 + STOP_WAIT, NONE).remove(0);
         assert_eq!(late.event, AnnounceEvent::Started);
         // The stop's late answer then changes nothing.
-        b.on_success(&stop, &response(1800), t0 + STOP_WAIT);
+        b.on_success(&stop, &response(1800), 0, t0 + STOP_WAIT);
         assert!(
             b.due(t0 + STOP_WAIT, NONE).is_empty(),
             "the start is in flight"
@@ -846,9 +852,9 @@ mod tests {
         let mut c = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = c.due(t0, NONE).remove(0);
         let stop = c.stop(t0, NONE).remove(0);
-        c.on_success(&start, &response(1800), t0);
+        c.on_success(&start, &response(1800), 0, t0);
         assert!(c.due(t0, NONE).is_empty());
-        c.on_success(&stop, &response(1800), t0);
+        c.on_success(&stop, &response(1800), 0, t0);
         assert_eq!(c.due(t0, NONE)[0].event, AnnounceEvent::Started);
     }
 
@@ -859,13 +865,13 @@ mod tests {
         // Bytes before the first `started` aren't this session's.
         let start = a.due(t0, totals(100, 50)).remove(0);
         assert_eq!(start.report, NONE);
-        a.on_success(&start, &response(60), t0);
+        a.on_success(&start, &response(60), 0, t0);
         let regular = a.due(t0 + MIN_INTERVAL, totals(400, 80)).remove(0);
         assert_eq!(regular.report, totals(300, 30));
-        a.on_success(&regular, &response(60), t0);
+        a.on_success(&regular, &response(60), 0, t0);
         let stop = a.stop(t0, totals(1000, 90)).remove(0);
         assert_eq!(stop.report, totals(900, 40));
-        a.on_success(&stop, &response(60), t0);
+        a.on_success(&stop, &response(60), 0, t0);
         // The next session counts from the stop: nothing is reported twice, and bytes
         // between the stop and the next `started` are the new session's.
         let restart = a.due(t0, totals(1010, 90)).remove(0);
@@ -882,10 +888,10 @@ mod tests {
             tracker_id: Some("abc".into()),
             ..response(60)
         };
-        a.on_success(&start, &resp, t0);
+        a.on_success(&start, &resp, 0, t0);
         let stop = a.stop(t0, NONE).remove(0);
         assert_eq!(stop.tracker_id.as_deref(), Some("abc"), "the old session's");
-        a.on_success(&stop, &response(60), t0);
+        a.on_success(&stop, &response(60), 0, t0);
         assert_eq!(a.due(t0, NONE)[0].tracker_id, None);
     }
 
@@ -894,7 +900,7 @@ mod tests {
         let t0 = Instant::now();
         let mut a = Announcer::new(&[vec!["http://a".into()]], &[Sha1Hash([1; 20])], false, t0);
         let jobs = a.due(t0, NONE);
-        a.on_success(&jobs[0], &response(1), t0);
+        a.on_success(&jobs[0], &response(1), 0, t0);
         assert!(a.due(t0 + Duration::from_secs(59), NONE).is_empty());
         assert_eq!(a.due(t0 + MIN_INTERVAL, NONE).len(), 1);
     }
@@ -917,7 +923,7 @@ mod tests {
             min_interval: Some(secs(900)),
             ..response(1800)
         };
-        a.on_success(&start, &resp, t0);
+        a.on_success(&start, &resp, 0, t0);
 
         // Too soon: the next announce moves up from 30 to 15 minutes.
         let asked = now_on(&mut a, t0 + secs(10));
@@ -927,7 +933,7 @@ mod tests {
         assert!(a.due(t0 + secs(899), NONE).is_empty());
         let job = a.due(t0 + secs(900), NONE).remove(0);
         assert_eq!(a.status()[0].next, None, "under way");
-        a.on_success(&job, &resp, t0 + secs(900));
+        a.on_success(&job, &resp, 0, t0 + secs(900));
 
         // Past the minimum, though the regular interval isn't over.
         let later = t0 + secs(1900);
@@ -937,7 +943,7 @@ mod tests {
         assert_eq!(job.event, AnnounceEvent::None);
 
         // A failure doesn't shorten what the tracker asked for, and repeats wait a little.
-        a.on_success(&job, &resp, later);
+        a.on_success(&job, &resp, 0, later);
         a.completed(later);
         let job = a.due(later, NONE).remove(0);
         a.on_failure(&job, "refused", later);
@@ -951,7 +957,7 @@ mod tests {
         for (interval, quiet) in [(1800, 300), (120, 120), (1, 60)] {
             let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
             let start = a.due(t0, NONE).remove(0);
-            a.on_success(&start, &response(interval), t0);
+            a.on_success(&start, &response(interval), 0, t0);
             assert_eq!(now_on(&mut a, t0).waiting[0].1, t0 + secs(quiet));
         }
     }
@@ -1010,7 +1016,7 @@ mod tests {
         let first = a.due(t0, NONE).remove(0);
         a.on_failure(&first, "down", t0);
         let second = a.due(t0, NONE).remove(0);
-        a.on_success(&second, &response(60), t0);
+        a.on_success(&second, &response(60), 0, t0);
         let next = a.due(t0 + MIN_INTERVAL, NONE).remove(0);
         assert_eq!(next.url, second.url);
     }
@@ -1030,7 +1036,7 @@ mod tests {
         );
         let jobs = a.due(t0, NONE);
         for j in &jobs {
-            a.on_success(j, &response(1800), t0);
+            a.on_success(j, &response(1800), 0, t0);
         }
         // Drop b, keep a (now the second tier), add c in front.
         let stops = a.retarget(&[urls(&["udp://c"]), urls(&["http://a"])], t0, NONE);
@@ -1068,7 +1074,7 @@ mod tests {
         );
         let due = a.due(t0, NONE);
         assert_eq!(due.len(), 1, "only z: a is still in flight");
-        a.on_success(&job, &response(1800), t0);
+        a.on_success(&job, &response(1800), 0, t0);
         assert_eq!(
             a.status()
                 .iter()
@@ -1098,7 +1104,7 @@ mod tests {
             ..response(1800)
         };
         for j in a.due(t0, NONE) {
-            a.on_success(&j, &resp, t0);
+            a.on_success(&j, &resp, 0, t0);
         }
         // The metadata says v1 and v2: the bogus lane stops, v2 starts, v1 carries on and
         // is now the lane that reports.
@@ -1121,7 +1127,7 @@ mod tests {
         assert_eq!(kept.tracker_id.as_deref(), Some("abc"));
         assert_eq!(kept.report, totals(10, 20), "v1 reports now");
         // Answers still find their lane after the lanes moved.
-        a.on_success(kept, &response(1800), t1);
+        a.on_success(kept, &response(1800), 0, t1);
         assert!(
             a.due(t1 + Duration::from_mins(30), NONE)
                 .iter()
@@ -1138,7 +1144,7 @@ mod tests {
         // Unknown until the metadata arrives: the fetch announces both hashes.
         let mut a = Announcer::new(&tiers, &[v1, v2], false, t0);
         for j in a.due(t0, NONE) {
-            a.on_success(&j, &response(1800), t0);
+            a.on_success(&j, &response(1800), 0, t0);
         }
         let stops = a.fit_lanes(&[v1, v2], &tiers, true, t0, NONE);
         assert_eq!(stops.len(), 1);
@@ -1224,7 +1230,7 @@ mod tests {
         fn run(&mut self, a: &mut Announcer, jobs: &[Job], now: Instant) {
             for job in jobs {
                 self.announce(job);
-                a.on_success(job, &response(60), now);
+                a.on_success(job, &response(60), 0, now);
             }
         }
 
@@ -1343,7 +1349,7 @@ mod tests {
         assert!(lanes.contains(&("http://open/announce", V2)), "{lanes:?}");
         assert!(!lanes.contains(&(keyed, V2)), "{lanes:?}");
         for j in &jobs {
-            a.on_success(j, &response(60), t0);
+            a.on_success(j, &response(60), 0, t0);
         }
         let later = a.due(t0 + MIN_INTERVAL, totals(500, 200));
         for j in &later {

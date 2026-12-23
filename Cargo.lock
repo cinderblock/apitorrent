@@ -261,6 +261,7 @@ dependencies = [
  "apitorrent-deluge",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-i2p",
  "apitorrent-import",
  "apitorrent-memory",
  "apitorrent-metainfo",
@@ -432,11 +433,14 @@ dependencies = [
 name = "apitorrent-i2p"
 version = "0.4.0"
 dependencies = [
+ "apitorrent-netif",
  "base64 0.23.1",
  "data-encoding",
  "proptest",
+ "rand 0.10.5",
  "sha2 0.11.3",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -733,6 +737,7 @@ name = "apitorrent-tracker"
 version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
+ "apitorrent-i2p",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
@@ -741,6 +746,8 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "http-body-util",
+ "hyper",
  "hyper-util",
  "percent-encoding",
  "proptest",
@@ -856,6 +863,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-i2p",
  "apitorrent-log",
  "apitorrent-memory",
  "apitorrent-metainfo",

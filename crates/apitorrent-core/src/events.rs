@@ -241,6 +241,7 @@ pub(crate) mod tests {
             tags: Vec::new(),
             save_path: String::new(),
             private: false,
+            network: apitorrent_types::i2p::TorrentNetwork::Internet,
             error: None,
             certificate_problem: None,
             queue_position: 0,

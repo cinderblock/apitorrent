@@ -59,6 +59,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
         networks: Some(NetworkSettings::default()),
+        i2p: Some(apitorrent_types::i2p::I2pSettings::default()),
         webrtc: Some(WebRtcSettings::default()),
     }
 }
@@ -85,6 +86,8 @@ pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Sett
     });
     Ok(Settings {
         networks,
+        // `None` before torrents could be on I2P.
+        i2p: Some(settings.i2p.unwrap_or_default()),
         webrtc: Some(stored_webrtc(json)),
         ..settings
     })
@@ -211,7 +214,7 @@ pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::Netwo
                         netif::Why::NoAddress => NetworkState::NoAddress,
                     },
                 ),
-                netif::Path::Any | netif::Path::Standby => return None,
+                netif::Path::Any | netif::Path::Standby | netif::Path::Overlay => return None,
             };
             let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
             Some(NetworkStatus {
@@ -403,6 +406,9 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
             return Err("a peer port and the DHT port must differ".into());
         }
+    }
+    if let Some(i2p) = &s.i2p {
+        crate::i2p::validate(i2p)?;
     }
     if let Some(w) = &s.webrtc
         && !w.stun_server.trim().is_empty()

@@ -12,6 +12,14 @@ stack`; `/health` never answers. To reproduce: start it with a new `--data-dir`,
 --insecure-no-auth-loopback`. A debug build from 2026-12-19 (MSVC, built on Windows) starts with
 the same options. Why it matters: Windows debug builds can't be run for tests or interop checks.
 
+## Daemon: it doesn't start on a network with no default route
+
+Found 2026-12-23 2:10 AM PST (10:10Z), in a Docker network made with `--internal`. `apitorrentd`
+logs `could not start error=I/O error: No such device (os error 19)` right after `DHT started`,
+and exits. To reproduce: `docker network create --internal x`, and run the daemon in it; with
+`--no-lsd` it starts. Why it matters: a machine with nothing but an I2P router or a LAN proxy to
+reach, or one that boots before its network is up, has no daemon.
+
 ## Desktop app: a command that is still running when the page changes runs twice
 
 Found 2026-12-21. Tauri takes a call that the page leaves behind (another space, a reload) for a
