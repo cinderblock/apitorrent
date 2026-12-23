@@ -378,11 +378,11 @@ With default settings, Deluge had the shortest time. By our tie rule, apitorrent
 
 Each client starts with 0, 1,000, or 10,000 seeding torrents already added, each with a single 64 KiB file. We time the restart, listing every torrent, and a clean stop, then measure what it costs to sit idle.
 
-**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent also listed them fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster, and rqbit listed faster.
+**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent also listed them fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster, and rqbit listed faster. rqbit would also count as faster to stop there, instead of level, without [one round that ran while the server was busy](METHODOLOGY.md#other-work-on-the-server).
 
 **The list times don't compare equal work.** Each client's API returns different fields. With 10,000 torrents, the reply was 15.1 MB from qBittorrent, 8.0 MB from apitorrent, 7.6 MB from rqbit, 3.3 MB from rTorrent, 2.2 MB from Deluge, and 2.1 MB from Transmission.
 
-Every reply here includes live status, such as progress and speed. rqbit can also leave it out. In our earlier runs it did, and its reply was 1.4 MB and took 6.82 ms, faster than apitorrent's 17.8 ms.
+Every reply here includes live status, such as progress and speed. rqbit can also leave it out. In our earlier runs it did: with 10,000 torrents, its reply was 1.4 MB and took 6.82 ms, faster than apitorrent's 17.8 ms.
 
 **Idle:** Transmission used the least memory with 1,000 and 10,000 torrents, then rTorrent, then apitorrent. With no torrents, apitorrent used more memory than every client but Deluge, and had the most wakeups. With 1,000 and 10,000, only rqbit had more wakeups. With 10,000 torrents it also used more CPU than qBittorrent, Transmission, and Deluge. rTorrent and rqbit used the most CPU at that size. We didn't investigate why, and a setting may change it.
 
@@ -450,7 +450,7 @@ qBittorrent accepts the torrents quickly but, by default, checks their files one
 
 ### S6: recheck
 
-Each client checks a 4 GiB file read from disk, then checks it again straight away. rqbit is not tested here. Transmission was faster than apitorrent on the first check, and so was rTorrent with one core. With four cores, rTorrent's median was also lower (2.18 s against 2.72 s), but its rounds varied enough to count as a tie. We haven't investigated the gap. On the second check, apitorrent and rTorrent were level and fastest. qBittorrent keeps the file out of the system's file cache (the page cache), so it reads from disk both times.
+Each client checks a 4 GiB file read from disk, then checks it again straight away. rqbit is not tested here. Transmission was faster than apitorrent on the first check, and so was rTorrent with one core. With four cores, rTorrent's median was also lower (2.18 s against 2.72 s), but its rounds varied enough to count as a tie. We haven't investigated the gap. The extra qBittorrent build on libtorrent 1.2 was faster too, at 2.33 s with four cores. On the second check, apitorrent and rTorrent were level and fastest. qBittorrent's main build keeps the file out of the system's file cache (the page cache), so it reads from disk both times.
 
 <!-- generated:s6 -->
 

@@ -217,7 +217,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    rerun is needed; METHODOLOGY says so. The load check didn't cover the stop: fixed in `runner.ts`.
    Transmission's S4 with default settings: 170 -> 121 s on a quiet host. rqbit's S5-10k list with
    live status: 21.3 ms against apitorrent's 17.8 (was 6.82 without). Earlier-run counts are now 34
-   of 125 with a round above load 8, none mostly busy. Left: Neon review, the user's reading, fstrim
+   of 125 with a round above load 8, none mostly busy. Neon review done, 5 findings applied; the main
+   one: rqbit's disturbed S5-0 round (`r4`, stop 43 s) turns an rqbit win on stop into a tie, now
+   said in both reports. Left: the user's reading, fstrim
    and unmount of the bench disk (not while Router M0 is timing, until ~8:15 AM PST).
    Pushes to master wait for the orchestrator thread's go too.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the

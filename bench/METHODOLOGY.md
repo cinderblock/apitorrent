@@ -149,12 +149,12 @@ The server does other work too. In every published run, systemd's `AllowedCPUs` 
 - **The runs on 2026-12-22 and 2026-12-23** followed a stricter rule. They are all of apitorrent's results and nine of the other clients': S5 with 10,000 torrents for all five, rqbit's S5 with no torrents and with 1,000, Transmission's S4 with default settings, and S6 with four cores for qBittorrent on libtorrent 1.2. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it.
 - **The earlier runs**, which are the other 125 results for the other clients, had no such rule. In 34 of them, at least one round started with a load average above 8, on a server with 24 threads. The highest was 61. That includes 13 of 16 results in S7 and 7 of 15 in S4. In none of them did more than half the rounds start that way.
 
-**The stricter check had gaps.** It didn't cover idle measurements on 2026-12-22, or the time a client takes to stop on either day. We know of two rounds that this affected, and we kept both:
+**The stricter check had gaps.** It didn't cover idle measurements on 2026-12-22, or the time a client takes to stop on either day. We know of two rounds that this affected. We found them after the runs and didn't repeat them. We kept both, because we didn't want to pick rounds by hand:
 
-- In one of rqbit's five idle rounds with no torrents, other work used about 10 cores. It was still busy during that round's stop, which took 43 s, against 0.3 s or less in the others. The median is 0.24 s with or without it.
+- In one of rqbit's five idle rounds with no torrents, other work used about 10 cores. It was still busy during that round's stop, which took 43 s, against 0.3 s or less in the others. **This round helps apitorrent.** With it, the two clients tie on stop time (0.24 s for rqbit, 0.28 s for apitorrent). Without it, rqbit's median would be 0.23 s, and rqbit would count as faster.
 - In one of qBittorrent's seven rounds with 10,000 torrents, other work used about 8 cores during the stop. That stop took 297 s, against 180 to 181 s in the others. The median is 181 s with or without it.
 
-Adding 10,000 torrents to qBittorrent takes almost three hours, so we did that the afternoon before, while the server was busy. Its times and CPU for adding them may be a little high.
+In S5, the torrents are added once, before the measured rounds. Adding 10,000 to qBittorrent takes almost three hours, so we did that on the afternoon of 2026-12-22, while the server was busy. Its times and CPU for adding them may be a little high.
 
 The repeated tests are those in which more than half the rounds had started on a busy server, the rest of S5 with 10,000 torrents, and rqbit's S5. Transmission's S4 with default settings changed the most: from 170 s to 121 s. The load may have changed some of the 34 results above too. Where it did, it most likely made the other clients look slower or use more CPU.
 
