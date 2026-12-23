@@ -590,6 +590,7 @@ dependencies = [
  "apitorrent-memory",
  "apitorrent-netif",
  "apitorrent-plugin-api",
+ "apitorrent-proxy",
  "apitorrent-tls",
  "apitorrent-tracker",
  "apitorrent-types",

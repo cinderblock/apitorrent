@@ -14,7 +14,7 @@ use apitorrent_plugin_api::PluginService;
 use apitorrent_plugins::dns::PluginDnsProvider;
 use apitorrent_plugins::search::PluginSearch;
 use apitorrent_plugins::tracker::PluginTrackerAdapters;
-use apitorrent_plugins::{HostConfig, PluginHost};
+use apitorrent_plugins::{CurrentProxy, HostConfig, PluginHost};
 use apitorrent_server::{
     AuthMode, Listen, PluginListener, ServerConfig, TlsServe, plugin_credentials,
 };
@@ -78,8 +78,10 @@ pub async fn start(
 ) -> Option<Arc<dyn PluginService>> {
     let mut config = HostConfig::new(data_dir.join("plugins"));
     config.credentials = plugin_credentials(auth);
-    // Plugins' requests follow the network interface in the settings.
+    // Plugins' requests follow the network interface in the settings, and the proxy.
     config.fetch.net = core.net();
+    let of = core.clone();
+    config.fetch.proxy = CurrentProxy::new(move || of.tracker_proxy());
     let host = match PluginHost::start(config, CorePluginApi::new(core.clone())) {
         Ok(host) => host,
         Err(e) => {

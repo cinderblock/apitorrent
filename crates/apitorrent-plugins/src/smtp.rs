@@ -6,7 +6,7 @@
 //! - **Always TLS**, with the same strict configuration as `fetch`: from the first byte, or
 //!   after STARTTLS. A server that doesn't offer STARTTLS gets nothing, so nobody on the way
 //!   can strip it to read the password.
-//! - Connections use the network interface the user bound to, as `fetch`'s do.
+//! - Connections use the network interface the user bound to, and the proxy, as `fetch`'s do.
 //!
 //! `lettre` writes the message and speaks SMTP, over a connection made here.
 
@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use apitorrent_netif::Net;
 use apitorrent_plugin_api::mail::{MailServer, MailServers, STARTTLS_PORT, TLS_PORT};
+use apitorrent_proxy::{Proxy, Target};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use lettre::message::header::{HeaderName, HeaderValue};
@@ -33,9 +34,9 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use url::Host;
 
 use apitorrent_netif::Connection;
-use apitorrent_tracker::guarded::{is_local_host, keep_reachable};
+use apitorrent_tracker::guarded::{is_local_host, is_near_proxy, keep_reachable};
 
-use crate::fetch::FetchConfig;
+use crate::fetch::{CurrentProxy, FetchConfig};
 
 /// The longest one message may take, from the first lookup until the server has it.
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -103,6 +104,7 @@ fn unreachable(message: impl Into<String>) -> MailError {
 pub(crate) struct Mailer {
     /// For public addresses.
     net: Net,
+    proxy: CurrentProxy,
     connect_timeout: Duration,
     /// The TLS configurations, made when first used: for the system's routes, and for one
     /// network interface.
@@ -113,6 +115,7 @@ impl Mailer {
     pub fn new(config: &FetchConfig) -> Self {
         Self {
             net: config.net.clone(),
+            proxy: config.proxy.clone(),
             connect_timeout: config.connect_timeout,
             tls: [OnceLock::new(), OnceLock::new()],
         }
@@ -176,10 +179,10 @@ impl Mailer {
         message: &Message,
     ) -> Result<AsyncSmtpConnection, MailError> {
         // As for `fetch`, the interface doesn't lead to this machine or its network.
-        let net = if is_local_host(host) {
-            Net::unbound()
+        let (net, proxy) = if is_local_host(host) {
+            (Net::unbound(), None)
         } else {
-            self.net.clone()
+            (self.net.clone(), self.proxy.get())
         };
         let state = net.state();
         let bound = state
@@ -188,7 +191,7 @@ impl Mailer {
             .is_some();
         let tls = self.tls(bound)?;
         let work = async {
-            let tcp = self.connect(&net, host, port).await?;
+            let tcp = self.connect(&net, proxy.as_ref(), host, port).await?;
             let stream = secure(tcp, host, tls, email.security).await?;
             let refused = |e| smtp_error("refused", &e, email);
             let mut smtp = AsyncSmtpConnection::connect_with_transport(Box::new(stream), &HELLO)
@@ -213,12 +216,25 @@ impl Mailer {
     async fn connect(
         &self,
         net: &Net,
+        proxy: Option<&Proxy>,
         host: &Host<String>,
         port: u16,
     ) -> Result<Connection, MailError> {
-        let addresses = match host {
-            Host::Ipv4(ip) => vec![SocketAddr::new(IpAddr::V4(*ip), port)],
-            Host::Ipv6(ip) => vec![SocketAddr::new(IpAddr::V6(*ip), port)],
+        let local = |name: &str| {
+            invalid(format!(
+                "{name} resolves only to local or private addresses; give a server on your own \
+                 network by its IP address"
+            ))
+        };
+        let targets = match host {
+            Host::Ipv4(ip) => vec![Target::Addr(SocketAddr::new(IpAddr::V4(*ip), port))],
+            Host::Ipv6(ip) => vec![Target::Addr(SocketAddr::new(IpAddr::V6(*ip), port))],
+            Host::Domain(name) if proxy.is_some_and(|p| is_near_proxy(name, &p.host)) => {
+                return Err(local(name));
+            }
+            Host::Domain(name) if proxy.is_some_and(|p| p.remote_dns) => {
+                vec![Target::Name(name.clone(), port)]
+            }
             Host::Domain(name) => {
                 let found = net
                     .resolve(name, port)
@@ -226,17 +242,21 @@ impl Mailer {
                     .map_err(|e| unreachable(format!("the server's name wasn't found: {e}")))?;
                 let kept = keep_reachable(name, found);
                 if kept.is_empty() {
-                    return Err(invalid(format!(
-                        "{name} resolves only to local or private addresses; give a server on \
-                         your own network by its IP address"
-                    )));
+                    return Err(local(name));
                 }
-                kept
+                kept.into_iter().map(Target::Addr).collect()
             }
         };
         let mut problem = String::new();
-        for address in addresses {
-            match tokio::time::timeout(self.connect_timeout, net.connect(address)).await {
+        for target in targets {
+            let connecting = async {
+                match (proxy, &target) {
+                    (Some(proxy), target) => proxy.connect(net, target).await,
+                    (None, Target::Addr(address)) => net.connect(*address).await,
+                    (None, Target::Name(name, port)) => net.connect_host(name, *port).await,
+                }
+            };
+            match tokio::time::timeout(self.connect_timeout, connecting).await {
                 Ok(Ok(stream)) => return Ok(stream),
                 Ok(Err(e)) => problem = e.to_string(),
                 Err(_) => "no answer".clone_into(&mut problem),

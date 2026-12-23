@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use apitorrent_netif::{Binding, Net};
 use apitorrent_plugin_api::{PluginApiScope, PluginCapabilities};
+use apitorrent_proxy::testing::TestProxy;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -430,6 +431,31 @@ async fn a_bound_interface_that_is_down_sends_nothing() {
     let (code, message) = code(mailer.send(&granted, email).await);
     assert_eq!(code, "unreachable");
     assert!(message.contains("apitorrent-none"), "{message}");
+}
+
+#[tokio::test]
+async fn a_public_server_is_reached_through_the_proxy() {
+    let server = TestProxy::socks5(None).await.unwrap();
+    let proxy = server.proxy();
+    let mailer = Mailer::new(&FetchConfig {
+        proxy: CurrentProxy::new(move || Some(proxy.clone())),
+        ..FetchConfig::default()
+    });
+    let here = Server::start(Plan::default()).await;
+    let send = async |to: &str| {
+        let mut email = here.email(Security::Tls);
+        email.server = to.to_owned();
+        let granted = MailServers::new(&[email.server.clone()]);
+        code(mailer.send(&granted, email).await)
+    };
+    // It has no address, so only the proxy was asked about it.
+    assert_eq!(send("mail.invalid:465").await.0, "unreachable");
+    assert_eq!(server.requests(), ["CONNECT mail.invalid:465"]);
+    assert_eq!(send("mail.lan:465").await.0, "invalid_request");
+    // One on this machine is reached directly: here, as far as its certificate.
+    let (_, message) = send(&here.address()).await;
+    assert!(message.contains("no encrypted connection"), "{message}");
+    assert_eq!(server.requests().len(), 1);
 }
 
 /// Through a plugin: what `api.email.send` takes, and what it throws.

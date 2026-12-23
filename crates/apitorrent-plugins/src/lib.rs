@@ -58,7 +58,7 @@ use apitorrent_plugin_api::{
     PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
 };
 
-pub use fetch::FetchConfig;
+pub use fetch::{CurrentProxy, FetchConfig};
 
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 
