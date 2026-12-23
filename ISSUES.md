@@ -170,6 +170,15 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
+## WebTorrent: over a bad line, the other side may not hear that a channel closed
+
+Seen once, 2026-12-23 9:55 AM PST (17:55Z), on Windows in [CI run
+51392903441](https://github.com/cinderblock/apitorrent/actions/runs/51392903441) (first attempt):
+`carries_bytes_over_a_bad_line` (`crates/apitorrent-rtc/tests/pair.rs:116`) panicked with
+`Elapsed(())`. All bytes had arrived both ways; the wait for the end of the stream, after the other
+side was dropped, ran out. To reproduce: that test alone on Windows, repeated. Why it matters: CI
+fails now and then, and a peer that has gone may be kept until something else notices.
+
 ## Stopping the server can send a few packets around the VPN
 
 Seen 2026-12-23 8:09–8:18 AM PST (16:09–16:18Z) in the network interface leak test on Linux,
