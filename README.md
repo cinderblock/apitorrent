@@ -1257,8 +1257,8 @@ and files, but no trackers, file paths on the server, or anything else in apitor
 - **Not on TVs yet**: files inside archives.
 
 **From your other servers.** An apitorrent at home can also show the media of your other apitorrent
-servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, which
-keeps no copy, and the other server doesn't need DLNA.
+servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, and the
+other server doesn't need DLNA.
 
 1. On the other server, open Settings → Media, choose what to share, and save. Leave DLNA off.
 2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
@@ -1270,6 +1270,36 @@ keeps no copy, and the other server doesn't need DLNA.
 
 The connection between the servers is always encrypted, and the certificate is always checked.
 Backups leave these servers out, because of their tokens.
+
+**When the connection is slow or drops.** Turn on "Keep a copy of what plays" in Settings → Media at
+home. When a film or song starts playing, the server at home downloads all of it as fast as it can,
+with any subtitles and cover, and the TV plays the copy. Once the file finishes downloading, it plays
+to the end even if the other server is unreachable. Before that, it plays only the part already
+downloaded. You can also start it again: while the other server is unreachable, its folder on the TV
+lists only complete copies.
+
+- Copies stay until apitorrent needs the space. You set the size limit (50 GiB at first). apitorrent
+  deletes the copies played longest ago first, and never deletes one that is playing.
+- Browsing doesn't start a full download. A file counts as playing only after the TV has read enough
+  of it, over a few seconds.
+- apitorrent deletes a copy when the other server stops sharing the file, or when you remove that
+  server at home. Turning the setting off or changing the folder deletes all copies. The originals on
+  your other servers always stay.
+
+**A small server that is always on.** TVs can only find a server that is running. If your computer
+isn't always on, run apitorrent on something that is, such as a home server or a Raspberry Pi 4 or
+newer. It needs no torrents of its own: add your other servers to it as above, and turn on the media
+server for TVs there. In Docker:
+
+```sh
+docker run -d --name apitorrent-tv --restart unless-stopped \
+  --network host -e APITORRENT_API=127.0.0.1:8742 \
+  -v apitorrent-tv:/config \
+  ghcr.io/cinderblock/apitorrent:latest
+```
+
+`docker logs apitorrent-tv` shows the setup link. From another computer, open it through
+`ssh -L 8742:localhost:8742 your-server`, or set up [built-in HTTPS](#built-in-https).
 
 #### From a web server you already run
 

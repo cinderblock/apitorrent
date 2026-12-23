@@ -1520,7 +1520,7 @@
         {
           "name": "Media server for TVs (DLNA)",
           "apitorrent": "yes",
-          "notes": "Plays films, music, and pictures, even while they download. Also shows what your other apitorrent servers share. Off until you turn it on, since DLNA has no sign-in.",
+          "notes": "Plays films, music, and pictures, even while they download. Also shows what your other apitorrent servers share, and can keep a copy of what plays, so a film goes on when the connection drops. Off until you turn it on, since DLNA has no sign-in.",
           "clients": {
             "biglybt": {
               "status": "plugin",

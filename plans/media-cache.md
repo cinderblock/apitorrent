@@ -1,0 +1,39 @@
+# Keep films from other servers while they play
+
+Branch `media-cache`. The user asked for it (2026-12-23): when a film from another apitorrent server
+starts playing, download all of it as fast as possible and play from that copy, so that the viewer
+notices nothing when the internet goes out. Optional.
+
+## Decisions
+
+- Agreed with the user: off by default; a size limit; the films watched longest ago go first, never
+  one that is playing; a kept film stays after watching; offline, the folder lists what is kept;
+  subtitles and the cover come along; a copy goes when its server stops sharing the film or is removed.
+  Not in the first version: the next episode in advance.
+- Setting: `Settings.media.cache { enabled, folder, maxSize }`. In Settings → Media, under "Media from
+  other servers".
+- Players read a bit of each file while browsing. Until a player has taken 16 MiB (or a quarter of a
+  small file) over 5 seconds, only what it reads, and a little more, is fetched. Such a start is thrown
+  away after 10 minutes.
+- One request at a time for each film. It follows the reader that waits; then it fills the gaps.
+- Films nobody watches go on in the background, one at a time, and make way for one that plays.
+- What doesn't fit, or isn't wanted here, is passed on as before.
+- The id of a shared file is a hash of its torrent and place, so other content has another id: nothing
+  has to be compared.
+- A token that the other server no longer accepts ends playing from the copy too.
+- Turning it off, or moving the folder, deletes the copies. Only files with this feature's own names,
+  in its own folder, are ever deleted.
+
+## Parts
+
+- `crates/apitorrent-core/src/media/cache.rs` (what is kept, fetching, room), `cache/ranges.rs`.
+- `media/servers.rs`: listings while a server can't be reached; `crates/apitorrent-server/src/tv/http.rs`.
+- Web: `web/src/settings/MediaCards.tsx`.
+
+## Progress
+
+- [ ] Core: cache, offline listings, limits
+- [ ] TV listener reads from it; status in `GET /media/status`
+- [ ] Tests: a slow and a vanishing server
+- [ ] Web, translations, docs, Gemini review
+- [ ] Real players in containers; CI

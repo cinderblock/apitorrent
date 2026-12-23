@@ -93,6 +93,16 @@ msgstr ""
 msgid "{0, plural, one {# device is playing.} other {# devices are playing.}}"
 msgstr ""
 
+#. placeholder {0}: s.downloading
+#: src/settings/media.ts
+msgid "{0, plural, one {# file is downloading.} other {# files are downloading.}}"
+msgstr ""
+
+#. placeholder {0}: s.files
+#: src/settings/media.ts
+msgid "{0, plural, one {# file is ready to play without the other server. The copies take {size}.} other {# files are ready to play without the other server. The copies take {size}.}}"
+msgstr ""
+
 #. placeholder {0}: saves.length
 #: src/desktop/SavesStatus.tsx
 msgid "{0, plural, one {# file saved} other {# files saved}}"
@@ -1871,6 +1881,10 @@ msgstr ""
 
 #: src/settings/BackupsCard.tsx
 msgid "A folder on the server. Leave blank to use apitorrent's data folder. A folder on another drive also protects against a drive failure."
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "A folder on this server, but not one that torrents download to. Leave blank to use apitorrent's data folder."
 msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
@@ -3878,6 +3892,14 @@ msgstr ""
 msgid "Copied {what}"
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Copies from other servers"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing."
+msgstr ""
+
 #: src/library.ts
 #: src/rules/RulesPage.tsx
 msgid "copy"
@@ -4068,6 +4090,10 @@ msgstr ""
 
 #: src/desktop/saves.ts
 msgid "Couldn't save {name}"
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Couldn't save a copy. {problem}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -4579,7 +4605,7 @@ msgid "DLNA has no sign-in. Everyone on the network you choose can see and play 
 msgstr ""
 
 #: src/settings/model.ts
-msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other"
+msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other cache caching copy copies keep offline buffer buffering prefetch"
 msgstr ""
 
 #: src/settings/networks.ts
@@ -5470,6 +5496,10 @@ msgstr ""
 msgid "Folder for other programs"
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Folder for the copies"
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 msgid "Folder here for the files"
 msgstr ""
@@ -5762,6 +5792,7 @@ msgid "Get the .torrent or magnet link"
 msgstr ""
 
 #: src/format.ts
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "GiB"
 msgstr ""
@@ -6482,6 +6513,10 @@ msgstr ""
 msgid "Keep"
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Keep a copy of what plays"
+msgstr ""
+
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
 msgstr ""
@@ -6520,6 +6555,10 @@ msgstr ""
 
 #: src/components/FilesTreeTab.tsx
 msgid "Keep file"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Keep films and music from your other servers playing when the connection to them is slow or drops."
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
@@ -7864,6 +7903,10 @@ msgstr ""
 
 #: src/components/PiecesTab.tsx
 msgid "No connected peer has it"
+msgstr ""
+
+#: src/settings/media.ts
+msgid "No copies yet. apitorrent saves a copy when a film or song from another server plays."
 msgstr ""
 
 #: src/users/UsersPage.tsx
@@ -10518,6 +10561,10 @@ msgstr ""
 msgid "Saving {name} to this computer. Check progress in the main window."
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Saving this change deletes existing copies. The originals on your other servers stay."
+msgstr ""
+
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -10925,6 +10972,10 @@ msgstr ""
 msgid "set the label {label}"
 msgstr ""
 
+#: src/settings/media.ts
+msgid "Set the size limit for copies from other servers to at least 1 GiB."
+msgstr ""
+
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
@@ -11109,7 +11160,7 @@ msgid "Show peers' countries"
 msgstr ""
 
 #: src/settings/MediaCards.tsx
-msgid "Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server, which keeps no copy. Changes here apply at once."
+msgid "Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server. Changes here apply at once."
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -11217,6 +11268,10 @@ msgstr ""
 #: src/components/TorrentSearch.tsx
 #: src/components/TorrentTable.tsx
 msgid "Size"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Size limit"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -13874,6 +13929,10 @@ msgstr ""
 #: src/components/TransferDialog.tsx
 #: src/rules/CleanupPreview.tsx
 msgid "When"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV."
 msgstr ""
 
 #: src/settings/model.ts
