@@ -165,7 +165,7 @@ licence notices intact.
 | Core protocol | BEP 3, 6 (fast), 10 (extension protocol), 20 (peer id), 21 (partial seeds: `upload_only` in the handshake and libtorrent's `upload_only` message), libtorrent's `lt_donthave` |
 | Metadata | BEP 9 (magnet metadata), 12 (multitracker), 47 (pad files, attributes), 52 (v2, hybrid), 53 (magnet file selection) |
 | Discovery | BEP 5 (DHT), 11 (PEX), 14 (LSD), 15 (UDP tracker), 23 (compact), 7 / 32 (IPv6), 48 (scrape) |
-| Transport | TCP, BEP 29 (uTP), BEP 55 (holepunch), MSE/PE encryption, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
+| Transport | TCP, BEP 29 (uTP), BEP 55 (holepunch), MSE/PE encryption, TLS for SSL torrents, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
 | Data | BEP 19 (webseeds), 17 (HTTP seeds). Not BEP 30, the superseded v1 merkle extension. |
 | Picking | rarest-first with availability tracking, priorities, sequential and streaming deadlines, first and last pieces first, endgame |
 | Choking | tit-for-tat with optimistic unchoke, a rate-based seed choker, upload slots (per session, or per torrent), BEP 16 super-seeding (libtorrent's non-strict mode: a peer gets a new piece once it has one it was shown) |
@@ -186,6 +186,31 @@ DHT has a node per family. A port picked at random must be free on all of them. 
 address that can't be bound for a reason other than the port being taken (a host without
 IPv6) is left out with a warning, and the status bar's reachability shows no line for
 that family.
+
+**SSL torrents.** A `.torrent` with an `ssl-cert` in its info dictionary has peers with a
+certificate its publisher signed, and nobody else. It works as in libtorrent
+(`apitorrent_engine::ssl`):
+
+- Every peer connection is TLS 1.2 or 1.3 over TCP or uTP, and both sides show a certificate. Its
+  only root is the torrent's: no system roots, and the torrent's root counts for nothing else, not
+  even the torrent's own trackers and web seeds. The certificate must name the torrent, exactly, or
+  say `*`, in a DNS name or else the last common name.
+- That name isn't a host name, so rustls can't compare it, and `ssl/verify.rs` does. The chain, the
+  dates, the purpose, and the signatures stay with rustls and webpki. The root's own dates are
+  checked too. Sessions aren't resumed, so each connection is checked anew.
+- The side that connects names the torrent in the TLS server name: 40 hex digits of its info hash.
+- There is no second port. TLS is told from BitTorrent's own handshakes by its first six bytes, so
+  the interfaces, port forwarding, and proxy apply to it unchanged. The first bytes are looked at only
+  while the session has an SSL torrent.
+- Ordinary connections and SSL torrents never meet, in either direction: each is answered as if the
+  torrent weren't there, also in the encryption handshake.
+- The DHT, PEX, and LSD work as for any torrent that isn't private: they pass on addresses, which lead
+  nowhere without a certificate.
+- Without a certificate that works now, the torrent does nothing on the network and shows why
+  (`certificateProblem`). It starts by itself once it can, and stops when its certificate expires.
+- The user's certificate belongs to a torrent in a space (`certificates` table, `PUT
+  /torrents/{id}/certificate`). Its private key is stored like the proxy password: never given back,
+  logged, or exported, but in backups. Imports from qBittorrent and Deluge bring certificates along.
 
 **Requests and uploads.** A peer may queue up to our `reqq` requests (2000). Queued requests are read from disk only as its send budget allows: piece
 bytes being read or not yet written to its socket stay under about one second of its
@@ -1115,7 +1140,8 @@ They prove the plugin API, and they ship in the box:
     download directory are refused; the speed limits mode is the alternative speed limits,
     and `transfer/setDownloadLimit` and `setUploadLimit` set the limits in force; only a
     server admin's token can change those or ban peers; `temp_path` is the folder for
-    unfinished files. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
+    unfinished files; an SSL torrent's private key can be set, but reads as empty, and setting an
+    empty one keeps it. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
   - **`server_state`** has the server's own numbers: totals, ratio, connections, DHT nodes,
     and free space. For what apitorrent doesn't measure (wasted bytes, and the disk cache's
     queue, hits, and overload), it has what qBittorrent sends when there is nothing to
@@ -1640,9 +1666,9 @@ and a copy of the database, made while the server runs.
   tables named in `db::backup::TABLES` and the settings, and every other table is emptied: a new
   table stays out until someone adds it there.
 - In it: torrents with their `.torrent` data, resume state, labels, tags, limits, and trackers;
-  spaces; settings. Tracker passkeys and the proxy's password are part of those, so its file is
-  readable by the server's user only, and a read-only token can't download it.
-- Not in it: users, sign-ins, API tokens, TLS keys, automation rules, and plugins. Those are in
+  spaces; settings. Tracker passkeys, SSL torrents' private keys, and the proxy's password are part
+  of those, so its file is by the server's user only, and a read-only token can't download it.
+- Not in it: users, sign-ins, API tokens, the server's TLS keys, automation rules, and plugins. Those are in
   other files, and restoring must not bring back an account or a token that was taken away.
 - `Settings::backup` makes automatic ones every so many days. Those over the number to keep are
   deleted, oldest first; ones a person made never are. Only files with a name apitorrent gives

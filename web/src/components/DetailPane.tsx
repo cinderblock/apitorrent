@@ -25,6 +25,7 @@ import {
 import { AddPeers } from "./AddPeers";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
+import { CertificateEditor } from "./Certificate";
 import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import { CountriesCredit, countryName } from "./countries";
@@ -1176,7 +1177,9 @@ export function DetailPane({
             <Row
               label={tr`Status`}
               value={
-                summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
+                // The row below says what is wrong with the certificate.
+                summary.certificateProblem ? <span className="error-text">{STATE_LABEL[summary.state]}</span>
+                : summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
                 : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
                 : summary.allSkipped ? tr`${{ state: STATE_LABEL[summary.state] }}. Every file matched a pattern to skip.`
                 : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
@@ -1184,6 +1187,7 @@ export function DetailPane({
                 : STATE_LABEL[summary.state]
               }
             />
+            {detail?.ssl && <Row label={tr`SSL certificate`} value={<CertificateEditor key={summary.id} id={summary.id} ssl={detail.ssl} refetch={refetch} readOnly={readOnly} />} />}
             <Row label={tr`Progress`} value={tr`${{ progress: formatPercent(summary.progress) }} (${{ piecesHave: summary.piecesHave }} of ${{ piecesTotal: summary.piecesTotal }} pieces)`} />
             <Row label={tr`Size`} value={formatBytes(summary.size)} />
             <Row label={tr`Peers`} value={tr`${{ peers: summary.peers }} connected, ${{ seeds: summary.seeds }} of them seeds`} />

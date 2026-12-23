@@ -13,6 +13,7 @@ import { navigate } from "../router";
 import { spacesApi } from "../spaces/api";
 import { atLeast, loadSpaceContext, refreshSpaces, useSpaceContext } from "../spaces/context";
 import { spaceInitials, spaceTone } from "../spaces/spaceSwitcherModel";
+import { describeCode } from "../auth/flow";
 import { AddAdvancedOptions } from "./AddAdvancedOptions";
 import {
   addTrackerToMatchRules,
@@ -32,6 +33,8 @@ import {
   type AddAdvancedState,
   type Wanted,
 } from "./addTorrentModel";
+import { CertificateFields } from "./Certificate";
+import { NO_PEM, toFiles, type PemParts } from "./certificateModel";
 import { showCreateTorrent } from "./createTorrentDialog";
 import { isFullPath, moveProblems } from "./fileSettings";
 import { withTags } from "../state/tags";
@@ -78,6 +81,8 @@ interface FileEntry {
   priorities: Map<number, number>;
   filesOpen: boolean;
   fileFilter: string;
+  /** What an SSL torrent's peers will see. */
+  certificate: PemParts;
 }
 
 /** What the server says of a link or search result. */
@@ -93,7 +98,7 @@ interface Lookup {
  * over the network, so not while someone types it. */
 const LOOKUP_PAUSE_MS: Record<Wanted["kind"], number> = { magnet: 200, url: 1000, result: 400 };
 
-const describeError = (err: unknown) => (err instanceof ApiRequestError ? err.message : String(err));
+const describeError = (err: unknown) => (err instanceof ApiRequestError ? (describeCode(err.code) ?? err.message) : String(err));
 
 const FILE_PRIORITIES: ReadonlyArray<[number, string]> = [
   [0, tr`Skip`],
@@ -117,6 +122,7 @@ function makeFileEntry(file: File): FileEntry {
     priorities: new Map(),
     filesOpen: false,
     fileFilter: "",
+    certificate: NO_PEM,
   };
 }
 
@@ -313,6 +319,7 @@ export function AddTorrent({
             priorities: new Map(),
             filesOpen: false,
             fileFilter: "",
+            certificate: NO_PEM,
           };
           setFileEntries((prev) => [...prev, entry]);
         }
@@ -550,7 +557,9 @@ export function AddTorrent({
         const data = entry.base64 ?? (await fileToBase64(entry.file!));
         const chosen = fileChoice(entry.preview, entry.priorities, advanced.skipFiles);
         const options = buildAddOptions({ savePath, paused, label, tags }, advanced, chosen);
-        await api.add({ source: { kind: "torrentFile", data }, ...options }, targetSlug);
+        const { certificate: pem } = entry;
+        const certificate = entry.preview?.ssl && (pem.certificate || pem.privateKey) ? toFiles(pem) : undefined;
+        await api.add({ source: { kind: "torrentFile", data }, ...options, certificate }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
         results.push({
@@ -751,6 +760,7 @@ export function AddTorrent({
                               </span>
                             )}
                             {p?.private && <span className="add-pill"><Trans>Private</Trans></span>}
+                            {p?.ssl && <span className="add-pill"><Trans>SSL</Trans></span>}
                             {p && p.trackers.length > 0 && (
                               <span className="add-pill" title={p.trackers.join(", ")}>
                                 {p.trackers[0]}
@@ -807,6 +817,19 @@ export function AddTorrent({
                             })
                           }
                         />
+                      )}
+
+                      {p?.ssl && (
+                        <div className="add-certificate">
+                          <p className="add-hint">
+                            <Trans>This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details.</Trans>
+                          </p>
+                          <CertificateFields
+                            value={entry.certificate}
+                            disabled={busy}
+                            onChange={(certificate) => updateFileEntry(entry.key, (it) => ({ ...it, certificate }))}
+                          />
+                        </div>
                       )}
 
                       {entry.filesOpen && p && p.files.length > 0 && (

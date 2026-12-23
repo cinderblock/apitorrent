@@ -11,6 +11,7 @@ import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resiz
 import type { RateSeries } from "../state/history";
 import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
+import { whyStopped } from "./certificateModel";
 import { clientName } from "./clients";
 import { ColumnChooser } from "./ColumnChooser";
 import { ContextMenu } from "./ContextMenu";
@@ -277,14 +278,16 @@ export const COLUMNS: Column[] = [
     label: tr`Error`,
     width: 180,
     defaultVisible: false,
-    render: (t) =>
-      t.error ? (
-        <span className="error-text" title={t.error}>
-          {t.error}
+    render: (t) => {
+      const error = whyStopped(t);
+      return error ? (
+        <span className="error-text" title={error}>
+          {error}
         </span>
       ) : (
         ""
-      ),
+      );
+    },
   },
   {
     id: "addedAt",
