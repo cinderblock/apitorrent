@@ -117,7 +117,7 @@ impl Transport {
     pub(crate) fn encrypts(self) -> bool {
         match self {
             Self::Tcp | Self::Utp => false,
-            Self::I2p => true,
+            Self::I2p | Self::WebRtc => true,
         }
     }
 
@@ -127,6 +127,7 @@ impl Transport {
             Self::Tcp | Self::Utp => HANDSHAKE_TIMEOUT,
             // A round trip takes seconds.
             Self::I2p => Duration::from_mins(1),
+            Self::WebRtc => Duration::from_secs(25),
         }
     }
 }
@@ -190,7 +191,7 @@ impl Dialer {
             .clone()
     }
 
-    fn is_ours(&self, id: &PeerId) -> bool {
+    pub(crate) fn is_ours(&self, id: &PeerId) -> bool {
         self.ours
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -436,13 +437,14 @@ pub(crate) async fn run_outbound(
     }
 }
 
-/// Run an accepted connection whose handshake has already been read; ours is sent here.
+/// Run an accepted connection whose handshake has already been read; `ours` is sent here,
+/// unless that is done too.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_inbound(
     mut stream: BoxIo,
     theirs: Handshake,
     link: Link,
-    ours: Handshake,
+    ours: Option<Handshake>,
     key: PeerKey,
     max_message: u32,
     events: EventTx,
@@ -455,6 +457,7 @@ pub(crate) async fn run_inbound(
         return;
     }
     let sent = async {
+        let Some(ours) = ours else { return Ok(()) };
         stream.write_all(&ours.encode()).await?;
         stream.flush().await
     };

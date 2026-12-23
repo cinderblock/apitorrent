@@ -26,6 +26,7 @@ use crate::route::{Lease, Name, Networks, Route, Routes};
 use crate::ssl::{self, Tls};
 use crate::torrent::{ActorMsg, AddTorrent, Incoming, TorrentActor, TorrentHandle};
 use crate::uplink::{Common, Identity, Uplink, web_seed_http};
+use crate::webrtc::{PortView, WebRtc};
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -98,6 +99,8 @@ pub struct SessionConfig {
     /// How long an interface that comes back has to stay up before it takes over again from
     /// the one that stood in for it.
     pub network_settle: std::time::Duration,
+    /// Peers in web browsers (see [`Session::set_webrtc`]).
+    pub webrtc: WebRtc,
 }
 
 impl Default for SessionConfig {
@@ -127,6 +130,7 @@ impl Default for SessionConfig {
             port_mapping: None,
             networks: Networks::default(),
             network_settle: std::time::Duration::from_secs(30),
+            webrtc: WebRtc::default(),
         }
     }
 }
@@ -228,6 +232,10 @@ pub(crate) struct Shared {
     pub(crate) filter: IpFilter,
     /// The proxy settings, as last set.
     proxy: Mutex<Option<ProxySettings>>,
+    /// The WebRTC settings, as last set. Whether it is on: [`Shared::webrtc`].
+    pub(crate) webrtc: Mutex<WebRtc>,
+    /// WebRTC offers nobody has answered yet.
+    pub(crate) offers: Arc<Counter>,
     /// Set once force proxy has closed the listener and stopped the DHT and LSD. They
     /// can't start again in this session, so it stays set until a restart.
     pub(crate) forced: tokio::sync::watch::Sender<bool>,
@@ -328,6 +336,8 @@ impl Shared {
     }
 
     pub(crate) fn new_uplink(&self, name: Name, net: Net, port: u16) -> io::Result<Arc<Uplink>> {
+        // Before the proxy's lock is held below: it takes that too.
+        let webrtc = self.webrtc();
         let common = Common {
             config: &self.config,
             encryption: self.encryption.clone(),
@@ -340,6 +350,7 @@ impl Shared {
                 .filter(|p| p.for_trackers())
                 .map(|p| p.proxy.clone()),
             ours: self.ours.clone(),
+            webrtc,
         };
         let identity = self.new_identity();
         let mut all = self.uplinks.write().unwrap_or_else(PoisonError::into_inner);
@@ -392,6 +403,7 @@ impl Shared {
             generation: uplink.net.generation(),
             space,
             private,
+            webrtc: false,
             routes: self.routes.subscribe(),
         }
     }
@@ -425,6 +437,14 @@ impl Shared {
             }
             skeys.remove(&hash);
         }
+    }
+
+    /// Whether anything goes through a proxy.
+    pub(crate) fn has_proxy(&self) -> bool {
+        self.proxy
+            .lock()
+            .expect("proxy settings poisoned")
+            .is_some()
     }
 
     /// Whether force proxy has turned off incoming connections, the DHT and LSD.
@@ -543,6 +563,8 @@ impl Session {
             lsd_cookie: format!("{:08x}", rand::random::<u32>()),
             encryption: Arc::new(Mutex::new(config.encryption)),
             peer_proxy: Arc::default(),
+            webrtc: Mutex::new(config.webrtc.clone()),
+            offers: Counter::new(crate::webrtc::MAX_PENDING),
             config,
             memory,
             disk: crate::disk::DiskPool::new()?,
@@ -944,7 +966,39 @@ impl Session {
             );
         }
         *shared.proxy.lock().expect("proxy settings poisoned") = settings;
+        self.follow_webrtc()
+    }
+
+    /// Meet peers in web browsers, or don't. They come from WebSocket trackers (`wss://`), and
+    /// connect over WebRTC, on the UDP side of the peer port. In force when it returns:
+    /// turned off, those connections are gone.
+    ///
+    /// WebRTC can't go through a proxy, so while one is set it is off, whatever this says (see
+    /// [`webrtc_active`](Self::webrtc_active)).
+    pub fn set_webrtc(&self, settings: WebRtc) -> io::Result<()> {
+        *self
+            .shared
+            .webrtc
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = settings;
+        self.follow_webrtc()
+    }
+
+    fn follow_webrtc(&self) -> io::Result<()> {
+        for uplink in self.shared.follow_webrtc()? {
+            tokio::spawn(online::follow(Arc::downgrade(&self.shared), uplink, None));
+        }
         Ok(())
+    }
+
+    /// The WebRTC settings, as last set.
+    pub fn webrtc(&self) -> WebRtc {
+        self.shared.webrtc_settings()
+    }
+
+    /// Whether peers may be met over WebRTC now.
+    pub fn webrtc_active(&self) -> bool {
+        self.shared.webrtc()
     }
 
     /// The proxy settings, as last set.
@@ -1689,6 +1743,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
                 tls,
                 addr,
                 way,
+                met: None,
             })))
             .await;
     }
@@ -1804,6 +1859,17 @@ pub struct PortAnswers {
     pub interface: Option<String>,
     /// IPv4, then IPv6.
     pub families: [Option<Result<bool, String>>; 2],
+}
+
+/// Where the peer port is, and how the internet sees it, for WebRTC's offers.
+pub(crate) fn port_view(uplink: &Uplink) -> PortView {
+    let dht = uplink.dht();
+    let online = uplink.online();
+    let report = reachability(uplink, &online, dht.as_ref());
+    PortView {
+        listen: online.listen.clone(),
+        external: [report.ipv4.external_ip, report.ipv6.external_ip],
+    }
 }
 
 fn reachability(

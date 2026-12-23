@@ -136,6 +136,8 @@ pub(crate) struct Route {
     pub(crate) identity: Identity,
     /// Follows `single`, for requests that aren't a torrent's.
     pub(crate) net: Net,
+    /// Whether peers may be met over WebRTC (see [`crate::webrtc`]).
+    pub(crate) webrtc: bool,
     /// The networks' generations when this was published, so that a new one is news.
     pub(crate) generations: Vec<u64>,
 }
@@ -175,6 +177,7 @@ impl Route {
             && ids(&self.backups) == ids(&other.backups)
             && self.single.as_ref().map(|u| u.id) == other.single.as_ref().map(|u| u.id)
             && self.private_on_all == other.private_on_all
+            && self.webrtc == other.webrtc
             && self.generations == other.generations
     }
 }
@@ -204,6 +207,8 @@ pub(crate) struct Lease {
     pub(crate) generation: u64,
     pub(crate) space: Option<Arc<str>>,
     pub(crate) private: bool,
+    /// It is for WebRTC, and ends when that is turned off.
+    pub(crate) webrtc: bool,
     pub(crate) routes: watch::Receiver<Option<Arc<Routes>>>,
 }
 
@@ -224,8 +229,8 @@ impl Lease {
         let mut routes = self.routes.clone();
         let gone = |r: &Option<Arc<Routes>>| {
             r.as_ref().is_some_and(|r| {
-                !r.of(self.space.as_deref())
-                    .allows(self.uplink.id, self.private)
+                let route = r.of(self.space.as_deref());
+                !route.allows(self.uplink.id, self.private) || (self.webrtc && !route.webrtc)
             })
         };
         if routes.wait_for(gone).await.is_err() {

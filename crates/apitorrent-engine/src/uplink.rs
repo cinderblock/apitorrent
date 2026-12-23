@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 
 use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
-use apitorrent_tracker::{Http, Strict, TrackerClient, TrackerConfig};
+use apitorrent_tracker::ws::{WebSocketTrackers, is_websocket};
+use apitorrent_tracker::{
+    AnnounceRequest, AnnounceResponse, Http, Strict, TrackerClient, TrackerConfig, TrackerError,
+};
 use apitorrent_wire::PeerId;
 
 use crate::address::PeerAddr;
@@ -21,6 +24,7 @@ use crate::online::Online;
 use crate::peer::Dialer;
 use crate::reachability::Reachability;
 use crate::session::SessionConfig;
+use crate::webrtc;
 
 /// Who we are to trackers and peers. Each uplink has its own, so nobody can tell from it that
 /// two addresses are ours, and a tracker that goes by peer id lists both.
@@ -63,6 +67,8 @@ pub(crate) struct Uplink {
     saved_dht: Mutex<Option<Vec<u8>>>,
     /// Evidence of whether peers on the internet can reach us here.
     pub(crate) reach: Arc<Reachability>,
+    /// WebSocket trackers, and what meeting the peers they bring needs.
+    pub(crate) rtc: webrtc::Side,
 }
 
 /// What every uplink of a session has in common.
@@ -72,6 +78,8 @@ pub(crate) struct Common<'a> {
     pub(crate) peer_proxy: Arc<Mutex<Option<Arc<Proxy>>>>,
     pub(crate) tracker_proxy: Option<Proxy>,
     pub(crate) ours: Arc<RwLock<HashSet<PeerId>>>,
+    /// Whether peers may be met over WebRTC now.
+    pub(crate) webrtc: bool,
 }
 
 impl Uplink {
@@ -83,8 +91,12 @@ impl Uplink {
         port: u16,
         common: &Common<'_>,
     ) -> io::Result<Self> {
-        let tracker =
-            TrackerClient::on(net.clone(), TrackerConfig::default()).map_err(io::Error::other)?;
+        let trackers = TrackerConfig::default();
+        let websocket =
+            WebSocketTrackers::new(net.clone(), &trackers.user_agent, trackers.connect_timeout)
+                .map_err(io::Error::other)?;
+        websocket.set_on(common.webrtc);
+        let tracker = TrackerClient::on(net.clone(), trackers).map_err(io::Error::other)?;
         tracker
             .set_proxy(common.tracker_proxy.clone())
             .map_err(io::Error::other)?;
@@ -119,6 +131,7 @@ impl Uplink {
             holds_port: AtomicBool::new(false),
             saved_dht: Mutex::new(None),
             reach,
+            rtc: webrtc::Side::new(websocket),
         })
     }
 
@@ -176,6 +189,20 @@ impl Uplink {
         *self.http.write().unwrap_or_else(PoisonError::into_inner) = http;
     }
 
+    /// Send a tracker a `stopped`.
+    pub(crate) async fn say_goodbye(
+        &self,
+        url: &str,
+        stopped: AnnounceRequest,
+    ) -> Result<AnnounceResponse, TrackerError> {
+        if !is_websocket(url) {
+            return self.tracker.announce(url, &stopped).await;
+        }
+        let (nobody, _) = tokio::sync::mpsc::channel(1);
+        let trackers = &self.rtc.trackers;
+        trackers.announce(url, stopped, Vec::new(), nobody).await
+    }
+
     /// Whether a peer can be reached this way now, going by its kind of address.
     pub(crate) fn reaches(&self, peer: &PeerAddr) -> bool {
         let state = self.net.state();
@@ -214,6 +241,7 @@ impl Uplink {
             peer_proxy: Arc::default(),
             tracker_proxy: None,
             ours: Arc::default(),
+            webrtc: true,
         };
         let name = Some(format!("test{id}"));
         let identity = Identity::random();

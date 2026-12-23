@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use apitorrent_metainfo::Sha1Hash;
 use apitorrent_tracker::AnnounceResponse;
+use apitorrent_tracker::ws::is_websocket;
 
 use crate::announce::{AnnounceNow, Announcer, Job, Totals, TrackerStatus, credits_accounts};
 use crate::route::Route;
@@ -69,6 +70,10 @@ pub(crate) struct Voices {
     tiers: Vec<Vec<String>>,
     hashes: Vec<Sha1Hash>,
     private: bool,
+    /// It is an SSL torrent, whose peers aren't met over WebRTC.
+    ssl: bool,
+    /// Whether it uses WebSocket trackers, the way there is to peers over WebRTC.
+    webrtc: bool,
     list: Vec<Voice>,
 }
 
@@ -77,6 +82,7 @@ impl Voices {
         tiers: Vec<Vec<String>>,
         hashes: Vec<Sha1Hash>,
         private: bool,
+        ssl: bool,
         route: &Route,
         now: Instant,
     ) -> Self {
@@ -84,6 +90,8 @@ impl Voices {
             tiers,
             hashes,
             private,
+            ssl,
+            webrtc: route.webrtc && !ssl,
             list: Vec::new(),
         };
         // Nobody spoke yet, so there are no goodbyes.
@@ -102,12 +110,18 @@ impl Voices {
             + self.list.iter().map(voice).sum::<u64>()
     }
 
+    fn uses(&self, url: &str) -> bool {
+        self.webrtc || !is_websocket(url)
+    }
+
     fn plan(&self, route: &Route) -> Vec<Planned> {
         // Each tier keeps its place, which is shown. Empty ones are left out later.
+        let used: Vec<Vec<String>> = (self.tiers.iter())
+            .map(|t| t.iter().filter(|u| self.uses(u)).cloned().collect())
+            .collect();
         let tiers = |account: bool| -> Vec<Vec<String>> {
             let is_account = |t: &[String]| t.iter().any(|u| credits_accounts(u, self.private));
-            self.tiers
-                .iter()
+            used.iter()
                 .map(|t| {
                     if is_account(t) == account {
                         t.clone()
@@ -134,7 +148,7 @@ impl Voices {
                 .collect()
         };
         if self.private && route.private_on_all {
-            return one_each(&self.tiers);
+            return one_each(&used);
         }
         let account = tiers(true);
         let mut out = Vec::new();
@@ -160,6 +174,11 @@ impl Voices {
         now: Instant,
         totals: impl Fn(VoiceId) -> Totals,
     ) -> Vec<Outgoing> {
+        let webrtc = route.webrtc && !self.ssl;
+        if webrtc != self.webrtc {
+            // Other trackers are used now. This comes back here.
+            return self.refit(route, now, &totals);
+        }
         let mut out = Vec::new();
         let mut old = std::mem::take(&mut self.list);
         for p in self.plan(route) {
@@ -185,6 +204,7 @@ impl Voices {
             v.uplink = p.uplink;
             if moved && v.uplink.net.is_up() {
                 v.generation = generation;
+                v.announcer.moved();
                 v.announcer
                     .announce_now(now, |_| true, &mut AnnounceNow::default());
             }
@@ -208,7 +228,7 @@ impl Voices {
         totals: impl Fn(VoiceId) -> Totals,
     ) -> Vec<Outgoing> {
         self.tiers = tiers;
-        self.refit(route, now, totals)
+        self.refit(route, now, &totals)
     }
 
     /// Carry on `other`'s tracker sessions, a magnet link's, with this torrent's hashes,
@@ -221,7 +241,7 @@ impl Voices {
         totals: impl Fn(VoiceId) -> Totals,
     ) -> Vec<Outgoing> {
         self.list = other.list;
-        self.refit(route, now, totals)
+        self.refit(route, now, &totals)
     }
 
     /// Bring every voice up to the tiers, hashes, and privacy, then follow the route.
@@ -229,8 +249,9 @@ impl Voices {
         &mut self,
         route: &Route,
         now: Instant,
-        totals: impl Fn(VoiceId) -> Totals,
+        totals: &dyn Fn(VoiceId) -> Totals,
     ) -> Vec<Outgoing> {
+        self.webrtc = route.webrtc && !self.ssl;
         let plan = self.plan(route);
         // A torrent that turns out to be private: the account's voice carries on what the
         // uplink's said, when both are the same peer to the trackers.
@@ -361,7 +382,8 @@ impl Voices {
             .min()
     }
 
-    /// Each tracker's status, once: what the first uplink that is up heard.
+    /// Each tracker's status, once: what the first uplink that is up heard. One that isn't used
+    /// is there too.
     pub(crate) fn status(&self) -> Vec<TrackerStatus> {
         let mut out: Vec<TrackerStatus> = Vec::new();
         let (up, down): (Vec<&Voice>, Vec<&Voice>) =
@@ -373,6 +395,13 @@ impl Voices {
         {
             if out.iter().all(|o| o.url != s.url) {
                 out.push(s);
+            }
+        }
+        for (tier, urls) in self.tiers.iter().enumerate() {
+            for url in urls.iter().filter(|u| !self.uses(u)) {
+                if out.iter().all(|o| o.url != *url) {
+                    out.push(TrackerStatus::idle(url, tier, true));
+                }
             }
         }
         out.sort_by_key(|s| s.tier);
@@ -411,13 +440,14 @@ mod tests {
                 key: 7,
             },
             net: Net::unbound(),
+            webrtc: true,
             generations: using.iter().map(|u| u.net.generation()).collect(),
         }
     }
 
     fn voices(urls: &[&str], private: bool, route: &Route, now: Instant) -> Voices {
         let tiers = urls.iter().map(|u| vec![(*u).to_owned()]).collect();
-        Voices::new(tiers, vec![Sha1Hash([1; 20])], private, route, now)
+        Voices::new(tiers, vec![Sha1Hash([1; 20])], private, false, route, now)
     }
 
     /// A different amount for each voice, so it shows whose was reported.
@@ -563,6 +593,53 @@ mod tests {
         // Over a network that is gone, nothing can be said.
         up[0].net.set_in_use(false);
         assert!(v.stop(now, totals).iter().all(|o| !o.uplink.net.is_up()));
+    }
+
+    #[test]
+    fn websocket_trackers_are_heard_only_while_webrtc_is_on() {
+        const WS: &str = "wss://tracker.example";
+        let up = [Uplink::for_test(0)];
+        let now = Instant::now();
+        let on = route(&up, 0, false);
+        let off = Route {
+            webrtc: false,
+            ..route(&up, 0, false)
+        };
+        let unused = |v: &Voices| -> Vec<bool> { v.status().iter().map(|s| s.unused).collect() };
+        for private in [false, true] {
+            let mut v = voices(&[PUBLIC, WS], private, &off, now);
+            assert_eq!(unused(&v), [false, true]);
+            assert_eq!(announce(&mut v, now).len(), 1);
+            // Turned on while running, and off again.
+            assert!(v.fit(&on, now, totals).is_empty());
+            assert_eq!(unused(&v), [false, false]);
+            let out = announce(&mut v, now);
+            assert_eq!((out.len(), out[0].job.url.as_str()), (1, WS));
+            let goodbyes = v.fit(&off, now, totals);
+            assert_eq!((goodbyes.len(), goodbyes[0].job.url.as_str()), (1, WS));
+            assert_eq!(unused(&v), [false, true]);
+            assert!(announce(&mut v, now).is_empty());
+        }
+        // Never for an SSL torrent.
+        let tiers = vec![vec![WS.to_owned()]];
+        let mut v = Voices::new(tiers, vec![Sha1Hash([1; 20])], false, true, &on, now);
+        assert!(announce(&mut v, now).is_empty());
+        assert!(v.fit(&on, now, totals).is_empty());
+        assert_eq!(unused(&v), [true]);
+    }
+
+    /// Their connection went with the old network, and they knew us by it.
+    #[test]
+    fn a_websocket_tracker_hears_at_once_of_a_new_network() {
+        const WS: &str = "wss://tracker.example";
+        let up = [Uplink::for_test(0)];
+        let now = Instant::now();
+        let mut v = voices(&[PUBLIC, WS], false, &route(&up, 0, false), now);
+        assert_eq!(announce(&mut v, now).len(), 2);
+        up[0].net.renew();
+        v.fit(&route(&up, 0, false), now, totals);
+        let out = announce(&mut v, now);
+        assert_eq!((out.len(), out[0].job.url.as_str()), (1, WS));
     }
 
     #[test]

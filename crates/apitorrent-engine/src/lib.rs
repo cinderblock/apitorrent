@@ -36,6 +36,7 @@ mod torrent;
 mod uplink;
 pub mod verify;
 mod voices;
+mod webrtc;
 mod webseed;
 
 pub use address::{PeerAddr, PeerHost, Transport};
@@ -55,3 +56,4 @@ pub use torrent::{
     FileEvent, FilePieces, FileReader, Offered, PeerInfo, PieceEvent, PieceOrigin, SpaceState,
     TorrentHandle, TorrentHeap, TorrentState, TorrentStats, UnwantedPolicy,
 };
+pub use webrtc::{BadStunServer, StunServer, WebRtc};

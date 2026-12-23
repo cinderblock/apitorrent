@@ -208,6 +208,7 @@ impl Shared {
         }
 
         let before = self.routes.borrow().clone();
+        let webrtc = self.webrtc();
         let route = |owner: &Owner, set: &NetworkSet| {
             let kept = &planner.kept[owner];
             let using: Vec<Arc<Uplink>> =
@@ -235,6 +236,7 @@ impl Shared {
                 private_on_all: set.private_on_all,
                 identity: kept.identity,
                 net: kept.net.clone(),
+                webrtc,
             };
             let old = match owner {
                 None => before.as_ref().map(|r| &r.server),

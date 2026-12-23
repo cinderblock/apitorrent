@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_tracker::ws::is_websocket;
 use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
@@ -99,6 +100,18 @@ pub struct TrackerStatus {
     pub next: Option<Instant>,
     /// Until when the tracker wants no announce, not even one asked for by hand.
     pub not_before: Option<Instant>,
+    /// The torrent can't use it now, so nothing is ever sent there.
+    pub unused: bool,
+}
+
+impl TrackerStatus {
+    /// Of one that nothing speaks to now.
+    pub(crate) fn idle(url: &str, tier: usize, unused: bool) -> Self {
+        Self {
+            unused,
+            ..fresh_status(url, tier)
+        }
+    }
 }
 
 /// What asking for an announce right away did, by tracker URL.
@@ -225,6 +238,7 @@ fn fresh_status(url: &str, tier: usize) -> TrackerStatus {
         quirks: Vec::new(),
         next: None,
         not_before: None,
+        unused: false,
     }
 }
 
@@ -423,7 +437,9 @@ impl Announcer {
             .clamp(MIN_INTERVAL, MAX_INTERVAL);
         tier.next = now + wait;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
-            s.peers = Some(u32::try_from(resp.peers.len()).unwrap_or(u32::MAX));
+            // A WebSocket tracker names none. It introduces them, one at a time.
+            s.peers = (!is_websocket(&job.url))
+                .then(|| u32::try_from(resp.peers.len()).unwrap_or(u32::MAX));
             s.seeders = resp.seeders;
             s.leechers = resp.leechers;
             s.error = None;
@@ -473,6 +489,16 @@ impl Announcer {
         if let Some(tier) = self.tier(job) {
             tier.in_flight = false;
             tier.next = now;
+        }
+    }
+
+    /// We are on a new network. WebSocket trackers forgot us with the connection to them, and
+    /// bring nobody until they hear from us again.
+    pub(crate) fn moved(&mut self) {
+        for tier in self.lanes.iter_mut().flat_map(|l| l.tiers.iter_mut()) {
+            for s in tier.status.iter_mut().filter(|s| is_websocket(&s.url)) {
+                s.not_before = None;
+            }
         }
     }
 
