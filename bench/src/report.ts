@@ -50,10 +50,19 @@ export const SOURCES: Source[] = [
     take: c => others(c) && !(c.cfg.tier === 'ootb' && c.client === 'transmission'),
   },
   { dir: '2026-12-13-s5-0-rtorrent', what: 'S5 with no torrents, rTorrent (harness bug fixed)', take: others },
-  { dir: '2026-12-14-night4b', what: 'S5 (10,000 torrents), other clients; qBittorrent on libtorrent 1.2', take: others },
-  { dir: '2026-12-14-s4-transmission-ootb-b', what: 'S4 with default settings, Transmission (harness fixed)', take: others },
-  // The rerun of its S5-10k stopped after one measured round, so that cell still comes from night 4b.
+  {
+    dir: '2026-12-14-night4b',
+    what: 'qBittorrent on libtorrent 1.2, except S6',
+    // Its S5-10k and S6 ran while the server was busy, and were rerun on 2026-12-23.
+    take: c => others(c) && c.scenario !== 'S5-10k' && c.scenario !== 'S6',
+  },
   { dir: '2026-12-22-rqbit-s5', what: 'S5 (0 and 1,000 torrents), rqbit (live status in its list)', take: others },
+  { dir: '2026-12-23-s4-transmission-ootb', what: 'S4 with default settings, Transmission (quiet server)', take: others },
+  {
+    dir: '2026-12-23-night4-others',
+    what: 'S5 (10,000 torrents), other clients; S6, qBittorrent on libtorrent 1.2 (quiet server)',
+    take: others,
+  },
   { dir: '2026-12-22-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
   { dir: '2026-12-22-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
   { dir: '2026-12-22-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },

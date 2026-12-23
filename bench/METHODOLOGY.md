@@ -60,7 +60,7 @@ Each client's traffic goes through a router container, which sets the speed, del
 | Lossy | 200 Mbit/s | 40 ms | 0.05% each way | S7 |
 | No limit | not limited | under 1 ms | none | one S1 variation |
 
-Before each set of runs, `iperf3` measured what one TCP connection could carry. The main link gave 943 to 951 Mbit/s for downloads and 956 Mbit/s for uploads in the runs used here.
+Before each set of runs, `iperf3` measured what one TCP connection could carry. The main link gave 940 to 951 Mbit/s for downloads and 956 Mbit/s for uploads in the runs used here.
 
 **On the lossy link, one TCP connection only reached 17.5 Mbit/s on one night and 25.1 Mbit/s on the other**, because TCP slows down after each lost packet, and the losses are random. So S7 shows how clients cope with loss, not how they fill a 200 Mbit/s link.
 
@@ -112,7 +112,7 @@ The files hold random-looking data that doesn't compress. All torrents are priva
 - **Memory:** the highest of one reading per second, so shorter spikes can be missed. It counts only the program's own memory (`anon` in Linux's accounting), not files that the system caches or maps. Clients that leave caching to the system therefore show lower numbers. libtorrent 1.2 keeps its own cache, which is why that build shows about 3 GiB in S1.
 - **Recheck time:** from the client's CPU activity, sampled every 10 ms, because some clients report progress only every second or so.
 - **Restart (S5):** from starting the client until it reports every torrent as seeding.
-- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 1.4 MB for rqbit to 15.1 MB for qBittorrent with 10,000 torrents. Our earlier request to rqbit didn't ask for live status, which the others include, so rqbit had less work to do. We repeated its tests with live status on 2026-12-22, and the tables with no torrents and with 1,000 use that run. Our time on the server ended after one measured round with 10,000, so that table keeps the older run.
+- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 2.1 MB for Transmission to 15.1 MB for qBittorrent with 10,000 torrents. Our first request to rqbit didn't ask for live status, which the others include, so rqbit had less work to do. We repeated its tests with live status on 2026-12-22 and 2026-12-23, and the tables use those runs.
 - **Wakeups (S5):** how often the client's threads were scheduled per second, over 180 s, or over 310 s with 10,000 torrents.
 
 The tables leave out memory for runs that keep files in RAM. The raw records have the readings.
@@ -146,11 +146,17 @@ A round is run again, up to three attempts in all, if it fails, if a peer is tha
 
 The server does other work too. In every published run, systemd's `AllowedCPUs` kept that work off the client's cores, and no published result was marked because of it. But it still shares the memory, the disk, and part of the cache.
 
-- **The runs on 2026-12-22** (all of apitorrent's, and rqbit's with no torrents and with 1,000) followed a stricter rule. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it. The check didn't cover idle measurements: in one of rqbit's five idle rounds with no torrents, other work used about 10 cores.
-- **The earlier runs**, which are the other 132 results for the other clients, had no such rule. In 41 of them, at least one round started with a load average above 8, on a server with 24 threads. The highest was 96. All five results with 10,000 torrents are among them, and so are 13 of 16 in S7 and 8 of 16 in S4.
-- **Mostly busy:** in four of those results, more than half the rounds started that way: Transmission's S4 with default settings, S5 with 10,000 torrents for Deluge and Transmission, and S6 with four cores for qBittorrent on libtorrent 1.2.
+- **The runs on 2026-12-22 and 2026-12-23** followed a stricter rule. They are all of apitorrent's results and nine of the other clients': S5 with 10,000 torrents for all five, rqbit's S5 with no torrents and with 1,000, Transmission's S4 with default settings, and S6 with four cores for qBittorrent on libtorrent 1.2. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it.
+- **The earlier runs**, which are the other 125 results for the other clients, had no such rule. In 34 of them, at least one round started with a load average above 8, on a server with 24 threads. The highest was 61. That includes 13 of 16 results in S7 and 7 of 15 in S4. In none of them did more than half the rounds start that way.
 
-We haven't repeated those tests on a quiet server, and we don't know how much the load changed the results. Where it did, it most likely made the other clients look slower or use more CPU.
+**The stricter check had gaps.** It didn't cover idle measurements on 2026-12-22, or the time a client takes to stop on either day. We know of two rounds that this affected, and we kept both:
+
+- In one of rqbit's five idle rounds with no torrents, other work used about 10 cores. It was still busy during that round's stop, which took 43 s, against 0.3 s or less in the others. The median is 0.24 s with it and 0.23 s without it.
+- In one of qBittorrent's seven rounds with 10,000 torrents, other work used about 8 cores during the stop. That stop took 297 s, against 180 to 181 s in the others. The median is 181 s with or without it.
+
+Adding 10,000 torrents to qBittorrent takes almost three hours, so we did that the afternoon before, while the server was busy. Its times and CPU for adding them may be a little high.
+
+The repeated tests are those in which more than half the rounds had started on a busy server, the rest of S5 with 10,000 torrents, and rqbit's S5. Transmission's S4 with default settings changed the most: from 170 s to 121 s. The load may have changed some of the 34 results above too. Where it did, it most likely made the other clients look slower or use more CPU.
 
 ## Changes made along the way
 
@@ -177,7 +183,7 @@ We haven't repeated those tests on a quiet server, and we don't know how much th
 
 - **One server.** Other CPUs, disks, and kernels may give different results.
 - **Small, steady swarms.** One to eight peers, fixed links, and no peers coming and going. Public swarms are different.
-- **Different nights.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-22, along with two of rqbit's tests. Within a test, most of the other clients ran on the same night.
+- **Different nights.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-22. Nine of the other clients' results are from repeats on 2026-12-22 and 2026-12-23. Within a test, most of the other clients ran on the same night.
 - **Two kinds of seeders.** When a seeder is the slower side, the result says more about it than about the client.
 - **Not everything is explained.** RESULTS.md says so where we saw something we didn't look into.
 

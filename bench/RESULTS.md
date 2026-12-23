@@ -5,15 +5,15 @@ apitorrent, qBittorrent, Transmission, Deluge, rTorrent, and rqbit, measured on 
 apitorrent's results are mixed:
 
 - **Speed:** it is at or near the front in most transfer tests, often level with other clients. rqbit and rTorrent are faster with four seeders, and both are much faster when Transmission seeds and every client uses its default settings. With 1,000 files, every client but Transmission is faster.
-- **Many torrents:** with 1,000 or 10,000 torrents it restarts fastest, and rqbit stops fastest. apitorrent lists 1,000 torrents fastest. With 10,000, rqbit's list is faster, though [our request didn't ask it for live status](#s5-many-torrents-restart-and-idle). Transmission adds 10,000 torrents in half the time.
+- **Many torrents:** with 1,000 or 10,000 torrents it restarts fastest, and rqbit stops fastest. apitorrent also lists them fastest, though [each client's list holds different data](#s5-many-torrents-restart-and-idle). Transmission adds 10,000 torrents in half the time.
 - **CPU:** it uses more than qBittorrent, Transmission, and rTorrent in most comparisons, above all over uTP. When idle, its threads wake up more often than most. With 10,000 idle torrents it uses more CPU than qBittorrent, Transmission, and Deluge.
-- **Memory:** it uses more than qBittorrent, Transmission, rTorrent, and rqbit in most tests. With no torrents it uses 14.5 MiB, more than every client but Deluge. With 10,000 it uses 364 MiB, less than qBittorrent, Deluge, and rqbit, but more than rTorrent (268 MiB) and Transmission (135 MiB).
+- **Memory:** it uses more than qBittorrent, Transmission, rTorrent, and rqbit in most tests. With no torrents it uses 14.5 MiB, more than every client but Deluge. With 10,000 it uses 364 MiB, less than qBittorrent, Deluge, and rqbit, but more than rTorrent (282 MiB) and Transmission (135 MiB).
 
 ## Read this first
 
-**apitorrent was tuned with these benchmarks, and the other clients were not.** Early runs exposed problems in apitorrent that were then fixed: its uTP receive window, how it flushes files, how fast it opens connections, how long it takes to add many torrents, its memory use with many torrents, and what it costs when idle. All its tests were then rerun on one build on 2026-12-22. The other clients are unmodified releases, measured from 2026-12-09 to 2026-12-14, except for two rqbit tests repeated on 2026-12-22. That gives apitorrent an advantage.
+**apitorrent was tuned with these benchmarks, and the other clients were not.** Early runs exposed problems in apitorrent that were then fixed: its uTP receive window, how it flushes files, how fast it opens connections, how long it takes to add many torrents, its memory use with many torrents, and what it costs when idle. All its tests were then rerun on one build on 2026-12-22. The other clients are unmodified releases, measured from 2026-12-09 to 2026-12-14, with some tests repeated on 2026-12-22 and 2026-12-23. That gives apitorrent an advantage.
 
-**The server was busier for some of the other clients' runs.** Other work was kept off the cores under test, but it still shares memory, cache, and disk. In 41 of the other clients' 132 earlier results, at least one round started with a load average above 8, on a server with 24 threads. That includes all their tests with 10,000 torrents and most of S7. apitorrent's final runs waited for a quiet server, so this may favor apitorrent too. [METHODOLOGY.md](METHODOLOGY.md#other-work-on-the-server) has the details.
+**The server was busier for some of the other clients' runs.** Other work was kept off the cores under test, but it still shares memory, cache, and disk. We repeated the tests that were affected most, and all those with 10,000 torrents, on a quiet server. In 34 of the other clients' 125 remaining earlier results, at least one round started with a load average above 8, on a server with 24 threads. That includes most of S7. apitorrent's final runs all waited for a quiet server, so this may favor apitorrent too. [METHODOLOGY.md](METHODOLOGY.md#other-work-on-the-server) has the details.
 
 **Most download tests use a single seeder, which is a worst case for Transmission.** It limits how much it takes from each peer: about 524 Mbit/s over TCP, and about 105 Mbit/s over uTP with a 20 ms round trip. Real swarms usually have more peers, so its times in those tests say little about everyday use. [S1](#s1-one-seeder-one-4-gib-file) has the details.
 
@@ -40,7 +40,7 @@ How often apitorrent did better / tied / did worse against each client. Two resu
 | Transmission | 22 / 2 / 3 | 8 / 1 / 17 | 2 / 0 / 17 |
 | Deluge | 17 / 7 / 2 | 15 / 3 / 4 | 10 / 0 / 6 |
 | rTorrent | 10 / 12 / 7 | 5 / 4 / 18 | 0 / 0 / 20 |
-| rqbit | 10 / 4 / 9 | 13 / 0 / 10 | 2 / 0 / 16 |
+| rqbit | 11 / 4 / 8 | 13 / 0 / 10 | 2 / 0 / 16 |
 
 <!-- /generated -->
 
@@ -62,8 +62,7 @@ Every ranked measurement in which at least one client did better than apitorrent
 | No torrents | restart (s) | 0.20 | rTorrent 0.064, Transmission 0.068, rqbit 0.083 |
 | No torrents | list torrents (ms) | 0.067 | rqbit 0.040 |
 | 1,000 torrents | stop (s) | 0.29 | rqbit 0.23 |
-| 10,000 torrents | list torrents (ms) | 17.8 | rqbit 6.82 |
-| 10,000 torrents | stop (s) | 0.91 | rqbit 0.65 |
+| 10,000 torrents | stop (s) | 0.91 | rqbit 0.46 |
 | Recheck, four cores | first check (s) | 2.72 | Transmission 2.35 |
 | Recheck, one core | first check (s) | 2.70 | rTorrent 2.18, Transmission 2.38 |
 | v2 torrent | download time (s) | 21.3 | qBittorrent 20.2 |
@@ -93,8 +92,8 @@ Every ranked measurement in which at least one client did better than apitorrent
 | No torrents | idle wakeups (/s) | 59.3 | rTorrent 2.38, rqbit 5.61, qBittorrent 7.71, Deluge 16.7, Transmission 30.6 |
 | 1,000 torrents | idle CPU (% of a core) | 0.31 | Transmission 0.13, qBittorrent 0.23 |
 | 1,000 torrents | idle wakeups (/s) | 147 | rTorrent 17.8, Transmission 32.1, qBittorrent 115, Deluge 115 |
-| 10,000 torrents | idle CPU (% of a core) | 2.12 | qBittorrent 0.82, Transmission 0.84, Deluge 1.35 |
-| 10,000 torrents | idle wakeups (/s) | 610 | Transmission 61.2, rTorrent 147, Deluge 339, qBittorrent 422 |
+| 10,000 torrents | idle CPU (% of a core) | 2.12 | Transmission 0.62, qBittorrent 0.76, Deluge 1.19 |
+| 10,000 torrents | idle wakeups (/s) | 610 | Transmission 58.7, rTorrent 146, Deluge 348, qBittorrent 417 |
 | Recheck, four cores | CPU, first check (s) | 2.16 | qBittorrent 1.93, Transmission 2.04 |
 | Recheck, one core | CPU, first check (s) | 2.10 | qBittorrent 1.92, rTorrent 1.98 |
 | Lossy link, uTP, qBittorrent seeding | CPU (s/GiB) | 10.9 | Transmission 7.65 |
@@ -127,7 +126,7 @@ Every ranked measurement in which at least one client did better than apitorrent
 | Seeding over TCP, from disk | peak memory (MiB) | 61.9 | rTorrent 4.89, rqbit 9.23, qBittorrent 21.1, Deluge 52.9 |
 | No torrents | idle memory (MiB) | 14.5 | rTorrent 2.40, Transmission 2.71, rqbit 2.86, qBittorrent 8.23 |
 | 1,000 torrents | idle memory (MiB) | 52.8 | Transmission 16.5, rTorrent 30.0 |
-| 10,000 torrents | idle memory (MiB) | 364 | Transmission 135, rTorrent 268 |
+| 10,000 torrents | idle memory (MiB) | 364 | Transmission 135, rTorrent 282 |
 | Lossy link, TCP, qBittorrent seeding | peak memory (MiB) | 23.0 | rTorrent 3.09, rqbit 4.18, Transmission 8.46 |
 | Lossy link, TCP, Transmission seeding | peak memory (MiB) | 22.5 | rTorrent 3.11, rqbit 4.28, qBittorrent 10.8 |
 | Lossy link, uTP, qBittorrent seeding | peak memory (MiB) | 24.1 | Transmission 8.21 |
@@ -345,7 +344,7 @@ With default settings, Deluge had the shortest time. By our tie rule, apitorrent
 |---|---:|---:|---:|
 | apitorrent | 76.4 (76.0–77.0) | 10.2 (10.2–10.2) | 108 (106–110) |
 | qBittorrent ‡ | 79.1 (78.0–79.1) | 10.4 (10.3–10.4) | 21.1 (21.1–21.2) |
-| Transmission ‡ | 170 (165–171) | 14.0 (13.7–14.1) | 721 (659–726) |
+| Transmission ‡ | 121 (117–125) | 11.6 (11.6–12.2) | 589 (487–655) ~ |
 | Deluge ‡ | 73.6 (73.6–74.1) | 10.2 (10.2–10.2) | 60.7 (60.6–60.8) |
 | rTorrent | 76.1 (76.1–76.6) | 0.93 (0.93–0.96) | 5.12 (5.00–5.13) |
 | rqbit | 80.4 (80.0–84.0) | 1.12 (1.11–1.14) | 8.91 (8.83–9.01) |
@@ -379,11 +378,11 @@ With default settings, Deluge had the shortest time. By our tie rule, apitorrent
 
 Each client starts with 0, 1,000, or 10,000 seeding torrents already added, each with a single 64 KiB file. We time the restart, listing every torrent, and a clean stop, then measure what it costs to sit idle.
 
-**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent listed 1,000 torrents fastest, and rqbit listed 10,000 fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster, and rqbit listed faster.
+**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent also listed them fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster, and rqbit listed faster.
 
-**The list times don't compare equal work.** Each client's API returns different fields. With 10,000 torrents, the reply was 15.1 MB from qBittorrent, 8.0 MB from apitorrent, 3.3 MB from rTorrent, 2.2 MB from Deluge, 2.1 MB from Transmission, and 1.4 MB from rqbit. Our request to rqbit didn't ask for live status, such as progress and speed, which the other clients' replies include.
+**The list times don't compare equal work.** Each client's API returns different fields. With 10,000 torrents, the reply was 15.1 MB from qBittorrent, 8.0 MB from apitorrent, 7.6 MB from rqbit, 3.3 MB from rTorrent, 2.2 MB from Deluge, and 2.1 MB from Transmission.
 
-We repeated rqbit's tests with live status on 2026-12-22. The tables with no torrents and with 1,000 use that run. With 10,000, our time on the server ended after one measured round, so the table keeps the older run. In that round, rqbit's reply was 7.6 MB and took 20.5 ms. apitorrent's median is 17.8 ms, but one round isn't enough to rank them.
+Every reply here includes live status, such as progress and speed. rqbit can also leave it out. In our earlier runs it did, and its reply was 1.4 MB and took 6.82 ms, faster than apitorrent's 17.8 ms.
 
 **Idle:** Transmission used the least memory with 1,000 and 10,000 torrents, then rTorrent, then apitorrent. With no torrents, apitorrent used more memory than every client but Deluge, and had the most wakeups. With 1,000 and 10,000, only rqbit had more wakeups. With 10,000 torrents it also used more CPU than qBittorrent, Transmission, and Deluge. rTorrent and rqbit used the most CPU at that size. We didn't investigate why, and a setting may change it.
 
@@ -416,19 +415,19 @@ We repeated rqbit's tests with live status on 2026-12-22. The tables with no tor
 | Client | Restart to all ready (s) | List torrents (ms) | Stop (s) | Idle CPU (% of a core) | Idle wakeups/s | Idle memory (MiB) |
 |---|---:|---:|---:|---:|---:|---:|
 | apitorrent | 0.97 (0.96–0.97) | 17.8 (16.6–19.0) ~ | 0.91 (0.84–0.91) | 2.12 (2.08–2.13) | 610 (609–611) | 364 (362–365) |
-| qBittorrent | 3.27 (3.22–3.48) | 600 (595–638) | 182 (181–186) | 0.82 (0.82–0.83) | 422 (418–424) | 536 (525–536) |
-| Transmission | 2.09 (2.07–2.20) | 30.6 (29.9–35.8) ~ | 6.30 (3.81–6.52) ~ | 0.84 (0.83–0.85) | 61.2 (60.9–62.2) | 135 (135–135) |
-| Deluge | 8.91 (8.74–9.71) ~ | 203 (193–293) ~ | 4.34 (4.19–5.74) ~ | 1.35 (1.29–1.37) | 339 (338–340) | 511 (505–511) |
-| rTorrent | 14.3 (14.3–15.3) | 88.6 (85.9–117) ~ | 21.5 (21.2–22.4) | 67.9 (67.6–68.2) | 147 (132–157) ~ | 268 (268–282) |
-| rqbit | 25.0 (22.9–31.2) ~ | 6.82 (5.47–11.4) ~ | 0.65 (0.47–0.70) ~ | 19.2 (19.1–20.1) | 3,071 (3,070–3,088) | 432 (431–432) |
+| qBittorrent | 3.18 (3.15–3.23) | 576 (574–579) | 181 (180–181) | 0.76 (0.76–0.78) | 417 (416–421) | 524 (523–534) |
+| Transmission | 1.98 (1.98–2.04) | 27.1 (26.6–27.5) | 6.00 (3.50–6.22) ~ | 0.62 (0.61–0.63) | 58.7 (56.8–59.0) | 135 (135–135) |
+| Deluge | 8.22 (8.14–8.37) | 186 (185–187) | 4.11 (4.02–4.17) | 1.19 (1.16–1.21) | 348 (348–349) | 498 (468–504) |
+| rTorrent | 13.8 (13.7–13.9) | 81.2 (80.0–82.6) | 21.1 (20.6–21.4) | 66.2 (66.2–66.3) | 146 (137–158) ~ | 282 (281–282) |
+| rqbit | 20.4 (20.0–21.0) | 21.3 (21.1–21.6) | 0.46 (0.46–0.48) | 16.2 (16.0–16.2) | 3,087 (3,066–3,088) | 502 (502–504) |
 
 <!-- /generated -->
 
 ### S5: adding torrents whose files are already there
 
-Measured once per client, so small differences mean little. With 1,000 torrents, every client except qBittorrent was seeding them all within 1.58 s, and apitorrent was the slowest of those five. With 10,000, Transmission was the fastest at 6.28 s, against 13.3 s for apitorrent.
+Measured once per client, so small differences mean little. With 1,000 torrents, every client except qBittorrent was seeding them all within 1.58 s, and apitorrent was the slowest of those five. With 10,000, Transmission was the fastest at 6.23 s, against 13.3 s for apitorrent.
 
-qBittorrent accepts the torrents quickly but, by default, checks their files one torrent at a time, about one a second. It doesn't repeat that when it restarts: with 10,000 torrents, its restart took 3.27 s.
+qBittorrent accepts the torrents quickly but, by default, checks their files one torrent at a time, about one a second. It doesn't repeat that when it restarts: with 10,000 torrents, its restart took 3.18 s.
 
 <!-- generated:adding -->
 
@@ -441,11 +440,11 @@ qBittorrent accepts the torrents quickly but, by default, checks their files one
 | rTorrent | 1,000 | 0.37 | 0.64 | 0.54 |
 | rqbit | 1,000 | 0.65 | 0.65 | 0.79 |
 | apitorrent | 10,000 | 13.3 | 13.3 | 10.1 |
-| qBittorrent | 10,000 | 2.85 | 10,004 | 2,437 |
-| Transmission | 10,000 | 6.25 | 6.28 | 2.90 |
-| Deluge | 10,000 | 15.4 | 15.5 | 19.1 |
-| rTorrent | 10,000 | 25.0 | 46.2 | 59.9 |
-| rqbit | 10,000 | 22.5 | 22.5 | 24.3 |
+| qBittorrent | 10,000 | 3.99 | 10,005 | 2,550 |
+| Transmission | 10,000 | 6.21 | 6.23 | 2.83 |
+| Deluge | 10,000 | 14.8 | 14.9 | 18.5 |
+| rTorrent | 10,000 | 22.1 | 36.9 | 46.4 |
+| rqbit | 10,000 | 16.8 | 16.8 | 22.1 |
 
 <!-- /generated -->
 
@@ -464,7 +463,7 @@ Each client checks a 4 GiB file read from disk, then checks it again straight aw
 | Transmission | 2.35 (2.30–2.38) | 1.99 (1.99–2.02) | 2.04 (2.03–2.05) | 100 (100–100) |
 | Deluge | 3.18 (3.01–3.61) ~ | 3.02 (2.98–3.04) | 2.86 (2.84–2.92) | 100 (100–100) |
 | rTorrent | 2.18 (2.15–3.10) ~ | 1.70 (1.68–1.78) | 2.02 (2.01–2.14) | 100 (100–100) |
-| qBittorrent (libtorrent 1.2) | 2.77 (2.47–2.87) ~ | 2.23 (2.05–2.74) ~ | 2.51 (2.31–2.66) ~ | 100 (100–100) |
+| qBittorrent (libtorrent 1.2) | 2.33 (2.25–2.53) ~ | 2.12 (1.87–2.19) ~ | 2.52 (2.20–2.53) ~ | 100 (100–100) |
 
 **Recheck, one core**
 
@@ -630,9 +629,10 @@ apitorrent was built from [`26b0e17f`](https://github.com/cinderblock/apitorrent
 | [`2026-12-12-night3`](results/2026-12-12-night3/summary.md) | S5 (0 and 1,000 torrents), S6 and S7, other clients | `7b5fe1e6` |
 | [`2026-12-13-s4`](results/2026-12-13-s4/summary.md) | S4, other clients | `fb7fd39e` |
 | [`2026-12-13-s5-0-rtorrent`](results/2026-12-13-s5-0-rtorrent/summary.md) | S5 with no torrents, rTorrent (harness bug fixed) | `fb7fd39e` |
-| [`2026-12-14-night4b`](results/2026-12-14-night4b/summary.md) | S5 (10,000 torrents), other clients; qBittorrent on libtorrent 1.2 | `52d87c45` |
-| [`2026-12-14-s4-transmission-ootb-b`](results/2026-12-14-s4-transmission-ootb-b/summary.md) | S4 with default settings, Transmission (harness fixed) | `52d87c45` |
+| [`2026-12-14-night4b`](results/2026-12-14-night4b/summary.md) | qBittorrent on libtorrent 1.2, except S6 | `52d87c45` |
 | [`2026-12-22-rqbit-s5`](results/2026-12-22-rqbit-s5/summary.md) | S5 (0 and 1,000 torrents), rqbit (live status in its list) | `26b0e17f` |
+| [`2026-12-23-s4-transmission-ootb`](results/2026-12-23-s4-transmission-ootb/summary.md) | S4 with default settings, Transmission (quiet server) | `b98f5688` |
+| [`2026-12-23-night4-others`](results/2026-12-23-night4-others/summary.md) | S5 (10,000 torrents), other clients; S6, qBittorrent on libtorrent 1.2 (quiet server) | `b98f5688` |
 | [`2026-12-22-apitorrent-night1`](results/2026-12-22-apitorrent-night1/summary.md) | S1 and S8, apitorrent | `26b0e17f` |
 | [`2026-12-22-apitorrent-night2`](results/2026-12-22-apitorrent-night2/summary.md) | S2, S3, S4, S9 and S10, apitorrent | `26b0e17f` |
 | [`2026-12-22-apitorrent-night3`](results/2026-12-22-apitorrent-night3/summary.md) | S5 (0 and 1,000 torrents), S6 and S7, apitorrent | `26b0e17f` |
