@@ -627,3 +627,24 @@
     justify-content: flex-end;
   }
 }
+
+/* A link to a file: a web page's yes, and credentials for its server. */
+
+.add-link-choice {
+  padding: 0 12px 10px;
+  font-size: 12.5px;
+}
+
+.add-link-login {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+
+.add-link-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}

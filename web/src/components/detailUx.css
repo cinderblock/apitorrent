@@ -1524,3 +1524,13 @@
   margin: 0 0 8px;
   font-size: 12px;
 }
+
+/* Credentials for a server that files are downloaded from. */
+.server-login {
+  display: grid;
+  gap: 8px;
+}
+
+.server-login .segmented {
+  justify-self: start;
+}

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { downloadRow } from "../state/downloads";
 import { cleanEntries, type ContextMenuSubmenu } from "./contextMenuModel";
 import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, shouldShowQueueActions, type TorrentMenuActions } from "./torrentMenuModel";
 
@@ -328,4 +329,37 @@ test("a pack is offered for an episode, and for several torrents", () => {
   expect(has("ubuntu-26.04.iso")(true)).toBe(false);
   expect(has("One", "Two")(true)).toBe(true);
   expect(has("One", "Two")(false)).toBe(false);
+});
+
+describe("a download that isn't a torrent", () => {
+  const file = (state: "downloading" | "complete") =>
+    downloadRow({
+      id: "00ff00ff00ff00ff", space: 1, name: "disc.iso", host: "files.example", state, problem: null, message: null, size: 10, done: 5,
+      downloadRate: 0, savePath: "/downloads", label: null, tags: [], queuePosition: 0, forced: false, rateLimit: 0, addedAt: 1, completedAt: null,
+    });
+  const ids = (torrents: TorrentSummary[]) =>
+    cleanEntries(buildTorrentMenuEntries(torrents, makeActions())).flatMap((e) => ("id" in e ? [e.id] : []));
+
+  test("offers what it can do, and nothing only torrents can", () => {
+    const shown = ids([file("downloading")]);
+    expect(shown).toContain("pause");
+    expect(shown).toContain("remove");
+    const torrentOnly = ids([makeTorrent({ id: "t", name: "T" })]).filter((id) => !shown.includes(id));
+    expect(torrentOnly).toContain("recheck");
+    expect(torrentOnly).toContain("open-window");
+    expect(torrentOnly).toContain("edit");
+  });
+
+  test("a complete one is neither paused nor resumed", () => {
+    const shown = ids([file("complete")]);
+    expect(shown).not.toContain("pause");
+    expect(shown).not.toContain("resume");
+    expect(shown).toContain("remove");
+  });
+
+  test("with a torrent beside it, only what both can do is offered", () => {
+    const shown = ids([file("downloading"), makeTorrent({ id: "t", name: "T" })]);
+    expect(shown).toContain("pause");
+    expect(shown).not.toContain("recheck");
+  });
 });

@@ -1,6 +1,7 @@
 // Settings sections that edit the instance's settings draft: saved together with the page's
 // Save bar. A few hold admin-only parts that act at once (storage roots, library folders).
 
+import { ServerLoginsCard } from "./ServerLoginsCard";
 import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
@@ -47,13 +48,19 @@ export type DraftProps = {
 
 // Transfers
 
+/** How many run at once when they first get a queue of their own. */
+const DEFAULT_OWN_SLOTS = 3;
+
 export function TransfersSection(props: DraftProps) {
   const { draft, update } = props;
   const q = draft.queue;
   const setQueue = (patch: Partial<Settings["queue"]>) => update({ queue: { ...q, ...patch } });
+  // Missing from a daemon from before links to files.
+  const downloads = draft.downloads as Settings["downloads"] | undefined;
+  const setDownloads = (patch: Partial<Settings["downloads"]>) => downloads && update({ downloads: { ...downloads, ...patch } });
   return (
     <>
-      <SettingCard title={t`Speed limits`} description={t`For all torrents together. Leave empty for no limit.`}>
+      <SettingCard title={t`Speed limits`} description={t`For all torrents and files together. Leave empty for no limit.`}>
         <SettingRow label={t`Download`} htmlFor="s-down">
           <RateInput id="s-down" value={draft.downloadRate} onChange={(downloadRate) => update({ downloadRate })} />
         </SettingRow>
@@ -64,7 +71,7 @@ export function TransfersSection(props: DraftProps) {
 
       <AltSpeedsCard {...props} />
 
-      <SettingCard title={t`Queue`} description={t`Torrents beyond these numbers wait their turn, in queue order. Leave empty for no limit.`}>
+      <SettingCard title={t`Queue`} description={t`Torrents and files beyond these numbers wait their turn, in queue order. Leave empty for no limit.`}>
         <SettingRow label={t`Downloading at once`} htmlFor="s-q-down">
           <AmountInput id="s-q-down" value={q.maxActiveDownloads} placeholder={t`No limit`} onChange={(maxActiveDownloads) => setQueue({ maxActiveDownloads })} />
         </SettingRow>
@@ -91,6 +98,25 @@ export function TransfersSection(props: DraftProps) {
           </SettingRow>
         </ToggleRow>
       </SettingCard>
+
+      {downloads && (
+        <SettingCard title={t`Files from links`} description={t`Files downloaded from links share the queue and the speed limits with torrents, unless you give them their own.`}>
+          <ToggleRow
+            label={t`Use a separate queue`}
+            description={t`Files from links and torrents don't wait for each other.`}
+            checked={downloads.ownSlots !== null}
+            onChange={(own) => setDownloads({ ownSlots: own ? DEFAULT_OWN_SLOTS : null })}
+          >
+            <SettingRow label={t`Downloading at once`} htmlFor="s-dl-slots">
+              <AmountInput id="s-dl-slots" value={downloads.ownSlots ?? 0} placeholder={t`No limit`} onChange={(ownSlots) => setDownloads({ ownSlots })} />
+            </SettingRow>
+          </ToggleRow>
+          <SettingRow label={t`Download speed limit`} description={t`Combined limit for all files from links. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
+            <RateInput id="s-dl-rate" value={downloads.downloadRate} onChange={(downloadRate) => setDownloads({ downloadRate })} />
+          </SettingRow>
+        </SettingCard>
+      )}
+      <ServerLoginsCard />
     </>
   );
 }
@@ -796,7 +822,7 @@ const DEDUPE: readonly Choice<Settings["library"]["dedupe"]>[] = [
 const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
   { value: "keepSeeding", label: t`Keep it`, description: t`The torrent stays as is, and its details name the newer version.` },
   { value: "removeKeepFiles", label: t`Remove, keep files`, description: t`Its files stay on disk.` },
-  { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.`, tone: "warn" },
+  { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another download in apitorrent are kept.`, tone: "warn" },
 ];
 
 export function LibrarySection(props: DraftProps) {

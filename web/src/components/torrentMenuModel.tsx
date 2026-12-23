@@ -3,6 +3,7 @@ import { plural, t as tr } from "@lingui/core/macro";
 import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
+import { downloadOf, isPaused, isResumable, isRunning } from "../state/downloads";
 import { primaryTracker } from "../state/torrents";
 import { clientNames, startsAfter } from "./clients";
 import { canCrossSeed } from "./crossSeedModel";
@@ -48,7 +49,7 @@ export type DetailTab = "general" | "files" | "peers" | "trackers";
  * hide queue moves if every selected torrent is seeding.
  */
 export function shouldShowQueueActions(torrents: readonly TorrentSummary[], seedQueueLimited: boolean): boolean {
-  if (torrents.length === 0) return false;
+  if (torrents.length === 0 || torrents.every((t) => downloadOf(t)?.state === "complete")) return false;
   if (seedQueueLimited) return true;
   return torrents.some((t) => t.state !== "seeding");
 }
@@ -76,7 +77,7 @@ export function buildTorrentMenuHeader(torrents: readonly TorrentSummary[]): Con
     return { title: t.name, subtitle: parts.join(" · ") };
   }
   const totalSize = torrents.reduce((acc, t) => acc + t.size, 0);
-  const paused = torrents.filter((t) => t.state === "paused").length;
+  const paused = torrents.filter(isPaused).length;
   const running = torrents.length - paused;
   const parts: string[] = [];
   if (totalSize > 0) parts.push(tr`${{ size: formatBytes(totalSize) }} total`);
@@ -150,8 +151,11 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
   if (torrents.length === 0) return [];
   const ids = torrents.map((t) => t.id);
   const single = torrents.length === 1 ? torrents[0]! : null;
-  const pausedIds = torrents.filter((t) => t.state === "paused").map((t) => t.id);
-  const runningIds = torrents.filter((t) => t.state !== "paused").map((t) => t.id);
+  const pausedIds = torrents.filter(isResumable).map((t) => t.id);
+  const runningIds = torrents.filter(isRunning).map((t) => t.id);
+  // With another download among them, only what both kinds can do is offered.
+  const allTorrents = torrents.every((t) => downloadOf(t) === null);
+  const allComplete = torrents.every((t) => downloadOf(t)?.state === "complete");
   const waiting = torrents.flatMap((t) => (t.state === "paused" && t.waitingIn ? [t.waitingIn.client] : []));
   const entries: ContextMenuEntry[] = [];
 
@@ -179,25 +183,29 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         onSelect: () => actions.onPause(runningIds),
       });
     }
-    const forced = torrents.filter((t) => t.forced).length;
-    entries.push({
-      kind: "action",
-      id: "force-start",
-      label: tr`Force start`,
-      icon: <IconForceStart size={14} />,
-      checked: forced === torrents.length,
-      hint: forced > 0 && forced < torrents.length ? tr`${{ have: forced }} of ${{ n: torrents.length }}` : undefined,
-      onSelect: () => actions.onForceStart(ids, forced < torrents.length),
-    });
-    entries.push({
-      kind: "action",
-      id: "recheck",
-      label: tr`Recheck files`,
-      icon: <IconRefresh size={14} />,
-      onSelect: () => actions.onRecheck(ids),
-    });
+    if (!allComplete) {
+      const forced = torrents.filter((t) => t.forced).length;
+      entries.push({
+        kind: "action",
+        id: "force-start",
+        label: tr`Force start`,
+        icon: <IconForceStart size={14} />,
+        checked: forced === torrents.length,
+        hint: forced > 0 && forced < torrents.length ? tr`${{ have: forced }} of ${{ n: torrents.length }}` : undefined,
+        onSelect: () => actions.onForceStart(ids, forced < torrents.length),
+      });
+    }
+    if (allTorrents) {
+      entries.push({
+        kind: "action",
+        id: "recheck",
+        label: tr`Recheck files`,
+        icon: <IconRefresh size={14} />,
+        onSelect: () => actions.onRecheck(ids),
+      });
+    }
     // A paused torrent doesn't announce.
-    if (runningIds.length > 0) {
+    if (allTorrents && runningIds.length > 0) {
       entries.push({
         kind: "action",
         id: "announce",
@@ -206,10 +214,10 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         onSelect: () => actions.onAnnounce(runningIds),
       });
     }
-    entries.push({ kind: "separator" });
+    if (entries.length > 0) entries.push({ kind: "separator" });
   }
 
-  if (single) {
+  if (single && allTorrents) {
     entries.push({
       kind: "action",
       id: "open-window",
@@ -301,52 +309,54 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
   }
 
   if (actions.mayWrite) {
-    entries.push({
-      kind: "action",
-      id: "edit",
-      label: tr`Edit settings…`,
-      icon: <IconEdit size={14} />,
-      shortcut: "E",
-      onSelect: () => actions.onEdit(ids),
-    });
-    if (single) {
+    if (allTorrents) {
       entries.push({
         kind: "action",
-        id: "rename",
-        label: tr`Rename…`,
+        id: "edit",
+        label: tr`Edit settings…`,
         icon: <IconEdit size={14} />,
-        shortcut: tr`F2`,
-        onSelect: () => actions.onRename(single.id),
+        shortcut: "E",
+        onSelect: () => actions.onEdit(ids),
       });
-    }
-    if (!single || looksLikeEpisode(single.name)) {
+      if (single) {
+        entries.push({
+          kind: "action",
+          id: "rename",
+          label: tr`Rename…`,
+          icon: <IconEdit size={14} />,
+          shortcut: tr`F2`,
+          onSelect: () => actions.onRename(single.id),
+        });
+      }
+      if (!single || looksLikeEpisode(single.name)) {
+        entries.push({
+          kind: "action",
+          id: "make-pack",
+          label: tr`Make a pack…`,
+          icon: <IconPack size={14} />,
+          onSelect: () => actions.onMakePack(ids),
+        });
+      }
+      if (single && actions.crossSeeds && canCrossSeed(single)) {
+        entries.push({
+          kind: "action",
+          id: "cross-seed",
+          label: tr`Cross-seed…`,
+          icon: <IconSearch size={14} />,
+          onSelect: () => actions.onCrossSeed(single.id),
+        });
+      }
+      const files = torrents.filter(hasTorrentFile).length;
       entries.push({
         kind: "action",
-        id: "make-pack",
-        label: tr`Make a pack…`,
-        icon: <IconPack size={14} />,
-        onSelect: () => actions.onMakePack(ids),
+        id: "export",
+        label: single ? tr`Save .torrent file…` : tr`Save .torrent files…`,
+        icon: <IconDownload size={14} />,
+        disabled: files === 0,
+        hint: files === 0 ? tr`No metadata yet` : files < torrents.length ? tr`${{ have: files }} of ${{ n: torrents.length }} ready` : undefined,
+        onSelect: () => actions.onExport(torrents),
       });
     }
-    if (single && actions.crossSeeds && canCrossSeed(single)) {
-      entries.push({
-        kind: "action",
-        id: "cross-seed",
-        label: tr`Cross-seed…`,
-        icon: <IconSearch size={14} />,
-        onSelect: () => actions.onCrossSeed(single.id),
-      });
-    }
-    const files = torrents.filter(hasTorrentFile).length;
-    entries.push({
-      kind: "action",
-      id: "export",
-      label: single ? tr`Save .torrent file…` : tr`Save .torrent files…`,
-      icon: <IconDownload size={14} />,
-      disabled: files === 0,
-      hint: files === 0 ? tr`No metadata yet` : files < torrents.length ? tr`${{ have: files }} of ${{ n: torrents.length }} ready` : undefined,
-      onSelect: () => actions.onExport(torrents),
-    });
 
     // Label submenu: 1-click assignment to existing space labels, clear, or new.
     const uniqueLabels = new Set(torrents.map((t) => t.label));
@@ -472,7 +482,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       onSelect: () => actions.onCopyNames(torrents),
     },
   ];
-  if (single) {
+  if (single && allTorrents) {
     copyItems.push({
       kind: "action",
       id: "copy-magnet",
@@ -481,20 +491,20 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       onSelect: () => actions.onCopyMagnet(single),
     });
   }
-  copyItems.push(
-    {
+  if (allTorrents) {
+    copyItems.push({
       kind: "action",
       id: "copy-hash",
       label: single ? tr`Info-hash` : tr`Info-hashes (${{ count: torrents.length }})`,
       onSelect: () => actions.onCopyHashes(torrents),
-    },
-    {
-      kind: "action",
-      id: "copy-path",
-      label: single ? tr`Save path` : tr`Save paths (${{ count: torrents.length }})`,
-      onSelect: () => actions.onCopyPaths(torrents),
-    },
-  );
+    });
+  }
+  copyItems.push({
+    kind: "action",
+    id: "copy-path",
+    label: single ? tr`Save path` : tr`Save paths (${{ count: torrents.length }})`,
+    onSelect: () => actions.onCopyPaths(torrents),
+  });
   const tracker = single ? primaryTracker(single) : null;
   if (tracker) {
     copyItems.push({

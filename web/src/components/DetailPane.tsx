@@ -23,6 +23,7 @@ import {
   saveDetailHeight,
 } from "../state/detailHeight";
 import { i2pWait } from "../settings/i2p";
+import { editRowTags, rowActions } from "../state/downloads";
 import { useI2pStatus } from "../settings/useI2pStatus";
 import { AddPeers } from "./AddPeers";
 import { announceMessage, WAITS_MS } from "./announce";
@@ -106,7 +107,7 @@ function useDetail(id: string, revision: unknown, everyMs: number | null) {
   return { detail, error, refetch };
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+export function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <>
       <dt>{label}</dt>
@@ -159,7 +160,7 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
 }
 
 /** A local time with UTC beside it in smaller text. */
-function When({ ms }: { ms: number }) {
+export function When({ ms }: { ms: number }) {
   return (
     <>
       {formatDateTime(ms)} <small className="muted">{formatUtc(ms)}</small>
@@ -194,7 +195,7 @@ function SupersededBy({ id, update }: { id: string; update: boolean }) {
   );
 }
 
-function LabelEditor({ id, label, readOnly }: { id: string; label: string | null; readOnly: boolean }) {
+export function LabelEditor({ id, label, readOnly }: { id: string; label: string | null; readOnly: boolean }) {
   const [value, setValue] = useState(label ?? "");
   useEffect(() => setValue(label ?? ""), [label]);
   const dirty = value.trim() !== (label ?? "");
@@ -204,7 +205,7 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
       className="inline-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        void api.setLabel(id, value.trim() || null);
+        void rowActions.setLabel(id, value.trim() || null);
       }}
     >
       <input aria-label={tr`Label`} value={value} placeholder={tr`none`} onChange={(e) => setValue(e.target.value)} />
@@ -214,10 +215,10 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
 }
 
 /** A torrent's tags; each change is saved as it is made. */
-function TagsEditor({ id, tags, readOnly }: { id: string; tags: readonly string[]; readOnly: boolean }) {
+export function TagsEditor({ id, tags, readOnly }: { id: string; tags: readonly string[]; readOnly: boolean }) {
   if (readOnly) return tags.length > 0 ? <TagList tags={tags} /> : <span className="muted"><Trans>none</Trans></span>;
   const edit = (change: TagEdit) => {
-    api.editTags([id], change).then(
+    editRowTags([id], change).then(
       (report) => {
         const problem = report.failed[0]?.message;
         if (problem) showToast(tr`Couldn't change the tags: ${problem}`, "err");

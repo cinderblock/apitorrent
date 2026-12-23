@@ -10,6 +10,16 @@ import type { AddPeersReport } from "./generated/AddPeersReport";
 import type { AddPeersRequest } from "./generated/AddPeersRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
+import type { AddDownloadRequest } from "./generated/AddDownloadRequest";
+import type { AddDownloadResponse } from "./generated/AddDownloadResponse";
+import type { DownloadLink } from "./generated/DownloadLink";
+import type { DownloadLoginRequest } from "./generated/DownloadLoginRequest";
+import type { EditDownloadRequest } from "./generated/EditDownloadRequest";
+import type { InspectLinkRequest } from "./generated/InspectLinkRequest";
+import type { LinkPreview } from "./generated/LinkPreview";
+import type { ResumeDownloadRequest } from "./generated/ResumeDownloadRequest";
+import type { SavedLogin } from "./generated/SavedLogin";
+import type { SaveLoginRequest } from "./generated/SaveLoginRequest";
 import type { ArchiveContents } from "./generated/ArchiveContents";
 import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
@@ -244,6 +254,8 @@ async function send(url: string, method: string, body?: unknown, headers: Record
 
 const enc = encodeURIComponent;
 
+const REMOVE_QUERY: Record<RemovedFiles, string> = { keep: "", trash: "?trash=true", delete: "?deleteFiles=true&trash=false" };
+
 export const api = {
   info: () => request<ServerInfo>("GET", "/info"),
   detail: (id: string) => request<TorrentDetail>("GET", `/torrents/${enc(id)}`),
@@ -252,6 +264,22 @@ export const api = {
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
   /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
+  /** See what a URL leads to: a file, or a torrent. */
+  inspectLink: (req: InspectLinkRequest) => request<LinkPreview>("POST", "/downloads/inspect", req),
+  /** Download the file a URL leads to, into the page's space, or into space `slug`. */
+  addDownload: (req: AddDownloadRequest, slug: string | null = null) => requestIn<AddDownloadResponse>(slug, "POST", "/downloads", req),
+  pauseDownload: (id: string) => request<void>("POST", `/downloads/${enc(id)}/pause`),
+  /** Let it run in its turn, or at once by force. One that stopped tries again. */
+  resumeDownload: (id: string, force: boolean) => request<void>("POST", `/downloads/${enc(id)}/resume`, { force } satisfies ResumeDownloadRequest),
+  editDownload: (id: string, edit: EditDownloadRequest) => request<void>("PATCH", `/downloads/${enc(id)}`, edit),
+  signInDownload: (id: string, req: DownloadLoginRequest) => request<void>("PUT", `/downloads/${enc(id)}/login`, req),
+  /** Its URL, which may hold a secret. */
+  downloadLink: (id: string) => request<DownloadLink>("GET", `/downloads/${enc(id)}/link`),
+  removeDownload: (id: string, files: RemovedFiles) => request<void>("DELETE", `/downloads/${enc(id)}${REMOVE_QUERY[files]}`),
+  /** The servers this space has credentials for, without them. */
+  serverLogins: () => request<SavedLogin[]>("GET", "/server-logins"),
+  saveServerLogin: (req: SaveLoginRequest, slug: string | null = null) => requestIn<void>(slug, "PUT", "/server-logins", req),
+  forgetServerLogin: (server: string) => request<void>("DELETE", `/server-logins?server=${enc(server)}`),
   /** What a search in this space asks, from its plugins. */
   searchSources: () => request<SearchSources>("GET", "/search/sources"),
   /** Ask every source at once. Answers at once; `searchState` says what they found. */
@@ -280,7 +308,7 @@ export const api = {
   announce: (ids: string[]) => request<AnnounceReport>("POST", "/torrents/announce", { ids }),
   /** Remove a torrent. A server without a trash ignores `trash=true` and keeps the files. */
   remove: (id: string, files: RemovedFiles) =>
-    request<void>("DELETE", `/torrents/${enc(id)}${{ keep: "", trash: "?trash=true", delete: "?deleteFiles=true&trash=false" }[files]}`),
+    request<void>("DELETE", `/torrents/${enc(id)}${REMOVE_QUERY[files]}`),
   setFilePriorities: (id: string, priorities: FilePriority[]) =>
     request<void>("PUT", `/torrents/${enc(id)}/files/priorities`, { priorities }),
   settings: () => request<Settings>("GET", "/settings"),
