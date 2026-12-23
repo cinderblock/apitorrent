@@ -65,7 +65,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   server, plays a film from it, and skips ahead; the first server keeps no copy. Its token gets 403
   for the list of torrents. Once revoked, the first server says the token isn't accepted.
 - [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
-- [x] Settings → Media, a section of its own (the user said yes, 2026-12-23), on `gaps/media-section`
+- [x] Settings → Media, a section of its own (the user said yes, 2026-12-23)
 - [ ] A real TV: only the user can try
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
