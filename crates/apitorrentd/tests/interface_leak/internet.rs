@@ -80,11 +80,12 @@ impl Batch {
             if let Some(first) = first {
                 file = file.tracker_tier(vec![first.to_owned()]);
             }
-            let file = file
-                .tracker_tier(vec![tracker])
-                .web_seed(format!("http://{seed}:8002/{name}"))
-                .build()
-                .unwrap();
+            file = file.tracker_tier(vec![tracker]);
+            // Without a web seed, the one with a WebSocket tracker comes over WebRTC or not at all.
+            if kind != "ws" {
+                file = file.web_seed(format!("http://{seed}:8002/{name}"));
+            }
+            let file = file.build().unwrap();
             TestTorrent {
                 name,
                 data: Arc::new(data),
@@ -204,6 +205,13 @@ async fn peer(port: u16, dir: &Path, torrents: &[Arc<Torrent>]) -> Session {
             .add_torrent(AddTorrent::new(t.clone(), dir.to_owned()))
             .unwrap();
         handle.wait_finished().await;
+        // The other trackers hand out these peers without hearing from them. This one passes on
+        // what its peers say, so they have to be there. No name resolves in here.
+        let on_websocket = |url: &String| url.starts_with("ws://");
+        if t.trackers.iter().flatten().any(on_websocket) {
+            let tracker = format!("ws://{HOST}:8004/announce");
+            handle.set_trackers(0, vec![vec![tracker]]).await;
+        }
     }
     session
 }
