@@ -123,7 +123,7 @@ impl Name {
         };
         let at = jiff::civil::DateTime::strptime(WHEN, when)
             .ok()?
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .ok()?;
         let found = Self::new(automatic, at.timestamp().as_millisecond());
         (found.to_string() == name).then_some(found)

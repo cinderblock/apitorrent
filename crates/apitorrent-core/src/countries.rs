@@ -145,7 +145,7 @@ fn downloaded(dir: &Path) -> Vec<PathBuf> {
 fn months(now_ms: i64) -> [String; 2] {
     let today = jiff::Timestamp::from_millisecond(now_ms)
         .unwrap_or_default()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let before = today.first_of_month().yesterday().unwrap_or(today);
     [today, before].map(|d| format!("{:04}-{:02}", d.year(), d.month()))
