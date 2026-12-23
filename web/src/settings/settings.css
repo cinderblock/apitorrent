@@ -589,10 +589,15 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
   font-size: 12.5px;
 }
 
-.s-card-body > .s-note {
+.s-card-body > .s-note,
+.s-nested > .s-note {
   margin: 0;
   border-radius: 0;
   padding: 10px 16px;
+}
+
+.s-nested > .s-note {
+  padding-left: 14px;
 }
 
 .s-note-info {
@@ -605,13 +610,19 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
 }
 
 /* The card has the sides and the round corners. */
-.s-card-body > .s-note-warn {
+.s-card-body > .s-note-warn,
+.s-nested > .s-note-warn {
   border-width: 1px 0;
 }
 
 .s-card-body > .s-note:last-child {
   border-bottom: 0;
   border-radius: 0 0 9px 9px;
+}
+
+.s-card-body > .s-nested:last-child > .s-note:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 9px 0;
 }
 
 .s-card-body > .s-note-info {
