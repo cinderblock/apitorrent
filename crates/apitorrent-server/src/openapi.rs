@@ -51,6 +51,10 @@ const TAGS: &[(&str, &str)] = &[
     ),
     ("Search", "Search for torrents through plugins."),
     (
+        "Shared media",
+        "Films, music, and pictures for TVs, and between servers.",
+    ),
+    (
         "Trash and backups",
         "Removed files, files no torrent uses, and backups.",
     ),
@@ -84,6 +88,8 @@ const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/jobs/", "id", "The job's id."),
     ("/backups/", "name", "The backup's file name."),
     ("/bans/", "ip", "The banned address."),
+    ("/media/servers/", "id", "The server's id."),
+    ("/media/shared/", "id", "The folder's or file's id."),
     ("/import/", "client", "The client the torrents are in."),
     ("/import/", "id", "The move's id."),
     ("/plugins/", "id", "The plugin's id."),

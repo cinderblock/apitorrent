@@ -35,6 +35,7 @@ mod library_routes;
 mod link_routes;
 mod listen;
 mod log_routes;
+mod media_routes;
 mod metrics;
 mod openapi;
 mod plugin_credentials;
@@ -48,6 +49,7 @@ mod space_routes;
 mod sync;
 mod tls;
 mod trash_routes;
+mod tv;
 mod update_routes;
 mod user_routes;
 mod webui;
@@ -58,6 +60,7 @@ pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
 pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
+pub use tv::serve_tvs;
 pub use update_routes::{UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
 use std::net::{IpAddr, SocketAddr};
@@ -366,6 +369,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(content_routes::set_archive_files))
         .routes(routes!(content_routes::archived_file))
         .merge(link_routes::router())
+        .merge(media_routes::router())
         .routes(routes!(routes::pause))
         .routes(routes!(routes::resume))
         .routes(routes!(routes::recheck))
