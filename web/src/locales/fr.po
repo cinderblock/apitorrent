@@ -2338,6 +2338,18 @@ msgstr "Encore une fois"
 msgid "Age"
 msgstr "Âge"
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr "Assistant IA"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr "Assistant IA : lecture et contrôle"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr "Assistant IA : lecture seule"
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr "tous"
@@ -9146,6 +9158,10 @@ msgstr "Accessible à {addresses}"
 msgid "Reached; it seeds on until these change"
 msgstr "Atteintes ; le partage continue jusqu’à ce qu’elles changent"
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr "Lecture et contrôle"
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr "Lire pendant l’inactivité jusqu’à"
@@ -10067,6 +10083,10 @@ msgstr "Désactivation prévue : {at} <0>({utc})</0>."
 #: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "Activation prévue : {at} <0>({utc})</0>."
+
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
+msgstr "Scripts et applications"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
@@ -12775,6 +12795,10 @@ msgstr "Utilisé"
 msgctxt "invitation"
 msgid "Used"
 msgstr "Utilisée"
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
+msgstr "Utilisé par"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."

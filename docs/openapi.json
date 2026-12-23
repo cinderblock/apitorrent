@@ -800,6 +800,9 @@
             "description": "The first characters of the token, to tell tokens apart.",
             "type": "string"
           },
+          "purpose": {
+            "$ref": "#/components/schemas/TokenPurpose"
+          },
           "scope": {
             "$ref": "#/components/schemas/TokenScope"
           },
@@ -812,6 +815,7 @@
           "id",
           "name",
           "scope",
+          "purpose",
           "prefix",
           "createdAt",
           "space"
@@ -3211,6 +3215,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/TokenPurpose",
+            "description": "Where it works: everywhere when left out."
           },
           "scope": {
             "$ref": "#/components/schemas/TokenScope"
@@ -11372,6 +11380,14 @@
           "enabled"
         ],
         "type": "object"
+      },
+      "TokenPurpose": {
+        "description": "Where an API token works. Its `TokenScope` says whether it may change things there.",
+        "enum": [
+          "api",
+          "assistant"
+        ],
+        "type": "string"
       },
       "TokenScope": {
         "description": "What an API token may do.",

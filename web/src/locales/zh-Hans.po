@@ -2338,6 +2338,18 @@ msgstr "再次输入"
 msgid "Age"
 msgstr "发布时间"
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr "AI 助手"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr "AI 助手：读取和控制"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr "AI 助手：只读"
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr "全部"
@@ -9146,6 +9158,10 @@ msgstr "可通过 {addresses} 访问"
 msgid "Reached; it seeds on until these change"
 msgstr "已达到；更改限制之前会继续做种"
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr "读取和控制"
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr "空闲时的最高读取速度"
@@ -10067,6 +10083,10 @@ msgstr "计划关闭时间：{at} <0>（{utc}）</0>。"
 #: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "计划开启时间：{at} <0>（{utc}）</0>。"
+
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
+msgstr "脚本和应用"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
@@ -12775,6 +12795,10 @@ msgstr "已使用"
 msgctxt "invitation"
 msgid "Used"
 msgstr "已使用"
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
+msgstr "使用者"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."

@@ -250,6 +250,7 @@ fn api_tokens() {
     let req = |scope, days| CreateTokenRequest {
         name: "script".into(),
         scope,
+        purpose: TokenPurpose::Api,
         expires_in_days: days,
     };
     let read = f
@@ -299,6 +300,36 @@ fn api_tokens() {
 }
 
 #[test]
+fn api_tokens_for_one_part_of_the_server() {
+    let f = fixture(PasswordMode::Fallback);
+    let admin = f.admin();
+    let req = CreateTokenRequest {
+        name: "assistant".into(),
+        scope: TokenScope::Full,
+        purpose: TokenPurpose::Assistant,
+        expires_in_days: None,
+    };
+    let made = f.auth.create_token(&admin, &req, &meta()).unwrap();
+    assert_eq!(made.info.purpose, TokenPurpose::Assistant);
+    let p = f.auth.authenticate_token(&made.token).unwrap().unwrap();
+    assert_eq!(p.purpose(), TokenPurpose::Assistant);
+    assert_eq!(admin.purpose(), TokenPurpose::Api);
+    assert_eq!(
+        f.auth.list_tokens(&admin).unwrap()[0].purpose,
+        TokenPurpose::Assistant
+    );
+
+    // One a newer version made for something this one doesn't know.
+    f.auth
+        .db()
+        .execute("UPDATE api_tokens SET purpose = 'later'", [])
+        .unwrap();
+    assert!(f.auth.authenticate_token(&made.token).unwrap().is_none());
+    assert!(!f.auth.still_valid(&p).unwrap());
+    assert!(f.auth.list_tokens(&admin).unwrap().is_empty());
+}
+
+#[test]
 fn device_pairing() {
     use apitorrent_types::auth::{ApproveDeviceRequest, DevicePollResponse, DeviceRequestStart};
 
@@ -339,6 +370,7 @@ fn device_pairing() {
             &CreateTokenRequest {
                 name: "t".into(),
                 scope: TokenScope::Full,
+                purpose: TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta(),
@@ -469,6 +501,7 @@ fn sensitive_changes_need_recent_auth() {
     let req = CreateTokenRequest {
         name: "late".into(),
         scope: TokenScope::Read,
+        purpose: TokenPurpose::Api,
         expires_in_days: None,
     };
     let admin = f
@@ -625,6 +658,7 @@ fn privileged_actions_outside_the_crate() {
             &CreateTokenRequest {
                 name: "script".into(),
                 scope: TokenScope::Full,
+                purpose: TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta(),
@@ -686,6 +720,7 @@ fn space_roles_and_bound_tokens() {
         credential: Credential::Token {
             id: "x".into(),
             scope: TokenScope::Full,
+            purpose: TokenPurpose::Api,
             space: 2,
         },
         ..bob_p.clone()
@@ -714,6 +749,7 @@ fn space_roles_and_bound_tokens() {
         credential: Credential::Token {
             id: "y".into(),
             scope: TokenScope::Read,
+            purpose: TokenPurpose::Api,
             space: 2,
         },
         ..bob_p
@@ -732,6 +768,7 @@ fn space_roles_and_bound_tokens() {
             &CreateTokenRequest {
                 name: "sonarr".into(),
                 scope: TokenScope::Full,
+                purpose: TokenPurpose::Api,
                 expires_in_days: None,
             },
             &meta(),
@@ -783,6 +820,7 @@ mod enrollment {
                 &CreateTokenRequest {
                     name: "app".into(),
                     scope: TokenScope::Full,
+                    purpose: TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta(),

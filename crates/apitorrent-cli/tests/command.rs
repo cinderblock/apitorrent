@@ -136,6 +136,7 @@ impl Fixture {
         let request = CreateTokenRequest {
             name: "tests".into(),
             scope,
+            purpose: apitorrent_auth::TokenPurpose::Api,
             expires_in_days: None,
         };
         let meta = ClientMeta::default();

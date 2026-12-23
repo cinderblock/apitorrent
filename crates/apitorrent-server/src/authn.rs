@@ -15,6 +15,9 @@
 //! that may write: not a `read` token and not a viewer. Under `/auth/`, the auth crate makes
 //! its own, finer decisions.
 //!
+//! An API token may be for one part of the server only ([`purpose_allows`]). Everywhere else
+//! it is refused, plugins' routes included, except on the [`PUBLIC`] endpoints.
+//!
 //! Then the request's space (see `space`): every signed-in request outside `/auth/` and
 //! [`PUBLIC`] gets one, or a 404. Writes need the `user` role there or better, except to what
 //! a person keeps for themselves ([`personal`]).
@@ -34,6 +37,7 @@ use axum::response::{IntoResponse, Response};
 
 use apitorrent_auth::{ClientMeta, Principal};
 use apitorrent_plugin_api::PluginRouteAuth;
+use apitorrent_types::auth::TokenPurpose;
 
 use crate::routes::error;
 use crate::{AppState, AuthMode, TrustedProxies};
@@ -108,6 +112,15 @@ fn personal(path: &str) -> bool {
         path.strip_prefix(p)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
+}
+
+/// Whether a token for `purpose` works at a path (relative to `/api/v1`). A purpose lists what
+/// it allows, so a new route is refused to it until it is named here.
+fn purpose_allows(purpose: TokenPurpose, _method: &Method, path: &str) -> bool {
+    match purpose {
+        TokenPurpose::Api => true,
+        TokenPurpose::Assistant => path == "/mcp",
+    }
 }
 
 /// Endpoints a session waiting for its second factor may use.
@@ -410,6 +423,12 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         ctx.principal = None;
     }
     let decision = match &ctx.principal {
+        Some(p) if !public && !purpose_allows(p.purpose(), req.method(), path) => Err(error(
+            StatusCode::FORBIDDEN,
+            "token_purpose",
+            "this API token works only in another part of the server",
+        )
+        .into_response()),
         _ if plugin_auth => Ok(()),
         None if public => Ok(()),
         None => Err(unauthorized("unauthenticated", "sign in first")),
@@ -572,6 +591,18 @@ mod tests {
             HeaderValue::from_static("Basic Zm9v"),
         );
         assert_eq!(bearer(&h), Some(Err(())));
+    }
+
+    #[test]
+    fn purposes() {
+        let get = |purpose, path| purpose_allows(purpose, &Method::GET, path);
+        for path in ["/torrents", "/sync", "/metrics", "/plugins/qb/x", "/mcp"] {
+            assert!(get(TokenPurpose::Api, path), "{path}");
+        }
+        assert!(get(TokenPurpose::Assistant, "/mcp"));
+        for path in ["/torrents", "/sync", "/metrics", "/plugins/qb/x", "/mcp/x"] {
+            assert!(!get(TokenPurpose::Assistant, path), "{path}");
+        }
     }
 
     #[test]
