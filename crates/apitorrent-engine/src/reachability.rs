@@ -142,6 +142,9 @@ struct State {
     /// The public address of each family when we last looked, and when it last changed.
     address: [Option<IpAddr>; 2],
     changed: [Option<Instant>; 2],
+    /// See [`Reachability::leaves_from`].
+    source: [Option<IpAddr>; 2],
+    roamed: [bool; 2],
 }
 
 impl State {
@@ -157,6 +160,8 @@ impl State {
             tracker_ip: [None, None],
             address: [None, None],
             changed: [None, None],
+            source: [None, None],
+            roamed: [false, false],
         }
     }
 }
@@ -177,6 +182,34 @@ impl Reachability {
     /// We are on another network: nothing known so far holds there.
     pub(crate) fn moved(&self, now: Instant) {
         *self.state() = State::new(now);
+    }
+
+    /// Packets leave from these addresses now, on an uplink that isn't bound to an interface.
+    /// When one changes, a VPN came up, say, or went away. The internet sees another address
+    /// then, and what is known so far is about the one before, which nobody should hear of
+    /// over the new way.
+    pub(crate) fn leaves_from(&self, sources: [Option<IpAddr>; 2], now: Instant) {
+        let mut s = self.state();
+        for (fam, source) in sources.into_iter().enumerate() {
+            // Without a way out, nothing is learned or told either.
+            let Some(source) = source else { continue };
+            if s.source[fam]
+                .replace(source)
+                .is_none_or(|old| old == source)
+            {
+                continue;
+            }
+            s.votes[fam].clear();
+            s.tracker_ip[fam] = None;
+            s.address[fam] = None;
+            s.changed[fam] = Some(now);
+            s.roamed[fam] = true;
+        }
+    }
+
+    /// Which families leave from elsewhere than when the network came up.
+    pub(crate) fn roamed(&self) -> [bool; 2] {
+        self.state().roamed
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -456,6 +489,34 @@ mod tests {
         let rep = r.report(&inputs(), t1 + PROBABLY_CLOSED_AFTER);
         assert_eq!(rep.ipv4.tcp.unwrap().state, PortState::ProbablyClosed);
         assert_eq!(rep.ipv4.utp.unwrap().state, PortState::ProbablyClosed);
+    }
+
+    /// With a VPN coming up, nobody is told the address from before.
+    #[test]
+    fn what_was_learned_goes_when_packets_leave_from_elsewhere() {
+        let t0 = Instant::now();
+        let r = Reachability::new(t0);
+        let (home, vpn) = (ip("192.168.1.5"), ip("10.8.0.2"));
+        let seen = |r: &Reachability| r.report(&inputs(), t0).ipv4.external_ip;
+        r.leaves_from([Some(home), None], t0);
+        r.announced(Some(ip("1.2.3.4")), t0);
+        for n in 1..=5 {
+            r.peer_says(ip(&format!("8.8.8.{n}")), ip("1.2.3.4"));
+        }
+        // The same again, or no way out for a while, changes nothing.
+        r.leaves_from([Some(home), None], t0);
+        r.leaves_from([None, None], t0);
+        r.leaves_from([Some(home), Some(ip("2606:4700::5"))], t0);
+        assert_eq!(seen(&r), Some(ip("1.2.3.4")));
+        assert_eq!(r.roamed(), [false, false]);
+
+        r.leaves_from([Some(vpn), Some(ip("2606:4700::5"))], t0);
+        assert_eq!(seen(&r), None);
+        assert_eq!(r.roamed(), [true, false]);
+        r.announced(Some(ip("5.6.7.8")), t0);
+        assert_eq!(seen(&r), Some(ip("5.6.7.8")));
+        r.moved(t0);
+        assert_eq!(r.roamed(), [false, false]);
     }
 
     #[test]

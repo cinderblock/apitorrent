@@ -1,7 +1,7 @@
 //! One connection: str0m between the hub's datagrams and a byte stream.
 
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -15,7 +15,7 @@ use str0m::{Candidate, Event, Input, Output, Rtc};
 use tokio::io::{
     AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, DuplexStream, ReadBuf,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::Error;
 use crate::hub::{Datagram, Hub, Reach, Seat, may_try};
@@ -44,6 +44,17 @@ const LOST: Duration = Duration::from_secs(20);
 /// How long the last bytes may take to be read once the other side has closed.
 const LINGER: Duration = Duration::from_secs(10);
 
+/// How long what was written last may take to leave once our side has closed.
+const FLUSH: Duration = Duration::from_secs(2);
+
+/// How long the other side may take nothing of what we have for it.
+const STUCK: Duration = Duration::from_mins(2);
+
+/// Addresses of the other side that are tried: in all, and with one IP. A stranger names them,
+/// and each gets packets from us.
+const MAX_CANDIDATES: usize = 8;
+const MAX_PORTS: usize = 2;
+
 /// The addresses str0m believes we have. It tells nobody: descriptions are written by
 /// [`Description::write`], and the port sends from wherever it is.
 fn nominal(v6: bool) -> SocketAddr {
@@ -59,9 +70,13 @@ pub struct Channel {
     pub remote: SocketAddr,
 }
 
-/// A data channel's bytes. Message boundaries aren't kept: BitTorrent has its own.
+/// A data channel's bytes. Message boundaries aren't kept: BitTorrent has its own. Dropped, the
+/// connection ends, whatever it still had to send.
 #[derive(Debug)]
-pub struct Stream(DuplexStream);
+pub struct Stream(
+    DuplexStream,
+    #[expect(dead_code, reason = "for its drop")] oneshot::Sender<()>,
+);
 
 impl AsyncRead for Stream {
     fn poll_read(
@@ -169,11 +184,9 @@ impl Side {
             });
         }
         let hub = self.seat.hub();
-        for addr in theirs.candidates {
-            if may_try(addr.ip(), self.local)
-                && hub.allows(addr.ip())
-                && let Ok(candidate) = Candidate::host(addr, "udp")
-            {
+        let may_try = |ip: IpAddr| may_try(ip, self.local) && hub.allows(ip);
+        for addr in to_try(theirs.candidates, may_try) {
+            if let Ok(candidate) = Candidate::host(addr, "udp") {
                 self.rtc.add_remote_candidate(candidate);
             }
         }
@@ -181,6 +194,7 @@ impl Side {
             rtc: self.rtc,
             seat: self.seat,
             datagrams: self.datagrams,
+            local: self.local,
             channel: None,
             remote: None,
             unread: Vec::new(),
@@ -189,6 +203,22 @@ impl Side {
             lost: None,
         })
     }
+}
+
+/// The addresses to try, of those the other side named.
+fn to_try(named: Vec<SocketAddr>, may_try: impl Fn(IpAddr) -> bool) -> Vec<SocketAddr> {
+    let mut out: Vec<SocketAddr> = Vec::new();
+    for addr in named {
+        let ports = out.iter().filter(|a| a.ip() == addr.ip()).count();
+        if out.len() < MAX_CANDIDATES
+            && ports < MAX_PORTS
+            && !out.contains(&addr)
+            && may_try(addr.ip())
+        {
+            out.push(addr);
+        }
+    }
+    out
 }
 
 /// An offer of ours that nobody has answered yet. Dropped, it can't be answered any more.
@@ -257,6 +287,8 @@ struct Driver {
     rtc: Box<Rtc>,
     seat: Seat,
     datagrams: mpsc::Receiver<Datagram>,
+    /// See [`Reach::local`].
+    local: bool,
     channel: Option<ChannelId>,
     /// Where the last DTLS went, which is the path ICE chose.
     remote: Option<SocketAddr>,
@@ -282,13 +314,14 @@ impl Driver {
             .await
             .map_err(|_| Error::Timeout)??;
         let (ours, theirs) = tokio::io::duplex(PIPE);
+        let (guard, dropped) = oneshot::channel();
         tokio::spawn(async move {
-            if let Err(error) = self.run(ours).await {
+            if let Err(error) = self.run(ours, dropped).await {
                 tracing::debug!(%error, "WebRTC connection ended");
             }
         });
         Ok(Channel {
-            stream: Stream(theirs),
+            stream: Stream(theirs, guard),
             remote,
         })
     }
@@ -309,6 +342,10 @@ impl Driver {
         let from = datagram.from;
         let check = stun::Message::parse(&datagram.bytes).is_some();
         if !check && self.paused {
+            return Ok(());
+        }
+        // An answer goes back to wherever a check says it is from.
+        if check && !may_try(from.ip(), self.local) {
             return Ok(());
         }
         let to = nominal(from.is_ipv6());
@@ -355,15 +392,16 @@ impl Driver {
     fn on_event(&mut self, event: Event) -> ControlFlow<()> {
         match event {
             Event::ChannelOpen(id, _) => {
-                if self.channel.is_none() {
-                    self.channel = Some(id);
-                    if let Some(mut channel) = self.rtc.channel(id) {
-                        channel.set_buffered_amount_low_threshold(SEND_LOW);
-                    }
+                // One channel is all there is to a peer. More would only take up memory.
+                if self.channel.is_some_and(|known| known != id) {
+                    return ControlFlow::Break(());
+                }
+                self.channel = Some(id);
+                if let Some(mut channel) = self.rtc.channel(id) {
+                    channel.set_buffered_amount_low_threshold(SEND_LOW);
                 }
             }
             Event::ChannelData(data) => {
-                // One channel is all there is to a peer; what comes on another is nobody's.
                 if self.channel == Some(data.id) {
                     if self.read > 0 {
                         self.unread.drain(..self.read);
@@ -393,9 +431,21 @@ impl Driver {
         Ok(channel.write(true, bytes)?)
     }
 
-    async fn run(mut self, pipe: DuplexStream) -> Result<(), Error> {
+    async fn run(
+        mut self,
+        pipe: DuplexStream,
+        dropped: oneshot::Receiver<()>,
+    ) -> Result<(), Error> {
         let (mut from_app, mut to_app) = tokio::io::split(pipe);
-        let result = self.relay(&mut from_app, &mut to_app).await;
+        let left = async {
+            // Nothing is ever sent.
+            let _ = dropped.await;
+            tokio::time::sleep(FLUSH).await;
+        };
+        let result = tokio::select! {
+            result = self.relay(&mut from_app, &mut to_app) => result,
+            () = left => Ok(()),
+        };
         if result.is_ok() {
             // Ours to close. Say so, as far as that goes without waiting.
             let _ = self.rtc.close();
@@ -415,6 +465,7 @@ impl Driver {
     ) -> Result<(), Error> {
         let mut out = vec![0; MESSAGE];
         let mut filled = 0;
+        let mut stuck: Option<Instant> = None;
         loop {
             let next = self.pump().await?;
             if filled > 0 {
@@ -422,7 +473,11 @@ impl Driver {
                 self.tick()?;
                 if self.write(&out[..filled])? {
                     filled = 0;
+                    stuck = None;
                     continue;
+                }
+                if stuck.get_or_insert_with(Instant::now).elapsed() > STUCK {
+                    return Err(Error::Timeout);
                 }
             }
             let unread = &self.unread[self.read..];
@@ -451,5 +506,25 @@ impl Driver {
                 },
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stranger_names_few_addresses_to_send_to() {
+        let named = |ip: u8, port: u16| SocketAddr::from(([198, 51, 100, ip], port));
+        // One victim, many ports.
+        let ports = (1..=50).map(|port| named(7, port)).collect();
+        assert_eq!(to_try(ports, |_| true), [named(7, 1), named(7, 2)]);
+        let twice = vec![named(7, 1), named(7, 1), named(8, 1)];
+        assert_eq!(to_try(twice, |_| true), [named(7, 1), named(8, 1)]);
+        // Refused ones take nobody's place.
+        let hosts = (1..=50).map(|ip| named(ip, 1)).collect();
+        let tried = to_try(hosts, |ip| ip != named(1, 0).ip());
+        assert_eq!(tried.len(), MAX_CANDIDATES);
+        assert_eq!(tried[0], named(2, 1));
     }
 }

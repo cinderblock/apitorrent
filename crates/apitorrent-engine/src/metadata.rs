@@ -125,6 +125,9 @@ impl Drop for Carried {
         let Some(mut voices) = self.voices.take() else {
             return;
         };
+        if let Some(post) = &self.post {
+            post.stop_all();
+        }
         let jobs = voices.stop(Instant::now(), |_| Totals::default());
         if jobs.is_empty() {
             return;
@@ -570,10 +573,10 @@ impl Fetcher {
         let seeking = is_websocket(&out.job.url).then(|| {
             let v2 = self.hashes.get_v2();
             let target = || Target::Fetch(self.met_tx.clone());
+            let post = (self.session.post).get_or_insert_with(|| Post::new(target()));
             Seeking {
-                post: (self.session.post)
-                    .get_or_insert_with(|| Post::new(target()))
-                    .clone(),
+                wanted: post.note(&out),
+                post: post.clone(),
                 room: MAX_PEERS.saturating_sub(self.peers.len()),
                 v2: v2.is_some(),
                 upgrade: v2.map(|v2| v2.truncated()),

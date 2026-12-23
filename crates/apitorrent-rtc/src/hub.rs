@@ -89,6 +89,7 @@ struct Query {
 #[derive(Default)]
 struct Table {
     closed: bool,
+    off: bool,
     next: SeatId,
     seats: HashMap<SeatId, Entry>,
     by_ufrag: HashMap<String, SeatId>,
@@ -97,6 +98,27 @@ struct Table {
     /// address has one connection at a time.
     by_address: HashMap<SocketAddr, SeatId>,
     queries: HashMap<Transaction, Query>,
+}
+
+impl Table {
+    /// Whether anything may be started.
+    fn open(&self) -> Result<(), Error> {
+        if self.closed || self.off {
+            return Err(Error::PortClosed);
+        }
+        Ok(())
+    }
+
+    /// End everything. Dropping an entry drops the queue its connection reads, which ends it.
+    fn end(&mut self, how: impl FnOnce(&mut Self)) {
+        *self = Self {
+            closed: self.closed,
+            off: self.off,
+            next: self.next,
+            ..Self::default()
+        };
+        how(self);
+    }
 }
 
 type Allowed = Box<dyn Fn(IpAddr) -> bool + Send + Sync>;
@@ -164,23 +186,18 @@ impl Hub {
 
     /// End every connection, now and from now on.
     pub fn close(&self) {
-        self.reset(true);
+        self.table().end(|t| t.closed = true);
     }
 
-    /// End every connection there is, and take back every offer.
-    pub fn clear(&self) {
-        self.reset(false);
-    }
-
-    fn reset(&self, close: bool) {
+    /// Turned off, every connection ends, every offer is taken back, and nothing is sent or
+    /// started until it is turned on again. It starts on.
+    pub fn set_on(&self, on: bool) {
         let mut table = self.table();
-        let (closed, next) = (table.closed || close, table.next);
-        // Dropping an entry drops the queue its connection reads, which ends it.
-        *table = Table {
-            closed,
-            next,
-            ..Table::default()
-        };
+        if on {
+            table.off = false;
+        } else {
+            table.end(|t| t.off = true);
+        }
     }
 
     /// Take a datagram that arrived on the port. Returns whether it was one of ours.
@@ -224,9 +241,7 @@ impl Hub {
     pub(crate) fn seat(&self, ufrag: &str) -> Result<(Seat, mpsc::Receiver<Datagram>), Error> {
         let (queue, datagrams) = mpsc::channel(QUEUE);
         let mut table = self.table();
-        if table.closed {
-            return Err(Error::PortClosed);
-        }
+        table.open()?;
         if table.seats.len() >= MAX_SEATS || table.by_ufrag.contains_key(ufrag) {
             return Err(Error::TooMany);
         }
@@ -254,13 +269,14 @@ impl Hub {
         let transaction: Transaction = rand::random();
         {
             let mut table = self.table();
-            if table.closed {
-                return Err(Error::PortClosed);
-            }
+            table.open()?;
             table.queries.insert(transaction, Query { server, answer });
         }
         let _forget = Forget(self, transaction);
         for _ in 0..STUN_TRIES {
+            if !self.table().queries.contains_key(&transaction) {
+                return Err(Error::PortClosed);
+            }
             self.inner.port.send(&request(transaction), server).await?;
             match tokio::time::timeout(STUN_RETRY, &mut answered).await {
                 Ok(Ok(address)) => return Ok(canonical(address)),
@@ -326,19 +342,21 @@ impl Seat {
         true
     }
 
-    /// Send a datagram of this connection. The answer to a check comes back to it.
+    /// Send a datagram of this connection. The answer to a check comes back to it. Nothing goes
+    /// once the hub has ended it, not even a goodbye.
     pub async fn send(&self, bytes: &[u8], to: SocketAddr) {
         if !self.hub.allows(to.ip()) {
             return;
         }
-        if let Some(message) = Message::parse(bytes)
-            && message.class == Class::Request
+        let asks = Message::parse(bytes).filter(|m| m.class == Class::Request);
         {
             let mut table = self.hub.table();
             let Some(entry) = table.seats.get_mut(&self.id) else {
                 return;
             };
-            if !entry.transactions.contains(&message.transaction) {
+            if let Some(message) = asks
+                && !entry.transactions.contains(&message.transaction)
+            {
                 entry.transactions.push_back(message.transaction);
                 let old = (entry.transactions.len() > MAX_TRANSACTIONS)
                     .then(|| entry.transactions.pop_front())
@@ -509,6 +527,34 @@ mod tests {
         let got = asking.await.unwrap().unwrap();
         assert_eq!(got, "192.0.2.1:32853".parse().unwrap());
         assert!(hub.table().queries.is_empty());
+    }
+
+    #[tokio::test]
+    async fn off_nothing_is_sent_or_started() {
+        let (hub, port) = hub();
+        let (a, mut to_a) = hub.seat("aaaa").unwrap();
+        let to: SocketAddr = PEER.parse().unwrap();
+        a.send(&HELLO, to).await;
+        let asking = tokio::spawn({
+            let hub = hub.clone();
+            async move { hub.ask(to).await }
+        });
+        while port.0.lock().unwrap().len() < 2 {
+            tokio::task::yield_now().await;
+        }
+        hub.set_on(false);
+        assert!(matches!(
+            to_a.try_recv(),
+            Err(mpsc::error::TryRecvError::Disconnected)
+        ));
+        a.send(&HELLO, to).await;
+        a.send(&request([1; 12]), to).await;
+        assert!(matches!(asking.await.unwrap(), Err(Error::PortClosed)));
+        assert!(matches!(hub.ask(to).await, Err(Error::PortClosed)));
+        assert!(matches!(hub.seat("bbbb"), Err(Error::PortClosed)));
+        assert_eq!(port.0.lock().unwrap().len(), 2);
+        hub.set_on(true);
+        assert!(hub.seat("bbbb").is_ok());
     }
 
     #[test]

@@ -3197,7 +3197,7 @@ impl TorrentActor {
 
     fn spawn_announce(&mut self, key: EntryKey, out: Outgoing, report: bool) {
         let req = announce_request(&out, self.bytes_left(), self.finished);
-        let seeking = self.seeking(key, &out.job);
+        let seeking = self.seeking(key, &out);
         let sending = send_announce(&self.shared, &self.tenant(key), out, req, seeking);
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -3215,8 +3215,8 @@ impl TorrentActor {
     }
 
     /// What an announce to a WebSocket tracker needs to meet the peers it brings.
-    fn seeking(&mut self, key: EntryKey, job: &Job) -> Option<Seeking> {
-        if !is_websocket(&job.url) {
+    fn seeking(&mut self, key: EntryKey, out: &Outgoing) -> Option<Seeking> {
+        if !is_websocket(&out.job.url) {
             return None;
         }
         let entry = self.entry(key)?;
@@ -3229,6 +3229,7 @@ impl TorrentActor {
             .post
             .get_or_insert_with(|| Post::new(Target::Torrent { tx, entry: key }));
         Some(Seeking {
+            wanted: post.note(out),
             post: post.clone(),
             room,
             v2: v2.is_some(),
@@ -3241,7 +3242,7 @@ impl TorrentActor {
         self.running()
             && self.picker.is_some()
             && self.has_room(key)
-            && self.entry(key).is_some_and(|e| e.route.webrtc)
+            && (self.entry(key)).is_some_and(|e| e.route.webrtc && e.access.tls().is_none())
             && self.peers.values().all(|p| p.peer_id != Some(peer))
     }
 
@@ -3257,6 +3258,9 @@ impl TorrentActor {
         let Some(e) = self.entry_mut(key) else {
             return;
         };
+        if let Some(post) = &e.post {
+            post.stop_all();
+        }
         let totals = e.totals();
         let jobs = e.voices.stop(Instant::now(), totals);
         // Reported, so a quick resume's `started` waits for the `stopped` to land.
@@ -4264,6 +4268,7 @@ impl TorrentActor {
                 let ext = ExtensionHandshake::decode(&payload)
                     .map_err(|e| format!("bad extension handshake: {e}"))?;
                 if let (Some(theirs), Some(ours)) = (peer.addr.ip(), ext.your_ip) {
+                    peer.on.uplink.sources();
                     peer.on.uplink.reach.peer_says(theirs, ours);
                 }
                 peer.upload_only = ext.upload_only;
@@ -5997,6 +6002,7 @@ pub(crate) fn send_announce(
             return (out, result);
         }
         drop(shared);
+        let sources = out.uplink.sources();
         let sending = out.uplink.announce(&out.job.url, &req);
         let result = if out.job.event == apitorrent_tracker::AnnounceEvent::Stopped {
             Some(sending.await)
@@ -6005,7 +6011,9 @@ pub(crate) fn send_announce(
         };
         if let Some(Ok(told)) = &result {
             // The tracker knows where we are now, whatever became of the entry.
-            let ip = told.response.external_ip;
+            // One it saw while packets left from elsewhere isn't ours any more.
+            let same = out.uplink.sources() == sources;
+            let ip = told.response.external_ip.filter(|_| same);
             out.uplink.reach.announced(ip, Instant::now());
         }
         (out, result)

@@ -21,6 +21,7 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -52,6 +53,9 @@ pub const MAX_OFFERS: usize = 5;
 
 /// How long a tracker has to answer an announce.
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
+
+/// How long closing a connection properly may take.
+const CLOSE_WITHIN: Duration = Duration::from_secs(5);
 
 /// How often we make sure that a quiet connection still works, and how long it may say
 /// nothing at all.
@@ -89,6 +93,14 @@ pub struct Ends {
     pub tracker: SocketAddr,
 }
 
+impl Ends {
+    /// Whether what was written for one may go over the other. Each connection has a port of
+    /// its own at our end.
+    fn like(&self, other: &Self) -> bool {
+        self.tracker == other.tracker && self.ours.ip() == other.ours.ip()
+    }
+}
+
 /// A peer that the tracker brings to us. The text is a stranger's.
 #[derive(Debug)]
 pub enum Introduction {
@@ -107,10 +119,65 @@ pub enum Introduction {
     },
 }
 
+/// Whether a torrent still wants to be on a tracker. An announce takes a while to get there,
+/// and whoever stops the torrent meanwhile says so here, which takes no time. Clones are the
+/// same one.
+#[derive(Debug, Clone)]
+pub struct Wanted(Arc<AtomicBool>);
+
+impl Wanted {
+    #[expect(clippy::new_without_default, reason = "it says which way it starts")]
+    pub fn new() -> Self {
+        Self(Arc::new(AtomicBool::new(true)))
+    }
+
+    /// Not any more, for good. An announce that hasn't been sent yet won't be.
+    pub fn end(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
+    pub fn holds(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// What an announce brings along to meet peers.
+#[derive(Debug)]
+pub struct Seek {
+    /// For other peers, at most [`MAX_OFFERS`].
+    pub offers: Vec<(OfferId, String)>,
+    /// The connection the offers were written for (see [`WebSocketTrackers::open`]). They name
+    /// addresses of ours that are for this tracker only, so when the announce goes over a
+    /// connection between others, they stay here. `None`: they may go anywhere.
+    pub between: Option<Ends>,
+    /// Where the peers that the tracker brings go.
+    pub introductions: mpsc::Sender<Introduction>,
+    pub wanted: Wanted,
+}
+
+impl Seek {
+    /// Take the peers that come, and offer nothing.
+    pub fn new(introductions: mpsc::Sender<Introduction>) -> Self {
+        Self {
+            offers: Vec::new(),
+            between: None,
+            introductions,
+            wanted: Wanted::new(),
+        }
+    }
+
+    /// Meet nobody: for a goodbye.
+    pub fn nobody() -> Self {
+        Self::new(mpsc::channel(1).0)
+    }
+}
+
 /// The way back to a peer that made an offer.
 #[derive(Debug)]
 pub struct Reply {
     commands: mpsc::UnboundedSender<Command>,
+    /// The connection the offer came over. The answer is written for it.
+    ends: Ends,
     hash: Sha1Hash,
     to: PeerId,
     offer: String,
@@ -134,9 +201,20 @@ enum Command {
 #[derive(Debug)]
 struct Announce {
     request: AnnounceRequest,
-    offers: Vec<(OfferId, String)>,
-    introductions: mpsc::Sender<Introduction>,
+    seek: Seek,
     done: oneshot::Sender<Result<AnnounceResponse, TrackerError>>,
+}
+
+impl Announce {
+    fn is_goodbye(&self) -> bool {
+        self.request.event == AnnounceEvent::Stopped
+    }
+
+    /// Whether anyone still wants it sent. A goodbye always is.
+    fn is_wanted(&self) -> bool {
+        let heard = !self.done.is_closed() && !self.seek.introductions.is_closed();
+        self.is_goodbye() || (heard && self.seek.wanted.holds())
+    }
 }
 
 type Key = (String, PeerId);
@@ -221,10 +299,11 @@ impl WebSocketTrackers {
             return Err(TrackerError::network("WebSocket trackers are off"));
         }
         let command = match command {
-            Command::Announce(a) if a.request.event == AnnounceEvent::Stopped => {
+            Command::Announce(a) if a.is_goodbye() => {
                 let _ = a.done.send(Ok(no_news()));
                 return Ok(());
             }
+            Command::Announce(a) if !a.is_wanted() => return Err(unwanted()),
             other => other,
         };
         let server = Server::parse(url)?;
@@ -251,28 +330,29 @@ impl WebSocketTrackers {
         rx.await.unwrap_or_else(|_| Err(gone()))
     }
 
-    /// Announce, with offers for other peers (at most [`MAX_OFFERS`]). From now until the
-    /// torrent is announced as stopped, peers that the tracker brings go to `introductions`,
-    /// in place of an earlier announce's. When nobody listens there any more, the torrent is
-    /// stopped by itself.
+    /// Announce. From now until the torrent is announced as stopped, peers that the tracker
+    /// brings go to [`Seek::introductions`], in place of an earlier announce's. When nobody
+    /// listens there any more, or it isn't [`Wanted`], the torrent is stopped by itself.
     pub async fn announce(
         &self,
         url: &str,
         request: AnnounceRequest,
-        offers: Vec<(OfferId, String)>,
-        introductions: mpsc::Sender<Introduction>,
+        seek: Seek,
     ) -> Result<AnnounceResponse, TrackerError> {
         let (done, rx) = oneshot::channel();
         let peer_id = request.peer_id;
         let announce = Box::new(Announce {
             request,
-            offers,
-            introductions,
+            seek,
             done,
         });
         self.command(url, peer_id, Command::Announce(announce))?;
         rx.await.unwrap_or_else(|_| Err(gone()))
     }
+}
+
+fn unwanted() -> TrackerError {
+    TrackerError::network("the torrent was stopped before it was announced")
 }
 
 fn gone() -> TrackerError {
@@ -322,6 +402,9 @@ struct Swarm {
     /// The last announce, to repeat after the connection was lost.
     last: AnnounceRequest,
     introductions: mpsc::Sender<Introduction>,
+    wanted: Wanted,
+    /// When we saw that it isn't.
+    unwanted: Option<Instant>,
     waiting: Option<Waiting>,
 }
 
@@ -377,6 +460,17 @@ impl Connection {
     async fn serve(&mut self, commands: &mut mpsc::UnboundedReceiver<Command>) {
         let mut first = commands.recv().await;
         loop {
+            // Whoever this was for may have left meanwhile.
+            self.forget_unheard(Duration::ZERO);
+            first = first.and_then(|c| self.without_tracker(c));
+            while first.is_none()
+                && let Ok(c) = commands.try_recv()
+            {
+                first = self.without_tracker(c);
+            }
+            if first.is_none() && self.swarms.is_empty() {
+                return;
+            }
             match self.connect().await {
                 Ok((socket, ends)) => {
                     self.failures = 0;
@@ -389,34 +483,53 @@ impl Connection {
                     self.failures += 1;
                     let text = e.to_string();
                     tracing::debug!(tracker = %self.server.host, error = %text, "WebSocket tracker unreachable");
-                    refuse(first.take(), e);
+                    if let Some(c) = first.take().and_then(|c| self.without_tracker(c)) {
+                        refuse(c, e);
+                    }
                     // Those that came while we tried would fare no better.
                     while let Ok(c) = commands.try_recv() {
-                        refuse(Some(c), TrackerError::network(text.clone()));
+                        if let Some(c) = self.without_tracker(c) {
+                            refuse(c, TrackerError::network(text.clone()));
+                        }
                     }
                 }
             }
-            self.forget_unheard();
+            self.forget_unheard(Duration::ZERO);
             if self.swarms.is_empty() {
                 return;
             }
             let wait = RETRY_FIRST * 2_u32.saturating_pow(self.failures.min(12));
             let wait = wait.min(RETRY_MOST).mul_f64(rand::random_range(1.0..2.0));
-            tokio::select! {
-                // Someone asks now, and has limits of its own on how often.
-                c = commands.recv() => match c {
-                    Some(Command::Announce(a)) if a.request.event == AnnounceEvent::Stopped => {
-                        self.swarms.remove(&a.request.info_hash);
-                        let _ = a.done.send(Ok(no_news()));
-                        if self.swarms.is_empty() {
-                            return;
-                        }
-                    }
-                    Some(c) => first = Some(c),
-                    None => return,
-                },
-                () = tokio::time::sleep(wait) => {}
+            let until = Instant::now() + wait;
+            while first.is_none() && !self.swarms.is_empty() {
+                tokio::select! {
+                    // Someone asks now, and has limits of its own on how often.
+                    c = commands.recv() => match c {
+                        Some(c) => first = self.without_tracker(c),
+                        None => return,
+                    },
+                    () = tokio::time::sleep_until(until) => break,
+                }
             }
+        }
+    }
+
+    /// Do what needs no connection, while there is none. Returns what does need one.
+    fn without_tracker(&mut self, command: Command) -> Option<Command> {
+        match command {
+            // A tracker that lost us knows we are gone.
+            Command::Announce(a) if a.is_goodbye() => {
+                self.swarms.remove(&a.request.info_hash);
+                let _ = a.done.send(Ok(no_news()));
+                None
+            }
+            Command::Announce(a) if !a.is_wanted() => {
+                let _ = a.done.send(Err(unwanted()));
+                None
+            }
+            // The peer's offer went with the connection it came over.
+            Command::Answer { .. } => None,
+            c => Some(c),
         }
     }
 
@@ -473,10 +586,17 @@ impl Connection {
         }
     }
 
-    /// Torrents nobody listens for any more.
-    fn forget_unheard(&mut self) -> Vec<AnnounceRequest> {
+    /// Torrents nobody listens for any more, and those that aren't wanted. The latter have
+    /// `grace` to say goodbye themselves, with their last numbers.
+    fn forget_unheard(&mut self, grace: Duration) -> Vec<AnnounceRequest> {
+        let over = |s: &mut Swarm| {
+            if s.wanted.holds() {
+                return s.introductions.is_closed() && s.waiting.is_none();
+            }
+            s.unwanted.get_or_insert_with(Instant::now).elapsed() >= grace
+        };
         self.swarms
-            .extract_if(|_, s| s.introductions.is_closed() && s.waiting.is_none())
+            .extract_if(|_, s| over(s))
             .map(|(_, s)| s.last)
             .collect()
     }
@@ -489,6 +609,7 @@ impl Connection {
         first: Option<Command>,
         commands: &mut mpsc::UnboundedReceiver<Command>,
     ) -> Result<(), TrackerError> {
+        self.forget_unheard(Duration::ZERO);
         // It forgot us with the last connection. Offers wait for the next announce.
         for swarm in self.swarms.values() {
             let again = AnnounceRequest {
@@ -508,7 +629,7 @@ impl Connection {
             self.expecting
                 .take_if(|since| since.elapsed() > FIRST_ANNOUNCE_WITHIN);
             if self.swarms.is_empty() && commands.is_empty() && self.expecting.is_none() {
-                let _ = socket.close(None).await;
+                let _ = tokio::time::timeout(CLOSE_WITHIN, socket.close(None)).await;
                 return Ok(());
             }
             tokio::select! {
@@ -532,14 +653,14 @@ impl Connection {
                     }
                     if pinged.elapsed() > PING_EVERY {
                         pinged = Instant::now();
-                        socket.send(Message::Ping(Vec::new().into())).await.map_err(failed)?;
+                        push(&mut socket, Message::Ping(Vec::new().into())).await?;
                     }
                     for swarm in self.swarms.values_mut() {
                         if let Some(w) = swarm.waiting.take_if(|w| w.since.elapsed() > ANSWER_WITHIN) {
                             let _ = w.done.send(Err(TrackerError::Timeout));
                         }
                     }
-                    for last in self.forget_unheard() {
+                    for last in self.forget_unheard(LOOK_EVERY) {
                         let bye = AnnounceRequest { event: AnnounceEvent::Stopped, ..last };
                         send(&mut socket, &announce_message(&bye, &[])).await?;
                     }
@@ -564,18 +685,28 @@ impl Connection {
                 let Some(swarm) = self.swarms.get(&reply.hash) else {
                     return Ok(());
                 };
+                if !reply.ends.like(&ends) {
+                    return Ok(());
+                }
                 let answer = answer_message(&reply, &sdp, &swarm.last);
                 send(socket, &answer).await
+            }
+            Command::Announce(a) if !a.is_wanted() => {
+                let _ = a.done.send(Err(unwanted()));
+                Ok(())
             }
             Command::Announce(announce) => {
                 let Announce {
                     request,
-                    mut offers,
-                    introductions,
+                    seek,
                     done,
                 } = *announce;
                 self.expecting = None;
+                let mut offers = seek.offers;
                 offers.truncate(MAX_OFFERS);
+                if seek.between.is_some_and(|b| !b.like(&ends)) {
+                    offers.clear();
+                }
                 let hash = request.info_hash;
                 let message = announce_message(&request, &offers);
                 if request.event == AnnounceEvent::Stopped {
@@ -593,7 +724,9 @@ impl Connection {
                     hash,
                     Swarm {
                         last: request,
-                        introductions,
+                        introductions: seek.introductions,
+                        wanted: seek.wanted,
+                        unwanted: None,
                         waiting: Some(waiting),
                     },
                 );
@@ -634,6 +767,7 @@ impl Connection {
                     ends,
                     reply: Reply {
                         commands,
+                        ends,
                         hash,
                         to: peer,
                         offer,
@@ -643,7 +777,7 @@ impl Connection {
             News::Answer { peer, offer, sdp } => Introduction::Answer { peer, offer, sdp },
         };
         let (Introduction::Offer { peer, .. } | Introduction::Answer { peer, .. }) = &introduction;
-        if *peer != swarm.last.peer_id {
+        if *peer != swarm.last.peer_id && swarm.wanted.holds() {
             // A torrent that has its hands full misses it.
             let _ = swarm.introductions.try_send(introduction);
         }
@@ -651,15 +785,15 @@ impl Connection {
 }
 
 /// Fail what a command waits for.
-fn refuse(command: Option<Command>, error: TrackerError) {
+fn refuse(command: Command, error: TrackerError) {
     match command {
-        Some(Command::Open(tx)) => {
+        Command::Open(tx) => {
             let _ = tx.send(Err(error));
         }
-        Some(Command::Announce(a)) => {
+        Command::Announce(a) => {
             let _ = a.done.send(Err(error));
         }
-        Some(Command::Answer { .. }) | None => {}
+        Command::Answer { .. } => {}
     }
 }
 
@@ -672,8 +806,12 @@ fn failed(e: tungstenite::Error) -> TrackerError {
 }
 
 async fn send(socket: &mut Socket, message: &Value) -> Result<(), TrackerError> {
-    let text = Message::Text(message.to_string().into());
-    tokio::time::timeout(ANSWER_WITHIN, socket.send(text))
+    push(socket, Message::Text(message.to_string().into())).await
+}
+
+/// Send within a time: a tracker that takes nothing any more isn't waited for.
+async fn push(socket: &mut Socket, message: Message) -> Result<(), TrackerError> {
+    tokio::time::timeout(ANSWER_WITHIN, socket.send(message))
         .await
         .map_err(|_| TrackerError::Timeout)?
         .map_err(failed)

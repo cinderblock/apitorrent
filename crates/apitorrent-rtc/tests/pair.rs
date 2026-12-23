@@ -171,6 +171,28 @@ async fn a_reader_that_stops_holds_the_sender_back() {
     drop(sending.await.unwrap());
 }
 
+/// With more to send than the other side takes, a connection still ends when its owner does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_connection_ends_with_everything_unsent() {
+    let (a, b) = (end().await, end().await);
+    let (at_a, _at_b) = connect(&a, &b).await;
+    let mut stream = at_a.stream;
+    let chunk = [7; 16 * 1024];
+    // Until nothing more goes in: nobody reads at the other end.
+    let more = Duration::from_secs(2);
+    while let Ok(wrote) = tokio::time::timeout(more, stream.write_all(&chunk)).await {
+        wrote.unwrap();
+    }
+    drop(stream);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !a.hub.is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("it ends");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn one_that_never_opens_is_gone_in_time() {
     let (a, b) = (end().await, end().await);
@@ -192,12 +214,13 @@ async fn nothing_goes_to_an_address_that_is_refused() {
         let mut a = end_with(None, move |_| allowed).await;
         a.reach.local = local;
         let b = end().await;
-        let (offer, _offered) = b.hub.offer(&b.reach).unwrap();
-        let (_, answering) = a.hub.answer(&offer, &a.reach).unwrap();
-        assert!(matches!(
-            answering.connect(short).await,
-            Err(Error::Timeout)
-        ));
+        let (offer, offered) = b.hub.offer(&b.reach).unwrap();
+        let (answer, answering) = a.hub.answer(&offer, &a.reach).unwrap();
+        // Not even in answer to the checks that come from there.
+        let (theirs, ours) = tokio::join!(offered.accept(&answer, short), answering.connect(short));
+        assert!(matches!(theirs, Err(Error::Timeout)));
+        assert!(matches!(ours, Err(Error::Timeout)));
+        assert!(b.port.sent.load(Ordering::Relaxed) > 0);
         assert_eq!(a.port.sent.load(Ordering::Relaxed), 0);
     }
 }

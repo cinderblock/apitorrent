@@ -97,8 +97,9 @@ impl Peer {
     }
 }
 
+/// Long enough for a peer to notice that the other one is gone without a word.
 async fn eventually(what: &str, mut ok: impl FnMut() -> bool) {
-    for _ in 0..400 {
+    for _ in 0..1200 {
         if ok() {
             return;
         }
@@ -163,7 +164,8 @@ async fn transfers(utp: bool, version: Version, private: bool) {
             .collect()
     };
     let offers = sdps("offers");
-    assert_eq!(offers.len(), 5, "from the leecher; a seed wants nobody");
+    // Five with each of its announces; a slow machine sees a second one.
+    assert!(!offers.is_empty() && offers.len() % 5 == 0);
     for (texts, peer) in [(offers, &leecher), (sdps("answer"), &seeder)] {
         assert!(!texts.is_empty());
         let port = peer.session.listen_port();

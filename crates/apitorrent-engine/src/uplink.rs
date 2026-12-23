@@ -10,13 +10,14 @@
 
 use std::collections::HashSet;
 use std::io;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
-use apitorrent_tracker::ws::{WebSocketTrackers, is_websocket};
+use apitorrent_tracker::ws::{Seek, WebSocketTrackers, is_websocket};
 use apitorrent_tracker::{
     AnnounceRequest, AnnounceResponse, Http, Strict, TrackerClient, TrackerConfig,
 };
@@ -248,6 +249,21 @@ impl Uplink {
         }
     }
 
+    /// The addresses packets leave from, IPv4 and IPv6. To be looked at before anything about
+    /// our public address is learned or used: on an interface of its own, the network says when
+    /// that changes, but with any interface, only this does (see
+    /// [`Reachability::leaves_from`]).
+    pub(crate) fn sources(&self) -> [Option<IpAddr>; 2] {
+        if self.is_overlay() {
+            return [None, None];
+        }
+        let sources = [false, true].map(|v6| webrtc::source(&self.net, v6));
+        if !self.net.is_bound() {
+            self.reach.leaves_from(sources, Instant::now());
+        }
+        sources
+    }
+
     pub(crate) fn is_overlay(&self) -> bool {
         self.dialer.overlay.is_some()
     }
@@ -278,9 +294,8 @@ impl Uplink {
         if !is_websocket(url) {
             return self.announce(url, &stopped).await;
         }
-        let (nobody, _) = tokio::sync::mpsc::channel(1);
         let trackers = &self.rtc.trackers;
-        let told = trackers.announce(url, stopped, Vec::new(), nobody).await;
+        let told = trackers.announce(url, stopped, Seek::nobody()).await;
         told.map(Told::from).map_err(|e| e.to_string())
     }
 

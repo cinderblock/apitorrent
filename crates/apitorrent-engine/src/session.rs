@@ -245,8 +245,7 @@ pub(crate) struct Shared {
     proxy: Mutex<Option<ProxySettings>>,
     /// The WebRTC settings, as last set. Whether it is on: [`Shared::webrtc`].
     pub(crate) webrtc: Mutex<WebRtc>,
-    /// WebRTC offers nobody has answered yet.
-    pub(crate) offers: Arc<Counter>,
+    pub(crate) meeting: crate::webrtc::Budget,
     /// Set once force proxy has closed the listener and stopped the DHT and LSD. They
     /// can't start again in this session, so it stays set until a restart.
     pub(crate) forced: tokio::sync::watch::Sender<bool>,
@@ -397,6 +396,9 @@ impl Shared {
         let id = u32::try_from(all.len()).expect("few interfaces");
         let made = Arc::new(Uplink::new(id, name, net, identity, port, &common)?);
         all.push(made.clone());
+        drop(all);
+        // It may have been turned off since we looked, by someone who didn't see this one yet.
+        self.turn(&made);
         Ok(made)
     }
 
@@ -613,7 +615,7 @@ impl Session {
             encryption: Arc::new(Mutex::new(config.encryption)),
             peer_proxy: Arc::default(),
             webrtc: Mutex::new(config.webrtc.clone()),
-            offers: Counter::new(crate::webrtc::MAX_PENDING),
+            meeting: crate::webrtc::Budget::new(),
             config,
             memory,
             disk: crate::disk::DiskPool::new()?,
@@ -1934,9 +1936,18 @@ pub(crate) fn port_view(uplink: &Uplink) -> PortView {
     let dht = uplink.dht();
     let online = uplink.online();
     let report = reachability(uplink, &online, dht.as_ref());
+    let roamed = uplink.reach.roamed();
+    let external = |of: &crate::reachability::FamilyReport, roamed: bool| {
+        // The DHT's nodes don't say when they saw us there.
+        let recent = of.from_peers.or(of.from_tracker);
+        if roamed { recent } else { of.external_ip }
+    };
     PortView {
         listen: online.listen.clone(),
-        external: [report.ipv4.external_ip, report.ipv6.external_ip],
+        external: [
+            external(&report.ipv4, roamed[0]),
+            external(&report.ipv6, roamed[1]),
+        ],
     }
 }
 

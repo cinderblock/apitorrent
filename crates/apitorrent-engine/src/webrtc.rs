@@ -26,7 +26,9 @@ use std::time::{Duration, Instant};
 use apitorrent_metainfo::Sha1Hash;
 use apitorrent_netif::{Net, is_public};
 use apitorrent_rtc::{Channel, Hub, Port, Reach, Sending};
-use apitorrent_tracker::ws::{Ends, Introduction, MAX_OFFERS, OfferId, Reply, WebSocketTrackers};
+use apitorrent_tracker::ws::{
+    Ends, Introduction, MAX_OFFERS, OfferId, Reply, Seek, Wanted, WebSocketTrackers,
+};
 use apitorrent_tracker::{AnnounceEvent, AnnounceRequest};
 use apitorrent_utp::UtpSocket;
 use apitorrent_wire::PeerId;
@@ -35,13 +37,14 @@ use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::address::{PeerAddr, Transport};
-use crate::limits::Slot;
+use crate::limits::{Bucket, Counter, Slot};
 use crate::peer::{self, BoxIo, Link};
 use crate::reachability::Reachability;
 use crate::route::Lease;
 use crate::session::{CameIn, Shared};
 use crate::torrent::{ActorMsg, EntryKey, Incoming};
 use crate::uplink::{Told, Uplink};
+use crate::voices::Outgoing;
 
 /// How long an offer can be answered.
 const OFFER_LIVES: Duration = Duration::from_secs(50);
@@ -50,7 +53,13 @@ const OFFER_LIVES: Duration = Duration::from_secs(50);
 const CONNECT_WITHIN: Duration = Duration::from_secs(25);
 
 /// Offers waiting for an answer, in the whole session. Each holds some 20 KiB.
-pub(crate) const MAX_PENDING: usize = 100;
+const MAX_PENDING: usize = 100;
+
+/// Peers the whole session connects to at once this way, and how many more of those that made
+/// us an offer in a second. Strangers decide how many come, so they have a budget of their own,
+/// and don't use up the one for connections we open ourselves.
+const MAX_MEETING_IN_ALL: usize = 24;
+const OFFERS_TAKEN_PER_SECOND: u64 = 10;
 
 /// Peers one entry connects to at once this way.
 const MAX_MEETING: usize = 8;
@@ -131,6 +140,28 @@ impl std::fmt::Display for StunServer {
     }
 }
 
+/// What the whole session has for this.
+#[derive(Debug)]
+pub(crate) struct Budget {
+    /// Offers nobody has answered yet.
+    offers: Arc<Counter>,
+    meeting: Arc<Counter>,
+    offers_taken: Bucket,
+    /// Held while everything is turned on or off, so that whoever does it last decides.
+    turning: Mutex<()>,
+}
+
+impl Budget {
+    pub(crate) fn new() -> Self {
+        Self {
+            offers: Counter::new(MAX_PENDING),
+            meeting: Counter::new(MAX_MEETING_IN_ALL),
+            offers_taken: Bucket::with_burst(OFFERS_TAKEN_PER_SECOND, Duration::from_secs(1)),
+            turning: Mutex::new(()),
+        }
+    }
+}
+
 impl Shared {
     /// Whether peers may be met over WebRTC now. It can't go through a proxy, so with one, it
     /// is off.
@@ -148,15 +179,23 @@ impl Shared {
     /// Bring everything in line after the settings or the proxy changed. When it returns with
     /// WebRTC off, no WebSocket tracker is connected, and no peer is over it.
     pub(crate) fn follow_webrtc(&self) -> io::Result<Vec<Arc<Uplink>>> {
-        let on = self.webrtc();
         for uplink in self.uplinks() {
-            uplink.rtc.trackers.set_on(on);
-            if !on && let Some(hub) = uplink.online().rtc.as_ref() {
-                hub.clear();
-            }
+            self.turn(&uplink);
         }
         // Tells the torrents.
         self.replan(None)
+    }
+
+    /// Turn an uplink's side of it on or off, as it should be now.
+    pub(crate) fn turn(&self, uplink: &Uplink) {
+        let turning = &self.meeting.turning;
+        let _turn = turning.lock().unwrap_or_else(PoisonError::into_inner);
+        let on = self.webrtc();
+        // Before the hub, which isn't made any more once this is off.
+        uplink.rtc.trackers.set_on(on);
+        if let Some(hub) = uplink.online().rtc.as_ref() {
+            hub.set_on(on);
+        }
     }
 }
 
@@ -172,6 +211,7 @@ pub(crate) struct Side {
 struct Seen {
     at: Instant,
     generation: u64,
+    sources: [Option<IpAddr>; 2],
     server: StunServer,
     addresses: Vec<SocketAddr>,
 }
@@ -250,7 +290,7 @@ async fn hub_soon(shared: &Arc<Shared>, uplink: &Uplink) -> Option<Hub> {
 }
 
 /// The address packets to the internet leave from.
-fn source(net: &Net, v6: bool) -> Option<IpAddr> {
+pub(crate) fn source(net: &Net, v6: bool) -> Option<IpAddr> {
     if let Some(link) = net.state().link().ok()? {
         return link.source(v6);
     }
@@ -272,7 +312,10 @@ fn source(net: &Net, v6: bool) -> Option<IpAddr> {
 ///
 /// For each family the peer port has: the public address the internet sees, and the interface's
 /// own if that is public. For a tracker in the local network, also the address we have there.
-async fn reach(shared: &Shared, uplink: &Uplink, hub: &Hub, port: &PortView, ends: Ends) -> Reach {
+async fn reach(shared: &Shared, uplink: &Uplink, hub: &Hub, ends: Ends) -> Reach {
+    // First: what was learned of our public address may be of another network.
+    let sources = uplink.sources();
+    let port = crate::session::port_view(uplink);
     let local = !is_public(ends.tracker.ip());
     let mut addresses: Vec<SocketAddr> = Vec::new();
     let mut add = |ip: IpAddr, port: u16| {
@@ -283,7 +326,7 @@ async fn reach(shared: &Shared, uplink: &Uplink, hub: &Hub, port: &PortView, end
     };
     for listen in &port.listen {
         let own = if listen.ip().is_unspecified() {
-            source(&uplink.net, listen.is_ipv6())
+            sources[usize::from(listen.is_ipv6())]
         } else {
             Some(listen.ip())
         };
@@ -299,7 +342,7 @@ async fn reach(shared: &Shared, uplink: &Uplink, hub: &Hub, port: &PortView, end
         }
     }
     if let Some(server) = shared.webrtc_settings().stun {
-        for addr in seen_by(uplink, hub, server).await {
+        for addr in seen_by(uplink, hub, server, sources).await {
             if is_public(addr.ip()) || local {
                 add(addr.ip(), addr.port());
             }
@@ -315,12 +358,18 @@ pub(crate) struct PortView {
 }
 
 /// How a STUN server sees the port. Asked again after [`SEEN_FOR`].
-async fn seen_by(uplink: &Uplink, hub: &Hub, server: StunServer) -> Vec<SocketAddr> {
+async fn seen_by(
+    uplink: &Uplink,
+    hub: &Hub,
+    server: StunServer,
+    sources: [Option<IpAddr>; 2],
+) -> Vec<SocketAddr> {
     let generation = uplink.net.generation();
     let mut seen = uplink.rtc.seen.lock().await;
     if let Some(s) = &*seen
         && s.at.elapsed() < SEEN_FOR
         && s.generation == generation
+        && s.sources == sources
         && s.server == server
     {
         return s.addresses.clone();
@@ -347,6 +396,7 @@ async fn seen_by(uplink: &Uplink, hub: &Hub, server: StunServer) -> Vec<SocketAd
     *seen = Some(Seen {
         at: Instant::now(),
         generation,
+        sources,
         server,
         addresses: addresses.clone(),
     });
@@ -378,6 +428,26 @@ struct State {
     offers: HashMap<OfferId, Pending>,
     /// Peers we are connecting to.
     meeting: HashSet<PeerId>,
+    /// Where it was announced and not stopped.
+    announced: HashMap<Place, Wanted>,
+}
+
+/// An announce's tracker and hash, and who it is from: the uplink, and the peer id there.
+type Place = (u32, PeerId, String, Sha1Hash);
+
+impl State {
+    fn stop_all(&mut self) {
+        for (_, wanted) in self.announced.drain() {
+            wanted.end();
+        }
+        self.offers.clear();
+    }
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        self.stop_all();
+    }
 }
 
 /// An offer that wasn't answered yet.
@@ -393,7 +463,31 @@ impl Post {
             target,
             offers: HashMap::new(),
             meeting: HashSet::new(),
+            announced: HashMap::new(),
         })))
+    }
+
+    /// Note an announce that is about to be sent, which can take a while: what comes after it
+    /// may overtake it. With a `stopped`, no earlier one is sent any more. Returns whether the
+    /// announce itself is still wanted, from now on.
+    pub(crate) fn note(&self, out: &Outgoing) -> Wanted {
+        let job = &out.job;
+        let peer_id = out.identity.peer_id;
+        let place = (out.uplink.id, peer_id, job.url.clone(), job.info_hash);
+        let mut state = self.state();
+        if job.event != AnnounceEvent::Stopped {
+            let wanted = state.announced.entry(place).or_insert_with(Wanted::new);
+            return wanted.clone();
+        }
+        let wanted = state.announced.remove(&place);
+        let wanted = wanted.unwrap_or_else(Wanted::new);
+        wanted.end();
+        wanted
+    }
+
+    /// Nothing that was announced is wanted any more, and no offer can be answered.
+    pub(crate) fn stop_all(&self) {
+        self.state().stop_all();
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -477,6 +571,8 @@ pub(crate) struct Met {
 /// What an announce needs beyond what goes to any tracker.
 pub(crate) struct Seeking {
     pub(crate) post: Post,
+    /// What [`Post::note`] said.
+    pub(crate) wanted: Wanted,
     /// How many more peers there is room for.
     pub(crate) room: usize,
     pub(crate) v2: bool,
@@ -509,6 +605,9 @@ pub(crate) async fn announce(
     let Some(seeking) = seeking.filter(|_| req.event != AnnounceEvent::Stopped) else {
         return uplink.say_goodbye(url, req).await;
     };
+    if !seeking.wanted.holds() {
+        return Err("stopped before it was announced".to_owned());
+    }
     let ends = trackers.open(url, req.peer_id).await.map_err(failed)?;
     let side = Arc::new(OurSide {
         shared: Arc::downgrade(&shared),
@@ -529,7 +628,13 @@ pub(crate) async fn announce(
     let (tx, introductions) = mpsc::channel(INTRODUCTIONS);
     tokio::spawn(meet(side, Arc::downgrade(&post.0), introductions));
     drop(post);
-    let told = trackers.announce(url, req, offers, tx).await;
+    let seek = Seek {
+        offers,
+        between: Some(ends),
+        introductions: tx,
+        wanted: seeking.wanted,
+    };
+    let told = trackers.announce(url, req, seek).await;
     told.map(Told::from).map_err(failed)
 }
 
@@ -548,10 +653,9 @@ async fn make_offers(
     let Some(hub) = hub_soon(shared, uplink).await else {
         return out;
     };
-    let view = crate::session::port_view(uplink);
-    let reach = reach(shared, uplink, &hub, &view, ends).await;
+    let reach = reach(shared, uplink, &hub, ends).await;
     for _ in 0..count {
-        let Some(slot) = shared.offers.try_acquire() else {
+        let Some(slot) = shared.meeting.offers.try_acquire() else {
             break;
         };
         let (sdp, offer) = match hub.offer(&reach) {
@@ -604,49 +708,51 @@ async fn meet(
 
 fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introduction: Introduction) {
     let peer = match &introduction {
-        Introduction::Offer { peer, .. } | Introduction::Answer { peer, .. } => *peer,
+        Introduction::Offer { peer, .. } => *peer,
+        Introduction::Answer { peer, offer, .. } => {
+            if !post.state().offers.contains_key(offer) {
+                return;
+            }
+            *peer
+        }
     };
     let Some(meeting) = post.begin(peer) else {
         return;
     };
-    let Some(half_open) = shared.half_open.try_acquire() else {
-        return;
-    };
-    let shared = shared.clone();
-    match introduction {
-        Introduction::Offer {
-            sdp, ends, reply, ..
-        } => {
-            // Anyone can make offers, as fast as they like.
-            if !shared.connect_rate.try_take(1) {
-                return;
+    let (shared, side) = (shared.clone(), side.clone());
+    tokio::spawn(async move {
+        let lease = side.lease.clone();
+        let work = async {
+            // Before it costs us anything: most aren't, once the torrent has its peers.
+            if !meeting.post.wants(peer).await {
+                return Ok(());
             }
-            let side = side.clone();
-            tokio::spawn(async move {
-                let work = Box::pin(take_offer(&shared, &side, &meeting, &sdp, ends, reply));
-                report(side.lease.hold(work).await);
-                drop(half_open);
-            });
-        }
-        Introduction::Answer { offer, sdp, .. } => {
-            let Some(pending) = post.state().offers.remove(&offer) else {
-                return;
+            let Some(_slot) = shared.meeting.meeting.try_acquire() else {
+                return Err("meeting enough peers already".to_owned());
             };
-            tokio::spawn(async move {
-                let side = pending.side;
-                let work = Box::pin(async {
-                    if !meeting.post.wants(peer).await {
-                        return Ok(());
+            match introduction {
+                Introduction::Offer {
+                    sdp, ends, reply, ..
+                } => {
+                    // Anyone can make offers, as fast as they like.
+                    if !shared.meeting.offers_taken.try_take(1) {
+                        return Err("too many offers at once".to_owned());
                     }
+                    take_offer(&shared, &side, &meeting, &sdp, ends, reply).await
+                }
+                Introduction::Answer { offer, sdp, .. } => {
+                    let pending = meeting.post.state().offers.remove(&offer);
+                    let Some(pending) = pending else {
+                        return Ok(());
+                    };
                     let channel = pending.offer.accept(&sdp, CONNECT_WITHIN).await;
                     let channel = channel.map_err(|e| e.to_string())?;
-                    shake_hands(&shared, &side, &meeting, channel, true).await
-                });
-                report(side.lease.hold(work).await);
-                drop(half_open);
-            });
-        }
-    }
+                    shake_hands(&shared, &pending.side, &meeting, channel, true).await
+                }
+            }
+        };
+        report(lease.hold(Box::pin(work)).await);
+    });
 }
 
 fn report(result: Result<Result<(), String>, apitorrent_netif::Changed>) {
@@ -665,14 +771,10 @@ async fn take_offer(
     ends: Ends,
     reply: Reply,
 ) -> Result<(), String> {
-    if !meeting.post.wants(meeting.peer).await {
-        return Ok(());
-    }
     let uplink = &side.lease.uplink;
     let hub = hub_soon(shared, uplink).await;
     let hub = hub.ok_or("the peer port isn't open")?;
-    let view = crate::session::port_view(uplink);
-    let reach = reach(shared, uplink, &hub, &view, ends).await;
+    let reach = reach(shared, uplink, &hub, ends).await;
     let (ours, answer) = hub.answer(sdp, &reach).map_err(|e| e.to_string())?;
     reply.send(ours);
     let channel = answer.connect(CONNECT_WITHIN).await;
@@ -730,6 +832,7 @@ async fn shake_hands(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::announce::{Job, Totals};
 
     #[test]
     fn stun_servers() {
@@ -756,5 +859,38 @@ mod tests {
             assert!(ip.is_ipv4() && !ip.is_unspecified());
             assert!(std::net::UdpSocket::bind((ip, 0)).is_ok());
         }
+    }
+
+    /// A torrent stopped while its announce is under way isn't announced after all, and one
+    /// started again is.
+    #[tokio::test]
+    async fn a_stop_overtakes_the_announces_before_it() {
+        let uplink = Uplink::for_test(0);
+        let out = |url: &str, event| Outgoing {
+            voice: None,
+            identity: uplink.identity,
+            uplink: uplink.clone(),
+            job: Job {
+                lane: 0,
+                tier: 0,
+                url: url.to_owned(),
+                info_hash: Sha1Hash([7; 20]),
+                event,
+                tracker_id: None,
+                report: Totals::default(),
+            },
+        };
+        let post = Post::new(Target::Nobody);
+        let first = post.note(&out("wss://a", AnnounceEvent::Started));
+        let other = post.note(&out("wss://b", AnnounceEvent::Started));
+        let again = post.note(&out("wss://a", AnnounceEvent::None));
+        assert!(first.holds() && again.holds());
+        assert!(!post.note(&out("wss://a", AnnounceEvent::Stopped)).holds());
+        assert!(!first.holds() && !again.holds() && other.holds());
+        let resumed = post.note(&out("wss://a", AnnounceEvent::Started));
+        assert!(resumed.holds() && !first.holds());
+        // With whoever they were for gone, so are they all.
+        drop(post);
+        assert!(!resumed.holds() && !other.holds());
     }
 }
