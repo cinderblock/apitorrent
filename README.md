@@ -36,6 +36,11 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
+  When trackers go through the proxy, feeds, the blocklist, and what plugins fetch or email do too.
+- **You choose the way of each connection, and see it.** The connections to a proxy and to an I2P
+  router on another computer go the way torrents do, or over a network interface of their own, or
+  directly. Settings → Network has a diagram of what goes through what, with addresses, and it
+  marks what can't connect. Nothing switches to another way by itself.
 - **Peers in web browsers.** For torrents with a WebSocket tracker (`ws://` or `wss://`),
   apitorrent also exchanges data with WebTorrent peers in web browsers, over WebRTC. Those
   trackers and peers see your IP address, as with any other tracker or peer. WebTorrent is on

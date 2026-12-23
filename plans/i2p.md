@@ -51,9 +51,9 @@ two for that torrent.
 - **Peer exchange stays on its network**: `i2p_pex` with I2P peers, `ut_pex` with the others.
 - **I2P dials have their own limit** (32 at once for each address, 16 for one torrent), since
   each can take over a minute.
-- **The router's connection.** One on loopback is reached directly. Any other goes over the
-  server's network interfaces, so it fails closed like the rest. Never through the proxy. Force
-  proxy doesn't turn I2P off.
+- **The router's connection.** One on loopback is reached directly. Any other goes as torrents do,
+  or a way of its own ([`connection-routes.md`](connection-routes.md)). Force proxy doesn't turn
+  I2P off.
 - **Bring-up**: keys are loaded, or made and saved before going online. Damaged keys are
   reported, never replaced. Tries again after 5 seconds, up to every 2 minutes.
 - **Stored** as `torrents.network` (migration 37: 0 ordinary, 2 both, 3 I2P after having been on
@@ -154,9 +154,8 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 
 ## Open questions
 
-1. A router in another container or on another machine isn't reachable while torrents are bound
-   to a VPN's interface, since its connection is bound too. Recommended: leave it so. An
-   exception would be a way around the binding, and the connection isn't encrypted.
+None. A router elsewhere can be reached another way than torrents go since 2026-12-23
+([`connection-routes.md`](connection-routes.md)).
 
 ## Things not to do
 

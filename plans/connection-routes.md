@@ -19,7 +19,7 @@ What the user asked for (2026-12-23):
    expected to reach it, and copies it where it can't.
 2. The connection to the proxy gets the same three choices as the one to the I2P router.
 
-## How it is now
+## How it was in 0.5.0
 
 - The connection to an I2P router on this computer is direct, over loopback. One to a router
   elsewhere uses the server's network interfaces and never the proxy (`way_to` in
@@ -28,7 +28,7 @@ What the user asked for (2026-12-23):
 - So with torrents kept on a VPN, a router or a proxy on the home network can't be reached.
 - How an I2P router itself reaches the internet is set in the router. apitorrent can't change it.
 
-## Proposed
+## How it is
 
 **A way for the connection to the I2P router** (`I2pSettings.way`), for a router elsewhere:
 
@@ -37,8 +37,17 @@ What the user asked for (2026-12-23):
 - *Direct*: no chosen interface and no proxy. The UI says what that shows, and to whom.
 
 A router on this computer is always reached over loopback. A settings update without `way` keeps
-the stored one. When the default can't reach a router with a private address, the problem names the
+the stored one. When the default can't reach a router with a private address, the diagram names the
 other two choices; nothing switches by itself.
+
+**A way for the connection to the proxy** (`ProxySettings.way`): *same as torrents*, *its own* (one
+interface), and *direct*. Torrents still wait while their own interfaces are down. A proxy on this
+computer isn't direct by itself; the diagram says to choose it.
+
+**Plugins' requests and mail go through the proxy** when trackers do, as feeds, the blocklist, and
+the country database. Before, plugins went past it, which the diagram would have had to show. A
+service on the local network with a public-looking name must be given by IP address when the proxy
+looks names up, since none is looked up here then.
 
 This changes what 0.5.0 does with a router elsewhere while a proxy is on: it goes through it.
 
@@ -54,10 +63,10 @@ diagram can't disagree with what the engine does.
 ## Steps
 
 1. [x] The user's answers
-2. [ ] Engine: the ways to the I2P router and to the proxy, with leak tests for each choice
-3. [ ] Core, API: the setting, and the routes in `GET /network`
-4. [ ] Web: the choice in the I2P card, the diagram, translations, text review
-5. [ ] Docs, `features.json`, OpenAPI
+2. [x] Engine: the ways to the I2P router and to the proxy, with leak tests for each choice
+3. [x] Core, API: the settings, and the routes in `GET /network`
+4. [x] Web: the choices in the proxy and I2P cards, the diagram, translations, text review
+5. [x] Docs, OpenAPI
 
 ## Things not to do
 
