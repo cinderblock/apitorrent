@@ -49,6 +49,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 # "process" runs the program the daemon was given (see `programs`).
 tokio = { workspace = true, features = ["process"] }
+tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

@@ -11,6 +11,14 @@ behind: no daemons still running, no firewall rules, no seeding. Anything long-r
 belongs on the seedbox. If an interop test needs an inbound Windows Firewall rule, add it
 in its own group (`apitorrent-testing`) and remove it when the test ends.
 
+## This repo is public
+
+Everything here can be read by anyone: plans, commit messages, branch names, test data, and
+benchmark results. Never write the name, address, or domain of any of the user's machines or
+servers, or the names of other people who use them. Say "the seedbox", "the build host", or "the
+development machine", and use `example` domains (the user, 2026-12-23). Before you commit, read
+your diff and message for them.
+
 ## How to describe it
 
 apitorrent is something new, not a replacement for Deluge or any other client. It takes

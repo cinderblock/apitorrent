@@ -6,6 +6,7 @@
 //! all of it (the server crate has their protocol); a token for playing media sees what its
 //! space shares.
 
+mod cache;
 mod index;
 mod servers;
 
@@ -22,6 +23,7 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, OnceCell};
 
+pub use cache::Cached;
 use index::{FileIn, Index, ShareIn, TorrentIn, media_name};
 pub use index::{ROOT, View};
 pub use servers::Passing;
@@ -87,7 +89,7 @@ pub fn validate(s: &MediaSettings) -> Result<(), String> {
     if s.tvs.enabled && s.tvs.interface.trim().is_empty() {
         return Err("the media server for TVs needs a network interface".into());
     }
-    Ok(())
+    cache::validate(&s.cache)
 }
 
 /// What stays the same about this server for the TVs that know it.
@@ -138,6 +140,7 @@ pub(crate) struct MediaState {
     settings: AtomicU64,
     tvs: Mutex<TvStatus>,
     servers: servers::Servers,
+    cache: cache::CacheState,
     /// Held while a server is added or removed.
     changing: tokio::sync::Mutex<()>,
 }
@@ -166,6 +169,7 @@ impl Default for MediaState {
             settings: AtomicU64::new(0),
             tvs: Mutex::default(),
             servers: servers::Servers::default(),
+            cache: cache::CacheState::default(),
             changing: tokio::sync::Mutex::default(),
         }
     }
@@ -186,6 +190,7 @@ impl Core {
     pub(crate) fn media_settings_changed(&self) {
         self.inner.media.settings.fetch_add(1, Ordering::SeqCst);
         self.inner.media.changed.notify_one();
+        self.inner.media.cache.changed.notify_one();
     }
 
     /// The media server for TVs says how it is doing.
@@ -201,10 +206,12 @@ impl Core {
 
     pub async fn media_status(&self) -> Result<MediaStatus, CoreError> {
         let servers = self.other_media_servers().await?;
+        let cache = self.media_cache_status();
         let tvs = self.inner.media.tvs.lock();
         Ok(MediaStatus {
             tvs: tvs.unwrap_or_else(PoisonError::into_inner).clone(),
             servers,
+            cache,
         })
     }
 
@@ -504,8 +511,8 @@ mod tests {
     fn settings() {
         let ok = |tvs: TvSettings| {
             validate(&MediaSettings {
-                shared: Vec::new(),
                 tvs,
+                ..MediaSettings::default()
             })
             .is_ok()
         };

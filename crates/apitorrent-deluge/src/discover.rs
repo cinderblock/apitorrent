@@ -210,7 +210,7 @@ mod tests {
         .unwrap();
     }
 
-    /// the seedbox's layout: two daemons under one package user, each with `--config`, each
+    /// The seedbox's layout: two daemons under one package user, each with `--config`, each
     /// with its own unit; one more in a home directory, not running.
     // The fake machine is Linux: its `/proc`, `/etc/passwd` and units hold Linux paths,
     // which only parse as such on Unix. Elsewhere `Places::system()` leaves them out.

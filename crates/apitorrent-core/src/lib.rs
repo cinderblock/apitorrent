@@ -787,6 +787,7 @@ impl Core {
         tokio::spawn(core.clone().unpack_loop());
         tokio::spawn(core.clone().cross_seed_loop());
         tokio::spawn(core.clone().backup_loop());
+        tokio::spawn(core.clone().media_cache_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
         Ok(core)
@@ -833,6 +834,7 @@ impl Core {
         self.check_watch_folders(&mut new.watch_folders)?;
         self.check_read_only_folder(&mut new.read_only_folder)?;
         self.check_shares(&mut new.media)?;
+        self.check_media_cache(&mut new.media)?;
         if let Some(folder) = unfinished::folder(&new.unfinished)
             && let Some(f) = new
                 .watch_folders
@@ -6609,6 +6611,7 @@ impl Core {
         self.forget_staged(None);
         self.stop_moves();
         self.close_insides();
+        self.close_media_cache().await;
         for p in self
             .inner
             .pending

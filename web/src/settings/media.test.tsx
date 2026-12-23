@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
+import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
+import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { mediaProblem, sharesOf, trimMedia, tvLines, withShares } from "./media";
-import { MediaServersView, MediaView } from "./MediaCards";
+import { GIB, cacheLines, mediaProblem, sharesOf, trimMedia, tvLines, withShares } from "./media";
+import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 
-const OFF: MediaSettings = { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" } };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], tvs: { enabled: true, interface: "eth0", port: 8743, name: "Attic" } };
+const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
+const OFF: MediaSettings = { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: NO_COPIES };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], tvs: { enabled: true, interface: "eth0", port: 8743, name: "Attic" }, cache: NO_COPIES };
 const status = (patch: Partial<TvStatus> = {}): TvStatus => ({ state: "on", address: "192.0.2.7:8743", public: false, problem: null, playing: 0, ...patch });
 const eth = (name: string, addresses: string[], up = true): NetworkInterface => ({ name, up, addresses });
 
@@ -102,5 +105,43 @@ describe("media from other servers", () => {
   test("the token is typed out of sight", () => {
     const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onRemove={none} initialAdding />);
     expect(html).toMatch(/<input[^>]*id="s-ms-token"[^>]*type="password"/);
+  });
+});
+
+describe("copies of what plays from other servers", () => {
+  const COPIES: MediaCacheSettings = { ...NO_COPIES, enabled: true };
+  const kept = (patch: Partial<MediaCacheStatus> = {}): MediaCacheStatus => ({ folder: "/data/media-cache-1", files: 0, downloading: 0, size: 0, problem: null, ...patch });
+  const render = (value: MediaCacheSettings, saved: MediaCacheSettings, s: MediaCacheStatus | null) =>
+    renderToStaticMarkup(<MediaCacheView value={value} saved={saved} status={s} onChange={() => {}} />);
+
+  test("asks for a limit and a folder once it is on", () => {
+    expect(render(NO_COPIES, NO_COPIES, null)).not.toContain("s-cache-size");
+    const html = render(COPIES, NO_COPIES, kept({ folder: null }));
+    expect(html).toMatch(/id="s-cache-size"[^>]*value="50"/);
+    expect(html).toContain("s-cache-folder");
+    // Not saved yet, so nothing to say about it.
+    expect(html).not.toContain("No copies yet");
+    expect(mediaProblem({ ...OFF, cache: { ...COPIES, maxSize: 0 } })).toContain("1 GiB");
+    expect(mediaProblem({ ...OFF, cache: { ...NO_COPIES, maxSize: 0 } })).toBeNull();
+    expect(trimMedia({ ...OFF, cache: { ...COPIES, folder: " /films " } }).cache.folder).toBe("/films");
+  });
+
+  test("warns before a change that deletes the copies", () => {
+    const some = kept({ files: 1, size: 5 });
+    expect(render(COPIES, COPIES, some)).not.toContain("Saving this change deletes");
+    expect(render({ ...COPIES, maxSize: 9 * GIB }, COPIES, some)).not.toContain("Saving this change deletes");
+    expect(render(NO_COPIES, COPIES, some)).toContain("Saving this change deletes");
+    expect(render({ ...COPIES, folder: "/films" }, COPIES, some)).toContain("Saving this change deletes");
+    expect(render(NO_COPIES, COPIES, kept())).not.toContain("Saving this change deletes");
+  });
+
+  test("says what is kept, and what can't be", () => {
+    expect(cacheLines(kept()).map((l) => l.text)).toEqual(["No copies yet. apitorrent saves a copy when a film or song from another server plays."]);
+    const lines = cacheLines(kept({ files: 2, downloading: 1, size: 3 * GIB, problem: "the disk is full" }));
+    expect(lines.map((l) => l.problem)).toEqual([false, false, true]);
+    expect(lines[0]!.text).toContain("2 files are ready");
+    expect(lines[2]!.text).toContain("the disk is full");
+    // It can't even begin.
+    expect(cacheLines(kept({ folder: null, problem: "no such folder" }))).toHaveLength(1);
   });
 });

@@ -3,11 +3,14 @@
 
 import { plural, t } from "@lingui/core/macro";
 
+import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaShare } from "../api/generated/MediaShare";
 import type { TvStatus } from "../api/generated/TvStatus";
+import { formatBytes } from "../format";
 
 export const TV_PORT = 8743;
+export const GIB = 1024 ** 3;
 
 /** What a space shares. */
 export type Shares = "nothing" | "labels" | "everything";
@@ -29,17 +32,35 @@ export function withShares(shared: readonly MediaShare[], space: number, now: "e
 }
 
 /** What has to be fixed before the setting can be saved, as the daemon would say. */
-export function mediaProblem({ tvs }: MediaSettings): string | null {
+export function mediaProblem({ tvs, cache }: MediaSettings): string | null {
+  if (cache.enabled && cache.maxSize < GIB) return t`Set the size limit for copies from other servers to at least 1 GiB.`;
   if (tvs.enabled && tvs.interface.trim() === "") return t`Choose the network your TVs are on, under Shared media.`;
   return null;
 }
 
 /** The setting as it is sent. No port typed is the usual one. */
 export function trimMedia(m: MediaSettings): MediaSettings {
-  return { ...m, tvs: { ...m.tvs, interface: m.tvs.interface.trim(), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT } };
+  return {
+    ...m,
+    tvs: { ...m.tvs, interface: m.tvs.interface.trim(), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT },
+    cache: { ...m.cache, folder: m.cache.folder.trim() },
+  };
 }
 
 export type Line = { text: string; problem: boolean };
+
+/** What is kept of what TVs played from other servers. */
+export function cacheLines(s: MediaCacheStatus): Line[] {
+  const lines: Line[] = [];
+  if (s.files > 0) {
+    const size = formatBytes(s.size);
+    lines.push({ text: plural(s.files, { one: `# file is ready to play without the other server. The copies take ${{ size }}.`, other: `# files are ready to play without the other server. The copies take ${{ size }}.` }), problem: false });
+  }
+  if (s.downloading > 0) lines.push({ text: plural(s.downloading, { one: "# file is downloading.", other: "# files are downloading." }), problem: false });
+  if (lines.length === 0 && s.folder !== null) lines.push({ text: t`No copies yet. apitorrent saves a copy when a film or song from another server plays.`, problem: false });
+  if (s.problem !== null) lines.push({ text: t`Couldn't save a copy. ${{ problem: s.problem }}`, problem: true });
+  return lines;
+}
 
 /** How the media server for TVs is doing; empty when it is off. `on`: its interface. */
 export function tvLines(s: TvStatus, on: string): Line[] {
