@@ -726,7 +726,7 @@
             "deluge": {
               "status": "plugin",
               "detail": "The YaRSS2 plugin checks RSS feeds and adds torrents that match your subscriptions.",
-              "source": "https://dev.deluge-torrent.org/wiki/Plugins/YaRSS2",
+              "source": "https://github.com/TSA3000/deluge-yarss2-webui#requirements",
               "sourceLabel": "YaRSS2 plugin"
             },
             "rt": "yes",

@@ -81,15 +81,18 @@ Split the resident memory the OS reports into parts that are each measured, not 
 15. [x] Cap glibc at 4 pools (`limit_pools`, 2fc9f502). On the seedbox since 2026-12-21 3:48 PM PST:
     305-355 MiB from 28 minutes to 2 h 24 after the start, without growing (588 at two hours
     before steps 14 and 15).
-16. [ ] **Now:** slimmer per-torrent state (the user's yes, 2026-12-22). Written, engine tests
-    running; not pushed.
+16. [x] Slimmer per-torrent state (the user's yes, 2026-12-22; 32f3f242). On the seedbox since
+    2026-12-23 1:25 AM PST.
     - The picker's per-piece tables (`PerPiece`) exist only while pieces differ, so a seed has
       none.
     - The part store's slot table lists only the pieces that have a slot.
     - A torrent's three copies of its file table are one; v1-only torrents have no v2 file
       table; paths are kept once, relative to the torrent's folder.
-    - Still to do: measure each torrent's task and message queues, which the hover counts under
-      "Everything else".
+    - Large messages to a torrent's task are boxed, and so is the task's state: each torrent's
+      task and queues took about 21 KiB. The hover now counts them as the torrent's state,
+      not under "Everything else".
+17. [ ] **Now:** idle torrents leave their piece hashes in the database (`shelf.rs`; the
+    user's yes, 2026-12-23). Built; checks, push and measuring it there are left.
 
 ## Findings
 
@@ -187,12 +190,27 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   piece are about 43 MiB (estimate), and per-file data about 18 MiB (estimate: 3 x 24 bytes of
   layout, 56 of hash table, two full paths and the slot).
 
+- The seedbox after step 16, 903 torrents: from 30 minutes to 2 h after the start, 214-319 MiB, half
+  the samples under 258 (305-355 before). It swings by up to 100 MiB within minutes. The hover
+  at 3:22 AM PST, 256.5 MiB in all: state 24.9 (was 67.6, without the tasks and queues),
+  metadata 71.5, everything else 30.4 (was 55.9), kept by the allocator 78.8, program 34.7.
+
+- Piece hashes on disk (step 17): only the `pieces` string leaves memory (3.07 M pieces x 20
+  bytes = 58.6 of the seedbox's 71.5 MiB). `Info::paths` is called under locks and on async threads,
+  so it must never read the database, and names had to stay. A `Weak` to an `Arc<[u8]>` keeps
+  the whole allocation, hence the `RawInfo` box.
+
 ## Open questions
 
-1. After step 16, keep idle torrents' metadata on disk and read it when a peer connects (71 MiB
-   on the seedbox)? It costs a small disk read when a torrent wakes up. Recommended: yes.
+None.
 
-Answered: plugin runtimes stay separate (all of the seedbox's plugins take under 20 MiB).
+Answered:
+
+- Plugin runtimes stay separate (all of the seedbox's plugins take under 20 MiB).
+- Idle torrents' metadata goes on disk, for everyone (the user, 2026-12-23: "metadata on disk
+  is fine"). They also asked about a "low RAM" option instead: advised against for this, since
+  it costs one small read when a torrent wakes. An option is for real trade-offs, like smaller
+  download buffers.
 
 ## Not to do
 

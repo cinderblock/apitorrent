@@ -212,7 +212,7 @@ async fn a_magnet_link_works() {
     let mut fetch = session.fetch_metadata(&magnet, None, Via::Internet);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait());
     let fetched = fetched.await.expect("in time").expect("metadata");
-    assert_eq!(&fetched.info[..], torrent.info.raw());
+    assert_eq!(fetched.info[..], torrent.info.raw().unwrap()[..]);
     assert!(fetched.peers.is_empty(), "nobody that could be dialed");
 
     // The torrent carries on: the offers that are still out there are its to take up.

@@ -87,8 +87,9 @@ impl Torrent {
             .all(|root| self.piece_layers.contains_key(&root))
     }
 
-    /// Roughly how many bytes this takes up in memory: the raw info dictionary, the piece
-    /// hashes, the file list and the strings, without the allocator's own overhead.
+    /// Roughly how many bytes this takes up in memory: the file list, the piece layers and
+    /// the strings, without the allocator's own overhead. The raw info dictionary comes on
+    /// top: it can leave memory, so ask for it each time ([`Info::memory_size`]).
     pub fn memory_size(&self) -> usize {
         let strings =
             |v: &[String]| -> usize { v.iter().map(|s| size_of::<String>() + s.capacity()).sum() };
@@ -119,7 +120,6 @@ impl Torrent {
             .map(|(root, layer)| size_of_val(root) + size_of_val(layer) + size_of_val(&**layer))
             .sum();
         size_of::<Self>()
-            + self.info.raw().len()
             + files
             + self.info.name.capacity()
             + text(&self.info.source)

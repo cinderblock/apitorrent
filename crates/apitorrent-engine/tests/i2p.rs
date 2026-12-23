@@ -548,7 +548,7 @@ async fn a_magnet_link_over_i2p() {
         .await
         .expect("the metadata arrives")
         .unwrap();
-    assert_eq!(&fetched.info[..], hidden.torrent.info.raw());
+    assert_eq!(fetched.info[..], hidden.torrent.info.raw().unwrap()[..]);
     let from = PeerAddr::from(alone(&a).await);
     assert!(fetched.peers.contains(&from), "{:?}", fetched.peers);
     assert_eq!(world.heard_of(&hidden.torrent), BTreeSet::new());

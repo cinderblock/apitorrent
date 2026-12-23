@@ -17,7 +17,7 @@ use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use apitorrent_i2p::DestHash;
-use apitorrent_metainfo::{InfoHashes, Sha1Hash, Sha256Hash, Torrent};
+use apitorrent_metainfo::{InfoHashes, Keep, RawInfo, Sha1Hash, Sha256Hash, Torrent};
 use apitorrent_tracker::ws::is_websocket;
 use apitorrent_wire::extended::{
     self, ExtensionHandshake, HolepunchError, HolepunchMessage, I2pPexMessage, METADATA_PIECE_LEN,
@@ -58,6 +58,13 @@ pub(crate) const TICK: Duration = Duration::from_secs(1);
 const RESERVE_AGAIN: Duration = Duration::from_secs(5);
 /// How often a torrent with nothing to do ticks (see [`TorrentActor::next_tick`]).
 const IDLE_TICK: Duration = Duration::from_secs(30);
+
+/// How long the info dictionary stays in memory after a peer asked for a piece of it. Peers
+/// ask for one piece after another, and each would read the whole of it again.
+const INFO_LINGERS: Duration = Duration::from_secs(60);
+
+/// How many requests for the info dictionary wait while it is read; more are refused.
+const INFO_WAITING: usize = 256;
 
 /// `at`, rounded up to the next whole second since the first call in this process.
 fn on_grid(at: Instant) -> Instant {
@@ -657,6 +664,8 @@ pub(crate) enum ActorMsg {
         piece: u32,
         result: Result<Vec<(u32, Vec<u8>)>, String>,
     },
+    /// The info dictionary was read back, for the peers in [`TorrentActor::info_wanted`].
+    InfoRead(Result<Arc<RawInfo>, String>),
 }
 
 const _: () = assert!(size_of::<ActorMsg>() <= 96);
@@ -1572,6 +1581,14 @@ pub(crate) struct TorrentActor {
     /// A recheck asked for while files were moving or pieces were being taken in; it
     /// starts once they are done.
     recheck_pending: bool,
+    /// Keeps the info dictionary in memory while its hashes are needed all the time (see
+    /// [`Self::sync_info`]).
+    info_kept: Option<Keep>,
+    /// When a peer last asked for the info dictionary.
+    info_asked: Option<Instant>,
+    /// Requests for pieces of the info dictionary, waiting for it to be read. Not empty only
+    /// while a read is under way.
+    info_wanted: Vec<(PeerKey, u32)>,
     /// Files just completed, for [`spawn_flusher`].
     flusher: mpsc::UnboundedSender<Vec<usize>>,
 }
@@ -1785,6 +1802,10 @@ impl TorrentActor {
             prefilled: HashMap::new(),
             no_prefill: HashSet::new(),
             recheck_pending: false,
+            // Until the first tick knows better.
+            info_kept: Some(torrent.info.keep()),
+            info_asked: None,
+            info_wanted: Vec::new(),
             flusher,
         };
         actor.set_bookends();
@@ -3034,6 +3055,7 @@ impl TorrentActor {
                 self.on_piece_written(piece, result, digests.as_deref());
             }
             ActorMsg::StartedLoaded(pieces) => self.on_started_loaded(pieces),
+            ActorMsg::InfoRead(result) => self.on_info_read(&result),
             ActorMsg::BlocksRead {
                 peer,
                 blocks,
@@ -4135,7 +4157,7 @@ impl TorrentActor {
                 // Peers on I2P learn no more about us than they need.
                 client: (!hidden).then(|| self.shared.config.client_name.clone()),
                 request_queue: Some(OUR_REQQ),
-                metadata_size: Some(self.torrent.info.raw().len() as u64),
+                metadata_size: Some(self.torrent.info.raw_len() as u64),
                 upload_only: self.told_upload_only,
                 listen_port: peer.addr.socket().map(|_| peer.on.uplink.port()),
                 your_ip: peer.addr.ip(),
@@ -4412,6 +4434,54 @@ impl TorrentActor {
             // We have the metadata; data and rejects from others mean nothing to us.
             return;
         };
+        let past_the_end =
+            piece as usize >= self.torrent.info.raw_len().div_ceil(METADATA_PIECE_LEN);
+        if past_the_end || self.info_wanted.len() >= INFO_WAITING {
+            self.send_metadata(key, piece, None);
+            return;
+        }
+        self.info_asked = Some(Instant::now());
+        self.sync_info();
+        if let Some(raw) = self.torrent.info.raw_in_memory() {
+            self.send_metadata(key, piece, Some(&raw));
+            return;
+        }
+        self.info_wanted.push((key, piece));
+        if self.info_wanted.len() == 1 {
+            let (torrent, tx) = (self.torrent.clone(), self.tx.clone());
+            tokio::task::spawn_blocking(move || {
+                let raw = torrent.info.raw().map_err(|e| e.to_string());
+                let _ = tx.blocking_send(ActorMsg::InfoRead(raw));
+            });
+        }
+    }
+
+    fn on_info_read(&mut self, result: &Result<Arc<RawInfo>, String>) {
+        if let Err(e) = result {
+            tracing::error!(torrent = %self.info_hashes.id_string(), error = %e, "could not read the metadata a peer asked for");
+        }
+        for (key, piece) in std::mem::take(&mut self.info_wanted) {
+            self.send_metadata(key, piece, result.as_ref().ok().map(|raw| &**raw));
+        }
+    }
+
+    /// Keep the info dictionary in memory while pieces are being checked against it or peers
+    /// ask for it, and let go of it otherwise.
+    fn sync_info(&mut self) {
+        let checking = self.picker.is_none() && self.error.is_none();
+        let downloading = self.running() && self.picker.as_ref().is_some_and(|p| !p.is_finished());
+        let asked = self
+            .info_asked
+            .is_some_and(|at| at.elapsed() < INFO_LINGERS);
+        if !(checking || downloading || asked) {
+            self.info_kept = None;
+        } else if self.info_kept.is_none() {
+            self.info_kept = Some(self.torrent.info.keep());
+        }
+    }
+
+    /// Send a peer a piece of the info dictionary, or refuse it.
+    fn send_metadata(&self, key: PeerKey, piece: u32, raw: Option<&RawInfo>) {
         let Some(peer) = self.peers.get(&key) else {
             return;
         };
@@ -4422,17 +4492,17 @@ impl TorrentActor {
         else {
             return;
         };
-        let raw = self.torrent.info.raw();
         let start = piece as usize * METADATA_PIECE_LEN;
-        let reply = if start < raw.len() {
-            let end = (start + METADATA_PIECE_LEN).min(raw.len());
-            MetadataMessage::Data {
-                piece,
-                total_size: raw.len() as u64,
-                data: Bytes::copy_from_slice(&raw[start..end]),
+        let reply = match raw {
+            Some(raw) if start < raw.len() => {
+                let end = (start + METADATA_PIECE_LEN).min(raw.len());
+                MetadataMessage::Data {
+                    piece,
+                    total_size: raw.len() as u64,
+                    data: Bytes::copy_from_slice(&raw[start..end]),
+                }
             }
-        } else {
-            MetadataMessage::Reject { piece }
+            _ => MetadataMessage::Reject { piece },
         };
         peer.send(Message::Extended {
             id: their_id,
@@ -4900,18 +4970,18 @@ impl TorrentActor {
         let tx = self.tx.clone();
         tokio::task::spawn_blocking(move || {
             let verdict = hashes.verify(piece, &data);
-            let digests = (want_digests || verdict != Verdict::Valid).then(|| {
+            let failed = matches!(verdict, Ok(Verdict::Invalid | Verdict::Unknown));
+            let digests = (want_digests || failed).then(|| {
                 data.chunks(BLOCK_LEN as usize)
                     .map(Sha1Hash::digest)
                     .collect()
             });
-            let result = if verdict == Verdict::Valid {
-                storage
+            let result = match verdict {
+                Ok(Verdict::Valid) => storage
                     .write(offset, &data)
-                    .map(|()| verdict)
-                    .map_err(|e| format!("write failed: {e}"))
-            } else {
-                Ok(verdict)
+                    .map(|()| Verdict::Valid)
+                    .map_err(|e| format!("write failed: {e}")),
+                other => other.map_err(|e| e.to_string()),
             };
             let _ = tx.blocking_send(ActorMsg::PieceWritten {
                 piece,
@@ -5104,13 +5174,12 @@ impl TorrentActor {
         let tx = self.tx.clone();
         tokio::task::spawn_blocking(move || {
             let verdict = hashes.verify(piece, &data);
-            let result = if verdict == Verdict::Valid {
-                storage
+            let result = match verdict {
+                Ok(Verdict::Valid) => storage
                     .write(offset, &data)
-                    .map(|()| verdict)
-                    .map_err(|e| format!("write failed: {e}"))
-            } else {
-                Ok(verdict)
+                    .map(|()| Verdict::Valid)
+                    .map_err(|e| format!("write failed: {e}")),
+                other => other.map_err(|e| e.to_string()),
             };
             let _ = tx.blocking_send(ActorMsg::OfferWritten {
                 piece,
@@ -5728,6 +5797,7 @@ impl TorrentActor {
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
         self.follow_certificates();
+        self.sync_info();
         // Finishing, more files selected, super-seeding on or off.
         self.sync_upload_only();
         for peer in self.peers.values_mut() {
@@ -6258,10 +6328,11 @@ fn verify_pieces(
     layout: &Layout,
     pieces: &[u32],
 ) -> std::io::Result<Vec<u32>> {
+    let _open = hashes.open()?;
     let mut buf = Vec::new();
     let mut valid = Vec::new();
     for &p in pieces {
-        if read_piece(storage, layout, p, &mut buf)? && hashes.verify(p, &buf) == Verdict::Valid {
+        if read_piece(storage, layout, p, &mut buf)? && hashes.verify(p, &buf)? == Verdict::Valid {
             valid.push(p);
         }
     }
@@ -6307,6 +6378,8 @@ fn check_existing(
     mut have: Bitfield,
     pieces: &[u32],
 ) -> std::io::Result<Bitfield> {
+    // Once for all the pieces; none of them can fail for want of its hash then.
+    let _open = hashes.open()?;
     let mut recovered = false;
     let sizes = storage.file_sizes();
     let placements = storage.placements();
@@ -6317,7 +6390,7 @@ fn check_existing(
             continue;
         }
         if !storage.in_parts(piece) && is_shared(layout, &placements, piece) {
-            let valid = |data: &[u8]| hashes.verify(piece, data) == Verdict::Valid;
+            let valid = |data: &[u8]| matches!(hashes.verify(piece, data), Ok(Verdict::Valid));
             if storage.recover_shared(piece, &valid)? {
                 have.set(piece);
                 recovered = true;
@@ -6340,7 +6413,7 @@ fn check_existing(
             continue;
         }
         if read_piece(storage, layout, piece, &mut buf)?
-            && hashes.verify(piece, &buf) == Verdict::Valid
+            && hashes.verify(piece, &buf)? == Verdict::Valid
         {
             have.set(piece);
         }
