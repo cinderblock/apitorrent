@@ -1,0 +1,105 @@
+{
+  "manifest": {
+    "suite": "night4",
+    "seed": "night4-2026-12-13T12:01:49.750Z",
+    "commit": "a99d5ffbbbd13a18d56cc96c748808a0f24f4c8e",
+    "ceilings": {
+      "P1": {
+        "downBps": 948637884.8676708,
+        "upBps": 956386643.5225768,
+        "rttMs": [
+          20.032,
+          20.08,
+          20.103,
+          0.013
+        ]
+      }
+    }
+  },
+  "cells": [
+    {
+      "cell": {
+        "id": "S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/deluge",
+        "scenario": "S5-10k",
+        "kind": "loaded",
+        "client": "deluge",
+        "cfg": {
+          "tier": "equalized",
+          "transport": "default",
+          "encryption": "off"
+        },
+        "fixture": "loaded-10k",
+        "profile": "P1",
+        "storage": "ext4",
+        "peers": [],
+        "cores": 4,
+        "rounds": 7,
+        "idleS": 310,
+        "sameStack": false
+      },
+      "rounds": [],
+      "taintedRounds": [],
+      "failedRounds": [],
+      "metrics": {},
+      "noisy": []
+    },
+    {
+      "cell": {
+        "id": "S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12",
+        "scenario": "S4",
+        "kind": "seed",
+        "client": "qbittorrent-lt12",
+        "cfg": {
+          "tier": "equalized",
+          "transport": "tcp",
+          "encryption": "off"
+        },
+        "fixture": "seed-3x341m",
+        "profile": "P1",
+        "storage": "ext4",
+        "peers": [
+          {
+            "client": "qbittorrent",
+            "oneWayMs": 5
+          },
+          {
+            "client": "transmission",
+            "oneWayMs": 5
+          },
+          {
+            "client": "qbittorrent",
+            "oneWayMs": 5
+          },
+          {
+            "client": "transmission",
+            "oneWayMs": 5
+          },
+          {
+            "client": "qbittorrent",
+            "oneWayMs": 5
+          },
+          {
+            "client": "transmission",
+            "oneWayMs": 5
+          },
+          {
+            "client": "qbittorrent",
+            "oneWayMs": 5
+          },
+          {
+            "client": "transmission",
+            "oneWayMs": 5
+          }
+        ],
+        "cores": 4,
+        "rounds": 5,
+        "sameStack": true
+      },
+      "rounds": [],
+      "taintedRounds": [],
+      "failedRounds": [],
+      "metrics": {},
+      "noisy": []
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+#!/bin/sh
+# runtime-deps DIR [EXTRA_PACKAGE...]: list the Debian packages providing every shared
+# library that the ELF files under DIR load from outside DIR, plus any extra packages
+# (for libraries loaded at run time, like Qt's SQLite plugin). Fails if a library can't
+# be found or isn't owned by a package.
+set -eu
+dir=$1
+shift
+out="$dir/runtime-packages.txt"
+libs=$(mktemp)
+find "$dir" -type f \( -perm -u+x -o -name '*.so*' \) | while read -r f; do
+  if head -c 4 "$f" | grep -q 'ELF'; then
+    LD_LIBRARY_PATH="$dir/lib" ldd "$f" | awk -v f="$f" '
+      /not found/ { print "MISSING " $1 " (" f ")"; next }
+      $3 ~ /^\// { print $3 }'
+  fi
+done | sort -u > "$libs"
+if grep -q '^MISSING' "$libs"; then
+  grep '^MISSING' "$libs" >&2
+  exit 1
+fi
+{
+  grep -v "^$dir/" "$libs" | while read -r lib; do
+    real=$(readlink -f "$lib")
+    dpkg -S "$lib" 2>/dev/null || dpkg -S "$real"
+  done | cut -d: -f1 | sed 's/,.*//'
+  for p in "$@"; do echo "$p"; done
+} | sort -u | grep -v '^libc6$' > "$out"
+rm -f "$libs"
+echo "runtime packages for $dir:"
+cat "$out"

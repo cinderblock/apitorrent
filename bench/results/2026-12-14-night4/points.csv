@@ -1,0 +1,8 @@
+cell,client,round,attempt,status,tainted,metric,value
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,apiReadyS,11.976320415000146
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,allReadyS,14.205802154000025
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,stopS,19.842219150000005
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,listP50Ms,92.18706849997398
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,listP90Ms,101.23574999999255
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent,rtorrent,0,1,ok,0,listBytes,3250129
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/apitorrent,apitorrent,0,1,failed,,,

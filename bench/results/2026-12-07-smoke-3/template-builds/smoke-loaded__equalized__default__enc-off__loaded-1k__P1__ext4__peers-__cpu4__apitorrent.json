@@ -1,0 +1,74 @@
+{
+  "cellId": "smoke-loaded/equalized/default/enc-off/loaded-1k/P1/ext4/peers-/cpu4/apitorrent",
+  "client": "apitorrent",
+  "fixture": "loaded-1k",
+  "torrents": 1000,
+  "builtAt": "2026-12-08T06:16:12.100Z",
+  "addApiS": 44.443851945000006,
+  "addToSeedingS": 44.44869323400002,
+  "cpuS": 6.444217,
+  "stopS": 3.3239459549999992,
+  "exitCode": 0,
+  "settings": {
+    "downloadRate": 0,
+    "uploadRate": 0,
+    "maxConnections": 1000,
+    "maxHalfOpen": 64,
+    "connectRate": 30,
+    "queue": {
+      "maxActiveDownloads": 0,
+      "maxActiveSeeds": 0,
+      "maxActive": 0,
+      "ignoreSlow": false,
+      "slowDownloadRate": 2048,
+      "slowUploadRate": 2048,
+      "slowAfterSecs": 60
+    },
+    "groups": [],
+    "naming": "portable",
+    "library": {
+      "enabled": true,
+      "allowCopy": true,
+      "partialReuse": true,
+      "fingerprintRate": 16777216,
+      "retireSuperseded": true,
+      "dedupe": "on",
+      "folderRescanHours": 6,
+      "shareRate": 67108864
+    },
+    "encryption": "disabled",
+    "seedLimits": {
+      "ratio": 0,
+      "seedMinutes": 0,
+      "action": "pause"
+    },
+    "peerPort": 6881,
+    "dhtPort": 0,
+    "discovery": {
+      "dht": false,
+      "lsd": false,
+      "upnp": false,
+      "natpmp": false
+    },
+    "fileOrder": {
+      "by": "off"
+    },
+    "moveCompleted": {
+      "enabled": false,
+      "to": "",
+      "when": "eachFile",
+      "rules": []
+    },
+    "proxy": {
+      "type": "none",
+      "host": "",
+      "port": 1080,
+      "username": "",
+      "passwordSet": false,
+      "proxyHostnames": true,
+      "proxyPeers": true,
+      "proxyTrackers": true,
+      "force": false
+    }
+  }
+}

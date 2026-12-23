@@ -1,0 +1,17 @@
+cell,client,round,attempt,status,tainted,metric,value
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/deluge,deluge,0,1,failed,,,
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,apiReadyS,0.11113846300000318
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,clientS,74.69266348500001
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,firstLeecherS,63.141828415999996
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,startS,1.012095159999987
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,goodputMbit,919.131339931223
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,steadyMbit,999.9975498196469
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,cpuSPerGiB,0.4850678240469208
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,blockReadAmp,1
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,peakFds,62
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,peakPeers,8
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,memPeakInclCacheMiB,2089.43359375
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,memAnonPeakMiB,1038.125
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,memAnonMiB,1038.125
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,memPageCacheMiB,1023.9140625
+S4/equalized/tcp/enc-off/seed-3x341m/P1/ext4/peers-qbittorrent+transmission/cpu4/qbittorrent-lt12,qbittorrent-lt12,0,1,ok,0,memSlabMiB,3.0795211791992188

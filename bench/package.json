@@ -1,0 +1,15 @@
+{
+  "name": "apitorrent-bench",
+  "private": true,
+  "description": "Client benchmarks: harness, images and results. See bench/README.md.",
+  "type": "module",
+  "scripts": {
+    "bench": "bun src/cli.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "bun test ./test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^7.0.2"
+  }
+}

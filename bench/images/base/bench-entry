@@ -1,0 +1,17 @@
+#!/bin/sh
+# Waits until the harness has wired this container's benchmark interface (bt0) and
+# written /run/bench-ready, then runs the client. Clients start with their network in
+# place, the same way for every client. The file is removed before the client starts, so
+# a restarted container waits again for its new interface.
+set -eu
+n=0
+while [ ! -e /run/bench-ready ]; do
+  n=$((n + 1))
+  if [ "$n" -gt 12000 ]; then
+    echo "bench-entry: no /run/bench-ready after 120 s" >&2
+    exit 1
+  fi
+  sleep 0.01
+done
+rm -f /run/bench-ready
+exec "$@"

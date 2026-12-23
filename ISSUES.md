@@ -2,6 +2,34 @@
 
 Problems found while working on something else. Each entry is enough to start a fix.
 
+## A fast recheck never shows as checking in the API
+
+Found 2026-12-07 by the client benchmarks. With a 512 MiB single-file torrent seeding
+from a fast disk, `POST /api/v1/torrents/{id}/recheck` answers 204, and `GET
+/api/v1/torrents` polled every few milliseconds keeps showing `seeding` at progress 1.0
+throughout; the torrent's state never reads `checking`. The engine does recheck (damage
+on disk is found). Reproduce: add a torrent whose data is in place, wait for seeding, POST
+a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell that a
+recheck ran or when it finished, and state changes in general can appear up to a second
+late.
+
+## About 8 MiB more memory in every state since 2026-12-21
+
+Found 2026-12-22 by the client benchmarks. With no torrents, `apitorrentd` idles at 14.5 MiB of
+anonymous memory at `98822be6`, against 6.6 MiB at `df6c1875` (the day before) and 5.3 MiB at
+`59478eb8` (2026-12-16). Single downloads peak about 8 to 12 MiB higher too, for example 32.8
+against 21.2 MiB in S1 over TCP. With 1,000 and 10,000 torrents memory went down in the same
+builds. Reproduce: the S5-0 cell in `bench/`, or start `apitorrentd` with no torrents in a memory
+cgroup and read `anon` from `memory.stat` after a few minutes; `git log df6c1875..98822be6 --
+crates` has the candidates. Why it matters: small servers, and it is now most of the idle memory.
+
+## A torrent of 1,000 files takes a second longer to get going
+
+Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeders). The time until
+1% of the data has arrived was 0.61 s at `59478eb8` (2026-12-16) and is 1.60 s in every round at
+`98822be6` and at `df6c1875`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
+in `bench/`. Why it matters: qBittorrent, Deluge, and rTorrent now finish this test first.
+
 ## Daemon: a Windows debug build overflows its stack at start
 
 Found 2026-12-21 1:55 PM PST (21:55Z). `apitorrentd.exe` built on the build host with

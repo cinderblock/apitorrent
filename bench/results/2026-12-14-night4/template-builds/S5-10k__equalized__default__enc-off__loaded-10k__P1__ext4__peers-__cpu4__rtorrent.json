@@ -1,0 +1,30 @@
+{
+  "cellId": "S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent",
+  "client": "rtorrent",
+  "fixture": "loaded-10k",
+  "torrents": 10000,
+  "builtAt": "2026-12-14T13:59:28.742Z",
+  "addApiS": 28.872099209999973,
+  "addToSeedingS": 64.96183403299999,
+  "cpuS": 91.794352,
+  "stopS": 19.71560170099997,
+  "exitCode": 0,
+  "settings": {
+    "throttle.max_peers.normal": 100,
+    "throttle.max_peers.seed": 100,
+    "throttle.max_uploads": 16,
+    "throttle.max_uploads.global": 1000,
+    "throttle.max_downloads.global": 0,
+    "network.max_open_sockets": 1000,
+    "network.max_open_files": 64,
+    "pieces.memory.max": 34359738368,
+    "system.file.allocate": 0,
+    "protocol.pex": 0,
+    "dht.port": 0,
+    "network.listen.port.range": "6881-6881",
+    "throttle.global_down.max_rate": 0,
+    "throttle.global_up.max_rate": 0,
+    "pieces.hash.on_completion": 1,
+    "protocol.encryption": "handshake_allow,stream_allow"
+  }
+}

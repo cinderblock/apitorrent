@@ -1,0 +1,73 @@
+{
+  "manifest": {
+    "suite": "night4",
+    "seed": "night4-2026-12-14T13:47:43.403Z",
+    "commit": "90dc5bc8439cde4641f2c0099bab558ca35541b1",
+    "ceilings": {
+      "P1": {
+        "downBps": 950430141.7871276,
+        "upBps": 956383190.4447558,
+        "rttMs": [
+          20.041,
+          20.088,
+          20.103,
+          0.012
+        ]
+      }
+    }
+  },
+  "cells": [
+    {
+      "cell": {
+        "id": "S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rtorrent",
+        "scenario": "S5-10k",
+        "kind": "loaded",
+        "client": "rtorrent",
+        "cfg": {
+          "tier": "equalized",
+          "transport": "default",
+          "encryption": "off"
+        },
+        "fixture": "loaded-10k",
+        "profile": "P1",
+        "storage": "ext4",
+        "peers": [],
+        "cores": 4,
+        "rounds": 7,
+        "idleS": 310,
+        "sameStack": false
+      },
+      "rounds": [],
+      "taintedRounds": [],
+      "failedRounds": [],
+      "metrics": {},
+      "noisy": []
+    },
+    {
+      "cell": {
+        "id": "S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/apitorrent",
+        "scenario": "S5-10k",
+        "kind": "loaded",
+        "client": "apitorrent",
+        "cfg": {
+          "tier": "equalized",
+          "transport": "default",
+          "encryption": "off"
+        },
+        "fixture": "loaded-10k",
+        "profile": "P1",
+        "storage": "ext4",
+        "peers": [],
+        "cores": 4,
+        "rounds": 7,
+        "idleS": 310,
+        "sameStack": false
+      },
+      "rounds": [],
+      "taintedRounds": [],
+      "failedRounds": [],
+      "metrics": {},
+      "noisy": []
+    }
+  ]
+}
