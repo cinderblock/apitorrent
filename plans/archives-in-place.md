@@ -90,9 +90,13 @@ stored twice.
 
 ## Open questions
 
-1. Does unpacking to a copy (step 15) stay, off by default? Where the read-only folder can't be
-   mounted it is the only way other programs get at a compressed archive's files. Recommendation:
-   keep it until the folder runs on the seedbox, then remove it.
+1. ~~Does unpacking to a copy (step 15) stay?~~ Yes, off by default (the user, 2026-12-22).
+2. Should unpacked files take part in deduplication (the user's idea, 2026-12-22)? Today they are
+   recorded and removed with their torrent, but `dedupe` and matching only look at torrents' own
+   files. Proposed: hard-link an unpacked file with the same file in another torrent, and let a new
+   torrent use an unpacked file instead of downloading it. It can't save the space of the archive
+   itself. Risk: the engine's copy-on-write only covers its own writes, so a program that edits an
+   unpacked file in place would change the other torrent's file too. Recommendation: build it.
 
 ## Findings
 
