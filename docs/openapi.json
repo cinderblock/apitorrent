@@ -7116,6 +7116,72 @@
         },
         "type": "object"
       },
+      "MediaCacheSettings": {
+        "description": "Copies of the films and music that TVs play from other servers. A film that starts playing\nis downloaded whole, as fast as it comes, and played from the copy, so it goes on when the\nconnection doesn't.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Turning it off deletes the copies.",
+            "type": "boolean"
+          },
+          "folder": {
+            "default": "",
+            "description": "The folder on this server that the copies' own folder is made in. Empty: the server's\ndata folder. Moving it deletes the copies.",
+            "type": "string"
+          },
+          "maxSize": {
+            "default": 53687091200,
+            "description": "The most bytes all copies take. What was played longest ago makes room first.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MediaCacheStatus": {
+        "description": "The copies of what TVs play from other servers.",
+        "properties": {
+          "downloading": {
+            "description": "How many are still being downloaded.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "files": {
+            "description": "How many films, songs, and pictures are here whole.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "folder": {
+            "description": "The folder they are in; null when nothing is kept.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "Why nothing, or not everything, can be kept.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "description": "What all of it takes.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "downloading",
+          "size"
+        ],
+        "type": "object"
+      },
       "MediaEntry": {
         "description": "A folder of shared media, or a file in one.",
         "properties": {
@@ -7254,6 +7320,15 @@
       "MediaSettings": {
         "description": "Which torrents' media is shared, and whether TVs find it.",
         "properties": {
+          "cache": {
+            "$ref": "#/components/schemas/MediaCacheSettings",
+            "default": {
+              "enabled": false,
+              "folder": "",
+              "maxSize": 53687091200
+            },
+            "description": "Copies of what TVs play from other servers."
+          },
           "shared": {
             "default": [],
             "description": "What TVs see, and what a token for playing media can read. Empty: nothing.",
@@ -7297,6 +7372,9 @@
       "MediaStatus": {
         "description": "`GET /media/status`: the media server for TVs, and the other servers whose media is shown.\nFor server admins.",
         "properties": {
+          "cache": {
+            "$ref": "#/components/schemas/MediaCacheStatus"
+          },
           "servers": {
             "items": {
               "$ref": "#/components/schemas/MediaServer"
@@ -7309,7 +7387,8 @@
         },
         "required": [
           "tvs",
-          "servers"
+          "servers",
+          "cache"
         ],
         "type": "object"
       },

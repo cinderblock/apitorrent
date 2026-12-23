@@ -1959,6 +1959,28 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   `/media/shared` has only the server's own media in it, never that of a third one. So there is one
   hop, and two servers that show each other don't loop. The top folder is drawn without asking
   anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+- **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
+  from other servers are played from a file here while it is downloaded.
+  - *What is fetched next.* Each film has one task with one request at a time. It gets what a player
+    waits for, then what the player with the least ahead comes to, then the gaps. Films nobody plays
+    come one at a time, and stop while someone waits for another.
+  - *Looking isn't playing.* Players read the start and the end of each film in a folder. Only when
+    16 MiB (or a quarter of a small file) went out over five seconds is all of it wanted. Until
+    then a few MiB ahead are fetched, and thrown away after ten minutes.
+  - *Room.* A film counts as its whole size from when it is wanted. What was played longest ago goes,
+    unless a player has it open, until everything fits under the limit and the disk keeps
+    `minFreeSpace`. If that can't be, nothing goes, and the film is passed on as without copies. A
+    player that already reads a copy which is given up gets the rest from the other server, on the
+    same connection.
+  - *Files.* In `media-cache-<this server's id>`, in the data folder or one that is chosen: a sparse
+    `.part` per film, and a `.json` with its entry, its folders, and the ranges that are here. That
+    is written after the data was flushed, so it never claims what isn't on the disk. Nothing but
+    files with these names is ever deleted.
+  - *Offline.* While its server can't be reached, a folder lists what is here whole. A server that
+    refuses the token is another matter: its copies aren't played either.
+  - *Still shared?* Each film is asked about every six hours. One its server hasn't had for ten
+    minutes is deleted. The id of a file is made from its torrent and its place in it, so other
+    content has another id, and nothing has to be compared.
 
 ### The read-only folder
 

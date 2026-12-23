@@ -71,7 +71,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 3. [x] Show the user the design; get a yes before building.
 4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
    Typechecks and unit tests pass locally; nothing has run under Docker yet.
-5. [x] Stage the build host setup commands (done, approved); smoke run there
+5. [x] Stage the build host's setup commands (done, approved); smoke run there
    (passes 1–3 done, results in `bench/results/2026-12-07-smoke-3/`; smoke-5
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
    `bench/results/2026-12-07-smoke-5/`); the uTP fix (master fc693b7, merged in
@@ -297,7 +297,7 @@ bytes. CPU clock, temperature, NVMe temperature per round.
 CCD, one thread per core, SMT siblings left idle; reference peers, router and tracker on
 the other CCD. A 1-core sweep (S1-TCP, S6-warm, S8-forced) shows single- vs
 multi-threaded scaling. A host monitor taints and reruns any round with outside load.
-the seedbox isn't used (production Deluge on its HDDs, 4 cores).
+The seedbox isn't used (production Deluge on its HDDs, 4 cores).
 
 **Scenarios and budget (about 21 h of runs plus ~12% reruns, three ~8 h nights):**
 
@@ -1230,6 +1230,5 @@ From the code and the 2026-12-22 results. Nothing here is built or measured yet.
   rebuild the apitorrent image and the manifest refuses to resume (by design). Changes to
   those four paths are safe to sync (see `bench/images/apitorrent/Dockerfile.dockerignore`).
 - Benchmark only this repo's commits, in our own containers. Never touch
-  the seedbox's running apitorrent or the desktop app
-  and reports (publish thread, 2026-12-07).
+  the seedbox's running apitorrent or the desktop app.
 - Don't compare memory from tmpfs runs; don't average across reference seeders.

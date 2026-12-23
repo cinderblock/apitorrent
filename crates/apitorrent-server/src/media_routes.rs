@@ -21,7 +21,7 @@ use apitorrent_types::media::{
 };
 
 use crate::authn::RequestCtx;
-use crate::content_routes::{Access, Outgoing, guarded, refusal};
+use crate::content_routes::{Access, Outgoing, Source, guarded, refusal};
 use crate::openapi::Binary;
 use crate::routes::{Failure, error};
 use crate::space::{Here, server_admin};
@@ -272,7 +272,7 @@ pub(crate) async fn shared_content(
     };
     let user = ctx.principal.as_ref().map_or("", |p| &p.user.id);
     let answer = Outgoing {
-        file,
+        file: Source::Torrent(file),
         tag: format!("\"{id}\""),
         content_type: media_type(&ending).map_or("application/octet-stream", |t| t.mime),
         started,

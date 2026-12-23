@@ -1,8 +1,9 @@
 //! Other apitorrent servers whose shared media TVs see here, each as a folder of its own.
 //!
 //! They are asked with a token that reads their shared media and nothing else, and what they
-//! send is passed on, never kept. It is one hop: a server is asked for what it shares itself,
-//! so two that show each other can't go in circles.
+//! send is passed on. What plays is kept too, if the settings say so (see [`super::cache`]).
+//! It is one hop: a server is asked for what it shares itself, so two that show each other
+//! can't go in circles.
 //!
 //! **A server that is off holds up nothing but its own folder.** The top folder is made without
 //! asking anyone; an answer is waited for only a few seconds, and after a failure the server
@@ -13,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use apitorrent_client::{ClientError, Remote, SpkiHash, Token, Trust};
+use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
 use apitorrent_dlna::{Criteria, Kind, media_type};
 use apitorrent_types::media::{
     AddMediaServerRequest, MediaEntry, MediaKind, MediaPage, MediaServer,
@@ -23,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
 
+use super::cache::Cached;
 use super::{MOST_ENTRIES, MediaError, ROOT, View};
 use crate::{Core, CoreError};
 
@@ -43,6 +45,8 @@ const MAX_ANSWER: usize = 8 * 1024 * 1024;
 const MAX_SERVERS: usize = 16;
 const MAX_NAME: usize = 64;
 const MAX_TITLE: usize = 500;
+/// No torrent has folders this deep.
+const MAX_DEPTH: usize = 32;
 
 /// Starts the ids of other servers' things: `~<server>~<its id there>`.
 const ELSEWHERE: char = '~';
@@ -58,7 +62,7 @@ struct Stored {
     key: Option<String>,
 }
 
-struct Server {
+pub(super) struct Server {
     stored: Stored,
     remote: Remote,
     health: Mutex<Health>,
@@ -71,6 +75,8 @@ struct Server {
 struct Health {
     problem: Option<String>,
     rests_until: Option<Instant>,
+    /// It didn't accept the token, and nothing it said since tells otherwise.
+    refuses: bool,
 }
 
 #[derive(Default)]
@@ -86,7 +92,7 @@ impl std::fmt::Debug for Servers {
 
 /// A file on its way from another server.
 pub struct Passing {
-    answer: apitorrent_client::Answer,
+    answer: Answer,
     from: Arc<Server>,
 }
 
@@ -127,7 +133,7 @@ fn is_id(id: &str) -> bool {
 }
 
 /// `~<server>` or `~<server>~<id>`, taken apart.
-fn elsewhere(id: &str) -> Option<(&str, Option<&str>)> {
+pub(super) fn elsewhere(id: &str) -> Option<(&str, Option<&str>)> {
     let id = id.strip_prefix(ELSEWHERE)?;
     match id.split_once(ELSEWHERE) {
         Some((server, id)) => is_id(id).then_some((server, Some(id))),
@@ -153,6 +159,25 @@ impl Server {
         })
     }
 
+    pub fn id(&self) -> &str {
+        &self.stored.id
+    }
+
+    /// The id of its own folder.
+    pub fn top(&self) -> String {
+        format!("{ELSEWHERE}{}", self.stored.id)
+    }
+
+    /// Whether an answer means that it can't be reached, so that what is kept of it counts.
+    fn is_away<T>(&self, answer: &Result<T, MediaError>) -> bool {
+        matches!(answer, Err(MediaError::Unreachable(_))) && !self.refuses()
+    }
+
+    /// Whether what it sent before can't be played either: it takes the token no longer.
+    pub fn refuses(&self) -> bool {
+        self.gone.load(Ordering::Relaxed) || self.health().refuses
+    }
+
     fn health(&self) -> std::sync::MutexGuard<'_, Health> {
         self.health.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -173,7 +198,7 @@ impl Server {
     /// Its folder, as far as is known without asking.
     fn folder(&self) -> MediaEntry {
         MediaEntry {
-            id: format!("{ELSEWHERE}{}", self.stored.id),
+            id: self.top(),
             parent: None,
             title: self.stored.name.clone(),
             kind: MediaKind::Folder,
@@ -205,7 +230,7 @@ impl Server {
         MediaError::Unreachable(why)
     }
 
-    fn works(&self) {
+    pub fn works(&self) {
         *self.health() = Health::default();
     }
 
@@ -214,7 +239,10 @@ impl Server {
         match status {
             404 => MediaError::NotFound,
             400 => MediaError::BadSearch,
-            401 | 403 => self.failed(REFUSED.to_owned()),
+            401 | 403 => {
+                self.health().refuses = true;
+                self.failed(REFUSED.to_owned())
+            }
             _ => self.failed(format!("the server answered with status {status}")),
         }
     }
@@ -260,8 +288,60 @@ impl Server {
         Ok(body.into())
     }
 
+    /// A folder or a file, by its id there.
+    pub async fn entry(&self, id: &str) -> Result<MediaEntry, MediaError> {
+        let entry = self.get(&format!("{SHARED}/{id}")).await?;
+        self.here(entry).ok_or(MediaError::NotFound)
+    }
+
+    /// The folders that an entry, as shown here, is in: the nearest first, without the server's
+    /// own.
+    pub async fn folders_above(&self, entry: &MediaEntry) -> Result<Vec<MediaEntry>, MediaError> {
+        let mut all: Vec<MediaEntry> = Vec::new();
+        loop {
+            let nearest = all.last().unwrap_or(entry);
+            let Some((_, Some(id))) = nearest.parent.as_deref().and_then(elsewhere) else {
+                return Ok(all);
+            };
+            if all.len() == MAX_DEPTH {
+                return Err(MediaError::NotFound);
+            }
+            let folder = self.entry(id).await?;
+            all.push(folder);
+        }
+    }
+
+    /// A file's content, or a part of it. It asks even a server that rests.
+    pub async fn content(
+        &self,
+        id: &str,
+        range: Option<&str>,
+        if_range: Option<&str>,
+    ) -> Result<Answer, MediaError> {
+        if self.gone.load(Ordering::Relaxed) {
+            return Err(MediaError::NotFound);
+        }
+        let path = format!("{SHARED}/{id}/content");
+        let answer = tokio::time::timeout(SEND_WITHIN, self.remote.open(&path, range, if_range))
+            .await
+            .map_err(|_| MediaError::Unreachable("the server doesn't answer".to_owned()))?
+            .map_err(|e| self.failed(e.to_string()))?;
+        match answer.status() {
+            200 | 206 | 416 => {
+                self.works();
+                Ok(answer)
+            }
+            // It has the file, and can't send it now.
+            409 | 429 | 503 => Err(MediaError::Unreachable(format!(
+                "the server answered with status {}",
+                answer.status()
+            ))),
+            status => Err(self.refused(status)),
+        }
+    }
+
     /// An entry as it is shown here; `None` when it makes no sense.
-    fn here(&self, mut e: MediaEntry) -> Option<MediaEntry> {
+    pub fn here(&self, mut e: MediaEntry) -> Option<MediaEntry> {
         let id =
             |id: &str| is_id(id).then(|| format!("{ELSEWHERE}{}{ELSEWHERE}{id}", self.stored.id));
         // A file has to be what its ending says.
@@ -279,7 +359,7 @@ impl Server {
         e.id = id(&e.id)?;
         e.parent = Some(match e.parent.as_deref() {
             Some(p) => id(p)?,
-            None => format!("{ELSEWHERE}{}", self.stored.id),
+            None => self.top(),
         });
         if e.title.chars().count() > MAX_TITLE {
             e.title = e.title.chars().take(MAX_TITLE).collect();
@@ -297,7 +377,7 @@ impl Server {
         Some(e)
     }
 
-    async fn page(
+    pub async fn page(
         &self,
         folder: Option<&str>,
         search: Option<&str>,
@@ -357,7 +437,7 @@ impl Core {
         servers.await
     }
 
-    async fn media_server_list(&self) -> Result<Vec<Arc<Server>>, CoreError> {
+    pub(super) async fn media_server_list(&self) -> Result<Vec<Arc<Server>>, CoreError> {
         let servers = self.media_servers().await?.lock();
         Ok(servers.unwrap_or_else(PoisonError::into_inner).clone())
     }
@@ -427,6 +507,7 @@ impl Core {
 
     /// Show a server's media no longer, and forget its token.
     pub async fn remove_media_server(&self, id: &str) -> Result<(), CoreError> {
+        let removed = id;
         let id = id.to_owned();
         self.change_media_servers(move |all| {
             let at = all.iter().position(|s| s.stored.id == id);
@@ -434,7 +515,11 @@ impl Core {
             removed.gone.store(true, Ordering::Relaxed);
             Ok(())
         })
-        .await
+        .await?;
+        if let Some(cache) = self.media_cache() {
+            cache.forget_server(removed).await;
+        }
+        Ok(())
     }
 
     async fn change_media_servers(
@@ -469,18 +554,26 @@ impl Core {
 
     /// What TVs see: a folder or a file, here or on another server.
     pub async fn tv_entry(&self, id: &str) -> Result<MediaEntry, MediaError> {
-        let Some((server, id)) = elsewhere(id) else {
+        let Some((server, there)) = elsewhere(id) else {
             return self.media_entry(View::All, id).await;
         };
         let server = self.media_server(server).await?;
-        let Some(id) = id else {
+        let Some(there) = there else {
             return Ok(server.folder());
         };
-        let entry = server.get(&format!("{SHARED}/{id}")).await?;
-        server.here(entry).ok_or(MediaError::NotFound)
+        let cache = self.media_cache().filter(|_| !server.refuses());
+        if let Some(kept) = cache.as_ref().and_then(|c| c.entry(id)) {
+            return Ok(kept);
+        }
+        let asked = server.entry(there).await;
+        match cache.filter(|_| server.is_away(&asked)) {
+            Some(c) => c.folder(&server, id).map_or(asked, Ok),
+            None => asked,
+        }
     }
 
-    /// Part of a folder as TVs see it, from entry `from` on.
+    /// Part of a folder as TVs see it, from entry `from` on. Of a server that can't be reached,
+    /// that is what is kept of it here.
     pub async fn tv_children(
         &self,
         folder: &str,
@@ -489,7 +582,16 @@ impl Core {
     ) -> Result<MediaPage, MediaError> {
         if let Some((server, id)) = elsewhere(folder) {
             let server = self.media_server(server).await?;
-            return server.page(id, None, from, most).await;
+            let page = server.page(id, None, from, most).await;
+            let cache = self.media_cache().filter(|_| server.is_away(&page));
+            let kept = cache.map_or_else(Vec::new, |c| c.children(&server, folder));
+            if kept.is_empty() {
+                return page;
+            }
+            return Ok(MediaPage {
+                total: u32::try_from(kept.len()).unwrap_or(u32::MAX),
+                entries: kept.into_iter().skip(from).take(most).collect(),
+            });
         }
         if folder != ROOT {
             return self.media_children(View::All, folder, from, most).await;
@@ -536,23 +638,17 @@ impl Core {
         };
         let from = self.media_server(server).await?;
         from.rests()?;
-        let path = format!("{SHARED}/{id}/content");
-        let answer = tokio::time::timeout(SEND_WITHIN, from.remote.open(&path, range, if_range))
-            .await
-            .map_err(|_| MediaError::Unreachable("the server doesn't answer".to_owned()))?
-            .map_err(|e| from.failed(e.to_string()))?;
-        match answer.status() {
-            200 | 206 | 416 => {
-                from.works();
-                Ok(Passing { answer, from })
-            }
-            // It has the file, and can't send it now.
-            409 | 429 | 503 => Err(MediaError::Unreachable(format!(
-                "the server answered with status {}",
-                answer.status()
-            ))),
-            status => Err(from.refused(status)),
-        }
+        let answer = from.content(id, range, if_range).await?;
+        Ok(Passing { answer, from })
+    }
+
+    /// A film or a song on another server, to play it from the copy that is made of it here.
+    /// Also its subtitles and its cover, once they are here. `None`: it isn't kept.
+    pub async fn tv_cached(&self, entry: &MediaEntry) -> Option<Cached> {
+        let cache = self.media_cache()?;
+        let (server, there) = elsewhere(&entry.id)?;
+        let server = self.media_server(server).await.ok()?;
+        cache.play(entry, &server, there?).await
     }
 
     /// Whether an id is of something on another server.
@@ -579,12 +675,12 @@ async fn presented_key(url: &str, code: &str) -> Result<SpkiHash, CoreError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use apitorrent_types::media::MediaSubtitle;
 
     use super::*;
 
-    fn server() -> Server {
+    pub(in crate::media) fn server() -> Server {
         Server::new(Stored {
             id: "ab".into(),
             name: "Seedbox".into(),
@@ -595,7 +691,7 @@ mod tests {
         .unwrap()
     }
 
-    fn film() -> MediaEntry {
+    pub(in crate::media) fn film() -> MediaEntry {
         MediaEntry {
             id: "1.2.f0".into(),
             parent: None,
@@ -672,5 +768,13 @@ mod tests {
         assert_eq!(s.shown().problem.as_deref(), Some("gone"));
         s.works();
         assert!(s.rests().is_ok() && s.shown().problem.is_none());
+
+        // Being unreachable doesn't undo that it takes the token no longer.
+        assert!(!s.refuses());
+        s.refused(401);
+        s.failed("gone".into());
+        assert!(s.refuses());
+        s.works();
+        assert!(!s.refuses());
     }
 }

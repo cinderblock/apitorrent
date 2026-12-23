@@ -1658,7 +1658,7 @@ fn open_plain(path: &Path) -> io::Result<File> {
 /// shares) is harmless: writes still work, just slower.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-pub(crate) fn set_sparse(f: &File) {
+pub fn set_sparse(f: &File) {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
@@ -1684,7 +1684,7 @@ pub(crate) fn set_sparse(f: &File) {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn set_sparse(_: &File) {}
+pub fn set_sparse(_: &File) {}
 
 /// Remove the now-empty directories between `path` and `root` (both excluded).
 fn prune_empty_dirs(path: &Path, root: &Path) {
@@ -1739,19 +1739,19 @@ pub(crate) fn long_path(p: &Path) -> PathBuf {
 }
 
 #[cfg(unix)]
-pub(crate) fn read_exact_at(f: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
+pub fn read_exact_at(f: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
     use std::os::unix::fs::FileExt;
     f.read_exact_at(buf, offset)
 }
 
 #[cfg(unix)]
-pub(crate) fn write_all_at(f: &File, buf: &[u8], offset: u64) -> io::Result<()> {
+pub fn write_all_at(f: &File, buf: &[u8], offset: u64) -> io::Result<()> {
     use std::os::unix::fs::FileExt;
     f.write_all_at(buf, offset)
 }
 
 #[cfg(windows)]
-pub(crate) fn read_exact_at(f: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
+pub fn read_exact_at(f: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !buf.is_empty() {
         match f.seek_read(buf, offset) {
@@ -1768,7 +1768,7 @@ pub(crate) fn read_exact_at(f: &File, mut buf: &mut [u8], mut offset: u64) -> io
 }
 
 #[cfg(windows)]
-pub(crate) fn write_all_at(f: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
+pub fn write_all_at(f: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !buf.is_empty() {
         match f.seek_write(buf, offset) {

@@ -97,7 +97,7 @@ All done (2026-11-14). Layout of the code:
 - [x] Pushed `master` to `91ad588` and deployed it to the seedbox with the user's yes
   (2026-11-14 4:49 PM PST, 00:49Z). Built on the build host from a clean worktree at that
   commit (`rust:1-bookworm`, `embedded-ui`), so other threads' uncommitted work stayed out.
-  the seedbox serves the new CSS, and `https://apitorrent.example/settings` returns 200.
+  The seedbox serves the new CSS, and `https://apitorrent.example/settings` returns 200.
 
 ## Open questions for the user
 

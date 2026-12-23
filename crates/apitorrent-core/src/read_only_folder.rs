@@ -66,7 +66,7 @@ impl Core {
     }
 
     /// The server's own folders, and those torrents download to.
-    fn folders_in_use(&self) -> Vec<PathBuf> {
+    pub(crate) fn folders_in_use(&self) -> Vec<PathBuf> {
         let config = &self.inner.config;
         let mut all = vec![config.data_dir.clone(), config.download_dir.clone()];
         for s in self.spaces() {

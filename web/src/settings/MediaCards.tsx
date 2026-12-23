@@ -1,5 +1,6 @@
 // Sharing films, music, and pictures: which torrents' media is shared, whether TVs find it
-// (DLNA), and the other apitorrent servers whose shared media TVs see here too.
+// (DLNA), the other apitorrent servers whose shared media TVs see here too, and the copies of
+// what plays from those.
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -7,15 +8,18 @@ import { useCallback, useEffect, useState } from "react";
 
 import { mediaApi } from "../api/client";
 import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
+import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
+import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaStatus } from "../api/generated/MediaStatus";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
+import { ServerFolderField } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
 import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { TV_PORT, sharesOf, tvLines, withShares, type Shares } from "./media";
+import { GIB, TV_PORT, cacheLines, sharesOf, tvLines, withShares, type Shares } from "./media";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -71,6 +75,12 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
           }}
         />
       )}
+      <MediaCacheView
+        value={draft.media.cache}
+        saved={saved.media.cache}
+        status={status?.cache ?? null}
+        onChange={(cache) => update({ media: { ...draft.media, cache } })}
+      />
     </>
   );
 }
@@ -249,6 +259,76 @@ function InterfacePicker({ value, interfaces, onChange }: { value: string; inter
   );
 }
 
+/** Copies of what TVs play from other servers. Unlike those, it is saved with the page. */
+export function MediaCacheView({
+  value,
+  saved,
+  status,
+  onChange,
+}: {
+  value: MediaCacheSettings;
+  saved: MediaCacheSettings;
+  status: MediaCacheStatus | null;
+  onChange: (v: MediaCacheSettings) => void;
+}) {
+  const set = (patch: Partial<MediaCacheSettings>) => onChange({ ...value, ...patch });
+  const lines = status && saved.enabled ? cacheLines(status) : [];
+  const deletes = saved.enabled && (status?.size ?? 0) > 0 && (!value.enabled || value.folder.trim() !== saved.folder);
+  return (
+    <SettingCard
+      title={t`Copies from other servers`}
+      description={t`Keep films and music from your other servers playing when the connection to them is slow or drops.`}
+    >
+      <ToggleRow
+        label={t`Keep a copy of what plays`}
+        description={t`When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV.`}
+        checked={value.enabled}
+        onChange={(enabled) => set({ enabled })}
+      >
+        <SettingRow
+          label={t`Size limit`}
+          description={t`Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing.`}
+          htmlFor="s-cache-size"
+        >
+          <AmountInput id="s-cache-size" value={Math.round((value.maxSize / GIB) * 100) / 100} unit={t`GiB`} onChange={(gib) => set({ maxSize: Math.round(gib * GIB) })} />
+        </SettingRow>
+        <SettingRow
+          label={t`Folder for the copies`}
+          description={t`A folder on this server, but not one that torrents download to. Leave blank to use apitorrent's data folder.`}
+          htmlFor="s-cache-folder"
+          wide
+        >
+          <ServerFolderField
+            id="s-cache-folder"
+            className="s-text"
+            value={value.folder}
+            spellCheck={false}
+            autoComplete="off"
+            pickerTitle={t`Folder for the copies`}
+            onChange={(folder) => set({ folder })}
+          />
+        </SettingRow>
+      </ToggleRow>
+      {deletes && (
+        <Note tone="warn">
+          <Trans>Saving this change deletes existing copies. The originals on your other servers stay.</Trans>
+        </Note>
+      )}
+      {lines.length > 0 && (
+        <div className="s-row s-state">
+          <div className="s-row-text" role="status">
+            {lines.map((l) => (
+              <div key={l.text} className={l.problem ? "error-text" : "s-row-desc"}>
+                {l.text}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </SettingCard>
+  );
+}
+
 const EMPTY = { name: "", url: "", token: "", pairingCode: "" };
 
 export function MediaServersView({
@@ -315,7 +395,7 @@ export function MediaServersView({
   return (
     <SettingCard
       title={t`Media from other servers`}
-      description={t`Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server, which keeps no copy. Changes here apply at once.`}
+      description={t`Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server. Changes here apply at once.`}
       footer={
         adding ? (
           <div className="actions">

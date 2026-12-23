@@ -25,6 +25,7 @@ use tokio::sync::watch;
 use apitorrent_auth::{Auth, Principal};
 use apitorrent_core::content::{CantRead, ContentError, Open};
 use apitorrent_core::inside::Which;
+use apitorrent_core::media::Cached;
 use apitorrent_core::media::View;
 use apitorrent_core::{Core, Key};
 use apitorrent_types::spaces::SpaceId;
@@ -183,11 +184,15 @@ impl Access {
 
     /// For a TV, which doesn't sign in: as long as `id` is shared media.
     pub(crate) fn tv(core: &Core, id: &str) -> Self {
+        Self::tv_elsewhere().while_shared(core, View::All, id)
+    }
+
+    /// For a TV that plays the copy of a file on another server, which looks after that itself.
+    pub(crate) fn tv_elsewhere() -> Self {
         Self {
             who: None,
             shared: None,
         }
-        .while_shared(core, View::All, id)
     }
 
     /// The same, but only as long as `id` is shared media.
@@ -423,7 +428,7 @@ pub(crate) async fn send_file(
     let answer = Outgoing {
         tag: format!("\"{}-{index}{number}\"", key.id),
         content_type: content_type(&name),
-        file,
+        file: Source::Torrent(file),
         started,
         slots: &s.slots,
         wait: Duration::ZERO,
@@ -439,9 +444,32 @@ pub(crate) async fn send_file(
     }
 }
 
+/// What a file is read from.
+pub(crate) enum Source {
+    Torrent(Open),
+    /// The copy of one on another server.
+    Copy(Cached),
+}
+
+impl Source {
+    fn length(&self) -> u64 {
+        match self {
+            Self::Torrent(f) => f.length(),
+            Self::Copy(f) => f.length(),
+        }
+    }
+
+    async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, ContentError> {
+        match self {
+            Self::Torrent(f) => f.read(from, len).await,
+            Self::Copy(f) => f.read(from, len).await,
+        }
+    }
+}
+
 /// An open file, and who it goes to.
 pub(crate) struct Outgoing<'a> {
-    pub file: Open,
+    pub file: Source,
     /// Its `ETag`.
     pub tag: String,
     pub content_type: &'static str,
@@ -555,7 +583,7 @@ pub(crate) fn busy() -> Response {
 
 /// An open file on its way out.
 struct Sending {
-    file: Open,
+    file: Source,
     /// What is left to send.
     part: Range<u64>,
     first: Option<Bytes>,

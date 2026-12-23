@@ -135,7 +135,7 @@ export const SECTIONS: readonly Section[] = [
     title: t({ message: "Media", context: "settings section" }),
     group: "server",
     summary: t`Share films, music, and pictures with TVs (DLNA) and between your servers`,
-    keywords: t`dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other`,
+    keywords: t`dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other cache caching copy copies keep offline buffer buffering prefetch`,
     fields: ["media"],
     visible: (a) => a.serverAdmin,
   },
