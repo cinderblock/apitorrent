@@ -20,6 +20,12 @@ a URL and it does the right thing:
   subject to queue/speed limits".
 - Order: the \*arr gap, WebTorrent, then Usenet. The first two are on master already.
 
+- One list and one queue with the torrents "by default yes. I'd let users configure their
+  own": sharing is the default, and downloads can have slots and speed limits of their own.
+- Credentials: "offer ways to provide credentials in common ways, like bearer tokens or http
+  auth. save these credentials per server for later reuse on future downloads".
+- Archives and PAR2 files after unpacking: "do whatever the standard usenet thing is".
+
 IPFS, Soulseek, eDonkey, and Direct Connect are out: the agent advised against them, and the
 user didn't ask for them.
 
@@ -34,7 +40,7 @@ user didn't ask for them.
 - `apitorrent-unpack` (RAR, 7z, ZIP), the free-space floor, reserving space, the trash.
 - `plugins/torznab`. Newznab is the related protocol for Usenet indexers.
 
-## Design (proposed, not approved yet)
+## Design (approved 2026-12-23, with the changes above)
 
 ### One new kind of thing: a download
 
@@ -46,6 +52,9 @@ user didn't ask for them.
 - **One list** in the web UI, with the kind as a filter. No new page.
 - **One queue.** Downloads and torrents share the order and the download slots. A finished
   download never takes a seed slot.
+- **Or their own.** A setting gives downloads their own number of slots, and another their own
+  speed limit. Then they don't take the torrents' slots. The server's and the space's total
+  speed limits still cover everything.
 - **The seam:** a new crate `apitorrent-fetch` with a `Backend` trait (start, stop, progress,
   what to save for resuming). HTTP is the first backend, Usenet the second. The core knows only
   the trait.
@@ -56,6 +65,16 @@ user didn't ask for them.
   dictionary that parses is a torrent; XML with an `nzb` root is an NZB; the rest is a file.
 - **Web pages.** A sign-in page looks like a file. The dialog says "this is a web page" and
   offers to save it anyway; the API refuses HTML unless the request says it wants it.
+- **Credentials.** When a server answers 401 or 403, or with a web page, the dialog offers to
+  sign in: user and password (HTTP Basic), a bearer token, a header of any name, or cookies.
+  - They can be saved for that server and are used by themselves for later downloads from it.
+    A server is a scheme, host, and port, exactly. They are never sent to another one, so a
+    redirect elsewhere goes without them, and never over plain HTTP unless they were saved for
+    an `http://` server.
+  - Saved per space, by those who may add downloads there. Write-only, as the proxy's password
+    is: the API says which servers have some and of which kind, never the secret.
+  - A user and password in the URL itself are taken out of it and used as Basic.
+  - A stopped download can be given new credentials, and goes on from where it was.
 - **Links that work once.** `inspect` keeps the open response for up to 2 minutes and the add
   takes it over, so the link is asked for once.
 - **Resuming.** `Range` with `If-Range` on a strong `ETag`, else on `Last-Modified`. With
@@ -83,8 +102,8 @@ user didn't ask for them.
   place in the file, repair with PAR2, unpack, and tidy up.
 - **PAR2 recovery blocks** are fetched only when something is missing, and only as many as it
   takes.
-- **Tidying up:** once unpacked and checked, the archives and PAR2 files are deleted. Nothing
-  seeds, so they would only take space. A setting keeps them.
+- **Tidying up:** once unpacked and checked, the archives and PAR2 files are deleted, as Usenet
+  clients commonly do. When repair or unpacking fails they stay. A setting keeps them always.
 - **Resuming** is by article: a bitmap of those written is saved as it goes.
 - **Adding:** an `.nzb` file, a URL to one, or a watch folder.
 - **\*arr apps:** a plugin that answers the parts of SABnzbd's API they call, next to
@@ -112,6 +131,7 @@ user didn't ask for them.
 3. [ ] **Links to files**
    - [ ] `apitorrent-fetch`: the trait and the HTTP backend, tested against a server that
      drops connections, changes the file, and ignores ranges
+   - [ ] credentials, saved per server
    - [ ] core: the table, the queue, limits, floor, events; a restart in the middle
    - [ ] API: `/downloads`, and `AddSource::Url` that leads to a file
    - [ ] web: the Add dialog, the list, the details
@@ -127,10 +147,7 @@ Each step lands on master alone, works by itself, and follows the rules in
 
 ## Open questions
 
-1. Is this design right: one list and one queue for torrents and downloads? Recommended: yes.
-2. Delete archives and PAR2 files after a Usenet download is unpacked? Recommended: yes, with a
-   setting to keep them.
-3. A real test of Usenet needs an account with a provider. Which one? Not needed until step 4
+1. A real test of Usenet needs an account with a provider. Which one? Not needed until step 4
    is built: the tests bring their own server.
 
 ## Findings
