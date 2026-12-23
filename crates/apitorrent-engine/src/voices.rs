@@ -679,14 +679,16 @@ mod tests {
     #[test]
     fn a_websocket_tracker_follows_a_private_torrent() {
         const WS: &str = "wss://tracker.example";
+        // Not answered, unlike `announce`.
+        let sent = |v: &mut Voices, now: Instant| v.due_where(now, totals, |_, _| true);
         for old_is_up in [true, false] {
             let up = [Uplink::for_test(0), Uplink::for_test(1)];
             let now = Instant::now();
             let mut v = voices(&[WS], true, &route(&up, 0, false), now);
-            let first = announce(&mut v, now).remove(0);
+            let first = sent(&mut v, now).remove(0);
             up[0].net.set_in_use(old_is_up);
             let goodbyes = v.fit(&route(&up, 1, false), now, totals);
-            assert!(announce(&mut v, now).is_empty(), "one at a time");
+            assert!(sent(&mut v, now).is_empty(), "one at a time");
             if old_is_up {
                 assert_eq!(who(&goodbyes), [(None, 0, AnnounceEvent::Stopped)]);
                 v.on_failure(None, &goodbyes[0].job, "whatever it says", now);
@@ -694,10 +696,10 @@ mod tests {
                 assert!(goodbyes.is_empty(), "nobody can hear it");
                 v.on_cut_off(None, &first.job, now);
             }
-            let out = announce(&mut v, now);
+            let out = sent(&mut v, now);
             assert_eq!(who(&out), [(None, 1, AnnounceEvent::Started)]);
             v.on_cut_off(None, &first.job, now);
-            assert!(announce(&mut v, now).is_empty(), "that one is over");
+            assert!(sent(&mut v, now).is_empty(), "that one is over");
         }
     }
 
