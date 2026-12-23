@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use apitorrent_netif::{Link, Net};
+use apitorrent_netif::{Link, Net, ONLY_OVER_I2P, is_i2p_host};
 use apitorrent_proxy::Proxy;
 use percent_encoding::percent_decode_str;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -39,8 +39,11 @@ fn redirect_policy(max: usize) -> redirect::Policy {
 pub(crate) const TOO_MANY: &str = "too many redirects";
 
 /// Redirects lead only to `http`/`https`, and never back to plain HTTP once the chain has
-/// used HTTPS (`secure`).
+/// used HTTPS (`secure`), nor to I2P.
 pub(crate) fn may_follow(secure: bool, next: &Url) -> Result<(), &'static str> {
+    if next.host_str().is_some_and(is_i2p_host) {
+        return Err(ONLY_OVER_I2P);
+    }
     match next.scheme() {
         "https" => Ok(()),
         "http" if secure => Err("refusing redirect from HTTPS to plain HTTP"),
@@ -135,6 +138,10 @@ impl Client {
 
     /// Send `request`. Only a GET or HEAD follows redirects.
     pub async fn send(&self, mut request: Request) -> Result<Response, RequestError> {
+        // The system's resolver, or the proxy, would be asked for the name.
+        if request.url().host_str().is_some_and(is_i2p_host) {
+            return Err(RequestError::Failed(ONLY_OVER_I2P.into()));
+        }
         authorize(&mut request).map_err(RequestError::Failed)?;
         match &self.way {
             Way::Open(client) => Ok(client.execute(request).await?),

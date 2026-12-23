@@ -18,6 +18,9 @@
 //! network interface, if the user bound to one. [`Http`] is the same for other downloads,
 //! and [`guarded`] for URLs that someone else chose.
 //!
+//! [`i2p`] announces to trackers on I2P. Nothing else here connects to an I2P name, or looks one
+//! up.
+//!
 //! Not yet supported: BEP 41 UDP URL options (the path and query of a `udp://` URL are
 //! ignored).
 //!
@@ -32,6 +35,7 @@ mod client;
 mod error;
 pub mod guarded;
 pub mod http;
+pub mod i2p;
 pub mod passkey;
 mod strict;
 mod tls;

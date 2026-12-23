@@ -722,6 +722,7 @@ name = "apitorrent-tracker"
 version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
+ "apitorrent-i2p",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
@@ -729,6 +730,8 @@ dependencies = [
  "base64 0.23.1",
  "http",
  "http-body",
+ "http-body-util",
+ "hyper",
  "hyper-util",
  "percent-encoding",
  "proptest",

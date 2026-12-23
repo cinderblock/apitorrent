@@ -88,6 +88,9 @@ fn parse_url(url: &str) -> Result<(Url, Scheme), TrackerError> {
         "udp" => Scheme::Udp,
         other => return Err(TrackerError::UnsupportedScheme(other.into())),
     };
+    if parsed.host_str().is_some_and(apitorrent_netif::is_i2p_host) {
+        return Err(TrackerError::OnlyOverI2p);
+    }
     Ok((parsed, scheme))
 }
 
@@ -514,7 +517,7 @@ impl UdpPath<'_> {
 
 /// Turn an HTTP status and body into a result. Trackers often send a bencoded
 /// `failure reason` with an error status; that is more useful than the status alone.
-fn interpret<T>(
+pub(crate) fn interpret<T>(
     status: StatusCode,
     body: &[u8],
     parse: impl Fn(&[u8]) -> Result<T, TrackerError>,
@@ -536,6 +539,12 @@ mod tests {
             parse_url("wss://t.example/announce"),
             Err(TrackerError::UnsupportedScheme(s)) if s == "wss"
         ));
+        for url in ["http://a.i2p/announce", "https://A.I2P.", "udp://a.i2p:80"] {
+            assert!(
+                matches!(parse_url(url), Err(TrackerError::OnlyOverI2p)),
+                "{url}"
+            );
+        }
         assert!(matches!(
             parse_url("not a url"),
             Err(TrackerError::InvalidUrl(_))

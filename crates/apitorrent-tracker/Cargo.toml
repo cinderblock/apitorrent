@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-bencode.workspace = true
+apitorrent-i2p.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-wire.workspace = true
 apitorrent-netif.workspace = true
@@ -18,6 +19,9 @@ base64.workspace = true
 # For a client bound to one network interface, over connections of our own (see `bound`).
 http = "1"
 http-body = "1"
+# For trackers on I2P, over streams its router gives us.
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 percent-encoding.workspace = true
 rand.workspace = true
