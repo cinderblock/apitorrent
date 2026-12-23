@@ -111,7 +111,9 @@ without WebSocket trackers has none.
 - [x] The Network page and a torrent's peers and trackers, looked at in a headless browser with mocked
       answers: light and dark, 1280, 390, and 320 px, English and German. Two layout fixes
 - [x] Full CI on the joined branch (`e6219e0b`), with the leak tests seeing WebRTC:
-      [51339344971](https://github.com/cinderblock/apitorrent/actions/runs/51339344971)
+      [51339344971](https://github.com/cinderblock/apitorrent/actions/runs/51339344971). Again on
+      `dc8e806b`, on Linux, Windows, and macOS:
+      [51370841911](https://github.com/cinderblock/apitorrent/actions/runs/51370841911)
 
 ## Checked with a real browser
 
@@ -165,6 +167,17 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   whoever sent a ping, which we do every minute, and the seeding peers were away for 10–20 seconds each
   time. It answers pings now, as real trackers do. What stays true: an announce that finds nobody is
   only repeated when the tracker's interval is over, 2 minutes by default.
+- The leak test's hangs in CI were a deadlock in the engine, older than WebTorrent (since `d0f8ee18`,
+  2026-12-20). `SkeyIndex::lookup` kept the table of keys locked while it waited for the torrents: a
+  guard made inside an expression lives to the end of the whole expression. `add_torrent` and
+  `unregister` lock them the other way around. Stack dumps show both sides stuck. Repeating the test's
+  start hung 43 times in 563 ([run](https://github.com/cinderblock/apitorrent/actions/runs/51364904511)),
+  on the code before and after the third review alike. Fixed in `dc8e806b`, with a test that
+  fails without it. Since then none of 915 repeated starts and none of 24 full runs hung
+  ([run](https://github.com/cinderblock/apitorrent/actions/runs/51370811393)). The two hangs noted in
+  `ISSUES.md` before left no stacks, so that they were this one is likely, not shown.
+- The repeats also found what isn't WebTorrent's either: when the server stops, a DNS or tracker answer
+  that comes just after is refused around the VPN. About 1 run in 240, on master too. In `ISSUES.md`.
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.

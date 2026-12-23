@@ -177,23 +177,16 @@ address but no default route: `ERROR apitorrentd: could not start error=I/O erro
 run `apitorrentd` in a container on it. Why it matters: a server that starts before its network is up,
 or on a network without a gateway, stays down.
 
-## The network interface leak test can hang in CI
+## Stopping the server can send a few packets around the VPN
 
-Seen 2026-12-21 9:55 PM PST (2026-12-22 05:55Z) in [CI run
-50982411553](https://github.com/cinderblock/apitorrent/actions/runs/50982411553), Rust
-(ubuntu-latest), step "Network interface leak test". `spaces_keep_to_their_own_interfaces` and
-`two_vpns_share_the_torrents_and_a_backup_waits` passed within 2.5 minutes, but
-`a_bound_daemon_sends_nothing_any_other_way` (`crates/apitorrentd/tests/interface_leak.rs`) printed
-nothing more after "started that way: still nothing of it goes out" and ran for 38 minutes until the
-run was cancelled. The step passed in the 10 runs before it, in about 2.5 minutes each. To
-reproduce: `cargo test --locked --test interface_leak -- --ignored --nocapture` as root on Linux,
-repeated. Why it matters: CI holds a runner for up to the job's time limit, and the master runs
-queued behind it wait.
-
-Again 2026-12-22 12:51 PM PST (20:51Z) in [CI run
-51163223863](https://github.com/cinderblock/apitorrent/actions/runs/51163223863) (first attempt),
-in another test: `two_vpns_share_the_torrents_and_a_backup_waits` never printed its first step,
-while the other two passed. It ran for 42 minutes until the run was cancelled; the re-run passed.
+Seen 2026-12-23 8:09–8:18 AM PST (16:09–16:18Z) in the network interface leak test on Linux,
+`spaces_keep_to_their_own_interfaces`: 3 of 721 runs failed, one each on master (`b6cd57cc`),
+`1570d7f7`, and `dc8e806b` ([run](https://github.com/cinderblock/apitorrent/actions/runs/51376597587)).
+"two spaces on two VPNs: 3 packets leaked": ICMP "port unreachable" (`protocol 1`, starting `03, 03`)
+from the VPN's address to the DNS server, and once to a UDP tracker, on the ordinary network, within
+about 10 ms of "core stopped". To reproduce: that test alone, four copies at a time, for about 20
+minutes. Why it matters: such a packet quotes the answer it refuses, so the ordinary network can see
+which DNS server or tracker was asked, and perhaps for which name. It also makes CI fail now and then.
 
 ## Web: some colored labels are a little too faint in the light theme
 
