@@ -12,7 +12,7 @@ repository.workspace = true
 apitorrent-memory.workspace = true
 apitorrent-types.workspace = true
 # Times in the log saved as a file.
-jiff = "0.2"
+jiff = "1.1"
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
