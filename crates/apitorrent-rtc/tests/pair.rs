@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use apitorrent_rtc::{Channel, Error, Hub, Port, Reach, Sending};
+use apitorrent_rtc::{Answer, Channel, Error, Hub, Port, Reach, Sending, TheirOffer};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::UdpSocket;
 
@@ -77,9 +77,14 @@ async fn end() -> End {
     end_with(None, |_| true).await
 }
 
+fn answer(end: &End, offer: &str) -> (String, Answer) {
+    let offer = TheirOffer::read(offer).unwrap();
+    end.hub.answer(offer, &end.reach).unwrap()
+}
+
 async fn connect(a: &End, b: &End) -> (Channel, Channel) {
     let (offer, offered) = a.hub.offer(&a.reach).unwrap();
-    let (answer, answering) = b.hub.answer(&offer, &b.reach).unwrap();
+    let (answer, answering) = answer(b, &offer);
     let (at_a, at_b) = tokio::join!(offered.accept(&answer, LIMIT), answering.connect(LIMIT));
     (at_a.unwrap(), at_b.unwrap())
 }
@@ -197,7 +202,7 @@ async fn a_dropped_connection_ends_with_everything_unsent() {
 async fn one_that_never_opens_is_gone_in_time() {
     let (a, b) = (end().await, end().await);
     let (offer, offered) = a.hub.offer(&a.reach).unwrap();
-    let (answer, answering) = b.hub.answer(&offer, &b.reach).unwrap();
+    let (answer, answering) = answer(&b, &offer);
     // Nobody is there to answer.
     drop(answering);
     let short = Duration::from_millis(700);
@@ -215,7 +220,7 @@ async fn nothing_goes_to_an_address_that_is_refused() {
         a.reach.local = local;
         let b = end().await;
         let (offer, offered) = b.hub.offer(&b.reach).unwrap();
-        let (answer, answering) = a.hub.answer(&offer, &a.reach).unwrap();
+        let (answer, answering) = answer(&a, &offer);
         // Not even in answer to the checks that come from there.
         let (theirs, ours) = tokio::join!(offered.accept(&answer, short), answering.connect(short));
         assert!(matches!(theirs, Err(Error::Timeout)));

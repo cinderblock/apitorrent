@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_engine::{
-    AddTorrent, PeerHost, ProxySettings, Session, SessionConfig, TorrentHandle, Transport, Via,
-    WebRtc,
+    AddTorrent, EntryParams, PeerHost, ProxySettings, Session, SessionConfig, TorrentHandle,
+    Transport, Via, WebRtc,
 };
 use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 use apitorrent_proxy::testing::TestProxy;
@@ -385,6 +385,32 @@ async fn a_removed_tracker_that_refused_is_left() {
     peer.handle.set_trackers(0, Vec::new()).await;
     let left = || tracker.log().last().unwrap()["event"] == "stopped";
     eventually("the goodbye", left).await;
+}
+
+/// The tracker takes two entries of a torrent for one peer, and one's goodbye for the other's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_entry_stays_announced_when_another_leaves() {
+    let tracker = WebSocketTracker::start().await.unwrap();
+    let torrent = torrent(&tracker, Version::V1, &Kind::default());
+    let peer = Peer::start(config(), &torrent, false).await;
+    let events = || -> Vec<String> {
+        let log = tracker.log();
+        let event = |m: &serde_json::Value| m["event"].as_str().unwrap_or_default().to_owned();
+        log.iter().map(event).collect()
+    };
+    let count = |event: &str| events().iter().filter(|e| *e == event).count();
+    eventually("the first entry", || count("started") == 1).await;
+    peer.handle.pause_entry(0).await;
+    eventually("its goodbye", || count("stopped") == 1).await;
+    peer.handle.add_entry(EntryParams::new(1)).await;
+    eventually("the second entry", || count("started") == 2).await;
+    // The older one takes over, and then the newer one leaves.
+    peer.handle.resume_entry(0).await;
+    eventually("the first again", || count("started") == 3).await;
+    peer.handle.pause_entry(1).await;
+    eventually("the second's goodbye", || count("stopped") == 2).await;
+    let announced = || events().last().is_some_and(|e| e != "stopped");
+    eventually("the first after that", announced).await;
 }
 
 /// Paused and resumed while its first announce is under way, a torrent ends up announced, and

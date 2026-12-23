@@ -21,7 +21,6 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -123,21 +122,27 @@ pub enum Introduction {
 /// and whoever stops the torrent meanwhile says so here, which takes no time. Clones are the
 /// same one.
 #[derive(Debug, Clone)]
-pub struct Wanted(Arc<AtomicBool>);
+pub struct Wanted(Arc<watch::Sender<bool>>);
 
 impl Wanted {
     #[expect(clippy::new_without_default, reason = "it says which way it starts")]
     pub fn new() -> Self {
-        Self(Arc::new(AtomicBool::new(true)))
+        Self(Arc::new(watch::Sender::new(true)))
     }
 
     /// Not any more, for good. An announce that hasn't been sent yet won't be.
     pub fn end(&self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.0.send_replace(false);
     }
 
     pub fn holds(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        *self.0.borrow()
+    }
+
+    /// Returns once it isn't.
+    pub async fn ended(&self) {
+        let mut wanted = self.0.subscribe();
+        let _ = wanted.wait_for(|wanted| !wanted).await;
     }
 }
 
@@ -682,7 +687,8 @@ impl Connection {
                 Ok(())
             }
             Command::Answer { reply, sdp } => {
-                let Some(swarm) = self.swarms.get(&reply.hash) else {
+                let swarm = self.swarms.get(&reply.hash);
+                let Some(swarm) = swarm.filter(|s| s.wanted.holds()) else {
                     return Ok(());
                 };
                 if !reply.ends.like(&ends) {

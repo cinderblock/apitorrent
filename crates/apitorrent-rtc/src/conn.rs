@@ -240,6 +240,16 @@ impl Offer {
     }
 }
 
+/// Someone's offer, read, which costs next to nothing.
+#[derive(Debug)]
+pub struct TheirOffer(Description);
+
+impl TheirOffer {
+    pub fn read(offer: &str) -> Result<Self, Error> {
+        Description::read(offer).map(Self)
+    }
+}
+
 /// An answer of ours to someone's offer, to be sent to them.
 #[derive(Debug)]
 pub struct Answer {
@@ -264,8 +274,8 @@ impl Hub {
     }
 
     /// Answer an offer.
-    pub fn answer(&self, offer: &str, reach: &Reach) -> Result<(String, Answer), Error> {
-        let theirs = Description::read(offer)?;
+    pub fn answer(&self, offer: TheirOffer, reach: &Reach) -> Result<(String, Answer), Error> {
+        let TheirOffer(theirs) = offer;
         let active = theirs.setup != Setup::Active;
         let (side, mut description) = Side::new(self, reach)?;
         description.setup = if active {

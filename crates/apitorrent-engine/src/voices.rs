@@ -209,6 +209,11 @@ impl Voices {
                 let jobs = v.announcer.stop(now, totals(v.id));
                 out.extend(jobs.into_iter().map(|j| v.outgoing(j)));
                 v.identity = p.identity;
+            } else if v.uplink.id != p.uplink.id && v.uplink.net.is_up() {
+                // A WebSocket tracker knows it by its connection, whose end would end what is
+                // announced over the new one meanwhile. So it hears goodbye first.
+                let jobs = v.announcer.stop_at(now, totals(v.id), is_websocket);
+                out.extend(jobs.into_iter().map(|j| v.outgoing(j)));
             }
             let moved = v.uplink.id != p.uplink.id || v.generation != generation;
             v.uplink = p.uplink;
@@ -667,6 +672,33 @@ mod tests {
         v.fit(&route(&up, 0, false), now, totals);
         let out = announce(&mut v, now);
         assert_eq!((out.len(), out[0].job.url.as_str()), (1, WS));
+    }
+
+    /// Whatever is under way when a private torrent moves, its WebSocket tracker is announced
+    /// to from the new place.
+    #[test]
+    fn a_websocket_tracker_follows_a_private_torrent() {
+        const WS: &str = "wss://tracker.example";
+        for old_is_up in [true, false] {
+            let up = [Uplink::for_test(0), Uplink::for_test(1)];
+            let now = Instant::now();
+            let mut v = voices(&[WS], true, &route(&up, 0, false), now);
+            let first = announce(&mut v, now).remove(0);
+            up[0].net.set_in_use(old_is_up);
+            let goodbyes = v.fit(&route(&up, 1, false), now, totals);
+            assert!(announce(&mut v, now).is_empty(), "one at a time");
+            if old_is_up {
+                assert_eq!(who(&goodbyes), [(None, 0, AnnounceEvent::Stopped)]);
+                v.on_failure(None, &goodbyes[0].job, "whatever it says", now);
+            } else {
+                assert!(goodbyes.is_empty(), "nobody can hear it");
+                v.on_cut_off(None, &first.job, now);
+            }
+            let out = announce(&mut v, now);
+            assert_eq!(who(&out), [(None, 1, AnnounceEvent::Started)]);
+            v.on_cut_off(None, &first.job, now);
+            assert!(announce(&mut v, now).is_empty(), "that one is over");
+        }
     }
 
     /// WebRTC is IP, straight to the peer, and a WebSocket tracker is only good for that.
