@@ -215,7 +215,7 @@ What each client covers, for the partly and plugin icons above.
 
 #### RSS with download rules
 
-- <img src="icons/clients/deluge-plugin.svg" width="22" height="18" alt="with plugin or app" align="absmiddle"> **Deluge:** The YaRSS2 plugin checks RSS feeds and adds torrents that match your subscriptions. [YaRSS2 plugin](https://dev.deluge-torrent.org/wiki/Plugins/YaRSS2)
+- <img src="icons/clients/deluge-plugin.svg" width="22" height="18" alt="with plugin or app" align="absmiddle"> **Deluge:** The YaRSS2 plugin checks RSS feeds and adds torrents that match your subscriptions. [YaRSS2 plugin](https://github.com/TSA3000/deluge-yarss2-webui#requirements)
 
 #### Keep the latest release, retire the old
 

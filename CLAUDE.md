@@ -37,6 +37,8 @@ expect from a client apitorrent has. When a change adds or finishes one, update 
 `docs/features.json` in the same commit and run `bun run features`. Omit another client's key
 when the feature isn't confirmed there; never mark it as missing. A "partly" or "plugin" entry
 needs one sentence on what the client does cover, and a link to its own docs, source, or plugin.
+Only torrent and download programs, and add-ons made for them, count toward another client's
+coverage: a general tool that happens to do the same job doesn't (the user, 2026-12-23).
 
 ## The interface's text
 
