@@ -1,0 +1,143 @@
+# Faster peers: choose TCP or uTP by measuring, then batch uTP packets
+
+Approved by the user on 2026-12-23: "Ok. Run them behind the pacer". Branch: `t3/adaptive-transport`.
+Background: "Where more speed could come from" in [client-benchmarks.md](client-benchmarks.md).
+
+## Goal
+
+1. When a uTP download is held back by a window and the link has room, move that peer to TCP.
+   With Transmission seeding, the benchmark took 98.3 s over uTP and 49.4 s over TCP.
+2. Then lower uTP's CPU cost (10.3–12.9 s/GiB, against about 5 over TCP) by moving several
+   packets per system call.
+
+uTP stays the first choice, and still gives way when the link is full.
+
+## Decisions already made
+
+- One small step per timed message. No subagents, no repeated reviews (the user: spend little).
+- The published benchmark numbers don't change. A new benchmark needs a slot on the build host.
+- Builds and tests run on the build host only.
+
+## Idea 1: design
+
+**First version: downloads only, on connections we opened.** Uploads stay on uTP, because giving
+way on the user's upload link is what uTP is for. Inbound peers come later, if at all: their uTP
+port may not be the port they listen on.
+
+**When to switch.** All of these, for about 10 seconds in a row:
+
+- The peer has unchoked us, and we always had requests waiting with it.
+- The rate is steady, and worth the trouble (start with 2 MB/s or more).
+- Bytes per round trip (rate × smoothed RTT) stay flat. A sender with room to grow would grow.
+- Packets reach us with little queuing: well under LEDBAT's 100 ms target.
+- Our own limits aren't the cause: no rate limit in force, disk keeping up.
+
+We can't see the sender's window, so this is a guess from its effects. A sender with an upload
+limit looks the same. That's why the result is measured after the switch, and each address gets
+one try.
+
+**How to switch**, without ever showing the peer two handshaken connections:
+
+1. Open a TCP connection to the same address. Send nothing on it. If it fails, note that and
+   stay on uTP: nothing was lost.
+2. Stop sending new requests on uTP, and let the outstanding ones arrive (2 s at most).
+3. Close uTP and wait for the peer to acknowledge it (or one more round trip).
+4. Send the handshake on the waiting TCP connection, encrypted by the same rules as any dial.
+5. If the handshake fails, dial uTP again at once, skipping the usual 10 s wait.
+
+**Remember the result** per address, in a capped map like `utp_hints`: TCP was at least 1.25×
+faster (dial TCP first next time), no faster (leave it alone), or unreachable.
+
+**Never switch** holepunched, proxied, I2P, WebRTC, or SSL-torrent peers, or when TCP is off.
+
+## Idea 1: risks
+
+- **The second connection is refused.** The handshake goes out only after uTP is closed. Our
+  `keep_duplicate` and libtorrent's `peer_list::new_connection` both refuse a second connection
+  in the same direction.
+- **The peer hasn't noticed the close yet.** Step 3 waits. If it still refuses, go back to uTP.
+- **We lose our unchoke, and wait for another.** The biggest cost. A seed with free slots should
+  unchoke soon; a busy one may take much longer, or give the slot away. So switch only when
+  there's plenty left to download (start with 60 s or more at the current rate), and one peer at
+  a time per torrent.
+- **The peer is full and gives our place away.** Same limits. It can't be ruled out.
+- **TCP fills a link that uTP would have shared.** Switch only while queuing is low. If delay on
+  the remaining uTP peers later stays near the target, stop switching. A connection already on
+  TCP doesn't go back in this version, so yielding must be measured before this is on by default.
+- **A wrong guess repeats.** One try per address, and the outcome is remembered.
+
+## Idea 1: tests
+
+- **Decision** (pure function, no sockets): window-limited, link full, sender-limited, choked, too
+  few requests, slow link, nearly finished, rate limited, clock jumps.
+- **Receive-side delay** in the uTP simulator (`apitorrent-utp/tests/sim.rs`): a small sender
+  window on an empty link reads as low delay; a full queue reads as high; clock drift doesn't
+  look like queuing.
+- **Switch** (engine loopback tests): succeeds; TCP refused; handshake fails, then back to uTP;
+  peer refuses duplicates; the torrent is stopped or the network changes midway; blocks that
+  arrived aren't downloaded again; the torrent's totals stay right.
+- **Yielding**: a TCP flow shares the bottleneck, with and without the switch.
+- **Real clients** on the build host, in a slot: Transmission, qBittorrent, and Deluge seeding; one and
+  four seeders; and one run where the seeder's slots are all taken.
+
+**Stop here if** the first real run with Transmission seeding isn't at least 1.25× faster, or
+yielding gets clearly worse.
+
+## Idea 2: design
+
+- Receive several datagrams per call and hand them to the driver as one batch. Today each costs a
+  `recv_from`, a copy, and a channel send.
+- Send the driver's `outbox` in batches: add a batch call to the `Transport` trait, with
+  one-at-a-time as its default.
+- The workspace denies `unsafe`, so this needs a crate with a safe interface. First candidate:
+  `quinn-udp`, not a dependency yet. **Check before choosing:** Linux, Windows, and macOS support,
+  its license, and whether it works with `apitorrent_netif::Datagrams`.
+- `Datagrams` must keep its interface binding (nothing may go around the VPN) and its late refusals.
+
+Risks: a batch leaves as a burst, which can overflow a small router queue, so cap its size; delay
+samples need each packet's own arrival time, and a batch gives them one; merged packets must share
+one size and one destination.
+
+Tests: the existing uTP tests with batching on and off; mixed sizes and addresses; a send that is
+cut short partway; the VPN binding tests; CPU per GiB and system calls per GiB before and after.
+
+**Stop here if** a profile of the current build doesn't show most uTP CPU going to per-packet
+system calls. In a profile of an earlier build, 68% was in the kernel.
+
+## Steps
+
+- [x] 1. This plan.
+- [ ] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests. **Next.**
+- [ ] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
+- [ ] 4. The decision as a pure function, with tests. It only logs what it would do.
+- [ ] 5. The switch, behind a setting that is off, with loopback tests.
+- [ ] 6. Real clients in a build host slot. Go or stop.
+- [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
+- [ ] 8. Idea 2: profile the current build. Go or stop.
+- [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
+
+## Findings
+
+From reading code on 2026-12-23. None of it has been tested against a running client.
+
+- `run_outbound` gets a boxed stream (`BoxIo`), so `UtpStream::stats()` is out of reach afterwards.
+  Step 3 keeps a stats handle beside it.
+- `Stats.queuing_delay` is about packets we send. For downloads we need the delay of packets
+  coming in. We already compute it to report to the peer (`reply_micro`), but keep no baseline.
+- libtorrent 2.0.11 looks for duplicates by IP address in `new_connection`. An open TCP connection
+  with no handshake shouldn't count as one, because the peer doesn't know its torrent yet.
+- Transmission makes a new peer record for each inbound connection when its handshake ends. It
+  also has a duplicate check when it learns a peer's listening port.
+- `ISSUES.md` lists uTP links failing now and then in the engine tests on Windows. Check there
+  before blaming this work.
+
+## Open questions
+
+1. On by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
+   The user decides.
+
+## Things not to do
+
+- Don't open a second handshaken connection to compare speeds.
+- Don't switch uploads.
+- Don't merge with the switch on by default before step 7.
