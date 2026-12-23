@@ -51,6 +51,8 @@ that traffic stops, the UI says why, and it resumes by itself.
 9. [x] Gemini review of the new UI text and the README bullet
 10. [x] Follow-up: the leak test failed once in CI on Linux. Cause and fix below. Repeated runs
     on the build host: 32 of 40 passed without the fix, 60 of 60 with it
+11. [x] Follow-up: nothing is refused around the VPN when the server stops, or changes its
+    interface. Cause and fix below
 
 ## Findings
 
@@ -86,6 +88,22 @@ that traffic stops, the UI says why, and it resumes by itself.
   has taken the VPN away, Linux resets it without the pin: CI's failure), a peer connection
   dropped between connecting and its first use, and a DNS answer after its socket was closed
   (ICMP "unreachable" to the DNS server).
+- Step 11: `spaces_keep_to_their_own_interfaces` failed in 3 of 721 runs, on master too
+  ([run](https://github.com/cinderblock/apitorrent/actions/runs/51376597587)): the server had stopped, a DNS or tracker answer came just
+  after, and Linux refused it over the ordinary network, quoting it. Looking for the same elsewhere
+  found worse: when the server or a space changed its interface, uTP and WebRTC peers went on
+  sending to the closed port for many seconds, each packet refused around the VPN. The new test,
+  `nothing_closes_while_answers_are_on_their_way`, failed 3 of 3 times without the fix.
+  Removing a torrent was fine already: its sockets stayed 5 seconds.
+- Step 11, the choice: sockets stay open for a moment, because once a socket is gone, only an
+  administrator's `ip rule` or firewall decides where Linux answers from. That isn't enough for
+  peers, so they are told (a uTP reset, a DTLS `close_notify`), and a late uTP packet is reset
+  through the pinned socket.
+- Step 11: the first version still failed 2 of 257 times ([run](https://github.com/cinderblock/apitorrent/actions/runs/51386820456)).
+  WebRTC peers that were still connecting weren't told: a new network dropped those connections
+  silently, and str0m's `close()` is refused while SCTP opens, without a `close_notify`. Now the
+  connection is finished first, for 0.4 seconds at most. Since then none of 841 runs of the new test
+  and none of 672 of the old one failed ([run](https://github.com/cinderblock/apitorrent/actions/runs/51394603910)).
 - reqwest can't be given a socket: `connector_layer` wraps its connector, but the connection
   type can't be made outside reqwest. So bound requests use hyper-util's client with a
   connector of ours, and reqwest's request, response, and body types. This also ends the

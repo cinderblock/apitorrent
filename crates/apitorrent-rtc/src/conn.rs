@@ -47,6 +47,15 @@ const LINGER: Duration = Duration::from_secs(10);
 /// How long what was written last may take to leave once our side has closed.
 const FLUSH: Duration = Duration::from_secs(2);
 
+/// How long a connection that is still being made may take until the other side can be told that
+/// it won't be.
+const GOODBYE: Duration = Duration::from_millis(400);
+
+/// How often a goodbye is sent, and how far apart. DTLS doesn't repeat one that got lost, and then
+/// the other side would keep us for half a minute.
+const GOODBYES: usize = 3;
+const AGAIN: Duration = Duration::from_millis(50);
+
 /// How long the other side may take nothing of what we have for it.
 const STUCK: Duration = Duration::from_mins(2);
 
@@ -165,6 +174,7 @@ impl Side {
     /// Both descriptions are known: start. `offered` when the first was ours, and `active`
     /// when we open the DTLS connection.
     fn start(mut self, theirs: Description, offered: bool, active: bool) -> Result<Driver, Error> {
+        self.seat.start();
         let mut api = self.rtc.direct_api();
         api.set_ice_controlling(offered);
         api.set_remote_ice_credentials(IceCreds {
@@ -197,6 +207,7 @@ impl Side {
             local: self.local,
             channel: None,
             remote: None,
+            connected: false,
             unread: Vec::new(),
             read: 0,
             paused: false,
@@ -302,6 +313,8 @@ struct Driver {
     channel: Option<ChannelId>,
     /// Where the last DTLS went, which is the path ICE chose.
     remote: Option<SocketAddr>,
+    /// Whether both sides have the keys.
+    connected: bool,
     /// What has arrived and nobody has read; the first `read` bytes have been.
     unread: Vec<u8>,
     read: usize,
@@ -310,30 +323,88 @@ struct Driver {
 }
 
 impl Driver {
+    /// Open the channel. The connection has a task of its own from the start, so that it can say
+    /// goodbye when nobody waits for it any more.
     async fn open(mut self, limit: Duration) -> Result<Channel, Error> {
-        let opening = async {
-            loop {
-                let next = self.pump().await?;
-                if let (Some(_), Some(remote)) = (self.channel, self.remote) {
-                    return Ok::<_, Error>(remote);
-                }
-                self.wait(next).await?;
-            }
-        };
-        let remote = tokio::time::timeout(limit, opening)
-            .await
-            .map_err(|_| Error::Timeout)??;
-        let (ours, theirs) = tokio::io::duplex(PIPE);
-        let (guard, dropped) = oneshot::channel();
+        let (mut waiting, opened) = oneshot::channel();
         tokio::spawn(async move {
+            let hub = self.seat.hub().clone();
+            let opening = tokio::select! {
+                opening = tokio::time::timeout(limit, self.opening()) => {
+                    opening.unwrap_or(Err(Error::Timeout))
+                }
+                () = waiting.closed() => Err(Error::Closed),
+                () = hub.left() => Err(Error::PortClosed),
+            };
+            let remote = match opening {
+                Ok(remote) => remote,
+                Err(error) => {
+                    // One that had its time and still has no keys gets no more.
+                    if self.connected || !matches!(error, Error::Timeout) {
+                        self.leave().await;
+                    }
+                    drop(self.seat);
+                    let _ = waiting.send(Err(error));
+                    return;
+                }
+            };
+            let (ours, theirs) = tokio::io::duplex(PIPE);
+            let (guard, dropped) = oneshot::channel();
+            let stream = Stream(theirs, guard);
+            // With nobody there to take it, it is dropped, and the connection ends.
+            let _ = waiting.send(Ok(Channel { stream, remote }));
             if let Err(error) = self.run(ours, dropped).await {
                 tracing::debug!(%error, "WebRTC connection ended");
             }
         });
-        Ok(Channel {
-            stream: Stream(theirs, guard),
-            remote,
-        })
+        opened.await.unwrap_or(Err(Error::Closed))
+    }
+
+    /// Returns the other side's address.
+    async fn opening(&mut self) -> Result<SocketAddr, Error> {
+        loop {
+            let next = self.pump().await?;
+            if let (Some(_), Some(remote)) = (self.channel, self.remote) {
+                return Ok(remote);
+            }
+            self.wait(next).await?;
+        }
+    }
+
+    /// Tell the other side that we go. Otherwise it would go on sending for half a minute, to a
+    /// port that may be gone. Before both have the keys it can't be told, so a connection that is
+    /// still being made is made first, if that is quick.
+    async fn leave(&mut self) {
+        let closing = async {
+            loop {
+                let next = self.pump().await?;
+                // Refused while SCTP is opening, and then nothing would be sent.
+                if self.connected && self.rtc.close().is_ok() {
+                    return Ok::<_, Error>(());
+                }
+                self.wait(next).await?;
+            }
+        };
+        if !matches!(tokio::time::timeout(GOODBYE, closing).await, Ok(Ok(()))) {
+            return;
+        }
+        let mut goodbye = Vec::new();
+        loop {
+            match self.rtc.poll_output() {
+                Ok(Output::Transmit(t)) => {
+                    self.seat.send(&t.contents, t.destination).await;
+                    goodbye.push(t);
+                }
+                Ok(Output::Event(_)) => {}
+                Ok(Output::Timeout(_)) | Err(_) => break,
+            }
+        }
+        for _ in 1..GOODBYES {
+            tokio::time::sleep(AGAIN).await;
+            for t in &goodbye {
+                self.seat.send(&t.contents, t.destination).await;
+            }
+        }
     }
 
     /// Wait for a datagram, or for the time str0m wants to be woken at.
@@ -401,6 +472,7 @@ impl Driver {
 
     fn on_event(&mut self, event: Event) -> ControlFlow<()> {
         match event {
+            Event::Connected => self.connected = true,
             Event::ChannelOpen(id, _) => {
                 // One channel is all there is to a peer. More would only take up memory.
                 if self.channel.is_some_and(|known| known != id) {
@@ -447,20 +519,23 @@ impl Driver {
         dropped: oneshot::Receiver<()>,
     ) -> Result<(), Error> {
         let (mut from_app, mut to_app) = tokio::io::split(pipe);
-        let left = async {
+        let hub = self.seat.hub().clone();
+        let unwanted = async {
             // Nothing is ever sent.
             let _ = dropped.await;
             tokio::time::sleep(FLUSH).await;
         };
         let result = tokio::select! {
             result = self.relay(&mut from_app, &mut to_app) => result,
-            () = left => Ok(()),
+            () = unwanted => Ok(()),
+            () = hub.left() => Err(Error::PortClosed),
         };
-        if result.is_ok() {
-            // Ours to close. Say so, as far as that goes without waiting.
-            let _ = self.rtc.close();
-            let _ = self.pump().await;
-        } else {
+        if matches!(result, Ok(()) | Err(Error::PortClosed)) {
+            self.leave().await;
+        }
+        if result.is_err() {
+            // Whoever waits for the port to close waits for this.
+            drop(self.seat);
             let rest = &self.unread[self.read..];
             let _ = tokio::time::timeout(LINGER, to_app.write_all(rest)).await;
         }

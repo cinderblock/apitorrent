@@ -177,7 +177,14 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   ([run](https://github.com/cinderblock/apitorrent/actions/runs/51370811393)). The two hangs noted in
   `ISSUES.md` before left no stacks, so that they were this one is likely, not shown.
 - The repeats also found what isn't WebTorrent's either: when the server stops, a DNS or tracker answer
-  that comes just after is refused around the VPN. About 1 run in 240, on master too. In `ISSUES.md`.
+  that comes just after is refused around the VPN. About 1 run in 240, on master too. Fixed on
+  `fix/stop-leak`: step 11 of `plans/bind-interface.md`.
+- **A WebRTC goodbye could get lost.** `carries_bytes_over_a_bad_line` failed once on Windows
+  ([run](https://github.com/cinderblock/apitorrent/actions/runs/51392903441), first attempt). DTLS
+  sends `close_notify` once and never again, so without it the other side kept the connection until
+  20 seconds after its checks failed. It is sent three times now. With one, the same failure came
+  back in 1 of 1,032 runs on Windows; with three, in none of 7,638 on Windows and Linux
+  ([run](https://github.com/cinderblock/apitorrent/actions/runs/51409152039)).
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.

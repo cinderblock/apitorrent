@@ -187,6 +187,10 @@ impl SessionConfig {
 /// How many piece events a slow receiver may fall behind by.
 const PIECE_EVENTS: usize = 4096;
 
+/// How long [`Session::stop`] waits for what was sent to us before we closed. DNS servers and
+/// trackers mostly answer within a second.
+const LAST_ANSWERS: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// How the session uses a proxy (see [`Session::set_proxy`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProxySettings {
@@ -866,8 +870,22 @@ impl Session {
         Ok(futures_util::future::join_all(each).await)
     }
 
-    /// Remove the router's port forwards, before shutting down.
-    pub async fn stop_port_mapping(&self) {
+    /// Go off the network, before the program ends: remove the router's port forwards, and close
+    /// what is bound to a network interface. Nothing opens there again.
+    ///
+    /// Linux answers a datagram for a port that nobody has any more over whatever interface it
+    /// likes, quoting it, so the ordinary network would see who we talked to and what they said. So
+    /// on Linux this waits a moment, while the sockets take what is still on its way.
+    pub async fn stop(&self) {
+        self.stop_port_mapping().await;
+        let shared = self.shared.clone();
+        let stopping = tokio::task::spawn_blocking(move || shared.stop_networks()).await;
+        if stopping.unwrap_or(true) && cfg!(target_os = "linux") {
+            tokio::time::sleep(LAST_ANSWERS).await;
+        }
+    }
+
+    async fn stop_port_mapping(&self) {
         let mappers = self.shared.uplinks();
         let mappers = mappers.iter().map(|u| u.online().port_mapper.take());
         let mappers: Vec<_> = mappers.flatten().collect();

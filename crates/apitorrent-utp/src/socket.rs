@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
-use apitorrent_netif::Net;
+use apitorrent_netif::{Datagrams, Net};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -28,6 +28,9 @@ const UNRECOGNIZED_QUEUE: usize = 1024;
 
 /// The largest datagram we read.
 const MAX_DATAGRAM: usize = 64 * 1024;
+
+/// How long telling the peers that the socket closes may take. It is usually done at once.
+const GOODBYE: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// The UDP socket buffer sizes we ask the OS for.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
@@ -58,7 +61,7 @@ impl Transport for UdpSocket {
 /// A socket of our own. Its port is free once `_open` is gone, which [`UtpSocket::close`]
 /// waits for: fields are dropped in order, so the socket is closed by then.
 struct OwnSocket {
-    udp: UdpSocket,
+    udp: Datagrams,
     _open: watch::Sender<()>,
 }
 
@@ -104,9 +107,9 @@ struct Shared {
 type SharedRef = Arc<Mutex<Shared>>;
 
 impl Shared {
-    /// Fail the connection and tell its stream. Nothing is sent.
-    fn abandon(&mut self, now: Instant) {
-        let _ = self.conn.reset(now);
+    /// Fail the connection and tell its stream. Returns the packet that tells the peer.
+    fn abandon(&mut self, now: Instant) -> Option<Vec<u8>> {
+        let reset = self.conn.reset(now);
         let wakers = [
             self.read_waker.take(),
             self.write_waker.take(),
@@ -115,6 +118,7 @@ impl Shared {
         for waker in wakers.into_iter().flatten() {
             waker.wake();
         }
+        reset
     }
 }
 
@@ -265,8 +269,9 @@ impl UtpSocket {
         rx.await.map_err(|_| shut_down())?
     }
 
-    /// Stop at once, for when the network under the socket is gone. Open streams fail. The
-    /// port of a bound socket is free when this returns, even if other handles are left.
+    /// Stop at once, for when the network under the socket is gone. Open streams fail. When this
+    /// returns, the port of a bound socket is free to bind again, even if other handles are left.
+    /// (On a network interface only through a [`Net`] at first: see [`Datagrams`].)
     pub async fn close(&self) {
         let _ = self.inner.control.send(Control::Abort);
         if let Some(own) = &self.inner.own {
@@ -329,14 +334,42 @@ fn shut_down() -> io::Error {
 
 /// IPv6 sockets are IPv6-only, so an IPv4 socket can share the port. A dual-stack one would
 /// also see IPv4 peers as `::ffff:a.b.c.d`.
-fn bind_udp(net: &Net, addr: SocketAddr) -> io::Result<UdpSocket> {
-    let udp = net.udp_at(addr)?;
+fn bind_udp(net: &Net, addr: SocketAddr) -> io::Result<Datagrams> {
+    let mut udp = net.udp_at(addr)?;
+    udp.answer_late(refusal);
     // Bulk transfers need more than the default buffers (64 KiB on Windows). The OS may
     // grant less; that only costs throughput.
-    let socket = socket2::SockRef::from(&udp);
+    let socket = socket2::SockRef::from(&*udp);
     let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
     let _ = socket.set_send_buffer_size(SOCKET_BUFFER);
     Ok(udp)
+}
+
+/// The reset that ends the connection a datagram belongs to, if it is uTP. A peer may have missed
+/// that we closed it, and would go on sending what we never acknowledged.
+fn refusal(datagram: &[u8]) -> Option<Vec<u8>> {
+    if !looks_like_utp(datagram) {
+        return None;
+    }
+    let h = Packet::decode(datagram).ok()?.header;
+    (h.ty != PacketType::Reset).then(|| reset(h.connection_id, h.seq_nr, 0))
+}
+
+/// `ack_nr` is the number of the packet it answers, which tells the peer which connection it is
+/// about.
+fn reset(connection_id: u16, ack_nr: u16, timestamp: u32) -> Vec<u8> {
+    let h = Header {
+        ty: PacketType::Reset,
+        connection_id,
+        timestamp,
+        timestamp_diff: 0,
+        wnd_size: 0,
+        seq_nr: rand::random(),
+        ack_nr,
+    };
+    let mut out = Vec::with_capacity(HEADER_LEN);
+    packet::encode(&h, None, &[], &mut out);
+    out
 }
 
 async fn recv_loop(
@@ -423,6 +456,7 @@ impl Driver {
                 () = sleep_until(deadline) => self.on_timers(),
             }
             if self.aborted {
+                let _ = tokio::time::timeout(GOODBYE, self.send_out()).await;
                 return;
             }
             self.flush().await;
@@ -434,9 +468,13 @@ impl Driver {
             Control::Abort => {
                 self.aborted = true;
                 let now = Instant::now();
-                for s in self.conns.values() {
-                    // The peer notices by itself.
-                    lock(s).abandon(now);
+                // Told, the peers don't go on sending to a port that is closed. Nothing arrives
+                // when the network is gone, and then they notice by themselves.
+                self.outbox.clear();
+                for ((to, _), s) in &self.conns {
+                    if let Some(reset) = lock(s).abandon(now) {
+                        self.outbox.push((reset, *to));
+                    }
                 }
             }
             Control::HeapBytes(reply) => {
@@ -597,24 +635,13 @@ impl Driver {
         self.touched.push(key);
     }
 
-    /// Answer a packet with a reset. `ack_nr` is that packet's number, which tells the peer
-    /// which connection it is about.
+    /// Answer a packet with a [`reset`].
     fn send_reset(&mut self, connection_id: u16, ack_nr: u16, to: SocketAddr, now: Instant) {
         let us = now.saturating_duration_since(self.epoch).as_micros();
         #[allow(clippy::cast_possible_truncation)]
         let timestamp = us as u32;
-        let h = Header {
-            ty: PacketType::Reset,
-            connection_id,
-            timestamp,
-            timestamp_diff: 0,
-            wnd_size: 0,
-            seq_nr: rand::random(),
-            ack_nr,
-        };
-        let mut out = Vec::with_capacity(HEADER_LEN);
-        packet::encode(&h, None, &[], &mut out);
-        self.outbox.push((out, to));
+        self.outbox
+            .push((reset(connection_id, ack_nr, timestamp), to));
     }
 
     fn on_timers(&mut self) {
@@ -646,6 +673,10 @@ impl Driver {
             self.service(key, now);
         }
         self.touched = touched;
+        self.send_out().await;
+    }
+
+    async fn send_out(&mut self) {
         for (buf, to) in std::mem::take(&mut self.outbox) {
             let t = &self.transport;
             if let Err(e) = std::future::poll_fn(|cx| t.poll_send_to(cx, &buf, to)).await {

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
-use apitorrent_netif::Net;
+use apitorrent_netif::{Datagrams, Net};
 use futures_util::Stream;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -346,8 +346,8 @@ struct Subscriber {
 
 struct Driver {
     node: Node,
-    v4: Option<UdpSocket>,
-    v6: Option<UdpSocket>,
+    v4: Option<Datagrams>,
+    v6: Option<Datagrams>,
     commands: mpsc::UnboundedReceiver<Command>,
     subs: HashMap<LookupId, Subscriber>,
     stats: watch::Sender<DhtStats>,
@@ -373,8 +373,8 @@ impl Driver {
             }
             let deadline = self.node.poll_timeout(now);
             tokio::select! {
-                r = recv(self.v4.as_ref(), &mut buf4) => self.received(r, &buf4),
-                r = recv(self.v6.as_ref(), &mut buf6) => self.received(r, &buf6),
+                r = recv(self.v4.as_deref(), &mut buf4) => self.received(r, &buf4),
+                r = recv(self.v6.as_deref(), &mut buf6) => self.received(r, &buf6),
                 cmd = self.commands.recv() => match cmd {
                     None | Some(Command::Shutdown) => break,
                     Some(cmd) => self.command(cmd),

@@ -7,6 +7,7 @@ use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
@@ -117,6 +118,8 @@ pub struct Internet {
     _runtime: Runtime,
     _peers: Vec<Session>,
     browsers: WebSocketTracker,
+    /// How many milliseconds DNS and the UDP tracker take to answer.
+    lag: Arc<AtomicU64>,
 }
 
 impl Internet {
@@ -134,6 +137,7 @@ impl Internet {
             files.push((format!("/{}", t.name), t.data.clone()));
         }
         let dir = dir.to_owned();
+        let lag = Arc::new(AtomicU64::new(0));
         ns.run(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
@@ -149,12 +153,12 @@ impl Internet {
                     }
                 }
                 let udp = UdpSocket::bind((HOST, 6969)).await.unwrap();
-                tokio::spawn(udp_tracker(udp));
+                tokio::spawn(udp_tracker(udp, lag.clone()));
                 let stun = UdpSocket::bind((HOST, 3478)).await.unwrap();
                 tokio::spawn(stun_server(stun));
                 let browsers = WebSocketTracker::on((HOST, 8004).into()).await.unwrap();
                 let dns = UdpSocket::bind((DNS, 53)).await.unwrap();
-                tokio::spawn(name_server(dns));
+                tokio::spawn(name_server(dns, lag.clone()));
                 let mut peers = Vec::new();
                 for port in PEERS {
                     peers.push(peer(port, &dir, &torrents).await);
@@ -165,8 +169,15 @@ impl Internet {
                 _runtime: runtime,
                 _peers: peers,
                 browsers,
+                lag,
             }
         })
+    }
+
+    /// Have DNS and the UDP tracker take this long to answer.
+    pub fn answer_after(&self, lag: Duration) {
+        let lag = u64::try_from(lag.as_millis()).unwrap();
+        self.lag.store(lag, Ordering::Relaxed);
     }
 
     /// The addresses at which peers on WebRTC said they are, but for the internet's own peers.
@@ -283,7 +294,8 @@ fn answer(path: &str, request: &str, files: &[(String, Arc<Vec<u8>>)]) -> (Strin
 }
 
 /// BEP 15, with the same two peers for everyone.
-async fn udp_tracker(socket: UdpSocket) {
+async fn udp_tracker(socket: UdpSocket, lag: Arc<AtomicU64>) {
+    let socket = Arc::new(socket);
     let mut buf = [0; 2048];
     while let Ok((n, from)) = socket.recv_from(&mut buf).await {
         if n < 16 {
@@ -301,8 +313,16 @@ async fn udp_tracker(socket: UdpSocket) {
                 reply.extend(port.to_be_bytes());
             }
         }
-        let _ = socket.send_to(&reply, from).await;
+        send_after(&lag, &socket, reply, from);
     }
+}
+
+fn send_after(lag: &AtomicU64, socket: &Arc<UdpSocket>, reply: Vec<u8>, to: SocketAddr) {
+    let (wait, socket) = (lag.load(Ordering::Relaxed), socket.clone());
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+        let _ = socket.send_to(&reply, to).await;
+    });
 }
 
 /// Tells whoever asks where they are, as RFC 8489 has it.
@@ -328,7 +348,8 @@ async fn stun_server(socket: UdpSocket) {
 
 /// Every name is at the same two addresses, except that the test's own names (`.test`) have
 /// only the IPv4 one, so it is certain which is used.
-async fn name_server(socket: UdpSocket) {
+async fn name_server(socket: UdpSocket, lag: Arc<AtomicU64>) {
+    let socket = Arc::new(socket);
     let mut buf = [0; 2048];
     while let Ok((n, from)) = socket.recv_from(&mut buf).await {
         let query = &buf[..n];
@@ -358,7 +379,7 @@ async fn name_server(socket: UdpSocket) {
             reply.push(u8::try_from(address.len()).unwrap());
             reply.extend(address);
         }
-        let _ = socket.send_to(&reply, from).await;
+        send_after(&lag, &socket, reply, from);
     }
 }
 

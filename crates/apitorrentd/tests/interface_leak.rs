@@ -350,6 +350,82 @@ fn spaces_keep_to_their_own_interfaces() {
     w.on_clear.assert_quiet("two spaces on two VPNs");
 }
 
+/// The system answers for a port that is closed, over the ordinary network, and quotes what it
+/// got. So whatever closes a socket has to wait for what is still on its way to it.
+#[test]
+#[ignore = "makes network namespaces, which needs root"]
+fn nothing_closes_while_answers_are_on_their_way() {
+    const OF_PEERS: &[(Kind, u8)] = &[(Kind::PeerUtp, 4), (Kind::PeerWebRtc, 4)];
+    let mut w = World::new();
+    for internet in &w.internets {
+        internet.answer_after(Duration::from_millis(700));
+    }
+    w.start_daemon();
+    w.set(|s| s["networks"] = json!({ "interfaces": [{ "interface": "vpn0" }] }));
+    w.make_tv(&json!({ "own": { "interfaces": [{ "interface": "tun0" }] } }));
+    std::thread::sleep(Duration::from_secs(3));
+    w.on_clear.forget();
+
+    step("torrents are removed while names are looked up for them");
+    w.add(0);
+    w.on_vpn.wait_for_question(0);
+    w.remove_all(None);
+    std::thread::sleep(Duration::from_secs(3));
+    w.on_clear.assert_quiet("torrents were removed");
+
+    step("a space changes its interface meanwhile");
+    w.add_in(Some("tv"), 1);
+    w.on_second.wait_for_question(1);
+    let request = json!({
+        "name": "TV",
+        "settings": {
+            "maxActiveDownloads": 0,
+            "networks": { "own": { "interfaces": [{ "interface": "vpn0" }] } },
+        },
+    });
+    w.api("PUT", "/spaces/tv", &request);
+    std::thread::sleep(Duration::from_secs(8));
+    w.on_clear.assert_quiet("a space changed its interface");
+
+    step("and is deleted, with everything in it");
+    w.add_in(Some("tv"), 5);
+    w.on_vpn.wait_for_question(5);
+    w.remove_all(Some("tv"));
+    w.api("DELETE", "/spaces/tv", &Value::Null);
+    std::thread::sleep(Duration::from_secs(3));
+    w.on_clear.assert_quiet("a space was deleted");
+
+    step("the server does, in the middle of downloads");
+    w.on_vpn.forget();
+    w.add(2);
+    w.on_vpn.wait_for(OF_PEERS);
+    w.set(|s| s["networks"] = json!({ "interfaces": [{ "interface": "tun0" }] }));
+    std::thread::sleep(Duration::from_secs(10));
+    w.on_clear.assert_quiet("the server changed its interface");
+    w.wait_until_done(2);
+
+    step("the server stops in the middle of downloads");
+    w.on_second.forget();
+    w.add(3);
+    w.on_second.wait_for(OF_PEERS);
+    w.stop_daemon();
+    std::thread::sleep(Duration::from_secs(10));
+    w.on_clear
+        .assert_quiet("the server stopped in the middle of downloads");
+
+    step("and while names are looked up");
+    w.start_daemon();
+    w.wait_until_done(3);
+    w.on_second.forget();
+    w.add(4);
+    w.on_second.wait_for_question(4);
+    let since = Instant::now();
+    w.stop_daemon();
+    assert!(since.elapsed() < Duration::from_secs(4), "it took too long");
+    std::thread::sleep(Duration::from_secs(3));
+    w.on_clear.assert_quiet("the server stopped");
+}
+
 /// `vpn0`, and `tun0` as this.
 fn main_and(second: &str) -> Value {
     json!({ "interfaces": [
@@ -558,6 +634,15 @@ impl World {
                 "limits": { "downloadRate": 150_000 },
             });
             self.ask_ok(space, "POST", "/torrents", &request);
+        }
+    }
+
+    /// Remove every torrent of a space, or of the server.
+    fn remove_all(&self, space: Option<&str>) {
+        let list = self.ask_ok(space, "GET", "/torrents", &Value::Null);
+        for torrent in list.as_array().unwrap() {
+            let path = format!("/torrents/{}", torrent["id"].as_str().unwrap());
+            self.ask_ok(space, "DELETE", &path, &Value::Null);
         }
     }
 

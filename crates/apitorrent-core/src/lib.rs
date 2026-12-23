@@ -6664,7 +6664,7 @@ impl Core {
         self.save_resume(Some(&finals)).await?;
         self.save_transfer().await?;
         self.flush_reuse().await;
-        self.inner.session.stop_port_mapping().await;
+        self.inner.session.stop().await;
         tracing::info!("core stopped");
         Ok(())
     }

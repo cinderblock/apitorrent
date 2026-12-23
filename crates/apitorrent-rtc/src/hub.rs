@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use apitorrent_netif::is_public;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::Error;
 use crate::stun::{Class, Message, Transaction, request};
@@ -30,6 +30,10 @@ const MAX_ADDRESSES: usize = 16;
 /// How often a STUN server is asked again, and how often in all.
 const STUN_RETRY: Duration = Duration::from_millis(500);
 const STUN_TRIES: u32 = 6;
+
+/// How long the connections may take to say goodbye when the port closes. More than each of them
+/// takes at most.
+const GOODBYE: Duration = Duration::from_millis(600);
 
 /// A send under way.
 pub type Sending<'a> = Pin<Box<dyn Future<Output = io::Result<()>> + Send + 'a>>;
@@ -75,6 +79,8 @@ type SeatId = u64;
 
 struct Entry {
     queue: mpsc::Sender<Datagram>,
+    /// Whether it is more than an offer or an answer: the other side may be sending to us.
+    started: bool,
     ufrag: String,
     transactions: VecDeque<Transaction>,
     addresses: Vec<SocketAddr>,
@@ -127,6 +133,7 @@ struct Inner {
     port: Arc<dyn Port>,
     allowed: Allowed,
     table: Mutex<Table>,
+    leaving: watch::Sender<bool>,
 }
 
 /// The WebRTC connections of one UDP port. Clones are the same hub.
@@ -156,6 +163,7 @@ impl Hub {
                 port,
                 allowed: Box::new(allowed),
                 table: Mutex::default(),
+                leaving: watch::Sender::new(false),
             }),
         }
     }
@@ -187,6 +195,32 @@ impl Hub {
     /// End every connection, now and from now on.
     pub fn close(&self) {
         self.table().end(|t| t.closed = true);
+    }
+
+    /// [`close`](Self::close), once the other sides were told, so that they don't go on sending to
+    /// a port nobody has. Takes a moment at most.
+    pub async fn leave(&self) {
+        {
+            let mut table = self.table();
+            table.closed = true;
+            table.seats.retain(|_, entry| entry.started);
+        }
+        // Each connection says goodbye and gives up its place.
+        self.inner.leaving.send_replace(true);
+        let all_gone = async {
+            while !self.is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let _ = tokio::time::timeout(GOODBYE, all_gone).await;
+        self.close();
+    }
+
+    /// Wait until the port is about to close (see [`leave`](Self::leave)).
+    pub(crate) async fn left(&self) {
+        let mut leaving = self.inner.leaving.subscribe();
+        // The sender is ours too, so it isn't gone.
+        let _ = leaving.wait_for(|leaving| *leaving).await;
     }
 
     /// Turned off, every connection ends, every offer is taken back, and nothing is sent or
@@ -252,6 +286,7 @@ impl Hub {
             id,
             Entry {
                 queue,
+                started: false,
                 ufrag: ufrag.to_owned(),
                 transactions: VecDeque::new(),
                 addresses: Vec::new(),
@@ -322,6 +357,13 @@ impl fmt::Debug for Seat {
 impl Seat {
     pub fn hub(&self) -> &Hub {
         &self.hub
+    }
+
+    /// Both sides know of each other now, and may send.
+    pub fn start(&self) {
+        if let Some(entry) = self.hub.table().seats.get_mut(&self.id) {
+            entry.started = true;
+        }
     }
 
     /// Make an address this connection's, which has just proved it is. `false` when it is

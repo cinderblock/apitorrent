@@ -126,6 +126,13 @@ impl Capture {
         }
     }
 
+    /// Wait until DNS is asked for a name of this batch.
+    pub fn wait_for_question(&self, batch: usize) {
+        crate::until(&format!("a question about batch {batch}"), || {
+            !self.asked_about(&format!("-{batch}.test")).is_empty()
+        });
+    }
+
     /// None of `kinds` was seen since the last [`forget`](Self::forget), nor a query for a
     /// name of the batch `batch`.
     pub fn assert_none(&self, kinds: &[Kind], batch: usize, when: &str) {

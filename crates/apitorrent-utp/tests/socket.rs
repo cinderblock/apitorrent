@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use apitorrent_netif::{Binding, Net};
 use apitorrent_utp::packet::{self, Header, Packet, PacketType};
 use apitorrent_utp::{Config, Transport, UtpSocket, UtpStream};
 use rand::rngs::StdRng;
@@ -516,6 +517,30 @@ async fn packets_for_unknown_connections_get_a_reset() {
     let b = UtpSocket::bind_with_config(localhost(), fast())
         .await
         .unwrap();
+    stray_gets_a_reset(b.local_addr()).await;
+}
+
+/// A peer that missed the goodbye goes on sending. On a network interface the port stays a
+/// little, and still tells it.
+#[tokio::test]
+async fn so_do_packets_that_come_after_closing() {
+    let loopback = apitorrent_netif::interfaces()
+        .into_iter()
+        .find(|i| i.loopback && i.up)
+        .expect("a loopback interface");
+    let net = Net::bound(Binding {
+        interface: loopback.name,
+        dns: vec![],
+    });
+    let b = UtpSocket::bind_on(&net, localhost(), fast()).unwrap();
+    let addr = b.local_addr();
+    b.close().await;
+    stray_gets_a_reset(addr).await;
+    // Not in the way of the next one.
+    UtpSocket::bind_on(&net, addr, fast()).unwrap();
+}
+
+async fn stray_gets_a_reset(from: SocketAddr) {
     let peer = RawPeer {
         sock: UdpSocket::bind(localhost()).await.unwrap(),
     };
@@ -528,7 +553,7 @@ async fn packets_for_unknown_connections_get_a_reset() {
         seq_nr: 5,
         ack_nr: 9,
     };
-    peer.send(stray, b"?", b.local_addr()).await;
+    peer.send(stray, b"?", from).await;
     let (h, _) = peer.recv().await;
     assert_eq!(
         (h.ty, h.connection_id, h.ack_nr),
@@ -926,6 +951,20 @@ async fn libtorrent_style_peer_with_parallel_connections() {
         .expect("the server never read the `have` messages")
         .unwrap();
     assert_eq!(streams.len(), usize::from(CONNS));
+}
+
+/// Whoever isn't told goes on sending to the closed port until its patience ends.
+#[tokio::test]
+async fn closing_tells_the_peers() {
+    let (socket, peer) = (
+        UtpSocket::bind(localhost()).await.unwrap(),
+        UtpSocket::bind(localhost()).await.unwrap(),
+    );
+    let (_here, mut there) = pair(&socket, &peer, peer.local_addr()).await;
+    socket.close().await;
+    let ended = tokio::time::timeout(Duration::from_secs(1), there.read(&mut [0; 8])).await;
+    let error = ended.expect("nobody told it").unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::ConnectionReset);
 }
 
 /// Closing frees the port at once, with a transfer under way and another handle left.
