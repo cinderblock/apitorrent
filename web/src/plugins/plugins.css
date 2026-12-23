@@ -680,6 +680,11 @@
   min-width: 0;
 }
 
+/* On a small phone the hint can be longer than its field. */
+.plugin-form input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 .plugin-check {
   display: flex;
   align-items: center;
@@ -756,6 +761,11 @@
 }
 
 @media (max-width: 640px) {
+  /* The buttons are below their field here. */
+  .plugin-form .field-row {
+    gap: 6px;
+  }
+
   .plugins-container {
     padding: 12px 12px 32px;
   }
