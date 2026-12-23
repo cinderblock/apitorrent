@@ -617,7 +617,7 @@ An earlier build of apitorrent failed the hybrid test completely because of a ha
 
 ## Runs used
 
-apitorrent was built from [`26b0e17f`](https://github.com/cinderblock/apitorrent/commit/26b0e17f), whose client code is identical to [`98822be6`](https://github.com/cinderblock/apitorrent/commit/98822be6) on `master`. For the other clients, the commit shows which version of the benchmark ran.
+apitorrent's code is that of [`98822be6`](https://github.com/cinderblock/apitorrent/commit/98822be6) on `master`, plus two tests of its own. The commits below show which version of this repository ran. Two of them have other ids in the raw records: `92373783` is recorded as `26b0e17f`, and `80a02f3c` as `b98f5688`. We edited a planning note in this branch's history before publishing it, which changed the ids. The code and the benchmark are the same.
 
 <!-- generated:runs -->
 
@@ -630,12 +630,12 @@ apitorrent was built from [`26b0e17f`](https://github.com/cinderblock/apitorrent
 | [`2026-12-13-s4`](results/2026-12-13-s4/summary.md) | S4, other clients | `fb7fd39e` |
 | [`2026-12-13-s5-0-rtorrent`](results/2026-12-13-s5-0-rtorrent/summary.md) | S5 with no torrents, rTorrent (harness bug fixed) | `fb7fd39e` |
 | [`2026-12-14-night4b`](results/2026-12-14-night4b/summary.md) | qBittorrent on libtorrent 1.2, except S6 | `52d87c45` |
-| [`2026-12-22-rqbit-s5`](results/2026-12-22-rqbit-s5/summary.md) | S5 (0 and 1,000 torrents), rqbit (live status in its list) | `26b0e17f` |
-| [`2026-12-23-s4-transmission-ootb`](results/2026-12-23-s4-transmission-ootb/summary.md) | S4 with default settings, Transmission (quiet server) | `b98f5688` |
-| [`2026-12-23-night4-others`](results/2026-12-23-night4-others/summary.md) | S5 (10,000 torrents), other clients; S6, qBittorrent on libtorrent 1.2 (quiet server) | `b98f5688` |
-| [`2026-12-22-apitorrent-night1`](results/2026-12-22-apitorrent-night1/summary.md) | S1 and S8, apitorrent | `26b0e17f` |
-| [`2026-12-22-apitorrent-night2`](results/2026-12-22-apitorrent-night2/summary.md) | S2, S3, S4, S9 and S10, apitorrent | `26b0e17f` |
-| [`2026-12-22-apitorrent-night3`](results/2026-12-22-apitorrent-night3/summary.md) | S5 (0 and 1,000 torrents), S6 and S7, apitorrent | `26b0e17f` |
-| [`2026-12-22-apitorrent-night4`](results/2026-12-22-apitorrent-night4/summary.md) | S5 (10,000 torrents), apitorrent | `26b0e17f` |
+| [`2026-12-22-rqbit-s5`](results/2026-12-22-rqbit-s5/summary.md) | S5 (0 and 1,000 torrents), rqbit (live status in its list) | `92373783` |
+| [`2026-12-23-s4-transmission-ootb`](results/2026-12-23-s4-transmission-ootb/summary.md) | S4 with default settings, Transmission (quiet server) | `80a02f3c` |
+| [`2026-12-23-night4-others`](results/2026-12-23-night4-others/summary.md) | S5 (10,000 torrents), other clients; S6, qBittorrent on libtorrent 1.2 (quiet server) | `80a02f3c` |
+| [`2026-12-22-apitorrent-night1`](results/2026-12-22-apitorrent-night1/summary.md) | S1 and S8, apitorrent | `92373783` |
+| [`2026-12-22-apitorrent-night2`](results/2026-12-22-apitorrent-night2/summary.md) | S2, S3, S4, S9 and S10, apitorrent | `92373783` |
+| [`2026-12-22-apitorrent-night3`](results/2026-12-22-apitorrent-night3/summary.md) | S5 (0 and 1,000 torrents), S6 and S7, apitorrent | `92373783` |
+| [`2026-12-22-apitorrent-night4`](results/2026-12-22-apitorrent-night4/summary.md) | S5 (10,000 torrents), apitorrent | `92373783` |
 
 <!-- /generated -->

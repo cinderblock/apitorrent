@@ -229,7 +229,10 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    Pushes to master wait for the orchestrator thread's go too.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
-   squash: RESULTS.md links commit 26b0e17f, which is only on this branch.
+   squash: RESULTS.md names commits that are only on this branch. **Before publishing (2026-12-23), the
+   unpushed commits from d262a851 on got new ids, to edit a note in this plan:**
+   26b0e17f is now 92373783, and b98f5688 is 80a02f3c (`REISSUED` in `report.ts`). Older ids in this
+   plan and in the raw records are the ones from before. Nothing outside `plans/` changed.
 
 ## Design (draft 2, after Neon's critique)
 

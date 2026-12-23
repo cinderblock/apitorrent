@@ -32,7 +32,7 @@ Before each measured run on disk, files from the last run were deleted and the s
 
 | Client | Version | BitTorrent library |
 |---|---|---|
-| apitorrent | 0.3.1, commit `26b0e17f` | its own |
+| apitorrent | 0.3.1, commit `98822be6` | its own |
 | qBittorrent (`qbittorrent-nox`) | 5.3.1 | libtorrent (rasterbar) 2.1.3 |
 | Transmission (`transmission-daemon`) | 4.1.4 | its own |
 | Deluge (`deluged`) | 2.2.0 | libtorrent (rasterbar) 2.0.16 |

@@ -69,6 +69,15 @@ export const SOURCES: Source[] = [
   { dir: '2026-12-22-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
 ];
 
+/**
+ * Commits that got a new id when a planning note was edited before publishing: the id in the
+ * raw records, and the published one. Nothing outside `plans/` differs.
+ */
+export const REISSUED: Record<string, string> = {
+  '26b0e17fcf7c66d54632cc210b6fc1da2598a724': '923737837561a0592fd2ee13b3984221f600ec6a',
+  b98f5688bfc2e09e75c9602a95eedba72e1c961b: '80a02f3cd19ff9af3fe2247beac615801d50adba',
+};
+
 export interface Build {
   client: ClientId;
   torrents: number;
@@ -92,7 +101,7 @@ export function load(results: string): Loaded {
       manifest: { commit: string; ceilings: Partial<Record<ProfileId, { downBps: number; upBps: number }>> };
       cells: CellSummary[];
     };
-    out.commits.set(s.dir, sum.manifest.commit);
+    out.commits.set(s.dir, REISSUED[sum.manifest.commit] ?? sum.manifest.commit);
     const taken = sum.cells.filter(c => s.take(c.cell));
     if (!taken.length) throw new Error(`${s.dir}: nothing taken from it`);
     for (const c of taken) {
