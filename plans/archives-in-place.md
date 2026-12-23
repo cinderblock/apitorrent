@@ -89,8 +89,9 @@ stored twice.
 11. [x] Push to `master`, CI, the desktop app (2026-12-21)
 12. [x] The read-only folder is a setting, changed while the server runs, off by default (the user,
     2026-12-22: "a feature a user can manage via apitorrent"). It replaces `--mount` and
-    `--mount-allow-other`, which were in no release. `Keeper` in `apitorrent-mount`, `GET
-    /read-only-folder`, and a card in Settings → Files.
+    `--mount-allow-other`, which only 0.4.0 had. The server says so when it is started with one of
+    them, or with `APITORRENT_MOUNT` or `APITORRENT_MOUNT_ALLOW_OTHER` set (`removed.rs`).
+    `Keeper` in `apitorrent-mount`, `GET /read-only-folder`, and a card in Settings → Files.
 
 ## Open questions
 

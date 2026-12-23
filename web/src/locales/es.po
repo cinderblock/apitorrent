@@ -4578,6 +4578,10 @@ msgstr "Distribución"
 msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
 msgstr "DLNA no tiene inicio de sesión. Cualquiera en la red elegida puede ver y reproducir lo compartido, sin contraseña."
 
+#: src/settings/model.ts
+msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other"
+msgstr "dlna upnp av tv televisor televisores televisión tele consola consolas servidor servidores multimedia medios media server compartir compartido películas vídeos series música audio imágenes fotos reproducir reproductor reproducción streaming vlc kodi seedbox remoto otro otros"
+
 #: src/settings/networks.ts
 msgid "DNS lookups on {name} go to {servers}."
 msgstr "Las consultas DNS en {name} van a {servers}."
@@ -5548,8 +5552,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "Para una interfaz con su propio puerto redirigido, como los que asignan algunos proveedores de VPN. Dejar vacío para usar el puerto de pares del servidor."
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else."
-msgstr "Para otro servidor apitorrent que muestra en televisores el contenido de este servidor. Puede leer lo que se comparte en Ajustes → Red → Contenido multimedia compartido, y nada más."
+msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "Para otro servidor apitorrent que muestra en televisores el contenido de este servidor. Puede leer lo que se comparte en Ajustes → Multimedia, y nada más."
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -7259,6 +7263,11 @@ msgstr "Máx. de pares"
 msgid "Mbps"
 msgstr "Mbps"
 
+#: src/settings/model.ts
+msgctxt "settings section"
+msgid "Media"
+msgstr "Multimedia"
+
 #: src/settings/MediaCards.tsx
 msgid "Media from other servers"
 msgstr "Contenido multimedia de otros servidores"
@@ -8536,8 +8545,8 @@ msgid "On the backup, {name}"
 msgstr "En la de reserva, {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "En el otro servidor, abrir Ajustes → Red → Contenido multimedia compartido, elegir qué compartir y dejar DLNA desactivado. Después, crear un token de API en su página Cuenta y elegir “Otro servidor (para televisores)”. Puede leer el contenido multimedia compartido y nada más."
+msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
+msgstr "En el otro servidor, abrir Ajustes → Multimedia, elegir qué compartir, dejar DLNA desactivado y guardar. Después, abrir su página Cuenta y crear un token de API para “Otro servidor (para televisores)”. Puede leer el contenido multimedia compartido y nada más."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -10964,6 +10973,10 @@ msgstr "Token de configuración"
 msgid "Share between running torrents"
 msgstr "Compartir entre torrents en marcha"
 
+#: src/settings/model.ts
+msgid "Share films, music, and pictures with TVs (DLNA) and between your servers"
+msgstr "Compartir películas, música e imágenes con televisores (DLNA) y entre los servidores propios"
+
 #: src/settings/ServerSections.tsx
 msgid "Share up to"
 msgstr "Compartir hasta"
@@ -12042,8 +12055,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "La importación encuentra {clients} en este servidor y conserva los archivos, el progreso y las categorías de cada torrent."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs"
-msgstr "La interfaz que usan los torrents, los puertos, el descubrimiento de pares, los trackers que se añaden, las conexiones, el cifrado, WebTorrent, el proxy, I2P, los países de los pares, los asistentes de IA y el contenido multimedia para televisores"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+msgstr "La interfaz que usan los torrents, los puertos, el descubrimiento de pares, los trackers que se añaden, las conexiones, el cifrado, WebTorrent, el proxy, I2P, los países de los pares y los asistentes de IA"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12959,8 +12972,8 @@ msgid "Tracker passkeys"
 msgstr "Passkeys de los trackers"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
-msgstr "tracker trackers anunciar anuncio lista añadir predeterminado nuevos torrents nivel interfaz vincular enlazar adaptador puerto pares descubrimiento local redirección reenvío puertos router conexiones semiabiertas conectando cifrado ofuscación anónimo forzar país países geolocalización bandera base de datos announce tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd discovery upnp nat-pmp natpmp forwarding connections half open encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country geoip flag database ia inteligencia artificial asistente asistentes ai assistant mcp model context protocol claude agent llm chatbot dlna upnp av tv televisor televisión tele consola servidor multimedia media server compartir compartido películas música imágenes reproducir otros servidores i2p i2pd sam túnel túneles tunnel eepsite webtorrent webrtc websocket navegador browser stun ice"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "tracker trackers anunciar anuncio lista añadir predeterminado nuevos torrents nivel interfaz vincular enlazar adaptador puerto pares descubrimiento local redirección reenvío puertos router conexiones semiabiertas conectando cifrado ofuscación anónimo forzar país países geolocalización bandera base de datos announce tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd discovery upnp nat-pmp natpmp forwarding connections half open encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country geoip flag database ia inteligencia artificial asistente asistentes ai assistant mcp model context protocol claude agent llm chatbot i2p i2pd sam túnel túneles tunnel eepsite webtorrent webrtc websocket navegador browser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx

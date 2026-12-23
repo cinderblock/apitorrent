@@ -7,6 +7,7 @@ mod import;
 mod move_here;
 mod plugins;
 mod register;
+mod removed;
 mod tls;
 mod update;
 
@@ -402,7 +403,16 @@ async fn run() -> ExitCode {
     if is_the_command() {
         return apitorrent_cli::main().await;
     }
-    let args = Args::parse();
+    let args = match Args::try_parse() {
+        Ok(args) => args,
+        Err(e) => {
+            if let Some(text) = removed::option(&e) {
+                eprintln!("error: {text}");
+                return ExitCode::from(2);
+            }
+            e.exit()
+        }
+    };
     // An import prints a report meant for copying: logs go to stderr, and only warnings.
     let importing = args.command.is_some();
     let filter = EnvFilter::try_from_default_env()
@@ -454,6 +464,9 @@ async fn run() -> ExitCode {
         return update::run_cli(u, data_dir, args.no_update_check || update::packaged()).await;
     }
     tracing::info!(data_dir = %data_dir.display(), download_dir = %download_dir.display(), "starting");
+    if let Some(text) = removed::variables(|name| std::env::var_os(name)) {
+        tracing::warn!("{text}");
+    }
     let session = match session(&args, &data_dir) {
         Ok(s) => s,
         Err(e) => {

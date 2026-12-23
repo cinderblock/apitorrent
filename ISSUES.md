@@ -44,9 +44,10 @@ the same options. Why it matters: Windows debug builds can't be run for tests or
 
 Found 2026-12-23 2:10 AM PST (10:10Z), in a Docker network made with `--internal`. `apitorrentd`
 logs `could not start error=I/O error: No such device (os error 19)` right after `DHT started`,
-and exits. To reproduce: `docker network create --internal x`, and run the daemon in it; with
-`--no-lsd` it starts. Why it matters: a machine with nothing but an I2P router or a LAN proxy to
-reach, or one that boots before its network is up, has no daemon.
+and exits, although the container has an address. To reproduce: `docker network create --internal x`,
+and run the daemon in it; with `--no-lsd` it starts. Why it matters: a machine on a network without a
+gateway, one with nothing but an I2P router or a LAN proxy to reach, or one that boots before its
+network is up, has no daemon.
 
 ## Desktop app: a command that is still running when the page changes runs twice
 
@@ -197,13 +198,14 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
-## The server doesn't start without a default route
+## WebTorrent: over a bad line, the other side may not hear that a channel closed
 
-Seen 2026-12-23 on the build host, in a container on a Docker network made with `--internal`, which has an
-address but no default route: `ERROR apitorrentd: could not start error=I/O error: No such device
-(os error 19)`. With `--no-lsd` it starts. To reproduce: `docker network create --internal x`, then
-run `apitorrentd` in a container on it. Why it matters: a server that starts before its network is up,
-or on a network without a gateway, stays down.
+Seen once, 2026-12-23 9:55 AM PST (17:55Z), on Windows in [CI run
+51392903441](https://github.com/cinderblock/apitorrent/actions/runs/51392903441) (first attempt):
+`carries_bytes_over_a_bad_line` (`crates/apitorrent-rtc/tests/pair.rs:116`) panicked with
+`Elapsed(())`. All bytes had arrived both ways; the wait for the end of the stream, after the other
+side was dropped, ran out. To reproduce: that test alone on Windows, repeated. Why it matters: CI
+fails now and then, and a peer that has gone may be kept until something else notices.
 
 ## Stopping the server can send a few packets around the VPN
 

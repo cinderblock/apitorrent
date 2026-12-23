@@ -374,7 +374,7 @@ export function MediaServersView({
         <>
           <Note>
             <Trans>
-              On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose &quot;Another
+              On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for &quot;Another
               server (for TVs)&quot;. It can read shared media and nothing else.
             </Trans>
           </Note>
