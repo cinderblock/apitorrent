@@ -2968,7 +2968,7 @@ impl TorrentActor {
                         e.voices.retarget(tiers, &e.route, now, totals)
                     });
                     for out in stops.unwrap_or_default() {
-                        self.spawn_announce(key, out, false);
+                        self.spawn_announce(key, out);
                     }
                     self.leave_other_trackers(key);
                     self.announce();
@@ -3101,7 +3101,7 @@ impl TorrentActor {
         let stops = e.voices.carry_on(voices, &e.route, Instant::now(), totals);
         let paused = e.paused;
         for out in stops {
-            self.spawn_announce(key, out, false);
+            self.spawn_announce(key, out);
         }
         self.leave_other_trackers(key);
         self.claim();
@@ -3145,7 +3145,7 @@ impl TorrentActor {
             }
         }
         for (key, out) in jobs {
-            self.spawn_announce(key, out, true);
+            self.spawn_announce(key, out);
         }
     }
 
@@ -3212,23 +3212,20 @@ impl TorrentActor {
         }
     }
 
-    fn spawn_announce(&mut self, key: EntryKey, out: Outgoing, report: bool) {
+    fn spawn_announce(&mut self, key: EntryKey, out: Outgoing) {
         let req = announce_request(&out, self.bytes_left(), self.finished);
         let seeking = self.seeking(key, &out);
-        let overtaken = overtaken(&out, seeking.as_ref());
         let sending = send_announce(&self.shared, &self.tenant(key), out, req, seeking);
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let (out, result) = sending.await;
-            if report && !overtaken() {
-                let _ = tx
-                    .send(ActorMsg::Announced {
-                        entry: key,
-                        voice: out.voice,
-                        answer: Box::new((out.job, result)),
-                    })
-                    .await;
-            }
+            let _ = tx
+                .send(ActorMsg::Announced {
+                    entry: key,
+                    voice: out.voice,
+                    answer: Box::new((out.job, result)),
+                })
+                .await;
         });
     }
 
@@ -3280,16 +3277,27 @@ impl TorrentActor {
             post.stop_all();
         }
         let totals = e.totals();
+        // A quick resume's `started` waits for the `stopped` to land.
         let jobs = e.voices.stop(Instant::now(), totals);
-        // Reported, so a quick resume's `started` waits for the `stopped` to land.
         for out in jobs {
-            self.spawn_announce(key, out, true);
+            self.spawn_announce(key, out);
         }
     }
 
     fn on_announced(&mut self, key: EntryKey, voice: VoiceId, job: &Job, result: Heard) {
         let now = Instant::now();
+        let goodbye = job.event == apitorrent_tracker::AnnounceEvent::Stopped;
+        if goodbye && is_websocket(&job.url) {
+            // The tracker knows a peer by its id alone, and another entry that is announced
+            // there may be the same one.
+            for e in &mut self.entries {
+                if e.key != key && !e.paused {
+                    e.voices.come_back(std::slice::from_ref(&job.url), now);
+                }
+            }
+        }
         let Some(entry) = self.entry_mut(key) else {
+            self.announce();
             return;
         };
         match result {
@@ -3301,8 +3309,8 @@ impl TorrentActor {
                     "announced"
                 );
                 entry.voices.on_success(voice, job, &told, now);
-                // A stopped entry's late answer brings no peers.
-                if !entry.paused {
+                // A stopped entry's late answer brings no peers, nor does one to a goodbye.
+                if !entry.paused && !goodbye {
                     self.add_candidates(told.into_peers(), Some(key));
                     self.connect_more();
                 }
@@ -3816,7 +3824,7 @@ impl TorrentActor {
             return;
         }
         for (key, out) in goodbyes {
-            self.spawn_announce(key, out, false);
+            self.spawn_announce(key, out);
         }
         for e in &self.entries {
             self.leave_other_trackers(e.key);
@@ -6001,17 +6009,6 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
     keys
 }
 
-/// Says later whether an announce was stopped while it was under way. Its answer is then nobody's:
-/// the next one may be waiting for an answer already.
-pub(crate) fn overtaken(
-    out: &Outgoing,
-    seeking: Option<&Seeking>,
-) -> impl Fn() -> bool + Send + use<> {
-    let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
-    let wanted = seeking.filter(|_| !goodbye).map(|s| s.wanted.clone());
-    move || wanted.as_ref().is_some_and(|w| !w.holds())
-}
-
 /// Send an announce over its uplink. It ends with the space's use of the interface, except for
 /// a `stopped`, which is how that is told; one that isn't used at all any more refuses it too.
 pub(crate) fn send_announce(
@@ -6032,12 +6029,15 @@ pub(crate) fn send_announce(
                 ..lease
             };
             let url = &out.job.url;
+            let wanted = seeking.as_ref().map(|s| s.wanted.clone());
             let sending = webrtc::announce(shared, lease.clone(), seeking, url, req);
             let sending = Box::pin(sending);
             let result = if goodbye {
                 Some(sending.await)
             } else {
-                lease.hold(sending).await.ok()
+                // Given up while it was under way, it says nothing about the tracker.
+                let held = lease.hold(sending).await.ok();
+                held.filter(|_| wanted.is_none_or(|w| w.holds()))
             };
             return (out, result);
         }

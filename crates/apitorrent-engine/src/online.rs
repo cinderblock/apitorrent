@@ -25,6 +25,10 @@ use crate::webrtc::{PeerPort, Sockets};
 const RETRY_FIRST: Duration = Duration::from_millis(250);
 const RETRY_MOST: Duration = Duration::from_secs(30);
 
+/// How often [`follow_sources`] looks, and how often while there is no way out.
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+const LOOK_EVERY_OFFLINE: Duration = Duration::from_secs(1);
+
 /// Everything open now. The default is nothing.
 #[derive(Debug, Default)]
 pub(crate) struct Online {
@@ -299,6 +303,25 @@ async fn failed(uplink: &Uplink, error: &io::Error) {
     uplink.online().problem = Some(error.to_string());
 }
 
+/// Notice when packets start to leave from another address on an uplink that is on any
+/// interface, which nothing else tells. Those who use what is known of our public address look
+/// too, but between two of them a network may come and go, or be the first one there is, and
+/// what was learned there must not pass for the next one's. Never returns.
+async fn follow_sources(uplink: &Uplink) {
+    if uplink.net.is_bound() || uplink.is_overlay() {
+        std::future::pending::<()>().await;
+    }
+    loop {
+        let online = uplink.sources().iter().any(Option::is_some);
+        let wait = if online {
+            LOOK_EVERY
+        } else {
+            LOOK_EVERY_OFFLINE
+        };
+        tokio::time::sleep(wait).await;
+    }
+}
+
 /// Follow an uplink's network for as long as the session lives. `opened` is the generation it
 /// opened on, or `None` when it still has to open.
 pub(crate) async fn follow(weak: Weak<Shared>, uplink: Arc<Uplink>, mut opened: Option<u64>) {
@@ -313,6 +336,7 @@ pub(crate) async fn follow(weak: Weak<Shared>, uplink: Arc<Uplink>, mut opened: 
         if let Some(generation) = opened {
             tokio::select! {
                 () = net.left(generation) => {}
+                () = follow_sources(&uplink) => {}
                 () = &mut ended => return,
             }
             close(&uplink).await;

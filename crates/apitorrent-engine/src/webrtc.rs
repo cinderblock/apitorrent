@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use apitorrent_metainfo::Sha1Hash;
 use apitorrent_netif::{Net, is_public};
-use apitorrent_rtc::{Channel, Hub, Port, Reach, Sending};
+use apitorrent_rtc::{Channel, Hub, Port, Reach, Sending, TheirOffer};
 use apitorrent_tracker::ws::{
     Ends, Introduction, MAX_OFFERS, OfferId, Reply, Seek, Wanted, WebSocketTrackers,
 };
@@ -61,6 +61,11 @@ const MAX_PENDING: usize = 100;
 /// and don't use up the one for connections we open ourselves.
 const MAX_MEETING_IN_ALL: usize = 24;
 const OFFERS_TAKEN_PER_SECOND: u64 = 10;
+
+/// The same for one entry, whose trackers and peers can't use up what the others need. It may
+/// take what comes in this long at once.
+const OFFERS_TAKEN_EACH: u64 = 4;
+const OFFERS_TAKEN_BURST: Duration = Duration::from_secs(2);
 
 /// Peers one entry connects to at once this way, of those that made us an offer, and as many
 /// again of those that took ours.
@@ -436,6 +441,8 @@ struct State {
     meeting: HashMap<PeerId, bool>,
     /// Where it was announced and not stopped.
     announced: HashMap<Place, Wanted>,
+    /// How many offers are taken.
+    take_rate: Bucket,
 }
 
 /// An announce's tracker and hash, and who it is from: the uplink, and the peer id there.
@@ -470,6 +477,7 @@ impl Post {
             offers: HashMap::new(),
             meeting: HashMap::new(),
             announced: HashMap::new(),
+            take_rate: Bucket::with_burst(OFFERS_TAKEN_EACH, OFFERS_TAKEN_BURST),
         })))
     }
 
@@ -534,6 +542,11 @@ impl Post {
             post: self.clone(),
             peer,
         })
+    }
+
+    /// Whether one more offer may be taken now.
+    fn may_take(&self) -> bool {
+        self.state().take_rate.try_take(1)
     }
 
     /// Whether the peer is wanted. A torrent knows whether it runs, has room, and is connected
@@ -614,6 +627,9 @@ struct OurSide {
     hash: Sha1Hash,
     v2: bool,
     upgrade: Option<Sha1Hash>,
+    /// Whether the torrent is still announced there. Peers it met are kept; those it is only
+    /// meeting aren't.
+    wanted: Wanted,
 }
 
 /// Announce to a WebSocket tracker, with offers when more peers are wanted. The peers it brings
@@ -642,6 +658,7 @@ pub(crate) async fn announce(
         hash: req.info_hash,
         v2: seeking.v2,
         upgrade: seeking.upgrade,
+        wanted: seeking.wanted.clone(),
     });
     let post = seeking.post;
     let wanted = req.num_want.unwrap_or(0) as usize;
@@ -766,11 +783,13 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
                 Introduction::Offer {
                     sdp, ends, reply, ..
                 } => {
+                    // One that can't be read takes nobody's turn.
+                    let offer = TheirOffer::read(&sdp).map_err(|e| e.to_string())?;
                     // Anyone can make offers, as fast as they like.
-                    if !budget.take_rate.try_take(1) {
+                    if !meeting.post.may_take() || !budget.take_rate.try_take(1) {
                         return Err("too many offers at once".to_owned());
                     }
-                    take_offer(&shared, &side, &meeting, &sdp, ends, reply).await
+                    take_offer(&shared, &side, &meeting, offer, ends, reply).await
                 }
                 Introduction::Answer { offer, sdp, .. } => {
                     let pending = meeting.post.state().offers.remove(&offer);
@@ -783,7 +802,11 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
                 }
             }
         };
-        report(lease.hold(Box::pin(work)).await);
+        tokio::select! {
+            biased;
+            () = side.wanted.ended() => tracing::debug!("stopped while meeting a WebRTC peer"),
+            met = lease.hold(Box::pin(work)) => report(met),
+        }
     });
 }
 
@@ -799,7 +822,7 @@ async fn take_offer(
     shared: &Arc<Shared>,
     side: &OurSide,
     meeting: &Meeting,
-    sdp: &str,
+    offer: TheirOffer,
     ends: Ends,
     reply: Reply,
 ) -> Result<(), String> {
@@ -807,7 +830,7 @@ async fn take_offer(
     let hub = hub_soon(shared, uplink).await;
     let hub = hub.ok_or("the peer port isn't open")?;
     let reach = reach(shared, uplink, &hub, ends).await;
-    let (ours, answer) = hub.answer(sdp, &reach).map_err(|e| e.to_string())?;
+    let (ours, answer) = hub.answer(offer, &reach).map_err(|e| e.to_string())?;
     reply.send(ours);
     let channel = answer.connect(CONNECT_WITHIN).await;
     let channel = channel.map_err(|e| e.to_string())?;
@@ -903,8 +926,7 @@ mod tests {
             identity: uplink.identity,
             uplink: uplink.clone(),
             job: Job {
-                lane: 0,
-                tier: 0,
+                id: 0,
                 url: url.to_owned(),
                 info_hash: Sha1Hash([7; 20]),
                 event,
@@ -924,6 +946,15 @@ mod tests {
         // With whoever they were for gone, so are they all.
         drop(post);
         assert!(!resumed.holds() && !other.holds());
+    }
+
+    /// One torrent's strangers leave the session's places to the others.
+    #[tokio::test]
+    async fn an_entry_takes_offers_at_a_rate_of_its_own() {
+        let (one, other) = (Post::new(Target::Nobody), Post::new(Target::Nobody));
+        let taken = (0..100).filter(|_| one.may_take()).count();
+        assert!((8..20).contains(&taken), "{taken}");
+        assert!(other.may_take());
     }
 
     /// However many strangers come, one that took our offer still finds a place.

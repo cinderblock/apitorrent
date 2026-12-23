@@ -584,13 +584,10 @@ impl Fetcher {
                 upgrade: v2.map(|v2| v2.truncated()),
             }
         });
-        let overtaken = crate::torrent::overtaken(&out, seeking.as_ref());
         let sending = crate::torrent::send_announce(&self.shared, &self.tenant, out, req, seeking);
         tokio::spawn(async move {
             let (out, result) = sending.await;
-            if !overtaken() {
-                let _ = answers.send((out.voice, out.job, result));
-            }
+            let _ = answers.send((out.voice, out.job, result));
         });
     }
 

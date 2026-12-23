@@ -30,6 +30,7 @@
 //!   stop therefore never repeats bytes the `stopped` already reported, which trackers
 //!   that credit a new peer's first announce would count twice.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rand::seq::SliceRandom;
@@ -72,14 +73,20 @@ impl Totals {
 /// One announce to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Job {
-    pub lane: usize,
-    pub tier: usize,
+    /// No other has the same, so an answer that comes late isn't taken for a later one's.
+    pub id: u64,
     pub url: String,
     pub info_hash: Sha1Hash,
     pub event: AnnounceEvent,
     pub tracker_id: Option<String>,
     /// What to report: the bytes since this tracker session's `started`.
     pub report: Totals,
+}
+
+/// A new [`Job::id`].
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// A tracker's latest status, for display.
@@ -154,6 +161,8 @@ struct Tier {
     /// A `stopped` to `urls[current]` is under way; nothing else goes until it is answered
     /// or `next` passes.
     stopping: bool,
+    /// Whose answer it waits for, while `in_flight` or `stopping`.
+    awaits: u64,
     status: Vec<TrackerStatus>,
 }
 
@@ -174,6 +183,7 @@ impl Tier {
             tracker_id: None,
             base: None,
             stopping: false,
+            awaits: 0,
             status,
         }
     }
@@ -204,6 +214,7 @@ impl Tier {
             .unwrap_or(0);
         self.in_flight = flying.is_some() && prev.in_flight;
         self.stopping = flying.is_some() && prev.stopping;
+        self.awaits = prev.awaits;
         self.base = prev.base;
         self.status = urls
             .iter()
@@ -371,9 +382,9 @@ impl Announcer {
         allowed: impl Fn(&str) -> bool,
     ) -> Vec<Job> {
         let mut jobs = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let reports = lane.reports;
-            for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
+            for tier in &mut lane.tiers {
                 if tier.stopping {
                     if tier.next > now {
                         continue;
@@ -393,9 +404,9 @@ impl Announcer {
                 };
                 let base = *tier.base.get_or_insert(totals);
                 tier.in_flight = true;
+                tier.awaits = next_id();
                 jobs.push(Job {
-                    lane: lane_index,
-                    tier: tier_index,
+                    id: tier.awaits,
                     url: tier.urls[tier.current].clone(),
                     info_hash: lane.info_hash,
                     event,
@@ -573,16 +584,27 @@ impl Announcer {
     /// `totals`. Pass each job's result to [`Announcer::on_success`] or
     /// [`Announcer::on_failure`].
     pub(crate) fn stop(&mut self, now: Instant, totals: Totals) -> Vec<Job> {
+        self.stop_at(now, totals, |_| true)
+    }
+
+    /// The same, for the tiers whose current tracker `which` accepts.
+    pub(crate) fn stop_at(
+        &mut self,
+        now: Instant,
+        totals: Totals,
+        which: impl Fn(&str) -> bool,
+    ) -> Vec<Job> {
         let mut jobs = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let reports = lane.reports;
-            for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
+            let there = |t: &&mut Tier| which(&t.urls[t.current]);
+            for tier in lane.tiers.iter_mut().filter(there) {
                 if tier.stopping {
                     // Already stopped, and waiting for that answer.
                 } else if tier.started || tier.in_flight {
+                    tier.awaits = next_id();
                     jobs.push(Job {
-                        lane: lane_index,
-                        tier: tier_index,
+                        id: tier.awaits,
                         url: tier.urls[tier.current].clone(),
                         info_hash: lane.info_hash,
                         event: AnnounceEvent::Stopped,
@@ -675,12 +697,11 @@ impl Announcer {
             self.lanes.push(lane);
         }
         let mut stops = Vec::new();
-        for (lane_index, lane) in old.into_iter().enumerate() {
-            for (tier_index, t) in lane.tiers.into_iter().enumerate() {
+        for lane in old {
+            for t in lane.tiers {
                 if (t.started || t.in_flight) && !t.stopping {
                     stops.push(Job {
-                        lane: lane_index,
-                        tier: tier_index,
+                        id: next_id(),
                         url: t.urls[t.current].clone(),
                         info_hash: lane.info_hash,
                         event: AnnounceEvent::Stopped,
@@ -706,7 +727,7 @@ impl Announcer {
     ) -> Vec<Job> {
         let mut rng = rand::rng();
         let mut stops = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let mut old: Vec<Option<Tier>> = std::mem::take(&mut lane.tiers)
                 .into_iter()
                 .map(Some)
@@ -725,13 +746,12 @@ impl Announcer {
                 }
                 lane.tiers.push(tier);
             }
-            for (tier_index, t) in old.into_iter().enumerate() {
+            for t in old {
                 let Some(t) = t.filter(|t| (t.started || t.in_flight) && !t.stopping) else {
                     continue;
                 };
                 stops.push(Job {
-                    lane: lane_index,
-                    tier: tier_index,
+                    id: next_id(),
                     url: t.urls[t.current].clone(),
                     info_hash: lane.info_hash,
                     event: AnnounceEvent::Stopped,
@@ -745,22 +765,10 @@ impl Announcer {
 
     /// The tier waiting for this job's answer. Tiers move when they are retargeted (and
     /// lanes when they are fitted), and a stop forgets announces under way, so it is found
-    /// by what it waits for, not by its index; an answer nothing waits for is ignored.
+    /// by what it waits for, not by its place; an answer nothing waits for is ignored.
     fn tier(&mut self, job: &Job) -> Option<&mut Tier> {
-        let lane = self
-            .lanes
-            .iter_mut()
-            .find(|l| l.info_hash == job.info_hash)?;
-        let stop = job.event == AnnounceEvent::Stopped;
-        let waiting = |t: &Tier| {
-            (if stop { t.stopping } else { t.in_flight }) && t.urls[t.current] == job.url
-        };
-        let at = if lane.tiers.get(job.tier).is_some_and(waiting) {
-            job.tier
-        } else {
-            lane.tiers.iter().position(waiting)?
-        };
-        lane.tiers.get_mut(at)
+        let waits = |t: &&mut Tier| (t.in_flight || t.stopping) && t.awaits == job.id;
+        self.lanes.iter_mut().flat_map(|l| &mut l.tiers).find(waits)
     }
 }
 
@@ -1106,6 +1114,24 @@ mod tests {
         };
         a.on_failure(&gone, "late", t0);
         assert!(a.status().iter().all(|s| s.error.is_none()));
+    }
+
+    #[test]
+    fn a_late_answer_isnt_taken_for_a_later_announces() {
+        let t0 = Instant::now();
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
+        let first = a.due(t0, NONE).remove(0);
+        let stop = a.stop(t0, NONE).remove(0);
+        a.on_success(&stop, &response(1800), 0, t0);
+        let second = a.due(t0, NONE).remove(0);
+        assert_eq!(second.event, AnnounceEvent::Started);
+        // The one that was stopped says so only now.
+        a.on_cut_off(&first, t0);
+        a.on_failure(&first, "stopped", t0);
+        assert!(a.due(t0, NONE).is_empty(), "the second is under way");
+        assert_eq!(a.status()[0].error, None);
+        a.on_success(&second, &response(1800), 3, t0);
+        assert_eq!(a.status()[0].peers, Some(3));
     }
 
     #[test]

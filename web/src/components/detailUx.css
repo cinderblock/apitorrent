@@ -864,6 +864,58 @@
   }
 }
 
+/* On a phone the columns leave no room for a status: each tracker gets its status and swarm below. */
+@media (max-width: 720px) {
+  .trackers-table:not(.multi-trackers-table) {
+    display: block;
+    min-width: 0;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: 3rem minmax(0, 1fr);
+      padding: 8px 0;
+      border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    }
+
+    tbody tr:first-child {
+      border-top: none;
+    }
+
+    td {
+      grid-column: 2;
+      padding: 0 10px 0 0;
+      border-top: none;
+    }
+
+    .tracker-cell-tier {
+      grid-column: 1;
+      padding: 0;
+    }
+
+    .tracker-cell-status {
+      margin-top: 6px;
+    }
+
+    .tracker-cell-swarm {
+      margin-top: 4px;
+      text-align: left;
+    }
+
+    /* A dash says nothing without its column's heading. */
+    .tracker-cell-swarm:not(:has(.tracker-swarm)) {
+      display: none;
+    }
+  }
+}
+
 
 /* Segmented toggle (Tree/Flat, Summary/Compare) */
 .segmented {

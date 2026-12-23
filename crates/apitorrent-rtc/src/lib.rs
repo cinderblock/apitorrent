@@ -23,7 +23,7 @@ mod stun;
 
 use std::io;
 
-pub use conn::{Answer, Channel, Offer, Stream};
+pub use conn::{Answer, Channel, Offer, Stream, TheirOffer};
 pub use hub::{Hub, Port, Reach, Sending};
 pub use sdp::MAX_SDP;
 
