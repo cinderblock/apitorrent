@@ -20,7 +20,7 @@ use tokio::runtime::Runtime;
 use crate::namespace::Namespace;
 
 pub const DNS: &str = "203.0.113.53";
-const HOST: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 1);
+const HOST: Ipv4Addr = Ipv4Addr::new(10, 20, 0, 1);
 const HOST6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, 1);
 /// The peers' ports. The second takes TCP only.
 const PEERS: [u16; 2] = [7001, 7002];

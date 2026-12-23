@@ -40,10 +40,11 @@ use internet::{Batch, Internet};
 use namespace::Namespace;
 use wire::{Capture, Kind};
 
-/// The daemon's address on the ordinary network, where its web UI is.
-const HOME: &str = "198.51.100.2";
+/// The daemon's address on the ordinary network, where its web UI is. A private one, like the
+/// internet's: nothing is sent to addresses for documentation over WebRTC.
+const HOME: &str = "10.55.0.2";
 const HOME_MAC: &str = "02:00:00:00:00:0a";
-const API: &str = "198.51.100.2:8742";
+const API: &str = "10.55.0.2:8742";
 
 /// What a client sends, over the IP versions it uses for it here.
 const EVERYTHING: &[(Kind, u8)] = &[
@@ -190,7 +191,7 @@ fn a_bound_daemon_sends_nothing_any_other_way() {
         let to = format!("{to}:{port}").parse().unwrap();
         move || std::net::TcpStream::connect_timeout(&to, Duration::from_secs(3)).is_ok()
     };
-    w.clear.ip("route add 10.66.0.2 via 198.51.100.2");
+    w.clear.ip("route add 10.66.0.2 via 10.55.0.2");
     assert!(w.vpn.run(knock("10.66.0.2")), "peers can't connect in");
     assert!(!w.clear.run(knock(HOME)), "open on the ordinary address");
     assert!(
@@ -382,9 +383,9 @@ impl World {
         home.ip(&format!("address add {HOME}/24 dev clear0"));
         home.ip("address add 2001:db8:1::2/64 dev clear0 nodad");
         home.ip("link set clear0 up");
-        home.ip("route add default via 198.51.100.1 dev clear0 metric 100");
+        home.ip("route add default via 10.55.0.1 dev clear0 metric 100");
         home.ip("route add default via 2001:db8:1::1 dev clear0 metric 100");
-        clear.ip("address add 198.51.100.1/24 dev clear1");
+        clear.ip("address add 10.55.0.1/24 dev clear1");
         clear.ip("address add 2001:db8:1::1/64 dev clear1 nodad");
         clear.ip("link set clear1 up");
 
