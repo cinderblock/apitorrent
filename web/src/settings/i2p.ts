@@ -6,7 +6,9 @@ import { t } from "@lingui/core/macro";
 import type { I2pSettings } from "../api/generated/I2pSettings";
 import type { I2pState } from "../api/generated/I2pState";
 import type { I2pStatus } from "../api/generated/I2pStatus";
+import type { RouterWay } from "../api/generated/RouterWay";
 import type { TorrentNetwork } from "../api/generated/TorrentNetwork";
+import { routerWayProblem, trimRouterWay } from "./ways";
 
 export const MAX_TUNNEL_LENGTH = 7;
 export const MAX_TUNNEL_COUNT = 16;
@@ -17,7 +19,17 @@ export function i2pProblem(s: I2pSettings): string | null {
   if (s.port === 0) return t`Enter the I2P router's port.`;
   if (s.tunnelLength < 1 || s.tunnelLength > MAX_TUNNEL_LENGTH) return t`The I2P tunnel length must be from 1 to ${{ max: MAX_TUNNEL_LENGTH }}.`;
   if (s.tunnelCount < 1 || s.tunnelCount > MAX_TUNNEL_COUNT) return t`The number of I2P tunnels in each direction must be from 1 to ${{ max: MAX_TUNNEL_COUNT }}.`;
-  return null;
+  return usesWay(s) ? routerWayProblem(s.way) : null;
+}
+
+/** Whether the way to the router matters, and is shown: one on the server itself needs none. */
+function usesWay(s: I2pSettings): boolean {
+  return s.enabled && !isLocalHost(s.host);
+}
+
+/** The way to the router as it is sent. One left unfinished where nobody sees it is dropped. */
+export function routerWayFor(s: I2pSettings): RouterWay {
+  return !usesWay(s) && routerWayProblem(s.way) !== null ? { via: "asTorrents" } : trimRouterWay(s.way);
 }
 
 /** Whether the router is on the server's own computer, as far as its name says. */

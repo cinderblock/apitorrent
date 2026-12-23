@@ -1039,6 +1039,10 @@ msgstr "{name} 无法开放节点端口"
 msgid "{name} has no IP address"
 msgstr "{name} 没有 IP 地址"
 
+#: src/settings/routes.ts
+msgid "{name} has no IP address. Traffic waits until it has one."
+msgstr "{name} 没有 IP 地址。流量会等到它有地址为止。"
+
 #: src/settings/networks.ts
 msgid "{name} has no IPv4 address, so torrents use only IPv6 on it."
 msgstr "{name} 没有 IPv4 地址，因此种子在其上只使用 IPv6。"
@@ -1058,6 +1062,10 @@ msgstr "正在复制 {name}。在此处校验完文件之前，它在 {host} 上
 #: src/settings/networks.ts
 msgid "{name} is down"
 msgstr "{name} 已断开"
+
+#: src/settings/routes.ts
+msgid "{name} is down. Traffic waits until it is up again."
+msgstr "{name} 已断开。流量会等到它恢复为止。"
 
 #: src/settings/networks.ts
 msgid "{name} is in the list of network interfaces twice."
@@ -1912,6 +1920,14 @@ msgstr "链接会打开一个页面，列出此文件夹中已完成的文件，
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "链接可以在 VLC、mpv 等播放器或其他浏览器中打开此文件，无需登录。任何有链接的人都可以下载这一个文件，直到链接过期或被撤销。"
 
+#: src/settings/routes.ts
+msgid "A network interface chosen as a backup."
+msgstr "选作备用的网络接口。"
+
+#: src/settings/routes.ts
+msgid "A network interface of this server."
+msgstr "此服务器的网络接口。"
+
 #: src/components/ImportWizard.tsx
 msgid "A new space…"
 msgstr "新空间…"
@@ -1935,6 +1951,10 @@ msgstr "某个跳过规则中有 [ 但缺少对应的 ]：{open}"
 #: src/components/createTorrentModel.ts
 msgid "A private torrent finds peers only through its trackers: add at least one."
 msgstr "私有种子只能通过其 Tracker 找到节点：请至少添加一个。"
+
+#: src/settings/routes.ts
+msgid "A proxy only for the connection to the I2P router."
+msgstr "仅用于连接 I2P 路由器的代理。"
 
 #: src/settings/ServerSections.tsx
 msgid "A proxy that allows CONNECT, with or without a username and password. No UDP trackers."
@@ -2375,6 +2395,8 @@ msgid "Adding…"
 msgstr "正在添加…"
 
 #: src/settings/OtherSections.tsx
+#: src/settings/routes.ts
+#: src/settings/RoutesCard.tsx
 msgid "address"
 msgstr "地址"
 
@@ -2647,6 +2669,18 @@ msgstr "以及另外 {more} 个：“选项”中会全部列出。"
 msgid "and account"
 msgstr "及账号"
 
+#: src/settings/routes.ts
+msgid "and the API"
+msgstr "和 API"
+
+#: src/settings/routes.ts
+msgid "and the DHT"
+msgstr "和 DHT"
+
+#: src/settings/routes.ts
+msgid "and web seeds"
+msgstr "和 Web 种子"
+
 #: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -2658,8 +2692,12 @@ msgid "Announce now ({count})"
 msgstr "立即汇报（{count}）"
 
 #: src/settings/ServerSections.tsx
-msgid "Announces and scrapes go through the proxy."
-msgstr "汇报和抓取通过代理进行。"
+msgid "Announces and scrapes go through the proxy, and so do feeds, the blocklist, and what plugins fetch or email."
+msgstr "汇报和抓取通过代理进行，订阅源、屏蔽列表以及插件获取的内容和发送的邮件也是如此。"
+
+#: src/settings/routes.ts
+msgid "Announces to trackers, and the peers they answer with."
+msgstr "向 Tracker 的汇报，以及它们返回的节点。"
 
 #: src/components/announce.ts
 msgid "Announcing for {torrents}."
@@ -2691,6 +2729,8 @@ msgid "Any"
 msgstr "任意"
 
 #: src/settings/NetworkCard.tsx
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Any interface"
 msgstr "任意接口"
@@ -3154,6 +3194,10 @@ msgstr "浏览…"
 msgid "Browser sessions"
 msgstr "浏览器会话"
 
+#: src/settings/routes.ts
+msgid "Browsers"
+msgstr "浏览器"
+
 #: src/components/StatusTips.tsx
 msgid "Buckets"
 msgstr "桶"
@@ -3209,6 +3253,10 @@ msgstr "无法读取：{error}"
 #: src/components/ImportWizardOptions.tsx
 msgid "Can't come over"
 msgstr "无法迁入"
+
+#: src/settings/routes.ts
+msgid "Can't connect"
+msgstr "无法连接"
 
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
@@ -3483,6 +3531,10 @@ msgstr "正在检查…"
 msgid "Checking…"
 msgstr "正在检查…"
 
+#: src/settings/routes.ts
+msgid "Checks for a new version of apitorrent. They never carry anything about your torrents."
+msgstr "检查 apitorrent 的新版本。其中从不包含任何与种子有关的信息。"
+
 #: src/settings/ServerSections.tsx
 msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
 msgstr "立即检查磁盘能否放下这些文件，并减少碎片。如果文件系统无法预留磁盘空间，文件会随着下载逐渐占用磁盘空间。如果此服务器运行 Windows，下载可能需要更长时间。"
@@ -3499,9 +3551,21 @@ msgstr "恢复之前，请先选择“检查文件夹”。"
 msgid "Choose a folder"
 msgstr "选择文件夹"
 
+#: src/settings/ways.ts
+msgid "Choose a network interface for the connection to the I2P router, or type its name."
+msgstr "为与 I2P 路由器的连接选择网络接口，或输入其名称。"
+
+#: src/settings/ways.ts
+msgid "Choose a network interface for the connection to the proxy, or type its name."
+msgstr "为与代理的连接选择网络接口，或输入其名称。"
+
 #: src/settings/networks.ts
 msgid "Choose a network interface or type its name, or remove the empty one."
 msgstr "请选择网络接口或输入其名称，或移除空白项。"
+
+#: src/settings/ways.ts
+msgid "Choose a network interface, a proxy, or both for the connection to the I2P router."
+msgstr "为与 I2P 路由器的连接选择网络接口、代理，或两者都选。"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Choose a space"
@@ -3851,6 +3915,14 @@ msgstr "正在连接，所有空间"
 msgid "Connecting…"
 msgstr "正在连接…"
 
+#: src/settings/WayFields.tsx
+msgid "Connection to the proxy"
+msgstr "与代理的连接"
+
+#: src/settings/WayFields.tsx
+msgid "Connection to the router"
+msgstr "与路由器的连接"
+
 #: src/components/ActivityChart.tsx
 #: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
@@ -3859,6 +3931,14 @@ msgstr "正在连接…"
 #: src/spaces/SpacesPage.tsx
 msgid "Connections"
 msgstr "连接"
+
+#: src/settings/RoutesCard.tsx
+msgid "Connections at a glance"
+msgstr "连接概览"
+
+#: src/settings/routes.ts
+msgid "Connections that apitorrent makes to peers, and downloads from web seeds."
+msgstr "apitorrent 主动与节点建立的连接，以及从 Web 种子的下载。"
 
 #: src/rules/ruleForm.ts
 msgid "contains"
@@ -3915,6 +3995,10 @@ msgstr "副本"
 #: src/users/Invitations.tsx
 msgid "Copy"
 msgstr "复制"
+
+#: src/settings/RoutesCard.tsx
+msgid "Copy {address}"
+msgstr "复制 {address}"
 
 #: src/components/CopyableValue.tsx
 msgid "Copy {what}"
@@ -4526,6 +4610,10 @@ msgstr "仅显示差异（{count}）"
 msgid "Differs across selection"
 msgstr "所选种子之间存在差异"
 
+#: src/settings/WayFields.tsx
+msgid "Direct"
+msgstr "直连"
+
 #: src/components/StatusTips.tsx
 msgid "Direction"
 msgstr "方向"
@@ -4660,6 +4748,7 @@ msgid "Down"
 msgstr "下载"
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgctxt "network interface isn't up"
 msgid "Down"
 msgstr "已断开"
@@ -4948,6 +5037,7 @@ msgid "Empty"
 msgstr "空"
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Empty for a proxy without one"
 msgstr "代理没有用户名时留空"
 
@@ -5045,6 +5135,10 @@ msgstr "输入数字，留空表示无限制。"
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "DNS 服务器必须填写 IP 地址。“{bad}”不是 IP 地址。"
 
+#: src/settings/ways.ts
+msgid "Enter the host of the proxy for the I2P router."
+msgstr "输入用于 I2P 路由器的代理的主机。"
+
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's host."
 msgstr "请输入 I2P 路由器的主机。"
@@ -5052,6 +5146,10 @@ msgstr "请输入 I2P 路由器的主机。"
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
 msgstr "请输入 I2P 路由器的端口。"
+
+#: src/settings/ways.ts
+msgid "Enter the port of the proxy for the I2P router."
+msgstr "输入用于 I2P 路由器的代理的端口。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
@@ -5164,6 +5262,10 @@ msgstr "其他"
 msgid "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
 msgstr "所有能通过代理的流量都走代理，其余全部关闭：没有传入连接、DHT、本地节点发现、uTP 或端口转发。"
 
+#: src/settings/routes.ts
+msgid "Everything that torrents on I2P send and receive."
+msgstr "I2P 上的种子发送和接收的所有内容。"
+
 #: src/rules/RuleEditor.tsx
 msgid "Except files matching"
 msgstr "排除符合的文件"
@@ -5244,6 +5346,14 @@ msgstr "协议族"
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
 msgstr "订阅源"
+
+#: src/settings/routes.ts
+msgid "Feeds and plugins"
+msgstr "订阅源和插件"
+
+#: src/settings/routes.ts
+msgid "Feeds, what plugins fetch and email, torrents added by URL, the blocklist, and the country database. Services on your own network are reached directly."
+msgstr "订阅源、插件获取的内容和发送的邮件、通过 URL 添加的种子、屏蔽列表，以及国家/地区数据库。自己网络中的服务会直接访问。"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -5826,6 +5936,10 @@ msgstr "前往"
 msgid "Go to {title}"
 msgstr "转到“{title}”"
 
+#: src/settings/routes.ts
+msgid "Goes through"
+msgstr "经过"
+
 #: src/components/StatusTips.tsx
 msgid "Good / Total"
 msgstr "良好/总计"
@@ -5941,6 +6055,7 @@ msgid "Home"
 msgstr "Home"
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Host"
 msgstr "主机"
 
@@ -6014,6 +6129,7 @@ msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, st
 msgstr "混合格式同时包含 v1 和 v2，因此所有客户端都能使用。v2 使用更新、更强的哈希，需要客户端支持。有些私有 Tracker 只接受 v1：请查看其规则。"
 
 #: src/settings/I2pCard.tsx
+#: src/settings/routes.ts
 msgid "I2P address"
 msgstr "I2P 地址"
 
@@ -6037,6 +6153,10 @@ msgstr "I2P 是一个匿名网络：其中的节点和 Tracker 看到的是 I2P 
 msgid "I2P is turned off in Settings → Network."
 msgstr "I2P 已在“设置 → 网络”中关闭。"
 
+#: src/settings/routes.ts
+msgid "I2P network"
+msgstr "I2P 网络"
+
 #: src/components/torrentNetwork.ts
 msgid "I2P only"
 msgstr "仅 I2P"
@@ -6044,6 +6164,14 @@ msgstr "仅 I2P"
 #: src/components/AddAdvancedOptions.tsx
 msgid "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
 msgstr "如果所有 Tracker 都在 I2P 上，或部分在 I2P 上且已在“设置 → 网络”中开启 I2P，则仅使用 I2P。否则使用互联网。"
+
+#: src/settings/routes.ts
+msgid "I2P router"
+msgstr "I2P 路由器"
+
+#: src/settings/routes.ts
+msgid "I2P torrents"
+msgstr "I2P 种子"
 
 #: src/components/StatusBar.tsx
 msgid "I2P unavailable"
@@ -6152,6 +6280,10 @@ msgstr "{name} 中"
 msgid "in {sections}"
 msgstr "位于 {sections}"
 
+#: src/settings/routes.ts
+msgid "In apitorrent"
+msgstr "apitorrent 内"
+
 #: src/settings/I2pCard.tsx
 msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
 msgstr "每个方向 1 到 16 条。更多隧道可能更快，但会增加路由器的负担。"
@@ -6183,6 +6315,10 @@ msgstr "包含由 MaxMind 创建的 GeoLite 数据"
 #: src/components/StatusTips.tsx
 msgid "Incoming"
 msgstr "传入"
+
+#: src/settings/routes.ts
+msgid "Incoming peers"
+msgstr "传入节点"
 
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
@@ -6279,6 +6415,7 @@ msgid "Installing…"
 msgstr "正在安装…"
 
 #: src/components/torrentNetwork.ts
+#: src/settings/routes.ts
 msgid "Internet"
 msgstr "互联网"
 
@@ -6318,6 +6455,7 @@ msgstr "邀请用户需要重新登录。"
 #: src/auth/DevicesSection.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
+#: src/settings/routes.ts
 msgid "IP address"
 msgstr "IP 地址"
 
@@ -6372,6 +6510,10 @@ msgstr "只有文件更改后才会再次添加。"
 #: src/components/ArchiveRows.tsx
 msgid "It is empty."
 msgstr "压缩包是空的。"
+
+#: src/settings/WayFields.tsx
+msgid "It is separate from the one under Proxy."
+msgstr "它与“代理”中的代理相互独立。"
 
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
@@ -6431,6 +6573,10 @@ msgstr "无法显示其媒体：{problem}"
 
 #: src/components/DetailPane.tsx
 msgid "its own"
+msgstr "单独设置"
+
+#: src/settings/WayFields.tsx
+msgid "Its own"
 msgstr "单独设置"
 
 #: src/settings/ServerSections.tsx
@@ -6507,7 +6653,7 @@ msgstr "不变"
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Keep"
@@ -6847,7 +6993,7 @@ msgstr "留空则关闭自动备份。"
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "留空则使用分类的文件夹，或空间的默认文件夹。"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Leave empty to keep it"
 msgstr "留空则保留"
 
@@ -7722,6 +7868,11 @@ msgstr "网络访问"
 msgid "Network access failed: {error}"
 msgstr "网络访问失败：{error}"
 
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
+msgid "Network interface"
+msgstr "网络接口"
+
 #: src/settings/MediaCards.tsx
 msgid "Network interface for TVs"
 msgstr "供电视使用的网络接口"
@@ -7978,6 +8129,7 @@ msgid "No invitations."
 msgstr "没有邀请。"
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgid "No IP address"
 msgstr "没有 IP 地址"
 
@@ -8200,7 +8352,7 @@ msgstr "DHT 节点"
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "none"
 msgstr "无"
@@ -8331,6 +8483,7 @@ msgid "not forwarded"
 msgstr "未转发"
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgid "Not found"
 msgstr "未找到"
 
@@ -8530,9 +8683,18 @@ msgstr "关闭"
 msgid "Off"
 msgstr "关闭"
 
+#: src/settings/RoutesCard.tsx
+msgctxt "kind of traffic"
+msgid "Off"
+msgstr "关闭"
+
 #: src/settings/altSpeeds.ts
 msgid "Off until {until}"
 msgstr "关闭至 {until}"
+
+#: src/settings/routes.ts
+msgid "Off, because force proxy is on and a proxy can't carry it."
+msgstr "已关闭，因为启用了强制代理，而代理无法传输此类流量。"
 
 #: src/settings/NetworkCard.tsx
 msgid "Off: a private torrent uses one IP address at a time, from the first main interface in the list that works. Some private trackers don't allow an account to use several IP addresses at once."
@@ -8695,6 +8857,10 @@ msgstr "只有它的 .torrent 文件在 {name} 的文件夹中：{name} 的列�
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
 msgstr "仅当 apitorrent 看到的文件路径与 {name} 保存时不同才需要填写：例如它曾在另一台机器或容器中运行，或磁盘现在挂载在别处。请输入 {name} 所用路径的开头部分，例如 <0>/srv/torrents</0>。如果 apitorrent 与 {name} 在同一台机器上运行，两个框都留空。"
 
+#: src/settings/routes.ts
+msgid "Only over interfaces you chose"
+msgstr "仅通过所选接口"
+
 #: src/components/Updates.tsx
 msgid "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
 msgstr "只会安装由 apitorrent 更新密钥签名的版本，且绝不会安装旧版本。也可以在此手动安装，或使用 <0>apitorrentd update</0>。这些设置会立即保存。"
@@ -8735,6 +8901,10 @@ msgstr "开放"
 #: src/spaces/SpacesPage.tsx
 msgid "Open"
 msgstr "打开"
+
+#: src/settings/RoutesCard.tsx
+msgid "Open {address}"
+msgstr "打开 {address}"
 
 #: src/auth/AccountPage.tsx
 msgid "Open {passkeyHint} to add one."
@@ -8844,6 +9014,10 @@ msgstr "也可以稍后在“设置 → 导入”中操作，或逐个继续种�
 msgid "Or paste the text here"
 msgstr "或在此粘贴文本"
 
+#: src/settings/WayFields.tsx
+msgid "Or type a name, such as wg0"
+msgstr "或输入名称，例如 wg0"
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "or use a password"
@@ -8893,6 +9067,34 @@ msgstr "否则会下载这些文件。"
 #: src/components/StatusTips.tsx
 msgid "Outgoing peer connections use the configured proxy (TCP only)."
 msgstr "传出的节点连接使用已配置的代理（仅 TCP）。"
+
+#: src/settings/WayFields.tsx
+msgid "Over a network interface chosen for this connection."
+msgstr "通过为此连接选择的网络接口。"
+
+#: src/settings/WayFields.tsx
+msgid "Over an interface, through a proxy, or both, chosen for this connection."
+msgstr "通过为此连接选择的接口、代理，或两者。"
+
+#: src/settings/routes.ts
+msgid "Over any interface"
+msgstr "通过任意接口"
+
+#: src/settings/WayFields.tsx
+msgid "Over the interfaces chosen for torrents, and through the proxy if peer connections use it."
+msgstr "通过为种子选择的接口；如果节点连接使用代理，则也通过代理。"
+
+#: src/settings/WayFields.tsx
+msgid "Over the network interfaces chosen for torrents."
+msgstr "通过为种子选择的网络接口。"
+
+#: src/settings/WayFields.tsx
+msgid "Over whichever interface the system picks, whatever is chosen for torrents. Use this for a proxy on this server or your own network."
+msgstr "通过系统选择的接口，不受种子所选接口影响。适用于此服务器上或自己网络中的代理。"
+
+#: src/settings/WayFields.tsx
+msgid "Over whichever interface the system picks, without a proxy, whatever is chosen for torrents. Use this for a router on your own network."
+msgstr "通过系统选择的接口，不使用代理，也不受种子所选接口影响。适用于自己网络中的路由器。"
 
 #: src/components/BulkEdit.tsx
 msgid "Own: {l}"
@@ -8977,7 +9179,7 @@ msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账�
 #: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/Unpacking.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Password"
 msgstr "密码"
 
@@ -9162,6 +9364,11 @@ msgstr "节点"
 msgid "Peers"
 msgstr "节点"
 
+#: src/settings/routes.ts
+msgctxt "kind of traffic"
+msgid "Peers"
+msgstr "节点"
+
 #: src/components/BulkEdit.tsx
 msgid "Peers (0 is the default)"
 msgstr "节点数（0 表示默认）"
@@ -9169,6 +9376,10 @@ msgstr "节点数（0 表示默认）"
 #: src/components/TorrentTable.tsx
 msgid "Peers (seeds)"
 msgstr "节点（做种者）"
+
+#: src/settings/routes.ts
+msgid "Peers and trackers on I2P. They see an I2P address instead of your IP address."
+msgstr "I2P 上的节点和 Tracker。它们看到的是 I2P 地址，而不是你的 IP 地址。"
 
 #: src/components/torrentNetwork.ts
 msgid "Peers and trackers see an I2P address instead of your IP address. No Internet trackers, peers, DHT, local peer discovery, or web seeds are used. While I2P isn't available, the torrent waits. It never switches to the Internet."
@@ -9190,6 +9401,10 @@ msgstr "为没有 Tracker 的公开种子和磁力链接寻找节点"
 msgid "Peers on the same network, found by multicast"
 msgstr "通过多播发现同一网络中的节点"
 
+#: src/settings/routes.ts
+msgid "Peers that connect to you, the DHT, and local peer discovery."
+msgstr "连接到你的节点、DHT 和本地节点发现。"
+
 #: src/components/AddPeers.tsx
 msgid "Peers to add"
 msgstr "要添加的节点"
@@ -9197,6 +9412,10 @@ msgstr "要添加的节点"
 #: src/components/DetailPane.tsx
 msgid "Peers uploaded to at once"
 msgstr "同时上传的节点数"
+
+#: src/settings/routes.ts
+msgid "Peers, trackers, and websites."
+msgstr "节点、Tracker 和网站。"
 
 #: src/components/DetailPane.tsx
 msgid "Pending"
@@ -9333,6 +9552,10 @@ msgstr "标有<0>按空间</0>的插件在每个空间中单独运行，可在�
 msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
 msgstr "插件在 apitorrent 内运行，每个插件都有自己的沙盒。插件只能执行已批准的操作。"
 
+#: src/settings/routes.ts
+msgid "plus the blocklist"
+msgstr "以及屏蔽列表"
+
 #: src/components/StatusTips.tsx
 msgid "Policy"
 msgstr "策略"
@@ -9341,6 +9564,7 @@ msgstr "策略"
 #: src/components/StatusTips.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Port"
 msgstr "端口"
 
@@ -9486,11 +9710,17 @@ msgid "proxied"
 msgstr "经代理"
 
 #: src/components/clientImport.ts
+#: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "代理"
 
+#: src/settings/routes.ts
+msgid "Proxy for I2P"
+msgstr "I2P 用代理"
+
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Proxy type"
 msgstr "代理类型"
 
@@ -9638,6 +9868,10 @@ msgstr "可通过 {addresses} 访问"
 #: src/components/DetailPane.tsx
 msgid "Reached; it seeds on until these change"
 msgstr "已达到；更改限制之前会继续做种"
+
+#: src/settings/routes.ts
+msgid "Reaches"
+msgstr "到达"
 
 #: src/auth/AccountPage.tsx
 msgid "Read and control"
@@ -9808,7 +10042,7 @@ msgstr "远程控制"
 #: src/plugins/SchemaForm.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
 msgstr "移除"
@@ -10398,6 +10632,10 @@ msgstr "与服务器相同"
 msgid "Same as the usual limits right now."
 msgstr "目前与常规限制相同。"
 
+#: src/settings/WayFields.tsx
+msgid "Same as torrents"
+msgstr "与种子相同"
+
 #: src/settings/altSpeeds.ts
 msgid "Sat"
 msgstr "周六"
@@ -10523,7 +10761,7 @@ msgstr "要备份到新文件夹，请先保存更改。"
 msgid "Save your changes?"
 msgstr "保存更改？"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "saved"
 msgstr "已保存"
 
@@ -10803,7 +11041,7 @@ msgid "send encrypted email through the mail server you enter in its `{p}` setti
 msgstr "通过在其 `{p}` 设置中填写的邮件服务器发送加密邮件"
 
 #: src/settings/ServerSections.tsx
-msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
+msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr "通过 SOCKS 或 HTTP 代理建立节点、Web 种子和 Tracker 连接。更改会立即对新连接生效。"
 
 #: src/plugins/PluginsPage.tsx
@@ -10849,6 +11087,7 @@ msgstr "使用自签名证书提供 HTTPS"
 
 #: src/components/memory.ts
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/RoutesCard.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Server"
 msgstr "服务器"
@@ -10952,6 +11191,10 @@ msgstr "已将 {files, plural, other {# 个文件}}设为“{label}”"
 msgid "Set a new password"
 msgstr "设置新密码"
 
+#: src/settings/routes.ts
+msgid "Set in the I2P router"
+msgstr "在 I2P 路由器中设置"
+
 #: src/components/torrentMenuModel.tsx
 msgid "Set label"
 msgstr "设置分类"
@@ -10999,6 +11242,10 @@ msgstr "设置 → 导入"
 #: src/plugins/PluginsPage.tsx
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "{spaceName} 的设置；其他空间各有自己的设置。"
+
+#: src/settings/RoutesCard.tsx
+msgid "Settings for {title}"
+msgstr "{title} 的设置"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Settings in {sections} will be replaced."
@@ -11610,6 +11857,10 @@ msgstr "状态"
 msgid "Status not loaded"
 msgstr "未加载状态"
 
+#: src/settings/routes.ts
+msgid "Stays on this server"
+msgstr "不离开此服务器"
+
 #: src/components/TakeOverSection.tsx
 msgid "Still in another client"
 msgstr "仍在其他客户端中"
@@ -11706,7 +11957,7 @@ msgstr "存储根目录：该空间可以保存到的文件夹，每行一个（
 msgid "store its own data"
 msgstr "存储自己的数据"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Stored, never shown ({state})"
 msgstr "会保存，但绝不显示（{state}）"
 
@@ -11921,6 +12172,14 @@ msgstr "仅 TCP（代理）"
 msgid "Text, numbers compared as numbers"
 msgstr "文本，其中的数字按数值比较"
 
+#: src/settings/routes.ts
+msgid "That address is on your own network, which usually can't be reached through a VPN. Under I2P, you can choose another way for the connection to the router."
+msgstr "该地址位于自己的网络中，通常无法通过 VPN 访问。可以在“I2P”中为与路由器的连接选择其他方式。"
+
+#: src/settings/routes.ts
+msgid "That address is on your own network, which usually can't be reached through a VPN. Under Proxy, you can choose another way for the connection to the proxy."
+msgstr "该地址位于自己的网络中，通常无法通过 VPN 访问。可以在“代理”中为与代理的连接选择其他方式。"
+
 #: src/auth/flow.ts
 msgid "That didn't work. Check your passkey or password and try again."
 msgstr "登录失败。请检查通行密钥或密码，然后重试。"
@@ -12097,6 +12356,22 @@ msgstr "节点允许时仅加密握手"
 msgid "The host name or IP address of the router's SAM interface"
 msgstr "路由器 SAM 接口的主机名或 IP 地址"
 
+#: src/settings/routes.ts
+msgid "The I2P router at {where} can't be used: {reason}."
+msgstr "无法使用位于 {where} 的 I2P 路由器：{reason}。"
+
+#: src/settings/routes.ts
+msgid "The I2P router at {where} can't be used."
+msgstr "无法使用位于 {where} 的 I2P 路由器。"
+
+#: src/settings/routes.ts
+msgid "The I2P router on another computer. How it connects to I2P is set there. The connection to it isn't encrypted."
+msgstr "另一台计算机上的 I2P 路由器。它如何连接 I2P 在那里设置。与它的连接未加密。"
+
+#: src/settings/routes.ts
+msgid "The I2P router on this server. How it connects to I2P is set in the router, not in apitorrent."
+msgstr "此服务器上的 I2P 路由器。它如何连接 I2P 在路由器中设置，而不是在 apitorrent 中。"
+
 #: src/settings/i2p.ts
 msgid "The I2P tunnel length must be from 1 to {max}."
 msgstr "I2P 隧道长度必须在 1 到 {max} 之间。"
@@ -12108,10 +12383,6 @@ msgstr "导入功能可以为你设置此空间：它会在此服务器上找到
 #: src/components/EmptyStart.tsx
 msgid "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
 msgstr "导入功能会在此服务器上查找 {clients}，并保留每个种子的文件、进度和分类。"
-
-#: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
-msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、WebTorrent、代理、I2P、节点所在国家/地区和 AI 助手"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12140,6 +12411,10 @@ msgstr "移动已完成。可查看每个种子的位置。"
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "移动在后台进行，每次一个种子。文件到位之前，种子显示为“移动中”；如果移动失败，种子会留在原处并说明原因。"
+
+#: src/settings/routes.ts
+msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
+msgstr "为种子选择的网络接口已断开。即使仍能访问代理，流量也会等到其中一个接口恢复为止。"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
@@ -12217,6 +12492,26 @@ msgstr "私钥与证书不匹配。请添加发布者提供的证书和与之匹
 msgid "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
 msgstr "私钥设有密码短语，不受支持。请移除密码短语，或向发布者索取没有密码短语的私钥，然后重新添加。"
 
+#: src/settings/routes.ts
+msgid "The proxy at {where} can't be used: {reason}."
+msgstr "无法使用位于 {where} 的代理：{reason}。"
+
+#: src/settings/routes.ts
+msgid "The proxy at {where} can't be used."
+msgstr "无法使用位于 {where} 的代理。"
+
+#: src/settings/routes.ts
+msgid "The proxy from the settings below. It passes connections on to where they are going."
+msgstr "下方设置中的代理。它会把连接转发到目的地。"
+
+#: src/settings/routes.ts
+msgid "The proxy is on this server, so it can't be reached over {name}. Under I2P, choose \"Any interface\" for the connection to the router."
+msgstr "代理就在此服务器上，因此无法通过 {name} 访问。请在“I2P”中为与路由器的连接选择“任意接口”。"
+
+#: src/settings/routes.ts
+msgid "The proxy is on this server, so it can't be reached over {name}. Under Proxy, choose \"Direct\" for the connection to the proxy."
+msgstr "代理就在此服务器上，因此无法通过 {name} 访问。请在“代理”中为与代理的连接选择“直连”。"
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr "代理需要填写主机。"
@@ -12226,6 +12521,7 @@ msgid "The proxy needs a port."
 msgstr "代理需要填写端口。"
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "The proxy's name or address"
 msgstr "代理的名称或地址"
 
@@ -12293,6 +12589,10 @@ msgstr "服务器本身不提供 HTTPS。如果通过 TLS 反向代理访问，�
 msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
 msgstr "服务器还没有账号。请打开“服务器”，用服务器的启动令牌注册；或先在浏览器中打开它显示的设置链接。"
 
+#: src/settings/routes.ts
+msgid "The server has no network interface named {name}. Traffic waits until it comes back."
+msgstr "服务器没有名为 {name} 的网络接口。流量会等到它恢复为止。"
+
 #: src/settings/MediaCards.tsx
 msgid "The server has no network interface with an IPv4 address."
 msgstr "服务器没有带 IPv4 地址的网络接口。"
@@ -12332,6 +12632,11 @@ msgstr "服务器的证书受信任。"
 #: src/components/MemoryStatus.tsx
 msgid "The server's memory"
 msgstr "服务器内存"
+
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
+msgid "The server's operating system picks the interface, as it does for any other program."
+msgstr "由服务器的操作系统选择接口，与其他程序一样。"
 
 #: src/settings/SettingsPage.tsx
 msgid "The servers this app can connect to"
@@ -12480,8 +12785,8 @@ msgid "These turn the names of trackers and websites into IP addresses, through 
 msgstr "它们通过此接口将 Tracker 和网站的名称解析为 IP 地址。留空则使用服务器为此接口配置的 DNS 服务器。"
 
 #: src/settings/NetworkCard.tsx
-msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
-msgstr "以下内容使用这些接口：节点、DHT、本地发现、Tracker、Web 种子、DNS 查询、端口转发（仅 NAT-PMP，不包括 UPnP）、屏蔽列表下载、插件从互联网获取的内容，以及与代理的连接。Web 界面、其 HTTPS 证书、更新检查和从其他客户端导入不使用它们，因此接口断开时仍可访问 apitorrent。"
+msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, and what plugins fetch from the internet. So do the connections to a proxy and to an I2P router on another computer, unless you choose another way for them below. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
+msgstr "以下内容使用这些接口：节点、DHT、本地发现、Tracker、Web 种子、DNS 查询、端口转发（仅 NAT-PMP，不包括 UPnP）、屏蔽列表下载，以及插件从互联网获取的内容。与代理的连接，以及与另一台计算机上 I2P 路由器的连接也使用它们，除非在下方为其选择了其他方式。Web 界面、其 HTTPS 证书、更新检查和从其他客户端导入不使用它们，因此接口断开时仍可访问 apitorrent。"
 
 #: src/settings/RestoreBackup.tsx
 msgid "They already match."
@@ -12593,6 +12898,14 @@ msgstr "这是私有种子。它的节点只来自其 Tracker，因此无法手�
 msgid "This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers."
 msgstr "这是公共互联网地址。只有该网络中的设备可以连接，但在数据中心里，这些设备可能是其他人的服务器。"
 
+#: src/settings/WayFields.tsx
+msgid "This is only about reaching the proxy itself. Torrents still wait while the interfaces chosen for them are down."
+msgstr "这只决定如何访问代理本身。为种子选择的接口断开时，种子仍会等待。"
+
+#: src/settings/WayFields.tsx
+msgid "This is only about reaching the router. How the router connects to I2P is set in the router."
+msgstr "这只决定如何访问路由器。路由器如何连接 I2P 在路由器中设置。"
+
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
 msgstr "此位置不在该空间的存储文件夹内，因此无法从那里做种。仍可制作并下载 .torrent 文件。"
@@ -12629,6 +12942,10 @@ msgstr "此列表尚未加载。"
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "此页面需要邀请中的链接。请打开收到的完整链接；<0>#</0> 之后的部分就是邀请本身。"
 
+#: src/settings/routes.ts
+msgid "This page, other browsers, apps, and programs that use the API."
+msgstr "此页面、其他浏览器、应用，以及使用 API 的程序。"
+
 #: src/auth/flow.ts
 msgid "This part is taking too long to download. Try again in a moment."
 msgstr "这一部分下载时间过长，请稍后重试。"
@@ -12650,8 +12967,8 @@ msgid "This plugin has no settings."
 msgstr "此插件没有设置。"
 
 #: src/settings/I2pCard.tsx
-msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
-msgstr "此路由器与 apitorrent 不在同一台计算机上。与它的连接未加密，因此两者之间网络上的任何人都能看到你的 I2P 流量。该连接使用上方选择的网络接口，绝不使用代理。"
+msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic."
+msgstr "此路由器与 apitorrent 不在同一台计算机上。与它的连接未加密，因此两者之间网络上的任何人都能看到你的 I2P 流量。"
 
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
@@ -12673,6 +12990,10 @@ msgstr "此服务器使用普通 HTTP，网络上的其他人可能会读取其�
 #: src/auth/AccountPage.tsx
 msgid "This session ends by <0/>."
 msgstr "此会话最晚于 <0/> 结束。"
+
+#: src/settings/RoutesCard.tsx
+msgid "This shows the saved settings. Save your changes to see them here."
+msgstr "这里显示的是已保存的设置。保存更改后即可在此看到。"
 
 #: src/settings/SettingsPage.tsx
 msgid "This space"
@@ -13027,8 +13348,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker Passkey"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
-msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot 隧道 i2p i2pd sam tunnel tunnels eepsite 浏览器 网页 webtorrent webrtc websocket browser stun ice"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn diagram picture route routes path direct anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot 隧道 i2p i2pd sam tunnel tunnels eepsite 浏览器 网页 webtorrent webrtc websocket browser stun ice 示意图 图 路线 路径 走向 直连 diagram picture route routes path direct"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -13053,6 +13374,11 @@ msgstr "Tracker"
 #: src/components/Sidebar.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/ServerSections.tsx
+msgid "Trackers"
+msgstr "Tracker"
+
+#: src/settings/routes.ts
+msgctxt "kind of traffic"
 msgid "Trackers"
 msgstr "Tracker"
 
@@ -13189,6 +13515,10 @@ msgstr "开启…"
 #: src/plugins/settingsSchema.ts
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr "为整个服务器开启和关闭备用速度限制"
+
+#: src/settings/routes.ts
+msgid "Turned off in the settings below."
+msgstr "已在下方设置中关闭。"
 
 #: src/components/StatusTips.tsx
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
@@ -13393,6 +13723,10 @@ msgstr "有可用更新"
 msgid "Update available: {version}"
 msgstr "有可用更新：{version}"
 
+#: src/settings/routes.ts
+msgid "Update checks"
+msgstr "更新检查"
+
 #: src/components/Updates.tsx
 msgid "Update to {version}"
 msgstr "更新到 {version}"
@@ -13511,6 +13845,10 @@ msgstr "使用密码"
 msgid "Use a password instead"
 msgstr "改用密码"
 
+#: src/settings/WayFields.tsx
+msgid "Use a proxy for this connection"
+msgstr "为此连接使用代理"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file or a magnet link."
 msgstr "用“添加”打开 .torrent 文件或磁力链接。"
@@ -13595,6 +13933,7 @@ msgstr "用户（可添加和管理种子）"
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Username"
 msgstr "用户名"
 
@@ -13841,6 +14180,7 @@ msgstr "Web 种子、来源和备注"
 msgid "Web seeds: http or https URLs that serve the same files (one per line)"
 msgstr "Web 种子：提供相同文件的 http 或 https URL（每行一个）"
 
+#: src/settings/routes.ts
 #: src/settings/WebNetworkCard.tsx
 msgid "Web UI"
 msgstr "Web 界面"
@@ -13904,6 +14244,10 @@ msgstr "共享的内容"
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
 msgstr "已执行的操作"
+
+#: src/settings/RoutesCard.tsx
+msgid "What the lines mean"
+msgstr "线条的含义"
 
 #: src/settings/model.ts
 msgid "What the server has been doing, as it happens"
@@ -14015,6 +14359,14 @@ msgstr "{name} 的位置"
 msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
 msgstr "宽屏上种子详情的显示位置。关闭列表窗口后，种子窗口仍保持打开。仅对此浏览器或应用生效。"
 
+#: src/settings/RoutesCard.tsx
+msgid "Where each kind of traffic goes"
+msgstr "各类流量的去向"
+
+#: src/settings/RoutesCard.tsx
+msgid "Where each kind of traffic goes now. Point at or select an item for details."
+msgstr "各类流量当前的去向。指向或选择某一项可查看详情。"
+
 #: src/components/OtherMachine.tsx
 msgid "Where is each torrent?"
 msgstr "每个种子在哪里？"
@@ -14087,17 +14439,37 @@ msgstr "哪些种子"
 msgid "Which torrents go first"
 msgstr "先处理哪些种子"
 
+#: src/settings/model.ts
+msgid "Which way each connection goes, the interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+msgstr "每个连接的走向、种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、WebTorrent、代理、I2P、节点所在国家/地区和 AI 助手"
+
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "以先达到的为准。分组或种子（在其详情中）可以单独设置。当前：<0>{seedLimits}</0>。"
+
+#: src/settings/WayFields.tsx
+msgid "While this interface is down, everything that uses the proxy waits."
+msgstr "此接口断开时，所有使用代理的内容都会等待。"
+
+#: src/settings/WayFields.tsx
+msgid "While this interface is down, torrents on I2P wait."
+msgstr "此接口断开时，I2P 上的种子会等待。"
 
 #: src/settings/I2pCard.tsx
 msgid "While this is off, torrents that are only on I2P wait."
 msgstr "关闭时，仅在 I2P 上的种子会等待。"
 
+#: src/settings/routes.ts
+msgid "Whoever opens the web UI, and programs that use the API."
+msgstr "打开 Web 界面的人，以及使用 API 的程序。"
+
 #: src/components/TransferDialog.tsx
 msgid "Whole server"
 msgstr "整个服务器"
+
+#: src/settings/RoutesCard.tsx
+msgid "Whose connections"
+msgstr "谁的连接"
 
 #: src/components/TransferDialog.tsx
 msgid "Whose transfers"
@@ -14115,12 +14487,12 @@ msgstr "将被清除"
 msgid "Will be deleted for good after {expiresAt}."
 msgstr "将在 {expiresAt} 之后永久删除。"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "will be removed"
 msgstr "将被移除"
 
 #: src/plugins/SchemaForm.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "will be replaced"
 msgstr "将被替换"
 

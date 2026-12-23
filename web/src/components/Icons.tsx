@@ -158,6 +158,26 @@ export function IconGlobe(props: IconProps) {
   );
 }
 
+/** A proxy: something on the way. */
+export function IconProxy(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="2.75" />
+      <path d="M1.75 8h3.5M10.75 8h3.5" />
+    </Icon>
+  );
+}
+
+/** A network interface: a socket for a cable. */
+export function IconNetwork(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.75 3h10.5v7.5h-2.5V13h-5.5v-2.5h-2.5Z" />
+      <path d="M5.75 3v2.25M8 3v2.25M10.25 3v2.25" />
+    </Icon>
+  );
+}
+
 export function IconComputer(props: IconProps) {
   return (
     <Icon {...props}>

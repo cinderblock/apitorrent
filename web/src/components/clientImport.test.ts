@@ -155,6 +155,7 @@ describe("import wizard", () => {
       type: "socks5" as const,
       host: "proxy.example",
       port: 1080,
+      way: { via: "asTorrents" as const },
       username: "me",
       passwordSet: true,
       proxyHostnames: true,

@@ -5,10 +5,12 @@ import { Trans } from "@lingui/react/macro";
 
 import type { I2pSettings } from "../api/generated/I2pSettings";
 import type { I2pState } from "../api/generated/I2pState";
+import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import { CopyableValue } from "../components/CopyableValue";
 import { AmountInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
 import { i2pWords, isLocalHost, MAX_TUNNEL_COUNT, MAX_TUNNEL_LENGTH } from "./i2p";
 import { useI2pStatus } from "./useI2pStatus";
+import { RouterWayFields } from "./WayFields";
 
 /** One of our addresses on I2P: its name once it has one, or what is happening. */
 function AddressRow({ label, state }: { label: string; state: I2pState }) {
@@ -21,11 +23,23 @@ function AddressRow({ label, state }: { label: string; state: I2pState }) {
   );
 }
 
-export function I2pCard({ value: s, saved, onChange }: { value: I2pSettings; saved: I2pSettings; onChange: (v: I2pSettings) => void }) {
+export function I2pCard({
+  value: s,
+  saved,
+  interfaces,
+  onChange,
+}: {
+  value: I2pSettings;
+  saved: I2pSettings;
+  /** The server's network interfaces. */
+  interfaces: readonly NetworkInterface[];
+  onChange: (v: I2pSettings) => void;
+}) {
   const set = (patch: Partial<I2pSettings>) => onChange({ ...s, ...patch });
   const status = useI2pStatus(saved.enabled);
   return (
     <SettingCard
+      id="card-i2p"
       title="I2P"
       description={
         <Trans>
@@ -48,12 +62,14 @@ export function I2pCard({ value: s, saved, onChange }: { value: I2pSettings; sav
           <AmountInput id="s-i2p-count" value={s.tunnelCount} max={MAX_TUNNEL_COUNT} placeholder="3" onChange={(tunnelCount) => set({ tunnelCount })} />
         </SettingRow>
         {!isLocalHost(s.host) && (
-          <Note tone="warn">
-            <Trans>
-              This router isn&apos;t on the same computer as apitorrent. The connection to it isn&apos;t encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network
-              interfaces chosen above, and never the proxy.
-            </Trans>
-          </Note>
+          <>
+            <Note tone="warn">
+              <Trans>
+                This router isn&apos;t on the same computer as apitorrent. The connection to it isn&apos;t encrypted, so anyone on the network between them can see your I2P traffic.
+              </Trans>
+            </Note>
+            <RouterWayFields value={s.way} interfaces={interfaces} onChange={(way) => set({ way })} />
+          </>
         )}
         {status && (
           <>

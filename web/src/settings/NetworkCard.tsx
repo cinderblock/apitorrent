@@ -13,6 +13,8 @@ import type { NetworkSettings } from "../api/generated/NetworkSettings";
 import type { NetworkStatus } from "../api/generated/NetworkStatus";
 import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow, type Choice } from "./controls";
 import { interfaceLines, networkSummary, newChoice, offered, stateWords } from "./networks";
+import { RoutesCard } from "./RoutesCard";
+import { waysChanged } from "./routes";
 import type { DraftProps } from "./ServerSections";
 import { WebNetworkCard } from "./WebNetworkCard";
 
@@ -49,11 +51,11 @@ export function useNetworkOverview(allowed: boolean): { overview: NetworkOvervie
   return { overview, error, reload };
 }
 
-/** Which interfaces torrents use, and which the web UI. */
-export function NetworkCards({ draft, update, serverAdmin }: DraftProps) {
-  const { overview, error, reload } = useNetworkOverview(serverAdmin);
+/** Which way everything goes, which interfaces torrents use, and which the web UI. */
+export function NetworkCards({ draft, saved, update, overview, error, reload }: DraftProps & ReturnType<typeof useNetworkOverview>) {
   return (
     <>
+      {overview && <RoutesCard overview={overview} unsaved={waysChanged(draft, saved)} />}
       <NetworkCard draft={draft} update={update} overview={overview} error={error} />
       {overview?.web && <WebNetworkCard web={overview.web} interfaces={overview.interfaces} reload={reload} lost={error !== null} />}
     </>
@@ -63,6 +65,7 @@ export function NetworkCards({ draft, update, serverAdmin }: DraftProps) {
 function NetworkCard({ draft, update, overview, error }: Pick<DraftProps, "draft" | "update"> & { overview: NetworkOverview | null; error: string | null }) {
   return (
     <SettingCard
+      id="card-interfaces"
       title={t`Network interfaces`}
       description={
         <Trans>
@@ -75,8 +78,8 @@ function NetworkCard({ draft, update, overview, error }: Pick<DraftProps, "draft
       {draft.networks.interfaces.length > 0 && (
         <Note>
           <Trans>
-            These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what
-            plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don&apos;t use them, so
+            These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, and what
+            plugins fetch from the internet. So do the connections to a proxy and to an I2P router on another computer, unless you choose another way for them below. The web UI, its HTTPS certificate, update checks, and imports from other clients don&apos;t use them, so
             you can still reach apitorrent while the interfaces are down.
           </Trans>
         </Note>

@@ -11,12 +11,13 @@ import { tiersProblem } from "../components/trackerTiers";
 import { crossSeedProblem } from "../components/crossSeedModel";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
-import { i2pProblem } from "./i2p";
+import { i2pProblem, routerWayFor } from "./i2p";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
 import { mediaProblem, trimMedia } from "./media";
 import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
+import { proxyWayFor, proxyWayProblem } from "./ways";
 import { LANGUAGES } from "../i18n/languages";
 import { listAnd } from "../i18n/list";
 
@@ -98,8 +99,8 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot`,
+    summary: t`Which way each connection goes, the interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn diagram picture route routes path direct anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot`,
     fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries", "mcp"],
     visible: always,
   },
@@ -278,6 +279,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (draft.proxy.type !== "none") {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
+    const way = proxyWayProblem(draft.proxy.way);
+    if (way) out.push({ section: "network", message: way });
   }
   if (!isStunServer(draft.webrtc.stunServer)) out.push({ section: "network", message: t`The STUN server must be a host name or an IP address, with an optional port (host or host:port).` });
   const i2p = i2pProblem(draft.i2p);
@@ -315,9 +318,9 @@ export function forSaving(draft: Settings): Settings {
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     crossSeed: draft.crossSeed && { ...draft.crossSeed, folder: draft.crossSeed.folder.trim() },
-    proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    proxy: { ...draft.proxy, host: draft.proxy.host.trim(), way: proxyWayFor(draft.proxy) },
     webrtc: { ...draft.webrtc, stunServer: draft.webrtc.stunServer.trim() },
-    i2p: { ...draft.i2p, host: draft.i2p.host.trim() },
+    i2p: { ...draft.i2p, host: draft.i2p.host.trim(), way: routerWayFor(draft.i2p) },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },

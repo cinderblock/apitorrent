@@ -1039,6 +1039,10 @@ msgstr "{name} can't open the peer port"
 msgid "{name} has no IP address"
 msgstr "{name} has no IP address"
 
+#: src/settings/routes.ts
+msgid "{name} has no IP address. Traffic waits until it has one."
+msgstr "{name} has no IP address. Traffic waits until it has one."
+
 #: src/settings/networks.ts
 msgid "{name} has no IPv4 address, so torrents use only IPv6 on it."
 msgstr "{name} has no IPv4 address, so torrents use only IPv6 on it."
@@ -1058,6 +1062,10 @@ msgstr "{name} is being copied. It stays as it is on {host} until its files are 
 #: src/settings/networks.ts
 msgid "{name} is down"
 msgstr "{name} is down"
+
+#: src/settings/routes.ts
+msgid "{name} is down. Traffic waits until it is up again."
+msgstr "{name} is down. Traffic waits until it is up again."
 
 #: src/settings/networks.ts
 msgid "{name} is in the list of network interfaces twice."
@@ -1912,6 +1920,14 @@ msgstr "A link opens a page listing this folder's finished files, including file
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 
+#: src/settings/routes.ts
+msgid "A network interface chosen as a backup."
+msgstr "A network interface chosen as a backup."
+
+#: src/settings/routes.ts
+msgid "A network interface of this server."
+msgstr "A network interface of this server."
+
 #: src/components/ImportWizard.tsx
 msgid "A new space…"
 msgstr "A new space…"
@@ -1935,6 +1951,10 @@ msgstr "A pattern to skip has a [ without a closing ]: {open}"
 #: src/components/createTorrentModel.ts
 msgid "A private torrent finds peers only through its trackers: add at least one."
 msgstr "A private torrent finds peers only through its trackers: add at least one."
+
+#: src/settings/routes.ts
+msgid "A proxy only for the connection to the I2P router."
+msgstr "A proxy only for the connection to the I2P router."
 
 #: src/settings/ServerSections.tsx
 msgid "A proxy that allows CONNECT, with or without a username and password. No UDP trackers."
@@ -2375,6 +2395,8 @@ msgid "Adding…"
 msgstr "Adding…"
 
 #: src/settings/OtherSections.tsx
+#: src/settings/routes.ts
+#: src/settings/RoutesCard.tsx
 msgid "address"
 msgstr "address"
 
@@ -2647,6 +2669,18 @@ msgstr "And {more} more: Options lists them all."
 msgid "and account"
 msgstr "and account"
 
+#: src/settings/routes.ts
+msgid "and the API"
+msgstr "and the API"
+
+#: src/settings/routes.ts
+msgid "and the DHT"
+msgstr "and the DHT"
+
+#: src/settings/routes.ts
+msgid "and web seeds"
+msgstr "and web seeds"
+
 #: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -2658,8 +2692,12 @@ msgid "Announce now ({count})"
 msgstr "Announce now ({count})"
 
 #: src/settings/ServerSections.tsx
-msgid "Announces and scrapes go through the proxy."
-msgstr "Announces and scrapes go through the proxy."
+msgid "Announces and scrapes go through the proxy, and so do feeds, the blocklist, and what plugins fetch or email."
+msgstr "Announces and scrapes go through the proxy, and so do feeds, the blocklist, and what plugins fetch or email."
+
+#: src/settings/routes.ts
+msgid "Announces to trackers, and the peers they answer with."
+msgstr "Announces to trackers, and the peers they answer with."
 
 #: src/components/announce.ts
 msgid "Announcing for {torrents}."
@@ -2691,6 +2729,8 @@ msgid "Any"
 msgstr "Any"
 
 #: src/settings/NetworkCard.tsx
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Any interface"
 msgstr "Any interface"
@@ -3154,6 +3194,10 @@ msgstr "Browse…"
 msgid "Browser sessions"
 msgstr "Browser sessions"
 
+#: src/settings/routes.ts
+msgid "Browsers"
+msgstr "Browsers"
+
 #: src/components/StatusTips.tsx
 msgid "Buckets"
 msgstr "Buckets"
@@ -3209,6 +3253,10 @@ msgstr "Can't be read: {error}"
 #: src/components/ImportWizardOptions.tsx
 msgid "Can't come over"
 msgstr "Can't come over"
+
+#: src/settings/routes.ts
+msgid "Can't connect"
+msgstr "Can't connect"
 
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
@@ -3483,6 +3531,10 @@ msgstr "checking…"
 msgid "Checking…"
 msgstr "Checking…"
 
+#: src/settings/routes.ts
+msgid "Checks for a new version of apitorrent. They never carry anything about your torrents."
+msgstr "Checks for a new version of apitorrent. They never carry anything about your torrents."
+
 #: src/settings/ServerSections.tsx
 msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
 msgstr "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
@@ -3499,9 +3551,21 @@ msgstr "Choose “Check folders” before restoring."
 msgid "Choose a folder"
 msgstr "Choose a folder"
 
+#: src/settings/ways.ts
+msgid "Choose a network interface for the connection to the I2P router, or type its name."
+msgstr "Choose a network interface for the connection to the I2P router, or type its name."
+
+#: src/settings/ways.ts
+msgid "Choose a network interface for the connection to the proxy, or type its name."
+msgstr "Choose a network interface for the connection to the proxy, or type its name."
+
 #: src/settings/networks.ts
 msgid "Choose a network interface or type its name, or remove the empty one."
 msgstr "Choose a network interface or type its name, or remove the empty one."
+
+#: src/settings/ways.ts
+msgid "Choose a network interface, a proxy, or both for the connection to the I2P router."
+msgstr "Choose a network interface, a proxy, or both for the connection to the I2P router."
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Choose a space"
@@ -3851,6 +3915,14 @@ msgstr "Connecting, all spaces"
 msgid "Connecting…"
 msgstr "Connecting…"
 
+#: src/settings/WayFields.tsx
+msgid "Connection to the proxy"
+msgstr "Connection to the proxy"
+
+#: src/settings/WayFields.tsx
+msgid "Connection to the router"
+msgstr "Connection to the router"
+
 #: src/components/ActivityChart.tsx
 #: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
@@ -3859,6 +3931,14 @@ msgstr "Connecting…"
 #: src/spaces/SpacesPage.tsx
 msgid "Connections"
 msgstr "Connections"
+
+#: src/settings/RoutesCard.tsx
+msgid "Connections at a glance"
+msgstr "Connections at a glance"
+
+#: src/settings/routes.ts
+msgid "Connections that apitorrent makes to peers, and downloads from web seeds."
+msgstr "Connections that apitorrent makes to peers, and downloads from web seeds."
 
 #: src/rules/ruleForm.ts
 msgid "contains"
@@ -3915,6 +3995,10 @@ msgstr "copy"
 #: src/users/Invitations.tsx
 msgid "Copy"
 msgstr "Copy"
+
+#: src/settings/RoutesCard.tsx
+msgid "Copy {address}"
+msgstr "Copy {address}"
 
 #: src/components/CopyableValue.tsx
 msgid "Copy {what}"
@@ -4526,6 +4610,10 @@ msgstr "Differences only ({count})"
 msgid "Differs across selection"
 msgstr "Differs across selection"
 
+#: src/settings/WayFields.tsx
+msgid "Direct"
+msgstr "Direct"
+
 #: src/components/StatusTips.tsx
 msgid "Direction"
 msgstr "Direction"
@@ -4660,6 +4748,7 @@ msgid "Down"
 msgstr "Down"
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgctxt "network interface isn't up"
 msgid "Down"
 msgstr "Down"
@@ -4948,6 +5037,7 @@ msgid "Empty"
 msgstr "Empty"
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Empty for a proxy without one"
 msgstr "Empty for a proxy without one"
 
@@ -5045,6 +5135,10 @@ msgstr "Enter a number, or leave it empty for no limit."
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 
+#: src/settings/ways.ts
+msgid "Enter the host of the proxy for the I2P router."
+msgstr "Enter the host of the proxy for the I2P router."
+
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's host."
 msgstr "Enter the I2P router's host."
@@ -5052,6 +5146,10 @@ msgstr "Enter the I2P router's host."
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
 msgstr "Enter the I2P router's port."
+
+#: src/settings/ways.ts
+msgid "Enter the port of the proxy for the I2P router."
+msgstr "Enter the port of the proxy for the I2P router."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
@@ -5164,6 +5262,10 @@ msgstr "Everything else"
 msgid "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
 msgstr "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
 
+#: src/settings/routes.ts
+msgid "Everything that torrents on I2P send and receive."
+msgstr "Everything that torrents on I2P send and receive."
+
 #: src/rules/RuleEditor.tsx
 msgid "Except files matching"
 msgstr "Except files matching"
@@ -5244,6 +5346,14 @@ msgstr "Family"
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
 msgstr "Feed"
+
+#: src/settings/routes.ts
+msgid "Feeds and plugins"
+msgstr "Feeds and plugins"
+
+#: src/settings/routes.ts
+msgid "Feeds, what plugins fetch and email, torrents added by URL, the blocklist, and the country database. Services on your own network are reached directly."
+msgstr "Feeds, what plugins fetch and email, torrents added by URL, the blocklist, and the country database. Services on your own network are reached directly."
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -5826,6 +5936,10 @@ msgstr "Go"
 msgid "Go to {title}"
 msgstr "Go to {title}"
 
+#: src/settings/routes.ts
+msgid "Goes through"
+msgstr "Goes through"
+
 #: src/components/StatusTips.tsx
 msgid "Good / Total"
 msgstr "Good / Total"
@@ -5941,6 +6055,7 @@ msgid "Home"
 msgstr "Home"
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Host"
 msgstr "Host"
 
@@ -6014,6 +6129,7 @@ msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, st
 msgstr "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 
 #: src/settings/I2pCard.tsx
+#: src/settings/routes.ts
 msgid "I2P address"
 msgstr "I2P address"
 
@@ -6037,6 +6153,10 @@ msgstr "I2P is an anonymous network: peers and trackers on it see an I2P address
 msgid "I2P is turned off in Settings → Network."
 msgstr "I2P is turned off in Settings → Network."
 
+#: src/settings/routes.ts
+msgid "I2P network"
+msgstr "I2P network"
+
 #: src/components/torrentNetwork.ts
 msgid "I2P only"
 msgstr "I2P only"
@@ -6044,6 +6164,14 @@ msgstr "I2P only"
 #: src/components/AddAdvancedOptions.tsx
 msgid "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
 msgstr "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
+
+#: src/settings/routes.ts
+msgid "I2P router"
+msgstr "I2P router"
+
+#: src/settings/routes.ts
+msgid "I2P torrents"
+msgstr "I2P torrents"
 
 #: src/components/StatusBar.tsx
 msgid "I2P unavailable"
@@ -6152,6 +6280,10 @@ msgstr "In {name}"
 msgid "in {sections}"
 msgstr "in {sections}"
 
+#: src/settings/routes.ts
+msgid "In apitorrent"
+msgstr "In apitorrent"
+
 #: src/settings/I2pCard.tsx
 msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
 msgstr "In each direction, 1 to 16. More can be faster but is more work for the router."
@@ -6183,6 +6315,10 @@ msgstr "Includes GeoLite data created by MaxMind"
 #: src/components/StatusTips.tsx
 msgid "Incoming"
 msgstr "Incoming"
+
+#: src/settings/routes.ts
+msgid "Incoming peers"
+msgstr "Incoming peers"
 
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
@@ -6279,6 +6415,7 @@ msgid "Installing…"
 msgstr "Installing…"
 
 #: src/components/torrentNetwork.ts
+#: src/settings/routes.ts
 msgid "Internet"
 msgstr "Internet"
 
@@ -6318,6 +6455,7 @@ msgstr "Inviting someone needs a fresh sign-in."
 #: src/auth/DevicesSection.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
+#: src/settings/routes.ts
 msgid "IP address"
 msgstr "IP address"
 
@@ -6372,6 +6510,10 @@ msgstr "It is added again only if it changes."
 #: src/components/ArchiveRows.tsx
 msgid "It is empty."
 msgstr "It is empty."
+
+#: src/settings/WayFields.tsx
+msgid "It is separate from the one under Proxy."
+msgstr "It is separate from the one under Proxy."
 
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
@@ -6432,6 +6574,10 @@ msgstr "Its media can't be shown: {problem}"
 #: src/components/DetailPane.tsx
 msgid "its own"
 msgstr "its own"
+
+#: src/settings/WayFields.tsx
+msgid "Its own"
+msgstr "Its own"
 
 #: src/settings/ServerSections.tsx
 msgid "Its own download order"
@@ -6507,7 +6653,7 @@ msgstr "keep"
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Keep"
@@ -6847,7 +6993,7 @@ msgstr "Leave blank to turn off automatic backups."
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "Leave empty for the label's folder, or the space's default folder."
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Leave empty to keep it"
 msgstr "Leave empty to keep it"
 
@@ -7722,6 +7868,11 @@ msgstr "Network access"
 msgid "Network access failed: {error}"
 msgstr "Network access failed: {error}"
 
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
+msgid "Network interface"
+msgstr "Network interface"
+
 #: src/settings/MediaCards.tsx
 msgid "Network interface for TVs"
 msgstr "Network interface for TVs"
@@ -7978,6 +8129,7 @@ msgid "No invitations."
 msgstr "No invitations."
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgid "No IP address"
 msgstr "No IP address"
 
@@ -8200,7 +8352,7 @@ msgstr "Nodes"
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "none"
 msgstr "none"
@@ -8331,6 +8483,7 @@ msgid "not forwarded"
 msgstr "not forwarded"
 
 #: src/settings/networks.ts
+#: src/settings/routes.ts
 msgid "Not found"
 msgstr "Not found"
 
@@ -8530,9 +8683,18 @@ msgstr "off"
 msgid "Off"
 msgstr "Off"
 
+#: src/settings/RoutesCard.tsx
+msgctxt "kind of traffic"
+msgid "Off"
+msgstr "Off"
+
 #: src/settings/altSpeeds.ts
 msgid "Off until {until}"
 msgstr "Off until {until}"
+
+#: src/settings/routes.ts
+msgid "Off, because force proxy is on and a proxy can't carry it."
+msgstr "Off, because force proxy is on and a proxy can't carry it."
 
 #: src/settings/NetworkCard.tsx
 msgid "Off: a private torrent uses one IP address at a time, from the first main interface in the list that works. Some private trackers don't allow an account to use several IP addresses at once."
@@ -8695,6 +8857,10 @@ msgstr "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
 msgstr "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
 
+#: src/settings/routes.ts
+msgid "Only over interfaces you chose"
+msgstr "Only over interfaces you chose"
+
 #: src/components/Updates.tsx
 msgid "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
 msgstr "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
@@ -8735,6 +8901,10 @@ msgstr "open"
 #: src/spaces/SpacesPage.tsx
 msgid "Open"
 msgstr "Open"
+
+#: src/settings/RoutesCard.tsx
+msgid "Open {address}"
+msgstr "Open {address}"
 
 #: src/auth/AccountPage.tsx
 msgid "Open {passkeyHint} to add one."
@@ -8844,6 +9014,10 @@ msgstr "Or do it later, from Settings → Import, or by resuming one torrent at 
 msgid "Or paste the text here"
 msgstr "Or paste the text here"
 
+#: src/settings/WayFields.tsx
+msgid "Or type a name, such as wg0"
+msgstr "Or type a name, such as wg0"
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "or use a password"
@@ -8893,6 +9067,34 @@ msgstr "Otherwise those are downloaded."
 #: src/components/StatusTips.tsx
 msgid "Outgoing peer connections use the configured proxy (TCP only)."
 msgstr "Outgoing peer connections use the configured proxy (TCP only)."
+
+#: src/settings/WayFields.tsx
+msgid "Over a network interface chosen for this connection."
+msgstr "Over a network interface chosen for this connection."
+
+#: src/settings/WayFields.tsx
+msgid "Over an interface, through a proxy, or both, chosen for this connection."
+msgstr "Over an interface, through a proxy, or both, chosen for this connection."
+
+#: src/settings/routes.ts
+msgid "Over any interface"
+msgstr "Over any interface"
+
+#: src/settings/WayFields.tsx
+msgid "Over the interfaces chosen for torrents, and through the proxy if peer connections use it."
+msgstr "Over the interfaces chosen for torrents, and through the proxy if peer connections use it."
+
+#: src/settings/WayFields.tsx
+msgid "Over the network interfaces chosen for torrents."
+msgstr "Over the network interfaces chosen for torrents."
+
+#: src/settings/WayFields.tsx
+msgid "Over whichever interface the system picks, whatever is chosen for torrents. Use this for a proxy on this server or your own network."
+msgstr "Over whichever interface the system picks, whatever is chosen for torrents. Use this for a proxy on this server or your own network."
+
+#: src/settings/WayFields.tsx
+msgid "Over whichever interface the system picks, without a proxy, whatever is chosen for torrents. Use this for a router on your own network."
+msgstr "Over whichever interface the system picks, without a proxy, whatever is chosen for torrents. Use this for a router on your own network."
 
 #: src/components/BulkEdit.tsx
 msgid "Own: {l}"
@@ -8977,7 +9179,7 @@ msgstr "Passkeys, API tokens and sessions are managed in your browser. Open the 
 #: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/Unpacking.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Password"
 msgstr "Password"
 
@@ -9162,6 +9364,11 @@ msgstr "peers"
 msgid "Peers"
 msgstr "Peers"
 
+#: src/settings/routes.ts
+msgctxt "kind of traffic"
+msgid "Peers"
+msgstr "Peers"
+
 #: src/components/BulkEdit.tsx
 msgid "Peers (0 is the default)"
 msgstr "Peers (0 is the default)"
@@ -9169,6 +9376,10 @@ msgstr "Peers (0 is the default)"
 #: src/components/TorrentTable.tsx
 msgid "Peers (seeds)"
 msgstr "Peers (seeds)"
+
+#: src/settings/routes.ts
+msgid "Peers and trackers on I2P. They see an I2P address instead of your IP address."
+msgstr "Peers and trackers on I2P. They see an I2P address instead of your IP address."
 
 #: src/components/torrentNetwork.ts
 msgid "Peers and trackers see an I2P address instead of your IP address. No Internet trackers, peers, DHT, local peer discovery, or web seeds are used. While I2P isn't available, the torrent waits. It never switches to the Internet."
@@ -9190,6 +9401,10 @@ msgstr "Peers for public torrents without a tracker, and magnet links"
 msgid "Peers on the same network, found by multicast"
 msgstr "Peers on the same network, found by multicast"
 
+#: src/settings/routes.ts
+msgid "Peers that connect to you, the DHT, and local peer discovery."
+msgstr "Peers that connect to you, the DHT, and local peer discovery."
+
 #: src/components/AddPeers.tsx
 msgid "Peers to add"
 msgstr "Peers to add"
@@ -9197,6 +9412,10 @@ msgstr "Peers to add"
 #: src/components/DetailPane.tsx
 msgid "Peers uploaded to at once"
 msgstr "Peers uploaded to at once"
+
+#: src/settings/routes.ts
+msgid "Peers, trackers, and websites."
+msgstr "Peers, trackers, and websites."
 
 #: src/components/DetailPane.tsx
 msgid "Pending"
@@ -9333,6 +9552,10 @@ msgstr "Plugins marked <0>Per space</0> run separately in each space, with setti
 msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
 msgstr "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
 
+#: src/settings/routes.ts
+msgid "plus the blocklist"
+msgstr "plus the blocklist"
+
 #: src/components/StatusTips.tsx
 msgid "Policy"
 msgstr "Policy"
@@ -9341,6 +9564,7 @@ msgstr "Policy"
 #: src/components/StatusTips.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Port"
 msgstr "Port"
 
@@ -9486,11 +9710,17 @@ msgid "proxied"
 msgstr "proxied"
 
 #: src/components/clientImport.ts
+#: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "Proxy"
 
+#: src/settings/routes.ts
+msgid "Proxy for I2P"
+msgstr "Proxy for I2P"
+
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Proxy type"
 msgstr "Proxy type"
 
@@ -9638,6 +9868,10 @@ msgstr "Reachable at {addresses}"
 #: src/components/DetailPane.tsx
 msgid "Reached; it seeds on until these change"
 msgstr "Reached; it seeds on until these change"
+
+#: src/settings/routes.ts
+msgid "Reaches"
+msgstr "Reaches"
 
 #: src/auth/AccountPage.tsx
 msgid "Read and control"
@@ -9808,7 +10042,7 @@ msgstr "remote control"
 #: src/plugins/SchemaForm.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
 msgstr "Remove"
@@ -10398,6 +10632,10 @@ msgstr "Same as the server's"
 msgid "Same as the usual limits right now."
 msgstr "Same as the usual limits right now."
 
+#: src/settings/WayFields.tsx
+msgid "Same as torrents"
+msgstr "Same as torrents"
+
 #: src/settings/altSpeeds.ts
 msgid "Sat"
 msgstr "Sat"
@@ -10523,7 +10761,7 @@ msgstr "Save your changes first to back up to the new folder."
 msgid "Save your changes?"
 msgstr "Save your changes?"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "saved"
 msgstr "saved"
 
@@ -10803,8 +11041,8 @@ msgid "send encrypted email through the mail server you enter in its `{p}` setti
 msgstr "send encrypted email through the mail server you enter in its `{p}` setting"
 
 #: src/settings/ServerSections.tsx
-msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
-msgstr "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
+msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
+msgstr "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 
 #: src/plugins/PluginsPage.tsx
 msgid "Sending…"
@@ -10849,6 +11087,7 @@ msgstr "Serve HTTPS with a self-signed certificate"
 
 #: src/components/memory.ts
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/RoutesCard.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Server"
 msgstr "Server"
@@ -10952,6 +11191,10 @@ msgstr "Set {files, plural, one {# file} other {# files}} to {label}"
 msgid "Set a new password"
 msgstr "Set a new password"
 
+#: src/settings/routes.ts
+msgid "Set in the I2P router"
+msgstr "Set in the I2P router"
+
 #: src/components/torrentMenuModel.tsx
 msgid "Set label"
 msgstr "Set label"
@@ -10999,6 +11242,10 @@ msgstr "Settings → Import"
 #: src/plugins/PluginsPage.tsx
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "Settings for {spaceName}; other spaces have their own."
+
+#: src/settings/RoutesCard.tsx
+msgid "Settings for {title}"
+msgstr "Settings for {title}"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Settings in {sections} will be replaced."
@@ -11610,6 +11857,10 @@ msgstr "Status"
 msgid "Status not loaded"
 msgstr "Status not loaded"
 
+#: src/settings/routes.ts
+msgid "Stays on this server"
+msgstr "Stays on this server"
+
 #: src/components/TakeOverSection.tsx
 msgid "Still in another client"
 msgstr "Still in another client"
@@ -11706,7 +11957,7 @@ msgstr "Storage roots: folders it may save into, one per line (none: anywhere)"
 msgid "store its own data"
 msgstr "store its own data"
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "Stored, never shown ({state})"
 msgstr "Stored, never shown ({state})"
 
@@ -11921,6 +12172,14 @@ msgstr "TCP only (proxy)"
 msgid "Text, numbers compared as numbers"
 msgstr "Text, numbers compared as numbers"
 
+#: src/settings/routes.ts
+msgid "That address is on your own network, which usually can't be reached through a VPN. Under I2P, you can choose another way for the connection to the router."
+msgstr "That address is on your own network, which usually can't be reached through a VPN. Under I2P, you can choose another way for the connection to the router."
+
+#: src/settings/routes.ts
+msgid "That address is on your own network, which usually can't be reached through a VPN. Under Proxy, you can choose another way for the connection to the proxy."
+msgstr "That address is on your own network, which usually can't be reached through a VPN. Under Proxy, you can choose another way for the connection to the proxy."
+
 #: src/auth/flow.ts
 msgid "That didn't work. Check your passkey or password and try again."
 msgstr "That didn't work. Check your passkey or password and try again."
@@ -12097,6 +12356,22 @@ msgstr "the handshake only, when the peer allows"
 msgid "The host name or IP address of the router's SAM interface"
 msgstr "The host name or IP address of the router's SAM interface"
 
+#: src/settings/routes.ts
+msgid "The I2P router at {where} can't be used: {reason}."
+msgstr "The I2P router at {where} can't be used: {reason}."
+
+#: src/settings/routes.ts
+msgid "The I2P router at {where} can't be used."
+msgstr "The I2P router at {where} can't be used."
+
+#: src/settings/routes.ts
+msgid "The I2P router on another computer. How it connects to I2P is set there. The connection to it isn't encrypted."
+msgstr "The I2P router on another computer. How it connects to I2P is set there. The connection to it isn't encrypted."
+
+#: src/settings/routes.ts
+msgid "The I2P router on this server. How it connects to I2P is set in the router, not in apitorrent."
+msgstr "The I2P router on this server. How it connects to I2P is set in the router, not in apitorrent."
+
 #: src/settings/i2p.ts
 msgid "The I2P tunnel length must be from 1 to {max}."
 msgstr "The I2P tunnel length must be from 1 to {max}."
@@ -12108,10 +12383,6 @@ msgstr "The import can set this space up for you: it finds {clients} on this ser
 #: src/components/EmptyStart.tsx
 msgid "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
 msgstr "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
-
-#: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
-msgstr "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12140,6 +12411,10 @@ msgstr "The move is done. See where each torrent is."
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
+
+#: src/settings/routes.ts
+msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
+msgstr "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
@@ -12217,6 +12492,26 @@ msgstr "The private key doesn't match the certificate. Add the matching certific
 msgid "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
 msgstr "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
 
+#: src/settings/routes.ts
+msgid "The proxy at {where} can't be used: {reason}."
+msgstr "The proxy at {where} can't be used: {reason}."
+
+#: src/settings/routes.ts
+msgid "The proxy at {where} can't be used."
+msgstr "The proxy at {where} can't be used."
+
+#: src/settings/routes.ts
+msgid "The proxy from the settings below. It passes connections on to where they are going."
+msgstr "The proxy from the settings below. It passes connections on to where they are going."
+
+#: src/settings/routes.ts
+msgid "The proxy is on this server, so it can't be reached over {name}. Under I2P, choose \"Any interface\" for the connection to the router."
+msgstr "The proxy is on this server, so it can't be reached over {name}. Under I2P, choose \"Any interface\" for the connection to the router."
+
+#: src/settings/routes.ts
+msgid "The proxy is on this server, so it can't be reached over {name}. Under Proxy, choose \"Direct\" for the connection to the proxy."
+msgstr "The proxy is on this server, so it can't be reached over {name}. Under Proxy, choose \"Direct\" for the connection to the proxy."
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr "The proxy needs a host."
@@ -12226,6 +12521,7 @@ msgid "The proxy needs a port."
 msgstr "The proxy needs a port."
 
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "The proxy's name or address"
 msgstr "The proxy's name or address"
 
@@ -12293,6 +12589,10 @@ msgstr "The server doesn't serve HTTPS itself. If you reach it through a TLS rev
 msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
 msgstr "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
 
+#: src/settings/routes.ts
+msgid "The server has no network interface named {name}. Traffic waits until it comes back."
+msgstr "The server has no network interface named {name}. Traffic waits until it comes back."
+
 #: src/settings/MediaCards.tsx
 msgid "The server has no network interface with an IPv4 address."
 msgstr "The server has no network interface with an IPv4 address."
@@ -12332,6 +12632,11 @@ msgstr "The server's certificate is trusted."
 #: src/components/MemoryStatus.tsx
 msgid "The server's memory"
 msgstr "The server's memory"
+
+#: src/settings/routes.ts
+#: src/settings/WayFields.tsx
+msgid "The server's operating system picks the interface, as it does for any other program."
+msgstr "The server's operating system picks the interface, as it does for any other program."
 
 #: src/settings/SettingsPage.tsx
 msgid "The servers this app can connect to"
@@ -12480,8 +12785,8 @@ msgid "These turn the names of trackers and websites into IP addresses, through 
 msgstr "These turn the names of trackers and websites into IP addresses, through this interface. Leave empty to use the ones the server has for it."
 
 #: src/settings/NetworkCard.tsx
-msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
-msgstr "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
+msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, and what plugins fetch from the internet. So do the connections to a proxy and to an I2P router on another computer, unless you choose another way for them below. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
+msgstr "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, and what plugins fetch from the internet. So do the connections to a proxy and to an I2P router on another computer, unless you choose another way for them below. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
 
 #: src/settings/RestoreBackup.tsx
 msgid "They already match."
@@ -12593,6 +12898,14 @@ msgstr "This is a private torrent. Its peers come only from its trackers, so you
 msgid "This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers."
 msgstr "This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers."
 
+#: src/settings/WayFields.tsx
+msgid "This is only about reaching the proxy itself. Torrents still wait while the interfaces chosen for them are down."
+msgstr "This is only about reaching the proxy itself. Torrents still wait while the interfaces chosen for them are down."
+
+#: src/settings/WayFields.tsx
+msgid "This is only about reaching the router. How the router connects to I2P is set in the router."
+msgstr "This is only about reaching the router. How the router connects to I2P is set in the router."
+
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
 msgstr "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
@@ -12629,6 +12942,10 @@ msgstr "This list isn't loaded yet."
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 
+#: src/settings/routes.ts
+msgid "This page, other browsers, apps, and programs that use the API."
+msgstr "This page, other browsers, apps, and programs that use the API."
+
 #: src/auth/flow.ts
 msgid "This part is taking too long to download. Try again in a moment."
 msgstr "This part is taking too long to download. Try again in a moment."
@@ -12650,8 +12967,8 @@ msgid "This plugin has no settings."
 msgstr "This plugin has no settings."
 
 #: src/settings/I2pCard.tsx
-msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
-msgstr "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
+msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic."
+msgstr "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic."
 
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
@@ -12673,6 +12990,10 @@ msgstr "This server uses plain HTTP, which others on the network could read, so 
 #: src/auth/AccountPage.tsx
 msgid "This session ends by <0/>."
 msgstr "This session ends by <0/>."
+
+#: src/settings/RoutesCard.tsx
+msgid "This shows the saved settings. Save your changes to see them here."
+msgstr "This shows the saved settings. Save your changes to see them here."
 
 #: src/settings/SettingsPage.tsx
 msgid "This space"
@@ -13027,8 +13348,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
-msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn diagram picture route routes path direct anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn diagram picture route routes path direct anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -13053,6 +13374,11 @@ msgstr "trackers"
 #: src/components/Sidebar.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/ServerSections.tsx
+msgid "Trackers"
+msgstr "Trackers"
+
+#: src/settings/routes.ts
+msgctxt "kind of traffic"
 msgid "Trackers"
 msgstr "Trackers"
 
@@ -13189,6 +13515,10 @@ msgstr "Turn on…"
 #: src/plugins/settingsSchema.ts
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr "turn the alternative speed limits on and off for the whole server"
+
+#: src/settings/routes.ts
+msgid "Turned off in the settings below."
+msgstr "Turned off in the settings below."
 
 #: src/components/StatusTips.tsx
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
@@ -13393,6 +13723,10 @@ msgstr "Update available"
 msgid "Update available: {version}"
 msgstr "Update available: {version}"
 
+#: src/settings/routes.ts
+msgid "Update checks"
+msgstr "Update checks"
+
 #: src/components/Updates.tsx
 msgid "Update to {version}"
 msgstr "Update to {version}"
@@ -13511,6 +13845,10 @@ msgstr "Use a password"
 msgid "Use a password instead"
 msgstr "Use a password instead"
 
+#: src/settings/WayFields.tsx
+msgid "Use a proxy for this connection"
+msgstr "Use a proxy for this connection"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file or a magnet link."
 msgstr "Use Add for a .torrent file or a magnet link."
@@ -13595,6 +13933,7 @@ msgstr "User (adds and manages torrents)"
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/WayFields.tsx
 msgid "Username"
 msgstr "Username"
 
@@ -13841,6 +14180,7 @@ msgstr "Web seeds, source, and comment"
 msgid "Web seeds: http or https URLs that serve the same files (one per line)"
 msgstr "Web seeds: http or https URLs that serve the same files (one per line)"
 
+#: src/settings/routes.ts
 #: src/settings/WebNetworkCard.tsx
 msgid "Web UI"
 msgstr "Web UI"
@@ -13904,6 +14244,10 @@ msgstr "What is shared"
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
 msgstr "What it did"
+
+#: src/settings/RoutesCard.tsx
+msgid "What the lines mean"
+msgstr "What the lines mean"
 
 #: src/settings/model.ts
 msgid "What the server has been doing, as it happens"
@@ -14015,6 +14359,14 @@ msgstr "Where {name} is"
 msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
 msgstr "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
 
+#: src/settings/RoutesCard.tsx
+msgid "Where each kind of traffic goes"
+msgstr "Where each kind of traffic goes"
+
+#: src/settings/RoutesCard.tsx
+msgid "Where each kind of traffic goes now. Point at or select an item for details."
+msgstr "Where each kind of traffic goes now. Point at or select an item for details."
+
 #: src/components/OtherMachine.tsx
 msgid "Where is each torrent?"
 msgstr "Where is each torrent?"
@@ -14087,17 +14439,37 @@ msgstr "Which torrents"
 msgid "Which torrents go first"
 msgstr "Which torrents go first"
 
+#: src/settings/model.ts
+msgid "Which way each connection goes, the interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+msgstr "Which way each connection goes, the interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
+
+#: src/settings/WayFields.tsx
+msgid "While this interface is down, everything that uses the proxy waits."
+msgstr "While this interface is down, everything that uses the proxy waits."
+
+#: src/settings/WayFields.tsx
+msgid "While this interface is down, torrents on I2P wait."
+msgstr "While this interface is down, torrents on I2P wait."
 
 #: src/settings/I2pCard.tsx
 msgid "While this is off, torrents that are only on I2P wait."
 msgstr "While this is off, torrents that are only on I2P wait."
 
+#: src/settings/routes.ts
+msgid "Whoever opens the web UI, and programs that use the API."
+msgstr "Whoever opens the web UI, and programs that use the API."
+
 #: src/components/TransferDialog.tsx
 msgid "Whole server"
 msgstr "Whole server"
+
+#: src/settings/RoutesCard.tsx
+msgid "Whose connections"
+msgstr "Whose connections"
 
 #: src/components/TransferDialog.tsx
 msgid "Whose transfers"
@@ -14115,12 +14487,12 @@ msgstr "will be cleared"
 msgid "Will be deleted for good after {expiresAt}."
 msgstr "Will be deleted for good after {expiresAt}."
 
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "will be removed"
 msgstr "will be removed"
 
 #: src/plugins/SchemaForm.tsx
-#: src/settings/ServerSections.tsx
+#: src/settings/ProxyPassword.tsx
 msgid "will be replaced"
 msgstr "will be replaced"
 
