@@ -33,7 +33,7 @@ const STUN_TRIES: u32 = 6;
 
 /// How long the connections may take to say goodbye when the port closes. More than each of them
 /// takes at most.
-const GOODBYE: Duration = Duration::from_millis(500);
+const GOODBYE: Duration = Duration::from_millis(600);
 
 /// A send under way.
 pub type Sending<'a> = Pin<Box<dyn Future<Output = io::Result<()>> + Send + 'a>>;

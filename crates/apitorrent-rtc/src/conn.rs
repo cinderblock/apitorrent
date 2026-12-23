@@ -48,9 +48,12 @@ const LINGER: Duration = Duration::from_secs(10);
 const FLUSH: Duration = Duration::from_secs(2);
 
 /// How long a connection that is still being made may take until the other side can be told that
-/// it won't be, and after what time it is told again: a goodbye may get lost, and DTLS doesn't
-/// repeat it.
+/// it won't be.
 const GOODBYE: Duration = Duration::from_millis(400);
+
+/// How often a goodbye is sent, and how far apart. DTLS doesn't repeat one that got lost, and then
+/// the other side would keep us for half a minute.
+const GOODBYES: usize = 3;
 const AGAIN: Duration = Duration::from_millis(50);
 
 /// How long the other side may take nothing of what we have for it.
@@ -396,9 +399,11 @@ impl Driver {
                 Ok(Output::Timeout(_)) | Err(_) => break,
             }
         }
-        tokio::time::sleep(AGAIN).await;
-        for t in goodbye {
-            self.seat.send(&t.contents, t.destination).await;
+        for _ in 1..GOODBYES {
+            tokio::time::sleep(AGAIN).await;
+            for t in &goodbye {
+                self.seat.send(&t.contents, t.destination).await;
+            }
         }
     }
 

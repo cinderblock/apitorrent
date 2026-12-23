@@ -1,9 +1,9 @@
 //! Two hubs over real sockets on this machine.
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use apitorrent_rtc::{Answer, Channel, Error, Hub, Port, Reach, Sending, TheirOffer};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -16,6 +16,8 @@ struct Udp {
     socket: UdpSocket,
     /// Loses one datagram in this many.
     loses: Option<u32>,
+    /// Loses everything until then.
+    dead_until: Mutex<Option<Instant>>,
     count: AtomicU32,
     sent: AtomicUsize,
 }
@@ -24,7 +26,13 @@ impl Port for Udp {
     fn send<'a>(&'a self, datagram: &'a [u8], to: SocketAddr) -> Sending<'a> {
         let n = self.count.fetch_add(1, Ordering::Relaxed);
         self.sent.fetch_add(1, Ordering::Relaxed);
-        if self.loses.is_some_and(|every| n % every == every - 1) {
+        let dead_until = *self
+            .dead_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.loses.is_some_and(|every| n % every == every - 1)
+            || dead_until.is_some_and(|end| Instant::now() < end)
+        {
             return Box::pin(std::future::ready(Ok(())));
         }
         Box::pin(async move { self.socket.send_to(datagram, to).await.map(drop) })
@@ -50,6 +58,7 @@ async fn end_with(
     let port = Arc::new(Udp {
         socket,
         loses,
+        dead_until: Mutex::new(None),
         count: AtomicU32::new(0),
         sent: AtomicUsize::new(0),
     });
@@ -238,6 +247,17 @@ async fn a_side_that_leaves_says_so() {
     a.hub.leave().await;
     assert!(a.hub.is_empty());
     let ended = tokio::time::timeout(Duration::from_secs(3), there.stream.read(&mut [0; 8])).await;
+    assert!(matches!(ended.expect("nobody told it"), Ok(0) | Err(_)));
+}
+
+/// DTLS doesn't repeat a goodbye that got lost, so we do.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_goodbye_is_said_again() {
+    let (a, b) = (end().await, end().await);
+    let (here, mut there) = connect(&a, &b).await;
+    *a.port.dead_until.lock().unwrap() = Some(Instant::now() + Duration::from_millis(75));
+    drop(here);
+    let ended = tokio::time::timeout(Duration::from_secs(4), there.stream.read(&mut [0; 8])).await;
     assert!(matches!(ended.expect("nobody told it"), Ok(0) | Err(_)));
 }
 
