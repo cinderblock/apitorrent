@@ -320,7 +320,7 @@ after these fixes:
 - `~/.rtorrent.rc` was found only near the session folder. Now every home is searched.
 - A Transmission torrent without saved state lost Transmission's seed limit.
 - The importer didn't compile on Windows: `sysinfo` 0.40's `System::new()` returns a `Result`.
-  the build host only builds for Linux, so **Windows code needs a local build**. When the system
+  The build host only builds for Linux, so **Windows code needs a local build**. When the system
   won't list its processes, the client counts as maybe running.
 - A qBittorrent or Transmission torrent added stopped isn't checked by the client until it is
   told to, so it comes over with nothing checked. That is right.
