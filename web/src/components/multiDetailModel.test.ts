@@ -20,6 +20,7 @@ function summary(id: string, overrides: Partial<TorrentSummary> = {}): TorrentSu
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
+    reservation: null,
     allSkipped: false,
     infoHashV1: null,
     infoHashV2: null,
@@ -102,6 +103,7 @@ describe("multiDetailModel", () => {
     expect(torrentStatusInfo(summary("1", { error: "disk full" })).tone).toBe("err");
     expect(torrentStatusInfo(summary("2", { lowSpaceOn: "/srv/data" })).label).toContain("/srv/data");
     expect(torrentStatusInfo(summary("2", { lowSpaceOn: "/srv/data" })).tone).toBe("warn");
+    expect(torrentStatusInfo(summary("2", { reservation: "reserving" })).label).toBe("Reserving disk space");
     expect(
       torrentStatusInfo(summary("3", { waitingIn: { client: "deluge", configDir: "/cfg" } })).tone,
     ).toBe("warn");

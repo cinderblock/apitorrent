@@ -101,6 +101,11 @@ pub struct TorrentSummary {
     /// send it.
     #[serde(default)]
     pub low_space_on: Option<String>,
+    /// Whether the files it downloads have their whole space on the disk; `None` when it
+    /// doesn't reserve it (see [`Settings::reserve_space`]), hasn't yet, or is complete.
+    /// Daemons from before this don't send it.
+    #[serde(default)]
+    pub reservation: Option<files::Reservation>,
     /// Nothing is downloaded, because every file matched a pattern of
     /// [`Settings::skip_files`]. Daemons from before this don't send it.
     #[serde(default)]
@@ -754,6 +759,10 @@ pub struct Settings {
     /// Where new torrents' files are, and what they are called, until they are complete.
     #[serde(default)]
     pub unfinished: files::UnfinishedFiles,
+    /// Take the whole space of a new torrent's files on the disk before they download, where
+    /// the file system can. Torrents already here, and imported ones, stay as they are.
+    #[serde(default)]
+    pub reserve_space: bool,
     /// Files new torrents leave out.
     #[serde(default)]
     pub skip_files: files::SkipFiles,

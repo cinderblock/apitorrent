@@ -1530,6 +1530,23 @@ hashes, never disk names.
 - In several spaces, only the entry whose files the swarm uses has unfinished ones. The others
   get their files when they are complete, as before.
 
+### Reserving disk space
+
+- `Settings::reserve_space` has the system set aside each file's whole length before the torrent
+  asks for its first piece (`engine/src/reserve.rs`). It is decided when a torrent is added, like
+  the unfinished folder, so the files of torrents already here never change.
+- Linux: `fallocate`; macOS: `F_PREALLOCATE`; Windows: the length of a file that isn't sparse.
+  Nothing is filled with zeros, and `SetFileValidData` is never used, because it shows what was on
+  the disk before. The file is then asked how much it has. Where that isn't enough, the torrent
+  goes on with sparse files (`TorrentSummary.reservation` says `unsupported`).
+- It happens on a thread of its own. The torrent stays connected meanwhile, and asks for nothing.
+- Windows fills with zeros up to a write that lands beyond all earlier ones, and lets nobody read
+  the file until that is done. The engine closes such a gap in steps of 64 MiB, with reads in
+  between.
+- With a free-space floor, reserving must leave the floor free; otherwise the torrent waits, and
+  goes on by itself when there is room. Without a floor, a full disk stops it with an error that
+  says how much is missing. Either way, the files made for it are removed again.
+
 ### Free-space floor
 
 - `Settings::min_free_space` is how much to keep free on every disk torrents download to; 0 is

@@ -506,7 +506,7 @@
         },
         {
           "name": "Preallocate files",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -515,7 +515,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Files are sparse: they take up space as they download."
+          "notes": "A setting for new torrents, off at first. Without it, or where the file system can't reserve space, files are sparse: they take up space as they download."
         }
       ]
     },

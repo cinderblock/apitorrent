@@ -11,6 +11,8 @@ use std::io;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::reserve::Reserves;
+
 /// Names one file in the pool: its storage's id and the file's index there.
 pub(crate) type Key = (u64, usize);
 
@@ -20,6 +22,8 @@ pub struct FilePool {
     capacity: AtomicUsize,
     next_id: AtomicU64,
     inner: Mutex<Inner>,
+    /// What reserving space shares across the torrents.
+    pub(crate) reserves: Reserves,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +60,7 @@ impl FilePool {
             capacity: AtomicUsize::new(capacity.max(1)),
             next_id: AtomicU64::new(0),
             inner: Mutex::new(Inner::default()),
+            reserves: Reserves::default(),
         }
     }
 

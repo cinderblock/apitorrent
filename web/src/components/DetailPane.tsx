@@ -1169,6 +1169,7 @@ export function DetailPane({
                 : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
                 : summary.allSkipped ? tr`${{ state: STATE_LABEL[summary.state] }}. Every file matched a pattern to skip.`
                 : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
+                : summary.reservation === "reserving" ? tr`Reserving disk space before downloading`
                 : STATE_LABEL[summary.state]
               }
             />
@@ -1198,6 +1199,10 @@ export function DetailPane({
                   </Trans>
                 }
               />
+            )}
+            {summary.reservation === "reserved" && <Row label={tr`Disk space`} value={tr`Reserved for all files set to download`} />}
+            {summary.reservation === "unsupported" && (
+              <Row label={tr`Disk space`} value={tr`Not reserved: this file system can't reserve disk space, so files use disk space as they download`} />
             )}
             {summary.unfinishedDir && (
               <Row

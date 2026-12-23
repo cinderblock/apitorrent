@@ -83,13 +83,13 @@ use apitorrent_engine::netif::Net;
 use apitorrent_engine::port_check::PortChecker;
 use apitorrent_engine::storage::Placement;
 use apitorrent_engine::{
-    AddTorrent, EntryKey, EntryParams, EntryStats, Session, SessionConfig, TorrentHandle,
-    TorrentState as EngineState, UnwantedPolicy as EnginePolicy,
+    AddTorrent, EntryKey, EntryParams, EntryStats, Session, SessionConfig, SpaceState,
+    TorrentHandle, TorrentState as EngineState, UnwantedPolicy as EnginePolicy,
 };
 use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
-use apitorrent_types::files::TopFolder;
+use apitorrent_types::files::{Reservation, TopFolder};
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -254,6 +254,9 @@ struct Entry {
     slow_since: Option<std::time::Instant>,
     /// Waiting for free space where it downloads to (see `disk_floor`).
     low_space: bool,
+    /// Told to ask for no data because of that. Not while it waits for the room to reserve
+    /// its space, which it does on its own.
+    held_for_space: bool,
     group: Option<String>,
     naming: u8,
     /// The pack or newer version that replaced it (see `adapters`).
@@ -850,6 +853,7 @@ impl Core {
             u64::from(s.connect_rate),
         );
         session.set_max_open_files(s.max_open_files as usize);
+        session.set_min_free_space(s.min_free_space);
         for (name, _) in session.groups() {
             if !s.groups.iter().any(|g| g.name == name) {
                 session.remove_group(&name);
@@ -3648,6 +3652,7 @@ impl Core {
             sequential_all: req.sequential,
             skip_files: req.skip_files,
             top_folder: req.top_folder,
+            reserve: self.reserves(&key),
             ..crate::files::FileOptions::default()
         };
         let row = TorrentRow {
@@ -3769,7 +3774,9 @@ impl Core {
                 }
             },
         };
-        let low_space = self.waits_for_room(file_options.downloads_to(&save_path));
+        // One that reserves its space looks for the room itself.
+        let low_space =
+            !file_options.reserve && self.waits_for_room(file_options.downloads_to(&save_path));
         let group = settings::group_for(&self.settings(), label.as_deref()).map(str::to_owned);
         let entry = EntryParams {
             key: key.engine(),
@@ -3809,6 +3816,7 @@ impl Core {
                         linked,
                         file_locations: file_options.locations(torrent.info.files.len()),
                         hold_downloads: low_space,
+                        reserve_space: file_options.reserve,
                         ..AddTorrent::new(torrent.clone(), save_path.clone())
                     })
                     .map_err(|_| CoreError::Duplicate)?;
@@ -3858,6 +3866,7 @@ impl Core {
                     forced: false,
                     slow_since: None,
                     low_space,
+                    held_for_space: low_space,
                     group,
                     naming,
                     superseded: adapters::Link::None,
@@ -3990,6 +3999,7 @@ impl Core {
             sequential_all: req.sequential,
             skipped,
             top_folder_clash: placed.clash.clone(),
+            reserve: self.reserves(&key),
             ..crate::files::FileOptions::default()
         };
         file_options.expand_sequential_all(&torrent, &prios);
@@ -5401,7 +5411,8 @@ impl Core {
                 space: Some(engine_space(first.space)),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
-                hold_downloads: e.low_space,
+                hold_downloads: e.held_for_space,
+                reserve_space: e.files.reserve,
                 ..AddTorrent::new(e.torrent.clone(), e.save_path.clone())
             };
             let params = match resume {
@@ -6560,6 +6571,14 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
                 dir.to_string_lossy().into_owned()
             },
         ),
+        reservation: match stats.space {
+            SpaceState::Reserving if state == TorrentState::Downloading => {
+                Some(Reservation::Reserving)
+            }
+            SpaceState::Reserved => Some(Reservation::Reserved),
+            SpaceState::Unsupported => Some(Reservation::Unsupported),
+            SpaceState::None | SpaceState::Reserving | SpaceState::NoRoom => None,
+        },
         all_skipped: skip::nothing_left(&e.torrent, &e.file_priorities, &e.files.skipped),
         unfinished_dir: e
             .files
@@ -6631,6 +6650,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         root: None,
         unfinished_dir: None,
         low_space_on: None,
+        reservation: None,
         all_skipped: false,
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),

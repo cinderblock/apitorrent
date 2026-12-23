@@ -841,6 +841,12 @@ impl Session {
             .set_capacity(open_file_budget(max_open_files));
     }
 
+    /// Bytes to leave free on a disk where torrents reserve space (see
+    /// [`AddTorrent::reserve_space`]). 0 is no floor.
+    pub fn set_min_free_space(&self, bytes: u64) {
+        self.shared.open_files.reserves.set_floor(bytes);
+    }
+
     /// Use a proxy, or stop using one (`None`). New connections follow the change at once;
     /// open ones keep the path they have.
     ///

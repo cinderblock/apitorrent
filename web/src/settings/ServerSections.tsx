@@ -673,6 +673,12 @@ export function FilesSection(props: DraftProps) {
           checked={draft.unfinished.ending}
           onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
         />
+        <ToggleRow
+          label={t`Reserve disk space before downloading`}
+          description={t`Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer.`}
+          checked={draft.reserveSpace}
+          onChange={(reserveSpace) => update({ reserveSpace })}
+        />
       </SettingCard>
       <SettingCard title={t`Free space`}>
         <SettingRow

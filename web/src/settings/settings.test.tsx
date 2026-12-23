@@ -54,6 +54,7 @@ const BASE: Settings = {
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
   fileOrder: { by: "off" },
   unfinished: { folder: "", ending: false },
+  reserveSpace: false,
   skipFiles: { enabled: false, patterns: [] },
   topFolder: "asIs",
   minFreeSpace: 0,

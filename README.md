@@ -109,7 +109,8 @@ Most of this is built.
   the torrent is done. Completed files can move elsewhere, even to another drive. If the
   server stops halfway through a move, it picks up where it left off, and it never replaces
   a file that is already there. Set how much space to keep free on each disk: downloads
-  wait when space runs low, while seeding continues.
+  wait when space runs low, while seeding continues. It can also reserve disk
+  space for a torrent before downloading, so you know immediately whether it fits.
 - **Archives that open like folders.** The Files tab lists the files in a torrent's RAR (including
   multi-part), ZIP, 7z, and tar archives, often while they are still downloading. Play a file,
   download it, or share a link to it, even if the archive has a password. Files are unpacked as

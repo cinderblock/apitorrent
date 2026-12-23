@@ -5,14 +5,18 @@
 //! It counts for torrents started by force too: that means "don't wait in the queue", not
 //! "fill the disk".
 //!
+//! A torrent that reserves its space ([`Settings::reserve_space`]) needs all of it above the
+//! floor before it starts, and is left alone from then on. The engine sees to both.
+//!
 //! [`Settings::min_free_space`]: apitorrent_types::Settings::min_free_space
+//! [`Settings::reserve_space`]: apitorrent_types::Settings::reserve_space
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use apitorrent_engine::TorrentHandle;
+use apitorrent_engine::{SpaceState, TorrentHandle};
 
 use crate::files::FileOptions;
 use crate::{Core, Key, storage};
@@ -124,6 +128,12 @@ impl Core {
             .is_some_and(|f| f.below > 0)
     }
 
+    /// Whether a new torrent reserves its files' space. One that joins the swarm another
+    /// space runs doesn't: the files are there.
+    pub(crate) fn reserves(&self, key: &Key) -> bool {
+        self.settings().reserve_space && !self.swarm_exists(&key.id)
+    }
+
     /// Ask the disks that unfinished torrents download to, each on its own.
     async fn look_at_disks(&self) {
         if self.settings().min_free_space == 0 {
@@ -216,37 +226,45 @@ impl Core {
         let changes: Vec<(TorrentHandle, bool)> = {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
             let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
-            // The disk of the entry whose files the swarm writes counts for all of them.
-            let low: HashSet<String> = if on {
+            // The disk of the entry whose files the swarm writes counts for all of them. Each
+            // with whether it has to be told: one that reserves its space doesn't start before
+            // there is room for all of it, and needs no more once it has that.
+            let low: HashMap<String, bool> = if on {
                 swarms
                     .iter()
-                    .filter(|(id, s)| {
-                        torrents
-                            .get(&Key::new(s.primary, (*id).clone()))
-                            .is_some_and(|e| {
-                                self.waits_for_room(e.files.downloads_to(&e.save_path))
-                                    && !e.handle.stats().finished
-                            })
+                    .filter_map(|(id, s)| {
+                        let e = torrents.get(&Key::new(s.primary, id.clone()))?;
+                        let stats = e.handle.stats();
+                        if stats.finished {
+                            return None;
+                        }
+                        let hold = if e.files.reserve && stats.space != SpaceState::Unsupported {
+                            (stats.space == SpaceState::NoRoom).then_some(false)
+                        } else {
+                            self.waits_for_room(e.files.downloads_to(&e.save_path))
+                                .then_some(true)
+                        };
+                        Some((id.clone(), hold?))
                     })
-                    .map(|(id, _)| id.clone())
                     .collect()
             } else {
-                HashSet::new()
+                HashMap::new()
             };
-            if torrents
-                .iter()
-                .all(|(key, e)| e.low_space == low.contains(&key.id))
-            {
+            let mut same = true;
+            let mut changes = Vec::new();
+            for (key, e) in torrents.iter_mut() {
+                let hold = low.get(&key.id).copied();
+                same &= e.low_space == hold.is_some();
+                e.low_space = hold.is_some();
+                let hold = hold == Some(true);
+                if std::mem::replace(&mut e.held_for_space, hold) != hold {
+                    changes.push((e.handle.clone(), hold));
+                }
+            }
+            if same && changes.is_empty() {
                 return;
             }
-            torrents
-                .iter_mut()
-                .filter(|(key, e)| e.low_space != low.contains(&key.id))
-                .map(|(_, e)| {
-                    e.low_space = !e.low_space;
-                    (e.handle.clone(), e.low_space)
-                })
-                .collect()
+            changes
         };
         for (handle, low) in changes {
             handle.hold_downloads(low).await;

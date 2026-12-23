@@ -26,6 +26,7 @@ pub mod picker;
 pub mod port_check;
 pub mod reachability;
 pub mod reputation;
+mod reserve;
 mod route;
 mod session;
 pub mod storage;
@@ -39,6 +40,7 @@ pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
 pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
 pub use picker::PieceMap;
+pub use reserve::Reservation;
 pub use route::{NetworkMember, NetworkSet, Networks};
 pub use session::{
     AddError, DhtReport, PortAnswers, ProxySettings, Session, SessionConfig, SessionHeap,
@@ -47,6 +49,6 @@ pub use session::{
 pub use storage::{AdoptMode, Adopted};
 pub use torrent::{
     AddTorrent, AdoptRefused, Adoption, CantRead, EntryKey, EntryParams, EntryStats, FileEvent,
-    FilePieces, FileReader, Offered, PeerInfo, PieceEvent, PieceOrigin, TorrentHandle, TorrentHeap,
-    TorrentState, TorrentStats, UnwantedPolicy,
+    FilePieces, FileReader, Offered, PeerInfo, PieceEvent, PieceOrigin, SpaceState, TorrentHandle,
+    TorrentHeap, TorrentState, TorrentStats, UnwantedPolicy,
 };

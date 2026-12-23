@@ -107,6 +107,11 @@ unpackPasswordCount: number,
  */
 unfinished: UnfinishedFiles, 
 /**
+ * Take the whole space of a new torrent's files on the disk before they download, where
+ * the file system can. Torrents already here, and imported ones, stay as they are.
+ */
+reserveSpace: boolean, 
+/**
  * Files new torrents leave out.
  */
 skipFiles: SkipFiles, 

@@ -39,6 +39,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
+    reservation: null,
     allSkipped: false,
     infoHashV1: null,
     infoHashV2: null,

@@ -34,6 +34,10 @@ peerPort: number, speeds: AppSpeeds,
  */
 unfinished: UnfinishedFiles, 
 /**
+ * Whether new torrents reserve their files' space before they download.
+ */
+reserveSpace: boolean, 
+/**
  * Files new torrents leave out.
  */
 skipFiles: SkipFiles, 

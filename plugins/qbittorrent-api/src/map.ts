@@ -468,6 +468,7 @@ export function preferences(app: AppInfo) {
     max_seeding_time: l.seedMinutes > 0 ? l.seedMinutes : -1,
     max_seeding_time_enabled: l.seedMinutes > 0,
     pex: true,
+    preallocate_all: app.reserveSpace,
     queueing_enabled: queueing(app),
     save_path: app.downloadDir,
     scheduler_enabled: speeds.alt.scheduled,

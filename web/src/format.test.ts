@@ -38,15 +38,17 @@ test("KiB conversions round-trip", () => {
 });
 
 test("a torrent the client it came from still has says so, whatever its state here", () => {
-  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
-  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Paused");
-  expect(stateLabel({ state: "seeding", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Seeding (forced)");
-  expect(stateLabel({ state: "error", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Error");
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Paused");
+  expect(stateLabel({ state: "seeding", forced: true, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Seeding (forced)");
+  expect(stateLabel({ state: "error", forced: true, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Error");
 });
 
 test("a download that waits for free space says so", () => {
-  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space");
-  expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", reservation: null, allSkipped: false, waitingIn: null })).toBe("Low space");
+  expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", reservation: null, allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: null, reservation: "reserving", allSkipped: false, waitingIn: null })).toBe("Reserving disk space");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: null, reservation: "reserved", allSkipped: false, waitingIn: null })).toBe("Downloading");
 });
 
 test("bit rates and transfer rate units", () => {

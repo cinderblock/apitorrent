@@ -35,6 +35,7 @@ use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::{PeerKey, Picker, PieceMap, Received};
 use crate::reputation::Reputation;
+use crate::reserve::{self, Reservation};
 use crate::route::{Lease, Route, Routes};
 use crate::session::{CameIn, Claims, Shared};
 use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, StoragePaths};
@@ -46,6 +47,8 @@ use crate::webseed::{self, WebSeedEvent, WebSeedTorrent};
 /// How often a torrent with something to do ticks: counts rates, chokes, announces and
 /// connects more peers.
 pub(crate) const TICK: Duration = Duration::from_secs(1);
+/// How long a torrent without room to reserve its space waits before it looks again.
+const RESERVE_AGAIN: Duration = Duration::from_secs(5);
 /// How often a torrent with nothing to do ticks (see [`TorrentActor::next_tick`]).
 const IDLE_TICK: Duration = Duration::from_secs(30);
 
@@ -148,6 +151,24 @@ pub enum TorrentState {
     Error,
 }
 
+/// Whether the files of a torrent that reserves its space have it (see
+/// [`AddTorrent::reserve_space`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpaceState {
+    /// It doesn't reserve, or not yet, or has nothing left to download.
+    #[default]
+    None,
+    /// Being reserved. It asks for no data until that is done.
+    Reserving,
+    /// Every file it downloads has its whole space.
+    Reserved,
+    /// The file system can't, so files grow as they are written.
+    Unsupported,
+    /// There is no room above the floor (see [`crate::Session::set_min_free_space`]). It asks
+    /// for no data, and tries again now and then. Paused, it still looks whether there is.
+    NoRoom,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TorrentStats {
     pub state: TorrentState,
@@ -168,6 +189,7 @@ pub struct TorrentStats {
     pub peers: u32,
     pub seeds: u32,
     pub error: Option<String>,
+    pub space: SpaceState,
     /// Each entry's own share, oldest first (see [`EntryParams`]).
     pub entries: Vec<EntryStats>,
 }
@@ -400,6 +422,9 @@ pub struct AddTorrent {
     pub super_seed: bool,
     /// Ask for no data for now (see [`TorrentHandle::hold_downloads`]).
     pub hold_downloads: bool,
+    /// Take the files' whole space on disk before they download, where the file system can.
+    /// Files selected later get theirs then. Nothing is asked for until that is done.
+    pub reserve_space: bool,
     /// The first entry's tracker sessions from the magnet link's metadata fetch
     /// ([`crate::metadata::Fetched::trackers`]), so trackers see one client from the
     /// fetch's first announce on. Without, the torrent starts its own.
@@ -436,6 +461,7 @@ impl AddTorrent {
             first_last: false,
             super_seed: false,
             hold_downloads: false,
+            reserve_space: false,
             tracker_session: None,
         }
     }
@@ -555,6 +581,14 @@ pub(crate) enum ActorMsg {
         file: usize,
         result: Result<(Adopted, Vec<u32>), String>,
         reply: oneshot::Sender<Result<Adoption, AdoptRefused>>,
+    },
+    /// The files' space was reserved, or not. `round` is the [`TorrentActor::space_round`] it
+    /// was for.
+    SpaceReserved {
+        round: u32,
+        /// It only looked for room, for a paused torrent.
+        look: bool,
+        result: std::io::Result<Reservation>,
     },
     /// A bookend piece's blocks were read from the library's files.
     Prefilled {
@@ -1325,6 +1359,17 @@ pub(crate) struct TorrentActor {
     super_seed: bool,
     /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
     holding: bool,
+    /// See [`AddTorrent::reserve_space`].
+    reserve_space: bool,
+    space: SpaceState,
+    /// Every file that downloads now had its turn at being reserved.
+    space_settled: bool,
+    /// Counts the times that had to begin anew: other files are wanted, or a check ran.
+    space_round: u32,
+    /// Reserving, on a disk thread.
+    reserving: bool,
+    /// Not before then, after there was no room.
+    reserve_at: Option<Instant>,
     unwanted: UnwantedPolicy,
     /// Files whose placement change is in flight.
     moving: HashSet<usize>,
@@ -1452,6 +1497,7 @@ impl TorrentActor {
             shared.open_files.clone(),
         );
         file_storage.set_linked(&params.linked);
+        file_storage.set_reserves(params.reserve_space);
         let folder = relative.first().filter(|p| p.len() > 1);
         file_storage.set_foreign_parts(ForeignParts::of(
             &params.save_path,
@@ -1484,6 +1530,7 @@ impl TorrentActor {
             peers: 0,
             seeds: 0,
             error: None,
+            space: SpaceState::None,
             entries: Vec::new(),
         };
         let (stats_tx, stats_rx) = watch::channel(initial);
@@ -1544,6 +1591,12 @@ impl TorrentActor {
             first_last: params.first_last,
             super_seed: params.super_seed,
             holding: params.hold_downloads,
+            reserve_space: params.reserve_space,
+            space: SpaceState::None,
+            space_settled: false,
+            space_round: 0,
+            reserving: false,
+            reserve_at: None,
             unwanted: params.unwanted,
             moving: HashSet::new(),
             memory_held: memory.clone(),
@@ -1801,6 +1854,7 @@ impl TorrentActor {
             picker.set_stream(file, Some(from));
         }
         self.picker = Some(picker);
+        self.unsettle_space();
         self.apply_holds();
         self.finished = self.picker.as_ref().is_some_and(Picker::is_finished);
         self.start_webseeds();
@@ -1820,6 +1874,7 @@ impl TorrentActor {
         }
         self.file_priorities = Some(prios.to_vec());
         self.file_pieces = pieces;
+        self.unsettle_space();
         self.place_files();
         self.refresh_priorities();
         // Newly wanted pieces may need the seeds we let go once we had everything.
@@ -1999,7 +2054,7 @@ impl TorrentActor {
 
     /// The next piece for a web seed to fetch: a whole piece of its own.
     fn webseed_pick(&mut self, key: PeerKey) -> Option<(u32, Lease)> {
-        if !self.running() || self.holding {
+        if !self.running() || self.asks_for_nothing() {
             return None;
         }
         // On one address, the default entry's: a web seed is one server, and serves it all.
@@ -2218,7 +2273,8 @@ impl TorrentActor {
             }
             let target = match (prios[i], current[i]) {
                 (0, Placement::Save) => {
-                    let has_data = sizes[i].is_some_and(|n| n > 0);
+                    let has_data = sizes[i].is_some_and(|n| n > 0)
+                        && !(self.reserve_space && self.only_reserved(i));
                     if has_data && self.unwanted == UnwantedPolicy::Hold {
                         Placement::Held
                     } else {
@@ -2233,6 +2289,157 @@ impl TorrentActor {
             }
         }
         self.start_moves(moves);
+    }
+
+    /// Whether all that is in file `file` is its space, and bytes of pieces it shares with
+    /// other files, which know how to keep them.
+    fn only_reserved(&self, file: usize) -> bool {
+        let Some(picker) = &self.picker else {
+            return false;
+        };
+        let pieces = self.layout.file_pieces(file);
+        let own = |piece: u32| {
+            self.layout
+                .segments(
+                    self.layout.piece_offset(piece),
+                    self.layout.piece_size(piece) as usize,
+                )
+                .iter()
+                .all(|s| s.file == file || s.pad)
+        };
+        !pieces.clone().all(|p| picker.have().get(p))
+            && !pieces.into_iter().any(|p| picker.have().get(p) && own(p))
+    }
+
+    /// The files that download now have to have their space reserved (again).
+    fn unsettle_space(&mut self) {
+        self.space_round = self.space_round.wrapping_add(1);
+        self.reserve_at = None;
+        self.settle_space(false);
+    }
+
+    fn settle_space(&mut self, on: bool) {
+        if std::mem::replace(&mut self.space_settled, on) != on && self.reserve_space {
+            self.update_all_interest();
+        }
+    }
+
+    /// Whether to ask nobody for data now.
+    fn asks_for_nothing(&self) -> bool {
+        self.holding || (self.reserve_space && !self.space_settled)
+    }
+
+    /// Reserve the space of the files that download now, on a disk thread, unless they had
+    /// their turn. Not while something else changes the files.
+    fn reserve_files(&mut self) {
+        if !self.reserve_space
+            || self.space_settled
+            || self.reserving
+            || self.holding
+            || self.stopping.is_some()
+            || (!self.running() && self.space != SpaceState::NoRoom)
+            || !self.moving.is_empty()
+            || !self.offered.is_empty()
+            || !self.adopting.is_empty()
+            || self.reserve_at.is_some_and(|at| Instant::now() < at)
+        {
+            return;
+        }
+        let Some(picker) = &self.picker else {
+            return;
+        };
+        let wanted = |i: usize| {
+            self.file_priorities
+                .as_ref()
+                .is_none_or(|p| p.get(i).is_none_or(|&p| p > 0))
+        };
+        let files: Vec<usize> = (0..self.layout.files().len())
+            .filter(|&i| {
+                !self.layout.files()[i].pad
+                    && wanted(i)
+                    && !self
+                        .layout
+                        .file_pieces(i)
+                        .all(|piece| picker.have().get(piece))
+            })
+            .collect();
+        if files.is_empty() {
+            self.settle_space(true);
+            return;
+        }
+        self.reserving = true;
+        // While it waits for room, looking again is nothing to show.
+        if self.space != SpaceState::NoRoom {
+            self.space = SpaceState::Reserving;
+        }
+        self.publish_stats();
+        let round = self.space_round;
+        let look = !self.running();
+        let storage = self.storage.clone();
+        let tx = self.tx.clone();
+        tokio::task::spawn_blocking(move || {
+            let result = storage.reserve(&files, look);
+            let _ = tx.blocking_send(ActorMsg::SpaceReserved {
+                round,
+                look,
+                result,
+            });
+        });
+    }
+
+    fn on_space_reserved(&mut self, round: u32, look: bool, result: std::io::Result<Reservation>) {
+        self.reserving = false;
+        if self.stopping.is_some() {
+            return;
+        }
+        let id = self.info_hashes.id_string();
+        if look && !matches!(result, Ok(Reservation::NoRoom { .. })) {
+            // It will see for itself once it runs.
+            self.space = SpaceState::None;
+            self.publish_stats();
+            return;
+        }
+        match result {
+            Ok(Reservation::Done) => self.space = SpaceState::Reserved,
+            Ok(Reservation::Unsupported) => {
+                if self.space != SpaceState::Unsupported {
+                    tracing::warn!(torrent = %id, "the file system can't reserve space for the files, so they grow as they download");
+                }
+                self.space = SpaceState::Unsupported;
+            }
+            Ok(Reservation::NoRoom {
+                needed,
+                free,
+                floor,
+            }) if floor > 0 || look => {
+                if self.space != SpaceState::NoRoom {
+                    tracing::info!(torrent = %id, needed, free, floor, "no room to reserve space above the floor; waiting");
+                }
+                self.space = SpaceState::NoRoom;
+                self.reserve_at = Some(Instant::now() + RESERVE_AGAIN);
+                self.publish_stats();
+                return;
+            }
+            Ok(Reservation::NoRoom { needed, free, .. }) => {
+                self.space = SpaceState::None;
+                self.fail(format!(
+                    "not enough free space to reserve the files: they need {}, and the disk has {} free",
+                    reserve::size(needed),
+                    reserve::size(free)
+                ));
+                return;
+            }
+            Err(e) => {
+                self.space = SpaceState::None;
+                self.fail(format!("could not reserve space for the files: {e}"));
+                return;
+            }
+        }
+        if round == self.space_round {
+            self.settle_space(true);
+            self.fill_all();
+        }
+        self.publish_stats();
     }
 
     /// Run placement changes on a disk thread. Pieces whose data is about to be deleted are
@@ -2354,11 +2561,14 @@ impl TorrentActor {
                             if self.stopping.is_none() {
                                 self.send_stopped();
                                 self.shutdown_peers();
+                                self.storage.stop_filling();
                                 self.stopping = Some(reply);
                             }
                         }
                         // Stopping: only the writes already under way still matter.
-                        ActorMsg::PieceWritten { .. } | ActorMsg::OfferWritten { .. }
+                        ActorMsg::PieceWritten { .. }
+                        | ActorMsg::OfferWritten { .. }
+                        | ActorMsg::SpaceReserved { .. }
                             if self.stopping.is_some() =>
                         {
                             self.handle(msg);
@@ -2366,10 +2576,15 @@ impl TorrentActor {
                         _ if self.stopping.is_some() => {}
                         msg => {
                             self.handle(msg);
+                            self.reserve_files();
                             prompt = true;
                         }
                     }
-                    if self.stopping.is_some() && self.writing == 0 && self.offered.is_empty() {
+                    if self.stopping.is_some()
+                        && self.writing == 0
+                        && self.offered.is_empty()
+                        && !self.reserving
+                    {
                         self.finish_stop().await;
                         break;
                     }
@@ -2390,6 +2605,7 @@ impl TorrentActor {
                 }
             }
         }
+        self.storage.stop_filling();
         self.shared
             .memory
             .sub(self.memory_held.swap(0, Ordering::Relaxed));
@@ -2659,6 +2875,11 @@ impl TorrentActor {
                 }
             }
             ActorMsg::Prefilled { piece, result } => self.on_prefilled(piece, result),
+            ActorMsg::SpaceReserved {
+                round,
+                look,
+                result,
+            } => self.on_space_reserved(round, look, result),
         }
     }
 
@@ -3951,10 +4172,11 @@ impl TorrentActor {
     }
 
     fn update_interest(&mut self, key: PeerKey) {
+        let asks = !self.asks_for_nothing();
         let Some(peer) = self.peers.get_mut(&key) else {
             return;
         };
-        let interested = peer.wanted > 0 && !self.holding;
+        let interested = peer.wanted > 0 && asks;
         if interested != peer.am_interested {
             peer.am_interested = interested;
             peer.send(if interested {
@@ -3981,9 +4203,12 @@ impl TorrentActor {
     /// Stop asking for data, or go on. A peer that isn't asked for anything is told we
     /// aren't interested, so it can give its slot to someone else.
     fn set_holding(&mut self, on: bool) {
-        if std::mem::replace(&mut self.holding, on) == on {
-            return;
+        if std::mem::replace(&mut self.holding, on) != on {
+            self.update_all_interest();
         }
+    }
+
+    fn update_all_interest(&mut self) {
         let keys: Vec<PeerKey> = self.peers.keys().copied().collect();
         for key in keys {
             self.update_interest(key);
@@ -3991,7 +4216,7 @@ impl TorrentActor {
     }
 
     fn fill_requests(&mut self, key: PeerKey) {
-        if self.holding {
+        if self.asks_for_nothing() {
             return;
         }
         let memory_limit = self.memory_limit();
@@ -4226,6 +4451,11 @@ impl TorrentActor {
                 tracing::warn!(piece, "piece failed verification");
                 picker.piece_verified(piece, false);
             }
+            // A write can be cut short by the stop. The piece downloads again.
+            Err(e) if self.stopping.is_some() => {
+                tracing::debug!(piece, error = %e, "not written before the stop");
+                picker.piece_verified(piece, false);
+            }
             Err(e) => {
                 tracing::error!(piece, error = %e, "disk error");
                 picker.piece_verified(piece, false);
@@ -4291,7 +4521,7 @@ impl TorrentActor {
 
     fn offer_piece(&mut self, piece: u32, data: Vec<u8>, reply: oneshot::Sender<Offered>) {
         let needed = self.error.is_none()
-            && !self.holding
+            && !self.asks_for_nothing()
             && piece < self.layout.piece_count()
             && data.len() == self.layout.piece_size(piece) as usize
             && self.hashes.can_verify(piece)
@@ -4960,6 +5190,7 @@ impl TorrentActor {
         // Another torrent may have banned an address, or freed memory.
         self.drop_blocked_peers();
         self.plan_prefills();
+        self.reserve_files();
         self.tick_readers();
         self.fill_all();
         self.announce();
@@ -5181,6 +5412,11 @@ impl TorrentActor {
             peers,
             seeds,
             error: self.error.clone(),
+            space: if wanted_have == wanted_total {
+                SpaceState::None
+            } else {
+                self.space
+            },
             entries,
         };
         self.stats.send_if_modified(|old| {

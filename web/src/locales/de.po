@@ -3299,6 +3299,10 @@ msgstr "wird geprüft…"
 msgid "Checking…"
 msgstr "Wird geprüft…"
 
+#: src/settings/ServerSections.tsx
+msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
+msgstr "Prüft sofort, ob die Dateien auf den Datenträger passen, und verringert die Fragmentierung. Kann das Dateisystem keinen Speicherplatz reservieren, belegen Dateien ihn erst beim Herunterladen. Wenn dieser Server unter Windows läuft, können Downloads länger dauern."
+
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr ".torrent auswählen…"
@@ -4304,6 +4308,10 @@ msgstr "Datenträger {disk}: {text}. Details; Drücken zeigt: {next}"
 #: src/components/StorageStatus.tsx
 msgid "Disk {mountPoint}"
 msgstr "Datenträger {mountPoint}"
+
+#: src/components/DetailPane.tsx
+msgid "Disk space"
+msgstr "Speicherplatz"
 
 #: src/desktop/DesktopNotices.tsx
 #: src/desktop/SavesStatus.tsx
@@ -7855,6 +7863,10 @@ msgstr "Nicht umgezogen: weiterhin unverändert auf {host}"
 msgid "not registered with its tracker any more"
 msgstr "nicht mehr bei seinem Tracker registriert"
 
+#: src/components/DetailPane.tsx
+msgid "Not reserved: this file system can't reserve disk space, so files use disk space as they download"
+msgstr "Nicht reserviert: Dieses Dateisystem kann keinen Speicherplatz reservieren, Dateien belegen ihn erst beim Herunterladen"
+
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "läuft nicht"
@@ -9492,6 +9504,23 @@ msgstr "erforderlich"
 #: src/components/LibrarySection.tsx
 msgid "Rescan"
 msgstr "Neu einlesen"
+
+#: src/settings/ServerSections.tsx
+msgid "Reserve disk space before downloading"
+msgstr "Speicherplatz vor dem Herunterladen reservieren"
+
+#: src/components/DetailPane.tsx
+msgid "Reserved for all files set to download"
+msgstr "Für alle Dateien reserviert, die heruntergeladen werden sollen"
+
+#: src/components/multiDetailModel.ts
+#: src/format.ts
+msgid "Reserving disk space"
+msgstr "Speicherplatz wird reserviert"
+
+#: src/components/DetailPane.tsx
+msgid "Reserving disk space before downloading"
+msgstr "Speicherplatz wird vor dem Herunterladen reserviert"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Reset"
@@ -12833,8 +12862,8 @@ msgid "Watch folder {number} needs a path."
 msgstr "Der überwachte Ordner {number} braucht einen Pfad."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "überwachter ordner überwachen automatisch hinzufügen verzeichnis magnet überspringen ausschließen ignorieren muster glob nfo sample hauptordner unterordner stammordner erstellen inhalt layout namen benennung portabel nativ dateinamen speicherort freigabe smb nfs unc netzwerk pfad web http https nginx herunterladen links reihenfolge sequenziell erste letzte verschieben fertig abgeschlossen öffentlich ziel regeln offene dateien ulimit entpacken extrahieren archiv archive rar zip 7z 7zip passwort ausführen programm skript befehl extern hook on added on finished unvollständig unfertig temporär temp ordner part erweiterung endung datenträger festplatte voll freier speicherplatz reserve minimum papierkorb löschen entfernen rückgängig wiederherstellen zurücklegen leeren verwaist überreste ungenutzt dateien ohne torrent aufräumen backup backups sicherung sichern export zeitplan watch folder autoadd unpack trash recycle bin restore"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "überwachter ordner überwachen automatisch hinzufügen verzeichnis magnet überspringen ausschließen ignorieren muster glob nfo sample hauptordner unterordner stammordner erstellen inhalt layout namen benennung portabel nativ dateinamen speicherort freigabe smb nfs unc netzwerk pfad web http https nginx herunterladen links reihenfolge sequenziell erste letzte verschieben fertig abgeschlossen öffentlich ziel regeln offene dateien ulimit entpacken extrahieren archiv archive rar zip 7z 7zip passwort ausführen programm skript befehl extern hook on added on finished unvollständig unfertig temporär temp ordner part erweiterung endung datenträger festplatte voll freier speicherplatz reserve minimum papierkorb löschen entfernen rückgängig wiederherstellen zurücklegen leeren verwaist überreste ungenutzt dateien ohne torrent aufräumen backup backups sicherung sichern export zeitplan watch folder autoadd unpack trash recycle bin restore speicherplatz reservieren vorab belegen fragmentierung preallocate allocation sparse"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"

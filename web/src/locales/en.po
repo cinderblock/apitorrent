@@ -3299,6 +3299,10 @@ msgstr "checking…"
 msgid "Checking…"
 msgstr "Checking…"
 
+#: src/settings/ServerSections.tsx
+msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
+msgstr "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
+
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr "Choose .torrent…"
@@ -4304,6 +4308,10 @@ msgstr "Disk {disk}: {text}. Details; press to show {next}"
 #: src/components/StorageStatus.tsx
 msgid "Disk {mountPoint}"
 msgstr "Disk {mountPoint}"
+
+#: src/components/DetailPane.tsx
+msgid "Disk space"
+msgstr "Disk space"
 
 #: src/desktop/DesktopNotices.tsx
 #: src/desktop/SavesStatus.tsx
@@ -7855,6 +7863,10 @@ msgstr "Not moved: still on {host}, as it was"
 msgid "not registered with its tracker any more"
 msgstr "not registered with its tracker any more"
 
+#: src/components/DetailPane.tsx
+msgid "Not reserved: this file system can't reserve disk space, so files use disk space as they download"
+msgstr "Not reserved: this file system can't reserve disk space, so files use disk space as they download"
+
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "not running"
@@ -9492,6 +9504,23 @@ msgstr "required"
 #: src/components/LibrarySection.tsx
 msgid "Rescan"
 msgstr "Rescan"
+
+#: src/settings/ServerSections.tsx
+msgid "Reserve disk space before downloading"
+msgstr "Reserve disk space before downloading"
+
+#: src/components/DetailPane.tsx
+msgid "Reserved for all files set to download"
+msgstr "Reserved for all files set to download"
+
+#: src/components/multiDetailModel.ts
+#: src/format.ts
+msgid "Reserving disk space"
+msgstr "Reserving disk space"
+
+#: src/components/DetailPane.tsx
+msgid "Reserving disk space before downloading"
+msgstr "Reserving disk space before downloading"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Reset"
@@ -12833,8 +12862,8 @@ msgid "Watch folder {number} needs a path."
 msgstr "Watch folder {number} needs a path."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"

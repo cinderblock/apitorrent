@@ -3299,6 +3299,10 @@ msgstr "正在检查…"
 msgid "Checking…"
 msgstr "正在检查…"
 
+#: src/settings/ServerSections.tsx
+msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
+msgstr "立即检查磁盘能否放下这些文件，并减少碎片。如果文件系统无法预留磁盘空间，文件会随着下载逐渐占用磁盘空间。如果此服务器运行 Windows，下载可能需要更长时间。"
+
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr "选择 .torrent 文件…"
@@ -4304,6 +4308,10 @@ msgstr "磁盘 {disk}：{text}。详情；按下可显示{next}"
 #: src/components/StorageStatus.tsx
 msgid "Disk {mountPoint}"
 msgstr "磁盘 {mountPoint}"
+
+#: src/components/DetailPane.tsx
+msgid "Disk space"
+msgstr "磁盘空间"
 
 #: src/desktop/DesktopNotices.tsx
 #: src/desktop/SavesStatus.tsx
@@ -7855,6 +7863,10 @@ msgstr "未移动：仍在 {host} 上，保持原样"
 msgid "not registered with its tracker any more"
 msgstr "已不在其 Tracker 上注册"
 
+#: src/components/DetailPane.tsx
+msgid "Not reserved: this file system can't reserve disk space, so files use disk space as they download"
+msgstr "未预留：此文件系统无法预留磁盘空间，文件会随着下载逐渐占用磁盘空间"
+
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "未运行"
@@ -9492,6 +9504,23 @@ msgstr "必需"
 #: src/components/LibrarySection.tsx
 msgid "Rescan"
 msgstr "重新扫描"
+
+#: src/settings/ServerSections.tsx
+msgid "Reserve disk space before downloading"
+msgstr "下载前预留磁盘空间"
+
+#: src/components/DetailPane.tsx
+msgid "Reserved for all files set to download"
+msgstr "已为所有要下载的文件预留"
+
+#: src/components/multiDetailModel.ts
+#: src/format.ts
+msgid "Reserving disk space"
+msgstr "正在预留磁盘空间"
+
+#: src/components/DetailPane.tsx
+msgid "Reserving disk space before downloading"
+msgstr "正在预留磁盘空间，然后开始下载"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Reset"
@@ -12833,8 +12862,8 @@ msgid "Watch folder {number} needs a path."
 msgstr "监视文件夹 {number} 需要填写路径。"
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"

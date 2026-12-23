@@ -8430,6 +8430,15 @@
         ],
         "type": "object"
       },
+      "Reservation": {
+        "description": "How far a torrent is with reserving its files' space (see\n`crate::Settings::reserve_space`).",
+        "enum": [
+          "reserving",
+          "reserved",
+          "unsupported"
+        ],
+        "type": "string"
+      },
       "RestoreFolder": {
         "properties": {
           "exists": {
@@ -9886,6 +9895,10 @@
           },
           "queue": {
             "$ref": "#/components/schemas/QueueSettings"
+          },
+          "reserveSpace": {
+            "description": "Take the whole space of a new torrent's files on the disk before they download, where\nthe file system can. Torrents already here, and imported ones, stay as they are.",
+            "type": "boolean"
           },
           "seedLimits": {
             "$ref": "#/components/schemas/SeedLimits",
@@ -12080,6 +12093,17 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "reservation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reservation",
+                "description": "Whether the files it downloads have their whole space on the disk; `None` when it\ndoesn't reserve it (see `Settings::reserve_space`), hasn't yet, or is complete.\nDaemons from before this don't send it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "root": {
             "description": "The file or folder in `save_path` with all of its files, when that isn't `name`:\nsomething was renamed. Empty when no one folder has them all. Daemons from before\nthis don't send it.",

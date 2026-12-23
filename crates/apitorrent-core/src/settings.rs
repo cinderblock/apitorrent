@@ -23,6 +23,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         max_open_files: clamp_u32(session.max_open_files),
         connect_rate: u32::try_from(session.connect_rate).unwrap_or(u32::MAX),
         min_free_space: 0,
+        reserve_space: false,
         queue: QueueSettings::default(),
         groups: Vec::new(),
         naming: apitorrent_types::NamingPolicy::Portable,

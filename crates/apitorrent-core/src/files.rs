@@ -191,6 +191,7 @@ pub struct Picks {
 /// One entry's own file settings, and the files it moved. Stored as JSON per entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent choices")]
 pub struct FileOptions {
     /// Its own file order; `None` follows its group's or the instance's.
     pub order: Option<FileOrder>,
@@ -248,6 +249,10 @@ pub struct FileOptions {
     /// The torrent's own folder in there, removed once it is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unfinished_dir: Option<String>,
+    /// Its files' space is reserved before they download (see
+    /// [`apitorrent_types::Settings::reserve_space`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reserve: bool,
 }
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't

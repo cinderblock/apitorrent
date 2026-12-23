@@ -110,6 +110,7 @@ impl AppApi for CorePluginApi {
                 alt: self.core.alt_speeds_status(),
             },
             unfinished: settings.unfinished,
+            reserve_space: settings.reserve_space,
             skip_files: settings.skip_files,
             top_folder: settings.top_folder,
         }

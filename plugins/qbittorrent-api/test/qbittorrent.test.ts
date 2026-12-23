@@ -102,7 +102,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         supersededBy: null,
         supersededByUpdate: false,
         waitingIn: null,
-        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
+        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false,
       };
       host.torrents.push(summary);
       details[a.id] = {
@@ -698,6 +698,7 @@ describe("changes reach apitorrent", () => {
     expect([topFolder("", ""), topFolder(undefined, undefined)]).toEqual([undefined, undefined]);
     alt.on = true;
     expect(rateLimits(info)).toEqual({ download: 10, upload: 20 });
+    expect(preferences({ ...info, reserveSpace: true })).toMatchObject({ preallocate_all: true });
     expect(preferences({ ...info, unfinished: { folder: "", ending: false } })).toMatchObject({ temp_path: "", temp_path_enabled: false });
   });
 });

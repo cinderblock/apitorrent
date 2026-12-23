@@ -190,6 +190,8 @@ pub struct AppInfo {
     pub speeds: AppSpeeds,
     /// What happens to new torrents' files until they are complete.
     pub unfinished: UnfinishedFiles,
+    /// Whether new torrents reserve their files' space before they download.
+    pub reserve_space: bool,
     /// Files new torrents leave out.
     pub skip_files: SkipFiles,
     /// The folder new torrents' files are in.

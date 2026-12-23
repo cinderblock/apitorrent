@@ -110,11 +110,13 @@ export function torrentStatusInfo(t: TorrentSummary): { key: string; label: stri
       tone: "warn",
     };
   }
-  const base = STATE_LABEL[t.state];
+  const reserving = t.reservation === "reserving";
+  const base = reserving ? tr`Reserving disk space` : STATE_LABEL[t.state];
   const label = t.forced ? tr`${base} (forced)` : base;
   const tone: BucketTone = t.state === "seeding" ? "ok" : "normal";
+  const state = reserving ? "reserving" : t.state;
   return {
-    key: t.forced ? `forced:${t.state}` : `state:${t.state}`,
+    key: t.forced ? `forced:${state}` : `state:${state}`,
     label,
     detail: label,
     tone,

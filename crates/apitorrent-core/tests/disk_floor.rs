@@ -8,6 +8,7 @@ use std::time::Duration;
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
+use apitorrent_types::files::Reservation;
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, TorrentSummary};
 use base64::Engine as _;
@@ -286,5 +287,74 @@ async fn one_added_while_the_disk_is_full_waits_until_the_floor_is_off() {
     wait(&core, &id, "it to wait again", waits).await;
     floor(&core, 0).await;
     wait(&core, &id, "the end", finished).await;
+    core.shutdown().await.unwrap();
+}
+
+/// One that reserves its space waits until all of it fits above the floor. Once it has it, the
+/// floor doesn't stop it any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_that_reserves_waits_for_all_of_its_room() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let files = show(2_000_000);
+    let seed = Seed::new(&files, 400_000).await;
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let mut s = core.settings();
+    s.reserve_space = true;
+    s.min_free_space = TOO_MUCH;
+    core.set_settings(s).await.unwrap();
+    let id = core.add(DEFAULT_SPACE, seed.request(false)).await.unwrap();
+    let s = wait(&core, &id, "it to wait", waits).await;
+    assert_eq!(
+        s.low_space_on.as_deref(),
+        Some(&*cfg.download_dir.to_string_lossy())
+    );
+    assert_eq!((s.reservation, s.error), (None, None));
+    assert!(!cfg.download_dir.join("Show").exists());
+
+    // It still waits after a restart.
+    core.shutdown().await.unwrap();
+    drop(core);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    wait(&core, &id, "it to wait after a restart", waits).await;
+
+    floor(&core, 1).await;
+    wait(&core, &id, "its space", |s| {
+        s.reservation == Some(Reservation::Reserved) && s.low_space_on.is_none()
+    })
+    .await;
+    floor(&core, TOO_MUCH).await;
+    let s = wait(&core, &id, "the end", |s| {
+        assert_eq!(s.low_space_on, None);
+        finished(s)
+    })
+    .await;
+    assert_eq!(s.reservation, None);
+    for (path, bytes) in &files {
+        assert!(std::fs::read(cfg.download_dir.join(path)).unwrap() == *bytes);
+    }
+    core.shutdown().await.unwrap();
+}
+
+/// The setting is for new torrents.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_that_was_there_before_reserves_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let seed = Seed::new(&show(600_000), 200_000).await;
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let id = core.add(DEFAULT_SPACE, seed.request(true)).await.unwrap();
+    let mut s = core.settings();
+    s.reserve_space = true;
+    core.set_settings(s).await.unwrap();
+    core.shutdown().await.unwrap();
+    drop(core);
+    let core = Core::start(cfg).await.unwrap();
+    core.resume(&k(&id)).await.unwrap();
+    wait(&core, &id, "the end", |s| {
+        assert_eq!(s.reservation, None);
+        finished(s)
+    })
+    .await;
     core.shutdown().await.unwrap();
 }
