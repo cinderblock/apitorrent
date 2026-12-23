@@ -16,6 +16,35 @@ pub struct MediaSettings {
     pub shared: Vec<MediaShare>,
     /// The media server for TVs.
     pub tvs: TvSettings,
+    /// Copies of what TVs play from other servers.
+    pub cache: MediaCacheSettings,
+}
+
+/// Copies of the films and music that TVs play from other servers. A film that starts playing
+/// is downloaded whole, as fast as it comes, and played from the copy, so it goes on when the
+/// connection doesn't.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MediaCacheSettings {
+    /// Turning it off deletes the copies.
+    pub enabled: bool,
+    /// The folder on this server that the copies' own folder is made in. Empty: the server's
+    /// data folder. Moving it deletes the copies.
+    pub folder: String,
+    /// The most bytes all copies take. What was played longest ago makes room first.
+    #[ts(type = "number")]
+    pub max_size: u64,
+}
+
+impl Default for MediaCacheSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            folder: String::new(),
+            max_size: 50 << 30,
+        }
+    }
 }
 
 /// Torrents whose films, music, and pictures are shared.
@@ -97,6 +126,25 @@ pub struct TvStatus {
 pub struct MediaStatus {
     pub tvs: TvStatus,
     pub servers: Vec<MediaServer>,
+    pub cache: MediaCacheStatus,
+}
+
+/// The copies of what TVs play from other servers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaCacheStatus {
+    /// The folder they are in; null when nothing is kept.
+    pub folder: Option<String>,
+    /// How many films, songs, and pictures are here whole.
+    pub files: u32,
+    /// How many are still being downloaded.
+    pub downloading: u32,
+    /// What all of it takes.
+    #[ts(type = "number")]
+    pub size: u64,
+    /// Why nothing, or not everything, can be kept.
+    pub problem: Option<String>,
 }
 
 /// Another apitorrent server whose shared media TVs see here.

@@ -24,7 +24,7 @@ use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage};
 
 use super::Place;
 use super::events::{Subscribers, Topic};
-use crate::content_routes::{Access, Outgoing, Slot, Slots, refusal};
+use crate::content_routes::{Access, Outgoing, Slot, Slots, Source, refusal};
 use crate::listen::Conn;
 
 /// No request a TV makes is near this.
@@ -347,8 +347,32 @@ async fn file(
         return StatusCode::NOT_FOUND.into_response();
     };
     let who = conn.peer.ip().to_canonical().to_string();
+    let outgoing = |file, tag, access| Outgoing {
+        file,
+        tag,
+        content_type: kind.mime,
+        started,
+        slots: &tv.slots,
+        wait: WAIT_FOR_A_SLOT,
+        who: &who,
+        access,
+    };
     let r = if Core::is_elsewhere(&id) {
-        pass(&tv, &entry, kind, &method, &headers, &who).await
+        // To say how long it is, nothing has to be read.
+        let copy = if method == Method::HEAD {
+            None
+        } else {
+            tv.core.tv_cached(&entry).await
+        };
+        match copy {
+            Some(copy) => {
+                let tag = copy.tag();
+                outgoing(Source::Copy(copy), tag, Access::tv_elsewhere())
+                    .send(&method, &headers)
+                    .await
+            }
+            None => pass(&tv, &entry, kind, &method, &headers, &who).await,
+        }
     } else {
         let found = tv.core.media_file(View::All, &id).await;
         let (key, index) = match found {
@@ -359,18 +383,10 @@ async fn file(
             Ok(f) => f,
             Err(e) => return bare(&refusal(&e)),
         };
-        Outgoing {
-            file,
-            tag: format!("\"{id}\""),
-            content_type: kind.mime,
-            started,
-            slots: &tv.slots,
-            wait: WAIT_FOR_A_SLOT,
-            who: &who,
-            access: Access::tv(&tv.core, &id),
-        }
-        .send(&method, &headers)
-        .await
+        let (tag, access) = (format!("\"{id}\""), Access::tv(&tv.core, &id));
+        outgoing(Source::Torrent(file), tag, access)
+            .send(&method, &headers)
+            .await
     };
     if r.status().is_success() {
         described(&tv, r, &entry, kind, &headers)
