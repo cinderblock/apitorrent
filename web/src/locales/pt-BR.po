@@ -2598,6 +2598,10 @@ msgstr "Qualquer"
 msgid "Any interface"
 msgstr "Qualquer interface"
 
+#: src/components/torrentNetwork.ts
+msgid "Anyone who saw this torrent on I2P, and sees it on the Internet, could link your IP address to the I2P address it used. Other torrents set to “I2P only” use that address too."
+msgstr "Quem viu este torrent no I2P e também o vir na internet poderia ligar seu endereço IP ao endereço I2P que ele usou. Outros torrents definidos como “Só I2P” também usam esse endereço."
+
 #: src/auth/AccountPage.tsx
 msgid "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
 msgstr "Qualquer pessoa com um destes links pode baixar o arquivo ou a pasta dele, sem entrar. Você cria os links na aba Arquivos de um torrent."

@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import { api } from "../api/client";
 import type { TorrentNetwork } from "../api/generated/TorrentNetwork";
 import { describeError } from "../auth/flow";
-import { BOTH_WARNING, networkLabel, TORRENT_NETWORKS } from "./torrentNetwork";
+import { BOTH_WARNING, LEAVING_I2P_WARNING, networkLabel, TORRENT_NETWORKS } from "./torrentNetwork";
 
 function NetworkChoice({ value, onChange, disabled }: { value: TorrentNetwork; onChange: (v: TorrentNetwork) => void; disabled: boolean }) {
   const name = useId();
@@ -73,6 +73,7 @@ export function NetworkEditor({ id, network, readOnly, refetch }: { id: string; 
       }}
     >
       <NetworkChoice value={picked} onChange={setPicked} disabled={busy} />
+      {network === "i2p" && picked !== "i2p" && <p className="network-warning">{LEAVING_I2P_WARNING}</p>}
       {picked === "i2p" && network !== "i2p" && (
         <p className="hint muted">
           <Trans>This closes the torrent&apos;s Internet connections. Peers and trackers that have already seen your IP address may remember it.</Trans>
