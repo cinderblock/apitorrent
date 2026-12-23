@@ -156,11 +156,21 @@ pub struct Packet<'a> {
 
 /// Whether a datagram looks like uTP: long enough, version 1 and a known type. Used to
 /// share a UDP port with other protocols; a DHT message (a bencoded dictionary starting
-/// with `d`, 0x64) never passes.
+/// with `d`, 0x64) never passes, and neither does STUN, whose answers start like a uTP packet.
 pub fn looks_like_utp(datagram: &[u8]) -> bool {
     datagram.len() >= HEADER_LEN
         && datagram[0] & 0x0f == VERSION
         && PacketType::from_nibble(datagram[0] >> 4).is_some()
+        && !looks_like_stun(datagram)
+}
+
+/// STUN (RFC 8489): two zero bits, the length of what follows the 20-byte header, and a fixed
+/// cookie where uTP has a timestamp. All of it at once is no accident.
+fn looks_like_stun(datagram: &[u8]) -> bool {
+    datagram.len() >= HEADER_LEN
+        && datagram[0] & 0xc0 == 0
+        && datagram[4..8] == [0x21, 0x12, 0xa4, 0x42]
+        && usize::from(u16::from_be_bytes([datagram[2], datagram[3]])) == datagram.len() - 20
 }
 
 impl<'a> Packet<'a> {
@@ -367,6 +377,20 @@ mod tests {
         let mut out = Vec::new();
         encode(&header(PacketType::Syn), None, b"", &mut out);
         assert!(looks_like_utp(&out));
+    }
+
+    #[test]
+    fn classifier_rejects_stun() {
+        // The start of a Binding success, which reads as uTP version 1, type DATA.
+        let mut stun = vec![1, 1, 0, 8, 0x21, 0x12, 0xa4, 0x42];
+        stun.resize(28, 7);
+        assert!(!looks_like_utp(&stun));
+        // Any one thing off, and it is uTP.
+        stun.push(0);
+        assert!(looks_like_utp(&stun));
+        stun.pop();
+        stun[7] ^= 1;
+        assert!(looks_like_utp(&stun));
     }
 
     #[test]
