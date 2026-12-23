@@ -62,7 +62,13 @@ export function CrossSeedMatches({
                 </span>
               )}
               <span className={tone === "ok" ? "ok-text" : tone === "warn" ? "error-text" : undefined}>{text}</span>
-              {!m.added && m.missing.length > 0 && <span className="muted cross-seed-missing">{missingFiles(m)}</span>}
+              {!m.added && m.missing.length > 0 && (
+                <ul className="muted cross-seed-missing">
+                  {missingFiles(m).map((name, i) => (
+                    <li key={i}>{name}</li>
+                  ))}
+                </ul>
+              )}
             </div>
             <div className="cross-seed-actions">
               {!m.added && (

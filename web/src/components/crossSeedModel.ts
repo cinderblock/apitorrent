@@ -87,11 +87,10 @@ export function addLabel(m: CrossSeedMatch): string {
   }
 }
 
-/** The files that are missing, by name as far as they are known. */
-export function missingFiles(m: CrossSeedMatch): string {
+/** The files that are missing, by name as far as they are known, then how many more there are. */
+export function missingFiles(m: CrossSeedMatch): string[] {
   const more = m.missingCount - m.missing.length;
-  const names = m.missing.join(", ");
-  return more > 0 ? t`${names}, and ${more} more` : names;
+  return more > 0 ? [...m.missing, plural({ more }, { one: "and # more", other: "and # more" })] : m.missing;
 }
 
 /** The server's own checks (`cross_seed::validate`). */

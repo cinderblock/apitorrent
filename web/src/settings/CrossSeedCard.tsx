@@ -120,8 +120,9 @@ export function CrossSeedCard({ draft, update, saved, serverAdmin }: DraftProps)
 
 /** How the search goes in this space. `automatic`: as saved on the server. */
 export function CrossSeedProgress({ now, automatic }: { now: CrossSeedOverview; automatic: boolean }) {
+  if (now.indexers > 0 && now.current === null && !automatic && now.offers.length === 0) return null;
   return (
-    <div className="s-status">
+    <div className="s-status cross-seed-progress">
       {now.indexers === 0 ? (
         <p>
           <Trans>This space has no indexers to search yet. Set up a search plugin on the Plugins page.</Trans>

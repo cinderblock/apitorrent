@@ -194,3 +194,11 @@ Again 2026-12-22 12:51 PM PST (20:51Z) in [CI run
 51163223863](https://github.com/cinderblock/apitorrent/actions/runs/51163223863) (first attempt),
 in another test: `two_vpns_share_the_torrents_and_a_backup_waits` never printed its first step,
 while the other two passed. It ran for 42 minutes until the run was cancelled; the re-run passed.
+
+## Web: some colored labels are a little too faint in the light theme
+
+Seen 2026-12-23 4:30 AM PST (12:30Z) in a headless browser. Small text should have a contrast of at
+least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint) has 4.27, and the
+open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
+the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
+hard to read for people with weak sight, and the same two color pairs may be used elsewhere.

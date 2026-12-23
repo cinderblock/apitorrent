@@ -939,6 +939,7 @@ msgid "{more, plural, one {# more line is also invalid.} other {# more lines are
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
+#: src/components/crossSeedModel.ts
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr ""
 
@@ -1094,10 +1095,6 @@ msgstr ""
 
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
-msgstr ""
-
-#: src/components/crossSeedModel.ts
-msgid "{names}, and {more} more"
 msgstr ""
 
 #: src/components/PiecesTab.tsx
