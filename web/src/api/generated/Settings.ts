@@ -171,7 +171,7 @@ networks: NetworkSettings,
  * The I2P router for torrents on I2P. Applies at once. A settings update without it keeps
  * the stored one; the API always gives it.
  */
-i2p: I2pSettings,
+i2p: I2pSettings, 
 /**
  * Peers in web browsers. A settings update without it keeps the stored one, so a client
  * that doesn't know this setting can't turn it on; the API always gives it.

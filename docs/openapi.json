@@ -12841,7 +12841,6 @@
             "type": "integer"
           },
           "unused": {
-            "default": false,
             "description": "The torrent can't use it as things are, so nothing is ever sent there. Daemons from\nbefore this don't send it.",
             "type": "boolean"
           },

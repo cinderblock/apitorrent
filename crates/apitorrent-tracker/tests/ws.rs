@@ -316,8 +316,7 @@ async fn an_unwanted_torrent_leaves_by_itself() {
     .await
     .expect("it is let go of");
     wait_for(|| t.connections() == 0).await;
-    let last = tracker.log().pop().unwrap();
-    assert_eq!(last["event"], "stopped");
+    wait_for(|| tracker.log().last().unwrap()["event"] == "stopped").await;
 }
 
 /// Offers name addresses that only the tracker they were written for may learn.
