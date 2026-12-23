@@ -4578,6 +4578,10 @@ msgstr "分发"
 msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
 msgstr "DLNA 没有登录功能。所选网络中的任何人都可以查看和播放共享的内容，无需密码。"
 
+#: src/settings/model.ts
+msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other"
+msgstr "dlna upnp av tv 电视 电视机 游戏机 媒体服务器 媒体 服务器 共享 分享 影片 电影 视频 剧集 音乐 音频 图片 照片 播放 播放器 流媒体 串流 远程 其他服务器 另一台服务器 media server vlc kodi seedbox"
+
 #: src/settings/networks.ts
 msgid "DNS lookups on {name} go to {servers}."
 msgstr "{name} 上的 DNS 查询发送到 {servers}。"
@@ -5548,8 +5552,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "用于有自己转发端口的接口（某些 VPN 提供商会分配）。留空则使用服务器的节点端口。"
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else."
-msgstr "用于另一台 apitorrent 服务器，由它在电视上显示此服务器的媒体。它只能读取在“设置 → 网络 → 共享的媒体”中共享的内容。"
+msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "用于另一台 apitorrent 服务器，由它在电视上显示此服务器的媒体。它只能读取在“设置 → 媒体”中共享的内容。"
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -7259,6 +7263,11 @@ msgstr "最大节点数"
 msgid "Mbps"
 msgstr "Mbps"
 
+#: src/settings/model.ts
+msgctxt "settings section"
+msgid "Media"
+msgstr "媒体"
+
 #: src/settings/MediaCards.tsx
 msgid "Media from other servers"
 msgstr "其他服务器的媒体"
@@ -8536,8 +8545,8 @@ msgid "On the backup, {name}"
 msgstr "正在使用备用接口 {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "在另一台服务器上，打开“设置 → 网络 → 共享的媒体”，选择要共享的内容，并让 DLNA 保持关闭。然后在其账号页面创建 API 令牌，并选择“另一台服务器（供电视使用）”。该令牌只能读取共享的媒体。"
+msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
+msgstr "在另一台服务器上，打开“设置 → 媒体”，选择要共享的内容，让 DLNA 保持关闭，然后保存。接着打开其账号页面，为“另一台服务器（供电视使用）”创建 API 令牌。该令牌只能读取共享的媒体。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -10964,6 +10973,10 @@ msgstr "设置令牌"
 msgid "Share between running torrents"
 msgstr "在运行中的种子之间共享"
 
+#: src/settings/model.ts
+msgid "Share films, music, and pictures with TVs (DLNA) and between your servers"
+msgstr "与电视 (DLNA) 以及在自己的服务器之间共享影片、音乐和图片"
+
 #: src/settings/ServerSections.tsx
 msgid "Share up to"
 msgstr "共享速度上限"
@@ -12042,8 +12055,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "导入功能会在此服务器上查找 {clients}，并保留每个种子的文件、进度和分类。"
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs"
-msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、WebTorrent、代理、I2P、节点所在国家/地区、AI 助手，以及供电视使用的媒体"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、WebTorrent、代理、I2P、节点所在国家/地区和 AI 助手"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12959,8 +12972,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker Passkey"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
-msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv 电视 游戏机 媒体服务器 媒体 共享 影片 电影 音乐 图片 播放 其他服务器 隧道 i2p i2pd sam tunnel tunnels eepsite 浏览器 网页 webtorrent webrtc websocket browser stun ice"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot 隧道 i2p i2pd sam tunnel tunnels eepsite 浏览器 网页 webtorrent webrtc websocket browser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx

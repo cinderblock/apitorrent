@@ -1239,7 +1239,7 @@ automatically, list the films, music, and pictures you share, and play them, eve
 downloading. Files are sent as they are, so a TV plays only the formats it supports. Subtitle files
 next to a film are included, for TVs that support them.
 
-It is off until a server admin turns it on, in Settings → Network → Shared media:
+It is off until a server admin turns it on in Settings → Media:
 
 1. Choose what to share: everything in a [space](#spaces), or only some labels. At first, nothing is
    shared.
@@ -1260,13 +1260,12 @@ and files, but no trackers, file paths on the server, or anything else in apitor
 servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, which
 keeps no copy, and the other server doesn't need DLNA.
 
-1. On the other server, open Settings → Network → Shared media, choose what to share, and save. Leave
-   DLNA off.
+1. On the other server, open Settings → Media, choose what to share, and save. Leave DLNA off.
 2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
    space's shared media and nothing else, and you can revoke it there at any time.
-3. At home, open Settings → Network → Media from other servers, and add the server: a name for its
-   folder, its `https://` address, and the token. If it uses a self-signed certificate, also enter its
-   pairing code, from Settings → HTTPS there.
+3. At home, open Settings → Media and add the server under "Media from other servers": a name for its
+   folder, its `https://` address, and the token. If it uses a self-signed certificate, also enter the
+   pairing code from Settings → HTTPS on the other server.
 4. If the media server for TVs isn't on at home yet, turn it on, as above.
 
 The connection between the servers is always encrypted, and the certificate is always checked.

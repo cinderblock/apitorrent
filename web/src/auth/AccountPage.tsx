@@ -542,7 +542,7 @@ function TokensSection({
       </form>
       {purpose === "media" && (
         <p className="muted">
-          <Trans>For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else.</Trans>
+          <Trans>For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else.</Trans>
         </p>
       )}
     </section>

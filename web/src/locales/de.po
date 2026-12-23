@@ -4578,6 +4578,10 @@ msgstr "Verteilung"
 msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
 msgstr "DLNA kennt keine Anmeldung. Alle im gewählten Netzwerk können ohne Passwort sehen und abspielen, was freigegeben ist."
 
+#: src/settings/model.ts
+msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other"
+msgstr "dlna upnp av tv fernseher fernsehen konsole konsolen spielkonsole medienserver medien media server freigeben freigabe geteilt teilen filme videos serien musik audio bilder fotos abspielen wiedergabe streamen streaming player vlc kodi seedbox entfernt andere anderer"
+
 #: src/settings/networks.ts
 msgid "DNS lookups on {name} go to {servers}."
 msgstr "DNS-Abfragen über {name} gehen an {servers}."
@@ -5548,8 +5552,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "Für eine Schnittstelle mit eigenem weitergeleitetem Port, wie ihn manche VPN-Anbieter zuweisen. Leer lassen, um den Peer-Port des Servers zu verwenden."
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else."
-msgstr "Für einen anderen apitorrent-Server, der die Medien dieses Servers auf Fernsehern zeigt. Das Token kann lesen, was unter Einstellungen → Netzwerk → Freigegebene Medien freigegeben ist, und sonst nichts."
+msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "Für einen anderen apitorrent-Server, der die Medien dieses Servers auf Fernsehern zeigt. Das Token kann lesen, was unter Einstellungen → Medien freigegeben ist, und sonst nichts."
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -7259,6 +7263,11 @@ msgstr "Max. Peers"
 msgid "Mbps"
 msgstr "Mbit/s"
 
+#: src/settings/model.ts
+msgctxt "settings section"
+msgid "Media"
+msgstr "Medien"
+
 #: src/settings/MediaCards.tsx
 msgid "Media from other servers"
 msgstr "Medien von anderen Servern"
@@ -8536,8 +8545,8 @@ msgid "On the backup, {name}"
 msgstr "Über die Reserve, {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "Öffnen Sie auf dem anderen Server Einstellungen → Netzwerk → Freigegebene Medien, wählen Sie, was freigegeben wird, und lassen Sie DLNA aus. Erstellen Sie dann auf dessen Kontoseite ein API-Token und wählen Sie „Anderer Server (für Fernseher)“. Es kann freigegebene Medien lesen und sonst nichts."
+msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
+msgstr "Öffnen Sie auf dem anderen Server Einstellungen → Medien, wählen Sie, was freigegeben wird, lassen Sie DLNA aus und speichern Sie. Öffnen Sie dann dessen Kontoseite und erstellen Sie ein API-Token für „Anderer Server (für Fernseher)“. Es kann freigegebene Medien lesen und sonst nichts."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -10964,6 +10973,10 @@ msgstr "Einrichtungstoken"
 msgid "Share between running torrents"
 msgstr "Zwischen laufenden Torrents teilen"
 
+#: src/settings/model.ts
+msgid "Share films, music, and pictures with TVs (DLNA) and between your servers"
+msgstr "Filme, Musik und Bilder mit Fernsehern (DLNA) und zwischen Ihren Servern teilen"
+
 #: src/settings/ServerSections.tsx
 msgid "Share up to"
 msgstr "Teilen bis zu"
@@ -12042,8 +12055,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "Der Import findet {clients} auf diesem Server und behält Dateien, Fortschritt und Labels jedes Torrents bei."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs"
-msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, WebTorrent, Proxy, I2P, Länder der Peers, KI-Assistenten und Medien für Fernseher"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants"
+msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, WebTorrent, Proxy, I2P, Länder der Peers und KI-Assistenten"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12959,8 +12972,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker-Passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
-msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank ki künstliche intelligenz assistent assistenten ai mcp model context protocol claude agent llm chatbot dlna upnp av tv fernseher fernsehen konsole medienserver media server freigeben freigabe geteilt filme musik bilder abspielen streamen andere server i2p i2pd sam tunnel eepsite webtorrent webrtc websocket browser webbrowser stun ice"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank ki künstliche intelligenz assistent assistenten ai mcp model context protocol claude agent llm chatbot i2p i2pd sam tunnel eepsite webtorrent webrtc websocket browser webbrowser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx

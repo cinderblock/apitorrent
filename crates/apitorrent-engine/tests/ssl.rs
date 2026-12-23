@@ -76,6 +76,8 @@ impl Peer {
         };
         // Its files are checked, whether or not it has a certificate.
         eventually("the check", || peer.handle.checked().is_some()).await;
+        // The first stats come right after it.
+        eventually("its stats", || !peer.handle.stats().entries.is_empty()).await;
         peer
     }
 
@@ -214,6 +216,9 @@ async fn does_nothing_until_it_has_a_good_certificate() {
     // Paused by hand, a certificate doesn't start it.
     leecher.handle.pause().await;
     leecher.handle.set_certificate(0, None).await;
+    // Its stats show the pause by then too.
+    let missing = Some(CertificateProblem::Missing);
+    eventually("its loss", || leecher.problem() == missing).await;
     leecher.handle.set_certificate(0, good()).await;
     eventually("the certificate", || leecher.problem().is_none()).await;
     assert!(!leecher.runs());

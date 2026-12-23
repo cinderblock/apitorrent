@@ -48,7 +48,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - `crates/apitorrent-types/src/media.rs`; `Settings.media`.
 - `crates/apitorrent-core/src/media/`: the index of shared media, other servers, one view over both.
 - `crates/apitorrent-server/src/media_routes.rs` (API) and `src/tv/` (the TVs' listener, SSDP, events).
-- Web: Settings → Network, two cards.
+- Web: Settings → Media (`web/src/settings/MediaCards.tsx`), for server admins.
 
 ## Progress
 
@@ -65,6 +65,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   server, plays a film from it, and skips ahead; the first server keeps no copy. Its token gets 403
   for the list of torrents. Once revoked, the first server says the token isn't accepted.
 - [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
+- [x] Settings → Media, a section of its own (the user said yes, 2026-12-23)
 - [ ] A real TV: only the user can try
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
@@ -80,11 +81,6 @@ Not tested: a search from a real player, and multicast on Windows and macOS with
 - Without a default route the server doesn't start (local peer discovery); see `ISSUES.md`.
 - Files inside archives aren't shared yet; the README says so.
 - The other servers and their tokens aren't in backups.
-
-## Open questions
-
-1. Settings has the two cards under Network. A section of its own ("Media") would be easier to find.
-   Recommendation: yes, but a new surface is the user's call.
 
 ## Things not to do
 
