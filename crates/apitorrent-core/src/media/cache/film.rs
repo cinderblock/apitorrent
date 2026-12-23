@@ -25,6 +25,8 @@ const MIB: u64 = 1024 * 1024;
 const PLAYED: u64 = 16 * MIB;
 /// And it has to go on for this long.
 const PLAYED_FOR: Duration = Duration::from_secs(5);
+/// Looking at it again after this many milliseconds is a new look, not more of the last one.
+const LOOK: i64 = 30_000;
 /// Until then this much is fetched ahead of a player,
 const AHEAD: u64 = 4 * MIB;
 /// with requests for this much.
@@ -167,6 +169,9 @@ impl State {
     pub fn read(&mut self, reader: u64, at: u64, most: usize) -> usize {
         let here = self.have.len_from(at).min(most as u64);
         let now = Instant::now();
+        if self.used < now_ms() - LOOK {
+            (self.began, self.served) = (None, 0);
+        }
         self.began.get_or_insert(now);
         self.served += here;
         self.used = now_ms();
@@ -461,6 +466,13 @@ mod tests {
         assert!(s.played(PLAYED), "but of a small file that is much");
         s.whole = true;
         assert!(!s.played(PLAYED), "it is wanted already");
+
+        // Looking at it now and then doesn't add up.
+        s.whole = false;
+        s.served = PLAYED;
+        s.used = now_ms() - LOOK - 1000;
+        s.read(n, 0, 1);
+        assert!(!s.played(SIZE) && s.served == 1);
     }
 
     #[test]

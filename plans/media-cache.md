@@ -30,10 +30,23 @@ notices nothing when the internet goes out. Optional.
 - `media/servers.rs`: listings while a server can't be reached; `crates/apitorrent-server/src/tv/http.rs`.
 - Web: `web/src/settings/MediaCards.tsx`.
 
+## Findings
+
+- Kodi reads about 10 MB of a film at once when it starts, so "how much was read" alone says little.
+  The time matters too, and a look after a pause of 30 seconds starts over.
+- A player that already reads a copy must not notice when the copy goes (no room, turned off): `Cached`
+  goes on with a request to the server on the same connection to the player.
+- On Windows the `.part` has to be sparse: players read the end of a film first.
+- Real players, 2026-12-23: Kodi 21.2, with the seedbox's container paused in the middle of a film
+  (packets vanish, as when the internet is out). It played on, skipped, played to the end, listed the
+  folders in 0.5 s, and started the film again.
+
 ## Progress
 
-- [ ] Core: cache, offline listings, limits
-- [ ] TV listener reads from it; status in `GET /media/status`
-- [ ] Tests: a slow and a vanishing server
-- [ ] Web, translations, docs, Gemini review
-- [ ] Real players in containers; CI
+- [x] Core: cache, offline listings, limits
+- [x] TV listener reads from it; status in `GET /media/status`
+- [x] Tests: a slow and a vanishing server (`crates/apitorrent-server/tests/media_cache.rs`)
+- [x] Web, translations, docs, Gemini review
+- [x] Kodi in containers
+- [x] CI on the branch, on all systems (run 51429567322)
+- [ ] Not tried: a real TV
