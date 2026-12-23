@@ -6527,6 +6527,16 @@
         ],
         "type": "string"
       },
+      "McpSettings": {
+        "description": "The Model Context Protocol server, which lets AI assistants use apitorrent with an API\ntoken.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "MemoryItem": {
         "description": "A named piece of a `MemoryPart`.",
         "properties": {
@@ -9995,6 +10005,10 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "mcp": {
+            "$ref": "#/components/schemas/McpSettings",
+            "description": "The server for AI assistants, at `/mcp`."
           },
           "minFreeSpace": {
             "description": "Bytes to keep free on every disk torrents download to. Below it, the downloads there\nwait, those started by force too, and go on once there is room. Seeding goes on. 0 is\nno floor.",

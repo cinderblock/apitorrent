@@ -75,6 +75,7 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   peerCountries: { enabled: true, file: "" },
+  mcp: { enabled: false },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
   newTorrentTrackers: [],

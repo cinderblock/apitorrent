@@ -20,7 +20,7 @@ use crate::tls::request_host;
 
 /// What the server has at its root. Below a path that begins like one of these, a request that
 /// a proxy already took the path off couldn't be told from one with the path still on.
-const TAKEN: [&str; 5] = ["api", "assets", "health", "metrics", "s"];
+const TAKEN: [&str; 6] = ["api", "assets", "health", "mcp", "metrics", "s"];
 
 /// The page is small; anything larger isn't it.
 const MAX_PAGE: usize = 1024 * 1024;
