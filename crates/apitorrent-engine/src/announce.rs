@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_tracker::ws::is_websocket;
 use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
@@ -99,7 +100,7 @@ pub struct TrackerStatus {
     pub next: Option<Instant>,
     /// Until when the tracker wants no announce, not even one asked for by hand.
     pub not_before: Option<Instant>,
-    /// It is on a network the torrent isn't on, so nothing is ever sent there.
+    /// The torrent can't use it now, so nothing is ever sent there.
     pub unused: bool,
 }
 
@@ -443,7 +444,8 @@ impl Announcer {
             .clamp(MIN_INTERVAL, MAX_INTERVAL);
         tier.next = now + wait;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
-            s.peers = Some(u32::try_from(peers).unwrap_or(u32::MAX));
+            // A WebSocket tracker names none. It introduces them, one at a time.
+            s.peers = (!is_websocket(&job.url)).then(|| u32::try_from(peers).unwrap_or(u32::MAX));
             s.seeders = resp.seeders;
             s.leechers = resp.leechers;
             s.error = None;
@@ -494,6 +496,26 @@ impl Announcer {
             tier.in_flight = false;
             tier.next = now;
         }
+    }
+
+    /// The WebSocket trackers `which` accepts have forgotten us, with the connection to them,
+    /// say. They bring nobody until they hear from us again.
+    pub(crate) fn forgotten(&mut self, which: impl Fn(&str) -> bool) {
+        for tier in self.lanes.iter_mut().flat_map(|l| l.tiers.iter_mut()) {
+            let theirs = |s: &&mut TrackerStatus| is_websocket(&s.url) && which(&s.url);
+            for s in tier.status.iter_mut().filter(theirs) {
+                s.not_before = None;
+            }
+        }
+    }
+
+    /// Whether this is a tracker it announces a hash to, rather than one it lists for later, or
+    /// doesn't list.
+    pub(crate) fn is_at(&self, url: &str, hash: Sha1Hash) -> bool {
+        let lanes = self.lanes.iter().filter(|l| l.info_hash == hash);
+        lanes
+            .flat_map(|l| &l.tiers)
+            .any(|t| t.urls[t.current] == url)
     }
 
     /// Announce as soon as each tracker allows: make the tiers whose current tracker
@@ -984,7 +1006,13 @@ mod tests {
         let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
         let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], false, t0);
         let first = a.due(t0, NONE).remove(0);
+        assert!(a.is_at(&first.url, first.info_hash));
+        assert!(!a.is_at(&first.url, Sha1Hash([2; 20])));
         a.on_failure(&first, "refused", t0);
+        assert!(
+            !a.is_at(&first.url, first.info_hash),
+            "the other one's turn"
+        );
         // The other tracker is tried immediately.
         let second = a.due(t0, NONE).remove(0);
         assert_ne!(second.url, first.url);

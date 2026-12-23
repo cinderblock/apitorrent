@@ -1,0 +1,23 @@
+[package]
+name = "apitorrent-rtc"
+description = "WebRTC data channels as byte streams, over a UDP port shared with other protocols"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-netif.workspace = true
+rand.workspace = true
+str0m.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

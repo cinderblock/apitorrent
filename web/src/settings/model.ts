@@ -97,9 +97,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, peer countries, AI assistants, and media for TVs`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "i2p", "peerCountries", "mcp", "media"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries", "mcp", "media"],
     visible: always,
   },
   {
@@ -269,6 +269,7 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
+  if (!isStunServer(draft.webrtc.stunServer)) out.push({ section: "network", message: t`The STUN server must be a host name or an IP address, with an optional port (host or host:port).` });
   const i2p = i2pProblem(draft.i2p);
   if (i2p) out.push({ section: "network", message: i2p });
   const altSpeeds = altSpeedsProblem(draft.altSpeeds);
@@ -280,6 +281,16 @@ export function draftProblems(draft: Settings): Problem[] {
   const media = mediaProblem(draft.media);
   if (media) out.push({ section: "network", message: media });
   return out;
+}
+
+/** Whether the daemon takes this as a STUN server: empty, `host`, `host:port`, or those after `stun:`. */
+export function isStunServer(text: string): boolean {
+  const server = text.trim().replace(/^stun:/, "");
+  if (text.trim() === "") return true;
+  // A bare IPv6 address has no port.
+  if (/^[0-9a-f:.]*:[0-9a-f.]*:[0-9a-f:.]*$/i.test(server)) return true;
+  const m = /^(?:\[[0-9a-f:.]+\]|[^\s:/?@[\]]+)(?::(\d{1,5}))?$/i.exec(server);
+  return m !== null && (m[1] === undefined || (Number(m[1]) > 0 && Number(m[1]) <= 65535));
 }
 
 /** The draft as it is sent: names, hosts, paths, the interfaces and the blocklist's source trimmed. */
@@ -295,6 +306,7 @@ export function forSaving(draft: Settings): Settings {
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     crossSeed: draft.crossSeed && { ...draft.crossSeed, folder: draft.crossSeed.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    webrtc: { ...draft.webrtc, stunServer: draft.webrtc.stunServer.trim() },
     i2p: { ...draft.i2p, host: draft.i2p.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },

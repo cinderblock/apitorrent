@@ -15,7 +15,7 @@ notes: Array<TrackerNote>,
  */
 nextAnnounceAt: number | null, 
 /**
- * It is on a network the torrent isn't on, so nothing is ever sent there. Daemons from
+ * The torrent can't use it as things are, so nothing is ever sent there. Daemons from
  * before this don't send it.
  */
 unused: boolean, };

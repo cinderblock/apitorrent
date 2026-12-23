@@ -945,8 +945,21 @@ describe("pieces", () => {
       flags: "K ? I",
       relevance: 1,
     });
+    d.peers = [{ ...peer, address: "192.0.2.7:51413", flags: "OWE" }];
+    expect(torrentPeers(t, d, 8).peers["192.0.2.7:51413"]).toMatchObject({ ip: "192.0.2.7", connection: "WebRTC" });
     expect(splitAddress("2001:db8::1")).toBeUndefined();
     expect(splitAddress("192.0.2.1")).toBeUndefined();
+  });
+
+  test("a WebSocket tracker works once it has counted the swarm, and is disabled while it isn't used", () => {
+    const { t, d } = one();
+    const tracker = { tier: 0, peers: null, seeders: null, leechers: null, error: null, warning: null, notes: [], nextAnnounceAt: null, unused: false };
+    d.trackerStatus = [
+      { ...tracker, url: "wss://a.example", seeders: 3, leechers: 1 },
+      { ...tracker, url: "wss://b.example" },
+      { ...tracker, url: "wss://c.example", unused: true },
+    ];
+    expect(torrentTrackers(t, d).slice(3).map((s) => s.status)).toEqual([2, 1, 0]);
   });
 
   test("places in the queue count unfinished torrents, from 1, and only while there is a queue", () => {

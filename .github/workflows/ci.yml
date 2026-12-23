@@ -24,6 +24,8 @@ env:
   CARGO_TERM_COLOR: always
   # CI builds once; incremental state is wasted cache space.
   CARGO_INCREMENTAL: "0"
+  # Enough for a backtrace. With all of it, the tests' executables fill a runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   RUST_BACKTRACE: "1"
 
 # Every job has a time limit, a few times what it normally takes: GitHub's own is six hours.

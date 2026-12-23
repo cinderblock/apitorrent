@@ -414,6 +414,39 @@ export function NetworkSection(props: DraftProps) {
         <ChoiceCards label={t`Encryption`} columns={2} value={draft.encryption} options={ENCRYPTION} onChange={(encryption) => update({ encryption })} />
       </SettingCard>
 
+      <SettingCard
+        title="WebTorrent"
+        description={t`Exchange data with people who use torrents in a web browser. This applies only to torrents with a WebSocket tracker (ws:// or wss://): the tracker introduces peers, and they connect directly over WebRTC. The tracker and those peers see your IP address, as with any other tracker or peer.`}
+      >
+        <ToggleRow
+          label={t`Connect to WebTorrent peers`}
+          description={t`Applies immediately. While this is off, WebSocket trackers aren't contacted.`}
+          checked={draft.webrtc.enabled}
+          onChange={(enabled) => update({ webrtc: { ...draft.webrtc, enabled } })}
+        >
+          <SettingRow
+            label={t`STUN server`}
+            description={t`Optional: none is used unless you enter one. It helps browsers connect when the peer port isn't open to the internet. This outside server sees your IP address.`}
+            htmlFor="s-stun"
+          >
+            <input
+              id="s-stun"
+              className="s-text"
+              value={draft.webrtc.stunServer}
+              placeholder="stun.example.org:3478"
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => update({ webrtc: { ...draft.webrtc, stunServer: e.target.value } })}
+            />
+          </SettingRow>
+          {draft.proxy.type !== "none" && (
+            <Note tone="warn">
+              <Trans>Not used while a proxy is set (under Proxy, below). WebRTC can&apos;t go through a proxy, so WebSocket trackers aren&apos;t contacted.</Trans>
+            </Note>
+          )}
+        </ToggleRow>
+      </SettingCard>
+
       <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
 
       <I2pCard value={draft.i2p} saved={saved.i2p} onChange={(i2p) => update({ i2p })} />

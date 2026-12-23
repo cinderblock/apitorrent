@@ -17,10 +17,13 @@ pub enum Kind {
     Dns,
     HttpTracker,
     UdpTracker,
+    WsTracker,
     WebSeed,
     Blocklist,
     PeerTcp,
     PeerUtp,
+    PeerWebRtc,
+    Stun,
     Dht,
     Lsd,
     NatPmp,
@@ -289,13 +292,16 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             8001 => Kind::HttpTracker,
             8002 => Kind::WebSeed,
             8003 => Kind::Blocklist,
+            8004 => Kind::WsTracker,
             7001 | 7002 => Kind::PeerTcp,
             _ => Kind::Other,
         },
         17 => match port(2) {
             53 => Kind::Dns,
             6969 => Kind::UdpTracker,
+            7001 | 7002 if is_webrtc(&payload[8..]) => Kind::PeerWebRtc,
             7001 | 7002 => Kind::PeerUtp,
+            3478 => Kind::Stun,
             6881 => Kind::Dht,
             6771 => Kind::Lsd,
             5351 => Kind::NatPmp,
@@ -345,6 +351,11 @@ fn classify(frame: &[u8]) -> Option<Seen> {
     })
 }
 
+/// Whether a datagram is one of WebRTC's: STUN, by its magic cookie, or DTLS.
+fn is_webrtc(datagram: &[u8]) -> bool {
+    datagram.get(4..8) == Some(&[0x21, 0x12, 0xa4, 0x42]) || matches!(datagram, [20..=26, 0xfe, ..])
+}
+
 /// The name in a DNS query.
 fn asked_for(query: &[u8]) -> String {
     let mut labels = Vec::new();
@@ -365,11 +376,11 @@ fn asked_for(query: &[u8]) -> String {
 /// isn't let through.
 fn refusal(packet: &[u8], protocol: u8, payload: &[u8]) -> bool {
     const RESET: u8 = 4;
-    const OWN4: &[u8] = &[198, 51, 100, 2];
     const OWN6: &[u8] = &[0x20, 1, 0x0d, 0xb8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    let own4 = crate::HOME.parse::<Ipv4Addr>().unwrap().octets();
     // Where a packet's source and destination are, and what the source must be.
     let (from, to, own) = if packet[0] >> 4 == 4 {
-        (12, 16, OWN4)
+        (12, 16, own4.as_slice())
     } else {
         (8, 24, OWN6)
     };

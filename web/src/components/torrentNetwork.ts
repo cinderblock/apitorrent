@@ -24,7 +24,10 @@ export function networkLabel(network: TorrentNetwork): string {
   return TORRENT_NETWORKS.find((n) => n.value === network)?.label ?? network;
 }
 
-/** Why a tracker isn't used, for a torrent on these networks. */
-export function unusedTracker(network: TorrentNetwork): string {
-  return network === "i2p" ? t`This torrent is only on I2P` : t`This tracker is on I2P, and the torrent isn't`;
+/** Why a tracker isn't used, for a torrent on these networks, and an SSL torrent or not. */
+export function unusedTracker(network: TorrentNetwork, url: string, ssl: boolean): string {
+  if (network === "i2p") return t`This torrent is only on I2P`;
+  const onI2p = /^[a-z]+:\/\/[^/?#]*\.i2p(:\d+)?([/?#]|$)/i.test(url);
+  if (onI2p || !/^wss?:/i.test(url)) return t`This tracker is on I2P, and the torrent isn't`;
+  return ssl ? t`SSL torrents don't use WebSocket trackers.` : t`WebSocket trackers aren't used while WebTorrent is off or a proxy is set.`;
 }

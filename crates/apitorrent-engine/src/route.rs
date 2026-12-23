@@ -209,6 +209,8 @@ pub(crate) struct Route {
     pub(crate) identity: Identity,
     /// Follows `single`, for requests that aren't a torrent's.
     pub(crate) net: Net,
+    /// Whether peers may be met over WebRTC (see [`crate::webrtc`]).
+    pub(crate) webrtc: bool,
     /// The networks' generations when this was published, so that a new one is news.
     pub(crate) generations: Vec<u64>,
 }
@@ -224,6 +226,8 @@ impl Route {
             private_on_all: false,
             identity: overlay.identity,
             net: overlay.net.clone(),
+            // That is IP, straight to the peer.
+            webrtc: false,
             generations: vec![overlay.net.generation()],
         }
     }
@@ -241,6 +245,7 @@ impl Route {
             private_on_all: self.private_on_all,
             identity: self.identity,
             net: self.net.clone(),
+            webrtc: self.webrtc,
             generations,
         }
     }
@@ -294,6 +299,7 @@ impl Route {
             && ids(&self.backups) == ids(&other.backups)
             && self.single.as_ref().map(|u| u.id) == other.single.as_ref().map(|u| u.id)
             && self.private_on_all == other.private_on_all
+            && self.webrtc == other.webrtc
             && self.generations == other.generations
     }
 }
@@ -347,6 +353,8 @@ pub(crate) struct Lease {
     pub(crate) generation: u64,
     pub(crate) tenant: Arc<Tenant>,
     pub(crate) private: bool,
+    /// It is for WebRTC, and ends when that is turned off.
+    pub(crate) webrtc: bool,
     pub(crate) routes: watch::Receiver<Option<Arc<Routes>>>,
 }
 
@@ -366,8 +374,10 @@ impl Lease {
     async fn revoked(&self) {
         let mut routes = self.routes.clone();
         let gone = |r: &Option<Arc<Routes>>| {
-            r.as_ref()
-                .is_some_and(|r| !self.tenant.route(r).allows(self.uplink.id, self.private))
+            r.as_ref().is_some_and(|r| {
+                let route = self.tenant.route(r);
+                !route.allows(self.uplink.id, self.private) || (self.webrtc && !route.webrtc)
+            })
         };
         if routes.wait_for(gone).await.is_err() {
             // The session is gone, and what is left ends by itself.

@@ -10,12 +10,14 @@
 
 use std::collections::HashSet;
 use std::io;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
+use apitorrent_tracker::ws::{Seek, WebSocketTrackers, is_websocket};
 use apitorrent_tracker::{
     AnnounceRequest, AnnounceResponse, Http, Strict, TrackerClient, TrackerConfig,
 };
@@ -26,6 +28,7 @@ use crate::online::Online;
 use crate::peer::{Dialer, Overlay};
 use crate::reachability::Reachability;
 use crate::session::SessionConfig;
+use crate::webrtc;
 
 /// Who we are to trackers and peers. Each uplink has its own, so nobody can tell from it that
 /// two addresses are ours, and a tracker that goes by peer id lists both.
@@ -104,6 +107,8 @@ pub(crate) struct Uplink {
     saved_dht: Mutex<Option<Vec<u8>>>,
     /// Evidence of whether peers on the internet can reach us here.
     pub(crate) reach: Arc<Reachability>,
+    /// WebSocket trackers, and what meeting the peers they bring needs.
+    pub(crate) rtc: webrtc::Side,
 }
 
 /// What every uplink of a session has in common.
@@ -113,6 +118,8 @@ pub(crate) struct Common<'a> {
     pub(crate) peer_proxy: Arc<Mutex<Option<Arc<Proxy>>>>,
     pub(crate) tracker_proxy: Option<Proxy>,
     pub(crate) ours: Arc<RwLock<HashSet<PeerId>>>,
+    /// Whether peers may be met over WebRTC now.
+    pub(crate) webrtc: bool,
 }
 
 /// The ids of overlays count down from here, those of interfaces up from 0.
@@ -146,8 +153,12 @@ impl Uplink {
         port: u16,
         common: &Common<'_>,
     ) -> io::Result<Self> {
-        let tracker =
-            TrackerClient::on(net.clone(), TrackerConfig::default()).map_err(io::Error::other)?;
+        let trackers = TrackerConfig::default();
+        let websocket =
+            WebSocketTrackers::new(net.clone(), &trackers.user_agent, trackers.connect_timeout)
+                .map_err(io::Error::other)?;
+        websocket.set_on(common.webrtc);
+        let tracker = TrackerClient::on(net.clone(), trackers).map_err(io::Error::other)?;
         tracker
             .set_proxy(common.tracker_proxy.clone())
             .map_err(io::Error::other)?;
@@ -182,6 +193,7 @@ impl Uplink {
             holds_port: AtomicBool::new(false),
             saved_dht: Mutex::new(None),
             reach,
+            rtc: webrtc::Side::new(websocket),
         })
     }
 
@@ -237,13 +249,28 @@ impl Uplink {
         }
     }
 
+    /// The addresses packets leave from, IPv4 and IPv6. To be looked at before anything about
+    /// our public address is learned or used: on an interface of its own, the network says when
+    /// that changes, but with any interface, only this does (see
+    /// [`Reachability::leaves_from`]).
+    pub(crate) fn sources(&self) -> [Option<IpAddr>; 2] {
+        if self.is_overlay() {
+            return [None, None];
+        }
+        let sources = [false, true].map(|v6| webrtc::source(&self.net, v6));
+        if !self.net.is_bound() {
+            self.reach.leaves_from(sources, Instant::now());
+        }
+        sources
+    }
+
     pub(crate) fn is_overlay(&self) -> bool {
         self.dialer.overlay.is_some()
     }
 
     /// Whether peers with this kind of address are on this network, up or not.
     pub(crate) fn speaks(&self, peer: &PeerAddr) -> bool {
-        self.is_overlay() == matches!(peer, PeerAddr::I2p(_))
+        self.is_overlay() == peer.is_i2p()
     }
 
     /// The web seed HTTP client.
@@ -258,6 +285,20 @@ impl Uplink {
         *self.http.write().unwrap_or_else(PoisonError::into_inner) = http;
     }
 
+    /// Send a tracker a `stopped`.
+    pub(crate) async fn say_goodbye(
+        &self,
+        url: &str,
+        stopped: AnnounceRequest,
+    ) -> Result<Told, String> {
+        if !is_websocket(url) {
+            return self.announce(url, &stopped).await;
+        }
+        let trackers = &self.rtc.trackers;
+        let told = trackers.announce(url, stopped, Seek::nobody()).await;
+        told.map(Told::from).map_err(|e| e.to_string())
+    }
+
     /// Whether a peer can be reached this way now, going by its kind of address.
     pub(crate) fn reaches(&self, peer: &PeerAddr) -> bool {
         match peer {
@@ -268,6 +309,8 @@ impl Uplink {
                     || self.dialer.proxy().is_some()
             }),
             PeerAddr::I2p(_) => self.net.is_up(),
+            // It is where it was met, and isn't dialed.
+            PeerAddr::WebRtc(_) => false,
         }
     }
 }
@@ -292,6 +335,7 @@ impl Uplink {
             peer_proxy: Arc::default(),
             tracker_proxy: None,
             ours: Arc::default(),
+            webrtc: true,
         };
         let name = Some(format!("test{id}"));
         let identity = Identity::random();
@@ -320,6 +364,7 @@ impl Uplink {
             peer_proxy: Arc::default(),
             tracker_proxy: None,
             ours: Arc::default(),
+            webrtc: false,
         };
         let identity = Identity::anonymous();
         let net = Net::overlay();

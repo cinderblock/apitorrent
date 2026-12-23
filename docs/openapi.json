@@ -3089,6 +3089,18 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "webrtc": {
+            "default": false,
+            "description": "Whether peers may be met over WebRTC now: it is on, and no proxy rules it out.",
+            "type": "boolean"
+          },
+          "webrtcPeers": {
+            "default": 0,
+            "description": "Connected peers using WebRTC.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -8229,7 +8241,7 @@
             "type": "integer"
           },
           "flags": {
-            "description": "One letter each, like other clients show: `O` outbound, `C` we choke it, `I` we're\ninterested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,\n`E` encrypted.",
+            "description": "One letter each, like other clients show: `O` outbound, `C` we choke it, `I` we're\ninterested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,\n`W` over WebRTC, `E` encrypted.",
             "type": "string"
           },
           "progress": {
@@ -10936,6 +10948,17 @@
               "$ref": "#/components/schemas/WatchFolder"
             },
             "type": "array"
+          },
+          "webrtc": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebRtcSettings",
+                "description": "Peers in web browsers. A settings update without it keeps the stored one, so a client\nthat doesn't know this setting can't turn it on; the API always gives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -13387,7 +13410,7 @@
             "type": "integer"
           },
           "unused": {
-            "description": "It is on a network the torrent isn't on, so nothing is ever sent there. Daemons from\nbefore this don't send it.",
+            "description": "The torrent can't use it as things are, so nothing is ever sent there. Daemons from\nbefore this don't send it.",
             "type": "boolean"
           },
           "url": {
@@ -14357,6 +14380,22 @@
           "listening",
           "problems"
         ],
+        "type": "object"
+      },
+      "WebRtcSettings": {
+        "description": "Peers in web browsers, over WebRTC, which WebSocket trackers (`ws://` and `wss://`) bring\ntogether. Applies at once. They can't go through a proxy, so while one is set, none are met\nand those trackers aren't contacted.",
+        "properties": {
+          "enabled": {
+            "default": true,
+            "description": "While it is off, WebSocket trackers aren't contacted either.",
+            "type": "boolean"
+          },
+          "stunServer": {
+            "default": "",
+            "description": "A STUN server, `host` or `host:port`, that is asked how the internet sees the peer port.\nIt helps browsers reach us when the port isn't open, and it learns our IP address.\nEmpty: none is asked.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "WebTrial": {

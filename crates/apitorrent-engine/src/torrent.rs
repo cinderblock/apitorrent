@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use apitorrent_i2p::DestHash;
 use apitorrent_metainfo::{InfoHashes, Sha1Hash, Sha256Hash, Torrent};
+use apitorrent_tracker::ws::is_websocket;
 use apitorrent_wire::extended::{
     self, ExtensionHandshake, HolepunchError, HolepunchMessage, I2pPexMessage, METADATA_PIECE_LEN,
     MetadataMessage, PexFlags, PexMessage, names,
@@ -47,6 +48,7 @@ use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, Storag
 use crate::uplink::{Uplink, is_overlay};
 use crate::verify::{PieceHashes, Verdict};
 use crate::voices::{Heard, Outgoing, VoiceId, Voices};
+use crate::webrtc::{self, Met, Post, Seeking, Target};
 use crate::webseed::{self, WebSeedEvent, WebSeedTorrent};
 
 /// How often a torrent with something to do ticks: counts rates, chokes, announces and
@@ -296,6 +298,7 @@ pub struct EntryStats {
     pub seeds: u32,
     pub incoming: u32,
     pub utp: u32,
+    pub webrtc: u32,
     pub encrypted: u32,
     pub tracker_seeds: Option<u32>,
     pub tracker_leechers: Option<u32>,
@@ -597,6 +600,12 @@ pub(crate) enum Command {
 pub(crate) enum ActorMsg {
     Command(Command),
     Incoming(Box<Incoming>),
+    /// A tracker introduced a peer: is it wanted?
+    Introduced {
+        entry: EntryKey,
+        peer: PeerId,
+        reply: oneshot::Sender<bool>,
+    },
     /// The check of the files on disk: the pieces that verified, or why it couldn't run.
     Checked(Result<Bitfield, String>),
     /// The pieces started before the last stop, read back.
@@ -662,6 +671,8 @@ pub(crate) struct Incoming {
     pub(crate) addr: PeerAddr,
     /// The uplink it came in on.
     pub(crate) way: CameIn,
+    /// For one a tracker introduced (see [`crate::webrtc`]).
+    pub(crate) met: Option<Met>,
 }
 
 /// How many messages a tokio queue has room for from the start.
@@ -1327,6 +1338,8 @@ struct Entry {
     /// Every announce URL the entry lists, to tell which an older entry covers.
     urls: HashSet<String>,
     voices: Voices,
+    /// Where the peers that WebSocket trackers introduce go. `None` without such trackers.
+    post: Option<Post>,
     /// The space it is in, whose network interfaces it uses, and the networks it is on.
     tenant: Arc<Tenant>,
     /// What that uses, when the entry last looked.
@@ -1366,9 +1379,11 @@ impl Entry {
                 trackers,
                 keys.to_vec(),
                 torrent.info.private,
+                torrent.info.ssl_cert.is_some(),
                 &route,
                 Instant::now(),
             ),
+            post: None,
             route,
             over: Vec::new(),
             throttle: Arc::new(Throttle::new(
@@ -2817,8 +2832,14 @@ impl TorrentActor {
                         // started this torrent (two spaces fetching the same link at once):
                         // the trackers know this peer, the same peer id and key, from that
                         // entry, so its sessions end without a word.
+                        // A WebSocket tracker ends them by itself, and this peer with them, so
+                        // the other entry announces there again.
                         if let Some(carried) = carried {
-                            carried.forget();
+                            let urls = carried.forget();
+                            let now = Instant::now();
+                            for e in self.entries.iter_mut().filter(|e| !e.paused) {
+                                e.voices.come_back(&urls, now);
+                            }
                         }
                         self.announce();
                         self.connect_more();
@@ -2949,6 +2970,7 @@ impl TorrentActor {
                     for out in stops.unwrap_or_default() {
                         self.spawn_announce(key, out, false);
                     }
+                    self.leave_other_trackers(key);
                     self.announce();
                 }
                 Command::ReleaseHeld(files) => {
@@ -2987,6 +3009,9 @@ impl TorrentActor {
                 }
                 Command::Shutdown(_) => unreachable!("handled in run"),
             },
+            ActorMsg::Introduced { entry, peer, reply } => {
+                let _ = reply.send(self.may_meet(entry, peer));
+            }
             ActorMsg::Incoming(incoming) => {
                 self.accept(*incoming);
             }
@@ -3063,13 +3088,22 @@ impl TorrentActor {
             return; // dropped: the trackers are told `stopped`
         };
         e.tenant = carried.tenant(&e.tenant);
-        let (voices, mut answers) = carried.adopt();
+        let (voices, post, mut answers) = carried.adopt();
+        if let Some(post) = post {
+            // Offers a tracker passed on for the magnet link are answered here.
+            post.redirect(Target::Torrent {
+                tx: self.tx.clone(),
+                entry: key,
+            });
+            e.post = Some(post);
+        }
         let totals = e.totals();
         let stops = e.voices.carry_on(voices, &e.route, Instant::now(), totals);
         let paused = e.paused;
         for out in stops {
             self.spawn_announce(key, out, false);
         }
+        self.leave_other_trackers(key);
         self.claim();
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -3169,13 +3203,24 @@ impl TorrentActor {
         out
     }
 
-    fn spawn_announce(&self, key: EntryKey, out: Outgoing, report: bool) {
+    /// See [`Post::only_at`]. After the goodbyes that the voices had to say.
+    fn leave_other_trackers(&self, key: EntryKey) {
+        if let Some(e) = self.entry(key)
+            && let Some(post) = &e.post
+        {
+            post.only_at(&e.voices);
+        }
+    }
+
+    fn spawn_announce(&mut self, key: EntryKey, out: Outgoing, report: bool) {
         let req = announce_request(&out, self.bytes_left(), self.finished);
-        let sending = send_announce(&self.shared, &self.tenant(key), out, req);
+        let seeking = self.seeking(key, &out);
+        let overtaken = overtaken(&out, seeking.as_ref());
+        let sending = send_announce(&self.shared, &self.tenant(key), out, req, seeking);
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let (out, result) = sending.await;
-            if report {
+            if report && !overtaken() {
                 let _ = tx
                     .send(ActorMsg::Announced {
                         entry: key,
@@ -3185,6 +3230,38 @@ impl TorrentActor {
                     .await;
             }
         });
+    }
+
+    /// What an announce to a WebSocket tracker needs to meet the peers it brings.
+    fn seeking(&mut self, key: EntryKey, out: &Outgoing) -> Option<Seeking> {
+        if !is_websocket(&out.job.url) {
+            return None;
+        }
+        let entry = self.entry(key)?;
+        let connected = self.peers.values().filter(|p| p.entry == key).count();
+        let room = self.max_peers(entry).saturating_sub(connected);
+        let tx = self.tx.clone();
+        let v2 = self.info_hashes.get_v2();
+        let entry = self.entry_mut(key)?;
+        let post = entry
+            .post
+            .get_or_insert_with(|| Post::new(Target::Torrent { tx, entry: key }));
+        Some(Seeking {
+            wanted: post.note(out),
+            post: post.clone(),
+            room,
+            v2: v2.is_some(),
+            upgrade: v2.map(|v2| v2.truncated()),
+        })
+    }
+
+    /// Whether an entry would have a peer that a tracker introduced.
+    fn may_meet(&self, key: EntryKey, peer: PeerId) -> bool {
+        self.running()
+            && self.picker.is_some()
+            && self.has_room(key)
+            && (self.entry(key)).is_some_and(|e| e.route.webrtc && e.access.tls().is_none())
+            && self.peers.values().all(|p| p.peer_id != Some(peer))
     }
 
     /// Best-effort `stopped` announces for every entry; their results are not waited for.
@@ -3199,6 +3276,9 @@ impl TorrentActor {
         let Some(e) = self.entry_mut(key) else {
             return;
         };
+        if let Some(post) = &e.post {
+            post.stop_all();
+        }
         let totals = e.totals();
         let jobs = e.voices.stop(Instant::now(), totals);
         // Reported, so a quick resume's `started` waits for the `stopped` to land.
@@ -3234,6 +3314,8 @@ impl TorrentActor {
                     "announce failed"
                 );
                 entry.voices.on_failure(voice, job, &e, now);
+                // It may be the next tracker's turn.
+                self.leave_other_trackers(key);
             }
         }
         // A failure may make the next tracker in the tier due right away.
@@ -3261,7 +3343,7 @@ impl TorrentActor {
     ) {
         let mut on_i2p = None;
         for addr in peers {
-            if addr.socket().is_none() {
+            if addr.is_i2p() {
                 let known = on_i2p.get_or_insert_with(|| self.known_on_i2p(MOST_ON_I2P));
                 if *known >= MOST_ON_I2P {
                     continue;
@@ -3277,14 +3359,14 @@ impl TorrentActor {
     /// How many peers on I2P it keeps track of. From `full` on, it first forgets the ones that
     /// can't be reached, or have left. Those who are still there are named again.
     fn known_on_i2p(&mut self, full: usize) -> usize {
-        let on_i2p = |a: &&PeerAddr| a.socket().is_none();
+        let on_i2p = |a: &&PeerAddr| a.is_i2p();
         let known = self.known.iter().filter(on_i2p).count();
         if known < full {
             return known;
         }
         let (retry_at, known) = (&mut self.retry_at, &mut self.known);
         self.candidates.retain(|(a, _)| {
-            let gone = a.socket().is_none() && retry_at.remove(a).is_some();
+            let gone = a.is_i2p() && retry_at.remove(a).is_some();
             if gone {
                 known.remove(a);
             }
@@ -3523,9 +3605,9 @@ impl TorrentActor {
         // Being connected to on I2P, once somebody there is a candidate.
         let mut on_i2p = None;
         while let Some((addr, from)) = self.candidates.pop_front() {
-            let ordinary = addr.socket().is_some();
+            let ordinary = !addr.is_i2p();
             if !ordinary {
-                let opening = |p: &&Peer| p.half_open.is_some() && p.addr.socket().is_none();
+                let opening = |p: &&Peer| p.half_open.is_some() && p.addr.is_i2p();
                 let count = || self.peers.values().filter(opening).count();
                 if *on_i2p.get_or_insert_with(count) >= HALF_OPEN_EACH {
                     deferred.push((addr, from));
@@ -3736,6 +3818,9 @@ impl TorrentActor {
         for (key, out) in goodbyes {
             self.spawn_announce(key, out, false);
         }
+        for e in &self.entries {
+            self.leave_other_trackers(e.key);
+        }
         let private = self.torrent.info.private;
         let stale: Vec<PeerKey> = self
             .peers
@@ -3771,6 +3856,7 @@ impl TorrentActor {
             tls,
             addr,
             way,
+            met: introduced,
         } = incoming;
         if !self.running() || self.picker.is_none() {
             return;
@@ -3783,12 +3869,14 @@ impl TorrentActor {
             _ => false,
         };
         // Incoming peers are the oldest running entry's, or the next one with room, of those
-        // that use the interface it came in on.
+        // that use the interface it came in on. One that a tracker introduced is the entry's
+        // that announced there.
         let private = self.torrent.info.private;
         let Some(entry) = self
             .entries
             .iter()
             .filter(|e| e.route.allows(way.uplink.id, private) && met(e))
+            .filter(|e| introduced.is_none_or(|m| m.entry == Some(e.key) && e.route.webrtc))
             .map(|e| e.key)
             .find(|&k| self.has_room(k))
         else {
@@ -3799,15 +3887,24 @@ impl TorrentActor {
         };
         let throttle = self.entry(entry).expect("has room").throttle.clone();
         let key = self.shared.next_key();
-        let on = self.on_uplink(entry, &way.uplink);
-        // Answer with the hash the peer asked for: v1, or truncated v2 for a v2 swarm.
-        let mut ours = self.our_handshake(&on);
-        ours.info_hash = handshake.info_hash;
+        let mut on = self.on_uplink(entry, &way.uplink);
+        let ours = if let Some(met) = introduced {
+            on.our_id = met.our_id;
+            None
+        } else {
+            // Answer with the hash the peer asked for: v1, or truncated v2 for a v2 swarm.
+            let mut ours = self.our_handshake(&on);
+            ours.info_hash = handshake.info_hash;
+            Some(ours)
+        };
         let lease = Lease {
             generation: way.generation,
+            webrtc: introduced.is_some(),
             ..self.lease(entry, &way.uplink)
         };
-        let mut peer = Peer::new(addr, entry, on, self.layout.piece_count(), false, slots);
+        let outbound = introduced.is_some_and(|m| m.offered);
+        let pieces = self.layout.piece_count();
+        let mut peer = Peer::new(addr, entry, on, pieces, outbound, slots);
         let task = tokio::spawn(peer::run_inbound(
             stream,
             handshake,
@@ -3840,7 +3937,7 @@ impl TorrentActor {
                 if let Some(task) = p.task.as_ref().filter(|_| p.tx.is_none()) {
                     task.abort();
                 }
-                if p.outbound {
+                if p.outbound && p.addr.dialable() {
                     self.retry_at.remove(&p.addr);
                     self.candidates.push_back((p.addr.clone(), None));
                 }
@@ -3901,7 +3998,7 @@ impl TorrentActor {
             PeerEvent::Closed { reason } => {
                 if let Some(p) = self.peers.get(&key) {
                     tracing::debug!(key, addr = %p.addr, %reason, "peer closed");
-                    if p.outbound {
+                    if p.outbound && p.addr.dialable() {
                         if let Some(waiting) = self.by_hand.remove(&p.addr) {
                             let _ = waiting.send(Err(reason));
                         }
@@ -3934,28 +4031,36 @@ impl TorrentActor {
     /// and an outbound pair goes: the connection started by the end with the lower peer
     /// id stays, so both ends close the same one. A second connection the same way round
     /// goes. The other one is closed here when this one wins.
+    ///
+    /// A WebRTC connection costs more than any other, so it is the one that goes. Of two, the
+    /// second goes, as in web browsers' clients.
     fn keep_duplicate(&mut self, key: PeerKey, peer_id: PeerId) -> bool {
         let Some(this) = self.peers.get(&key) else {
             return false;
         };
         let (host, outbound) = (this.addr.host(), this.outbound);
         let (our_id, uplink) = (this.on.our_id, this.on.uplink.id);
-        let Some((&other, other_outbound, other_uplink)) = self
+        let webrtc = this.link.transport == Transport::WebRtc;
+        let Some((&other, other_outbound, other_uplink, other_webrtc)) = self
             .peers
             .iter()
             .find(|(k, p)| {
                 **k != key && p.tx.is_some() && p.peer_id == Some(peer_id) && p.addr.host() == host
             })
-            .map(|(k, p)| (k, p.outbound, p.on.uplink.id))
+            .map(|(k, p)| {
+                let webrtc = p.link.transport == Transport::WebRtc;
+                (k, p.outbound, p.on.uplink.id, webrtc)
+            })
         else {
             return true;
         };
         // Over two of our addresses, the other end takes us for two peers and closes neither.
-        if outbound == other_outbound || uplink != other_uplink {
+        let alike = outbound == other_outbound || uplink != other_uplink;
+        if webrtc || (alike && !other_webrtc) {
             return false;
         }
         let keep_ours = our_id.0 < peer_id.0;
-        if outbound != keep_ours {
+        if outbound != keep_ours && !other_webrtc {
             tracing::debug!(key, "closing a second connection to the same peer");
             return false;
         }
@@ -4186,6 +4291,7 @@ impl TorrentActor {
                 let ext = ExtensionHandshake::decode(&payload)
                     .map_err(|e| format!("bad extension handshake: {e}"))?;
                 if let (Some(theirs), Some(ours)) = (peer.addr.ip(), ext.your_ip) {
+                    peer.on.uplink.sources();
                     peer.on.uplink.reach.peer_says(theirs, ours);
                 }
                 peer.upload_only = ext.upload_only;
@@ -4233,7 +4339,7 @@ impl TorrentActor {
                 id: OUR_I2P_PEX,
                 payload,
             } => {
-                let from_there = peer.addr.socket().is_none();
+                let from_there = peer.addr.is_i2p();
                 let room = if from_there && !self.torrent.info.private {
                     MOST_BY_I2P_PEX.saturating_sub(self.known_on_i2p(MOST_BY_I2P_PEX))
                 } else {
@@ -4255,7 +4361,7 @@ impl TorrentActor {
                 id: OUR_UT_PEX,
                 payload,
             } => {
-                if !self.torrent.info.private && peer.addr.socket().is_some() {
+                if !self.torrent.info.private && !peer.addr.is_i2p() {
                     let pex = PexMessage::decode(&payload)
                         .map_err(|e| format!("bad ut_pex message: {e}"))?;
                     let mut added = Vec::with_capacity(pex.added.len());
@@ -4329,12 +4435,14 @@ impl TorrentActor {
     /// The address a peer accepts connections on: its own for outbound connections and on I2P,
     /// or the listen port from its extension handshake for inbound ones.
     fn reachable_addr(peer: &Peer) -> Option<PeerAddr> {
-        match peer.addr.socket() {
-            Some(addr) if !peer.outbound => {
+        match &peer.addr {
+            PeerAddr::Ip(addr) if !peer.outbound => {
                 let port = peer.extensions.as_ref()?.listen_port?;
                 Some(SocketAddr::new(addr.ip(), port).into())
             }
-            _ => Some(peer.addr.clone()),
+            // A browser is only reached through a tracker.
+            PeerAddr::WebRtc(_) => None,
+            addr => Some(addr.clone()),
         }
     }
 
@@ -4352,7 +4460,7 @@ impl TorrentActor {
             .filter_map(|p| {
                 let mut flags = 0;
                 // On I2P they all are, and nobody says so.
-                if p.link.encrypted && p.addr.socket().is_some() {
+                if p.link.encrypted && !p.addr.is_i2p() {
                     flags |= 0x01;
                 }
                 if p.is_seed {
@@ -4384,10 +4492,10 @@ impl TorrentActor {
                 continue;
             };
             let me = Self::reachable_addr(peer);
-            let i2p = peer.addr.socket().is_none();
+            let i2p = peer.addr.is_i2p();
             let current: HashSet<PeerAddr> = connected
                 .keys()
-                .filter(|a| a.socket().is_none() == i2p && Some(*a) != me.as_ref())
+                .filter(|a| a.is_i2p() == i2p && Some(*a) != me.as_ref())
                 .cloned()
                 .collect();
             let added: Vec<(PeerAddr, PexFlags)> = current
@@ -4637,7 +4745,9 @@ impl TorrentActor {
             && (peer.is_seed || peer.upload_only)
         {
             // Kept as a candidate: if files are selected again, we'll want it back.
-            self.seed_addrs.insert(peer.addr.clone());
+            if peer.addr.dialable() {
+                self.seed_addrs.insert(peer.addr.clone());
+            }
             peer.close();
         }
     }
@@ -5807,13 +5917,14 @@ impl TorrentActor {
                     .peers
                     .values()
                     .filter(|p| p.tx.is_some() && p.entry == e.key);
-                let (peers, seeds, incoming, utp, encrypted) =
-                    mine.fold((0, 0, 0, 0, 0), |(n, s, inc, u, enc), p| {
+                let (peers, seeds, incoming, utp, webrtc, encrypted) =
+                    mine.fold((0, 0, 0, 0, 0, 0), |(n, s, inc, u, w, enc), p| {
                         (
                             n + 1,
                             s + u32::from(p.is_seed),
                             inc + u32::from(!p.outbound),
                             u + u32::from(p.link.transport == Transport::Utp),
+                            w + u32::from(p.link.transport == Transport::WebRtc),
                             enc + u32::from(p.link.encrypted),
                         )
                     });
@@ -5830,6 +5941,7 @@ impl TorrentActor {
                     seeds,
                     incoming,
                     utp,
+                    webrtc,
                     encrypted,
                     tracker_seeds,
                     tracker_leechers,
@@ -5889,26 +6001,59 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
     keys
 }
 
+/// Says later whether an announce was stopped while it was under way. Its answer is then nobody's:
+/// the next one may be waiting for an answer already.
+pub(crate) fn overtaken(
+    out: &Outgoing,
+    seeking: Option<&Seeking>,
+) -> impl Fn() -> bool + Send + use<> {
+    let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
+    let wanted = seeking.filter(|_| !goodbye).map(|s| s.wanted.clone());
+    move || wanted.as_ref().is_some_and(|w| !w.holds())
+}
+
 /// Send an announce over its uplink. It ends with the space's use of the interface, except for
 /// a `stopped`, which is how that is told; one that isn't used at all any more refuses it too.
 pub(crate) fn send_announce(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     tenant: &Arc<Tenant>,
     out: Outgoing,
     req: apitorrent_tracker::AnnounceRequest,
+    seeking: Option<Seeking>,
 ) -> impl Future<Output = (Outgoing, Heard)> + use<> {
     // The account's voice is on one uplink of the several a public torrent may use.
     let lease = shared.lease(&out.uplink, tenant, out.voice.is_none());
+    let shared = shared.clone();
+    let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
     async move {
+        if is_websocket(&out.job.url) {
+            let lease = Lease {
+                webrtc: true,
+                ..lease
+            };
+            let url = &out.job.url;
+            let sending = webrtc::announce(shared, lease.clone(), seeking, url, req);
+            let sending = Box::pin(sending);
+            let result = if goodbye {
+                Some(sending.await)
+            } else {
+                lease.hold(sending).await.ok()
+            };
+            return (out, result);
+        }
+        drop(shared);
+        let sources = out.uplink.sources();
         let sending = out.uplink.announce(&out.job.url, &req);
-        let result = if out.job.event == apitorrent_tracker::AnnounceEvent::Stopped {
+        let result = if goodbye {
             Some(sending.await)
         } else {
             lease.hold(sending).await.ok()
         };
         if let Some(Ok(told)) = &result {
             // The tracker knows where we are now, whatever became of the entry.
-            let ip = told.response.external_ip;
+            // One it saw while packets left from elsewhere isn't ours any more.
+            let same = out.uplink.sources() == sources;
+            let ip = told.response.external_ip.filter(|_| same);
             out.uplink.reach.announced(ip, Instant::now());
         }
         (out, result)
@@ -5918,7 +6063,7 @@ pub(crate) fn send_announce(
 /// The peer exchange a peer takes, and our id for it.
 fn pex_with(peer: &PeerAddr) -> (&'static str, u8) {
     match peer {
-        PeerAddr::Ip(_) => (names::UT_PEX, OUR_UT_PEX),
+        PeerAddr::Ip(_) | PeerAddr::WebRtc(_) => (names::UT_PEX, OUR_UT_PEX),
         PeerAddr::I2p(_) => (names::I2P_PEX, OUR_I2P_PEX),
     }
 }
@@ -5927,7 +6072,7 @@ fn pex_with(peer: &PeerAddr) -> (&'static str, u8) {
 fn encode_pex(added: &[(PeerAddr, PexFlags)], dropped: &[PeerAddr]) -> Vec<u8> {
     let hash = |a: &PeerAddr| match a {
         PeerAddr::I2p(d) => Some(d.0),
-        PeerAddr::Ip(_) => None,
+        PeerAddr::Ip(_) | PeerAddr::WebRtc(_) => None,
     };
     let hashes = I2pPexMessage {
         added: (added.iter())

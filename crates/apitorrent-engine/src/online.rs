@@ -12,11 +12,14 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use apitorrent_portmap::{PortMapper, Protocol, Request};
+use apitorrent_rtc::Hub;
+use apitorrent_utp::UtpSocket;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 
 use crate::session::{self, CameIn, PeerSockets, Shared};
 use crate::uplink::Uplink;
+use crate::webrtc::{PeerPort, Sockets};
 
 /// The first wait before trying again to open the ports on a new network, then doubled.
 const RETRY_FIRST: Duration = Duration::from_millis(250);
@@ -32,6 +35,8 @@ pub(crate) struct Online {
     pub(crate) lsd: Option<SocketAddr>,
     pub(crate) dht: Option<apitorrent_dht::Dht>,
     pub(crate) port_mapper: Option<PortMapper>,
+    /// WebRTC connections, on the peer port. Opened by the first one ([`hub`]).
+    pub(crate) rtc: Option<Hub>,
     /// Why nothing is open although the network is up. It is tried again.
     pub(crate) problem: Option<String>,
     /// The accept loops and LSD, which own their sockets.
@@ -47,6 +52,8 @@ pub(crate) async fn open(
 ) -> io::Result<()> {
     let config = &shared.config;
     let net = &uplink.net;
+    // What is learned of our public address from here on is about these.
+    uplink.sources();
     let way = CameIn {
         uplink: uplink.clone(),
         generation,
@@ -117,7 +124,7 @@ pub(crate) async fn open(
     if let Some(cfg) = config.port_mapping.clone()
         && let Some(port) = online.listen.first().map(SocketAddr::port)
     {
-        let udp = (!online.utp.is_empty()).then_some(port);
+        let udp = (!online.utp.is_empty() || shared.webrtc()).then_some(port);
         let dht = online.dht.as_ref().and_then(session::dht_port);
         let requests = std::iter::once(Request {
             protocol: Protocol::Tcp,
@@ -132,6 +139,80 @@ pub(crate) async fn open(
     }
     *uplink.online() = online;
     Ok(())
+}
+
+/// The uplink's WebRTC connections, on the UDP side of its peer port. `None` while the port
+/// isn't open, or WebRTC is off.
+pub(crate) fn hub(shared: &Arc<Shared>, uplink: &Uplink) -> Option<Hub> {
+    let mut online = uplink.online();
+    // Whoever turns it off says so there first, and looks at `rtc` then.
+    if !uplink.rtc.trackers.is_on() || online.listen.is_empty() {
+        return None;
+    }
+    if let Some(hub) = &online.rtc {
+        return Some(hub.clone());
+    }
+    let with_utp = uplink.dialer.sockets();
+    let mut own = Vec::new();
+    if with_utp.is_empty() {
+        for addr in &online.listen {
+            match uplink.net.udp_at(*addr) {
+                Ok(socket) => own.push((*addr, Arc::new(socket))),
+                Err(error) => {
+                    tracing::warn!(%addr, %error, "WebRTC is off here: could not bind");
+                }
+            }
+        }
+        if own.is_empty() {
+            return None;
+        }
+    }
+    let sockets = if with_utp.is_empty() {
+        let weak = own.iter().map(|(addr, s)| (*addr, Arc::downgrade(s)));
+        Sockets::Own(weak.collect())
+    } else {
+        Sockets::Utp(with_utp.clone())
+    };
+    let port = PeerPort {
+        sockets,
+        reach: uplink.reach.clone(),
+    };
+    let weak = Arc::downgrade(shared);
+    let hub = Hub::new(Arc::new(port), move |ip| {
+        weak.upgrade()
+            .is_some_and(|s| !s.filter.is_blocked(&ip.into()))
+    });
+    for mut datagrams in with_utp.iter().filter_map(UtpSocket::take_unrecognized) {
+        let hub = hub.clone();
+        online.tasks.spawn(async move {
+            while let Some((bytes, from)) = datagrams.recv().await {
+                hub.receive(bytes, from);
+            }
+        });
+    }
+    for (_, socket) in own {
+        online.tasks.spawn(receive(socket, hub.clone()));
+    }
+    online.rtc = Some(hub.clone());
+    Some(hub)
+}
+
+/// Pass on what arrives on a socket that only WebRTC uses.
+async fn receive(socket: Arc<tokio::net::UdpSocket>, hub: Hub) {
+    let mut buf = vec![0; 2048];
+    loop {
+        match socket.recv_from(&mut buf).await {
+            Ok((n, from)) => {
+                hub.receive(buf[..n].to_vec(), from);
+            }
+            // Windows reports an earlier send that nobody took.
+            Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {}
+            Err(error) => {
+                tracing::warn!(%error, "WebRTC stopped: could not receive");
+                return;
+            }
+        }
+    }
 }
 
 /// Start the DHT node. Its port may be taken by our own on another uplink ("any interface" and
@@ -191,6 +272,9 @@ pub(crate) async fn open_first(
 /// Close everything, and wait until the ports are free.
 async fn close(uplink: &Uplink) {
     let mut old = std::mem::take(&mut *uplink.online());
+    if let Some(hub) = old.rtc.take() {
+        hub.close();
+    }
     for socket in uplink.dialer.set_utp(Vec::new()) {
         socket.close().await;
     }

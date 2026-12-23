@@ -70,7 +70,11 @@ describe("a torrent's networks", () => {
   });
 
   test("say why a tracker isn't used", () => {
-    expect(unusedTracker("i2p")).toContain("only on I2P");
-    expect(unusedTracker("internet")).toContain("the torrent isn't");
+    const i2p = "http://tracker2.postman.i2p/announce.php";
+    const webSocket = "wss://tracker.example";
+    expect(unusedTracker("i2p", webSocket, false)).toContain("only on I2P");
+    expect(unusedTracker("internet", i2p, false)).toContain("the torrent isn't");
+    expect(unusedTracker("internet", webSocket, false)).toContain("WebTorrent is off");
+    expect(unusedTracker("both", webSocket, true)).toContain("SSL torrents");
   });
 });

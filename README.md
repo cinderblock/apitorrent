@@ -6,9 +6,9 @@ for the communities that use them. It has its own Rust engine, a native desktop 
 web UI with passkey login, and sandboxed TypeScript plugins.
 
 > **Status: early development.** The engine downloads and seeds v1, v2 and hybrid
-> torrents from `.torrent` files and magnet links, finds peers through HTTP, HTTPS and UDP
-> trackers, the DHT, local discovery and peer exchange, over TCP or uTP with optional
-> encryption, and can be driven from the web UI, with passkey sign-in, or from the desktop
+> torrents from `.torrent` files and magnet links, finds peers through HTTP, HTTPS, UDP, and
+> WebSocket trackers, the DHT, local discovery and peer exchange, over TCP, uTP, or WebRTC with
+> optional encryption, and can be driven from the web UI, with passkey sign-in, or from the desktop
 > app (a thin client to a daemon, or the engine built in). Sandboxed TypeScript plugins
 > run inside the daemon (RSS feeds, a qBittorrent Web API layer, and more). Don't point it at
 > anything you care about yet. See
@@ -36,6 +36,11 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
+- **Peers in web browsers.** For torrents with a WebSocket tracker (`ws://` or `wss://`),
+  apitorrent also exchanges data with WebTorrent peers in web browsers, over WebRTC. Those
+  trackers and peers see your IP address, as with any other tracker or peer. WebTorrent is on
+  by default, isn't used while a proxy is set, and can be turned off in Settings → Network →
+  WebTorrent. No STUN server is used unless you enter one; if you do, it sees your IP address.
 - **Over I2P, if you run a router.** Torrents can use I2P, an anonymous network, through an I2P
   router you already run, such as i2pd or the Java I2P router (Settings → Network → I2P). A
   torrent on I2P only uses no Internet trackers, peers, DHT, local peer discovery, or web seeds.

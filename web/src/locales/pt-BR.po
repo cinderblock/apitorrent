@@ -1623,6 +1623,10 @@ msgstr "{utp} uTP · {tcp} TCP"
 msgid "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
 msgstr "{waiting, plural, one {# link magnético que ainda aguarda os metadados ficou de fora.} many {# de links magnéticos que ainda aguardam os metadados ficaram de fora.} other {# links magnéticos que ainda aguardam os metadados ficaram de fora.}}"
 
+#: src/components/StatusTips.tsx
+msgid "{webrtc} WebRTC"
+msgstr "{webrtc} WebRTC"
+
 #: src/rules/cleanup.ts
 msgid "{when}: {what}"
 msgstr "{when}: {what}"
@@ -2740,6 +2744,10 @@ msgid "Appearance"
 msgstr "Aparência"
 
 #: src/settings/ServerSections.tsx
+msgid "Applies immediately. While this is off, WebSocket trackers aren't contacted."
+msgstr "Vale imediatamente. Enquanto estiver desativado, os trackers WebSocket não são contatados."
+
+#: src/settings/ServerSections.tsx
 msgid "Applies once a ratio or a time is set"
 msgstr "Vale depois que um ratio ou um tempo for definido"
 
@@ -3770,6 +3778,10 @@ msgstr "conectar-se aos hosts que você informar na configuração `{p}` dele"
 #: src/plugins/settingsSchema.ts
 msgid "connect to the hosts you enter in its `{p}` setting, on your own network too"
 msgstr "conectar-se aos hosts que você informar na configuração `{p}` dele, inclusive na sua própria rede"
+
+#: src/settings/ServerSections.tsx
+msgid "Connect to WebTorrent peers"
+msgstr "Conectar a peers do WebTorrent"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Connect with this profile to check mappings against the server."
@@ -5130,6 +5142,10 @@ msgstr "Exceto os arquivos correspondentes a"
 msgid "except tagged {tags}"
 msgstr "exceto com as tags {tags}"
 
+#: src/settings/ServerSections.tsx
+msgid "Exchange data with people who use torrents in a web browser. This applies only to torrents with a WebSocket tracker (ws:// or wss://): the tracker introduces peers, and they connect directly over WebRTC. The tracker and those peers see your IP address, as with any other tracker or peer."
+msgstr "Troca dados com pessoas que usam torrents em um navegador. Isso só se aplica a torrents com um tracker WebSocket (ws:// ou wss://): o tracker apresenta os peers, e eles se conectam diretamente por WebRTC. O tracker e esses peers veem seu endereço IP, como qualquer outro tracker ou peer."
+
 #: src/components/torrentMenuModel.tsx
 msgid "Exclude"
 msgstr "Ocultar"
@@ -5420,8 +5436,8 @@ msgid "Flags"
 msgstr "Flags"
 
 #: src/components/DetailPane.tsx
-msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
-msgstr "Flags: O nós iniciamos a conexão, C nós o bloqueamos (choke), I queremos pedaços dele, c ele nos bloqueia (choke), i ele quer os nossos, P em observação (suspeito de dados ruins, recebe apenas pedaços inteiros), U via uTP, E criptografado."
+msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, W over WebRTC, E encrypted."
+msgstr "Flags: O nós iniciamos a conexão, C nós o bloqueamos (choke), I queremos pedaços dele, c ele nos bloqueia (choke), i ele quer os nossos, P em observação (suspeito de dados ruins, recebe apenas pedaços inteiros), U via uTP, W via WebRTC, E criptografado."
 
 #: src/components/FilesTreeTab.tsx
 msgid "Flat"
@@ -8222,8 +8238,8 @@ msgid "Not added: this IP address is on a blocklist"
 msgstr "Não adicionado: este endereço IP está em uma lista de bloqueio"
 
 #: src/components/trackerTiers.ts
-msgid "Not an http, https or udp tracker URL: {urls}"
-msgstr "Não é uma URL de tracker http, https ou udp: {urls}"
+msgid "Not an http, https, udp, ws, or wss tracker URL: {urls}"
+msgstr "Não é uma URL de tracker http, https, udp, ws ou wss: {urls}"
 
 #: src/components/DetailPane.tsx
 msgid "Not announced yet"
@@ -8358,6 +8374,10 @@ msgstr "Não extraído"
 #: src/components/DetailPane.tsx
 msgid "Not used"
 msgstr "Não usado"
+
+#: src/settings/ServerSections.tsx
+msgid "Not used while a proxy is set (under Proxy, below). WebRTC can't go through a proxy, so WebSocket trackers aren't contacted."
+msgstr "Não é usado enquanto houver um proxy configurado (em Proxy, abaixo). O WebRTC não pode passar por um proxy, então os trackers WebSocket não são contatados."
 
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
@@ -8743,6 +8763,10 @@ msgstr "opcional"
 #: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Optional"
 msgstr "Opcional"
+
+#: src/settings/ServerSections.tsx
+msgid "Optional: none is used unless you enter one. It helps browsers connect when the peer port isn't open to the internet. This outside server sees your IP address."
+msgstr "Opcional: nenhum é usado se você não informar um. Ajuda os navegadores a se conectar quando a porta de peers não está aberta para a internet. Esse servidor externo vê seu endereço IP."
 
 #: src/components/FoundClients.tsx
 msgid "Options…"
@@ -11433,6 +11457,10 @@ msgstr "SSL"
 msgid "SSL certificate"
 msgstr "Certificado SSL"
 
+#: src/components/torrentNetwork.ts
+msgid "SSL torrents don't use WebSocket trackers."
+msgstr "Torrents SSL não usam trackers WebSocket."
+
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
 msgstr "Caminho “latest” estável"
@@ -11613,6 +11641,10 @@ msgstr "armazenar os próprios dados"
 #: src/settings/ServerSections.tsx
 msgid "Stored, never shown ({state})"
 msgstr "Armazenada, nunca mostrada ({state})"
+
+#: src/settings/ServerSections.tsx
+msgid "STUN server"
+msgstr "Servidor STUN"
 
 #: src/components/chartMenuModel.tsx
 msgid "Style"
@@ -12010,8 +12042,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "A importação encontra {clients} neste servidor e mantém os arquivos, o progresso e os rótulos de cada torrent."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, peer countries, AI assistants, and media for TVs"
-msgstr "A interface que os torrents usam, portas, descoberta de peers, trackers a adicionar, conexões, criptografia, proxy, I2P, países dos peers, assistentes de IA e mídia para TVs"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs"
+msgstr "A interface que os torrents usam, portas, descoberta de peers, trackers a adicionar, conexões, criptografia, WebTorrent, proxy, I2P, países dos peers, assistentes de IA e mídia para TVs"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12260,6 +12292,10 @@ msgstr "A pasta padrão do espaço"
 #: src/components/ImportWizard.tsx
 msgid "The space's short name takes lowercase letters, digits and hyphens."
 msgstr "O nome curto do espaço aceita letras minúsculas, números e hífens."
+
+#: src/settings/model.ts
+msgid "The STUN server must be a host name or an IP address, with an optional port (host or host:port)."
+msgstr "O servidor STUN deve ser um nome de host ou um endereço IP, com uma porta opcional (host ou host:porta)."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "The ticked ones replace the space's settings; the seed limits go on each imported torrent, since spaces have none of their own."
@@ -12923,8 +12959,8 @@ msgid "Tracker passkeys"
 msgstr "Passkeys de trackers"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
-msgstr "tracker trackers anúncio announce lista adicionar padrão novos torrents nível tier interface vincular bind adaptador wireguard openvpn tun kill switch dns porta de peers port dht udp tcp utp lsd descoberta de peers locais upnp nat-pmp natpmp encaminhamento de portas port forwarding roteador router conexões semiabertas half open criptografia encryption mse ofuscação proxy socks socks4 socks5 http vpn anônimo forçar país países geoip geolocalização bandeira banco de dados ia inteligência artificial assistente assistentes ai assistant mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs televisão televisor console servidor mídia media server compartilhar compartilhado filmes músicas imagens reproduzir outros servidores i2p i2pd sam túnel túneis tunnel eepsite"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
+msgstr "tracker trackers anúncio announce lista adicionar padrão novos torrents nível tier interface vincular bind adaptador wireguard openvpn tun kill switch dns porta de peers port dht udp tcp utp lsd descoberta de peers locais upnp nat-pmp natpmp encaminhamento de portas port forwarding roteador router conexões semiabertas half open criptografia encryption mse ofuscação proxy socks socks4 socks5 http vpn anônimo forçar país países geoip geolocalização bandeira banco de dados ia inteligência artificial assistente assistentes ai assistant mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs televisão televisor console servidor mídia media server compartilhar compartilhado filmes músicas imagens reproduzir outros servidores i2p i2pd sam túnel túneis tunnel eepsite webtorrent webrtc websocket navegador browser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -13745,6 +13781,10 @@ msgstr "Interface web"
 msgctxt "qBittorrent's, inside a sentence"
 msgid "Web UI"
 msgstr "interface web"
+
+#: src/components/torrentNetwork.ts
+msgid "WebSocket trackers aren't used while WebTorrent is off or a proxy is set."
+msgstr "Os trackers WebSocket não são usados enquanto o WebTorrent estiver desativado ou houver um proxy configurado."
 
 #: src/settings/altSpeeds.ts
 msgid "Wed"

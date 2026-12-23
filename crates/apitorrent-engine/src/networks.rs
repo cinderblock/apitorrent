@@ -221,6 +221,7 @@ impl Shared {
         };
         let i2p = self.i2p();
         let mixed = i2p.uplink(I2pAddress::Mixed);
+        let webrtc = self.webrtc();
         let ways = |owner: &Owner, set: &NetworkSet| {
             let kept = &planner.kept[owner];
             let using: Vec<Arc<Uplink>> =
@@ -250,6 +251,7 @@ impl Shared {
                 private_on_all: set.private_on_all,
                 identity: kept.identity,
                 net: kept.net.clone(),
+                webrtc,
             };
             let space = owner.as_deref();
             Ways {

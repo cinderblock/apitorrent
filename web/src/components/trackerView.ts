@@ -4,7 +4,7 @@
 import type { TrackerInfo } from "../api/generated/TrackerInfo";
 
 export type ParsedTrackerUrl = {
-  /** Lower-case protocol without the colon ("http", "https", "udp"), or "" when unparseable. */
+  /** Lower-case protocol without the colon ("http", "udp", "wss"), or "" when unparseable. */
   scheme: string;
   /** Hostname without port (brackets stripped for display if present). */
   host: string;
@@ -32,13 +32,14 @@ export function parseTrackerUrl(raw: string): ParsedTrackerUrl {
   }
 }
 
-/** `unused`: on a network the torrent isn't on. */
+/** `unused`: the torrent can't use it as things are. */
 export type TrackerStateKind = "working" | "error" | "pending" | "unused";
 
 export function trackerState(t: TrackerInfo): TrackerStateKind {
   if (t.unused) return "unused";
   if (t.error) return "error";
-  if (t.peers != null) return "working";
+  // A WebSocket tracker counts the swarm, but lists no peers.
+  if (t.peers != null || t.seeders != null || t.leechers != null) return "working";
   return "pending";
 }
 

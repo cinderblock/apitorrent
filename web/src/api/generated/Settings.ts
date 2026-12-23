@@ -25,6 +25,7 @@ import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { Unpack } from "./Unpack";
 import type { WatchFolder } from "./WatchFolder";
+import type { WebRtcSettings } from "./WebRtcSettings";
 
 /**
  * Instance-wide settings. Rates are bytes per second; 0 means unlimited throughout.
@@ -182,6 +183,11 @@ networks: NetworkSettings,
  * the stored one; the API always gives it.
  */
 i2p: I2pSettings, 
+/**
+ * Peers in web browsers. A settings update without it keeps the stored one, so a client
+ * that doesn't know this setting can't turn it on; the API always gives it.
+ */
+webrtc: WebRtcSettings, 
 /**
  * The server for AI assistants, at `/mcp`.
  */

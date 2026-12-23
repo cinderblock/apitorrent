@@ -44,6 +44,7 @@ struct Ordinary {
     heard: Arc<Mutex<Vec<Heard>>>,
     http: SocketAddr,
     udp: SocketAddr,
+    websocket: SocketAddr,
     dht: SocketAddr,
     lsd: SocketAddr,
     /// Whoever connects to it is written down, and so is what they say.
@@ -55,12 +56,14 @@ impl Ordinary {
         let tcp = async || TcpListener::bind("127.0.0.1:0").await.unwrap();
         let udp = async || UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let (http, peer) = (tcp().await, tcp().await);
+        let websocket = tcp().await;
         let (tracker, lsd) = (udp().await, udp().await);
         let (dht, node) = (udp().await, udp().await);
         let out = Self {
             heard: Arc::default(),
             http: http.local_addr().unwrap(),
             udp: tracker.local_addr().unwrap(),
+            websocket: websocket.local_addr().unwrap(),
             dht: dht.local_addr().unwrap(),
             lsd: lsd.local_addr().unwrap(),
             peer: peer.local_addr().unwrap(),
@@ -81,6 +84,7 @@ impl Ordinary {
         };
         out.listen(http, kind, body);
         out.listen(peer, |_| "peer", Vec::new());
+        out.listen(websocket, |_| "websocket tracker", Vec::new());
         out.receive("udp tracker", tracker, |_| None);
         // Whoever we get in by isn't asked for peers, only those it names.
         let SocketAddr::V4(at) = node.local_addr().unwrap() else {
@@ -136,10 +140,11 @@ impl Ordinary {
         });
     }
 
-    fn trackers(&self) -> [String; 2] {
+    fn trackers(&self) -> [String; 3] {
         [
             format!("http://{}/announce", self.http),
             format!("udp://{}/announce", self.udp),
+            format!("ws://{}/", self.websocket),
         ]
     }
 
@@ -158,7 +163,9 @@ impl Ordinary {
         };
         heard
             .iter()
-            .filter(|(kind, said)| matches!(*kind, "udp tracker" | "peer") || of_it(said))
+            .filter(|(kind, said)| {
+                matches!(*kind, "udp tracker" | "websocket tracker" | "peer") || of_it(said)
+            })
             .map(|(kind, _)| *kind)
             .collect()
     }
@@ -371,7 +378,7 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
     // The trackers it doesn't use say so.
     let trackers = leech.trackers().await;
     let used: Vec<_> = trackers.iter().filter(|t| !t.unused).collect();
-    assert_eq!(trackers.len(), 3);
+    assert_eq!(trackers.len(), 4);
     assert_eq!(used.len(), 1);
     assert_eq!(used[0].url, TRACKER);
 
@@ -399,6 +406,7 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
     let all = BTreeSet::from([
         "tracker",
         "udp tracker",
+        "websocket tracker",
         "web seed",
         "dht",
         "local discovery",

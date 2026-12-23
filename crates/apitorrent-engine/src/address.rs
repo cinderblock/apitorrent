@@ -19,6 +19,9 @@ pub enum PeerAddr {
     Ip(SocketAddr),
     /// The hash of an I2P destination. I2P peers have no ports.
     I2p(Arc<DestHash>),
+    /// Where the other end of a WebRTC connection is. Nobody can be reached there without
+    /// being introduced, so it is never dialed or passed on.
+    WebRtc(Arc<SocketAddr>),
 }
 
 /// Who is behind an address: what bans and reputation go by.
@@ -37,6 +40,8 @@ pub enum Transport {
     Utp,
     /// A stream of an I2P router's.
     I2p,
+    /// A WebRTC data channel, as web browsers have.
+    WebRtc,
 }
 
 impl PeerAddr {
@@ -44,26 +49,36 @@ impl PeerAddr {
         match self {
             Self::Ip(a) => PeerHost::Ip(a.ip()),
             Self::I2p(d) => PeerHost::I2p(d.clone()),
+            Self::WebRtc(a) => PeerHost::Ip(a.ip()),
         }
     }
 
-    /// The IP address and port, for what only peers that have one can do.
+    /// The IP address and port to reach it at, for what only peers that have one can do.
     pub fn socket(&self) -> Option<SocketAddr> {
         match self {
             Self::Ip(a) => Some(*a),
-            Self::I2p(_) => None,
+            Self::I2p(_) | Self::WebRtc(_) => None,
         }
     }
 
     pub fn ip(&self) -> Option<IpAddr> {
-        self.socket().map(|a| a.ip())
+        self.host().ip()
+    }
+
+    pub(crate) fn is_i2p(&self) -> bool {
+        matches!(self, Self::I2p(_))
+    }
+
+    /// Whether it can be connected to, now that we know it.
+    pub(crate) fn dialable(&self) -> bool {
+        !matches!(self, Self::WebRtc(_))
     }
 
     /// The same address, with an IPv4 one written as IPv6 (`::ffff:1.2.3.4`) as itself.
     pub(crate) fn to_canonical(&self) -> Self {
         match self {
             Self::Ip(a) => Self::Ip(SocketAddr::new(a.ip().to_canonical(), a.port())),
-            Self::I2p(_) => self.clone(),
+            Self::I2p(_) | Self::WebRtc(_) => self.clone(),
         }
     }
 }
@@ -114,6 +129,7 @@ impl fmt::Display for PeerAddr {
         match self {
             Self::Ip(a) => a.fmt(f),
             Self::I2p(d) => d.fmt(f),
+            Self::WebRtc(a) => a.fmt(f),
         }
     }
 }
@@ -169,6 +185,7 @@ impl fmt::Display for Transport {
             Self::Tcp => "TCP",
             Self::Utp => "uTP",
             Self::I2p => "I2P",
+            Self::WebRtc => "WebRTC",
         })
     }
 }
@@ -193,6 +210,10 @@ mod tests {
         let i2p: PeerAddr = hash.into();
         assert_eq!((i2p.socket(), i2p.host().ip()), (None, None));
         assert_eq!(i2p.host().to_string().parse(), Ok(i2p.host()));
+        let far: SocketAddr = "203.0.113.5:6881".parse().unwrap();
+        let webrtc = PeerAddr::WebRtc(Arc::new(far));
+        assert_eq!((webrtc.socket(), webrtc.ip()), (None, Some(far.ip())));
+        assert!(webrtc != PeerAddr::Ip(far) && !webrtc.dialable());
         let mapped: PeerAddr = "[::ffff:192.0.2.1]:5".parse().unwrap();
         assert_eq!(mapped.to_canonical().to_string(), "192.0.2.1:5");
         assert!("203.0.113.5".parse::<PeerAddr>().is_err());

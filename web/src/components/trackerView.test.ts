@@ -13,7 +13,8 @@ function tracker(over: Partial<TrackerInfo> = {}): TrackerInfo {
     error: null,
     warning: null,
     notes: [],
-    nextAnnounceAt: null, unused: false,
+    nextAnnounceAt: null,
+    unused: false,
     ...over,
   };
 }
@@ -52,6 +53,13 @@ describe("trackerState and summarizeTrackers", () => {
     expect(trackerState(tracker({ error: "not allowed", peers: 5 }))).toBe("error");
     expect(trackerState(tracker())).toBe("pending");
     expect(trackerState(tracker({ unused: true, error: "left from before" }))).toBe("unused");
+  });
+
+  test("a WebSocket tracker works once it has counted the swarm, and may not be used at all", () => {
+    const counted = tracker({ url: "wss://t.example", seeders: 3, leechers: 1 });
+    const unused = tracker({ url: "wss://t.example", unused: true });
+    expect([counted, unused].map(trackerState)).toEqual(["working", "unused"]);
+    expect(summarizeTrackers([counted, unused])).toMatchObject({ total: 2, working: 1, errors: 0, pending: 0 });
   });
 
   test("summarises counts, distinct tiers, and best swarm figures", () => {

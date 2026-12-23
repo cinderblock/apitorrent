@@ -499,7 +499,7 @@ pub struct PeerInfo {
     pub uploaded: u64,
     /// One letter each, like other clients show: `O` outbound, `C` we choke it, `I` we're
     /// interested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,
-    /// `E` encrypted.
+    /// `W` over WebRTC, `E` encrypted.
     pub flags: String,
     /// The two-letter code of the country its address is in; null when that isn't known.
     #[serde(default)]
@@ -525,7 +525,7 @@ pub struct TrackerInfo {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub next_announce_at: Option<i64>,
-    /// It is on a network the torrent isn't on, so nothing is ever sent there. Daemons from
+    /// The torrent can't use it as things are, so nothing is ever sent there. Daemons from
     /// before this don't send it.
     #[serde(default)]
     pub unused: bool,
@@ -594,6 +594,7 @@ pub struct SessionStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ConnectionStats {
     /// Instance-wide connection slot limit (0 is unlimited).
     pub max: u32,
@@ -623,12 +624,16 @@ pub struct ConnectionStats {
     pub outgoing: u32,
     /// Connected peers using uTP.
     pub utp_peers: u32,
+    /// Connected peers using WebRTC.
+    pub webrtc_peers: u32,
     /// Connected peers using TCP.
     pub tcp_peers: u32,
     /// Connected peers using MSE/RC4 payload encryption.
     pub encrypted: u32,
     /// Whether uTP is active on this session.
     pub utp: bool,
+    /// Whether peers may be met over WebRTC now: it is on, and no proxy rules it out.
+    pub webrtc: bool,
     /// Encryption policy for new peer connections.
     pub encryption: EncryptionPolicy,
     /// Peer connections go through a proxy (TCP only).
@@ -896,6 +901,11 @@ pub struct Settings {
     #[serde(default)]
     #[ts(as = "i2p::I2pSettings")]
     pub i2p: Option<i2p::I2pSettings>,
+    /// Peers in web browsers. A settings update without it keeps the stored one, so a client
+    /// that doesn't know this setting can't turn it on; the API always gives it.
+    #[serde(default)]
+    #[ts(as = "network::WebRtcSettings")]
+    pub webrtc: Option<network::WebRtcSettings>,
     /// The server for AI assistants, at `/mcp`.
     #[serde(default)]
     pub mcp: McpSettings,

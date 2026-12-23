@@ -28,9 +28,11 @@ function connStats(extra: Partial<ConnectionStats> = {}): ConnectionStats {
     incoming: 5,
     outgoing: 7,
     utpPeers: 9,
+    webrtcPeers: 0,
     tcpPeers: 3,
     encrypted: 10,
     utp: true,
+    webrtc: true,
     encryption: "enabled",
     proxyPeers: false,
     forceProxy: false,
@@ -106,7 +108,9 @@ describe("ConnectionsTip", () => {
     expect(html).toContain("30/s");
     expect(html).toContain("8 seeds · 4 leechers");
     expect(html).toContain("5 in · 7 out");
-    expect(html).toContain("9 uTP · 3 TCP");
+    expect(html).toContain("9 uTP · 3 TCP<");
+    const browsers = renderToStaticMarkup(<ConnectionsTip connections={12} detail={connStats({ webrtcPeers: 2 })} banned={0} />);
+    expect(browsers).toContain("9 uTP · 3 TCP · 2 WebRTC");
     expect(html).toContain("10 of 12");
     expect(html).toContain("TCP + uTP · encryption preferred");
   });
