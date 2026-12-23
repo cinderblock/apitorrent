@@ -1,0 +1,15 @@
+{
+  "cellId": "S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit",
+  "client": "rqbit",
+  "fixture": "loaded-10k",
+  "torrents": 10000,
+  "builtAt": "2026-12-23T12:31:06.470Z",
+  "addApiS": 16.775943951999977,
+  "addToSeedingS": 16.80750723,
+  "cpuS": 22.121461,
+  "stopS": 0.525733640999988,
+  "exitCode": 1,
+  "settings": {
+    "note": "rqbit takes its settings as command-line flags; see the run record."
+  }
+}
