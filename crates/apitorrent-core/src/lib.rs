@@ -15,6 +15,7 @@ pub mod clients;
 pub mod content;
 mod countries;
 mod create;
+pub mod cross_seed;
 pub mod db;
 pub mod dedupe;
 mod disk_floor;
@@ -511,6 +512,8 @@ struct Inner {
     adapters: adapters::AdapterState,
     /// Searches for torrents (see `search`).
     searches: search::Searches,
+    /// Looking for finished torrents on other indexers (see `cross_seed`).
+    cross_seeds: cross_seed::CrossSeeds,
     /// Retroactive dedupe and library folders (see `library_index`).
     library: library_index::LibraryState,
     /// Where the content library supplied files' bytes from (see `share`).
@@ -690,6 +693,7 @@ impl Core {
                 automation,
                 adapters: adapters::AdapterState::default(),
                 searches: search::Searches::default(),
+                cross_seeds: cross_seed::CrossSeeds::default(),
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
@@ -728,6 +732,7 @@ impl Core {
         core.restore_transfer().await?;
         core.restore().await?;
         core.restore_unpacks().await?;
+        core.restore_cross_seeds().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
             Ok(rows) => core
@@ -753,6 +758,7 @@ impl Core {
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
         tokio::spawn(core.clone().unpack_loop());
+        tokio::spawn(core.clone().cross_seed_loop());
         tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
@@ -820,6 +826,7 @@ impl Core {
         self.apply_queue().await;
         self.files_settings_changed(None);
         self.watch_folders_changed();
+        self.cross_seed_settings_changed();
         self.backup_settings_changed();
         self.read_only_folder_changed(&old.read_only_folder);
         if old.min_free_space != self.settings().min_free_space {
@@ -1427,10 +1434,58 @@ impl Core {
             .collect()
     }
 
+    /// Where a torrent's wanted files can be had from: files of other torrents, and of library
+    /// folders. `targets` is where each would go; one that is there already is left out. Only
+    /// looks. `None` when there is nothing to look among.
+    async fn library_matches(
+        &self,
+        id: &str,
+        torrent: &Arc<Torrent>,
+        targets: Vec<PathBuf>,
+        priorities: &[u8],
+        partial: bool,
+    ) -> Option<(Vec<library::Match>, Vec<library::Source>)> {
+        // Only torrents that could supply a wanted file, by their metadata, are asked for
+        // their state: asking every one made adding the n-th torrent cost n round trips.
+        let (sources, lengths) = {
+            let filter = library::Prefilter::new(torrent, priorities);
+            if filter.is_empty() {
+                return None;
+            }
+            let lengths = filter.lengths();
+            let sources = self
+                .library_sources(Some(id), |t| filter.could_supply(t))
+                .await;
+            (sources, lengths)
+        };
+        // Files in library folders are candidates too (see `folders`).
+        let folder_files = self.folder_candidates(lengths).await;
+        if sources.is_empty() && folder_files.is_empty() {
+            return None;
+        }
+        let (new, prios) = (torrent.clone(), priorities.to_vec());
+        tokio::task::spawn_blocking(move || {
+            let mut matches = library::find_matches(&new, &targets, &prios, &sources, partial);
+            let taken: std::collections::HashSet<usize> = matches.iter().map(|m| m.file).collect();
+            matches.extend(folders::find_matches(
+                &new,
+                &targets,
+                &prios,
+                &folder_files,
+                partial,
+                &taken,
+            ));
+            (matches, sources)
+        })
+        .await
+        .ok()
+    }
+
     /// Link files the library already has into a new torrent's save path. Returns the
     /// indices of files shared with another torrent (hard links, which the engine treats
     /// as copy-on-write). Torrents the new one may take over wait for its check (see
-    /// `settle_supersedes`).
+    /// `settle_supersedes`). With `reuse`, that decides, whatever the settings say, and no
+    /// torrent is taken over: both are meant to stay.
     async fn link_from_library(
         &self,
         key: &Key,
@@ -1438,45 +1493,25 @@ impl Core {
         save_path: &std::path::Path,
         layout: &rename::Layout,
         priorities: &[u8],
+        reuse: Option<cross_seed::Reuse>,
     ) -> Vec<usize> {
         let lib = self.settings().library;
-        if !lib.enabled {
-            return Vec::new();
-        }
-        // Only torrents that could supply a wanted file, by their metadata, are asked for
-        // their state: asking every one made adding the n-th torrent cost n round trips.
-        let (sources, lengths) = {
-            let filter = library::Prefilter::new(torrent, priorities);
-            if filter.is_empty() {
-                return Vec::new();
-            }
-            let lengths = filter.lengths();
-            let sources = self
-                .library_sources(Some(&key.id), |t| filter.could_supply(t))
-                .await;
-            (sources, lengths)
-        };
-        // Files in library folders are candidates too (see `folders`).
-        let folder_files = self.folder_candidates(lengths).await;
-        if sources.is_empty() && folder_files.is_empty() {
+        if !lib.enabled && reuse.is_none() {
             return Vec::new();
         }
         let targets = Self::places(save_path, layout);
+        let partial = reuse.map_or(lib.partial_reuse, |r| r.partial);
+        let Some((matches, sources)) = self
+            .library_matches(&key.id, torrent, targets.clone(), priorities, partial)
+            .await
+        else {
+            return Vec::new();
+        };
         // A copy takes room. What isn't copied now can be shared once there is some.
-        let allow_copy = lib.allow_copy && !self.waits_for_room(save_path);
-        let (core, new, prios) = (self.clone(), torrent.clone(), priorities.to_vec());
+        let allow_copy =
+            reuse.map_or(lib.allow_copy, |r| r.copy) && !self.waits_for_room(save_path);
+        let core = self.clone();
         let linked = tokio::task::spawn_blocking(move || {
-            let mut matches =
-                library::find_matches(&new, &targets, &prios, &sources, lib.partial_reuse);
-            let taken: std::collections::HashSet<usize> = matches.iter().map(|m| m.file).collect();
-            matches.extend(folders::find_matches(
-                &new,
-                &targets,
-                &prios,
-                &folder_files,
-                lib.partial_reuse,
-                &taken,
-            ));
             let mut done = Vec::new();
             let mut shared = Vec::new();
             let mut reused = Vec::new();
@@ -1523,7 +1558,7 @@ impl Core {
         let (linked, superseded, reused) = linked;
         // Recorded once the check says how much of each file held (see `settle_reuse`).
         self.inner.reuse.set_pending(&key.id, reused);
-        if !superseded.is_empty() {
+        if !superseded.is_empty() && reuse.is_none() {
             self.inner
                 .supersede_pending
                 .lock()
@@ -3139,7 +3174,7 @@ impl Core {
                 own = Self::named_layout(&torrent, naming);
                 &own
             };
-            self.link_from_library(key, &torrent, &save_path, layout, &prios)
+            self.link_from_library(key, &torrent, &save_path, layout, &prios, None)
                 .await
         };
 
@@ -3632,6 +3667,7 @@ impl Core {
                         file_priorities: req.file_priorities.clone().or(prios),
                         ..req
                     },
+                    None,
                 )
                 .await;
         }
@@ -3946,15 +3982,16 @@ impl Core {
                 return Err(CoreError::Fetch("it leads to another URL".into()));
             }
         };
-        self.add_bytes(space, bytes, req).await
+        self.add_bytes(space, bytes, req, None).await
     }
 
-    /// Add a `.torrent` file's bytes to a space.
+    /// Add a `.torrent` file's bytes to a space. `req.source` isn't looked at.
     async fn add_bytes(
         &self,
         space: SpaceId,
         bytes: Vec<u8>,
         req: AddTorrentRequest,
+        cross_seed: Option<cross_seed::Adding>,
     ) -> Result<TorrentId, CoreError> {
         let torrent = Arc::new(
             Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
@@ -4010,7 +4047,9 @@ impl Core {
             sequential_all: req.sequential,
             skipped,
             top_folder_clash: placed.clash.clone(),
-            reserve: self.reserves(&key),
+            // One that is here whole needs no room.
+            reserve: self.reserves(&key) && cross_seed.as_ref().is_none_or(|a| !a.cross_seed.start),
+            cross_seed: cross_seed.as_ref().map(|a| a.cross_seed.clone()),
             ..crate::files::FileOptions::default()
         };
         file_options.expand_sequential_all(&torrent, &prios);
@@ -4069,7 +4108,8 @@ impl Core {
                 own = Self::named_layout(&torrent, naming);
                 &own
             };
-            self.link_from_library(&key, &torrent, &save_path, layout, &prios)
+            let reuse = cross_seed.as_ref().map(|a| a.reuse);
+            self.link_from_library(&key, &torrent, &save_path, layout, &prios, reuse)
                 .await
         };
         let file_paths = self
@@ -5333,6 +5373,7 @@ impl Core {
         let k = key.clone();
         self.db(move |db| db.remove_torrent(&k)).await?;
         self.forget_unpacks(key);
+        self.forget_cross_seeds(key);
         self.show_removed(key);
         self.inner
             .seeding
@@ -6387,6 +6428,7 @@ impl Core {
                     self.apply_queue().await;
                     self.settle_supersedes().await;
                     self.settle_reuse().await;
+                    self.start_cross_seeds().await;
                     self.apply_seed_limits().await;
                     self.place_secondaries().await;
                     self.notice_finished();

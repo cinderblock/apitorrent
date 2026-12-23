@@ -253,6 +253,9 @@ pub struct FileOptions {
     /// [`apitorrent_types::Settings::reserve_space`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reserve: bool,
+    /// The torrent it was added for, to seed the same files elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cross_seed: Option<crate::cross_seed::CrossSeed>,
 }
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't

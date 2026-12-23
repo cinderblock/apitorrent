@@ -20,6 +20,7 @@ pub mod bulk;
 pub mod cleanup;
 pub mod countries;
 pub mod create;
+pub mod cross_seed;
 pub mod files;
 pub mod filters;
 pub mod folders;
@@ -829,6 +830,9 @@ pub struct Settings {
     /// Folders on the server whose `.torrent` and `.magnet` files are added.
     #[serde(default)]
     pub watch_folders: Vec<watch::WatchFolder>,
+    /// Searching other indexers for finished torrents, to seed them there too.
+    #[serde(default)]
+    pub cross_seed: cross_seed::CrossSeedSettings,
     /// A proxy for peer, web seed and tracker connections. Applies at once to new
     /// connections.
     #[serde(default)]
