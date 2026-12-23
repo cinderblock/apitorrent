@@ -114,9 +114,10 @@ impl Carried {
     }
 
     /// Drop the sessions without telling the trackers: someone else speaks for this peer
-    /// there.
-    pub(crate) fn forget(mut self) {
+    /// there. Returns the WebSocket trackers that will forget this peer all the same.
+    pub(crate) fn forget(mut self) -> Vec<String> {
         self.voices = None;
+        self.post.take().map(|p| p.urls()).unwrap_or_default()
     }
 }
 
@@ -449,6 +450,7 @@ impl Fetcher {
         for out in goodbyes {
             self.spawn_announce(out);
         }
+        self.leave_other_trackers();
     }
 
     async fn run(mut self) -> Option<Fetched> {
@@ -582,10 +584,13 @@ impl Fetcher {
                 upgrade: v2.map(|v2| v2.truncated()),
             }
         });
+        let overtaken = crate::torrent::overtaken(&out, seeking.as_ref());
         let sending = crate::torrent::send_announce(&self.shared, &self.tenant, out, req, seeking);
         tokio::spawn(async move {
             let (out, result) = sending.await;
-            let _ = answers.send((out.voice, out.job, result));
+            if !overtaken() {
+                let _ = answers.send((out.voice, out.job, result));
+            }
         });
     }
 
@@ -604,7 +609,15 @@ impl Fetcher {
                     "metadata announce failed"
                 );
                 self.voices().on_failure(voice, job, &e, now);
+                self.leave_other_trackers();
             }
+        }
+    }
+
+    /// See [`Post::only_at`].
+    fn leave_other_trackers(&self) {
+        if let (Some(post), Some(voices)) = (&self.session.post, &self.session.voices) {
+            post.only_at(voices);
         }
     }
 

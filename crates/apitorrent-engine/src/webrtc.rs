@@ -16,7 +16,8 @@
 //! WebRTC is UDP straight to the peer, so with a proxy in use it is off, whatever the proxy is
 //! for ([`Shared::webrtc`]). Then nothing goes to a WebSocket tracker either.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::str::FromStr;
@@ -44,7 +45,7 @@ use crate::route::Lease;
 use crate::session::{CameIn, Shared};
 use crate::torrent::{ActorMsg, EntryKey, Incoming};
 use crate::uplink::{Told, Uplink};
-use crate::voices::Outgoing;
+use crate::voices::{Outgoing, Voices};
 
 /// How long an offer can be answered.
 const OFFER_LIVES: Duration = Duration::from_secs(50);
@@ -55,13 +56,14 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(25);
 /// Offers waiting for an answer, in the whole session. Each holds some 20 KiB.
 const MAX_PENDING: usize = 100;
 
-/// Peers the whole session connects to at once this way, and how many more of those that made
-/// us an offer in a second. Strangers decide how many come, so they have a budget of their own,
+/// The same for the whole session, and how many of those that made us an offer in a second.
+/// Strangers decide how many come, so they have a budget of their own,
 /// and don't use up the one for connections we open ourselves.
 const MAX_MEETING_IN_ALL: usize = 24;
 const OFFERS_TAKEN_PER_SECOND: u64 = 10;
 
-/// Peers one entry connects to at once this way.
+/// Peers one entry connects to at once this way, of those that made us an offer, and as many
+/// again of those that took ours.
 const MAX_MEETING: usize = 8;
 
 /// Introductions that wait for a torrent to look at them.
@@ -145,8 +147,11 @@ impl std::fmt::Display for StunServer {
 pub(crate) struct Budget {
     /// Offers nobody has answered yet.
     offers: Arc<Counter>,
-    meeting: Arc<Counter>,
-    offers_taken: Bucket,
+    /// Peers we connect to that made us an offer. Apart from those that took ours, so that
+    /// however many come, nobody we asked for is turned away.
+    taking: Arc<Counter>,
+    taken: Arc<Counter>,
+    take_rate: Bucket,
     /// Held while everything is turned on or off, so that whoever does it last decides.
     turning: Mutex<()>,
 }
@@ -155,8 +160,9 @@ impl Budget {
     pub(crate) fn new() -> Self {
         Self {
             offers: Counter::new(MAX_PENDING),
-            meeting: Counter::new(MAX_MEETING_IN_ALL),
-            offers_taken: Bucket::with_burst(OFFERS_TAKEN_PER_SECOND, Duration::from_secs(1)),
+            taking: Counter::new(MAX_MEETING_IN_ALL),
+            taken: Counter::new(MAX_MEETING_IN_ALL),
+            take_rate: Bucket::with_burst(OFFERS_TAKEN_PER_SECOND, Duration::from_secs(1)),
             turning: Mutex::new(()),
         }
     }
@@ -426,14 +432,14 @@ pub(crate) struct Post(Arc<Mutex<State>>);
 struct State {
     target: Target,
     offers: HashMap<OfferId, Pending>,
-    /// Peers we are connecting to.
-    meeting: HashSet<PeerId>,
+    /// Peers we are connecting to, and whether they took our offer.
+    meeting: HashMap<PeerId, bool>,
     /// Where it was announced and not stopped.
     announced: HashMap<Place, Wanted>,
 }
 
 /// An announce's tracker and hash, and who it is from: the uplink, and the peer id there.
-type Place = (u32, PeerId, String, Sha1Hash);
+pub(crate) type Place = (u32, PeerId, String, Sha1Hash);
 
 impl State {
     fn stop_all(&mut self) {
@@ -462,7 +468,7 @@ impl Post {
         Self(Arc::new(Mutex::new(State {
             target,
             offers: HashMap::new(),
-            meeting: HashSet::new(),
+            meeting: HashMap::new(),
             announced: HashMap::new(),
         })))
     }
@@ -485,6 +491,22 @@ impl Post {
         wanted
     }
 
+    /// Where it is announced now.
+    pub(crate) fn urls(&self) -> Vec<String> {
+        let state = self.state();
+        state.announced.keys().map(|p| p.2.clone()).collect()
+    }
+
+    /// It isn't announced anywhere else any more. Where a tracker refused it, or didn't answer,
+    /// there is no `stopped` to say so.
+    pub(crate) fn only_at(&self, voices: &Voices) {
+        let mut state = self.state();
+        let elsewhere = state.announced.extract_if(|place, _| !voices.are_at(place));
+        for (_, wanted) in elsewhere {
+            wanted.end();
+        }
+    }
+
     /// Nothing that was announced is wanted any more, and no offer can be answered.
     pub(crate) fn stop_all(&self) {
         self.state().stop_all();
@@ -499,11 +521,15 @@ impl Post {
     }
 
     /// Start to meet a peer, unless we are meeting it already or have our hands full.
-    fn begin(&self, peer: PeerId) -> Option<Meeting> {
+    fn begin(&self, peer: PeerId, offered: bool) -> Option<Meeting> {
         let mut state = self.state();
-        if state.meeting.len() >= MAX_MEETING || !state.meeting.insert(peer) {
+        if state.meeting.values().filter(|o| **o == offered).count() >= MAX_MEETING {
             return None;
         }
+        let Entry::Vacant(place) = state.meeting.entry(peer) else {
+            return None;
+        };
+        place.insert(offered);
         Some(Meeting {
             post: self.clone(),
             peer,
@@ -707,16 +733,16 @@ async fn meet(
 }
 
 fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introduction: Introduction) {
-    let peer = match &introduction {
-        Introduction::Offer { peer, .. } => *peer,
+    let (peer, offered) = match &introduction {
+        Introduction::Offer { peer, .. } => (*peer, false),
         Introduction::Answer { peer, offer, .. } => {
             if !post.state().offers.contains_key(offer) {
                 return;
             }
-            *peer
+            (*peer, true)
         }
     };
-    let Some(meeting) = post.begin(peer) else {
+    let Some(meeting) = post.begin(peer, offered) else {
         return;
     };
     let (shared, side) = (shared.clone(), side.clone());
@@ -727,7 +753,13 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
             if !meeting.post.wants(peer).await {
                 return Ok(());
             }
-            let Some(_slot) = shared.meeting.meeting.try_acquire() else {
+            let budget = &shared.meeting;
+            let slots = if offered {
+                &budget.taken
+            } else {
+                &budget.taking
+            };
+            let Some(_slot) = slots.try_acquire() else {
                 return Err("meeting enough peers already".to_owned());
             };
             match introduction {
@@ -735,7 +767,7 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
                     sdp, ends, reply, ..
                 } => {
                     // Anyone can make offers, as fast as they like.
-                    if !shared.meeting.offers_taken.try_take(1) {
+                    if !budget.take_rate.try_take(1) {
                         return Err("too many offers at once".to_owned());
                     }
                     take_offer(&shared, &side, &meeting, &sdp, ends, reply).await
@@ -892,5 +924,18 @@ mod tests {
         // With whoever they were for gone, so are they all.
         drop(post);
         assert!(!resumed.holds() && !other.holds());
+    }
+
+    /// However many strangers come, one that took our offer still finds a place.
+    #[tokio::test]
+    async fn those_who_took_our_offers_have_places_of_their_own() {
+        let post = Post::new(Target::Nobody);
+        let peer = |n: usize| PeerId([u8::try_from(n).unwrap(); 20]);
+        let theirs: Vec<_> = (0..20).filter_map(|n| post.begin(peer(n), false)).collect();
+        assert_eq!(theirs.len(), MAX_MEETING);
+        let ours = post.begin(peer(100), true).unwrap();
+        assert!(post.begin(peer(100), true).is_none(), "one at a time");
+        drop((theirs, ours));
+        assert!(post.begin(peer(100), false).is_some());
     }
 }

@@ -2832,8 +2832,14 @@ impl TorrentActor {
                         // started this torrent (two spaces fetching the same link at once):
                         // the trackers know this peer, the same peer id and key, from that
                         // entry, so its sessions end without a word.
+                        // A WebSocket tracker ends them by itself, and this peer with them, so
+                        // the other entry announces there again.
                         if let Some(carried) = carried {
-                            carried.forget();
+                            let urls = carried.forget();
+                            let now = Instant::now();
+                            for e in self.entries.iter_mut().filter(|e| !e.paused) {
+                                e.voices.come_back(&urls, now);
+                            }
                         }
                         self.announce();
                         self.connect_more();
@@ -2964,6 +2970,7 @@ impl TorrentActor {
                     for out in stops.unwrap_or_default() {
                         self.spawn_announce(key, out, false);
                     }
+                    self.leave_other_trackers(key);
                     self.announce();
                 }
                 Command::ReleaseHeld(files) => {
@@ -3096,6 +3103,7 @@ impl TorrentActor {
         for out in stops {
             self.spawn_announce(key, out, false);
         }
+        self.leave_other_trackers(key);
         self.claim();
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -3195,14 +3203,24 @@ impl TorrentActor {
         out
     }
 
+    /// See [`Post::only_at`]. After the goodbyes that the voices had to say.
+    fn leave_other_trackers(&self, key: EntryKey) {
+        if let Some(e) = self.entry(key)
+            && let Some(post) = &e.post
+        {
+            post.only_at(&e.voices);
+        }
+    }
+
     fn spawn_announce(&mut self, key: EntryKey, out: Outgoing, report: bool) {
         let req = announce_request(&out, self.bytes_left(), self.finished);
         let seeking = self.seeking(key, &out);
+        let overtaken = overtaken(&out, seeking.as_ref());
         let sending = send_announce(&self.shared, &self.tenant(key), out, req, seeking);
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let (out, result) = sending.await;
-            if report {
+            if report && !overtaken() {
                 let _ = tx
                     .send(ActorMsg::Announced {
                         entry: key,
@@ -3296,6 +3314,8 @@ impl TorrentActor {
                     "announce failed"
                 );
                 entry.voices.on_failure(voice, job, &e, now);
+                // It may be the next tracker's turn.
+                self.leave_other_trackers(key);
             }
         }
         // A failure may make the next tracker in the tier due right away.
@@ -3797,6 +3817,9 @@ impl TorrentActor {
         }
         for (key, out) in goodbyes {
             self.spawn_announce(key, out, false);
+        }
+        for e in &self.entries {
+            self.leave_other_trackers(e.key);
         }
         let private = self.torrent.info.private;
         let stale: Vec<PeerKey> = self
@@ -5978,6 +6001,17 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
     keys
 }
 
+/// Says later whether an announce was stopped while it was under way. Its answer is then nobody's:
+/// the next one may be waiting for an answer already.
+pub(crate) fn overtaken(
+    out: &Outgoing,
+    seeking: Option<&Seeking>,
+) -> impl Fn() -> bool + Send + use<> {
+    let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
+    let wanted = seeking.filter(|_| !goodbye).map(|s| s.wanted.clone());
+    move || wanted.as_ref().is_some_and(|w| !w.holds())
+}
+
 /// Send an announce over its uplink. It ends with the space's use of the interface, except for
 /// a `stopped`, which is how that is told; one that isn't used at all any more refuses it too.
 pub(crate) fn send_announce(
@@ -5990,6 +6024,7 @@ pub(crate) fn send_announce(
     // The account's voice is on one uplink of the several a public torrent may use.
     let lease = shared.lease(&out.uplink, tenant, out.voice.is_none());
     let shared = shared.clone();
+    let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
     async move {
         if is_websocket(&out.job.url) {
             let lease = Lease {
@@ -5998,13 +6033,18 @@ pub(crate) fn send_announce(
             };
             let url = &out.job.url;
             let sending = webrtc::announce(shared, lease.clone(), seeking, url, req);
-            let result = lease.hold(Box::pin(sending)).await.ok();
+            let sending = Box::pin(sending);
+            let result = if goodbye {
+                Some(sending.await)
+            } else {
+                lease.hold(sending).await.ok()
+            };
             return (out, result);
         }
         drop(shared);
         let sources = out.uplink.sources();
         let sending = out.uplink.announce(&out.job.url, &req);
-        let result = if out.job.event == apitorrent_tracker::AnnounceEvent::Stopped {
+        let result = if goodbye {
             Some(sending.await)
         } else {
             lease.hold(sending).await.ok()

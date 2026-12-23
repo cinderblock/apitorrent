@@ -22,6 +22,7 @@ use apitorrent_tracker::ws::is_websocket;
 use crate::announce::{AnnounceNow, Announcer, Job, Totals, TrackerStatus, credits_accounts};
 use crate::route::Route;
 use crate::uplink::{Identity, Told, Uplink};
+use crate::webrtc::Place;
 
 /// Which voice something is about: an uplink's by its id, or the account's (`None`).
 pub(crate) type VoiceId = Option<u32>;
@@ -213,7 +214,7 @@ impl Voices {
             v.uplink = p.uplink;
             if moved && v.uplink.net.is_up() {
                 v.generation = generation;
-                v.announcer.moved();
+                v.announcer.forgotten(|_| true);
                 v.announcer
                     .announce_now(now, |_| true, &mut AnnounceNow::default());
             }
@@ -314,6 +315,25 @@ impl Voices {
             .iter()
             .filter(|v| v.uplink.net.is_up())
             .flat_map(|v| v.announcer.urls().map(|u| (u, v.id)))
+    }
+
+    /// Whether a voice announces there, a WebSocket tracker.
+    pub(crate) fn are_at(&self, (uplink, peer_id, url, hash): &Place) -> bool {
+        self.list.iter().any(|v| {
+            v.uplink.id == *uplink
+                && v.identity.peer_id == *peer_id
+                && v.announcer.is_at(url, *hash)
+        })
+    }
+
+    /// WebSocket trackers at these URLs have forgotten us: announce there at once.
+    pub(crate) fn come_back(&mut self, urls: &[String], now: Instant) {
+        let there = |url: &str| urls.iter().any(|u| u == url);
+        for v in &mut self.list {
+            v.announcer.forgotten(there);
+            v.announcer
+                .announce_now(now, there, &mut AnnounceNow::default());
+        }
     }
 
     /// `stopped` announces for everything that had started (see [`Announcer::stop`]).

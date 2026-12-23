@@ -52,6 +52,8 @@ pub(crate) async fn open(
 ) -> io::Result<()> {
     let config = &shared.config;
     let net = &uplink.net;
+    // What is learned of our public address from here on is about these.
+    uplink.sources();
     let way = CameIn {
         uplink: uplink.clone(),
         generation,

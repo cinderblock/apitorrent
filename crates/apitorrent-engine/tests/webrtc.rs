@@ -362,3 +362,52 @@ async fn a_banned_address_isnt_met() {
     })
     .await;
 }
+
+/// One that was taken off the list, after it had refused the torrent, isn't talked to any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_tracker_that_refused_is_left() {
+    let tracker = WebSocketTracker::start().await.unwrap();
+    let torrent = TorrentBuilder::new(NAME, Version::V1)
+        .piece_length(32 * 1024)
+        .tracker_tier(vec![tracker.url()])
+        // It refuses whoever has this much left.
+        .file(FileSource::from_bytes(&[], vec![7; 666]));
+    let torrent = Arc::new(Torrent::from_bytes(&torrent.build().unwrap()).unwrap());
+    let peer = Peer::start(config(), &torrent, false).await;
+    for _ in 0..400 {
+        if peer.handle.trackers().await[0].error.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let error = peer.handle.trackers().await[0].error.clone();
+    assert!(error.unwrap().contains("go away"));
+    peer.handle.set_trackers(0, Vec::new()).await;
+    let left = || tracker.log().last().unwrap()["event"] == "stopped";
+    eventually("the goodbye", left).await;
+}
+
+/// Paused and resumed while its first announce is under way, a torrent ends up announced, and
+/// the announce that was given up isn't taken for a failure of the tracker's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_quick_resume_is_announced() {
+    let tracker = WebSocketTracker::start().await.unwrap();
+    let torrent = torrent(&tracker, Version::V1, &Kind::default());
+    let peer = Peer::start(config(), &torrent, false).await;
+    for _ in 0..5 {
+        peer.handle.pause().await;
+        peer.handle.resume().await;
+    }
+    let announced = || {
+        tracker
+            .log()
+            .last()
+            .is_some_and(|m| m["event"] != "stopped")
+    };
+    eventually("the announce", announced).await;
+    a_while().await;
+    assert!(announced());
+    let status = peer.handle.trackers().await.remove(0);
+    assert_eq!(status.error, None);
+    assert!(status.seeders.is_some(), "{status:?}");
+}

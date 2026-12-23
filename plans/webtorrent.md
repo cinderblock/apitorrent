@@ -74,8 +74,9 @@ without WebSocket trackers has none.
 8. **No STUN server unless the user names one.** No TURN. See "Questions".
 9. **Limits.** SDP 16 KiB, tracker messages 64 KiB, 5 offers per announce, 50 seconds per offer, 25
    seconds to connect. Of the addresses a stranger names, at most 8 are tried, and 2 with one IP. The
-   session meets at most 24 peers at once this way and takes 10 offers a second. That is a budget of
-   its own, so that strangers can't use up the one for connections we open ourselves. The torrent is
+   session takes at most 24 offers at once, and 10 a second. That is a budget of its own, so that
+   strangers can't use up the one for connections we open ourselves, nor the 24 places for peers that
+   took our offers. The torrent is
    asked first whether it wants the peer. An address that isn't public is never tried unless the tracker
    is on the LAN, so a stranger can't point us at a router. Blocklists and bans are checked for every
    address before anything is sent there.
@@ -104,7 +105,8 @@ without WebSocket trackers has none.
 - [x] Transfers with webtorrent 3.0.21 in headless Chromium 161, both ways, over a
       `bittorrent-tracker` 11.2.3 of our own
 - [x] Binary size and idle memory, measured
-- [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`)
+- [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`).
+      A second one of the fixes: 6 more, all fixed
 
 ## Checked with a real browser
 
@@ -138,6 +140,9 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
 - A `stopped` overtook the `started` before it: that one waits for the peer port and maybe for STUN.
   The tracker then had a stopped torrent for good. Each announce carries a token now, which stopping
   ends at once.
+- A tracker that refused a torrent, or didn't answer, gets no `stopped` when it is taken off the list.
+  Its connection stayed and went on to bring peers. What the announcers don't use any more is now
+  ended by comparing (`Post::only_at`).
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.
