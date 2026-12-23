@@ -28,6 +28,8 @@ struct Network {
     sessions: HashMap<String, Arc<Client>>,
     /// Services with a name in the address book.
     services: HashMap<String, Visits>,
+    /// Whether connecting to nobody takes forever.
+    slow: bool,
     log: Vec<String>,
 }
 
@@ -76,6 +78,18 @@ impl TestRouter {
     pub fn stop(&self) {
         self.up.send_replace(false);
         lock(&self.net).sessions.clear();
+    }
+
+    /// Lose every session, as when it starts again, without a word to those who hold one.
+    pub fn forget(&self) {
+        for (_, client) in lock(&self.net).sessions.drain() {
+            client.over.send_replace(true);
+        }
+    }
+
+    /// From now on, don't answer whoever connects to somebody who isn't there.
+    pub fn keep_waiting(&self) {
+        lock(&self.net).slow = true;
     }
 
     /// Come back, at the same port.
@@ -320,6 +334,9 @@ async fn connect(
     };
     let (mut ours, theirs) = tokio::io::duplex(PIPE);
     let reached = visits.is_some_and(|v| v.send((client.destination.clone(), theirs)).is_ok());
+    if !reached && lock(net).slow {
+        return io.fill_buf().await.map(drop);
+    }
     if !reached {
         return write(
             io,
@@ -414,6 +431,16 @@ mod tests {
         let nobody = To::Hash(DestHash([1; 32]));
         let e = a.connect(&nobody).await.unwrap_err();
         assert_eq!(refusal(e), Refusal::CantReachPeer);
+    }
+
+    #[tokio::test]
+    async fn localhost_is_this_machine() {
+        let r = TestRouter::start().await.unwrap();
+        let router = Router {
+            host: "LocalHost".to_owned(),
+            ..r.router()
+        };
+        generate_keys(&Net::unbound(), &router).await.unwrap();
     }
 
     #[tokio::test]

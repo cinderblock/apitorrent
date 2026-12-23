@@ -6,6 +6,7 @@
 
 use std::fmt;
 use std::io;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -275,6 +276,8 @@ impl Session {
         tunnels: Tunnels,
     ) -> Result<(Self, Control), SamError> {
         let mut io = open(net, router).await?;
+        // The session waits here for as long as it lasts, and mustn't outlive its router.
+        io.get_ref().keep_alive()?;
         // Random, since all programs that use the router share the names. It doesn't leave the
         // router.
         let id = format!("{:032x}", rand::random::<u128>());
@@ -362,7 +365,20 @@ async fn open(net: &Net, router: &Router) -> Result<BufReader<Connection>, SamEr
         router: router.clone(),
         error,
     };
-    let connecting = net.connect_host(&router.host, router.port);
+    let connecting = async {
+        // This machine, whatever a DNS server would say it is.
+        if router.host.eq_ignore_ascii_case("localhost") {
+            let v4 = net.connect((Ipv4Addr::LOCALHOST, router.port).into());
+            return match v4.await {
+                Ok(io) => Ok(io),
+                Err(e) => {
+                    let v6 = net.connect((Ipv6Addr::LOCALHOST, router.port).into());
+                    v6.await.map_err(|_| e)
+                }
+            };
+        }
+        net.connect_host(&router.host, router.port).await
+    };
     let io = tokio::time::timeout(REACH_TIMEOUT, connecting)
         .await
         .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()))

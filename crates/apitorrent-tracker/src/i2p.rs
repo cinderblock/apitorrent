@@ -15,8 +15,10 @@ use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Request, Response, StatusCode, header};
 use hyper_util::rt::TokioIo;
+use percent_encoding::percent_decode_str;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::bound::basic;
 use crate::error::TrackerError;
 use crate::http;
 use crate::types::{AnnounceRequest, AnnounceResponse};
@@ -89,6 +91,8 @@ fn network(e: io::Error) -> TrackerError {
 struct Place<'a> {
     /// The host, and the port if there is one.
     authority: &'a str,
+    /// The user name and password in front of it.
+    login: Option<&'a str>,
     to: To,
     /// The path and query.
     path: String,
@@ -105,6 +109,10 @@ impl<'a> Place<'a> {
         }
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let (authority, path) = rest.split_at(end);
+        let (login, authority) = match authority.rsplit_once('@') {
+            Some((login, authority)) => (Some(login), authority),
+            None => (None, authority),
+        };
         let host = authority
             .split_once(':')
             .map_or(authority, |(host, _)| host);
@@ -112,6 +120,7 @@ impl<'a> Place<'a> {
         let path = path.split('#').next().unwrap_or_default();
         Ok(Self {
             authority,
+            login,
             to,
             path: if path.starts_with('/') {
                 path.to_owned()
@@ -143,10 +152,17 @@ async fn get<S>(stream: S, at: &Place<'_>) -> Result<Answer, TrackerError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let request = Request::get(&at.path)
+    let mut request = Request::get(&at.path)
         .header(header::HOST, at.authority)
         .header(header::USER_AGENT, USER_AGENT)
-        .header(header::CONNECTION, "close")
+        .header(header::CONNECTION, "close");
+    if let Some(login) = at.login {
+        let (name, password) = login.split_once(':').unwrap_or((login, ""));
+        let plain = |s: &str| percent_decode_str(s).decode_utf8_lossy().into_owned();
+        let login = basic(&plain(name), &plain(password)).map_err(TrackerError::network)?;
+        request = request.header(header::AUTHORIZATION, login);
+    }
+    let request = request
         .body(Empty::<Bytes>::new())
         .map_err(|e| TrackerError::InvalidUrl(e.to_string()))?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
@@ -283,6 +299,21 @@ mod tests {
         assert!(!text.to_lowercase().contains("apitorrent") && !text.contains("51413"));
         // The host, the user agent, and the connection's end.
         assert_eq!(text.lines().count(), 5, "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_login_in_the_address_is_used_and_does_not_hide_the_host() {
+        let good = ok(b"d8:intervali60ee");
+        let (result, asked) = ask("http://me:a%40b@t.i2p:80/a", &[&good]).await;
+        result.unwrap();
+        let (to, text) = &asked[0];
+        assert_eq!(*to, To::Name("t.i2p".to_owned()));
+        assert!(text.contains("\r\nhost: t.i2p:80\r\n"), "{text}");
+        // `me:a@b`.
+        assert!(
+            text.contains("\r\nauthorization: Basic bWU6YUBi\r\n"),
+            "{text}"
+        );
     }
 
     #[tokio::test]

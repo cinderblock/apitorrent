@@ -7,7 +7,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use socket2::SockRef;
+use socket2::{SockRef, TcpKeepalive};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::oneshot;
@@ -99,6 +99,15 @@ impl Connection {
 
     pub fn set_nodelay(&self, yes: bool) -> io::Result<()> {
         self.get().set_nodelay(yes)
+    }
+
+    /// Notice when the other end is gone without a word, though nothing is sent: in about a
+    /// minute, or two on Windows, which decides itself how often to ask.
+    pub fn keep_alive(&self) -> io::Result<()> {
+        let every = TcpKeepalive::new()
+            .with_time(Duration::from_secs(30))
+            .with_interval(Duration::from_secs(10));
+        SockRef::from(self.get()).set_tcp_keepalive(&every)
     }
 
     fn stream(&mut self) -> Pin<&mut TcpStream> {
