@@ -106,7 +106,7 @@ iPhone. RSS, search, and qBittorrent's preferences are expected to stay empty or
 5. [x] Cross-seed: docs, `features.json`
 6. [x] Phone apps: requests checked, instructions for the user
 7. [x] Gemini's review of new texts
-8. [ ] Rebase, push, report to the coordinating thread
+8. [x] Rebase, push, report to the coordinating thread
 
 ## Findings
 
