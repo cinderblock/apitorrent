@@ -15,8 +15,8 @@ uTP stays the first choice, and still gives way when the link is full.
 ## Decisions already made
 
 - One small step per timed message. No subagents, no repeated reviews (the user: spend little).
-- The published benchmark numbers don't change. A new benchmark needs a slot on the build host.
-- Builds and tests run on the build host only.
+- The published benchmark numbers don't change. A new benchmark needs a slot on the build server.
+- Builds and tests run on the build server only.
 
 ## Idea 1: design
 
@@ -77,7 +77,7 @@ faster (dial TCP first next time), no faster (leave it alone), or unreachable.
   peer refuses duplicates; the torrent is stopped or the network changes midway; blocks that
   arrived aren't downloaded again; the torrent's totals stay right.
 - **Yielding**: a TCP flow shares the bottleneck, with and without the switch.
-- **Real clients** on the build host, in a slot: Transmission, qBittorrent, and Deluge seeding; one and
+- **Real clients** on the build server, in a slot: Transmission, qBittorrent, and Deluge seeding; one and
   four seeders; and one run where the seeder's slots are all taken.
 
 **Stop here if** the first real run with Transmission seeding isn't at least 1.25× faster, or
@@ -111,7 +111,7 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [ ] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
 - [ ] 4. The decision as a pure function, with tests. It only logs what it would do.
 - [ ] 5. The switch, behind a setting that is off, with loopback tests.
-- [ ] 6. Real clients in a build host slot. Go or stop.
+- [ ] 6. Real clients in a build server slot. Go or stop.
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
 - [ ] 8. Idea 2: profile the current build. Go or stop.
 - [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
@@ -138,6 +138,8 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 ## Things not to do
 
+- Don't name machines, domains, or addresses here, in comments, results, or commit messages.
+  Describe machines by role.
 - Don't open a second handshaken connection to compare speeds.
 - Don't switch uploads.
 - Don't merge with the switch on by default before step 7.
