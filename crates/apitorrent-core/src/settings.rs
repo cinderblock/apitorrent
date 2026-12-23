@@ -183,7 +183,7 @@ pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::Netwo
                         netif::Why::NoAddress => NetworkState::NoAddress,
                     },
                 ),
-                netif::Path::Any | netif::Path::Standby => return None,
+                netif::Path::Any | netif::Path::Standby | netif::Path::Overlay => return None,
             };
             let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
             Some(NetworkStatus {

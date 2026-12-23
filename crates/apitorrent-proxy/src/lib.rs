@@ -158,6 +158,9 @@ impl Proxy {
     async fn prepare(&self, net: &Net, target: &Target) -> io::Result<Target> {
         match target {
             Target::Addr(_) => Ok(target.clone()),
+            Target::Name(host, _) if apitorrent_netif::is_i2p_host(host) => {
+                Err(io::Error::other(apitorrent_netif::ONLY_OVER_I2P))
+            }
             Target::Name(host, port) => {
                 if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
                     return Ok(Target::Addr(SocketAddr::new(ip, *port)));
