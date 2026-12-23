@@ -12,7 +12,12 @@ What the user asked for (2026-12-23):
   through the other layers, have settings of its own, or be direct.
 - A small diagram of all connections, like the one T3 Code has for its machines.
 
-Status: a design with a mockup, waiting for the user's answers below. Nothing is built.
+## Decided by the user, 2026-12-23
+
+1. The diagram goes at the top of Settings → Network, as in the mockup. With more tooltips, icons
+   that are links, and addresses with ports. Pressing one opens it where the browser can be
+   expected to reach it, and copies it where it can't.
+2. The connection to the proxy gets the same three choices as the one to the I2P router.
 
 ## How it is now
 
@@ -48,17 +53,11 @@ diagram can't disagree with what the engine does.
 
 ## Steps
 
-1. [ ] The user's answers
-2. [ ] Engine: the way to the I2P router, with leak tests for each choice
+1. [x] The user's answers
+2. [ ] Engine: the ways to the I2P router and to the proxy, with leak tests for each choice
 3. [ ] Core, API: the setting, and the routes in `GET /network`
 4. [ ] Web: the choice in the I2P card, the diagram, translations, text review
 5. [ ] Docs, `features.json`, OpenAPI
-
-## Open questions
-
-1. The diagram's place: the top of Settings → Network. Recommended: yes.
-2. The same three choices for the connection to the proxy, which has the same problem on a home
-   network. Recommended: yes.
 
 ## Things not to do
 
