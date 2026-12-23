@@ -14,6 +14,8 @@
 //! through any kind, UDP trackers through a SOCKS5 UDP association. Proxies are never
 //! picked up from the environment.
 //!
+//! WebSocket trackers, whose peers are met over WebRTC, are a client of their own: [`ws`].
+//!
 //! [`TrackerClient::on`] gives the [`Net`](apitorrent_netif::Net) requests go through: one
 //! network interface, if the user bound to one. [`Http`] is the same for other downloads,
 //! and [`guarded`] for URLs that someone else chose.
@@ -37,6 +39,7 @@ mod strict;
 mod tls;
 mod types;
 pub mod udp;
+pub mod ws;
 
 pub use client::{TrackerClient, TrackerConfig};
 pub use error::{RequestError, TrackerError};
