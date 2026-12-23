@@ -40,25 +40,15 @@ pub struct TestTorrent {
 
 impl Batch {
     pub fn new(n: usize) -> Self {
-        Self::with(n, None, true)
-    }
-
-    /// The same, but the one with a WebSocket tracker has no web seed: it comes over WebRTC or
-    /// not at all.
-    ///
-    /// The daemon and a peer here can have one such connection at a time, being at the same two
-    /// ports for all torrents, and another is tried with the tracker's next announce, minutes
-    /// later. So only one torrent at a time can count on it.
-    pub fn over_webrtc(n: usize) -> Self {
-        Self::with(n, None, false)
+        Self::with(n, None)
     }
 
     /// The same, for torrents that a tracker on I2P has too.
     pub fn on_i2p(n: usize) -> Self {
-        Self::with(n, Some(I2P_TRACKER), true)
+        Self::with(n, Some(I2P_TRACKER))
     }
 
-    fn with(n: usize, first: Option<&str>, all_seeded: bool) -> Self {
+    fn with(n: usize, first: Option<&str>) -> Self {
         // A new name each time, so no answer comes from a cache.
         let trackers = [
             ("http", format!("http://tracker-{n}.test:8001/announce")),
@@ -91,7 +81,8 @@ impl Batch {
                 file = file.tracker_tier(vec![first.to_owned()]);
             }
             file = file.tracker_tier(vec![tracker]);
-            if all_seeded || kind != "ws" {
+            // Without a web seed, the one with a WebSocket tracker comes over WebRTC or not at all.
+            if kind != "ws" {
                 file = file.web_seed(format!("http://{seed}:8002/{name}"));
             }
             let file = file.build().unwrap();

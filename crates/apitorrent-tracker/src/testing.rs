@@ -70,8 +70,11 @@ impl WebSocketTracker {
                 }
             }
         });
-        while let Some(Ok(Message::Text(text))) = read.next().await {
-            if let Ok(m) = serde_json::from_str(&text) {
+        while let Some(Ok(message)) = read.next().await {
+            // Pings are answered by themselves.
+            if let Message::Text(text) = message
+                && let Ok(m) = serde_json::from_str(&text)
+            {
                 self.on_message(&m, &tx);
             }
         }

@@ -147,6 +147,10 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   internet used documentation addresses, which `may_try` refuses. And its seeding peers can't look up
   names where they run, so they never joined the WebSocket tracker, and the daemon had nobody to meet.
   They announce by address now, and that torrent has no web seed: it arrives over WebRTC or not at all.
+- Then torrents sometimes met nobody for two minutes after a VPN came back. Our test tracker hung up on
+  whoever sent a ping, which we do every minute, and the seeding peers were away for 10–20 seconds each
+  time. It answers pings now, as real trackers do. What stays true: an announce that finds nobody is
+  only repeated when the tracker's interval is over, 2 minutes by default.
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.
