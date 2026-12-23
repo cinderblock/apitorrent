@@ -124,6 +124,8 @@ static VTABLE: v8::RustAllocatorVtable<Budget> = v8::RustAllocatorVtable {
     allocate_uninitialized,
     free,
     drop: drop_budget,
+    // V8's own maximum: `allocate` holds each isolate to its budget.
+    max_allocation_size: None,
 };
 
 /// An allocator that refuses to hold more than `limit` bytes at once, and its budget.

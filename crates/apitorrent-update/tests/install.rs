@@ -26,7 +26,8 @@ struct Key {
 impl Key {
     fn new() -> Self {
         let minisign::KeyPair { pk, sk } =
-            minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+            minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+                .unwrap();
         Self { sk, pk }
     }
     fn public(&self) -> UpdateKey {

@@ -18,7 +18,7 @@ apitorrent-tracker.workspace = true
 apitorrent-types.workspace = true
 base64.workspace = true
 # deno_core pins deno_error; this resolves to the same version.
-deno_core = "0.413"
+deno_core = "0.414"
 deno_error = "0.7"
 encoding_rs = "0.8"
 hex.workspace = true
