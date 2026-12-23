@@ -140,6 +140,9 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
   torrent that one space has by its v1 hash and another by its v2 hash; a magnet link to I2P for
   a torrent another space already has, which went by that torrent's trackers; requests of a magnet
   link that was moved while they were under way; and limits that both addresses shared. All fixed.
+- 2026-12-23: merging with cross-seed search made a new leak: it would have asked indexers on the
+  ordinary network about torrents that are only on I2P. It never searches for those now. The
+  same question is worth asking of every later feature that names a torrent to somebody.
 - What remains: a torrent added on I2P that later goes on the ordinary network, because its user
   moves it or another space adds it, was seen at the *alone* address until then. The UI warns
   before the first. A torrent that is removed and added again is a new one.
