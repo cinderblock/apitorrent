@@ -115,6 +115,8 @@ struct Sim {
     now: Instant,
     epoch_a: Instant,
     epoch_b: Instant,
+    /// How much faster B's clock runs than A's, in parts per million.
+    b_fast_ppm: i32,
     cfg: Config,
     net: Net,
     a: Connection,
@@ -130,6 +132,7 @@ impl Sim {
             now,
             epoch_a: now,
             epoch_b,
+            b_fast_ppm: 0,
             cfg,
             net: Net::new(seed, link, now),
             a: Connection::connect(&cfg, now, now, 0xfff0, 0xfffa),
@@ -137,12 +140,36 @@ impl Sim {
         }
     }
 
+    fn b_speed(&self) -> f64 {
+        1.0 + f64::from(self.b_fast_ppm) / 1e6
+    }
+
+    /// The time on B's clock.
+    fn b_now(&self) -> Instant {
+        if self.b_fast_ppm == 0 {
+            return self.now;
+        }
+        self.epoch_a + self.elapsed().mul_f64(self.b_speed())
+    }
+
+    /// When B's timer fires, on A's clock.
+    fn b_timeout(&self) -> Option<Instant> {
+        let t = self.b.as_ref()?.poll_timeout()?;
+        if self.b_fast_ppm == 0 {
+            return Some(t);
+        }
+        let elapsed = (t - self.epoch_a).div_f64(self.b_speed());
+        // Rounding must not land just before it.
+        Some(self.epoch_a + elapsed + Duration::from_micros(1))
+    }
+
     fn flush(&mut self) {
+        let b_now = self.b_now();
         while let Some(d) = self.a.poll_transmit(self.now) {
             self.net.send(Side::A, &d, self.now);
         }
         if let Some(b) = &mut self.b {
-            while let Some(d) = b.poll_transmit(self.now) {
+            while let Some(d) = b.poll_transmit(b_now) {
                 self.net.send(Side::B, &d, self.now);
             }
         }
@@ -154,24 +181,25 @@ impl Sim {
         let next = [
             self.net.next_delivery(),
             self.a.poll_timeout(),
-            self.b.as_ref().and_then(Connection::poll_timeout),
+            self.b_timeout(),
         ]
         .into_iter()
         .flatten()
         .min();
         let Some(next) = next else { return false };
         self.now = self.now.max(next);
+        let b_now = self.b_now();
         while self.net.next_delivery().is_some_and(|t| t <= self.now) {
             let Reverse((_, _, to, data)) = self.net.queue.pop().unwrap();
             let pkt = Packet::decode(&data).expect("we only send valid packets");
             match to {
                 Side::A => self.a.handle_packet(self.now, &pkt),
                 Side::B => match &mut self.b {
-                    Some(b) => b.handle_packet(self.now, &pkt),
+                    Some(b) => b.handle_packet(b_now, &pkt),
                     None if pkt.header.ty == PacketType::Syn => {
                         self.b = Some(Connection::accept(
                             &self.cfg,
-                            self.now,
+                            b_now,
                             self.epoch_b,
                             &pkt.header,
                             0x0003,
@@ -185,9 +213,9 @@ impl Sim {
             self.a.handle_timeout(self.now);
         }
         if let Some(b) = &mut self.b
-            && b.poll_timeout().is_some_and(|t| t <= self.now)
+            && b.poll_timeout().is_some_and(|t| t <= b_now)
         {
-            b.handle_timeout(self.now);
+            b.handle_timeout(b_now);
         }
         true
     }
@@ -355,6 +383,90 @@ fn ledbat_keeps_the_bottleneck_queue_near_target() {
         "worst queuing delay {worst:?}"
     );
     assert!(throughput > 900_000.0, "throughput {throughput:.0} B/s");
+}
+
+/// Send from A to B without a pause for `time`, and return the receive-side queuing delay B
+/// saw, sampled every 100 ms after the first two seconds.
+fn receive_delays(sim: &mut Sim, time: Duration) -> Vec<Duration> {
+    let chunk = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut next_sample = Duration::from_secs(2);
+    let mut seen = Vec::new();
+    while sim.elapsed() < time {
+        sim.a.write(&chunk).unwrap();
+        let elapsed = sim.elapsed();
+        if let Some(b) = &mut sim.b {
+            while b.read(&mut buf).unwrap().is_some_and(|n| n > 0) {}
+            if elapsed >= next_sample {
+                seen.push(b.stats().receive_queuing_delay.unwrap());
+                next_sample += Duration::from_millis(100);
+            }
+        }
+        assert!(sim.step(), "nothing left to do");
+    }
+    assert!(!seen.is_empty());
+    seen
+}
+
+fn mean(delays: &[Duration]) -> Duration {
+    delays.iter().sum::<Duration>() / u32::try_from(delays.len()).unwrap()
+}
+
+#[test]
+fn a_small_sender_window_reads_as_low_receive_delay() {
+    // 256 KiB per 40 ms is about 6.5 MB/s, on a link that carries 50.
+    let link = Link {
+        rate: Some(50_000_000.0),
+        ..Link::clean()
+    };
+    let cfg = Config {
+        send_buffer: 256 * 1024,
+        ..Config::default()
+    };
+    let mut sim = Sim::new(20, link, cfg);
+    let seen = receive_delays(&mut sim, Duration::from_secs(20));
+    let worst = seen.iter().max().unwrap();
+    assert!(*worst < Duration::from_millis(10), "worst {worst:?}");
+}
+
+#[test]
+fn a_full_queue_reads_as_high_receive_delay() {
+    let link = Link {
+        rate: Some(1_000_000.0),
+        ..Link::clean()
+    };
+    // Clocks that drift apart must not hide it.
+    for ppm in [0, 100, -100] {
+        let mut sim = Sim::new(21, link, Config::default());
+        sim.b_fast_ppm = ppm;
+        let seen = receive_delays(&mut sim, Duration::from_mins(5));
+        let (reads, real) = (mean(&seen), mean(&sim.net.queuing));
+        println!("{ppm} ppm: reads {reads:?}, really {real:?}");
+        assert!(
+            reads > Duration::from_millis(60) && reads.abs_diff(real) < Duration::from_millis(25),
+            "{ppm} ppm: reads {reads:?}, really {real:?}"
+        );
+    }
+}
+
+#[test]
+fn clock_drift_is_not_receive_delay() {
+    // Ten minutes at 100 ppm move the clocks 60 ms apart.
+    let cfg = Config {
+        send_buffer: 16 * 1024,
+        ..Config::default()
+    };
+    for ppm in [100, -100] {
+        let mut sim = Sim::new(22, Link::clean(), cfg);
+        sim.b_fast_ppm = ppm;
+        let seen = receive_delays(&mut sim, Duration::from_mins(10));
+        let worst = seen.iter().max().unwrap();
+        println!("{ppm} ppm: worst {worst:?}");
+        assert!(
+            *worst < Duration::from_millis(20),
+            "{ppm} ppm: worst {worst:?}"
+        );
+    }
 }
 
 #[test]

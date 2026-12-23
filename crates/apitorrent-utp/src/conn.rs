@@ -17,7 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use crate::config::Config;
-use crate::congestion::{Ledbat, Rtt};
+use crate::congestion::{Ledbat, ReceiveDelay, Rtt};
 use crate::packet::{self, HEADER_LEN, Header, Packet, PacketType, SelectiveAck, seq};
 
 /// The most packets in flight at once. Well under half the sequence space, so sequence
@@ -74,7 +74,10 @@ pub struct Stats {
     pub packets_in_flight: usize,
     pub srtt: Option<Duration>,
     pub rto: Duration,
+    /// The queuing delay of the packets we send, as the peer reports it.
     pub queuing_delay: Option<Duration>,
+    /// The queuing delay of the packets the peer sends us, as we measure it.
+    pub receive_queuing_delay: Option<Duration>,
     pub packets_sent: u64,
     pub packets_retransmitted: u64,
     pub packets_received: u64,
@@ -147,6 +150,7 @@ pub struct Connection {
 
     rtt: Rtt,
     ledbat: Ledbat,
+    receive_delay: ReceiveDelay,
     rto_deadline: Option<Instant>,
     connect_deadline: Option<Instant>,
     timeouts: u32,
@@ -186,6 +190,7 @@ impl Connection {
         Self {
             rtt: Rtt::new(cfg.initial_rto, cfg.min_rto, cfg.max_rto),
             ledbat: Ledbat::new(mss, cfg.send_buffer, cfg.target_delay),
+            receive_delay: ReceiveDelay::new(),
             last_adv_wnd: cfg.recv_buffer,
             peer_wnd: cfg.recv_buffer,
             state,
@@ -351,6 +356,7 @@ impl Connection {
             srtt: self.rtt.srtt(),
             rto: self.rtt.rto(),
             queuing_delay: self.ledbat.queuing_delay(),
+            receive_queuing_delay: self.receive_delay.queuing_delay(),
             packets_sent: self.packets_sent,
             packets_retransmitted: self.packets_retransmitted,
             packets_received: self.packets_received,
@@ -506,9 +512,12 @@ impl Connection {
         self.syn_ack_needed = false;
         let old_wnd = self.peer_wnd;
         self.peer_wnd = usize::try_from(h.wnd_size).unwrap_or(usize::MAX);
-        if h.timestamp_diff != 0 {
-            self.ledbat.on_delay_sample(now, h.timestamp_diff);
+        let reported = (h.timestamp_diff != 0).then_some(h.timestamp_diff);
+        if let Some(sample) = reported {
+            self.ledbat.on_delay_sample(now, sample);
         }
+        self.receive_delay
+            .on_packet(now, self.reply_micro, reported);
         let dup_candidate = h.ty == PacketType::State && pkt.payload.is_empty();
         self.process_ack(now, h.ack_nr, pkt.sack.as_ref(), dup_candidate);
 

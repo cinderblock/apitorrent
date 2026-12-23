@@ -107,8 +107,8 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 ## Steps
 
 - [x] 1. This plan.
-- [ ] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests. **Next.**
-- [ ] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
+- [x] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests.
+- [ ] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them. **Next.**
 - [ ] 4. The decision as a pure function, with tests. It only logs what it would do.
 - [ ] 5. The switch, behind a setting that is off, with loopback tests.
 - [ ] 6. Real clients in a build server slot. Go or stop.
@@ -123,7 +123,13 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 - `run_outbound` gets a boxed stream (`BoxIo`), so `UtpStream::stats()` is out of reach afterwards.
   Step 3 keeps a stats handle beside it.
 - `Stats.queuing_delay` is about packets we send. For downloads we need the delay of packets
-  coming in. We already compute it to report to the peer (`reply_micro`), but keep no baseline.
+  coming in. Step 2 added it as `Stats.receive_queuing_delay`.
+- Clock drift looks like a slowly growing queue: 100 parts per million add 60 ms in ten minutes.
+  Drift moves the two directions' delays apart, and a queue doesn't, so that part is taken out
+  once a minute. In the simulator, at 100 parts per million for ten minutes on an empty link, the
+  reading stayed at 12 ms or less. With a full queue it read 94–95 ms (the real mean was 83–110 ms),
+  and a 256 KiB sender window on a fast link read under 10 ms. So the decision's "little queuing"
+  limit should sit well above 12 ms.
 - libtorrent 2.0.11 looks for duplicates by IP address in `new_connection`. An open TCP connection
   with no handshake shouldn't count as one, because the peer doesn't know its torrent yet.
 - Transmission makes a new peer record for each inbound connection when its handshake ends. It
