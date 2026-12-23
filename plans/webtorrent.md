@@ -1,7 +1,7 @@
 # WebTorrent peers
 
 Step 22 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/webtorrent`, from `gaps/ssl-torrents`
-(`f8c9ec0d`), and joined with `gaps/i2p` (`07639836`), so it merges after both.
+(`f8c9ec0d`), and joined with `gaps/i2p` (`59a5fdd4`), so it merges after both.
 
 ## Goal
 
@@ -72,11 +72,18 @@ without WebSocket trackers has none.
 7. **Private torrents** use their own WebSocket trackers and nothing else. Addresses met over WebRTC
    never go into peer exchange, and are never dialed.
 8. **No STUN server unless the user names one.** No TURN. See "Questions".
-9. **Limits.** SDP 16 KiB, tracker messages 64 KiB, 16 candidates, 5 offers per announce, 50 seconds
-   per offer, 25 seconds to connect. An address that isn't public is never tried unless the tracker
+9. **Limits.** SDP 16 KiB, tracker messages 64 KiB, 5 offers per announce, 50 seconds per offer, 25
+   seconds to connect. Of the addresses a stranger names, at most 8 are tried, and 2 with one IP. The
+   session meets at most 24 peers at once this way and takes 10 offers a second. That is a budget of
+   its own, so that strangers can't use up the one for connections we open ourselves. The torrent is
+   asked first whether it wants the peer. An address that isn't public is never tried unless the tracker
    is on the LAN, so a stranger can't point us at a router. Blocklists and bans are checked for every
    address before anything is sent there.
-10. **When we have the same peer over TCP or uTP too**, that connection stays: it costs less.
+10. **What we know of our public address goes when packets leave from elsewhere.** Bound to an
+    interface, the network says when it changes. With any interface, a VPN that comes up changes the
+    way out without a word. The address packets leave from is compared before anything is learned or
+    offered, so the address from before isn't told to a tracker over the VPN.
+11. **When we have the same peer over TCP or uTP too**, that connection stays: it costs less.
 
 ## Where it is
 
@@ -97,18 +104,19 @@ without WebSocket trackers has none.
 - [x] Transfers with webtorrent 3.0.21 in headless Chromium 161, both ways, over a
       `bittorrent-tracker` 11.2.3 of our own
 - [x] Binary size and idle memory, measured
+- [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`)
 
 ## Checked with a real browser
 
-2026-12-23, in a throwaway [CI job](https://github.com/cinderblock/apitorrent/actions/runs/51323677598)
+2026-12-23, in a throwaway [CI job](https://github.com/cinderblock/apitorrent/actions/runs/51327322735)
 on Linux, with a debug build of the daemon, 24 MiB of random data, Chromium's own hiding of addresses
 (mDNS) left on, and no STUN server on either side. The data was the same each time.
 
 | | With the connection's start |
 | --- | --- |
-| apitorrent seeds, the browser downloads | 6.4 MiB/s |
-| The browser seeds, apitorrent downloads from a `.torrent` (it took our offer) | 7.5 MiB/s |
-| The browser seeds, apitorrent downloads from a magnet link (we took its offer) | 5.6 MiB/s |
+| apitorrent seeds, the browser downloads | 6.2 MiB/s |
+| The browser seeds, apitorrent downloads from a `.torrent` (it took our offer) | 6.0 MiB/s |
+| The browser seeds, apitorrent downloads from a magnet link (we took its offer) | 4.7 MiB/s |
 | Turned off | The tracker heard nothing, and is listed as not used |
 
 Both were on one machine. A browser behind NAT, Firefox, and Safari weren't tried.
@@ -126,6 +134,13 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   this crate and its tests were added. CI now builds with line numbers only.
 - A connection opened only to see its local address was closed again before the announce came. It now
   waits 10 seconds for one.
+
+- A `stopped` overtook the `started` before it: that one waits for the peer port and maybe for STUN.
+  The tracker then had a stopped torrent for good. Each announce carries a token now, which stopping
+  ends at once.
+- **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
+  offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
+  network settings prevents it for everything.
 
 ## Questions
 
