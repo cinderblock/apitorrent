@@ -13466,7 +13466,7 @@ msgstr "Ihre App hat Sie hierher geschickt, um Sie als <0>{displayName}</0> ({us
 
 #: src/settings/McpCard.tsx
 msgid "Your assistant connects to <0>{address}</0> with this token."
-msgstr "Der Assistent verbindet sich mit diesem Token mit <0>{address}</0>."
+msgstr "Mit diesem Token verbindet sich der Assistent unter <0>{address}</0>."
 
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."

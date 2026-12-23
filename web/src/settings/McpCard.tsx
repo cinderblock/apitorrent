@@ -38,7 +38,8 @@ export function McpCard({ draft, update }: Pick<DraftProps, "draft" | "update">)
         description={t`Uses the Model Context Protocol (MCP)`}
         checked={draft.mcp.enabled}
         onChange={(enabled) => update({ mcp: { enabled } })}
-      >
+      />
+      {draft.mcp.enabled && (
         <Note>
           {address ? (
             <Trans>
@@ -51,7 +52,7 @@ export function McpCard({ draft, update }: Pick<DraftProps, "draft" | "update">)
           )}{" "}
           <Help />
         </Note>
-      </ToggleRow>
+      )}
     </SettingCard>
   );
 }
