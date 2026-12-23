@@ -120,6 +120,13 @@ iPhone. RSS, search, and qBittorrent's preferences are expected to stay empty or
 
 - Files being moved are in neither place for a moment. A result compared just then would be remembered
   as no match for 90 days, so nothing is compared while a move runs (`move_lock`).
+- The engine gave `a.mkv` and `a.nfo` the same temporary name when each needed its own copy
+  (`with_extension`), so pieces written at once could mix them up. Older than cross-seeding, but that
+  meets it most. Each file has its own name now (`storage::beside`).
+- `crates/apitorrentd/tests/notifications.rs` approves the notifications plugin by version, so it
+  changes with the plugin's version.
+- A peer that turns the engine away isn't tried again for 60 s (`RETRY_AFTER`): in a test, add the
+  torrent first and start its peer after that.
 - The setting that moves finished files also moves torrents that finished before it was turned on. A
   test that turns it on has to exempt the original.
 - A match can have missing files and also fail to be added, or need a copy (when incomplete ones are

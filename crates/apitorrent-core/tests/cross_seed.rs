@@ -433,23 +433,23 @@ async fn one_that_differs_is_only_offered_and_downloading_it_leaves_the_original
     })
     .await
     .unwrap();
-    let theirs_id = id_of(&theirs);
-    let t = Arc::new(Torrent::from_bytes(&theirs).unwrap());
+    let added = core.add_cross_seed(&k(&id), &found.id).await.unwrap();
+    assert_eq!(added, id_of(&theirs));
+    // Only then the peer: one that is turned away waits a minute before it tries again.
+    until("it was checked", async || {
+        let s = core.store().get(&k(&added))?;
+        (s.state == TorrentState::Downloading).then_some(())
+    })
+    .await;
     let handle = peer
         .add_torrent(AddTorrent {
             peers: vec![format!("127.0.0.1:{}", core.peer_port()).parse().unwrap()],
-            ..AddTorrent::new(t, seed_dir)
+            ..AddTorrent::new(Arc::new(Torrent::from_bytes(&theirs).unwrap()), seed_dir)
         })
         .unwrap();
-    let added = core.add_cross_seed(&k(&id), &found.id).await.unwrap();
-    assert_eq!(added, theirs_id);
     until("the rest is downloaded", async || {
-        handle
-            .add_peers(vec![
-                format!("127.0.0.1:{}", core.peer_port()).parse().unwrap(),
-            ])
-            .await;
         let s = core.store().get(&k(&added))?;
+        assert_eq!(s.error, None);
         (s.state == TorrentState::Seeding).then_some(())
     })
     .await;
