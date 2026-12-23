@@ -328,16 +328,24 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   itself refuses a socket pinned to an interface that is gone.
 - No socket closes while the other side may still send. Linux answers for a socket that a
   program has closed, and routes some of those answers as if it had never been pinned: the
-  last ACK over IPv6, resets, and ICMP "port unreachable". They carry no data, but they show
-  the address of a peer, tracker, or DNS server to the ordinary network. So
+  last ACK over IPv6, resets, and ICMP "port unreachable". All of them show the address of a
+  peer, tracker, or DNS server to the ordinary network, and an "unreachable" also quotes the
+  datagram it refuses: the name that was looked up, say. So
   `apitorrent_netif::Connection` says goodbye and keeps its socket until the other side has
   closed too, also when the connection is given up while it opens; one cut short, by a slow
   peer or the end of the program, is reset, which goes through the pin and leaves nothing to
-  resend. `Datagrams` keeps a UDP socket 5 seconds for late answers. reqwest opens and closes
+  resend. `Datagrams`, which every UDP socket but LSD's is, stays open 5 seconds for what comes
+  late, and gives its port up at once when a new socket of ours needs it. A peer port that closes
+  tells its uTP and WebRTC peers, so they stop sending to it. A WebRTC peer that is still
+  connecting can't be told before it has our keys, so that connection is finished first, if that
+  takes less than half a second. Until the port is gone, it resets uTP peers that still send. When
+  the program ends, `Session::stop` closes everything bound to an interface, then waits 1.5 seconds
+  with the sockets still open (on Linux, and only if an interface is up). reqwest opens and closes
   its own sockets, so bound HTTP requests go through hyper over `Connection`s instead
   (`apitorrent-tracker`'s `bound` module), with the same rules.
-- What stays out of a program's hands is Linux's answers to packets for a port that is closed,
-  such as a peer's after apitorrent stopped. They go wrong only where the machine's default
+- What stays out of a program's hands is Linux's answers to packets that come later, or to a
+  program that was killed: a DHT node or a peer that still knows the address, or a tracker that
+  took longer to answer. They go wrong only where the machine's default
   route isn't the interface's, and a rule for the interface's addresses ends it:
   `ip rule add from <address> lookup <table>`, with a default route through the interface in
   that table (and the same with `ip -6`).

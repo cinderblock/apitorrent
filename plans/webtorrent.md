@@ -177,7 +177,8 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   ([run](https://github.com/cinderblock/apitorrent/actions/runs/51370811393)). The two hangs noted in
   `ISSUES.md` before left no stacks, so that they were this one is likely, not shown.
 - The repeats also found what isn't WebTorrent's either: when the server stops, a DNS or tracker answer
-  that comes just after is refused around the VPN. About 1 run in 240, on master too. In `ISSUES.md`.
+  that comes just after is refused around the VPN. About 1 run in 240, on master too. Fixed on
+  `fix/stop-leak`: step 11 of `plans/bind-interface.md`.
 - **With any interface and a VPN for IPv4 only, IPv6 still leaves by the ordinary connection**, and an
   offer names that address, as trackers and the DHT see it too. Choosing the VPN's interface in the
   network settings prevents it for everything.

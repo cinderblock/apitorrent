@@ -72,12 +72,12 @@ fn only_a_new_way_out_is_a_new_generation() {
         dns: vec!["10.2.0.9".parse().unwrap()],
         ..wg0()
     };
-    n.apply(find(&to_wg0(), &[other_dns], None));
+    n.refresh_from(&[other_dns]);
     assert_eq!(n.generation(), 0, "other DNS servers drop nothing");
     // The same name and address on a new device: sockets pinned to the old one are dead.
-    n.apply(find(&to_wg0(), &[Interface { index: 8, ..wg0() }], None));
+    n.refresh_from(&[Interface { index: 8, ..wg0() }]);
     assert_eq!(n.generation(), 1);
-    n.apply(find(&to_wg0(), &[], None));
+    n.refresh_from(&[]);
     assert_eq!(n.generation(), 2);
 }
 
@@ -165,7 +165,7 @@ async fn work_ends_when_the_network_changes() {
         let n = n.clone();
         async move { n.hold_from(before, std::future::pending::<()>()).await }
     });
-    n.apply(find(&to_wg0(), &[], None));
+    n.refresh_from(&[]);
     assert_eq!(held.await.unwrap(), Err(Changed));
     assert_eq!(n.hold_from(before, async { 5 }).await, Err(Changed));
 }
@@ -287,6 +287,31 @@ async fn a_dropped_udp_socket_takes_late_answers() {
     let taken = |port| std::net::UdpSocket::bind(("127.0.0.1", port)).is_err();
     assert!(taken(port_of(&loopback())));
     assert!(!taken(port_of(&Net::unbound())), "nothing holds this one");
+}
+
+/// The peer port opens again at once after a change, though its old socket stays a little.
+#[tokio::test]
+async fn a_dropped_udp_socket_makes_room_for_a_new_one() {
+    let n = loopback();
+    let at = n.udp(false).unwrap().local_addr().unwrap();
+    for _ in 0..3 {
+        let again = n.udp_at(at).unwrap();
+        assert_eq!(again.local_addr().unwrap(), at);
+        assert!(n.udp_at(at).is_err(), "one in use doesn't make room");
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_net_stays_closed() {
+    let n = loopback();
+    let generation = n.generation();
+    n.stop();
+    assert_ne!(n.generation(), generation, "what is under way is dropped");
+    n.set_in_use(true);
+    n.refresh();
+    assert_eq!(n.path(), Path::Standby);
+    assert!(n.udp(false).is_err());
+    assert!(n.seen().is_up());
 }
 
 /// A name whose first address leads nowhere is reached by its other family.

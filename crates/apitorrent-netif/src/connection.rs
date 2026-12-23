@@ -1,9 +1,12 @@
 //! Closing sockets without leaving the end of them to the system.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::ops::Deref;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -18,8 +21,20 @@ use crate::Net;
 /// open, so that it can be closed.
 const CLOSING: Duration = Duration::from_secs(10);
 
-/// How long a UDP socket stays for answers that come late.
+/// How long a UDP socket stays for what comes late.
 const LATE: Duration = Duration::from_secs(5);
+
+/// How often one of those is read, if it answers.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// The answer to a datagram that comes once its socket was dropped, if it needs one.
+pub type LateAnswer = fn(&[u8]) -> Option<Vec<u8>>;
+
+/// Sockets that were dropped and stay a little, with their ports.
+type Late = HashMap<u64, (u16, std::net::UdpSocket)>;
+
+/// Those of the whole process, which shares its ports.
+static KEPT: LazyLock<Mutex<Late>> = LazyLock::new(Mutex::default);
 
 /// A TCP connection that closes through its own socket.
 ///
@@ -197,14 +212,16 @@ impl AsyncWrite for Connection {
     }
 }
 
-/// A UDP socket for asking something. On a bound [`Net`] it stays open a little after it is
-/// dropped: the system answers a datagram for a closed port with "unreachable", by whatever
-/// route it likes, and that packet quotes who was asked.
+/// A UDP socket. On a bound [`Net`] it stays open a little after it is dropped: Linux answers a
+/// datagram for a closed port with "unreachable", by whatever route it likes, and that packet
+/// quotes the datagram: who sent it, and what it says. Whoever opens a socket on the same port
+/// through a [`Net`] gets the port at once.
 #[derive(Debug)]
 pub struct Datagrams {
     /// `None` once dropped.
     socket: Option<UdpSocket>,
     bound: bool,
+    answer: Option<LateAnswer>,
 }
 
 impl Datagrams {
@@ -212,7 +229,13 @@ impl Datagrams {
         Self {
             socket: Some(socket),
             bound,
+            answer: None,
         }
+    }
+
+    /// What to say to whoever still sends once this is dropped, so that they stop.
+    pub fn answer_late(&mut self, answer: LateAnswer) {
+        self.answer = Some(answer);
     }
 }
 
@@ -230,10 +253,78 @@ impl Drop for Datagrams {
             && let Some(socket) = self.socket.take()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
+            let Some(kept) = Kept::new(socket) else {
+                return;
+            };
+            let answer = self.answer;
             runtime.spawn(async move {
-                tokio::time::sleep(LATE).await;
-                drop(socket);
+                let end = tokio::time::Instant::now() + LATE;
+                if let Some(answer) = answer {
+                    while tokio::time::Instant::now() < end && kept.answer(answer) {
+                        tokio::time::sleep(LOOK_EVERY).await;
+                    }
+                }
+                tokio::time::sleep_until(end).await;
+                drop(kept);
             });
         }
     }
+}
+
+/// An entry of [`KEPT`]. It goes when this does, if it is still there.
+struct Kept(u64);
+
+impl Kept {
+    /// The socket is read only if it answers. Otherwise what comes stays in its buffer, or is lost
+    /// once that is full. Either way the system has nothing to refuse.
+    fn new(socket: UdpSocket) -> Option<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let socket = socket.into_std().ok()?;
+        let port = socket.local_addr().ok()?.port();
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        kept().insert(id, (port, socket));
+        Some(Self(id))
+    }
+
+    /// Answer what has come. Returns whether the socket is still there.
+    fn answer(&self, answer: LateAnswer) -> bool {
+        const AT_ONCE: usize = 1_000;
+        let kept = kept();
+        let Some((_, socket)) = kept.get(&self.0) else {
+            return false;
+        };
+        let mut buf = [0; 2048];
+        for _ in 0..AT_ONCE {
+            match socket.recv_from(&mut buf) {
+                Ok((n, from)) => {
+                    if let Some(reply) = answer(&buf[..n]) {
+                        // It fails when the network is gone, and then nobody waits for it.
+                        let _ = socket.send_to(&reply, from);
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                // An error of an earlier send, or a datagram too long for the buffer.
+                Err(_) => {}
+            }
+        }
+        true
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        kept().remove(&self.0);
+    }
+}
+
+fn kept() -> MutexGuard<'static, Late> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Close the dropped sockets on `port`, for one that needs it now. Returns whether there were any.
+pub(crate) fn release(port: u16) -> bool {
+    let mut kept = kept();
+    let before = kept.len();
+    kept.retain(|_, (p, _)| *p != port);
+    kept.len() < before
 }

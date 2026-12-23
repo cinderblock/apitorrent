@@ -134,6 +134,21 @@ impl Shared {
         Ok(new)
     }
 
+    /// Close every way out over a network interface for good. Returns whether something may still
+    /// arrive on one.
+    pub(crate) fn stop_networks(&self) -> bool {
+        let planner = self.planner.lock().unwrap_or_else(PoisonError::into_inner);
+        let uplinks = self.uplinks();
+        let nets = uplinks.iter().map(|u| &u.net);
+        let nets = nets.chain(planner.kept.values().map(|k| &k.net));
+        let mut reachable = false;
+        for net in nets.filter(|n| n.is_bound()) {
+            reachable |= net.seen().is_up();
+            net.stop();
+        }
+        reachable
+    }
+
     /// An uplink for each interface named, bound as the sets say.
     fn make_uplinks(
         &self,

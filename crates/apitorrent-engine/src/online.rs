@@ -202,7 +202,7 @@ pub(crate) fn hub(shared: &Arc<Shared>, uplink: &Uplink) -> Option<Hub> {
 }
 
 /// Pass on what arrives on a socket that only WebRTC uses.
-async fn receive(socket: Arc<tokio::net::UdpSocket>, hub: Hub) {
+async fn receive(socket: Arc<apitorrent_netif::Datagrams>, hub: Hub) {
     let mut buf = vec![0; 2048];
     loop {
         match socket.recv_from(&mut buf).await {
@@ -277,7 +277,7 @@ pub(crate) async fn open_first(
 async fn close(uplink: &Uplink) {
     let mut old = std::mem::take(&mut *uplink.online());
     if let Some(hub) = old.rtc.take() {
-        hub.close();
+        hub.leave().await;
     }
     for socket in uplink.dialer.set_utp(Vec::new()) {
         socket.close().await;

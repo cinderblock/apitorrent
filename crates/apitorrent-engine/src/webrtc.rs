@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use apitorrent_metainfo::Sha1Hash;
-use apitorrent_netif::{Net, is_public};
+use apitorrent_netif::{Datagrams, Net, is_public};
 use apitorrent_rtc::{Channel, Hub, Port, Reach, Sending, TheirOffer};
 use apitorrent_tracker::ws::{
     Ends, Introduction, MAX_OFFERS, OfferId, Reply, Seek, Wanted, WebSocketTrackers,
@@ -34,7 +34,6 @@ use apitorrent_tracker::{AnnounceEvent, AnnounceRequest};
 use apitorrent_utp::UtpSocket;
 use apitorrent_wire::PeerId;
 use tokio::io::AsyncWriteExt as _;
-use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::address::{PeerAddr, Transport};
@@ -251,7 +250,7 @@ pub(crate) enum Sockets {
     Utp(Vec<UtpSocket>),
     /// Of its own, with uTP off. The tasks that read them own them, so that the port is free
     /// once those end.
-    Own(Vec<(SocketAddr, Weak<UdpSocket>)>),
+    Own(Vec<(SocketAddr, Weak<Datagrams>)>),
 }
 
 impl Port for PeerPort {

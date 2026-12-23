@@ -35,7 +35,7 @@ use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::watch;
 
 pub use address::is_public;
-pub use connection::{Connection, Datagrams};
+pub use connection::{Connection, Datagrams, LateAnswer};
 pub use interface::{Interface, V6, interfaces, with_networks};
 
 /// How often to look at the interfaces (see [`Net::refresh_from`]).
@@ -193,6 +193,8 @@ impl From<Changed> for io::Error {
 struct Wanted {
     binding: Option<Binding>,
     in_use: bool,
+    /// For good: see [`Net::stop`].
+    stopped: bool,
 }
 
 struct Inner {
@@ -249,6 +251,7 @@ impl Net {
                 wanted: Mutex::new(Wanted {
                     binding,
                     in_use: true,
+                    stopped: false,
                 }),
                 seen: watch::Sender::new(path.clone()),
                 state: watch::Sender::new(State {
@@ -299,8 +302,16 @@ impl Net {
     pub fn set_in_use(&self, in_use: bool) {
         let mut wanted = self.wanted();
         wanted.in_use = in_use;
-        let seen = self.seen();
-        self.apply(if in_use { seen } else { Path::Standby });
+        self.apply(&wanted);
+    }
+
+    /// Put it on standby for good, whatever is asked of it later. For the end of the program:
+    /// what is under way is dropped and nothing new begins, while the sockets stay for what is
+    /// still to arrive (see [`Datagrams`] and [`Connection`]).
+    pub fn stop(&self) {
+        let mut wanted = self.wanted();
+        wanted.stopped = true;
+        self.apply(&wanted);
     }
 
     /// Update the path from the system. The caller holds the lock, so an older look can't
@@ -323,10 +334,16 @@ impl Net {
             seen.clone_from(&path);
             changed
         });
-        self.apply(if wanted.in_use { path } else { Path::Standby });
+        self.apply(wanted);
     }
 
-    fn apply(&self, path: Path) {
+    /// Use the interface as it was last seen, or don't. The caller holds the lock.
+    fn apply(&self, wanted: &Wanted) {
+        let path = if wanted.in_use && !wanted.stopped {
+            self.seen()
+        } else {
+            Path::Standby
+        };
         self.inner.state.send_if_modified(|s| {
             if s.path == path {
                 return false;
@@ -556,18 +573,16 @@ impl Net {
             None if v6 => Ipv6Addr::UNSPECIFIED.into(),
             None => Ipv4Addr::UNSPECIFIED.into(),
         };
-        let socket = open(SocketAddr::new(local, port), Type::DGRAM, link)?;
-        UdpSocket::from_std(socket.into()).map(|s| Datagrams::new(s, link.is_some()))
+        open_udp(SocketAddr::new(local, port), link)
     }
 
     /// A UDP socket bound to `local`, an address from [`listen_on`](Self::listen_on).
-    pub fn udp_at(&self, local: SocketAddr) -> io::Result<UdpSocket> {
-        let socket = open(local, Type::DGRAM, self.state().link()?)?;
-        UdpSocket::from_std(socket.into())
+    pub fn udp_at(&self, local: SocketAddr) -> io::Result<Datagrams> {
+        open_udp(local, self.state().link()?)
     }
 
     /// The addresses of `host`, in the order to try them. Bound, only the families the
-    /// interface has an address in.
+    /// interface has an address in, and given up when the network changes.
     pub async fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         if is_i2p_host(host) {
             return Err(io::Error::other(ONLY_OVER_I2P));
@@ -579,7 +594,9 @@ impl Net {
         let ips = if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
             vec![ip.to_canonical()]
         } else {
-            self.resolver(state.generation, link)?.lookup(host).await?
+            let resolver = self.resolver(state.generation, link)?;
+            self.hold_from(state.generation, Box::pin(resolver.lookup(host)))
+                .await??
         };
         let out: Vec<SocketAddr> = ips
             .into_iter()
@@ -667,6 +684,17 @@ fn open(local: SocketAddr, kind: Type, link: Option<&Link>) -> io::Result<Socket
     socket.set_nonblocking(true)?;
     socket.bind(&local.into())?;
     Ok(socket)
+}
+
+/// [`open`] for UDP. A socket dropped a moment ago makes room for it.
+fn open_udp(local: SocketAddr, link: Option<&Link>) -> io::Result<Datagrams> {
+    let socket = match open(local, Type::DGRAM, link) {
+        Err(e) if e.kind() == io::ErrorKind::AddrInUse && connection::release(local.port()) => {
+            open(local, Type::DGRAM, link)?
+        }
+        opened => opened?,
+    };
+    UdpSocket::from_std(socket.into()).map(|s| Datagrams::new(s, link.is_some()))
 }
 
 /// Where `binding` leads, given the machine's interfaces. `before`: the link in use, whose

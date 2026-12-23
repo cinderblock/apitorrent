@@ -230,6 +230,49 @@ async fn nothing_goes_to_an_address_that_is_refused() {
     }
 }
 
+/// Whoever isn't told goes on sending until it gives the connection up as lost, much later.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_side_that_leaves_says_so() {
+    let (a, b) = (end().await, end().await);
+    let (_here, mut there) = connect(&a, &b).await;
+    a.hub.leave().await;
+    assert!(a.hub.is_empty());
+    let ended = tokio::time::timeout(Duration::from_secs(3), there.stream.read(&mut [0; 8])).await;
+    assert!(matches!(ended.expect("nobody told it"), Ok(0) | Err(_)));
+}
+
+/// The other side may have the keys before we do, and SCTP refuses to close while it opens.
+/// Whenever we go, it hears of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_says_so_while_connecting_too() {
+    for port_goes in [true, false] {
+        for after in (5..=100).step_by(5).map(Duration::from_millis) {
+            let (a, b) = (end().await, end().await);
+            let (offer, offered) = a.hub.offer(&a.reach).unwrap();
+            let (answer, answering) = answer(&b, &offer);
+            let there = tokio::spawn(answering.connect(LIMIT));
+            let here = tokio::spawn(async move { offered.accept(&answer, LIMIT).await });
+            tokio::time::sleep(after).await;
+            if port_goes {
+                a.hub.leave().await;
+                assert!(a.hub.is_empty());
+            } else {
+                // Nobody wants the connection any more. The port stays.
+                here.abort();
+                drop(here.await);
+            }
+            let ended = async {
+                let Ok(mut channel) = there.await.unwrap() else {
+                    return;
+                };
+                while matches!(channel.stream.read(&mut [0; 8]).await, Ok(1..)) {}
+            };
+            let ended = tokio::time::timeout(Duration::from_secs(4), ended).await;
+            assert!(ended.is_ok(), "{after:?}, port goes: {port_goes}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_closed_port_ends_its_connections() {
     let (a, b) = (end().await, end().await);
