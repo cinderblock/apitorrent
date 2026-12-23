@@ -219,8 +219,8 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    live status: 21.3 ms against apitorrent's 17.8 (was 6.82 without). Earlier-run counts are now 34
    of 125 with a round above load 8, none mostly busy. Neon review done, 5 findings applied; the main
    one: rqbit's disturbed S5-0 round (`r4`, stop 43 s) turns an rqbit win on stop into a tie, now
-   said in both reports. Left: the user's reading, fstrim
-   and unmount of the bench disk (not while Router M0 is timing, until ~8:15 AM PST).
+   said in both reports. Left: the user's reading.
+   Bench disk trimmed, unmounted, and detached 2026-12-23 8:31 AM PST; the image file is kept.
    Pushes to master wait for the orchestrator thread's go too.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
