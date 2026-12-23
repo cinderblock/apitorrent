@@ -2615,13 +2615,14 @@ async fn peers_added_by_hand_say_what_stops_them() {
     let [now] = <[ByHand; 1]>::try_from(add(&[other.listen_addr()]).await).unwrap();
     assert_eq!(end(now).await, Ok(()));
 
-    // Nobody is there.
-    let gone = {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        l.local_addr().unwrap()
-    };
+    // Nobody is there. The port stays taken meanwhile, without listening: a session of another
+    // test could get it, and has the same torrent.
+    let taken = tokio::net::TcpSocket::new_v4().unwrap();
+    taken.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let gone = taken.local_addr().unwrap();
     let [failed] = <[ByHand; 1]>::try_from(add(&[gone]).await).unwrap();
     assert!(end(failed).await.is_err_and(|why| !why.is_empty()));
+    drop(taken);
     // Nor are we somebody.
     let [own] = <[ByHand; 1]>::try_from(add(&[leecher.listen_addr()]).await).unwrap();
     assert!(end(own).await.is_err());
