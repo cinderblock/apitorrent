@@ -188,9 +188,13 @@ impl Staged {
             }
             ids.get(&w.space).inspect(|id| w.space = **id).is_some()
         });
+        s.media
+            .shared
+            .retain_mut(|m| ids.get(&m.space).inspect(|id| m.space = **id).is_some());
         // The network interfaces are this machine's. Settings without a password would keep
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);
+        s.media.tvs.clone_from(&now.media.tvs);
         s.proxy.password.get_or_insert_default();
         s.proxy.password_set = false;
         s.unpack_passwords.get_or_insert_default();

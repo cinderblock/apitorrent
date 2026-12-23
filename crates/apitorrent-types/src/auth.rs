@@ -56,6 +56,9 @@ pub enum TokenPurpose {
     Api,
     /// Only `/mcp`, for an AI assistant (the Model Context Protocol).
     Assistant,
+    /// Only the shared media (`/media/shared`), for another server that shows it to TVs. It
+    /// can't change anything, whatever its scope was asked to be.
+    Media,
 }
 
 /// How a session was signed in.

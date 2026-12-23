@@ -60,6 +60,7 @@ pub(crate) fn purpose_str(p: TokenPurpose) -> &'static str {
     match p {
         TokenPurpose::Api => "api",
         TokenPurpose::Assistant => "assistant",
+        TokenPurpose::Media => "media",
     }
 }
 
@@ -68,6 +69,7 @@ fn purpose_from(s: &str) -> Option<TokenPurpose> {
     match s {
         "api" => Some(TokenPurpose::Api),
         "assistant" => Some(TokenPurpose::Assistant),
+        "media" => Some(TokenPurpose::Media),
         _ => None,
     }
 }

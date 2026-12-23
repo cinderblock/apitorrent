@@ -58,6 +58,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         trash: apitorrent_types::trash::TrashSettings::default(),
         read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
+        media: apitorrent_types::media::MediaSettings::default(),
         networks: Some(NetworkSettings::default()),
     }
 }
@@ -361,6 +362,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     crate::unfinished::validate(&s.unfinished)?;
     crate::skip::validate(&s.skip_files)?;
     crate::backup::validate(&s.backup)?;
+    crate::media::validate(&s.media)?;
     if s.trash.keep_days > MAX_KEEP_DAYS {
         return Err(format!(
             "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"

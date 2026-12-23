@@ -84,11 +84,19 @@ fn usable_v6(a: &V6) -> bool {
 /// Every interface on this machine. Reads the system's tables, so call it off the async
 /// threads.
 pub fn interfaces() -> Vec<Interface> {
+    with_networks().into_iter().map(|(i, _)| i).collect()
+}
+
+/// Every interface, and its own IPv4 networks: each address it has, with the length of the
+/// prefix it shares with the others there. For telling who is on an interface's network from
+/// who only reaches it. As [`interfaces`], call it off the async threads.
+pub fn with_networks() -> Vec<(Interface, Vec<(Ipv4Addr, u8)>)> {
     netdev::get_interfaces()
         .into_iter()
         .map(|i| {
             let dns = dns_servers(&i);
-            Interface {
+            let networks = i.ipv4.iter().map(|n| (n.addr(), n.prefix_len())).collect();
+            let interface = Interface {
                 name: match &i.friendly_name {
                     Some(f) if cfg!(windows) => f.clone(),
                     _ => i.name.clone(),
@@ -113,7 +121,8 @@ pub fn interfaces() -> Vec<Interface> {
                     .collect(),
                 gateway: i.gateway.as_ref().and_then(|g| g.ipv4.first().copied()),
                 dns,
-            }
+            };
+            (interface, networks)
         })
         .collect()
 }

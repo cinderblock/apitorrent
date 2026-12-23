@@ -27,6 +27,7 @@ pub mod leftovers;
 pub mod library;
 pub mod links;
 pub mod log;
+pub mod media;
 pub mod memory;
 pub mod moves;
 pub mod network;
@@ -852,6 +853,9 @@ pub struct Settings {
     /// Automatic backups, and where backups go.
     #[serde(default)]
     pub backup: backup::BackupSettings,
+    /// The films, music, and pictures shared with TVs and with other apitorrent servers.
+    #[serde(default)]
+    pub media: media::MediaSettings,
     /// The network interfaces torrent traffic uses. Applies at once. A settings update
     /// without it keeps the stored ones, so a client that doesn't know this setting can't
     /// send traffic out another way; the API always gives it.
@@ -880,6 +884,7 @@ impl Settings {
         s.blocklist.source = s.blocklist.public_source();
         s.new_torrent_trackers.clear();
         s.watch_folders.clear();
+        s.media = media::MediaSettings::default();
         s
     }
 }
