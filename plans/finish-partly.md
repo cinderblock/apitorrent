@@ -107,6 +107,7 @@ iPhone. RSS, search, and qBittorrent's preferences are expected to stay empty or
 6. [x] Phone apps: requests checked, instructions for the user
 7. [x] Gemini's review of new texts
 8. [x] Rebase, push, report to the coordinating thread
+9. [x] The new screens in a headless browser: light and dark, 1280, 390, and 320 px, English and German
 
 ## Findings
 
@@ -135,6 +136,13 @@ iPhone. RSS, search, and qBittorrent's preferences are expected to stay empty or
   (clones are used too), and dropping why there is a pause between searches.
 - qRemote's switch for automatic torrent management gets an error: apitorrent has no such mode, and always
   says it is off.
+- In the browser, with long names: the search status in the settings card and an indexer's error in the
+  dialog went past the edge on phones. `.s-status` keeps to its card now, in every settings card.
+- The dialog stayed stuck when its first request failed, and kept an old error after the server
+  answered again. It asks again until it gets an answer now.
+- `.s-card-body > :is(…)` in `settings.css` outranks two classes: a rule for one card needs three.
+- A plugin's own texts (its description and settings) are English in every language: they come from its
+  manifest, which has no translations.
 
 ## Things not to do
 

@@ -54,8 +54,8 @@ describe("cross-seeding", () => {
     expect(describeMatch({ ...MATCH, obstacle: "failed", missing: [], missingCount: 0 }).text).toBe("It couldn't be added. The server's log says why.");
     expect(describeMatch({ ...MATCH, obstacle: "failed" }).tone).toBe("warn");
     expect(describeMatch({ ...MATCH, added: true }).tone).toBe("ok");
-    expect(missingFiles(MATCH)).toBe("a.nfo, b.srt");
-    expect(missingFiles({ ...MATCH, missingCount: 7 })).toBe("a.nfo, b.srt, and 5 more");
+    expect(missingFiles(MATCH)).toEqual(["a.nfo", "b.srt"]);
+    expect(missingFiles({ ...MATCH, missingCount: 7 })).toEqual(["a.nfo", "b.srt", "and 5 more"]);
   });
 
   test("a match that was added can't be added again", () => {
@@ -76,7 +76,8 @@ describe("cross-seeding", () => {
     expect(html({ indexers: 0 })).toContain("no indexers");
     expect(html({})).toContain("Every finished torrent");
     expect(html({ left: 12 })).toContain("12 finished torrents");
-    expect(html({}, false)).not.toContain("finished torrent");
+    // With nothing to say, it takes no room.
+    expect(html({}, false)).toBe("");
   });
 
   test("settings are checked as the server does", () => {
