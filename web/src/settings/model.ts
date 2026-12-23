@@ -94,9 +94,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries", "mcp"],
     visible: always,
   },
   {

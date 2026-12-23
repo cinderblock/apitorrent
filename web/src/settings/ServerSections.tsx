@@ -26,6 +26,7 @@ import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { McpCard } from "./McpCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
@@ -412,6 +413,8 @@ export function NetworkSection(props: DraftProps) {
       </SettingCard>
 
       <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
+
+      <McpCard {...props} />
     </>
   );
 }

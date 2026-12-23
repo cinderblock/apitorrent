@@ -22,6 +22,7 @@ import { createPasskey, passkeysSupported } from "./webauthn";
 import { DevicesSection, readPairCode } from "./DevicesSection";
 import { useSpaceContext } from "../spaces/context";
 import { desktop, isDesktop } from "../desktop/bridge";
+import { ConnectAssistant } from "../settings/McpCard";
 import { ROLE_TEXT } from "../users/format";
 
 interface Props {
@@ -437,8 +438,8 @@ function TokensSection({
       <h3><Trans>API tokens</Trans></h3>
       <p className="muted">
         <Trans>
-          For scripts and other apps. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
-          manage passkeys, passwords or other tokens.
+          For scripts, other apps, and AI assistants. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
+          manage passkeys, passwords, or other tokens.
         </Trans>
         {spaces && space && (
           <>
@@ -650,6 +651,7 @@ function ShowToken({ created, onClose }: { created: CreatedToken; onClose: () =>
       <p className="token-box">
         <code>{created.token}</code>
       </p>
+      {created.info.purpose === "assistant" && <ConnectAssistant />}
       <div className="actions">
         <button
           type="button"
