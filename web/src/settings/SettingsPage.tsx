@@ -466,11 +466,11 @@ function SectionBody({
         <>
           <NetworkSection {...props} />
           <PeerCountriesCard {...props} />
-          {serverAdmin && <MediaCards {...props} />}
         </>
       )}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
+      {section.id === "media" && <MediaCards {...props} />}
       {section.id === "bans" && (
         <>
           <BlocklistCard {...props} />
