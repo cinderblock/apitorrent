@@ -930,6 +930,7 @@ msgid "{more, plural, one {# more line is also invalid.} other {# more lines are
 msgstr "{more, plural, other {另有 # 行也无效。}}"
 
 #: src/components/CreateTorrent.tsx
+#: src/components/crossSeedModel.ts
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, other {以及另外 # 个}}"
 
@@ -1086,10 +1087,6 @@ msgstr "{name} 的角色"
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
 msgstr "{name} 的服务器角色"
-
-#: src/components/crossSeedModel.ts
-msgid "{names}, and {more} more"
-msgstr "{names} 等，另有 {more} 个"
 
 #: src/components/PiecesTab.tsx
 msgid "{number} downloading"

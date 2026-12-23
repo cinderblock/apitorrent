@@ -930,6 +930,7 @@ msgid "{more, plural, one {# more line is also invalid.} other {# more lines are
 msgstr "{more, plural, one {# autre ligne n’est pas valide non plus.} many {# autres lignes ne sont pas valides non plus.} other {# autres lignes ne sont pas valides non plus.}}"
 
 #: src/components/CreateTorrent.tsx
+#: src/components/crossSeedModel.ts
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {et # de plus} many {et # de plus} other {et # de plus}}"
 
@@ -1086,10 +1087,6 @@ msgstr "Rôle de {name}"
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
 msgstr "Rôle de {name} sur le serveur"
-
-#: src/components/crossSeedModel.ts
-msgid "{names}, and {more} more"
-msgstr "{names} et {more} de plus"
 
 #: src/components/PiecesTab.tsx
 msgid "{number} downloading"

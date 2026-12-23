@@ -29,27 +29,31 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
   const [state, setState] = useState<CrossSeedState | null>(null);
   const [indexers, setIndexers] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Apart from what a button failed with: it goes away once the server answers again.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
 
   const load = useCallback(() => {
-    crossSeedApi.state(id).then(setState, (e: unknown) => setError(describeError(e)));
-  }, [id]);
-  useEffect(() => {
-    load();
-    crossSeedApi.overview().then(
-      (o) => setIndexers(o.indexers),
-      (e: unknown) => setError(describeError(e)),
+    Promise.all([crossSeedApi.state(id), crossSeedApi.overview()]).then(
+      ([s, o]) => {
+        setState(s);
+        setIndexers(o.indexers);
+        setLoadError(null);
+      },
+      (e: unknown) => setLoadError(describeError(e)),
     );
-  }, [load]);
+  }, [id]);
+  useEffect(load, [load]);
   const working = state !== null && state.phase !== "idle";
+  const polling = working || loadError !== null;
   useEffect(() => {
-    if (!working) return;
+    if (!polling) return;
     const timer = setInterval(load, POLL_MS);
     return () => clearInterval(timer);
-  }, [working, load]);
+  }, [polling, load]);
 
   async function act(f: () => Promise<unknown>) {
     setBusy(true);
@@ -116,9 +120,9 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
           <Trans>You can search for it again after {ph({ time: formatTime(state.againAt) })}.</Trans>
         </p>
       )}
-      {error && (
+      {(error ?? loadError) && (
         <p className="error-text" role="alert">
-          {error}
+          {error ?? loadError}
         </p>
       )}
       <div className="actions">
