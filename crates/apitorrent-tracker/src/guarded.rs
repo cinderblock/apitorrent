@@ -8,7 +8,8 @@
 //! - Bodies are read up to a limit ([`read_capped`]).
 //!
 //! The plugin host's `fetch` is built from these parts, with its own rules about which
-//! hosts a plugin may ask. [`PublicFetch`] is the plain download of a file.
+//! hosts a plugin may ask. [`PublicFetch`] is the plain download of a file: whole
+//! ([`get`](PublicFetch::get)), or as it comes ([`open`](PublicFetch::open)).
 
 use std::error::Error;
 use std::net::SocketAddr;
@@ -18,6 +19,8 @@ use std::time::Duration;
 use apitorrent_netif::{Net, is_public};
 use apitorrent_proxy::Proxy;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::HeaderMap;
+use reqwest::{Method, Request, Response};
 use url::{Host, Url};
 
 use crate::TrackerError;
@@ -196,6 +199,60 @@ pub enum Fetched {
     Magnet(String),
 }
 
+/// What a URL led to, before its body is read.
+#[derive(Debug)]
+pub enum Opened {
+    /// The answer at the end of the redirects, whatever its status.
+    Answer(Answer),
+    /// It redirected to a magnet link.
+    Magnet(String),
+}
+
+/// A server's answer, its body still to come.
+#[derive(Debug)]
+pub struct Answer {
+    pub response: Response,
+    /// Where it came from, after redirects.
+    pub url: Url,
+    /// The network it comes over: reading the body belongs in [`Line::hold`].
+    pub line: Line,
+}
+
+/// The network that a connection was made over.
+#[derive(Debug, Clone)]
+pub struct Line {
+    net: Net,
+    generation: u64,
+}
+
+impl Line {
+    /// Run `work`, unless the network changes first: then it is dropped, with the
+    /// connections it holds. The error is worded for the user.
+    pub async fn hold<F: Future>(&self, work: F) -> Result<F::Output, String> {
+        self.net
+            .hold_from(self.generation, work)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Why a URL couldn't be opened. Worded for the user, without the URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    /// It may not be asked: trying again won't help.
+    Refused(String),
+    /// The network or the server failed.
+    Failed(String),
+}
+
+impl OpenError {
+    pub fn into_message(self) -> String {
+        match self {
+            Self::Refused(m) | Self::Failed(m) => m,
+        }
+    }
+}
+
 /// Downloads files from public addresses. Its errors are worded for the user and leave the
 /// URL out, which may hold a passkey.
 #[derive(Debug, Clone)]
@@ -243,41 +300,65 @@ impl PublicFetch {
     }
 
     async fn follow(&self, url: &str, max: usize) -> Result<Fetched, String> {
-        let mut url = Url::parse(url.trim()).map_err(|e| format!("it isn't a URL: {e}"))?;
-        for _ in 0..=MAX_REDIRECTS {
-            self.check(&url)?;
-            let (generation, client) = self.http.client().map_err(|e| e.to_string())?;
-            let hop = async {
-                let resp = client.get(&url).await.map_err(|e| describe(&e))?;
-                let location = resp
-                    .headers()
-                    .get(reqwest::header::LOCATION)
-                    .and_then(|v| v.to_str().ok());
-                if is_redirect(resp.status().as_u16())
-                    && let Some(location) = location
-                {
-                    return next_hop(&url, location).map(Err);
-                }
-                if !resp.status().is_success() {
-                    return Err(format!("the website answered HTTP {}", resp.status()));
-                }
-                read_capped(resp, max).await.map(Ok)
-            };
-            let hop = self
-                .http
-                .net()
-                .hold_from(generation, hop)
-                .await
-                .map_err(|e| e.to_string())??;
-            match hop {
-                Ok(body) => return Ok(Fetched::Body(body)),
-                Err(next) if next.scheme() == "magnet" => {
-                    return Ok(Fetched::Magnet(next.into()));
-                }
-                Err(next) => url = next,
-            }
+        let url = Url::parse(url.trim()).map_err(|e| format!("it isn't a URL: {e}"))?;
+        let answer = match self.open(url, |_| HeaderMap::new()).await {
+            Ok(Opened::Magnet(uri)) => return Ok(Fetched::Magnet(uri)),
+            Ok(Opened::Answer(answer)) => answer,
+            Err(e) => return Err(e.into_message()),
+        };
+        let status = answer.response.status();
+        if !status.is_success() {
+            return Err(format!("the website answered HTTP {status}"));
         }
-        Err("too many redirects".to_owned())
+        let body = read_capped(answer.response, max);
+        answer.line.hold(body).await?.map(Fetched::Body)
+    }
+
+    /// Ask for `url` and follow its redirects, but leave the body for the caller to read.
+    /// `headers` gives the headers for each URL on the way: what is meant for one server must
+    /// not reach the next. [`Strict::timeout`] covers each request with its body.
+    pub async fn open(
+        &self,
+        mut url: Url,
+        headers: impl Fn(&Url) -> HeaderMap,
+    ) -> Result<Opened, OpenError> {
+        for _ in 0..=MAX_REDIRECTS {
+            self.check(&url).map_err(OpenError::Refused)?;
+            let (generation, client) = self
+                .http
+                .client()
+                .map_err(|e| OpenError::Failed(e.to_string()))?;
+            let line = Line {
+                net: self.http.net().clone(),
+                generation,
+            };
+            let mut request = Request::new(Method::GET, url.clone());
+            *request.headers_mut() = headers(&url);
+            let response = line
+                .hold(client.send(request))
+                .await
+                .map_err(OpenError::Failed)?
+                .map_err(|e| OpenError::Failed(describe(&e)))?;
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok());
+            if is_redirect(response.status().as_u16())
+                && let Some(location) = location
+            {
+                url = next_hop(&url, location).map_err(OpenError::Refused)?;
+                if url.scheme() == "magnet" {
+                    return Ok(Opened::Magnet(url.into()));
+                }
+                continue;
+            }
+            return Ok(Opened::Answer(Answer {
+                response,
+                url,
+                line,
+            }));
+        }
+        Err(OpenError::Refused("too many redirects".to_owned()))
     }
 
     /// Whether this URL may be asked, as the first one or after a redirect.

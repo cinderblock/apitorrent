@@ -262,6 +262,7 @@ dependencies = [
  "apitorrent-dht",
  "apitorrent-dlna",
  "apitorrent-engine",
+ "apitorrent-fetch",
  "apitorrent-i2p",
  "apitorrent-import",
  "apitorrent-memory",
@@ -439,6 +440,29 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "x509-parser",
+]
+
+[[package]]
+name = "apitorrent-fetch"
+version = "0.5.0"
+dependencies = [
+ "apitorrent-metainfo",
+ "apitorrent-netif",
+ "apitorrent-proxy",
+ "apitorrent-tracker",
+ "base64 0.23.1",
+ "hex",
+ "httpdate",
+ "percent-encoding",
+ "serde",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
 ]
 
 [[package]]
