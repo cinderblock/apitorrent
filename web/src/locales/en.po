@@ -2354,6 +2354,22 @@ msgstr "Again"
 msgid "Age"
 msgstr "Age"
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr "AI assistant"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr "AI assistant: read and control"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr "AI assistant: read only"
+
+#: src/settings/McpCard.tsx
+msgid "AI assistants"
+msgstr "AI assistants"
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr "all"
@@ -2533,6 +2549,10 @@ msgstr "Always, with force proxy."
 msgctxt "color"
 msgid "Amber"
 msgstr "Amber"
+
+#: src/settings/McpCard.tsx
+msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
+msgstr "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
@@ -2741,6 +2761,10 @@ msgstr "As the torrent has it"
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
 msgstr "Asks the router to open the peer and DHT ports, so peers outside can connect in"
+
+#: src/settings/McpCard.tsx
+msgid "Assistants can't connect yet. A server admin can turn this on in Settings, under Network."
+msgstr "Assistants can't connect yet. A server admin can turn this on in Settings, under Network."
 
 #: src/components/announce.ts
 msgid "at {time}"
@@ -5383,8 +5407,8 @@ msgid "For one torrent, the folder must be inside one of the space's storage roo
 msgstr "For one torrent, the folder must be inside one of the space's storage roots."
 
 #: src/auth/AccountPage.tsx
-msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
-msgstr "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
+msgid "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
+msgstr "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
 
 #: src/components/DetailPane.tsx
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
@@ -5752,6 +5776,10 @@ msgstr "How the list on a wide screen shows which torrents are selected, for act
 #: src/rules/RuleEditor.tsx
 msgid "How the title is matched"
 msgstr "How the title is matched"
+
+#: src/settings/McpCard.tsx
+msgid "How to connect Claude, VS Code, and other assistants"
+msgstr "How to connect Claude, VS Code, and other assistants"
 
 #: src/settings/BlocklistCard.tsx
 msgid "https://… or /path/on/the/server"
@@ -6598,6 +6626,10 @@ msgstr "left out {count}"
 #: src/rules/cleanup.ts
 msgid "less than {size} free on its drive"
 msgstr "less than {size} free on its drive"
+
+#: src/settings/McpCard.tsx
+msgid "Let assistants connect"
+msgstr "Let assistants connect"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Let every user on the server read it"
@@ -9195,6 +9227,10 @@ msgstr "Reachable at {addresses}"
 msgid "Reached; it seeds on until these change"
 msgstr "Reached; it seeds on until these change"
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr "Read and control"
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr "Read in idle time at up to"
@@ -10130,6 +10166,10 @@ msgstr "Scheduled to turn off: {at} <0>({utc})</0>."
 #: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "Scheduled to turn on: {at} <0>({utc})</0>."
+
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
+msgstr "Scripts and apps"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
@@ -11374,6 +11414,10 @@ msgstr "That didn't work. Check your passkey or password and try again."
 msgid "That folder is outside this space's storage roots."
 msgstr "That folder is outside this space's storage roots."
 
+#: src/settings/McpCard.tsx
+msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
+
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "The alias path must be relative to the download directory, with no “..”."
@@ -11535,8 +11579,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants"
+msgstr "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12390,8 +12434,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12878,6 +12922,10 @@ msgstr "Use this folder"
 msgid "Use this name"
 msgstr "Use this name"
 
+#: src/settings/McpCard.tsx
+msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
+
 #: src/components/StorageStatus.tsx
 msgid "Used"
 msgstr "Used"
@@ -12886,6 +12934,10 @@ msgstr "Used"
 msgctxt "invitation"
 msgid "Used"
 msgstr "Used"
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
+msgstr "Used by"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."
@@ -12924,6 +12976,10 @@ msgstr "Users"
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
 msgstr "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
+
+#: src/settings/McpCard.tsx
+msgid "Uses the Model Context Protocol (MCP)"
+msgstr "Uses the Model Context Protocol (MCP)"
 
 #: src/settings/peerCountries.ts
 msgid "Using {database}, made on {made}."
@@ -13526,6 +13582,10 @@ msgstr "You're signed in as {displayName} ({name})."
 #: src/auth/EnrollPage.tsx
 msgid "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
 msgstr "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
+
+#: src/settings/McpCard.tsx
+msgid "Your assistant connects to <0>{address}</0> with this token."
+msgstr "Your assistant connects to <0>{address}</0> with this token."
 
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."

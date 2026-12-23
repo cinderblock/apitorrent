@@ -2354,6 +2354,22 @@ msgstr ""
 msgid "Age"
 msgstr ""
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "AI assistants"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr ""
@@ -2532,6 +2548,10 @@ msgstr ""
 #: src/spaces/spaceSwitcherModel.ts
 msgctxt "color"
 msgid "Amber"
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr ""
 
 #: src/components/ReachabilityTip.tsx
@@ -2740,6 +2760,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "Assistants can't connect yet. A server admin can turn this on in Settings, under Network."
 msgstr ""
 
 #: src/components/announce.ts
@@ -5383,7 +5407,7 @@ msgid "For one torrent, the folder must be inside one of the space's storage roo
 msgstr ""
 
 #: src/auth/AccountPage.tsx
-msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
+msgid "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -5751,6 +5775,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "How the title is matched"
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "How to connect Claude, VS Code, and other assistants"
 msgstr ""
 
 #: src/settings/BlocklistCard.tsx
@@ -6597,6 +6625,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "less than {size} free on its drive"
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "Let assistants connect"
 msgstr ""
 
 #: src/settings/ReadOnlyFolderCard.tsx
@@ -9195,6 +9227,10 @@ msgstr ""
 msgid "Reached; it seeds on until these change"
 msgstr ""
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr ""
@@ -10129,6 +10165,10 @@ msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -11374,6 +11414,10 @@ msgstr ""
 msgid "That folder is outside this space's storage roots."
 msgstr ""
 
+#: src/settings/McpCard.tsx
+msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr ""
+
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr ""
@@ -11535,7 +11579,7 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr ""
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -12390,7 +12434,7 @@ msgid "Tracker passkeys"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -12878,6 +12922,10 @@ msgstr ""
 msgid "Use this name"
 msgstr ""
 
+#: src/settings/McpCard.tsx
+msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr ""
+
 #: src/components/StorageStatus.tsx
 msgid "Used"
 msgstr ""
@@ -12885,6 +12933,10 @@ msgstr ""
 #: src/users/format.ts
 msgctxt "invitation"
 msgid "Used"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
@@ -12923,6 +12975,10 @@ msgstr ""
 
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "Uses the Model Context Protocol (MCP)"
 msgstr ""
 
 #: src/settings/peerCountries.ts
@@ -13525,6 +13581,10 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
+msgstr ""
+
+#: src/settings/McpCard.tsx
+msgid "Your assistant connects to <0>{address}</0> with this token."
 msgstr ""
 
 #: src/auth/AccountPage.tsx

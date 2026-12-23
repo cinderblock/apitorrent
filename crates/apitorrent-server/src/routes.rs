@@ -156,6 +156,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "log",
         // `PATCH /spaces/{slug}`, and `SpaceView.icon` and `color`.
         "space-badges",
+        // `/mcp`, `Settings.mcp`, and `CreateTokenRequest.purpose`.
+        "mcp",
     ]
     .map(str::to_owned)
     .into();

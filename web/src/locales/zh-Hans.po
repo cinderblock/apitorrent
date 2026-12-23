@@ -2354,6 +2354,22 @@ msgstr "再次输入"
 msgid "Age"
 msgstr "发布时间"
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr "AI 助手"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr "AI 助手：读取和控制"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr "AI 助手：只读"
+
+#: src/settings/McpCard.tsx
+msgid "AI assistants"
+msgstr "AI 助手"
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr "全部"
@@ -2533,6 +2549,10 @@ msgstr "开启强制代理时始终如此。"
 msgctxt "color"
 msgid "Amber"
 msgstr "琥珀色"
+
+#: src/settings/McpCard.tsx
+msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
+msgstr "AI 助手可以查看你的种子、添加新种子并控制它们。它使用 API 令牌登录，权限绝不会超过创建该令牌的人。"
 
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
@@ -2741,6 +2761,10 @@ msgstr "按种子原样"
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
 msgstr "请求路由器开放节点端口和 DHT 端口，以便外部节点连入"
+
+#: src/settings/McpCard.tsx
+msgid "Assistants can't connect yet. A server admin can turn this on in Settings, under Network."
+msgstr "助手目前还无法连接。服务器管理员可以在“设置”的“网络”中开启。"
 
 #: src/components/announce.ts
 msgid "at {time}"
@@ -5383,8 +5407,8 @@ msgid "For one torrent, the folder must be inside one of the space's storage roo
 msgstr "对于单个种子，文件夹必须在该空间的某个存储根目录内。"
 
 #: src/auth/AccountPage.tsx
-msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
-msgstr "供脚本和其他应用使用。请求时以 <0>Authorization: Bearer <token></0> 发送。令牌不能管理通行密钥、密码或其他令牌。"
+msgid "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
+msgstr "供脚本、其他应用和 AI 助手使用。请求时以 <0>Authorization: Bearer <token></0> 发送。令牌不能管理通行密钥、密码或其他令牌。"
 
 #: src/components/DetailPane.tsx
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
@@ -5752,6 +5776,10 @@ msgstr "宽屏上的列表如何显示哪些种子已选中，以便执行操作
 #: src/rules/RuleEditor.tsx
 msgid "How the title is matched"
 msgstr "标题的匹配方式"
+
+#: src/settings/McpCard.tsx
+msgid "How to connect Claude, VS Code, and other assistants"
+msgstr "如何连接 Claude、VS Code 和其他助手"
 
 #: src/settings/BlocklistCard.tsx
 msgid "https://… or /path/on/the/server"
@@ -6598,6 +6626,10 @@ msgstr "未选择 {count} 个"
 #: src/rules/cleanup.ts
 msgid "less than {size} free on its drive"
 msgstr "所在驱动器可用空间少于 {size}"
+
+#: src/settings/McpCard.tsx
+msgid "Let assistants connect"
+msgstr "允许助手连接"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Let every user on the server read it"
@@ -9195,6 +9227,10 @@ msgstr "可通过 {addresses} 访问"
 msgid "Reached; it seeds on until these change"
 msgstr "已达到；更改限制之前会继续做种"
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr "读取和控制"
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr "空闲时的最高读取速度"
@@ -10130,6 +10166,10 @@ msgstr "计划关闭时间：{at} <0>（{utc}）</0>。"
 #: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "计划开启时间：{at} <0>（{utc}）</0>。"
+
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
+msgstr "脚本和应用"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
@@ -11374,6 +11414,10 @@ msgstr "登录失败。请检查通行密钥或密码，然后重试。"
 msgid "That folder is outside this space's storage roots."
 msgstr "该文件夹不在此空间的存储根目录内。"
 
+#: src/settings/McpCard.tsx
+msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "地址是 <0>{address}</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "别名路径必须是相对于下载目录的路径，且不含“..”。"
@@ -11535,8 +11579,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "导入功能会在此服务器上查找 {clients}，并保留每个种子的文件、进度和分类。"
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、代理，以及节点所在国家/地区"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants"
+msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、代理、节点所在国家/地区，以及 AI 助手"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -12390,8 +12434,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker Passkey"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
+msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12878,6 +12922,10 @@ msgstr "使用此文件夹"
 msgid "Use this name"
 msgstr "使用此名称"
 
+#: src/settings/McpCard.tsx
+msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "使用服务器的地址，并在末尾加上 <0>/mcp</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+
 #: src/components/StorageStatus.tsx
 msgid "Used"
 msgstr "已使用"
@@ -12886,6 +12934,10 @@ msgstr "已使用"
 msgctxt "invitation"
 msgid "Used"
 msgstr "已使用"
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
+msgstr "使用者"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."
@@ -12924,6 +12976,10 @@ msgstr "用户"
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
 msgstr "使用 DB-IP 的免费数据库，约 4 MB。服务器从 download.db-ip.com 下载，每月更新一次，但仅在有人查看有节点的种子时才会下载。"
+
+#: src/settings/McpCard.tsx
+msgid "Uses the Model Context Protocol (MCP)"
+msgstr "使用 Model Context Protocol (MCP)"
 
 #: src/settings/peerCountries.ts
 msgid "Using {database}, made on {made}."
@@ -13526,6 +13582,10 @@ msgstr "当前以 {displayName}（{name}）的身份登录。"
 #: src/auth/EnrollPage.tsx
 msgid "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
 msgstr "应用将你带到这里，以 <0>{displayName}</0>（{username}）的身份登录。请先为此浏览器创建通行密钥：以后就用它在这里登录。账号的其他内容不会改变。此链接只能使用一次，有效期至 {expires}。"
+
+#: src/settings/McpCard.tsx
+msgid "Your assistant connects to <0>{address}</0> with this token."
+msgstr "你的助手使用此令牌连接到 <0>{address}</0>。"
 
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."

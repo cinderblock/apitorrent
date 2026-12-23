@@ -59,6 +59,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
         networks: Some(NetworkSettings::default()),
+        mcp: apitorrent_types::McpSettings::default(),
     }
 }
 

@@ -867,6 +867,18 @@ pub struct Settings {
     #[serde(default)]
     #[ts(as = "network::NetworkSettings")]
     pub networks: Option<network::NetworkSettings>,
+    /// The server for AI assistants, at `/mcp`.
+    #[serde(default)]
+    pub mcp: McpSettings,
+}
+
+/// The Model Context Protocol server, which lets AI assistants use apitorrent with an API
+/// token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct McpSettings {
+    pub enabled: bool,
 }
 
 impl Settings {

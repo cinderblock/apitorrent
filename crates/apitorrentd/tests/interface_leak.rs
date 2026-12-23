@@ -628,6 +628,7 @@ impl Admin {
         let request = CreateTokenRequest {
             name: "test".into(),
             scope: TokenScope::Full,
+            purpose: apitorrent_auth::TokenPurpose::Api,
             expires_in_days: None,
         };
         let made = self

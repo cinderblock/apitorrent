@@ -1,6 +1,6 @@
 //! Requests to the server.
 
-use apitorrent_client::Remote;
+use apitorrent_client::{RawResponse, Remote};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -9,6 +9,7 @@ use crate::problem::{Problem, Result};
 #[derive(Debug, Clone)]
 pub(crate) struct Api {
     remote: Remote,
+    space: Option<String>,
     /// `/api/v1`, or `/s/<space>/api/v1`.
     prefix: String,
 }
@@ -20,7 +21,21 @@ impl Api {
             Some(s) if apitorrent_types::spaces::valid_slug(s) => format!("/s/{s}/api/v1"),
             Some(s) => return Err(Problem::Usage(format!("not a space's short name: {s}"))),
         };
-        Ok(Self { remote, prefix })
+        Ok(Self {
+            remote,
+            space: space.map(str::to_owned),
+            prefix,
+        })
+    }
+
+    /// Pass a message of the Model Context Protocol on. The answer comes whatever its status.
+    pub(crate) async fn mcp(
+        &self,
+        headers: &[(&str, &str)],
+        message: Vec<u8>,
+    ) -> Result<RawResponse> {
+        let space = self.space.as_deref();
+        Ok(self.remote.mcp(space, headers, message).await?)
     }
 
     async fn send(&self, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Vec<u8>> {

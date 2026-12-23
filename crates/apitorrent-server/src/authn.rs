@@ -9,11 +9,16 @@
 //! 3. The session cookie.
 //!
 //! Requests from an app in the same process (see `embed`) are the machine's owner, before
-//! any of that: they carry a marker no network request can.
+//! any of that: they carry a marker no network request can. So do the requests an assistant's
+//! tools make (see `mcp`), which are the assistant's own caller's.
 //!
 //! Everything except [`PUBLIC`] needs a caller. Writes (anything but `GET`/`HEAD`) need one
-//! that may write: not a `read` token and not a viewer. Under `/auth/`, the auth crate makes
+//! that may write: not a `read` token and not a viewer. A `POST` to `/mcp` isn't one: each tool
+//! it uses is checked here again, by the request it makes. Under `/auth/`, the auth crate makes
 //! its own, finer decisions.
+//!
+//! An API token may be for one part of the server only ([`purpose_allows`]). Everywhere else
+//! it is refused, plugins' routes included, except on the [`PUBLIC`] endpoints.
 //!
 //! Then the request's space (see `space`): every signed-in request outside `/auth/` and
 //! [`PUBLIC`] gets one, or a 404. Writes need the `user` role there or better, except to what
@@ -34,6 +39,7 @@ use axum::response::{IntoResponse, Response};
 
 use apitorrent_auth::{ClientMeta, Principal};
 use apitorrent_plugin_api::PluginRouteAuth;
+use apitorrent_types::auth::TokenPurpose;
 
 use crate::routes::error;
 use crate::{AppState, AuthMode, TrustedProxies};
@@ -108,6 +114,21 @@ fn personal(path: &str) -> bool {
         path.strip_prefix(p)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
+}
+
+/// Whether a token for `purpose` works at a path (relative to `/api/v1`). A purpose lists what
+/// it allows, so a new route is refused to it until it is named here.
+fn purpose_allows(purpose: TokenPurpose, _method: &Method, path: &str) -> bool {
+    match purpose {
+        TokenPurpose::Api => true,
+        TokenPurpose::Assistant => path == crate::mcp::PATH,
+    }
+}
+
+/// Whether a request only reads. Opening the sync socket does, whether by GET (HTTP/1.1) or
+/// CONNECT (h2).
+fn reads(method: &Method, path: &str) -> bool {
+    matches!(*method, Method::GET | Method::HEAD | Method::CONNECT) || path == crate::mcp::PATH
 }
 
 /// Endpoints a session waiting for its second factor may use.
@@ -320,24 +341,33 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         })
         .unwrap_or_default()
         .to_owned();
-    let mut ctx = RequestCtx {
-        meta: ClientMeta {
-            ip: client_ip(peer, headers, &s.proxies),
-            user_agent: headers
-                .get(header::USER_AGENT)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned),
+    let as_caller = req.extensions().get::<crate::mcp::AsCaller>().cloned();
+    let for_tool = as_caller.is_some();
+    let mut ctx = match as_caller {
+        Some(crate::mcp::AsCaller(caller)) => RequestCtx {
+            plugin_auth,
+            space: None,
+            ..caller
         },
-        // Built-in TLS, or a trusted proxy that terminated it.
-        secure: s.tls.is_some() || forwarded_https(peer, headers, &s.proxies),
-        host,
-        base: req
-            .extensions()
-            .get::<crate::base_path::Base>()
-            .map_or_else(|| "".into(), |b| b.0.clone()),
-        principal: None,
-        plugin_auth,
-        space: None,
+        None => RequestCtx {
+            meta: ClientMeta {
+                ip: client_ip(peer, headers, &s.proxies),
+                user_agent: headers
+                    .get(header::USER_AGENT)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned),
+            },
+            // Built-in TLS, or a trusted proxy that terminated it.
+            secure: s.tls.is_some() || forwarded_https(peer, headers, &s.proxies),
+            host,
+            base: req
+                .extensions()
+                .get::<crate::base_path::Base>()
+                .map_or_else(|| "".into(), |b| b.0.clone()),
+            principal: None,
+            plugin_auth,
+            space: None,
+        },
     };
     let mut stale_cookie = false;
     let mut via_cookie = false;
@@ -348,6 +378,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         b => b,
     };
     match (&s.auth, bearer) {
+        _ if for_tool => {}
         _ if in_process => ctx.principal = Some(owner()),
         (_, Some(Err(()))) => {
             return unauthorized("invalid_token", "use `Authorization: Bearer <token>`");
@@ -410,6 +441,14 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         ctx.principal = None;
     }
     let decision = match &ctx.principal {
+        Some(p) if !public && !for_tool && !purpose_allows(p.purpose(), req.method(), path) => {
+            Err(error(
+                StatusCode::FORBIDDEN,
+                "token_purpose",
+                "this API token works only in another part of the server",
+            )
+            .into_response())
+        }
         _ if plugin_auth => Ok(()),
         None if public => Ok(()),
         None => Err(unauthorized("unauthenticated", "sign in first")),
@@ -422,8 +461,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
             .into_response())
         }
         Some(p) => {
-            // Opening the sync socket is a read, whether by GET (HTTP/1.1) or CONNECT (h2).
-            let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::CONNECT);
+            let reads = reads(req.method(), path);
             let own = personal(path) && p.may_read() && !p.read_only_credential();
             if path.starts_with("/auth/")
                 || (reads && p.may_read())
@@ -469,7 +507,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
             }
             Some(p) => {
                 let here = crate::space::resolve(&s, &p, prefix.as_deref(), &ctx.host)?;
-                let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::CONNECT);
+                let reads = reads(req.method(), path);
                 // A plugin-authenticated route decides for itself (it is told `mayWrite`).
                 if !reads
                     && !plugin_auth
@@ -572,6 +610,18 @@ mod tests {
             HeaderValue::from_static("Basic Zm9v"),
         );
         assert_eq!(bearer(&h), Some(Err(())));
+    }
+
+    #[test]
+    fn purposes() {
+        let get = |purpose, path| purpose_allows(purpose, &Method::GET, path);
+        for path in ["/torrents", "/sync", "/metrics", "/plugins/qb/x", "/mcp"] {
+            assert!(get(TokenPurpose::Api, path), "{path}");
+        }
+        assert!(get(TokenPurpose::Assistant, "/mcp"));
+        for path in ["/torrents", "/sync", "/metrics", "/plugins/qb/x", "/mcp/x"] {
+            assert!(!get(TokenPurpose::Assistant, path), "{path}");
+        }
     }
 
     #[test]

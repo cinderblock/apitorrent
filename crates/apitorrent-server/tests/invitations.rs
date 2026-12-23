@@ -369,6 +369,7 @@ async fn space_admins_invite_only_into_their_own_space() {
             &apitorrent_auth::CreateTokenRequest {
                 name: "script".into(),
                 scope: apitorrent_auth::TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &apitorrent_auth::ClientMeta::default(),
@@ -829,6 +830,7 @@ async fn existing_users_join_with_their_account() {
             &apitorrent_auth::CreateTokenRequest {
                 name: "script".into(),
                 scope: apitorrent_auth::TokenScope::Full,
+                purpose: apitorrent_auth::TokenPurpose::Api,
                 expires_in_days: None,
             },
             &apitorrent_auth::ClientMeta::default(),

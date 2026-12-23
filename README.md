@@ -1249,6 +1249,17 @@ apitorrent remove 3fa9 --trash
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
   `docker exec apitorrent apitorrent list`.
 
+## AI assistants
+
+An AI assistant, such as Claude Code, Claude Desktop, or VS Code, can list your torrents, find out
+why one is stuck, add new ones, and control them. It connects over MCP (Model Context Protocol),
+which is off until a server admin turns it on in Settings → Network → AI assistants.
+
+Make an AI assistant token on your Account page. It works only for MCP, can be read only, and
+never gives the assistant more rights than you have. Removing torrents takes two calls, so the
+assistant can show you what would go before it confirms, and files go to the trash by default.
+[Connecting an AI assistant](docs/mcp.md) has the steps.
+
 ## Prometheus
 
 `/metrics` has the server's figures in Prometheus' text format: torrents by state, speeds, bytes

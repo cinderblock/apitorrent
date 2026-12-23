@@ -56,6 +56,7 @@ fn tokens(f: &AuthFixture) -> (String, String) {
                 &CreateTokenRequest {
                     name: format!("{scope:?}"),
                     scope,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,

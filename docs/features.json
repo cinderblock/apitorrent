@@ -1470,10 +1470,11 @@
         },
         {
           "name": "MCP server",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": "yes"
-          }
+          },
+          "notes": "AI assistants connect over the Model Context Protocol at `/mcp`, or through `apitorrent mcp` if they start a local program. Off until you turn it on. Their tokens work only for MCP, and can be read only."
         }
       ]
     },

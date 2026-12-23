@@ -36,6 +36,7 @@ mod library_routes;
 mod link_routes;
 mod listen;
 mod log_routes;
+mod mcp;
 mod metrics;
 mod openapi;
 mod plugin_credentials;
@@ -68,7 +69,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, header};
-use axum::routing::get;
+use axum::routing::{any, get};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt as _};
@@ -278,9 +279,14 @@ pub(crate) fn build_router(
     let api = Router::from(api())
         .fallback(routes::not_found)
         .layer(signed_in());
+    let mcp = mcp::router(state.clone(), api.clone().with_state(state.clone()));
     let mut app = Router::new()
         .route("/health", get(health))
         .route("/metrics", get(metrics::handler).layer(signed_in()))
+        .merge(mcp.layer(signed_in()))
+        // Programs look here for how to sign in. There is nothing, and the web UI's page would
+        // say otherwise.
+        .route("/.well-known/{*path}", any(routes::not_found))
         .nest("/api/v1", api);
     let under_base = axum::middleware::from_fn(base_path::web_ui);
     match &config.web_ui {
