@@ -483,12 +483,14 @@ What differs from qBittorrent: completion times are approximate, and `sync/maind
 sends a full update.
 
 **Phone apps** for qBittorrent connect the same way. The API was checked against the source code of
-[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and
-[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), covering every call they make for
-torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop version was
-also tried with apitorrent; neither app has been tested on a phone yet. Their pages for RSS, search,
-the log, and qBittorrent's preferences stay empty or show an error, because those are handled on
-apitorrent's own pages, not in this API.
+[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS),
+[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), and
+[qRemote](https://github.com/taylorcox75/qRemote) (iPhone, in the App Store), covering the calls they
+make for torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop
+version was also tried with apitorrent; none of the apps has been tested on a phone yet. In
+qRemote, enter the host with the URL base after it, choose API Key, and paste the token. The apps'
+pages for RSS, search, the log, and qBittorrent's preferences stay empty or show an error, because
+those are handled on apitorrent's own pages, not in this API.
 
 ### Adding from a link (`remote-add`)
 

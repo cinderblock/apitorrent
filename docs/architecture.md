@@ -1127,10 +1127,10 @@ They prove the plugin API, and they ship in the box:
     totals are its all-time totals, a peer's relevance is 0 unless it has the whole torrent, and
     `sync/maindata` and `sync/torrentPeers` are always full updates.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr, cross-seed, qBitController (Android and iOS), and qBitControl (iPhone), multipart
-    layouts included, and end to end in Rust. The two phone apps' conversations are written from
-    their source, and check every field their models need. qBitController's desktop build was also run
-    against a daemon; neither app was run on a phone.
+    autobrr, cross-seed, qBitController (Android and iOS), qBitControl (iPhone), and qRemote
+    (iPhone), multipart layouts included, and end to end in Rust. The three phone apps'
+    conversations are written from their source, and check the fields they show. qBitController's
+    desktop build was also run against a daemon; none of the apps was run on a phone.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and
