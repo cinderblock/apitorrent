@@ -25,6 +25,7 @@ import { Tooltip } from "./Tooltip";
 import "./queueDrag.css";
 
 const ROW_HEIGHT = 30;
+const HEAD_HEIGHT = 30;
 
 /** The drag data type of a column header being moved. */
 const COLUMN_DRAG = "application/x-apitorrent-column";
@@ -346,7 +347,8 @@ interface Props {
 /** The width of the checkbox column (px). */
 const CHECK_WIDTH_PX = 20;
 const COLUMN_GAP_PX = 8;
-const ROW_HORIZONTAL_PADDING_PX = 12 + 12 + 28;
+/** Left padding, then the room for the column button and its fade (.table-head, .tr in styles.css). */
+const ROW_HORIZONTAL_PADDING_PX = 12 + 48;
 
 /** The header's box: checked when every row is selected, a dash when some are. */
 function AllBox({ rows, selected, onSelect }: { rows: TorrentSummary[]; selected: ReadonlySet<string>; onSelect: (ids: Set<string>) => void }) {
@@ -391,7 +393,6 @@ export function TorrentTable({
   onQueuePlace,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const headScroller = useRef<HTMLDivElement>(null);
   const [prefs, setPrefs] = useState<ColumnPrefs | null>(loadColumnPrefs);
   const [choosing, setChoosing] = useState(false);
   const [headerMenu, setHeaderMenu] = useState<{ anchor: Point; column: Column | null } | null>(null);
@@ -439,6 +440,8 @@ export function TorrentTable({
     getScrollElement: () => scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
+    // The header sticks over the top of the scroller, so that much less of the rows shows.
+    scrollPaddingEnd: HEAD_HEIGHT,
     rangeExtractor: (range: Range) => {
       const shown = defaultRangeExtractor(range);
       const pinned = dragSource.current;
@@ -658,88 +661,171 @@ export function TorrentTable({
 
   return (
     <div className={`table ${resizing ? "table-resizing" : ""}`} role="grid" aria-rowcount={rows.length} aria-multiselectable="true">
-      <div className="table-head-wrap">
-        <div
-          className="table-head-scroll"
-          ref={headScroller}
-          onContextMenu={(e) => {
-            if (e.shiftKey) return;
-            e.preventDefault();
-            e.stopPropagation();
-            const cell = (e.target as Element).closest<HTMLElement>("[data-col-id]");
-            const colId = cell?.dataset.colId;
-            setHeaderMenu({ anchor: { x: e.clientX, y: e.clientY }, column: colId ? (BY_ID.get(colId) ?? null) : null });
-          }}
-        >
-          <div className="table-head" role="row" style={{ gridTemplateColumns: template, minWidth: minTableWidth }}>
-            {checkboxes && <AllBox rows={rows} selected={selected} onSelect={(ids) => onSelect(ids, ids.size === 0 ? null : focus)} />}
-            {columns.map((c, i) => (
-              <div
-                key={c.id}
-                data-col-id={c.id}
-                role="columnheader"
-                aria-sort={sort.key === c.id ? (sort.descending ? "descending" : "ascending") : "none"}
-                className={[
-                  "th-cell",
-                  c.align === "end" ? "end" : "",
-                  dragged === c.id ? "th-dragged" : "",
-                  dragged !== null && dropBefore === c.id ? "drop-before" : "",
-                  dragged !== null && dropBefore === null && i === columns.length - 1 ? "drop-after" : "",
-                ].join(" ")}
-                draggable={!resizing}
-                onDragStart={(e) => {
-                  if (resizing) {
-                    e.preventDefault();
-                    return;
-                  }
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData(COLUMN_DRAG, c.id);
-                  setDragged(c.id);
-                }}
-                onDragOver={(e) => {
-                  if (dragged === null) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  setDropBefore(dropTarget(e, i));
-                }}
-                onDrop={(e) => {
-                  if (dragged === null) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  changePrefs(placeColumn(COLUMNS, prefs, dragged, dropTarget(e, i)));
-                  endDrag();
-                }}
-                onDragEnd={endDrag}
-              >
-                <button type="button" className={`th ${c.align === "end" ? "end" : ""}`} onClick={() => onSort(c.id)}>
-                  <span className="th-label">{c.label}</span>
-                  {sort.key === c.id && <span className="sort-arrow">{sort.descending ? "▾" : "▴"}</span>}
-                </button>
-                <span
-                  className="th-resize"
-                  aria-hidden="true"
-                  title={tr`Drag to resize; double-click to reset width`}
-                  onPointerDown={(e) => startResize(e, c.id)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    changePrefs(resizeColumn(COLUMNS, prefs, c.id, null));
+      <div className="table-scroll" ref={scroller}>
+        <div className="table-canvas" style={{ minWidth: minTableWidth }}>
+          <div className="table-head-wrap" style={{ height: HEAD_HEIGHT }}>
+            <div
+              className="table-head"
+              role="row"
+              style={{ gridTemplateColumns: template }}
+              onContextMenu={(e) => {
+                if (e.shiftKey) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const cell = (e.target as Element).closest<HTMLElement>("[data-col-id]");
+                const colId = cell?.dataset.colId;
+                setHeaderMenu({ anchor: { x: e.clientX, y: e.clientY }, column: colId ? (BY_ID.get(colId) ?? null) : null });
+              }}
+            >
+              {checkboxes && <AllBox rows={rows} selected={selected} onSelect={(ids) => onSelect(ids, ids.size === 0 ? null : focus)} />}
+              {columns.map((c, i) => (
+                <div
+                  key={c.id}
+                  data-col-id={c.id}
+                  role="columnheader"
+                  aria-sort={sort.key === c.id ? (sort.descending ? "descending" : "ascending") : "none"}
+                  className={[
+                    "th-cell",
+                    c.align === "end" ? "end" : "",
+                    dragged === c.id ? "th-dragged" : "",
+                    dragged !== null && dropBefore === c.id ? "drop-before" : "",
+                    dragged !== null && dropBefore === null && i === columns.length - 1 ? "drop-after" : "",
+                  ].join(" ")}
+                  draggable={!resizing}
+                  onDragStart={(e) => {
+                    if (resizing) {
+                      e.preventDefault();
+                      return;
+                    }
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData(COLUMN_DRAG, c.id);
+                    setDragged(c.id);
                   }}
-                />
+                  onDragOver={(e) => {
+                    if (dragged === null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setDropBefore(dropTarget(e, i));
+                  }}
+                  onDrop={(e) => {
+                    if (dragged === null) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    changePrefs(placeColumn(COLUMNS, prefs, dragged, dropTarget(e, i)));
+                    endDrag();
+                  }}
+                  onDragEnd={endDrag}
+                >
+                  <button type="button" className={`th ${c.align === "end" ? "end" : ""}`} onClick={() => onSort(c.id)}>
+                    <span className="th-label">{c.label}</span>
+                    {sort.key === c.id && <span className="sort-arrow">{sort.descending ? "▾" : "▴"}</span>}
+                  </button>
+                  <span
+                    className="th-resize"
+                    aria-hidden="true"
+                    title={tr`Drag to resize; double-click to reset width`}
+                    onPointerDown={(e) => startResize(e, c.id)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      changePrefs(resizeColumn(COLUMNS, prefs, c.id, null));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="th th-columns"
+              title={tr`Choose columns`}
+              aria-label={tr`Choose columns`}
+              aria-haspopup="dialog"
+              aria-expanded={choosing}
+              onClick={() => setChoosing((v) => !v)}
+            >
+              ⋮
+            </button>
+          </div>
+          <div
+            className="table-body"
+            tabIndex={0}
+            onKeyDown={move}
+            onClick={(e) => {
+              if (!(e.target as Element).closest(".tr")) onClear();
+            }}
+            onDragOver={(e) => {
+              const at = belowLast();
+              if (at && !(e.target as Element).closest(".tr")) overRow(e, at);
+            }}
+            onDragLeave={(e) => {
+              if (rowDrag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+            }}
+            onDrop={(e) => {
+              const at = belowLast();
+              if (at && !(e.target as Element).closest(".tr")) dropRows(e, at);
+            }}
+            onContextMenu={(e) => {
+              if (e.shiftKey) return;
+              if ((e.target as Element).closest(".tr")) return;
+              if (!onEmptyContextMenu) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onEmptyContextMenu({ x: e.clientX, y: e.clientY }, () => setChoosing(true));
+            }}
+          >
+            {rows.length === 0 ? (
+              <div className="empty">{empty}</div>
+            ) : (
+              <div className="table-rows" style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+                {virtualizer.getVirtualItems().map((v) => {
+                  const t = rows[v.index]!;
+                  const isSelected = selected.has(t.id);
+                  return (
+                    <div
+                      key={t.id}
+                      role="row"
+                      aria-selected={isSelected}
+                      className={[
+                        "tr",
+                        isSelected ? "selected" : "",
+                        focus === t.id ? "focused" : "",
+                        rowDrag?.ids.includes(t.id) ? "tr-dragged" : "",
+                        dropAt?.id === t.id ? `drop-${dropAt.side}` : "",
+                      ].join(" ")}
+                      style={{ gridTemplateColumns: template, transform: `translateY(${v.start}px)`, height: ROW_HEIGHT }}
+                      draggable={reorderable}
+                      onDragStart={reorderable ? (e) => startRowDrag(e, t.id) : undefined}
+                      onDragOver={(e) => overRow(e, rowSide(e, t.id))}
+                      onDrop={(e) => dropRows(e, rowSide(e, t.id))}
+                      onDragEnd={endRowDrag}
+                      onMouseDown={(e) => {
+                        if (e.shiftKey) e.preventDefault(); // don't select text
+                      }}
+                      onClick={(e) => click(e, v.index)}
+                      onDoubleClick={() => onOpen(t.id)}
+                      onContextMenu={(e) => {
+                        if (e.shiftKey || !onRowContextMenu) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onRowContextMenu({ x: e.clientX, y: e.clientY }, t.id);
+                      }}
+                    >
+                      {checkboxes && (
+                        <div role="gridcell" className="td td-check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" tabIndex={-1} aria-label={tr`Select ${{ name: t.name }}`} checked={isSelected} onChange={() => toggle(t.id)} />
+                        </div>
+                      )}
+                      {columns.map((c) => (
+                        <div key={c.id} role="gridcell" className={`td ${c.align === "end" ? "end" : ""}`}>
+                          {c.render(t, c.id === "activity" ? history?.get(t.id) : undefined, c.id === "activity" ? chartOptions : undefined)}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            )}
           </div>
         </div>
-        <button
-          type="button"
-          className="th th-columns"
-          title={tr`Choose columns`}
-          aria-label={tr`Choose columns`}
-          aria-haspopup="dialog"
-          aria-expanded={choosing}
-          onClick={() => setChoosing((v) => !v)}
-        >
-          ⋮
-        </button>
       </div>
       {choosing && <ColumnChooser columns={COLUMNS} prefs={prefs} onChange={changePrefs} onClose={() => setChoosing(false)} />}
       {headerMenu && (
@@ -755,90 +841,6 @@ export function TorrentTable({
           onClose={() => setHeaderMenu(null)}
         />
       )}
-      <div
-        className="table-body"
-        ref={scroller}
-        tabIndex={0}
-        onScroll={(e) => {
-          if (headScroller.current) headScroller.current.scrollLeft = e.currentTarget.scrollLeft;
-        }}
-        onKeyDown={move}
-        onClick={(e) => {
-          if (!(e.target as Element).closest(".tr")) onClear();
-        }}
-        onDragOver={(e) => {
-          const at = belowLast();
-          if (at && !(e.target as Element).closest(".tr")) overRow(e, at);
-        }}
-        onDragLeave={(e) => {
-          if (rowDrag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
-        }}
-        onDrop={(e) => {
-          const at = belowLast();
-          if (at && !(e.target as Element).closest(".tr")) dropRows(e, at);
-        }}
-        onContextMenu={(e) => {
-          if (e.shiftKey) return;
-          if ((e.target as Element).closest(".tr")) return;
-          if (!onEmptyContextMenu) return;
-          e.preventDefault();
-          e.stopPropagation();
-          onEmptyContextMenu({ x: e.clientX, y: e.clientY }, () => setChoosing(true));
-        }}
-      >
-        {rows.length === 0 ? (
-          <div className="empty">{empty}</div>
-        ) : (
-          <div className="table-rows" style={{ height: virtualizer.getTotalSize(), minWidth: minTableWidth, position: "relative" }}>
-            {virtualizer.getVirtualItems().map((v) => {
-              const t = rows[v.index]!;
-              const isSelected = selected.has(t.id);
-              return (
-                <div
-                  key={t.id}
-                  role="row"
-                  aria-selected={isSelected}
-                  className={[
-                    "tr",
-                    isSelected ? "selected" : "",
-                    focus === t.id ? "focused" : "",
-                    rowDrag?.ids.includes(t.id) ? "tr-dragged" : "",
-                    dropAt?.id === t.id ? `drop-${dropAt.side}` : "",
-                  ].join(" ")}
-                  style={{ gridTemplateColumns: template, transform: `translateY(${v.start}px)`, height: ROW_HEIGHT }}
-                  draggable={reorderable}
-                  onDragStart={reorderable ? (e) => startRowDrag(e, t.id) : undefined}
-                  onDragOver={(e) => overRow(e, rowSide(e, t.id))}
-                  onDrop={(e) => dropRows(e, rowSide(e, t.id))}
-                  onDragEnd={endRowDrag}
-                  onMouseDown={(e) => {
-                    if (e.shiftKey) e.preventDefault(); // don't select text
-                  }}
-                  onClick={(e) => click(e, v.index)}
-                  onDoubleClick={() => onOpen(t.id)}
-                  onContextMenu={(e) => {
-                    if (e.shiftKey || !onRowContextMenu) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onRowContextMenu({ x: e.clientX, y: e.clientY }, t.id);
-                  }}
-                >
-                  {checkboxes && (
-                    <div role="gridcell" className="td td-check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" tabIndex={-1} aria-label={tr`Select ${{ name: t.name }}`} checked={isSelected} onChange={() => toggle(t.id)} />
-                    </div>
-                  )}
-                  {columns.map((c) => (
-                    <div key={c.id} role="gridcell" className={`td ${c.align === "end" ? "end" : ""}`}>
-                      {c.render(t, c.id === "activity" ? history?.get(t.id) : undefined, c.id === "activity" ? chartOptions : undefined)}
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
       <div ref={dragLabel} className="queue-drag-label" aria-hidden="true" />
     </div>
   );

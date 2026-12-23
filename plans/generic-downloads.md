@@ -1,0 +1,146 @@
+# Downloads that aren't torrents: links and Usenet
+
+Branch `generic-downloads`.
+
+## Goal
+
+apitorrent is a generic download tool for a seedbox, not only a BitTorrent client. You give it
+a URL and it does the right thing:
+
+- a `.torrent` file or a redirect to a magnet link: adds the torrent (built);
+- an `.nzb` file: starts the Usenet download;
+- anything else: downloads the file itself, resumes by itself after an interruption, and obeys
+  the queue and the speed limits.
+
+## Decided by the user (2026-12-23)
+
+- Not BitTorrent only: "it should be generic download tool for seedbox".
+- Usenet: "we should support this".
+- Direct links: download the file, "with automatic resume if a download is interrupted, and be
+  subject to queue/speed limits".
+- Order: the \*arr gap, WebTorrent, then Usenet. The first two are on master already.
+
+IPFS, Soulseek, eDonkey, and Direct Connect are out: the agent advised against them, and the
+user didn't ask for them.
+
+## What is here to build on
+
+- `core::from_url` and `apitorrent_tracker::guarded`: public addresses only, checked at each
+  redirect. It reads the whole body into memory, at most 16 MiB, so files need a streaming
+  sibling. Today a URL that isn't a torrent is refused.
+- `engine::limits`: buckets for the session, a space, a group, and a torrent.
+- `core::settings::plan`: picks what runs from plain `QueueItem`s, so other kinds can join.
+  `apply_queue` feeds it from the torrents only.
+- `apitorrent-unpack` (RAR, 7z, ZIP), the free-space floor, reserving space, the trash.
+- `plugins/torznab`. Newznab is the related protocol for Usenet indexers.
+
+## Design (proposed, not approved yet)
+
+### One new kind of thing: a download
+
+- **Not a torrent with blanks.** `TorrentSummary`, the `torrents` table, and the engine are
+  about info-hashes, pieces, peers, and seeding. A download gets its own table, its own type
+  (`DownloadSummary`), and its own API (`/downloads`).
+- **Shared:** spaces and their roles, labels, tags, the queue, all speed limits, the
+  free-space floor, the trash, events, notifications, and the web UI's one list.
+- **One list** in the web UI, with the kind as a filter. No new page.
+- **One queue.** Downloads and torrents share the order and the download slots. A finished
+  download never takes a seed slot.
+- **The seam:** a new crate `apitorrent-fetch` with a `Backend` trait (start, stop, progress,
+  what to save for resuming). HTTP is the first backend, Usenet the second. The core knows only
+  the trait.
+
+### Links to files
+
+- **Telling them apart** goes by content, not by the URL or `Content-Type`: a bencoded
+  dictionary that parses is a torrent; XML with an `nzb` root is an NZB; the rest is a file.
+- **Web pages.** A sign-in page looks like a file. The dialog says "this is a web page" and
+  offers to save it anyway; the API refuses HTML unless the request says it wants it.
+- **Links that work once.** `inspect` keeps the open response for up to 2 minutes and the add
+  takes it over, so the link is asked for once.
+- **Resuming.** `Range` with `If-Range` on a strong `ETag`, else on `Last-Modified`. With
+  neither, the total length must match, and the last 64 KiB is fetched again and compared. If
+  the file changed, or the server has no ranges, it starts from the beginning and says so.
+  Pausing, a restart of the daemon, and a lost connection all resume the same way.
+- **Retries** back off from 5 seconds to 10 minutes. 404, 410, 401, and 403 stop with an
+  error, because waiting doesn't help. `Retry-After` is obeyed.
+- **While it downloads** it has the unfinished folder or ending from the settings, else
+  `.part`. It gets its name when complete, and never overwrites: a taken name gets a number.
+- **Names** come from `Content-Disposition`, else the last part of the final URL, through the
+  same sanitising as torrents' files.
+- **One connection per file** at first. Several at once is a later option, if it is needed.
+- **Security:** the same guard as today (public addresses only, no HTTPS to HTTP). A URL may
+  hold a secret, so it stays out of logs and errors, and only those who may change the
+  download see it. An expected checksum can be given and is checked.
+- FTP and SFTP fit behind the same trait. Neither is in the first version.
+
+### Usenet
+
+- **Servers** in the settings, server admins only: host, TLS (strict, on by default), user,
+  password (write-only, as the proxy's), connections, and priority. Later ones are asked for
+  what earlier ones don't have.
+- **Steps of a download:** fetch the articles, decode yEnc and check each CRC, write to the
+  place in the file, repair with PAR2, unpack, and tidy up.
+- **PAR2 recovery blocks** are fetched only when something is missing, and only as many as it
+  takes.
+- **Tidying up:** once unpacked and checked, the archives and PAR2 files are deleted. Nothing
+  seeds, so they would only take space. A setting keeps them.
+- **Resuming** is by article: a bitmap of those written is saved as it goes.
+- **Adding:** an `.nzb` file, a URL to one, or a watch folder.
+- **\*arr apps:** a plugin that answers the parts of SABnzbd's API they call, next to
+  `qbittorrent-api`, tested by replaying their requests. Which calls those are has to be read
+  from their source. The plugin API needs `downloads:*` scopes for it.
+- **Search:** Newznab in `plugins/torznab`.
+- **Content library:** finished files are offered to it as any library folder's are, so a
+  torrent with the same file can reuse it.
+
+### Libraries (looked up 2026-12-23 on crates.io, none tried yet)
+
+- PAR2: `rust-par2` 0.2.0 (MIT or Apache-2.0, needs Rust 1.85) or `par2-rs` 0.15.4 (Apache-2.0,
+  needs Rust 1.94; the workspace says 1.93). Both say they are pure Rust, both are under a year
+  old, and their speeds are their authors' own figures. Test each against par2cmdline before
+  choosing.
+- NZB: `nzb-rs` 0.6.0 (MIT or Apache-2.0).
+- NNTP and yEnc: write our own. We need few commands, plus our proxy, network interfaces, and
+  strict TLS. `nntp-rs` is small and new, `yenc` dates from 2020, and `rek2_nntp` is GPL-3.0.
+
+## Steps
+
+1. [x] The \*arr gap: recheck and set location through the qBittorrent-compatible API
+   (`790dca5e`, `0ffdb72c`)
+2. [x] WebTorrent peers (`1a8ce43e`)
+3. [ ] **Links to files**
+   - [ ] `apitorrent-fetch`: the trait and the HTTP backend, tested against a server that
+     drops connections, changes the file, and ignores ranges
+   - [ ] core: the table, the queue, limits, floor, events; a restart in the middle
+   - [ ] API: `/downloads`, and `AddSource::Url` that leads to a file
+   - [ ] web: the Add dialog, the list, the details
+   - [ ] CLI, MCP, OpenAPI, README, architecture, `docs/features.json`
+4. [ ] **Usenet: downloading**: the NNTP client, yEnc, NZB, servers in the settings
+5. [ ] **Usenet: repair, unpack, tidy up**
+6. [ ] **Usenet for \*arr apps, and Newznab search**
+7. [ ] Say what apitorrent is now: the README and the architecture call it a BitTorrent client.
+   Goes out with step 3, after a review of the wording.
+
+Each step lands on master alone, works by itself, and follows the rules in
+[`feature-gaps.md`](feature-gaps.md).
+
+## Open questions
+
+1. Is this design right: one list and one queue for torrents and downloads? Recommended: yes.
+2. Delete archives and PAR2 files after a Usenet download is unpacked? Recommended: yes, with a
+   setting to keep them.
+3. A real test of Usenet needs an account with a provider. Which one? Not needed until step 4
+   is built: the tests bring their own server.
+
+## Findings
+
+- 2026-12-23: the shared checkout was 618 commits behind `origin/master`, so a first look there
+  wrongly said the \*arr gap was open and WebTorrent missing. Read `origin/master`.
+- `apply_queue` returns early when there are no limits, and pauses through torrent handles.
+  Both need care when downloads join.
+
+## Things not to do
+
+- Don't loosen the guard on addresses to reach a local server. A plugin with a grant is the way.
+- In the docs, say what works with apitorrent; don't rank it against other download clients.

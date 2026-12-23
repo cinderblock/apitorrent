@@ -606,40 +606,74 @@ code {
 .table {
   position: relative;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   background: var(--surface);
 }
 
-/* Pinned to the header's right end, outside the column grid, so however many columns
-   are shown it stays reachable. Header and rows keep room for it on the right. */
+/* The header scrolls with the rows, in the one scroller: a header with its own scroller can
+   only follow a frame late, and its end of travel differs by the scrollbar's width. */
+.table-scroll {
+  container-type: inline-size;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  /* A header reached with the keyboard stops short of the column button. */
+  scroll-padding-right: 48px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* As wide as the columns, and at least as tall as the scroller. */
+.table-canvas {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
 .table-head-wrap {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
-  min-width: 0;
 }
 
-.table-head-scroll {
-  overflow: hidden;
-  scrollbar-gutter: stable;
+.table-head-wrap > * {
+  grid-area: 1 / 1;
 }
 
-.th-columns {
-  position: absolute;
-  top: 0;
-  right: 4px;
-  bottom: 0;
-  width: 1.75rem;
+/* Pinned to the header's right end, however many columns are shown. Headers fade out as
+   they pass under it. */
+.th.th-columns {
+  position: sticky;
+  right: 0;
+  justify-self: end;
+  width: 28px;
   text-align: center;
   padding-inline: 0;
   background: var(--surface-2);
   z-index: 2;
 }
 
+.th-columns::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: 20px;
+  background: linear-gradient(to right, transparent, var(--surface-2));
+  pointer-events: none;
+}
+
+/* Room on the right for the column button and its fade, so at the end of travel they cover
+   nothing. */
 .table-head,
 .tr {
-  padding-right: calc(12px + 1.75rem);
+  padding-right: 48px;
 }
 
 /* Moving a column by dragging its header: the line shows where it will land. */
@@ -792,17 +826,16 @@ code {
   padding-left: 12px;
 }
 
-.table-head {
-  width: 100%;
+.table-body {
+  flex: 1 0 auto;
+  outline: none;
 }
 
-/* Body reserves the same scrollbar gutter as .table-head-scroll so headers and rows align. */
-.table-body {
-  scrollbar-gutter: stable;
-  overflow-x: auto;
-  overflow-y: auto;
-  min-height: 0;
-  outline: none;
+/* Stays in view while the header scrolls sideways. */
+.table-body > .empty {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
 }
 
 .table-rows {

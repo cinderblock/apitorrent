@@ -1,6 +1,7 @@
 //! The info dictionary: the part of a torrent covered by its info-hash.
 
 use std::collections::HashSet;
+use std::io;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use crate::error::MetainfoError;
 use crate::hash::{InfoHashes, Sha1Hash, Sha256Hash};
 use crate::merkle;
 use crate::sanitize::{self, Naming};
+use crate::shelf::{Dictionary, Keep, RawInfo, TorrentSource};
 
 /// Limits that bound the memory and work a torrent can demand. The defaults are far beyond
 /// any real torrent, and still small enough that a hostile one can't exhaust a server.
@@ -97,31 +99,39 @@ impl FileEntry {
 
 /// A torrent's v1 piece hashes, read in place from its info dictionary. They are most of
 /// that dictionary, so a parsed copy would nearly double what a torrent's metadata takes.
-/// Cloning shares the dictionary.
+/// Cloning shares the dictionary, which may be on disk (see [`Info::shelve`]).
 #[derive(Clone, PartialEq, Eq)]
-pub struct V1Pieces {
-    raw: Arc<[u8]>,
-    /// Where the `pieces` string lies in `raw`: whole hashes, or empty.
-    at: Range<usize>,
-}
+pub struct V1Pieces(Arc<Dictionary>);
 
 impl V1Pieces {
-    fn hashes(&self) -> &[[u8; 20]] {
-        self.raw[self.at.clone()].as_chunks::<20>().0
+    /// The hash of piece `piece`, or `None` past the end and for v2-only torrents. Reads the
+    /// dictionary back if it isn't in memory, so it may block.
+    pub fn get(&self, piece: usize) -> io::Result<Option<Sha1Hash>> {
+        if piece >= self.len() {
+            return Ok(None);
+        }
+        let raw = self.0.raw()?;
+        let hashes = raw[self.0.pieces()].as_chunks::<20>().0;
+        Ok(hashes.get(piece).copied().map(Sha1Hash))
     }
 
-    /// The hash of piece `piece`, or `None` past the end and for v2-only torrents.
-    pub fn get(&self, piece: usize) -> Option<Sha1Hash> {
-        self.hashes().get(piece).copied().map(Sha1Hash)
+    /// The first bytes of a piece's hash, or `None` when they aren't in memory. Never blocks.
+    pub fn sample(&self, piece: usize) -> Option<[u8; 4]> {
+        self.0.sample(piece)
+    }
+
+    /// Bring the hashes into memory. They stay at least as long as the answer.
+    pub fn open(&self) -> io::Result<Arc<RawInfo>> {
+        self.0.raw()
     }
 
     /// How many pieces have a v1 hash: all, or none for v2-only torrents.
     pub fn len(&self) -> usize {
-        self.hashes().len()
+        self.0.pieces().len() / 20
     }
 
     pub fn is_empty(&self) -> bool {
-        self.at.is_empty()
+        self.0.pieces().is_empty()
     }
 }
 
@@ -147,7 +157,7 @@ fn name_bytes<'a>(info: &Dict<'a>) -> Option<&'a [u8]> {
 /// A parsed, validated info dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
-    raw: Arc<[u8]>,
+    raw: Arc<Dictionary>,
     info_hashes: InfoHashes,
     version: Version,
     /// The display name, sanitised. The torrent's info-hash if the name was empty or
@@ -180,32 +190,38 @@ impl Info {
         Self::from_dict(dict, limits)
     }
 
-    pub(crate) fn from_dict(info: &Dict<'_>, limits: &Limits) -> Result<Self, MetainfoError> {
-        Self::from_dict_with(info, limits, Naming::Portable)
-    }
-
     /// Every file's path under other naming rules, in the same order as
     /// [`Info::files`]. Used for native layouts and for web seed URLs.
     pub fn paths(&self, naming: Naming) -> Result<Vec<Vec<String>>, MetainfoError> {
-        let value = apitorrent_bencode::decode_with(
-            &self.raw,
-            &apitorrent_bencode::DecodeOptions::lenient(),
-        )?;
-        let dict = value.as_dict().ok_or(MetainfoError::MissingInfo)?;
         let limits = Limits {
             max_files: usize::MAX,
             max_total_length: u64::MAX,
             max_pieces: u64::MAX,
             ..Limits::default()
         };
-        let other = Self::from_dict_with(dict, &limits, naming)?;
-        Ok(other.files.into_iter().map(|f| f.path).collect())
+        self.raw.with_names(|raw| {
+            let value = apitorrent_bencode::decode_with(
+                raw,
+                &apitorrent_bencode::DecodeOptions::lenient(),
+            )?;
+            let dict = value.as_dict().ok_or(MetainfoError::MissingInfo)?;
+            // The hashes may be on disk, and were checked when the torrent was parsed.
+            let other = Self::parse(dict, &limits, naming, Some(self.info_hashes))?;
+            Ok(other.files.into_iter().map(|f| f.path).collect())
+        })
     }
 
-    fn from_dict_with(
+    pub(crate) fn from_dict(info: &Dict<'_>, limits: &Limits) -> Result<Self, MetainfoError> {
+        Self::parse(info, limits, Naming::Portable, None)
+    }
+
+    /// Parse a dictionary. With `known`, it is one parsed before, whose info-hashes these
+    /// are and whose `pieces` may be left out.
+    fn parse(
         info: &Dict<'_>,
         limits: &Limits,
         naming: Naming,
+        known: Option<InfoHashes>,
     ) -> Result<Self, MetainfoError> {
         let raw = info.raw();
 
@@ -226,11 +242,13 @@ impl Info {
             _ => Version::V2,
         };
 
-        let info_hashes = InfoHashes::new(
-            has_v1.then(|| Sha1Hash::digest(raw)),
-            has_v2.then(|| Sha256Hash::digest(raw)),
-        )
-        .expect("at least one version is present");
+        let info_hashes = known.unwrap_or_else(|| {
+            InfoHashes::new(
+                has_v1.then(|| Sha1Hash::digest(raw)),
+                has_v2.then(|| Sha256Hash::digest(raw)),
+            )
+            .expect("at least one version is present")
+        });
 
         let piece_length = parse_piece_length(info, has_v2, limits)?;
 
@@ -288,7 +306,7 @@ impl Info {
             return Err(MetainfoError::TooManyPieces(limits.max_pieces));
         }
 
-        let v1_pieces = if has_v1 {
+        let v1_pieces = if has_v1 && known.is_none() {
             let pieces = info
                 .get_bytes(b"pieces")
                 .ok_or(MetainfoError::Field("pieces"))?;
@@ -319,12 +337,9 @@ impl Info {
             .filter(|c| !c.is_empty())
             .map(Arc::from);
 
-        let raw: Arc<[u8]> = Arc::from(raw);
+        let raw = Arc::new(Dictionary::new(raw, info_hashes, v1_pieces));
         Ok(Self {
-            v1_pieces: V1Pieces {
-                raw: raw.clone(),
-                at: v1_pieces,
-            },
+            v1_pieces: V1Pieces(raw.clone()),
             raw,
             info_hashes,
             version,
@@ -344,22 +359,50 @@ impl Info {
     /// The name as the info dictionary has it, byte for byte. [`name`](Self::name) is made
     /// safe for a file system.
     pub fn exact_name(&self) -> Vec<u8> {
-        let value = apitorrent_bencode::decode_with(
-            &self.raw,
-            &apitorrent_bencode::DecodeOptions::lenient(),
-        );
-        value
-            .ok()
-            .as_ref()
-            .and_then(Value::as_dict)
-            .and_then(name_bytes)
-            .map(<[u8]>::to_vec)
-            .unwrap_or_default()
+        self.raw.with_names(|raw| {
+            let value =
+                apitorrent_bencode::decode_with(raw, &apitorrent_bencode::DecodeOptions::lenient());
+            value
+                .ok()
+                .as_ref()
+                .and_then(Value::as_dict)
+                .and_then(name_bytes)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default()
+        })
     }
 
-    /// The exact bytes of the info dictionary. Served to peers over BEP 9.
-    pub fn raw(&self) -> &[u8] {
-        &self.raw
+    /// The exact bytes of the info dictionary. Served to peers over BEP 9. Reads them back
+    /// if they aren't in memory (see [`Self::shelve`]), so it may block.
+    pub fn raw(&self) -> io::Result<Arc<RawInfo>> {
+        self.raw.raw()
+    }
+
+    /// [`Self::raw`], if it is in memory. Never blocks.
+    pub fn raw_in_memory(&self) -> Option<Arc<RawInfo>> {
+        self.raw.in_memory()
+    }
+
+    /// The length of [`Self::raw`].
+    pub fn raw_len(&self) -> usize {
+        self.raw.len()
+    }
+
+    /// Let the v1 piece hashes leave memory while nothing needs them: `source` has the
+    /// `.torrent` file, and gives them back. Everything else stays, and so do the first
+    /// bytes of the hashes of the pieces in `samples` (see [`V1Pieces::sample`]).
+    pub fn shelve(&self, source: Arc<dyn TorrentSource>, samples: &[u32]) {
+        self.raw.shelve(source, samples);
+    }
+
+    /// Keep the hashes in memory from their next use on, for as long as the answer lives.
+    pub fn keep(&self) -> Keep {
+        self.raw.keep()
+    }
+
+    /// Bytes of memory the dictionary takes now, which changes as its hashes come and go.
+    pub fn memory_size(&self) -> usize {
+        self.raw.memory_size()
     }
 
     pub fn info_hashes(&self) -> InfoHashes {
@@ -932,13 +975,14 @@ mod tests {
         let info = parse(Version::V1);
         assert_eq!(info.v1_pieces.len(), 3);
         for (i, piece) in data.chunks(PIECE).enumerate() {
-            assert_eq!(info.v1_pieces.get(i), Some(Sha1Hash::digest(piece)));
+            let hash = info.v1_pieces.get(i).unwrap();
+            assert_eq!(hash, Some(Sha1Hash::digest(piece)));
         }
-        assert_eq!(info.v1_pieces.get(3), None);
+        assert_eq!(info.v1_pieces.get(3).unwrap(), None);
 
         let info = parse(Version::V2);
         assert!(info.v1_pieces.is_empty());
-        assert_eq!(info.v1_pieces.get(0), None);
+        assert_eq!(info.v1_pieces.get(0).unwrap(), None);
     }
 
     #[test]

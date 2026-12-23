@@ -246,6 +246,17 @@ fn sample_pieces(layout: &Layout, offset: u64, length: u64, i: usize) -> Vec<u32
     }
 }
 
+/// The pieces whose hashes a [`Prefilter`] compares when another torrent is added: they stay
+/// in memory, so adding one reads no other torrent's metadata.
+pub(crate) fn samples(info: &apitorrent_metainfo::Info) -> Vec<u32> {
+    let layout = Layout::from_info(info);
+    let files = info.files.iter().enumerate();
+    files
+        .filter(|(_, f)| !f.is_pad() && f.length > 0)
+        .flat_map(|(i, f)| sample_pieces(&layout, f.offset, f.length, i))
+        .collect()
+}
+
 /// Rules out, from the torrents' metadata alone, the torrents [`find_matches`] could take
 /// nothing from for a new torrent, so only the rest are asked for their state (a round
 /// trip each) and read. Without it, a library of same-length files made adding the n-th
@@ -338,8 +349,10 @@ impl<'a> Prefilter<'a> {
         {
             return true;
         }
+        // The first bytes are enough to rule a piece out, and those of the pieces this looks
+        // at are always in memory (see [`samples`]).
         let hash = |pieces: &apitorrent_metainfo::V1Pieces, at: u64| {
-            usize::try_from(at).ok().and_then(|at| pieces.get(at))
+            usize::try_from(at).ok().and_then(|at| pieces.sample(at))
         };
         picks.iter().any(|&p| {
             // The other torrent's piece over the same bytes of the file.
@@ -369,6 +382,13 @@ pub(crate) fn check_pieces(
     let Ok(mut file) = std::fs::File::open(candidate) else {
         return Fit::Different;
     };
+    let _open = match hashes.open() {
+        Ok(open) => open,
+        Err(e) => {
+            tracing::error!(error = %e, "could not check a file for reuse");
+            return Fit::Different;
+        }
+    };
     let (mut passed, mut checked) = (0, 0);
     for p in picks {
         let mut buf = vec![0u8; layout.piece_size(p) as usize];
@@ -376,13 +396,14 @@ pub(crate) fn check_pieces(
             return Fit::Different;
         }
         match hashes.verify(p, &buf) {
-            Verdict::Valid => {
+            Ok(Verdict::Valid) => {
                 passed += 1;
                 checked += 1;
             }
-            Verdict::Invalid => checked += 1,
+            Ok(Verdict::Invalid) => checked += 1,
             // A v2 piece whose layer isn't here yet tells us nothing.
-            Verdict::Unknown => {}
+            Ok(Verdict::Unknown) => {}
+            Err(_) => unreachable!("the hashes are open"),
         }
     }
     match (passed, checked) {
@@ -462,7 +483,10 @@ impl<'a> Sampler<'a> {
                 return false;
             }
         }
-        self.hashes.verify(piece, &buf) == Verdict::Valid
+        self.hashes
+            .verify(piece, &buf)
+            .inspect_err(|e| tracing::error!(error = %e, "could not check a file for reuse"))
+            .is_ok_and(|v| v == Verdict::Valid)
     }
 }
 

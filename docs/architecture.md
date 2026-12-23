@@ -1357,8 +1357,9 @@ between running torrents" below):
    torrent's piece hashes. If all of those pieces pass, the file matches. Pieces at a file
    boundary that straddle a file we don't have are the only ones downloaded. Before any
    of that, a candidate with the same piece length and alignment is compared by its own
-   v1 piece hashes, from memory: if none of the pieces that would be read has the new
-   torrent's hash, reading would find nothing, so it is skipped (`library::Prefilter`).
+   v1 piece hashes: if none of the pieces that would be read has the new torrent's hash,
+   reading would find nothing, so it is skipped (`library::Prefilter`). The first four bytes
+   of those hashes always stay in memory, whatever became of the rest (see "Piece hashes").
    Without this, a library of same-length files made the n-th add ask n torrents for
    their state.
 3. A boundary piece that overlaps a shared file is assembled in a **staging area**. Once it
@@ -2467,6 +2468,17 @@ works as before, and the UI hides the switcher.
     rest of the heap.
   Spaces the caller can't see are one part, without names. A torrent in several spaces
   counts in each, and once in the total.
+- **Piece hashes** (`apitorrent_metainfo::shelf`): the v1 hashes are most of a torrent's
+  metadata, 20 bytes a piece, and a torrent that only seeds hardly ever needs them. So once
+  a torrent is saved, they leave memory (`Info::shelve`) and are read back from its
+  `.torrent` in the database, and checked against the info-hash, when something needs them:
+  - They stay while the torrent downloads or is checked, and for a minute after a peer asks
+    for the metadata, since it asks for one 16 KiB piece after another.
+  - They are read on a blocking thread, never by a torrent's task. The names and sizes stay
+    in memory, so nothing else ever waits.
+  - Hashes that can't be read are an error on the torrent, never a bad piece: no peer is
+    blamed and no piece is dropped.
+  - v2 piece layers stay in memory.
 - **Network identity is shared** (decided 2026-11-09): one peer port, one DHT node, one
   peer id.
 
