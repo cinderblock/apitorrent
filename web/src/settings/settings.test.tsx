@@ -268,6 +268,8 @@ describe("settings page model", () => {
     expect(ids({ serverAdmin: false, spaceAdmin: false })).not.toContain("passkeys");
     expect(ids({ serverAdmin: false, spaceAdmin: true })).toContain("passkeys");
     expect(ids({ serverAdmin: true, spaceAdmin: true })).toContain("updates");
+    expect(ids({ serverAdmin: false, spaceAdmin: true })).not.toContain("media");
+    expect(ids({ serverAdmin: true, spaceAdmin: true })).toContain("media");
   });
 
   test("the nav filter matches titles, summaries and keywords, every word", () => {
@@ -281,6 +283,8 @@ describe("settings page model", () => {
     expect(ids("deluge")).toEqual(["import"]);
     expect(ids("deluge import")).toEqual(["import"]);
     expect(ids("socks5")).toEqual(["network"]);
+    expect(ids("dlna")).toEqual(["media"]);
+    expect(ids("tv")).toEqual(["media"]);
     expect(ids("nothing like this")).toEqual([]);
   });
 

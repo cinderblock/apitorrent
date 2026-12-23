@@ -28,6 +28,7 @@ export type SectionId =
   | "bans"
   | "files"
   | "library"
+  | "media"
   | "https"
   | "updates"
   | "log"
@@ -97,9 +98,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries", "mcp", "media"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, and AI assistants`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries", "mcp"],
     visible: always,
   },
   {
@@ -128,6 +129,15 @@ export const SECTIONS: readonly Section[] = [
     keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match`,
     fields: ["library", "crossSeed"],
     visible: always,
+  },
+  {
+    id: "media",
+    title: t({ message: "Media", context: "settings section" }),
+    group: "server",
+    summary: t`Share films, music, and pictures with TVs (DLNA) and between your servers`,
+    keywords: t`dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other`,
+    fields: ["media"],
+    visible: (a) => a.serverAdmin,
   },
   {
     id: "https",
@@ -279,7 +289,7 @@ export function draftProblems(draft: Settings): Problem[] {
   const countries = countriesProblem(draft.peerCountries);
   if (countries) out.push({ section: "network", message: countries });
   const media = mediaProblem(draft.media);
-  if (media) out.push({ section: "network", message: media });
+  if (media) out.push({ section: "media", message: media });
   return out;
 }
 
