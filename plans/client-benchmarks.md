@@ -203,7 +203,12 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    night resumes from round 1. If its adding time or CPU is published, say that in METHODOLOGY.
    Pre-flight `~/apitorrent-bench-pre5.sh`, `.log`. Asked to stay quiet: M12c (SharedCopper) and the
    blower simulation. The clone's untracked 2026-12-22 results matched the commit (291 files) and
-   were moved to `~/ephemeral/apitorrent/results-2026-12-22-untracked`. After: as step 8.
+   were moved to `~/ephemeral/apitorrent/results-2026-12-22-untracked`. **Both preparations done**
+   (checked 2026-12-22 6:15 PM PST): the pre-flight ran 6 of 6 with real `hostCoresMean` readings
+   (2.1–3.7 cores); the prebuild took 2:42–5:36 PM PST (all seeding 10,004.9 s), round 0 ran, exit 4
+   as expected. The host was busy meanwhile (19.3 cores in round 0: blower simulation and a CI build),
+   which only touches the unmeasured round and the template's build. The blower thread says it will
+   stop or pause by 4:00 AM. After: as step 8.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 26b0e17f, which is only on this branch.
