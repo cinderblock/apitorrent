@@ -151,7 +151,7 @@ The server does other work too. In every published run, systemd's `AllowedCPUs` 
 
 **The stricter check had gaps.** It didn't cover idle measurements on 2026-12-22, or the time a client takes to stop on either day. We know of two rounds that this affected, and we kept both:
 
-- In one of rqbit's five idle rounds with no torrents, other work used about 10 cores. It was still busy during that round's stop, which took 43 s, against 0.3 s or less in the others. The median is 0.24 s with it and 0.23 s without it.
+- In one of rqbit's five idle rounds with no torrents, other work used about 10 cores. It was still busy during that round's stop, which took 43 s, against 0.3 s or less in the others. The median is 0.24 s with or without it.
 - In one of qBittorrent's seven rounds with 10,000 torrents, other work used about 8 cores during the stop. That stop took 297 s, against 180 to 181 s in the others. The median is 181 s with or without it.
 
 Adding 10,000 torrents to qBittorrent takes almost three hours, so we did that the afternoon before, while the server was busy. Its times and CPU for adding them may be a little high.
