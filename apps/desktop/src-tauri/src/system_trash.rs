@@ -14,11 +14,10 @@ pub use mac::Trash as System;
 // The last two are in what `implement` makes.
 #[allow(unsafe_code, clippy::inline_always, clippy::ref_as_ptr)]
 mod windows_bin {
-    use std::cell::RefCell;
     use std::collections::HashMap;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use apitorrent_core::trash::SystemTrash;
     use windows::Win32::Foundation::{E_ABORT, ERROR_SUCCESS, RPC_E_CHANGED_MODE};
@@ -51,9 +50,9 @@ mod windows_bin {
     pub(super) fn recycle(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
         check_room(paths)?;
         let _com = Com::start()?;
-        let log = Rc::new(RefCell::new(Log::default()));
+        let log = Arc::new(Mutex::new(Log::default()));
         let done = perform(paths, &log);
-        let log = log.take();
+        let log = std::mem::take(&mut *lock(&log));
         // What went wrong with one of them says more than that the whole was cut short.
         if let Some(why) = log.refused {
             return Err(why);
@@ -87,7 +86,7 @@ mod windows_bin {
         }
     }
 
-    fn perform(paths: &[PathBuf], log: &Rc<RefCell<Log>>) -> WinResult<()> {
+    fn perform(paths: &[PathBuf], log: &Arc<Mutex<Log>>) -> WinResult<()> {
         // SAFETY: COM runs on this thread, and every pointer outlives the call it is passed to.
         unsafe {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -114,17 +113,19 @@ mod windows_bin {
         now_at: Vec<PathBuf>,
     }
 
-    /// Hears about each item before and after it goes, and stops one that would be deleted.
+    fn lock(log: &Mutex<Log>) -> MutexGuard<'_, Log> {
+        log.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Hears about each item before and after it goes, and stops one that would be deleted. COM
+    /// may call it from any thread.
     #[implement(IFileOperationProgressSink)]
-    struct Sink(Rc<RefCell<Log>>);
+    struct Sink(Arc<Mutex<Log>>);
 
     impl Sink {
         fn refuse(&self, item: &Ref<IShellItem>, why: &str) {
             let name = path_of(item).map_or_else(String::new, |p| format!("{}: ", p.display()));
-            self.0
-                .borrow_mut()
-                .refused
-                .get_or_insert(format!("{name}{why}"));
+            lock(&self.0).refused.get_or_insert(format!("{name}{why}"));
         }
     }
 
@@ -157,7 +158,7 @@ mod windows_bin {
             if result.is_err() {
                 self.refuse(&item, &result.message());
             } else if let Some(at) = path_of(&now) {
-                self.0.borrow_mut().now_at.push(at);
+                lock(&self.0).now_at.push(at);
             }
             Ok(())
         }
