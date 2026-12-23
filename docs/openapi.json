@@ -341,6 +341,17 @@
       },
       "AddTorrentRequest": {
         "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateFiles",
+                "description": "For an SSL torrent: the certificate its peers see. It can be given later, too."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "fileOrder": {
             "oneOf": [
               {
@@ -1587,6 +1598,76 @@
           "options"
         ],
         "type": "object"
+      },
+      "CertificateFacts": {
+        "description": "What a certificate says.",
+        "properties": {
+          "names": {
+            "description": "The names of the torrents it is for; `*` stands for every torrent of the publisher.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "validFrom": {
+            "description": "Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "validUntil": {
+            "description": "Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "names",
+          "validFrom",
+          "validUntil"
+        ],
+        "type": "object"
+      },
+      "CertificateFiles": {
+        "description": "The certificate the publisher gave the user, for the torrent's peers to see: `PUT\n/api/v1/torrents/{id}/certificate`, and in `crate::AddTorrentRequest`. Everything is PEM.",
+        "properties": {
+          "certificate": {
+            "description": "The certificate, and after it the ones between it and the publisher's, if any.",
+            "type": "string"
+          },
+          "dhParams": {
+            "description": "Diffie-Hellman parameters. Not needed: connections here agree on their keys with elliptic\ncurves. They are kept for clients that ask for them back.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "privateKey": {
+            "description": "Its private key, without a passphrase. The server never gives it back. Null keeps the one\nit has, which must be this certificate's too.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "certificate"
+        ],
+        "type": "object"
+      },
+      "CertificateProblem": {
+        "description": "Why an SSL torrent can't connect to its peers. It waits, and goes on by itself once it can.",
+        "enum": [
+          "missing",
+          "badPublisher",
+          "publisherExpired",
+          "notYetValid",
+          "expired",
+          "otherPublisher",
+          "otherTorrent",
+          "wrongUse",
+          "unusable"
+        ],
+        "type": "string"
       },
       "ChannelInfo": {
         "properties": {
@@ -10770,6 +10851,42 @@
         },
         "type": "object"
       },
+      "SslStatus": {
+        "description": "What an SSL torrent's certificates say, and whether they let it connect to its peers.",
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateFacts",
+                "description": "The user's certificate, if there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateProblem",
+                "description": "Why it can't connect to anyone now. Null when it can."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publisherValidUntil": {
+            "description": "When the publisher's certificate in the `.torrent` expires (Unix milliseconds), and the\ntorrent with it. Null if it can't be read.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "StartSearchRequest": {
         "description": "`POST /search`: ask every source at once.",
         "properties": {
@@ -10928,6 +11045,24 @@
           "firstSeen",
           "lastSeen"
         ],
+        "type": "object"
+      },
+      "StoredCertificate": {
+        "description": "`GET /api/v1/torrents/{id}/certificate`: what is stored, as PEM. All null without one.",
+        "properties": {
+          "certificate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dhParams": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "String": {
@@ -11634,6 +11769,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "ssl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SslStatus",
+                "description": "What its certificates say, for an SSL torrent. Null for any other. Daemons from before SSL\ntorrents don't send it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "summary": {
             "$ref": "#/components/schemas/TorrentSummary"
           },
@@ -11977,6 +12123,10 @@
               }
             ]
           },
+          "ssl": {
+            "description": "It is an SSL torrent: it needs a certificate from its publisher (see\n`AddTorrentRequest::certificate`).",
+            "type": "boolean"
+          },
           "suggestedSpace": {
             "oneOf": [
               {
@@ -12113,6 +12263,17 @@
           "allSkipped": {
             "description": "Nothing is downloaded, because every file matched a pattern of\n`Settings::skip_files`. Daemons from before this don't send it.",
             "type": "boolean"
+          },
+          "certificateProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateProblem",
+                "description": "Why an SSL torrent can't connect to its peers, which `error` says in English. While it\nshould run, its state is `error`. Daemons from before SSL torrents don't send it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "completedAt": {
             "description": "When it first had every file it wants, in ms since the Unix epoch; `None` until then,\nand for a torrent that finished without its date being recorded. An imported torrent\nkeeps the date it finished in its other client. Daemons from before this don't send it.",
@@ -20549,6 +20710,140 @@
           }
         },
         "summary": "Set the password of a torrent's archives.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/certificate": {
+      "delete": {
+        "operationId": "removeCertificate",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SslStatus"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Forget an SSL torrent's certificate and its private key. The torrent stops.",
+        "tags": [
+          "Torrents"
+        ]
+      },
+      "get": {
+        "description": "Its private key is stored, but never given back. What the certificate says, and whether it\nlets the torrent connect, is in the torrent's details (`ssl`).",
+        "operationId": "getCertificate",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredCertificate"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "An SSL torrent's certificate, as it was given.",
+        "tags": [
+          "Torrents"
+        ]
+      },
+      "put": {
+        "description": "One that can't be read is refused, and so is a private key that isn't the certificate's. One\nthat doesn't let the torrent connect, because it has expired, say, is kept, and the answer\nsays what is wrong. The torrent starts by itself once nothing is.\n\nWithout a private key, the stored one is kept, so a renewed certificate for the same key can be\ngiven alone.",
+        "operationId": "setCertificate",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SslStatus"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Give an SSL torrent the certificate its peers see.",
         "tags": [
           "Torrents"
         ]

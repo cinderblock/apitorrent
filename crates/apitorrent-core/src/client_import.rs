@@ -19,6 +19,7 @@ use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_import::{ClientEncryption, ClientSettings, ClientState};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::spaces::{SpaceId, SpaceSettings};
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{
     ClientKind, ImportFilter, ImportOptions, ImportOrigin, ImportSettingsPick, ImportSkip,
     SeedLimitAction, SeedLimits, Settings, TorrentLimits,
@@ -81,6 +82,8 @@ pub struct PlannedTorrent {
     pub files: crate::files::FileOptions,
     /// What the client does with it: one waiting in its queue counts as running.
     pub there: There,
+    /// What an SSL torrent's peers are shown.
+    pub certificate: Option<CertificateFiles>,
 }
 
 /// A magnet link the client never got the metadata for.
@@ -1051,6 +1054,17 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
         };
         let mut not_carried = d.not_carried.clone();
         let files_options = file_options(d, &torrent, t, &mut not_carried);
+        let certificate = d
+            .certificate
+            .clone()
+            .filter(|_| torrent.info.ssl_cert.is_some())
+            .filter(|c| match crate::certificates::read(c) {
+                Ok(_) => true,
+                Err(e) => {
+                    not_carried.push(format!("its SSL certificate ({e})"));
+                    false
+                }
+            });
         let hashes = torrent.info.info_hashes();
         let row = TorrentRow {
             space: t.space,
@@ -1116,6 +1130,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             leftover: d.leftover,
             files: files_options,
             there: There::running(!d.paused && !d.leftover),
+            certificate,
         });
     }
     out

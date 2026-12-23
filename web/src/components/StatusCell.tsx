@@ -2,6 +2,7 @@ import { t as tr } from "@lingui/core/macro";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatPercent, stateLabel } from "../format";
+import { whyStopped } from "./certificateModel";
 import { IconForceStart } from "./Icons";
 import { Tip } from "./Tip";
 
@@ -26,7 +27,8 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
   const label = forced ? plain : full;
   const folder = t.lowSpaceOn ?? "";
   const skipped = t.allSkipped ? tr`every file matched a pattern` : null;
-  const why = t.error ?? skipped ?? (folder || null);
+  const error = whyStopped(t);
+  const why = error ?? skipped ?? (folder || null);
   return (
     <span className={`progress progress-${t.waitingIn || t.lowSpaceOn || t.allSkipped ? "elsewhere" : t.state} status-cell`}>
       <span className="progress-fill" style={{ width: `${t.allSkipped ? 0 : t.progress * 100}%` }} />
@@ -38,7 +40,7 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
         )}
         {why && !inline ? (
           <Tip label={`${label}: ${why}`} trigger={label} buttonClassName="status-cell-label">
-            {t.error ?? (skipped && tr`Every file matched a pattern to skip in Settings → Files. To download some of them, tick them under Files, then start the torrent.`) ?? tr`The disk holding ${folder} has less free space than the limit in Settings → Files. The download resumes when there is room.`}
+            {error ?? (skipped && tr`Every file matched a pattern to skip in Settings → Files. To download some of them, tick them under Files, then start the torrent.`) ?? tr`The disk holding ${folder} has less free space than the limit in Settings → Files. The download resumes when there is room.`}
           </Tip>
         ) : (
           <span className="status-cell-label">

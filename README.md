@@ -134,8 +134,8 @@ Most of this is built.
   are in other folders now, say where, and torrents go on seeding from there. Torrents whose
   files are missing or changed come back paused. Restoring never removes a torrent, and never
   touches your downloaded files; settings are replaced only if you choose to. The file also has
-  your tracker passkeys, proxy password, and archive passwords in it, so store it as safely as
-  a password. Downloaded files, users and their passwords, API tokens, HTTPS certificates,
+  your tracker passkeys, proxy password, archive passwords, and SSL torrents' private keys in it,
+  so store it as safely as a password. Downloaded files, users and their passwords, API tokens, HTTPS certificates,
   automation rules, and plugins aren't in it.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
@@ -143,6 +143,12 @@ Most of this is built.
 - **Add peers manually.** Paste IPv4 or IPv6 peer addresses, and see whether each one connected,
   or why it didn't. Your blocklist, proxy, and connection limits still apply. Private torrents
   take peers only from their trackers.
+- **SSL torrents.** Some publishers share torrents only with people they give a certificate to. Add
+  your certificate and private key when you add the torrent, or later in its details. Every
+  connection to its peers is then encrypted, and both sides show a certificate from that publisher.
+  If yours is missing, expired, or for another torrent, apitorrent tells you why and doesn't
+  connect. The server never shows the private key again. SSL torrents use the same port as other
+  torrents.
 - **See which country peers are in.** The server looks it up in a local database, so peers'
   addresses aren't sent anywhere. It uses DB-IP's free database, updated while you use it, or a
   file you supply, and you can switch it off.
@@ -475,11 +481,14 @@ as a qBittorrent download client:
 It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
 pause, queue, recheck, reannounce, move, export, and remove torrents. They can also rename a
 torrent or its files and folders, choose its files and their order, add peers, and change labels,
-tags, trackers, and limits. A server admin's token can also change the server's speed limits, turn the
+tags, trackers, limits, and SSL torrents' certificates. A server admin's token can also change the server's speed limits, turn the
 alternative speed limits on and off, and ban peers. Anything else returns an error.
 
-What differs from qBittorrent: completion times are approximate, and `sync/maindata` always
-sends a full update.
+What differs from qBittorrent: completion times are approximate, `sync/maindata` always
+sends a full update, and an SSL torrent's private key can be set but not read.
+`torrents/SSLParameters` returns `ssl_private_key` empty, and sending it empty to
+`torrents/setSSLParameters` keeps the stored key. `ssl_dh_params` can also be left empty, because
+apitorrent doesn't use it.
 
 **Phone apps** for qBittorrent connect the same way. The API was checked against the source code of
 [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and

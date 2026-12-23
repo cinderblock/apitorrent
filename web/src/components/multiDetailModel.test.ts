@@ -21,7 +21,7 @@ function summary(id: string, overrides: Partial<TorrentSummary> = {}): TorrentSu
     unfinishedDir: null,
     lowSpaceOn: null,
     reservation: null,
-    allSkipped: false,
+    allSkipped: false, certificateProblem: null,
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",
@@ -93,7 +93,7 @@ function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): Torr
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
     ...overrides,
   };
 }

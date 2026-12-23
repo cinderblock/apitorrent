@@ -4,6 +4,7 @@
 //! torrent's actor. Every protocol decision is made by the actor.
 
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -19,9 +20,11 @@ use apitorrent_proxy::{Proxy, Target};
 use apitorrent_utp::UtpSocket;
 use apitorrent_wire::{Decoder, HANDSHAKE_LEN, Handshake, Message, PeerId, Reserved};
 
+use crate::address::{PeerAddr, Transport};
 use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
 use crate::route::Lease;
+use crate::ssl::{self, Tls};
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -76,11 +79,13 @@ impl Buffers {
     }
 }
 
+const ANOTHER_NETWORK: &str = "this peer is on another network";
+
 /// The write buffer's usual size. Batching grows it to several times this; a connection
 /// that goes quiet gives the extra back.
 const WRITE_BUFFER: usize = 64 * 1024;
 
-/// Any byte stream a peer connection can run over: TCP, uTP, or either wrapped in
+/// Any byte stream a peer connection can run over: a [`Transport`]'s, or one wrapped in
 /// encryption.
 pub(crate) trait PeerIo: AsyncRead + AsyncWrite + Send + Unpin + 'static {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin + 'static> PeerIo for T {}
@@ -91,11 +96,39 @@ pub(crate) type BoxIo = Box<dyn PeerIo>;
 /// What a connection runs over, for the peer list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Link {
-    /// uTP rather than TCP.
-    pub(crate) utp: bool,
-    /// The payload is RC4-encrypted (MSE). An MSE connection that settled on plaintext
-    /// only obfuscated its handshake, so it doesn't count.
+    pub(crate) transport: Transport,
+    /// The payload is encrypted: by the transport, with TLS, or with RC4 (MSE). An MSE connection that
+    /// settled on plaintext only obfuscated its handshake, so it doesn't count.
     pub(crate) encrypted: bool,
+}
+
+/// A connection an [`Overlay`] is opening.
+pub(crate) type Connecting<'a> = Pin<Box<dyn Future<Output = Result<BoxIo, String>> + Send + 'a>>;
+
+/// A network with addresses of its own, for peers that no socket of ours reaches.
+pub(crate) trait Overlay: std::fmt::Debug + Send + Sync {
+    /// Connect to a peer there. It gives up by itself.
+    fn connect<'a>(&'a self, to: &'a PeerAddr) -> Connecting<'a>;
+}
+
+impl Transport {
+    /// Whether it encrypts from end to end by itself. BitTorrent's own encryption (MSE) adds
+    /// nothing there, and isn't used.
+    pub(crate) fn encrypts(self) -> bool {
+        match self {
+            Self::Tcp | Self::Utp => false,
+            Self::I2p => true,
+        }
+    }
+
+    /// How long a peer has to answer our handshake, or to send its own.
+    pub(crate) fn handshake_timeout(self) -> Duration {
+        match self {
+            Self::Tcp | Self::Utp => HANDSHAKE_TIMEOUT,
+            // A round trip takes seconds.
+            Self::I2p => Duration::from_mins(1),
+        }
+    }
 }
 
 /// How outgoing connections are made: which transports, in which order, and whether to
@@ -118,6 +151,8 @@ pub(crate) struct Dialer {
     pub(crate) proxy: Arc<std::sync::Mutex<Option<Arc<Proxy>>>>,
     /// Every peer id that is ours, on any uplink.
     pub(crate) ours: Arc<std::sync::RwLock<std::collections::HashSet<PeerId>>>,
+    /// Where peers without an IP address are. With one, those are the only peers it dials.
+    pub(crate) overlay: Option<Arc<dyn Overlay>>,
 }
 
 impl Dialer {
@@ -169,23 +204,35 @@ impl Dialer {
             .clone()
     }
 
-    /// The transports to try for `addr`, in order: `true` is uTP. A peer that PEX says
-    /// doesn't speak uTP gets TCP first, so it doesn't cost a uTP connect timeout.
-    fn order(&self, addr: SocketAddr, hint: UtpHint) -> &'static [bool] {
+    /// The transports to try for `addr`, in order; none for a peer on another network. One that
+    /// PEX says doesn't speak uTP gets TCP first, so it doesn't cost a uTP connect timeout.
+    fn order(&self, addr: &PeerAddr, hint: UtpHint) -> &'static [Transport] {
+        use Transport::{I2p, Tcp, Utp};
+        let addr = match (addr, &self.overlay) {
+            (PeerAddr::Ip(addr), None) => *addr,
+            (PeerAddr::I2p(_), Some(_)) => return &[I2p],
+            _ => return &[],
+        };
         // uTP can't go through a proxy.
         let utp = self.proxy().is_none() && self.utp_for(addr).is_some();
         if hint == UtpHint::Only {
-            return if utp { &[true] } else { &[] };
+            return if utp { &[Utp] } else { &[] };
         }
         match (utp, self.prefer_utp && hint != UtpHint::No) {
-            (false, _) => &[false],
-            (true, true) => &[true, false],
-            (true, false) => &[false, true],
+            (false, _) => &[Tcp],
+            (true, true) => &[Utp, Tcp],
+            (true, false) => &[Tcp, Utp],
         }
     }
 
     /// Open the transport alone.
-    async fn open(&self, addr: SocketAddr, utp: bool) -> Result<BoxIo, String> {
+    async fn open(&self, addr: &PeerAddr, over: Transport) -> Result<BoxIo, String> {
+        let addr = match (addr, &self.overlay) {
+            (PeerAddr::Ip(addr), None) => *addr,
+            (PeerAddr::I2p(_), Some(overlay)) => return overlay.connect(addr).await,
+            _ => return Err(ANOTHER_NETWORK.to_owned()),
+        };
+        let utp = over == Transport::Utp;
         // Checked here too, so a proxy set since `order` was asked is never gone around.
         if let Some(proxy) = self.proxy() {
             if utp {
@@ -220,22 +267,26 @@ impl Dialer {
 
     /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
     /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
-    /// a connection they can't read).
+    /// a connection they can't read). With `tls`, through that and nothing else.
     async fn handshake_over(
         &self,
-        addr: SocketAddr,
+        addr: &PeerAddr,
         ours: &Handshake,
-        utp: bool,
+        transport: Transport,
+        tls: Option<&Arc<Tls>>,
     ) -> Result<(BoxIo, Handshake, Link), String> {
         let policy = self.encryption();
-        let mut io = self.open(addr, utp).await?;
-        if policy.initiates_mse() {
+        let patience = transport.handshake_timeout();
+        let mut io = self.open(addr, transport).await?;
+        if let Some(tls) = tls {
+            io = ssl::connect(io, patience, tls.client.clone(), ours.info_hash).await?;
+        } else if policy.initiates_mse() && !transport.encrypts() {
             let config = MseConfig::new(policy);
             match MseStream::connect(io, ours.info_hash, &ours.encode(), config).await {
                 Ok(mut stream) => {
-                    let theirs = read_handshake(&mut stream).await?;
+                    let theirs = read_handshake(&mut stream, patience).await?;
                     let link = Link {
-                        utp,
+                        transport,
                         encrypted: stream.encryption().is_rc4(),
                     };
                     return Ok((Box::new(stream), theirs, link));
@@ -245,7 +296,7 @@ impl Dialer {
                 }
                 Err(e) => {
                     tracing::trace!(%addr, error = %e, "encryption failed, retrying in plaintext");
-                    io = self.open(addr, utp).await?;
+                    io = self.open(addr, transport).await?;
                 }
             }
         }
@@ -255,36 +306,37 @@ impl Dialer {
         };
         sent.await
             .map_err(|e| format!("handshake write failed: {e}"))?;
-        let theirs = read_handshake(&mut io).await?;
-        Ok((
-            io,
-            theirs,
-            Link {
-                utp,
-                encrypted: false,
-            },
-        ))
+        let theirs = read_handshake(&mut io, patience).await?;
+        let link = Link {
+            transport,
+            encrypted: transport.encrypts() || tls.is_some(),
+        };
+        Ok((io, theirs, link))
     }
 
     /// Connect to `addr` and exchange handshakes, over each transport in turn until one
     /// works.
     async fn dial(
         &self,
-        addr: SocketAddr,
+        addr: &PeerAddr,
         ours: &Handshake,
         hint: UtpHint,
+        tls: Option<&Arc<Tls>>,
     ) -> Result<(BoxIo, Handshake, Link), String> {
         let order = self.order(addr, hint);
         if order.is_empty() {
-            return Err("a holepunch needs uTP, which can't reach this address".to_owned());
+            return Err(if hint == UtpHint::Only {
+                "a holepunch needs uTP, which can't reach this address".to_owned()
+            } else {
+                ANOTHER_NETWORK.to_owned()
+            });
         }
         let mut errors = Vec::new();
-        for &utp in order {
-            match self.handshake_over(addr, ours, utp).await {
+        for &transport in order {
+            match self.handshake_over(addr, ours, transport, tls).await {
                 Ok(done) => return Ok(done),
                 Err(e) => {
-                    let transport = if utp { "uTP" } else { "TCP" };
-                    tracing::debug!(%addr, transport, error = %e, "dial attempt failed");
+                    tracing::debug!(%addr, %transport, error = %e, "dial attempt failed");
                     errors.push(format!("{transport}: {e}"));
                 }
             }
@@ -336,13 +388,14 @@ pub(crate) fn check_answer(
 
 /// Connect to `addr`, handshake, and run the connection until it closes. `upgrade` is the
 /// truncated v2 hash of a hybrid torrent, which the peer may answer under (see
-/// [`check_answer`]).
+/// [`check_answer`]). An SSL torrent's peers are met with `tls`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_outbound(
-    addr: SocketAddr,
+    addr: PeerAddr,
     hint: UtpHint,
     ours: Handshake,
     upgrade: Option<Sha1Hash>,
+    tls: Option<Arc<Tls>>,
     key: PeerKey,
     max_message: u32,
     events: EventTx,
@@ -351,7 +404,7 @@ pub(crate) async fn run_outbound(
 ) {
     let dialer = &lease.uplink.dialer;
     let dial = async {
-        let (stream, theirs, link) = dialer.dial(addr, &ours, hint).await?;
+        let (stream, theirs, link) = dialer.dial(&addr, &ours, hint, tls.as_ref()).await?;
         check_answer(&ours, &theirs, upgrade)?;
         if dialer.is_ours(&theirs.peer_id) {
             return Err("connected to ourselves".to_owned());
@@ -424,12 +477,13 @@ pub(crate) async fn run_inbound(
     .await;
 }
 
-/// Read a full handshake, with a timeout.
+/// Read a full handshake, waiting this long at most.
 pub(crate) async fn read_handshake<S: AsyncRead + Unpin + ?Sized>(
     stream: &mut S,
+    patience: Duration,
 ) -> Result<Handshake, String> {
     let mut buf = [0u8; HANDSHAKE_LEN];
-    tokio::time::timeout(HANDSHAKE_TIMEOUT, stream.read_exact(&mut buf))
+    tokio::time::timeout(patience, stream.read_exact(&mut buf))
         .await
         .map_err(|_| "handshake timed out".to_owned())?
         .map_err(|e| format!("handshake read failed: {e}"))?;
@@ -622,7 +676,12 @@ pub(crate) fn our_handshake(
 
 #[cfg(test)]
 mod tests {
-    use super::{Dialer, Net, UtpHint, check_answer, our_handshake, reaches};
+    use super::{
+        BoxIo, Connecting, Dialer, Net, Overlay, PeerAddr, UtpHint, check_answer, our_handshake,
+        reaches, read_handshake,
+    };
+    use crate::address::Transport::{I2p, Tcp, Utp};
+    use apitorrent_i2p::DestHash;
     use apitorrent_metainfo::Sha1Hash;
     use apitorrent_wire::PeerId;
 
@@ -666,22 +725,20 @@ mod tests {
             )),
             proxy: std::sync::Arc::default(),
             ours: std::sync::Arc::default(),
+            overlay: None,
         };
-        let peer = "127.0.0.1:7000".parse().unwrap();
-        assert_eq!(d.order(peer, UtpHint::Unknown), [true, false]);
-        assert_eq!(d.order(peer, UtpHint::Yes), [true, false]);
-        assert_eq!(d.order(peer, UtpHint::No), [false, true]);
+        let peer = &"127.0.0.1:7000".parse().unwrap();
+        assert_eq!(d.order(peer, UtpHint::Unknown), [Utp, Tcp]);
+        assert_eq!(d.order(peer, UtpHint::Yes), [Utp, Tcp]);
+        assert_eq!(d.order(peer, UtpHint::No), [Tcp, Utp]);
         d.prefer_utp = false;
-        assert_eq!(d.order(peer, UtpHint::Yes), [false, true]);
+        assert_eq!(d.order(peer, UtpHint::Yes), [Tcp, Utp]);
         // A holepunch is uTP or nothing, whatever the preference.
-        assert_eq!(d.order(peer, UtpHint::Only), [true]);
-        let public: std::net::SocketAddr = "203.0.113.5:51413".parse().unwrap();
+        assert_eq!(d.order(peer, UtpHint::Only), [Utp]);
+        let public = &"203.0.113.5:51413".parse().unwrap();
         assert!(d.order(public, UtpHint::Only).is_empty());
         // A loopback socket can't reach a public peer over uTP at all.
-        assert_eq!(
-            d.order("203.0.113.5:51413".parse().unwrap(), UtpHint::Yes),
-            [false]
-        );
+        assert_eq!(d.order(public, UtpHint::Yes), [Tcp]);
         // Through a proxy, TCP only.
         *d.proxy.lock().unwrap() = Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
             kind: apitorrent_proxy::ProxyKind::Socks5,
@@ -691,7 +748,58 @@ mod tests {
             remote_dns: true,
         }));
         d.prefer_utp = true;
-        assert_eq!(d.order(peer, UtpHint::Yes), [false]);
+        assert_eq!(d.order(peer, UtpHint::Yes), [Tcp]);
+        // An address of another network isn't dialed at all.
+        let other = DestHash([1; 32]).into();
+        assert!(d.order(&other, UtpHint::Unknown).is_empty());
+    }
+
+    /// An overlay where every peer answers our handshake.
+    #[derive(Debug)]
+    struct Answering;
+
+    impl Overlay for Answering {
+        fn connect<'a>(&'a self, _to: &'a PeerAddr) -> Connecting<'a> {
+            use tokio::io::AsyncWriteExt;
+            let (ours, mut theirs) = tokio::io::duplex(1024);
+            tokio::spawn(async move {
+                let got = read_handshake(&mut theirs, super::HANDSHAKE_TIMEOUT).await;
+                let answer = our_handshake(got.unwrap().info_hash, PeerId([8; 20]), false, false);
+                theirs.write_all(&answer.encode()).await.unwrap();
+            });
+            Box::pin(async { Ok(Box::new(ours) as BoxIo) })
+        }
+    }
+
+    /// Peers on an overlay are reached through it, without BitTorrent's encryption even when
+    /// that is required. It is never used for an IP address, nor is anything else.
+    #[tokio::test]
+    async fn an_overlay_reaches_its_own_peers_only() {
+        let d = Dialer {
+            net: Net::unbound(),
+            utp: std::sync::RwLock::default(),
+            prefer_utp: true,
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Required).into(),
+            reach: std::sync::Arc::new(crate::reachability::Reachability::new(
+                std::time::Instant::now(),
+            )),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
+            overlay: Some(std::sync::Arc::new(Answering)),
+        };
+        let ours = our_handshake(Sha1Hash([1; 20]), PeerId([7; 20]), false, false);
+        let peer = DestHash([1; 32]).into();
+        let dialed = d.dial(&peer, &ours, UtpHint::Unknown, None).await;
+        let (_, theirs, link) = dialed.unwrap();
+        assert_eq!(theirs.info_hash, ours.info_hash);
+        assert_eq!((link.transport, link.encrypted), (I2p, true));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ip = listener.local_addr().unwrap().into();
+        assert!(d.dial(&ip, &ours, UtpHint::Unknown, None).await.is_err());
+        assert!(d.open(&ip, Tcp).await.is_err());
+        let came = tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept());
+        assert!(came.await.is_err(), "it dialed an IP address");
     }
 
     /// With a uTP socket per family, each peer is dialed on the socket of its own family.
@@ -714,12 +822,13 @@ mod tests {
             )),
             proxy: std::sync::Arc::default(),
             ours: std::sync::Arc::default(),
+            overlay: None,
         };
         let peer4 = "127.0.0.1:7000".parse().unwrap();
-        let peer6 = "[::1]:7000".parse().unwrap();
+        let peer6: std::net::SocketAddr = "[::1]:7000".parse().unwrap();
         assert_eq!(d.utp_for(peer4).map(|s| s.local_addr()), Some(a4));
         assert_eq!(d.utp_for(peer6).map(|s| s.local_addr()), Some(a6));
-        assert_eq!(d.order(peer6, UtpHint::Unknown), [true, false]);
+        assert_eq!(d.order(&peer6.into(), UtpHint::Unknown), [Utp, Tcp]);
     }
 
     #[test]

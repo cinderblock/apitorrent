@@ -16,10 +16,10 @@
 //! [`crate::picker::Picker::pick_exclusive`]), so its next failure is attributable.
 
 use std::collections::{HashMap, HashSet};
-use std::net::IpAddr;
 
 use apitorrent_metainfo::Sha1Hash;
 
+use crate::address::PeerHost;
 use crate::ban::BanReason;
 
 const TRUST_GOOD: i32 = 1;
@@ -32,7 +32,7 @@ const MAX_RECORDS_PER_PIECE: usize = 4096;
 /// A ban the caller should apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
-    pub ip: IpAddr,
+    pub host: PeerHost,
     pub reason: BanReason,
     pub why: &'static str,
 }
@@ -41,9 +41,9 @@ pub struct Verdict {
 #[derive(Debug, Default)]
 pub struct Reputation {
     /// Blocks of failed pieces: (sender, block index, digest).
-    suspects: HashMap<u32, Vec<(IpAddr, usize, Sha1Hash)>>,
-    trust: HashMap<IpAddr, i32>,
-    parole: HashSet<IpAddr>,
+    suspects: HashMap<u32, Vec<(PeerHost, usize, Sha1Hash)>>,
+    trust: HashMap<PeerHost, i32>,
+    parole: HashSet<PeerHost>,
 }
 
 impl Reputation {
@@ -56,12 +56,12 @@ impl Reputation {
             + heap::set(&self.parole)
     }
 
-    pub fn on_parole(&self, ip: IpAddr) -> bool {
-        self.parole.contains(&ip)
+    pub fn on_parole(&self, host: &PeerHost) -> bool {
+        self.parole.contains(host)
     }
 
-    pub fn trust(&self, ip: IpAddr) -> i32 {
-        self.trust.get(&ip).copied().unwrap_or(0)
+    pub fn trust(&self, host: &PeerHost) -> i32 {
+        self.trust.get(host).copied().unwrap_or(0)
     }
 
     /// Whether the piece failed before, so a good copy's block digests are wanted.
@@ -70,9 +70,9 @@ impl Reputation {
     }
 
     /// Forget an address that has been banned.
-    pub fn forget(&mut self, ip: IpAddr) {
-        self.parole.remove(&ip);
-        self.trust.remove(&ip);
+    pub fn forget(&mut self, host: &PeerHost) {
+        self.parole.remove(host);
+        self.trust.remove(host);
     }
 
     /// A piece failed verification. `senders` has the sender of each block, `digests` the
@@ -80,38 +80,38 @@ impl Reputation {
     pub fn piece_failed(
         &mut self,
         piece: u32,
-        senders: &[Option<IpAddr>],
+        senders: &[Option<PeerHost>],
         digests: &[Sha1Hash],
     ) -> Vec<Verdict> {
-        let ips = distinct(senders);
-        match ips.as_slice() {
+        let hosts = distinct(senders);
+        match hosts.as_slice() {
             [] => Vec::new(),
             [only] => vec![Verdict {
-                ip: *only,
+                host: only.clone(),
                 reason: BanReason::BadData,
                 why: "sent a whole piece that failed verification",
             }],
             many => {
                 let failed_before = self.suspects.contains_key(&piece);
                 let records = self.suspects.entry(piece).or_default();
-                for (block, ip) in senders.iter().enumerate() {
-                    if let (Some(ip), Some(d)) = (ip, digests.get(block))
+                for (block, host) in senders.iter().enumerate() {
+                    if let (Some(host), Some(d)) = (host, digests.get(block))
                         && records.len() < MAX_RECORDS_PER_PIECE
                     {
-                        records.push((*ip, block, *d));
+                        records.push((host.clone(), block, *d));
                     }
                 }
                 let mut bans = Vec::new();
-                for &ip in many {
-                    self.parole.insert(ip);
+                for host in many {
+                    self.parole.insert(host.clone());
                     if !failed_before {
                         continue;
                     }
-                    let t = self.trust.entry(ip).or_insert(0);
+                    let t = self.trust.entry(host.clone()).or_insert(0);
                     *t -= TRUST_FAILED;
                     if *t <= TRUST_BAN_AT {
                         bans.push(Verdict {
-                            ip,
+                            host: host.clone(),
                             reason: BanReason::Untrusted,
                             why: "took part in too many failed pieces",
                         });
@@ -127,62 +127,69 @@ impl Reputation {
     pub fn piece_verified(
         &mut self,
         piece: u32,
-        senders: &[Option<IpAddr>],
+        senders: &[Option<PeerHost>],
         digests: Option<&[Sha1Hash]>,
     ) -> Vec<Verdict> {
         let mut bans = Vec::new();
         if let (Some(records), Some(good)) = (self.suspects.remove(&piece), digests) {
-            let mut liars: Vec<IpAddr> = records
+            let mut liars: Vec<PeerHost> = records
                 .iter()
                 .filter(|(_, block, digest)| good.get(*block).is_some_and(|g| g != digest))
-                .map(|(ip, _, _)| *ip)
+                .map(|(host, _, _)| host.clone())
                 .collect();
             liars.sort_unstable();
             liars.dedup();
-            let mut cleared: Vec<IpAddr> = records
+            let mut cleared: Vec<PeerHost> = records
                 .iter()
-                .map(|(ip, _, _)| *ip)
-                .filter(|ip| liars.binary_search(ip).is_err())
+                .map(|(host, _, _)| host)
+                .filter(|host| liars.binary_search(host).is_err())
+                .cloned()
                 .collect();
             cleared.sort_unstable();
             cleared.dedup();
-            for ip in cleared {
-                self.credit(ip);
+            for host in &cleared {
+                self.credit(host);
             }
-            bans.extend(liars.into_iter().map(|ip| Verdict {
-                ip,
+            bans.extend(liars.into_iter().map(|host| Verdict {
+                host,
                 reason: BanReason::BadData,
                 why: "sent blocks that differ from the verified piece",
             }));
         }
         if let [only] = distinct(senders).as_slice() {
-            self.credit(*only);
+            self.credit(only);
         }
         bans
     }
 
-    fn credit(&mut self, ip: IpAddr) {
-        let t = self.trust.entry(ip).or_insert(0);
+    fn credit(&mut self, host: &PeerHost) {
+        let t = self.trust.entry(host.clone()).or_insert(0);
         *t = (*t + TRUST_GOOD).min(TRUST_MAX);
         if *t >= 0 {
-            self.parole.remove(&ip);
+            self.parole.remove(host);
         }
     }
 }
 
-fn distinct(senders: &[Option<IpAddr>]) -> Vec<IpAddr> {
-    let mut ips: Vec<IpAddr> = senders.iter().flatten().copied().collect();
-    ips.sort_unstable();
-    ips.dedup();
-    ips
+fn distinct(senders: &[Option<PeerHost>]) -> Vec<PeerHost> {
+    // A piece usually has long runs from one sender, so drop those before sorting.
+    let mut hosts: Vec<PeerHost> = Vec::new();
+    for host in senders.iter().flatten() {
+        if hosts.last() != Some(host) {
+            hosts.push(host.clone());
+        }
+    }
+    hosts.sort_unstable();
+    hosts.dedup();
+    hosts
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ip(n: u8) -> IpAddr {
-        IpAddr::from([10, 0, 0, n])
+    fn ip(n: u8) -> PeerHost {
+        std::net::IpAddr::from([10, 0, 0, n]).into()
     }
 
     fn d(n: u8) -> Sha1Hash {
@@ -194,7 +201,7 @@ mod tests {
         let mut r = Reputation::default();
         let bans = r.piece_failed(0, &[Some(ip(1)), Some(ip(1))], &[d(0), d(1)]);
         assert_eq!(bans.len(), 1);
-        assert_eq!(bans[0].ip, ip(1));
+        assert_eq!(bans[0].host, ip(1));
         assert_eq!(bans[0].reason, BanReason::BadData);
     }
 
@@ -204,15 +211,19 @@ mod tests {
         // Peer 2 sent a bad block 1; peers 1 and 3 sent good blocks.
         let senders = [Some(ip(1)), Some(ip(2)), Some(ip(3))];
         assert!(r.piece_failed(5, &senders, &[d(0), d(99), d(2)]).is_empty());
-        assert!(r.on_parole(ip(1)) && r.on_parole(ip(2)) && r.on_parole(ip(3)));
+        assert!(r.on_parole(&ip(1)) && r.on_parole(&ip(2)) && r.on_parole(&ip(3)));
         assert!(r.wants_digests(5));
         // The good copy came from peer 3 alone.
-        let bans = r.piece_verified(5, &[Some(ip(3)); 3], Some(&[d(0), d(1), d(2)]));
+        let bans = r.piece_verified(
+            5,
+            &[Some(ip(3)), Some(ip(3)), Some(ip(3))],
+            Some(&[d(0), d(1), d(2)]),
+        );
         assert_eq!(bans.len(), 1);
-        assert_eq!(bans[0].ip, ip(2));
+        assert_eq!(bans[0].host, ip(2));
         assert_eq!(bans[0].reason, BanReason::BadData);
-        assert!(!r.on_parole(ip(1)), "cleared");
-        assert!(!r.on_parole(ip(3)), "cleared and credited");
+        assert!(!r.on_parole(&ip(1)), "cleared");
+        assert!(!r.on_parole(&ip(3)), "cleared and credited");
         assert!(!r.wants_digests(5));
     }
 
@@ -226,11 +237,14 @@ mod tests {
             assert!(r.piece_failed(piece, &senders, &[d(0), d(66)]).is_empty());
         }
         for piece in 0..50 {
-            let bans = r.piece_verified(piece, &[Some(ip(1)); 2], Some(&[d(0), d(1)]));
-            assert_eq!(bans.iter().map(|b| b.ip).collect::<Vec<_>>(), [ip(2)]);
+            let bans = r.piece_verified(piece, &[Some(ip(1)), Some(ip(1))], Some(&[d(0), d(1)]));
+            assert_eq!(
+                bans.iter().map(|b| b.host.clone()).collect::<Vec<_>>(),
+                [ip(2)]
+            );
         }
-        assert!(!r.on_parole(ip(1)));
-        assert!(r.trust(ip(1)) > 0);
+        assert!(!r.on_parole(&ip(1)));
+        assert!(r.trust(&ip(1)) > 0);
     }
 
     #[test]

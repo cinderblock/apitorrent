@@ -133,7 +133,7 @@ impl Core {
         let p = pending.get_mut(key)?;
         let blocked: Vec<Option<Blocked>> = peers
             .iter()
-            .map(|a| self.inner.session.blocked(a.ip()))
+            .map(|a| self.inner.session.blocked(&a.ip().into()))
             .collect();
         let good: Vec<SocketAddr> = peers
             .iter()

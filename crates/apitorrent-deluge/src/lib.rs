@@ -12,6 +12,8 @@
 //!   [`pickle`], which never runs anything.
 //! - `label.conf`: the Label plugin's torrent-to-label map.
 //! - `core.conf`: Deluge's settings (download location, limits).
+//! - `ssl_torrents_certs/`: with its `ssl_torrents` setting on, the certificates it shows the
+//!   peers of SSL torrents: `<id>.crt.pem` and `<id>.key.pem`, or `default.crt.pem` and so on.
 //!
 //! Deluge's config files are two JSON objects back to back: a format header, then the
 //! settings.
@@ -34,6 +36,7 @@ use apitorrent_import::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
     Which,
 };
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
 #[derive(Debug, thiserror::Error)]
@@ -134,7 +137,9 @@ pub fn load_on(
         }
     }
 
+    let mut certificates = None;
     if let Ok(core) = read_config(files, &config_dir.join("core.conf")) {
+        certificates = certificates_dir(&core, config_dir);
         out.settings = settings_from(&core);
         let (proxy, notes) = proxy_from(&core);
         out.settings.proxy = proxy;
@@ -181,6 +186,18 @@ pub fn load_on(
         }
         if t.added_at.is_none() {
             t.added_at = modified;
+        }
+        // Looked for by its key, not parsed: few torrents have it.
+        if let Some(dir) = &certificates
+            && t.torrent.windows(SSL.len()).any(|w| w == SSL)
+        {
+            t.certificate = certificate(files, dir, id);
+            if t.certificate.is_none() {
+                out.warnings.push(format!(
+                    "{id}: this SSL torrent has no certificate in {}",
+                    dir.display()
+                ));
+            }
         }
         out.torrents.push(t);
     }
@@ -437,6 +454,36 @@ fn stop_at_ratio(ratio: f64, remove: bool) -> SeedLimits {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn kib_to_bytes(kib: f64) -> u64 {
     (kib * 1024.0).round() as u64
+}
+
+/// The key of the publisher's certificate in an SSL torrent.
+const SSL: &[u8] = b"8:ssl-cert";
+
+/// Where it has the certificates for SSL torrents, if it uses them.
+fn certificates_dir(core: &serde_json::Value, config_dir: &Path) -> Option<PathBuf> {
+    if core.get("ssl_torrents") != Some(&serde_json::Value::Bool(true)) {
+        return None;
+    }
+    let dir = core
+        .get("ssl_torrents_certs")
+        .and_then(serde_json::Value::as_str)
+        .filter(|d| !d.is_empty());
+    Some(dir.map_or_else(|| config_dir.join("ssl_torrents_certs"), PathBuf::from))
+}
+
+/// The certificate Deluge shows the peers of this torrent: its own, or the default one.
+fn certificate(files: &Files, dir: &Path, id: &str) -> Option<CertificateFiles> {
+    let read = |name: &str, part: &str| {
+        let path = dir.join(format!("{name}.{part}.pem"));
+        files.read_to_string(&path).ok()
+    };
+    let pair = |name: &str| Some((read(name, "crt")?, read(name, "key")?));
+    let (certificate, key) = pair(id).or_else(|| pair("default"))?;
+    Some(CertificateFiles {
+        certificate,
+        private_key: Some(key),
+        dh_params: read(id, "dh").or_else(|| read("default", "dh")),
+    })
 }
 
 /// Read a Deluge config file: a format header object, then the settings object.

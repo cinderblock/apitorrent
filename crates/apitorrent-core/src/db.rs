@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::filters::{SavedFilter, TorrentFilters};
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
@@ -422,6 +423,18 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (space_id, torrent, archive)
     ) WITHOUT ROWID;
     ",
+    // 35: what users show the peers of SSL torrents (PEM, see `certificates`). The private key
+    // is a secret.
+    "
+    CREATE TABLE certificates (
+        space_id    INTEGER NOT NULL,
+        torrent     TEXT NOT NULL,
+        certificate TEXT NOT NULL,
+        private_key TEXT NOT NULL,
+        dh_params   TEXT,
+        PRIMARY KEY (space_id, torrent)
+    ) WITHOUT ROWID;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -589,6 +602,8 @@ pub struct NewImport {
     pub files: crate::files::FileOptions,
     /// Which client it came from; `None` if it was added here.
     pub imported: Option<ImportedRow>,
+    /// What an SSL torrent's peers are shown.
+    pub certificate: Option<CertificateFiles>,
 }
 
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
@@ -1097,6 +1112,45 @@ impl Database {
         .collect()
     }
 
+    /// What a torrent's peers are shown, private key and all.
+    pub(crate) fn certificate(&self, key: &Key) -> rusqlite::Result<Option<CertificateFiles>> {
+        self.conn
+            .prepare_cached(
+                "SELECT certificate, private_key, dh_params FROM certificates
+                 WHERE space_id = ?1 AND torrent = ?2",
+            )?
+            .query_row(params![key.space, key.id], |r| {
+                Ok(CertificateFiles {
+                    certificate: r.get(0)?,
+                    private_key: Some(r.get(1)?),
+                    dh_params: r.get(2)?,
+                })
+            })
+            .optional()
+    }
+
+    /// Store it, or remove it. Nothing is stored for a torrent that is gone.
+    pub(crate) fn set_certificate(
+        &self,
+        key: &Key,
+        files: Option<&CertificateFiles>,
+    ) -> rusqlite::Result<()> {
+        let Some(f) = files else {
+            self.conn.execute(
+                "DELETE FROM certificates WHERE space_id = ?1 AND torrent = ?2",
+                params![key.space, key.id],
+            )?;
+            return Ok(());
+        };
+        self.conn.execute(
+            "INSERT OR REPLACE INTO certificates
+                 (space_id, torrent, certificate, private_key, dh_params)
+             SELECT space_id, id, ?3, ?4, ?5 FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, f.certificate, f.private_key, f.dh_params],
+        )?;
+        Ok(())
+    }
+
     /// Every file move that was begun and not ended.
     pub fn file_moves(&self) -> rusqlite::Result<Vec<(Key, String)>> {
         let mut stmt = self
@@ -1227,6 +1281,7 @@ impl Database {
             "DELETE FROM unpacks WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
+        self.set_certificate(key, None)?;
         self.conn.execute(
             "DELETE FROM superseded WHERE space_id = ?1 AND (torrent = ?2 OR by_torrent = ?2)",
             params![key.space, key.id],
@@ -1257,6 +1312,7 @@ impl Database {
                 seed,
                 files,
                 imported,
+                certificate,
             } = new;
             let one = || -> rusqlite::Result<()> {
                 self.insert_torrent(row)?;
@@ -1282,6 +1338,10 @@ impl Database {
                     let json = serde_json::to_string(files).expect("file options serialize");
                     let key = Key::new(row.space, row.id.as_str());
                     self.set_file_options(&key, Some(&json))?;
+                }
+                if certificate.is_some() {
+                    let key = Key::new(row.space, row.id.as_str());
+                    self.set_certificate(&key, certificate.as_ref())?;
                 }
                 match imported {
                     Some(imported) => self.set_imported(imported),

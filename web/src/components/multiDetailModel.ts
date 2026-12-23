@@ -11,6 +11,7 @@ import type { TorrentSettings } from "../api/generated/TorrentSettings";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatRate, STATE_LABEL } from "../format";
 import { peerIpFromAddress } from "../state/detailHeight";
+import { whyStopped } from "./certificateModel";
 import { clientName } from "./clients";
 import { describeSeedLimits } from "./SeedLimitsFields";
 import { parseTrackerUrl, trackerState, type ParsedTrackerUrl } from "./trackerView";
@@ -76,11 +77,12 @@ export interface SelectionOverview {
 
 /** Human-readable status bucket for a torrent, accounting for errors, imports, low space, and force start. */
 export function torrentStatusInfo(t: TorrentSummary): { key: string; label: string; detail: string; tone: BucketTone } {
-  if (t.error) {
+  const error = whyStopped(t);
+  if (error) {
     return {
       key: "error",
       label: tr`Error`,
-      detail: tr`Error: ${{ error: t.error }}`,
+      detail: tr`Error: ${error}`,
       tone: "err",
     };
   }

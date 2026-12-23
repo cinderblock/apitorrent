@@ -26,6 +26,8 @@ import type { SearchHit } from "./generated/SearchHit";
 import type { SearchQuery } from "./generated/SearchQuery";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
+import type { SslStatus } from "./generated/SslStatus";
+import type { StoredCertificate } from "./generated/StoredCertificate";
 import type { TopFolder } from "./generated/TopFolder";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentSummary } from "./generated/TorrentSummary";
@@ -53,6 +55,9 @@ export type { SearchHit } from "./generated/SearchHit";
 export type { SearchQuery } from "./generated/SearchQuery";
 export type { SeedLimitAction } from "./generated/SeedLimitAction";
 export type { SeedLimits } from "./generated/SeedLimits";
+export type { CertificateProblem } from "./generated/CertificateProblem";
+export type { SslStatus } from "./generated/SslStatus";
+export type { StoredCertificate } from "./generated/StoredCertificate";
 export type { TopFolder } from "./generated/TopFolder";
 export type { TorrentDetail } from "./generated/TorrentDetail";
 export type { TorrentFile } from "./generated/TorrentFile";
@@ -77,6 +82,18 @@ export interface AddOptions {
   filePriorities?: number[];
   /** The folder its files share. By default, as the server's settings say. */
   topFolder?: TopFolder;
+  /** For an SSL torrent's `.torrent` file: the certificate its peers see. */
+  certificate?: CertificateInput;
+}
+
+/** The certificate a publisher gave the user for an SSL torrent. Everything is PEM. */
+export interface CertificateInput {
+  /** The certificate, and after it the ones between it and the publisher's, if any. */
+  certificate: string;
+  /** Its private key. The server never gives it back; without one, it keeps the one it has. */
+  privateKey?: string;
+  /** Not needed: kept for clients that ask for them back. */
+  dhParams?: string;
 }
 
 /** A change to a torrent's tags: `set` replaces them all, then `remove` and `add` apply. */
@@ -162,6 +179,14 @@ export interface Torrents {
    * torrent, or when an address isn't one.
    */
   addPeers(id: string, peers: string[]): Promise<AddPeersReport>;
+  /** The certificate an SSL torrent shows its peers, without its private key. Needs `torrents:read`. */
+  certificate(id: string): Promise<StoredCertificate>;
+  /**
+   * Give an SSL torrent its certificate, or take it away (`null`). Needs `torrents:control`. It
+   * says whether the torrent can connect with it, and fails when it can't be read, when the key
+   * isn't its own, and for an ordinary torrent (`not_ssl_torrent`).
+   */
+  setCertificate(id: string, certificate: CertificateInput | null): Promise<SslStatus>;
   /**
    * Needs `torrents:remove`. With `deleteFiles`, its files go to the trash or are deleted for
    * good, as the server's settings say. It fails, and the torrent stays, if they can't go to

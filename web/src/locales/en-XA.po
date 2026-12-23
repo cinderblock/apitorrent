@@ -669,6 +669,10 @@ msgstr ""
 msgid "{failed, plural, one {# save failed} other {# saves failed}}"
 msgstr ""
 
+#: src/components/Certificate.tsx
+msgid "{file} doesn't contain a certificate or private key in PEM format. Choose another file, or ask the publisher for PEM files."
+msgstr ""
+
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
 msgstr ""
@@ -2150,6 +2154,10 @@ msgstr ""
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr ""
 
+#: src/components/Certificate.tsx
+msgid "Add certificate"
+msgstr ""
+
 #: src/spaces/spaceMenuModel.tsx
 msgid "Add description…"
 msgstr ""
@@ -2195,6 +2203,14 @@ msgstr ""
 
 #: src/components/torrentMenuModel.tsx
 msgid "Add tags…"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Add the certificate and private key from the publisher. The server never shows the private key again."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "Add the certificate's private key too."
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -3096,6 +3112,7 @@ msgstr ""
 #: src/auth/ReauthDialog.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -3146,6 +3163,14 @@ msgstr ""
 
 #: src/components/TlsSection.tsx
 msgid "Certificate"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Certificate added"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Certificate and private key"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -3356,6 +3381,10 @@ msgstr ""
 #: src/App.tsx
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Choose files…"
 msgstr ""
 
 #: src/settings/NetworkCard.tsx
@@ -7480,6 +7509,14 @@ msgstr ""
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "No certificate was found. Add the one the publisher gave you, in PEM format."
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "No certificate yet"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "No channels yet."
 msgstr ""
@@ -7655,6 +7692,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "No preference"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "No private key yet"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -8366,6 +8407,10 @@ msgstr ""
 msgid "Or do it later, from Settings → Import, or by resuming one torrent at a time."
 msgstr ""
 
+#: src/components/Certificate.tsx
+msgid "Or paste the text here"
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "or use a password"
@@ -8941,6 +8986,10 @@ msgstr ""
 msgid "Private CA (no file chosen)"
 msgstr ""
 
+#: src/components/Certificate.tsx
+msgid "Private key added"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Private torrent: announces only to its trackers"
 msgstr ""
@@ -9299,6 +9348,7 @@ msgstr ""
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/DetailPane.tsx
 #: src/components/LibrarySection.tsx
@@ -9346,6 +9396,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "remove and move the files to the trash"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Remove certificate"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -9404,6 +9458,10 @@ msgstr ""
 
 #: src/components/TagField.tsx
 msgid "Remove tag: {tag}"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Remove the certificate and its private key? The torrent will stop until you add a new certificate and private key."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -9557,6 +9615,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "Replace {url} with"
+msgstr ""
+
+#: src/components/Certificate.tsx
+msgid "Replace certificate"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -9888,6 +9950,7 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/SaveFilters.tsx
@@ -10911,6 +10974,14 @@ msgstr ""
 msgid "SSH port"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "SSL"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "SSL certificate"
+msgstr ""
+
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
 msgstr ""
@@ -11339,6 +11410,10 @@ msgstr ""
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "The certificate can't be read. It may be damaged or incomplete. Try adding the full certificate again, or ask the publisher for a new copy."
+msgstr ""
+
 #: src/settings/KeepNetworkPage.tsx
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr ""
@@ -11547,6 +11622,18 @@ msgstr ""
 msgid "The plugin isn't running."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "The private key can't be read. It may be damaged, incomplete, or in an unsupported format. Try adding it again, or ask the publisher for a new one."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "The private key doesn't match the certificate. Add the matching certificate and private key from the publisher."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
+msgstr ""
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr ""
@@ -11561,6 +11648,14 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "the publication date"
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent can't be read. Ask the publisher for a new .torrent file."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent has expired. Ask the publisher for a new .torrent file."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -11838,6 +11933,14 @@ msgstr ""
 msgid "This build can't install updates: {reason}. Update it the way it was installed."
 msgstr ""
 
+#: src/components/Certificate.tsx
+msgid "This certificate is for {names}."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate."
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "This computer"
 msgstr ""
@@ -11976,8 +12079,16 @@ msgstr ""
 msgid "This space: {space}"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
+msgstr ""
+
 #: src/components/TorrentWindow.tsx
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "This torrent needs an SSL certificate from its publisher. Add yours to connect to peers."
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -12830,6 +12941,14 @@ msgstr ""
 msgid "Valid until"
 msgstr ""
 
+#: src/components/certificateModel.ts
+msgid "Valid until {until}"
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Valid until {until} (for all torrents from this publisher)"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "Value / Differences"
 msgstr ""
@@ -13430,4 +13549,28 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "Your server role: {role}."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate can't be used. Its signature type may not be supported. Ask the publisher for a new certificate."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate doesn't allow both outgoing and incoming connections. Ask the publisher for a certificate that allows both."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate has expired. Ask the publisher for a new one."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate is for a different torrent. Replace it with one for this torrent."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't from this torrent's publisher. Replace it with one from this publisher."
+msgstr ""
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't valid yet. The torrent will start once the certificate becomes valid. If that seems wrong, check the server's clock."
 msgstr ""

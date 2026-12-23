@@ -239,12 +239,13 @@
         },
         {
           "name": "SSL torrents",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "deluge": "yes"
-          }
+          },
+          "notes": "Uses the same port as other torrents. Tells you what's wrong with a certificate and never shows the private key again."
         },
         {
           "name": "Add a peer by hand",

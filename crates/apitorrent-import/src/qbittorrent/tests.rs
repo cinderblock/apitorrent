@@ -425,7 +425,8 @@ fn database(path: &Path, new: bool) -> rusqlite::Connection {
     let more = if new {
         ", download_path TEXT, stopped INTEGER NOT NULL DEFAULT 0, \
          inactive_seeding_time_limit INTEGER NOT NULL DEFAULT -2, \
-         share_limit_action TEXT NOT NULL DEFAULT 'Default'"
+         share_limit_action TEXT NOT NULL DEFAULT 'Default', \
+         ssl_certificate TEXT, ssl_private_key TEXT, ssl_dh_params TEXT"
     } else {
         ", stopped INTEGER NOT NULL DEFAULT 0"
     };
@@ -465,6 +466,14 @@ fn the_database_store() {
             )
             .unwrap();
         }
+        if new {
+            db.execute(
+                "UPDATE torrents SET ssl_certificate = 'c', ssl_private_key = 'k', \
+                 ssl_dh_params = 'd' WHERE queue_position = 2",
+                [],
+            )
+            .unwrap();
+        }
         let before = listing(&home.dir());
         // Read while qBittorrent has it open, with rows still in its log.
         let s = home.load();
@@ -485,6 +494,8 @@ fn the_database_store() {
         assert_eq!(s.torrents[0].label.as_deref(), Some("tv"));
         assert_eq!(s.torrents[0].seed_limits.map(|l| l.ratio), Some(2.5));
         assert_eq!(s.torrents[0].tags, ["x", "y"]);
+        assert_eq!(s.torrents[0].certificate, new.then(ssl));
+        assert_eq!(s.torrents[1].certificate, None);
         let install = Install::locate(&Files::here(), &home.dir()).unwrap();
         assert_eq!(
             saved_states(&install, &ids[..2]).unwrap(),
@@ -495,6 +506,34 @@ fn the_database_store() {
         drop(db);
         assert_eq!(super::database::count(&Files::here(), &path).unwrap(), 3);
     }
+}
+
+fn ssl() -> CertificateFiles {
+    CertificateFiles {
+        certificate: "c".into(),
+        private_key: Some("k".into()),
+        dh_params: Some("d".into()),
+    }
+}
+
+#[test]
+fn the_certificate_of_an_ssl_torrent() {
+    let home = Home::new("");
+    let ssl_resume = |key: &str| {
+        resume()
+            .insert("qBt-sslCertificate", "c")
+            .insert("qBt-sslPrivateKey", key)
+            .insert("qBt-sslDhParams", "d")
+    };
+    home.add("with", ssl_resume("k"));
+    // Half of it is of no use.
+    home.add("half", ssl_resume(""));
+    home.add("without", resume());
+    let found: Vec<_> = (home.load().torrents)
+        .into_iter()
+        .filter_map(|t| t.certificate)
+        .collect();
+    assert_eq!(found, [ssl()]);
 }
 
 fn listing(dir: &Path) -> Vec<(String, u64)> {

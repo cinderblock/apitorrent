@@ -39,6 +39,7 @@ pub mod search;
 pub mod share;
 pub mod spaces;
 pub mod speeds;
+pub mod ssl;
 pub mod storage;
 pub mod tags;
 pub mod tls;
@@ -207,6 +208,10 @@ pub struct TorrentSummary {
     pub save_path: String,
     pub private: bool,
     pub error: Option<String>,
+    /// Why an SSL torrent can't connect to its peers, which `error` says in English. While it
+    /// should run, its state is `error`. Daemons from before SSL torrents don't send it.
+    #[serde(default)]
+    pub certificate_problem: Option<ssl::CertificateProblem>,
     /// Position in the queue; lower runs first.
     pub queue_position: u32,
     /// Started by force: it runs whatever the queue says (see [`ForceStartRequest`]).
@@ -458,6 +463,10 @@ pub struct TorrentDetail {
     /// Super-seeding (see [`files::SetSuperSeedRequest`]).
     #[serde(default)]
     pub super_seed: bool,
+    /// What its certificates say, for an SSL torrent. Null for any other. Daemons from before SSL
+    /// torrents don't send it.
+    #[serde(default)]
+    pub ssl: Option<ssl::SslStatus>,
 }
 
 /// A connected peer.
@@ -1466,6 +1475,10 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
     pub queue_top: bool,
+    /// For an SSL torrent: the certificate its peers see. It can be given later, too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub certificate: Option<ssl::CertificateFiles>,
 }
 
 impl AddTorrentRequest {
@@ -1491,6 +1504,7 @@ impl AddTorrentRequest {
             move_completed: None,
             unpack: None,
             queue_top: false,
+            certificate: None,
         }
     }
 }
@@ -1545,6 +1559,10 @@ pub struct TorrentPreview {
     /// Unique lowercase tracker hostnames in tier order.
     pub trackers: Vec<String>,
     pub private: bool,
+    /// It is an SSL torrent: it needs a certificate from its publisher (see
+    /// [`AddTorrentRequest::certificate`]).
+    #[serde(default)]
+    pub ssl: bool,
     pub comment: Option<String>,
     /// Whether this preview has full metainfo (a `.torrent` file, or a magnet whose metainfo
     /// is already stored on the server).

@@ -123,6 +123,7 @@ impl Torrent {
             + files
             + self.info.name.capacity()
             + text(&self.info.source)
+            + self.info.ssl_cert.as_deref().map_or(0, <[u8]>::len)
             + size_of_val(self.info.similar.as_slice())
             + strings(&self.info.collections)
             + trackers

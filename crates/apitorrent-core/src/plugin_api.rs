@@ -23,6 +23,7 @@ use apitorrent_plugin_api::{
 };
 use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
+use apitorrent_types::ssl::{CertificateFiles, SslStatus, StoredCertificate};
 use apitorrent_types::{
     AddPeersReport, AddTorrentRequest, TorrentDetail, TorrentId, TorrentLimits, TorrentSummary,
 };
@@ -240,6 +241,20 @@ impl AppApi for CorePluginApi {
     ) -> BoxFuture<Result<AddPeersReport, AppError>> {
         let (core, key) = (self.core.clone(), self.key(id));
         Box::pin(async move { Ok(core.add_peers(&key, &peers, Duration::ZERO).await?) })
+    }
+
+    fn certificate(&self, id: TorrentId) -> BoxFuture<Result<StoredCertificate, AppError>> {
+        let (core, key) = (self.core.clone(), self.key(id));
+        Box::pin(async move { Ok(core.certificate(&key).await?) })
+    }
+
+    fn set_certificate(
+        &self,
+        id: TorrentId,
+        files: Option<CertificateFiles>,
+    ) -> BoxFuture<Result<SslStatus, AppError>> {
+        let (core, key) = (self.core.clone(), self.key(id));
+        Box::pin(async move { Ok(core.set_certificate(&key, files).await?) })
     }
 
     fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {

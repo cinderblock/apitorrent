@@ -1,0 +1,50 @@
+/* An SSL torrent's certificate: in its details, and in the Add dialog. */
+
+.certificate,
+.certificate form,
+.certificate-fields {
+  display: grid;
+  gap: 8px;
+  max-width: 48rem;
+}
+
+.certificate p,
+.certificate-fields p {
+  margin: 0;
+}
+
+.certificate-choose {
+  justify-self: start;
+}
+
+.certificate-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+
+.certificate-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+}
+
+.certificate-parts .is-there {
+  color: var(--ok);
+}
+
+.add-certificate {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px 10px;
+}

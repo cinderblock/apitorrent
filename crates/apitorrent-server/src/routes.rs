@@ -55,7 +55,10 @@ impl From<CoreError> for Failure {
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let status = match &self.0 {
-            CoreError::InvalidTorrent(_) | CoreError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            CoreError::InvalidTorrent(_)
+            | CoreError::InvalidRequest(_)
+            | CoreError::Certificate(_)
+            | CoreError::NotSsl(_) => StatusCode::BAD_REQUEST,
             CoreError::Duplicate
             | CoreError::OtherOwner(_)
             | CoreError::Private
@@ -79,7 +82,7 @@ impl IntoResponse for Failure {
     }
 }
 
-type ApiResult<T> = Result<T, Failure>;
+pub(crate) type ApiResult<T> = Result<T, Failure>;
 
 /// The server's version, and what it can do.
 ///

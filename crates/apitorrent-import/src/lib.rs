@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, SeedLimits};
 
 /// Which of a client's torrents to read.
@@ -112,6 +113,8 @@ pub struct ClientTorrent {
     /// Each file's first and last pieces first.
     pub first_last: bool,
     pub super_seed: bool,
+    /// What the user shows the peers of an SSL torrent.
+    pub certificate: Option<CertificateFiles>,
     /// Options set on this torrent that apitorrent has no equivalent for, in plain words.
     pub not_carried: Vec<String>,
 }
@@ -150,6 +153,7 @@ impl ClientTorrent {
             max_upload_slots: None,
             first_last: false,
             super_seed: false,
+            certificate: None,
             not_carried: Vec::new(),
         }
     }

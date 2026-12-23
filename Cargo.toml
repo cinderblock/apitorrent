@@ -44,6 +44,7 @@ apitorrent-memory = { path = "crates/apitorrent-memory" }
 apitorrent-log = { path = "crates/apitorrent-log" }
 apitorrent-unpack = { path = "crates/apitorrent-unpack" }
 apitorrent-mount = { path = "crates/apitorrent-mount" }
+apitorrent-i2p = { path = "crates/apitorrent-i2p" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }

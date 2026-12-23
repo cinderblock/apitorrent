@@ -669,6 +669,10 @@ msgstr "{extras, plural, other {每个种子保留各自的文件夹，并包含
 msgid "{failed, plural, one {# save failed} other {# saves failed}}"
 msgstr "{failed, plural, other {# 个文件保存失败}}"
 
+#: src/components/Certificate.tsx
+msgid "{file} doesn't contain a certificate or private key in PEM format. Choose another file, or ask the publisher for PEM files."
+msgstr "{file} 中没有 PEM 格式的证书或私钥。请选择其他文件，或向发布者索取 PEM 文件。"
+
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
 msgstr "{file} 不是插件包（请用 apitorrent-plugin-build 构建）"
@@ -2150,6 +2154,10 @@ msgstr "以暂停状态添加所有种子"
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "请至少添加一个条件（仅排除标签是不够的），以免规则匹配所有种子。"
 
+#: src/components/Certificate.tsx
+msgid "Add certificate"
+msgstr "添加证书"
+
 #: src/spaces/spaceMenuModel.tsx
 msgid "Add description…"
 msgstr "添加描述…"
@@ -2196,6 +2204,14 @@ msgstr "添加标签，用逗号或 Enter 键分隔"
 #: src/components/torrentMenuModel.tsx
 msgid "Add tags…"
 msgstr "添加标签…"
+
+#: src/components/Certificate.tsx
+msgid "Add the certificate and private key from the publisher. The server never shows the private key again."
+msgstr "添加发布者提供的证书和私钥。服务器之后不会再显示私钥。"
+
+#: src/auth/flow.ts
+msgid "Add the certificate's private key too."
+msgstr "还需要添加证书的私钥。"
 
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
@@ -3096,6 +3112,7 @@ msgstr "无法使用"
 #: src/auth/ReauthDialog.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -3147,6 +3164,14 @@ msgstr "已取消。"
 #: src/components/TlsSection.tsx
 msgid "Certificate"
 msgstr "证书"
+
+#: src/components/Certificate.tsx
+msgid "Certificate added"
+msgstr "已添加证书"
+
+#: src/components/Certificate.tsx
+msgid "Certificate and private key"
+msgstr "证书和私钥"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Certificate not trusted."
@@ -3357,6 +3382,10 @@ msgstr "选择列"
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
 msgstr "选择列…"
+
+#: src/components/Certificate.tsx
+msgid "Choose files…"
+msgstr "选择文件…"
 
 #: src/settings/NetworkCard.tsx
 msgid "Choose one, or type the name the server's operating system shows, such as wg0 or tun0. It may be one that isn't there now."
@@ -7480,6 +7509,14 @@ msgstr "无响应"
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
 msgstr "没有复选框。Ctrl+单击（Mac 上为 ⌘）可添加一个种子，Shift+单击可选择一个范围，Ctrl+A 可全选。"
 
+#: src/auth/flow.ts
+msgid "No certificate was found. Add the one the publisher gave you, in PEM format."
+msgstr "未找到证书。请添加发布者提供的 PEM 格式证书。"
+
+#: src/components/Certificate.tsx
+msgid "No certificate yet"
+msgstr "尚无证书"
+
 #: src/rules/ChannelsSection.tsx
 msgid "No channels yet."
 msgstr "还没有频道。"
@@ -7656,6 +7693,10 @@ msgstr "没有符合此筛选条件的插件。"
 #: src/components/fileSettings.ts
 msgid "No preference"
 msgstr "无偏好"
+
+#: src/components/Certificate.tsx
+msgid "No private key yet"
+msgstr "尚无私钥"
 
 #: src/settings/ServerSections.tsx
 msgid "No proxy"
@@ -8366,6 +8407,10 @@ msgstr "或在下方创建新账号。"
 msgid "Or do it later, from Settings → Import, or by resuming one torrent at a time."
 msgstr "也可以稍后在“设置 → 导入”中操作，或逐个继续种子。"
 
+#: src/components/Certificate.tsx
+msgid "Or paste the text here"
+msgstr "或在此粘贴文本"
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "or use a password"
@@ -8941,6 +8986,10 @@ msgstr "私有 CA（已加载 {caCount} 个）"
 msgid "Private CA (no file chosen)"
 msgstr "私有 CA（未选择文件）"
 
+#: src/components/Certificate.tsx
+msgid "Private key added"
+msgstr "已添加私钥"
+
 #: src/components/DetailPane.tsx
 msgid "Private torrent: announces only to its trackers"
 msgstr "私有种子：只向自己的 Tracker 汇报"
@@ -9299,6 +9348,7 @@ msgstr "远程控制"
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/DetailPane.tsx
 #: src/components/LibrarySection.tsx
@@ -9347,6 +9397,10 @@ msgstr "移除并保留文件"
 #: src/rules/cleanup.ts
 msgid "remove and move the files to the trash"
 msgstr "移除并将文件移到回收站"
+
+#: src/components/Certificate.tsx
+msgid "Remove certificate"
+msgstr "移除证书"
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
@@ -9405,6 +9459,10 @@ msgstr "移除所选种子…"
 #: src/components/TagField.tsx
 msgid "Remove tag: {tag}"
 msgstr "移除标签：{tag}"
+
+#: src/components/Certificate.tsx
+msgid "Remove the certificate and its private key? The torrent will stop until you add a new certificate and private key."
+msgstr "移除证书及其私钥？种子将停止，直到添加新的证书和私钥。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Remove the saved token"
@@ -9558,6 +9616,10 @@ msgstr "替换"
 #: src/components/BulkEdit.tsx
 msgid "Replace {url} with"
 msgstr "将 {url} 替换为"
+
+#: src/components/Certificate.tsx
+msgid "Replace certificate"
+msgstr "替换证书"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Replace saved API token"
@@ -9888,6 +9950,7 @@ msgstr "星期六"
 
 #: src/auth/AccountPage.tsx
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/SaveFilters.tsx
@@ -10911,6 +10974,14 @@ msgstr "速度变化。可用方向键逐点查看。"
 msgid "SSH port"
 msgstr "SSH 端口"
 
+#: src/components/AddTorrent.tsx
+msgid "SSL"
+msgstr "SSL"
+
+#: src/components/DetailPane.tsx
+msgid "SSL certificate"
+msgstr "SSL 证书"
+
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
 msgstr "固定的“latest”路径"
@@ -11339,6 +11410,10 @@ msgstr "屏蔽列表的 URL 无效。"
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr "浏览器拒绝了请求：通行密钥需要 https 或 http://localhost。"
 
+#: src/auth/flow.ts
+msgid "The certificate can't be read. It may be damaged or incomplete. Try adding the full certificate again, or ask the publisher for a new copy."
+msgstr "无法读取证书。它可能已损坏或不完整。请重新添加完整的证书，或向发布者索取新的副本。"
+
 #: src/settings/KeepNetworkPage.tsx
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr "更改已保留。今后请使用此地址。可能需要在此登录。"
@@ -11547,6 +11622,18 @@ msgstr "插件 {plugin} 无法搜索：{error}"
 msgid "The plugin isn't running."
 msgstr "插件未在运行。"
 
+#: src/auth/flow.ts
+msgid "The private key can't be read. It may be damaged, incomplete, or in an unsupported format. Try adding it again, or ask the publisher for a new one."
+msgstr "无法读取私钥。它可能已损坏、不完整，或格式不受支持。请重新添加，或向发布者索取新的私钥。"
+
+#: src/auth/flow.ts
+msgid "The private key doesn't match the certificate. Add the matching certificate and private key from the publisher."
+msgstr "私钥与证书不匹配。请添加发布者提供的证书和与之匹配的私钥。"
+
+#: src/auth/flow.ts
+msgid "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
+msgstr "私钥设有密码短语，不受支持。请移除密码短语，或向发布者索取没有密码短语的私钥，然后重新添加。"
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr "代理需要填写主机。"
@@ -11562,6 +11649,14 @@ msgstr "代理的名称或地址"
 #: src/rules/RuleEditor.tsx
 msgid "the publication date"
 msgstr "发布日期"
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent can't be read. Ask the publisher for a new .torrent file."
+msgstr "无法读取此种子中发布者的证书。请向发布者索取新的 .torrent 文件。"
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent has expired. Ask the publisher for a new .torrent file."
+msgstr "此种子中发布者的证书已过期。请向发布者索取新的 .torrent 文件。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "The registration token expired."
@@ -11838,6 +11933,14 @@ msgstr "此构建无法安装更新：{reason}。"
 msgid "This build can't install updates: {reason}. Update it the way it was installed."
 msgstr "此构建无法安装更新：{reason}。请按原来的安装方式更新。"
 
+#: src/components/Certificate.tsx
+msgid "This certificate is for {names}."
+msgstr "此证书适用于 {names}。"
+
+#: src/auth/flow.ts
+msgid "This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate."
+msgstr "此证书使用较旧的格式（X.509 版本 1），不受支持。请向发布者索取 X.509 版本 3 证书。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "This computer"
 msgstr "此计算机"
@@ -11976,9 +12079,17 @@ msgstr "此空间 · {spaceName}"
 msgid "This space: {space}"
 msgstr "此空间：{space}"
 
+#: src/components/AddTorrent.tsx
+msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
+msgstr "此 SSL 种子需要其发布者提供的证书才能连接节点。可以现在添加，也可以稍后在种子详情中添加。"
+
 #: src/components/TorrentWindow.tsx
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
 msgstr "此种子已不在这里：它已被移除，或已移到其他空间。"
+
+#: src/components/certificateModel.ts
+msgid "This torrent needs an SSL certificate from its publisher. Add yours to connect to peers."
+msgstr "此种子需要其发布者提供的 SSL 证书。添加证书后即可连接节点。"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
@@ -12830,6 +12941,14 @@ msgstr "uTP 连接"
 msgid "Valid until"
 msgstr "有效期至"
 
+#: src/components/certificateModel.ts
+msgid "Valid until {until}"
+msgstr "有效期至 {until}"
+
+#: src/components/certificateModel.ts
+msgid "Valid until {until} (for all torrents from this publisher)"
+msgstr "有效期至 {until}（适用于此发布者的所有种子）"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Value / Differences"
 msgstr "值/差异"
@@ -13431,3 +13550,27 @@ msgstr "服务商可能会列出它。在那台机器上，以下命令会显示
 #: src/auth/EnrollPage.tsx
 msgid "Your server role: {role}."
 msgstr "你的服务器角色：{role}。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate can't be used. Its signature type may not be supported. Ask the publisher for a new certificate."
+msgstr "无法使用你的 SSL 证书。它的签名类型可能不受支持。请向发布者索取新的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate doesn't allow both outgoing and incoming connections. Ask the publisher for a certificate that allows both."
+msgstr "你的 SSL 证书不能同时用于传出连接和传入连接。请向发布者索取两者都允许的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate has expired. Ask the publisher for a new one."
+msgstr "你的 SSL 证书已过期。请向发布者索取新的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate is for a different torrent. Replace it with one for this torrent."
+msgstr "你的 SSL 证书适用于其他种子。请替换为适用于此种子的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't from this torrent's publisher. Replace it with one from this publisher."
+msgstr "你的 SSL 证书不是由此种子的发布者提供的。请替换为此发布者提供的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't valid yet. The torrent will start once the certificate becomes valid. If that seems wrong, check the server's clock."
+msgstr "你的 SSL 证书尚未生效。证书生效后，种子会自动开始。如果这看起来不对，请检查服务器的时钟。"

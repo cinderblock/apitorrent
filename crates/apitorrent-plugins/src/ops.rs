@@ -173,6 +173,8 @@ deno_core::extension!(
         op_at_speed_limits,
         op_at_ban_peer,
         op_at_add_peers,
+        op_at_certificate,
+        op_at_set_certificate,
         op_at_app_stats,
         op_at_app_info,
         op_at_auth_login,
@@ -819,6 +821,32 @@ async fn op_at_add_peers(
     require(&c, PluginApiScope::TorrentsTrackers)?;
     let peers: Vec<String> = from_json(&peers, "peers")?;
     on_main(&c.main, c.app.add_peers(id, peers)).await
+}
+
+/// An SSL torrent's certificate, without its private key.
+#[op2]
+#[string]
+async fn op_at_certificate(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsRead)?;
+    on_main(&c.main, c.app.certificate(id)).await
+}
+
+/// Give an SSL torrent its certificate, or take it away (`null`).
+#[op2]
+#[string]
+async fn op_at_set_certificate(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+    #[string] files: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsControl)?;
+    let files: Option<apitorrent_types::ssl::CertificateFiles> = from_json(&files, "certificate")?;
+    on_main(&c.main, c.app.set_certificate(id, files)).await
 }
 
 #[op2]

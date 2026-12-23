@@ -27,7 +27,12 @@ files: Array<PreviewFile>,
 /**
  * Unique lowercase tracker hostnames in tier order.
  */
-trackers: Array<string>, private: boolean, comment: string | null, 
+trackers: Array<string>, private: boolean, 
+/**
+ * It is an SSL torrent: it needs a certificate from its publisher (see
+ * [`AddTorrentRequest::certificate`]).
+ */
+ssl: boolean, comment: string | null, 
 /**
  * Whether this preview has full metainfo (a `.torrent` file, or a magnet whose metainfo
  * is already stored on the server).

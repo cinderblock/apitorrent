@@ -6,12 +6,12 @@ mod readers;
 pub use readers::{CantRead, FileReader};
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -23,6 +23,7 @@ use apitorrent_wire::extended::{
 };
 use apitorrent_wire::{BlockRef, Decoder, Handshake, HashRequest, MAX_BLOCK_LEN, Message, PeerId};
 
+use crate::address::{PeerAddr, PeerHost, Transport};
 use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
 use crate::ban::Blocked;
@@ -38,7 +39,8 @@ use crate::picker::{PeerKey, Picker, PieceMap, Received};
 use crate::reputation::Reputation;
 use crate::reserve::{self, Reservation};
 use crate::route::{Lease, Route, Routes};
-use crate::session::{CameIn, Claims, Shared};
+use crate::session::{CameIn, Claim, Claims, Shared};
+use crate::ssl::{Access, CertificateProblem, PeerCertificate, Tls};
 use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, StoragePaths};
 use crate::uplink::Uplink;
 use crate::verify::{PieceHashes, Verdict};
@@ -239,6 +241,8 @@ pub struct EntryParams {
     /// The space whose shared limits apply too (see [`crate::Session::set_space`]).
     pub space: Option<String>,
     pub paused: bool,
+    /// What it shows the peers of an SSL torrent (see [`TorrentHandle::set_certificate`]).
+    pub certificate: Option<PeerCertificate>,
     /// The tracker sessions of the magnet link's metadata fetch, for the entry to carry on
     /// (see [`TrackerSession`]).
     pub tracker_session: Option<TrackerSession>,
@@ -253,6 +257,7 @@ impl EntryParams {
             group: None,
             space: None,
             paused: false,
+            certificate: None,
             tracker_session: None,
         }
     }
@@ -262,7 +267,10 @@ impl EntryParams {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryStats {
     pub key: EntryKey,
+    /// It doesn't run: it was paused, or see `certificate`.
     pub paused: bool,
+    /// Why it can't meet the peers of an SSL torrent, for which it doesn't run.
+    pub certificate: Option<CertificateProblem>,
     /// Payload bytes this entry's peers sent us and we sent them, in this session.
     pub downloaded: u64,
     pub uploaded: u64,
@@ -281,7 +289,7 @@ pub struct EntryStats {
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct PeerInfo {
-    pub addr: SocketAddr,
+    pub addr: PeerAddr,
     /// The client, from its peer id or its extension handshake.
     pub client: String,
     /// Fraction of the torrent it has, 0 to 1.
@@ -299,9 +307,8 @@ pub struct PeerInfo {
     pub peer_interested: bool,
     /// Suspected of sending bad data: only given whole pieces of its own.
     pub on_parole: bool,
-    /// Connected over uTP rather than TCP.
-    pub utp: bool,
-    /// The payload is encrypted (MSE with RC4).
+    pub transport: Transport,
+    /// The payload is encrypted: MSE with RC4, or a transport that encrypts by itself.
     pub encrypted: bool,
     /// The entry the connection belongs to.
     pub entry: EntryKey,
@@ -399,7 +406,7 @@ pub struct AddTorrent {
     pub unwanted: UnwantedPolicy,
     pub paused: bool,
     /// Peers to try straight away.
-    pub peers: Vec<SocketAddr>,
+    pub peers: Vec<PeerAddr>,
     /// One priority per file; `None` downloads everything at the default priority.
     pub file_priorities: Option<Vec<u8>>,
     /// See [`TorrentHandle::set_files_wanted`].
@@ -411,6 +418,9 @@ pub struct AddTorrent {
     pub trackers: Option<Vec<Vec<String>>>,
     /// The first entry's space (see [`crate::Session::set_space`]).
     pub space: Option<String>,
+    /// What the first entry shows the peers of an SSL torrent (see
+    /// [`TorrentHandle::set_certificate`]).
+    pub certificate: Option<PeerCertificate>,
     /// More entries, after the first, oldest first.
     pub more_entries: Vec<EntryParams>,
     /// This torrent's own rate, connection and memory limits.
@@ -468,6 +478,7 @@ impl AddTorrent {
             entry: 0,
             trackers: None,
             space: None,
+            certificate: None,
             more_entries: Vec::new(),
             limits: TorrentLimits::default(),
             group: None,
@@ -494,16 +505,17 @@ impl AddTorrent {
             group: self.group.clone(),
             space: self.space.clone(),
             paused: self.paused,
+            certificate: self.certificate.clone(),
             tracker_session: self.tracker_session.clone(),
         }
     }
 }
 
 pub(crate) enum Command {
-    AddPeers(Vec<SocketAddr>),
+    AddPeers(Vec<PeerAddr>),
     AddByHand {
         entry: EntryKey,
-        peers: Vec<SocketAddr>,
+        peers: Vec<PeerAddr>,
         reply: oneshot::Sender<Vec<ByHand>>,
     },
     /// The pieces we have right now, for resume data.
@@ -530,6 +542,7 @@ pub(crate) enum Command {
     SetLimits(EntryKey, TorrentLimits),
     SetGroup(EntryKey, Option<String>),
     SetSpace(EntryKey, Option<String>),
+    SetCertificate(EntryKey, Option<Box<PeerCertificate>>),
     SetTrackers(EntryKey, Vec<Vec<String>>),
     AddEntry(Box<EntryParams>),
     RemoveEntry(EntryKey),
@@ -622,7 +635,9 @@ pub(crate) struct Incoming {
     pub(crate) stream: peer::BoxIo,
     pub(crate) handshake: Handshake,
     pub(crate) link: peer::Link,
-    pub(crate) addr: SocketAddr,
+    /// How it was met, for an SSL torrent.
+    pub(crate) tls: Option<Arc<Tls>>,
+    pub(crate) addr: PeerAddr,
     /// The uplink it came in on.
     pub(crate) way: CameIn,
 }
@@ -723,8 +738,9 @@ impl TorrentHandle {
     pub async fn add_peers_by_hand(
         &self,
         entry: EntryKey,
-        peers: Vec<SocketAddr>,
+        peers: impl IntoIterator<Item = impl Into<PeerAddr>>,
     ) -> Option<Vec<ByHand>> {
+        let peers = peers.into_iter().map(Into::into).collect();
         let (reply, rx) = oneshot::channel();
         let command = Command::AddByHand {
             entry,
@@ -735,7 +751,8 @@ impl TorrentHandle {
         rx.await.ok()
     }
 
-    pub async fn add_peers(&self, peers: Vec<SocketAddr>) {
+    pub async fn add_peers(&self, peers: impl IntoIterator<Item = impl Into<PeerAddr>>) {
+        let peers = peers.into_iter().map(Into::into).collect();
         let _ = self
             .tx
             .send(ActorMsg::Command(Command::AddPeers(peers)))
@@ -964,6 +981,15 @@ impl TorrentHandle {
         self.command(Command::SetSpace(entry, space)).await;
     }
 
+    /// Show the peers of an SSL torrent this certificate, or none. Without one that is good for
+    /// the torrent now, an entry of an SSL torrent doesn't run (see
+    /// [`EntryStats::certificate`]), and it goes on by itself once it has one. Connections made
+    /// with another certificate close.
+    pub async fn set_certificate(&self, entry: EntryKey, certificate: Option<PeerCertificate>) {
+        self.command(Command::SetCertificate(entry, certificate.map(Box::new)))
+            .await;
+    }
+
     /// Replace one entry's announce tiers. Trackers it keeps carry on where they were (no
     /// `stopped` and `started` again); trackers it drops are told `stopped`. A URL an older
     /// running entry lists is still announced by that entry only.
@@ -1107,7 +1133,7 @@ struct On {
 /// Our view of one connection. The four choke/interest flags are the protocol's own state.
 #[allow(clippy::struct_excessive_bools)]
 struct Peer {
-    addr: SocketAddr,
+    addr: PeerAddr,
     outbound: bool,
     /// The entry this connection belongs to.
     entry: EntryKey,
@@ -1174,7 +1200,7 @@ struct Peer {
 
 impl Peer {
     fn new(
-        addr: SocketAddr,
+        addr: PeerAddr,
         entry: EntryKey,
         on: On,
         pieces: u32,
@@ -1260,7 +1286,11 @@ impl Peer {
 /// An entry's running state (see [`EntryParams`]).
 struct Entry {
     key: EntryKey,
+    /// It doesn't run: it wasn't asked to, or can't meet its peers now.
     paused: bool,
+    asked_to_run: bool,
+    /// How it meets its peers.
+    access: Access,
     /// Every announce URL the entry lists, to tell which an older entry covers.
     urls: HashSet<String>,
     voices: Voices,
@@ -1290,9 +1320,12 @@ impl Entry {
     fn new(params: EntryParams, torrent: &Torrent, keys: &[Sha1Hash], shared: &Shared) -> Self {
         let trackers = params.trackers.unwrap_or_else(|| torrent.trackers.clone());
         let route = shared.route(params.space.as_deref());
+        let access = Access::of(&torrent.info, params.certificate.as_ref());
         Self {
             key: params.key,
-            paused: params.paused,
+            paused: params.paused || access.problem(SystemTime::now()).is_some(),
+            asked_to_run: !params.paused,
+            access,
             urls: trackers.iter().flatten().cloned().collect(),
             voices: Voices::new(
                 trackers,
@@ -1317,6 +1350,12 @@ impl Entry {
             last_downloaded: 0,
             last_uploaded: 0,
         }
+    }
+
+    /// Run from now on, or as soon as it can meet its peers.
+    fn resume(&mut self) {
+        self.asked_to_run = true;
+        self.paused = self.access.problem(SystemTime::now()).is_some();
     }
 
     /// What a voice reports: everything for the account's, else what went over its uplink.
@@ -1374,9 +1413,9 @@ pub(crate) struct TorrentActor {
     buffers: HashMap<u32, Vec<u8>>,
     /// Addresses to dial, with the entry whose tracker named them (`None`: found by DHT,
     /// PEX or LSD, so the oldest running entry's).
-    candidates: VecDeque<(SocketAddr, Option<EntryKey>)>,
+    candidates: VecDeque<(PeerAddr, Option<EntryKey>)>,
     /// Who wants to know how dialing a peer added by hand ends.
-    by_hand: HashMap<SocketAddr, oneshot::Sender<Result<(), String>>>,
+    by_hand: HashMap<PeerAddr, oneshot::Sender<Result<(), String>>>,
     /// What PEX said about candidates' uTP support, until they are dialed.
     utp_hints: HashMap<SocketAddr, peer::UtpHint>,
     /// Candidates to dial on one uplink, by its id: a holepunch works only from the address the
@@ -1388,15 +1427,15 @@ pub(crate) struct TorrentActor {
     /// Addresses we asked an introducer for, so each is asked once.
     punched: HashSet<SocketAddr>,
     /// Candidates we shouldn't dial before the given time.
-    retry_at: HashMap<SocketAddr, Instant>,
+    retry_at: HashMap<PeerAddr, Instant>,
     /// Changes when some space uses other network interfaces, or an interface changes.
     routes: watch::Receiver<Option<Arc<Routes>>>,
     /// The spaces of the entries that run, for the session to know where it may be found.
     claims: Claims,
     /// Addresses of seeds, and of peers that wanted nothing more when we had finished. They
     /// aren't dialled while we have everything we want.
-    seed_addrs: HashSet<SocketAddr>,
-    known: HashSet<SocketAddr>,
+    seed_addrs: HashSet<PeerAddr>,
+    known: HashSet<PeerAddr>,
     stats: watch::Sender<TorrentStats>,
     checked: watch::Sender<Option<Bitfield>>,
     /// Oldest first. The torrent runs while any of them does.
@@ -1446,7 +1485,7 @@ pub(crate) struct TorrentActor {
     /// Where the pieces started at a stop are kept (see [`crate::partial`]).
     started_path: std::path::PathBuf,
     /// Who sent each block of each piece in progress.
-    block_from: HashMap<u32, Vec<Option<IpAddr>>>,
+    block_from: HashMap<u32, Vec<Option<PeerHost>>>,
     reputation: Reputation,
     /// Piece layers still to fetch, by `pieces root`.
     layer_fetches: HashMap<Sha256Hash, LayerFetch>,
@@ -2702,7 +2741,7 @@ impl TorrentActor {
                     // Resuming is also how the user retries after a disk error.
                     self.clear_error();
                     for e in &mut self.entries {
-                        e.paused = false;
+                        e.resume();
                     }
                     self.claim();
                     self.announce();
@@ -2716,7 +2755,7 @@ impl TorrentActor {
                 Command::ResumeEntry(key) => {
                     self.clear_error();
                     if let Some(e) = self.entry_mut(key) {
-                        e.paused = false;
+                        e.resume();
                     }
                     self.claim();
                     self.announce();
@@ -2838,6 +2877,10 @@ impl TorrentActor {
                     // The space may use other network interfaces.
                     self.follow_routes();
                 }
+                Command::SetCertificate(key, certificate) => {
+                    self.set_certificate(key, certificate.as_deref());
+                    self.publish_stats();
+                }
                 Command::SetTrackers(key, tiers) => {
                     let now = Instant::now();
                     let stops = self.entry_mut(key).map(|e| {
@@ -2887,14 +2930,7 @@ impl TorrentActor {
                 Command::Shutdown(_) => unreachable!("handled in run"),
             },
             ActorMsg::Incoming(incoming) => {
-                let Incoming {
-                    stream,
-                    handshake,
-                    link,
-                    addr,
-                    way,
-                } = *incoming;
-                self.accept(stream, handshake, link, addr, &way);
+                self.accept(*incoming);
             }
             ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
@@ -3128,7 +3164,8 @@ impl TorrentActor {
                 entry.voices.on_success(voice, job, &resp, now);
                 // A stopped entry's late answer brings no peers.
                 if !entry.paused {
-                    self.add_candidates(resp.peers, Some(key));
+                    let peers = resp.peers.into_iter().map(PeerAddr::from);
+                    self.add_candidates(peers, Some(key));
                     self.connect_more();
                 }
             }
@@ -3159,56 +3196,60 @@ impl TorrentActor {
     // ----- connections ------------------------------------------------------------------
 
     /// Addresses to dial; `from` is the entry whose tracker named them.
-    fn add_candidates(&mut self, peers: Vec<SocketAddr>, from: Option<EntryKey>) {
+    fn add_candidates(
+        &mut self,
+        peers: impl IntoIterator<Item = PeerAddr>,
+        from: Option<EntryKey>,
+    ) {
         for addr in peers {
-            if self.known.insert(addr) {
+            if self.known.insert(addr.clone()) {
                 self.candidates.push_back((addr, from));
             }
         }
     }
 
-    fn add_by_hand(&mut self, entry: EntryKey, peers: &[SocketAddr]) -> Vec<ByHand> {
+    fn add_by_hand(&mut self, entry: EntryKey, peers: &[PeerAddr]) -> Vec<ByHand> {
+        let peers: Vec<PeerAddr> = peers.iter().map(PeerAddr::to_canonical).collect();
         self.by_hand.retain(|_, waiting| !waiting.is_closed());
         let mut out = Vec::with_capacity(peers.len());
-        for &addr in peers {
-            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
-            out.push(if let Some(why) = self.shared.filter.blocked(addr.ip()) {
-                ByHand::Blocked(why)
-            } else if self
-                .peers
-                .values()
-                .any(|p| p.addr == addr && p.tx.is_some())
-            {
-                ByHand::AlreadyConnected
-            } else {
-                // Whatever was held against it: the user knows better.
-                self.known.insert(addr);
-                self.retry_at.remove(&addr);
-                self.seed_addrs.remove(&addr);
-                self.candidates.retain(|(a, _)| *a != addr);
-                let (tx, rx) = oneshot::channel();
-                self.by_hand.insert(addr, tx);
-                ByHand::Dialing(rx)
-            });
+        for addr in &peers {
+            out.push(
+                if let Some(why) = self.shared.filter.blocked(&addr.host()) {
+                    ByHand::Blocked(why)
+                } else if self
+                    .peers
+                    .values()
+                    .any(|p| p.addr == *addr && p.tx.is_some())
+                {
+                    ByHand::AlreadyConnected
+                } else {
+                    // Whatever was held against it: the user knows better.
+                    self.known.insert(addr.clone());
+                    self.retry_at.remove(addr);
+                    self.seed_addrs.remove(addr);
+                    self.candidates.retain(|(a, _)| a != addr);
+                    let (tx, rx) = oneshot::channel();
+                    self.by_hand.insert(addr.clone(), tx);
+                    ByHand::Dialing(rx)
+                },
+            );
         }
         // In front of the others, the first one first.
-        for (&addr, _) in peers
+        for (addr, _) in peers
             .iter()
             .zip(&out)
             .rev()
             .filter(|(_, o)| matches!(o, ByHand::Dialing(_)))
         {
-            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
-            self.candidates.push_front((addr, Some(entry)));
+            self.candidates.push_front((addr.clone(), Some(entry)));
         }
         self.connect_more();
-        for (&addr, out) in peers.iter().zip(&mut out) {
-            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
+        for (addr, out) in peers.iter().zip(&mut out) {
             if matches!(out, ByHand::Dialing(_))
-                && !self.peers.values().any(|p| p.addr == addr)
+                && !self.peers.values().any(|p| p.addr == *addr)
                 && let Some(why) = self.held_back(entry, addr)
             {
-                self.by_hand.remove(&addr);
+                self.by_hand.remove(addr);
                 *out = why;
             }
         }
@@ -3216,7 +3257,7 @@ impl TorrentActor {
     }
 
     /// Why a candidate isn't dialed now. `None` when it is only waiting its turn.
-    fn held_back(&self, from: EntryKey, addr: SocketAddr) -> Option<ByHand> {
+    fn held_back(&self, from: EntryKey, addr: &PeerAddr) -> Option<ByHand> {
         if !self.running() || self.picker.is_none() {
             return Some(ByHand::NotRunning);
         }
@@ -3256,9 +3297,52 @@ impl TorrentActor {
         self.error.is_none() && self.entries.iter().any(|e| !e.paused)
     }
 
+    fn pause_entry(&mut self, key: EntryKey) {
+        if let Some(e) = self.entry_mut(key) {
+            e.asked_to_run = false;
+        }
+        self.stop_entry(key);
+    }
+
+    /// Show an SSL torrent's peers another certificate from now on.
+    fn set_certificate(&mut self, key: EntryKey, certificate: Option<&PeerCertificate>) {
+        let access = Access::of(&self.torrent.info, certificate);
+        // It starts again below, if it can.
+        self.stop_entry(key);
+        if let Some(e) = self.entry_mut(key) {
+            e.access = access;
+        }
+        self.follow_certificates();
+    }
+
+    /// In an SSL torrent, stop the entries whose certificate has just expired, and start those
+    /// that wait and have a good one now.
+    fn follow_certificates(&mut self) {
+        let now = SystemTime::now();
+        let (mut stop, mut start) = (Vec::new(), false);
+        for e in self.entries.iter_mut().filter(|e| e.asked_to_run) {
+            match (e.paused, e.access.problem(now)) {
+                (false, Some(_)) => stop.push(e.key),
+                (true, None) => {
+                    e.paused = false;
+                    start = true;
+                }
+                _ => {}
+            }
+        }
+        for key in stop {
+            self.stop_entry(key);
+        }
+        if start {
+            self.claim();
+            self.announce();
+            self.connect_more();
+        }
+    }
+
     /// Stop one entry: tell its trackers, and close its connections. Outbound peers stay
     /// candidates for whichever entry runs next.
-    fn pause_entry(&mut self, key: EntryKey) {
+    fn stop_entry(&mut self, key: EntryKey) {
         let Some(e) = self.entry_mut(key) else {
             return;
         };
@@ -3351,8 +3435,8 @@ impl TorrentActor {
             if self.peers.values().any(|p| p.addr == addr) {
                 continue;
             }
-            if self.shared.filter.is_blocked(addr.ip()) {
-                self.retry_at.insert(addr, now + RETRY_AFTER);
+            if self.shared.filter.is_blocked(&addr.host()) {
+                self.retry_at.insert(addr.clone(), now + RETRY_AFTER);
                 deferred.push((addr, from));
                 continue;
             }
@@ -3367,8 +3451,8 @@ impl TorrentActor {
             }
             // While its network interfaces are down, or have no address of the peer's kind,
             // it waits.
-            let Some(uplink) = self.uplink_to(entry, addr) else {
-                self.retry_at.insert(addr, now + RETRY_AFTER);
+            let Some(uplink) = self.uplink_to(entry, &addr) else {
+                self.retry_at.insert(addr.clone(), now + RETRY_AFTER);
                 deferred.push((addr, from));
                 continue;
             };
@@ -3385,21 +3469,32 @@ impl TorrentActor {
                 self.candidates.push_front((addr, from));
                 break;
             }
-            let throttle = self.entry(entry).expect("checked").throttle.clone();
+            let e = self.entry(entry).expect("checked");
+            let (throttle, tls) = (e.throttle.clone(), e.access.tls().cloned());
+            assert_eq!(
+                tls.is_some(),
+                self.torrent.info.ssl_cert.is_some(),
+                "an entry runs only when it can meet its peers"
+            );
             let key = self.shared.next_key();
             let on = self.on_uplink(entry, &uplink);
             let ours = self.our_handshake(on.our_id);
             let lease = self.lease(entry, &uplink);
-            let mut peer = Peer::new(addr, entry, on, self.layout.piece_count(), true, slots);
+            let pieces = self.layout.piece_count();
+            let mut peer = Peer::new(addr.clone(), entry, on, pieces, true, slots);
             peer.half_open = Some(half_open);
-            let hint = self.utp_hints.remove(&addr).unwrap_or_default();
+            let mut hint = peer::UtpHint::default();
+            if let Some(addr) = addr.socket() {
+                hint = self.utp_hints.remove(&addr).unwrap_or_default();
+                self.dial_on.remove(&addr);
+            }
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
-            self.dial_on.remove(&addr);
             let task = tokio::spawn(peer::run_outbound(
                 addr,
                 hint,
                 ours,
                 upgrade,
+                tls,
                 key,
                 self.max_message,
                 self.peer_tx.clone(),
@@ -3414,18 +3509,14 @@ impl TorrentActor {
 
     /// The uplink to dial `addr` on for an entry: of those that are up and can reach it, the one
     /// with the fewest connections.
-    fn uplink_to(&self, entry: EntryKey, addr: SocketAddr) -> Option<Arc<Uplink>> {
+    fn uplink_to(&self, entry: EntryKey, addr: &PeerAddr) -> Option<Arc<Uplink>> {
         let private = self.torrent.info.private;
-        let only = self.dial_on.get(&addr);
-        let reaches = |u: &Uplink| {
-            // The proxy reaches both.
-            u.reaches(addr.is_ipv6()) || (u.net.is_up() && u.dialer.proxy().is_some())
-        };
+        let only = addr.socket().and_then(|a| self.dial_on.get(&a));
         self.entry(entry)?
             .route
             .uplinks(private)
             .iter()
-            .filter(|u| only.is_none_or(|id| *id == u.id) && reaches(u))
+            .filter(|u| only.is_none_or(|id| *id == u.id) && u.reaches(addr))
             .min_by_key(|u| {
                 self.peers
                     .values()
@@ -3450,11 +3541,14 @@ impl TorrentActor {
         self.shared.lease(uplink, space, self.torrent.info.private)
     }
 
-    /// Tell the session which spaces' interfaces the torrent may be found on.
+    /// Tell the session which spaces' interfaces the torrent may be found on, and how.
     fn claim(&self) {
         let running = self.entries.iter().filter(|e| !e.paused);
-        let spaces = running.map(|e| e.space.clone()).collect();
-        *self.claims.lock().expect("claims poisoned") = spaces;
+        let claims = running.map(|e| Claim {
+            space: e.space.clone(),
+            tls: e.access.tls().cloned(),
+        });
+        *self.claims.lock().expect("claims poisoned") = claims.collect();
     }
 
     /// Follow what the entries' spaces use now: close what is on an interface they don't use,
@@ -3512,24 +3606,32 @@ impl TorrentActor {
         )
     }
 
-    fn accept(
-        &mut self,
-        stream: peer::BoxIo,
-        handshake: Handshake,
-        link: peer::Link,
-        addr: SocketAddr,
-        way: &CameIn,
-    ) {
+    fn accept(&mut self, incoming: Incoming) {
+        let Incoming {
+            stream,
+            handshake,
+            link,
+            tls,
+            addr,
+            way,
+        } = incoming;
         if !self.running() || self.picker.is_none() {
             return;
         }
+        // An SSL torrent's peer belongs to whoever showed it the certificate, and never came
+        // without TLS.
+        let met = |e: &Entry| match (e.access.tls(), &tls) {
+            (None, None) => true,
+            (Some(ours), Some(shown)) => Arc::ptr_eq(ours, shown),
+            _ => false,
+        };
         // Incoming peers are the oldest running entry's, or the next one with room, of those
         // that use the interface it came in on.
         let private = self.torrent.info.private;
         let Some(entry) = self
             .entries
             .iter()
-            .filter(|e| e.route.allows(way.uplink.id, private))
+            .filter(|e| e.route.allows(way.uplink.id, private) && met(e))
             .map(|e| e.key)
             .find(|&k| self.has_room(k))
         else {
@@ -3583,7 +3685,7 @@ impl TorrentActor {
                 }
                 if p.outbound {
                     self.retry_at.remove(&p.addr);
-                    self.candidates.push_back((p.addr, None));
+                    self.candidates.push_back((p.addr.clone(), None));
                 }
             }
             self.drop_peer(key);
@@ -3652,15 +3754,15 @@ impl TorrentActor {
                         } else {
                             RECONNECT_AFTER
                         };
-                        self.retry_at.insert(p.addr, Instant::now() + wait);
-                        self.candidates.push_back((p.addr, Some(p.entry)));
+                        self.retry_at.insert(p.addr.clone(), Instant::now() + wait);
+                        self.candidates.push_back((p.addr.clone(), Some(p.entry)));
                     }
                 }
                 let unreached = self
                     .peers
                     .get(&key)
                     .filter(|p| p.outbound && p.tx.is_none())
-                    .map(|p| p.addr);
+                    .and_then(|p| p.addr.socket());
                 self.drop_peer(key);
                 if let Some(addr) = unreached {
                     self.ask_introducer(addr);
@@ -3679,13 +3781,13 @@ impl TorrentActor {
         let Some(this) = self.peers.get(&key) else {
             return false;
         };
-        let (ip, outbound) = (this.addr.ip(), this.outbound);
+        let (host, outbound) = (this.addr.host(), this.outbound);
         let (our_id, uplink) = (this.on.our_id, this.on.uplink.id);
         let Some((&other, other_outbound, other_uplink)) = self
             .peers
             .iter()
             .find(|(k, p)| {
-                **k != key && p.tx.is_some() && p.peer_id == Some(peer_id) && p.addr.ip() == ip
+                **k != key && p.tx.is_some() && p.peer_id == Some(peer_id) && p.addr.host() == host
             })
             .map(|(k, p)| (k, p.outbound, p.on.uplink.id))
         else {
@@ -3763,8 +3865,8 @@ impl TorrentActor {
                 request_queue: Some(OUR_REQQ),
                 metadata_size: Some(self.torrent.info.raw().len() as u64),
                 upload_only: self.told_upload_only,
-                listen_port: Some(peer.on.uplink.port()),
-                your_ip: Some(peer.addr.ip()),
+                listen_port: peer.addr.socket().map(|_| peer.on.uplink.port()),
+                your_ip: peer.addr.ip(),
                 ..Default::default()
             };
             ext.extensions
@@ -3911,18 +4013,18 @@ impl TorrentActor {
                 data,
             } => self.on_piece(key, piece, offset, &data),
             Message::Port(port) => {
-                if let Some(dht) = peer.on.uplink.dht()
+                if let (Some(dht), Some(ip)) = (peer.on.uplink.dht(), peer.addr.ip())
                     && port != 0
                     && !self.torrent.info.private
                 {
-                    dht.add_node(SocketAddr::new(peer.addr.ip(), port));
+                    dht.add_node(SocketAddr::new(ip, port));
                 }
             }
             Message::Extended { id: 0, payload } => {
                 let ext = ExtensionHandshake::decode(&payload)
                     .map_err(|e| format!("bad extension handshake: {e}"))?;
-                if let Some(ip) = ext.your_ip {
-                    peer.on.uplink.reach.peer_says(peer.addr.ip(), ip);
+                if let (Some(theirs), Some(ours)) = (peer.addr.ip(), ext.your_ip) {
+                    peer.on.uplink.reach.peer_says(theirs, ours);
                 }
                 peer.upload_only = ext.upload_only;
                 peer.extensions = Some(ext);
@@ -3973,7 +4075,9 @@ impl TorrentActor {
                     let mut added = Vec::with_capacity(pex.added.len());
                     for (addr, flags) in pex.added {
                         // Kept only for peers we haven't dialed yet, and dropped at the dial.
-                        if !self.known.contains(&addr) && self.utp_hints.len() < MAX_UTP_HINTS {
+                        if !self.known.contains(&addr.into())
+                            && self.utp_hints.len() < MAX_UTP_HINTS
+                        {
                             let hint = if flags.supports_utp() {
                                 peer::UtpHint::Yes
                             } else {
@@ -3988,7 +4092,7 @@ impl TorrentActor {
                         {
                             self.introducers.insert(addr, key);
                         }
-                        added.push(addr);
+                        added.push(addr.into());
                     }
                     self.add_candidates(added, None);
                     self.connect_more();
@@ -4036,14 +4140,15 @@ impl TorrentActor {
         });
     }
 
-    /// The address a peer accepts connections on: its own for outbound connections, or the
+    /// The IP address and port a peer accepts connections on: its own for outbound connections, or the
     /// listen port from its extension handshake for inbound ones.
     fn reachable_addr(peer: &Peer) -> Option<SocketAddr> {
+        let addr = peer.addr.socket()?;
         if peer.outbound {
-            return Some(peer.addr);
+            return Some(addr);
         }
         let port = peer.extensions.as_ref()?.listen_port?;
-        Some(SocketAddr::new(peer.addr.ip(), port))
+        Some(SocketAddr::new(addr.ip(), port))
     }
 
     /// Tell each peer that supports it which peers we're connected to (BEP 11): what's new
@@ -4065,7 +4170,7 @@ impl TorrentActor {
                 if p.is_seed {
                     flags |= 0x02;
                 }
-                if p.link.utp {
+                if p.link.transport == Transport::Utp {
                     flags |= 0x04;
                 }
                 if p.extensions
@@ -4222,11 +4327,11 @@ impl TorrentActor {
 
     /// Where another peer should dial `peer` for a holepunch: over uTP its connection's
     /// own address (the NAT's mapping of its uTP socket), else its listen port.
-    fn holepunch_addr(peer: &Peer) -> SocketAddr {
-        if peer.link.utp {
-            peer.addr
+    fn holepunch_addr(peer: &Peer) -> Option<SocketAddr> {
+        if peer.link.transport == Transport::Utp {
+            peer.addr.socket()
         } else {
-            Self::reachable_addr(peer).unwrap_or(peer.addr)
+            Self::reachable_addr(peer).or(peer.addr.socket())
         }
     }
 
@@ -4237,6 +4342,9 @@ impl TorrentActor {
         }
         match msg {
             HolepunchMessage::Rendezvous(target) => {
+                let Some(asker) = Self::holepunch_addr(&self.peers[&key]) else {
+                    return;
+                };
                 let target = SocketAddr::new(target.ip().to_canonical(), target.port());
                 let found = self.peers.iter().find(|(_, p)| {
                     p.tx.is_some() && (p.addr == target || Self::reachable_addr(p) == Some(target))
@@ -4247,11 +4355,12 @@ impl TorrentActor {
                     Some((&k, _)) if self.holepunch_id(k).is_none() => {
                         Err(HolepunchError::NoSupport)
                     }
-                    Some((&k, p)) => Ok((k, Self::holepunch_addr(p))),
+                    Some((&k, p)) => Self::holepunch_addr(p)
+                        .map(|a| (k, a))
+                        .ok_or(HolepunchError::NotConnected),
                 };
                 match reply {
                     Ok((other, other_addr)) => {
-                        let asker = Self::holepunch_addr(&self.peers[&key]);
                         tracing::debug!(from = %asker, to = %other_addr, "introducing peers (holepunch)");
                         self.send_holepunch(other, HolepunchMessage::Connect(asker));
                         self.send_holepunch(key, HolepunchMessage::Connect(other_addr));
@@ -4263,7 +4372,7 @@ impl TorrentActor {
                 let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
                 if !self.dials_utp(key, addr)
                     || self.peers.values().any(|p| p.addr == addr)
-                    || self.shared.filter.is_blocked(addr.ip())
+                    || self.shared.filter.is_blocked(&addr.ip().into())
                 {
                     return;
                 }
@@ -4273,8 +4382,9 @@ impl TorrentActor {
                 if self.dial_on.len() < MAX_UTP_HINTS {
                     self.dial_on.insert(addr, self.peers[&key].on.uplink.id);
                 }
+                let addr = PeerAddr::from(addr);
                 self.retry_at.remove(&addr);
-                self.known.insert(addr);
+                self.known.insert(addr.clone());
                 self.candidates.push_front((addr, None));
                 self.connect_more();
             }
@@ -4339,7 +4449,7 @@ impl TorrentActor {
             && (peer.is_seed || peer.upload_only)
         {
             // Kept as a candidate: if files are selected again, we'll want it back.
-            self.seed_addrs.insert(peer.addr);
+            self.seed_addrs.insert(peer.addr.clone());
             peer.close();
         }
     }
@@ -4389,7 +4499,7 @@ impl TorrentActor {
             self.shared.memory.available(),
             memory_limit,
         );
-        let blocks = if self.reputation.on_parole(peer.addr.ip()) {
+        let blocks = if self.reputation.on_parole(&peer.addr.host()) {
             picker.pick_exclusive(key, &peer.has, want, max_new)
         } else {
             picker.pick(key, &peer.has, want, max_new)
@@ -4434,7 +4544,7 @@ impl TorrentActor {
             // Unsolicited, or a late reply after a cancel. Ignore it.
             return;
         }
-        let peer_ip = peer.addr.ip();
+        let host = peer.addr.host();
         let (entry, uplink) = (peer.entry, peer.on.uplink.id);
         peer.downloaded += data.len() as u64;
         self.downloaded += data.len() as u64;
@@ -4458,7 +4568,7 @@ impl TorrentActor {
                     .block_from
                     .entry(piece)
                     .or_insert_with(|| vec![None; blocks]);
-                from[(offset / BLOCK_LEN) as usize] = Some(peer_ip);
+                from[(offset / BLOCK_LEN) as usize] = Some(host);
                 for other in cancel {
                     if let Some(p) = self.peers.get_mut(&other)
                         && p.requests.remove(&block)
@@ -4515,16 +4625,16 @@ impl TorrentActor {
                 .piece_failed(piece, &senders, digests.unwrap_or_default())
         };
         for v in bans {
-            self.ban(v.ip, v.reason, v.why);
+            self.ban(&v.host, v.reason, v.why);
         }
     }
 
     /// Ban an address session-wide and drop its connections here. Other torrents drop
     /// theirs on their next tick.
-    fn ban(&mut self, ip: IpAddr, reason: BanReason, why: &str) {
-        let length = self.shared.filter.ban(ip, reason);
-        tracing::warn!(%ip, why, minutes = length.as_secs() / 60, "banned peer");
-        self.reputation.forget(ip);
+    fn ban(&mut self, host: &PeerHost, reason: BanReason, why: &str) {
+        let length = self.shared.filter.ban(host, reason);
+        tracing::warn!(%host, why, minutes = length.as_secs() / 60, "banned peer");
+        self.reputation.forget(host);
         self.drop_blocked_peers();
     }
 
@@ -4533,7 +4643,7 @@ impl TorrentActor {
         let blocked: Vec<PeerKey> = self
             .peers
             .iter()
-            .filter(|(_, p)| self.shared.filter.is_blocked(p.addr.ip()))
+            .filter(|(_, p)| self.shared.filter.is_blocked(&p.addr.host()))
             .map(|(k, _)| *k)
             .collect();
         for key in blocked {
@@ -5311,6 +5421,7 @@ impl TorrentActor {
 
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        self.follow_certificates();
         // Finishing, more files selected, super-seeding on or off.
         self.sync_upload_only();
         for peer in self.peers.values_mut() {
@@ -5454,7 +5565,7 @@ impl TorrentActor {
                     f64::from(p.has.count_ones())
                 };
                 PeerInfo {
-                    addr: p.addr,
+                    addr: p.addr.clone(),
                     client,
                     progress: have / total,
                     download_rate: p.rate_down,
@@ -5466,8 +5577,8 @@ impl TorrentActor {
                     am_interested: p.am_interested,
                     peer_choking: p.peer_choking,
                     peer_interested: p.peer_interested,
-                    on_parole: self.reputation.on_parole(p.addr.ip()),
-                    utp: p.link.utp,
+                    on_parole: self.reputation.on_parole(&p.addr.host()),
+                    transport: p.link.transport,
                     encrypted: p.link.encrypted,
                     entry: p.entry,
                 }
@@ -5514,7 +5625,7 @@ impl TorrentActor {
                             n + 1,
                             s + u32::from(p.is_seed),
                             inc + u32::from(!p.outbound),
-                            u + u32::from(p.link.utp),
+                            u + u32::from(p.link.transport == Transport::Utp),
                             enc + u32::from(p.link.encrypted),
                         )
                     });
@@ -5522,6 +5633,7 @@ impl TorrentActor {
                 EntryStats {
                     key: e.key,
                     paused: e.paused,
+                    certificate: e.access.problem(SystemTime::now()),
                     downloaded: e.downloaded,
                     uploaded: e.uploaded,
                     download_rate: e.downloaded - e.last_downloaded,

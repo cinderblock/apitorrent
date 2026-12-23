@@ -94,6 +94,8 @@ import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { CertificateFiles } from "./generated/CertificateFiles";
+import type { SslStatus } from "./generated/SslStatus";
 import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentPreview } from "./generated/TorrentPreview";
@@ -379,6 +381,9 @@ export const api = {
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
   /** Try these peers now, `address:port` each. Answers after a few seconds what became of each one. */
   addPeers: (id: string, peers: string[]) => request<AddPeersReport>("POST", `/torrents/${enc(id)}/peers`, { peers } satisfies AddPeersRequest),
+  /** Give an SSL torrent the certificate its peers see. Without a private key, the server keeps the one it has. */
+  setCertificate: (id: string, files: CertificateFiles) => request<SslStatus>("PUT", `/torrents/${enc(id)}/certificate`, files),
+  removeCertificate: (id: string) => request<SslStatus>("DELETE", `/torrents/${enc(id)}/certificate`),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */
   tls: () => request<TlsStatus>("GET", "/tls"),
   /** A torrent's own seed limits; null follows its group's or the instance's. */

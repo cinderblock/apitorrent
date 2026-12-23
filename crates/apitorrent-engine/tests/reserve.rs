@@ -192,7 +192,7 @@ async fn it_waits_for_room_above_the_floor() {
     let add = || AddTorrent {
         have: Some(fx.nothing()),
         reserve_space: true,
-        peers: vec![seed.listen_addr()],
+        peers: vec![seed.listen_addr().into()],
         ..AddTorrent::new(fx.torrent.clone(), mine.path().to_path_buf())
     };
     let h = s.add_torrent(add()).unwrap();
@@ -312,7 +312,7 @@ async fn stopped_halfway() {
     let add = |have| AddTorrent {
         have: Some(have),
         reserve_space: true,
-        peers: vec![seed.listen_addr()],
+        peers: vec![seed.listen_addr().into()],
         ..AddTorrent::new(fx.torrent.clone(), mine.path().to_path_buf())
     };
     let h = s.add_torrent(add(fx.nothing())).unwrap();

@@ -19,7 +19,7 @@ function makeSummary(id: string, overrides: Partial<TorrentSummary> = {}): Torre
     unfinishedDir: null,
     lowSpaceOn: null,
     reservation: null,
-    allSkipped: false,
+    allSkipped: false, certificateProblem: null,
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",
@@ -107,7 +107,7 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
     ...overrides,
   };
 }

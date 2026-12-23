@@ -194,7 +194,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       trackerSeeds: null,
       trackerLeechers: null,
       waitingIn: null,
-      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false,
+      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false, certificateProblem: null,
       supersededBy: null,
       supersededByUpdate: false,
     },
@@ -226,7 +226,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
   };
 }
 

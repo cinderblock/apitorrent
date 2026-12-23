@@ -9,6 +9,7 @@ use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
+use apitorrent_types::ssl::{CertificateFiles, SslStatus, StoredCertificate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddPeersReport, AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits,
@@ -276,6 +277,23 @@ pub trait AppApi: Send + Sync + 'static {
         peers: Vec<String>,
     ) -> BoxFuture<Result<AddPeersReport, AppError>> {
         let _ = peers;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+    }
+
+    /// The certificate an SSL torrent shows its peers, without its private key. Needs
+    /// `torrents:read`.
+    fn certificate(&self, id: TorrentId) -> BoxFuture<Result<StoredCertificate, AppError>> {
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+    }
+
+    /// Give an SSL torrent its certificate, or with `None` take it away. Needs
+    /// `torrents:control`.
+    fn set_certificate(
+        &self,
+        id: TorrentId,
+        files: Option<CertificateFiles>,
+    ) -> BoxFuture<Result<SslStatus, AppError>> {
+        let _ = files;
         Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
     }
 

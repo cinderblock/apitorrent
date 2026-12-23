@@ -100,6 +100,20 @@ export function describeCode(code: string): string | null {
       return t`Too many files are being unpacked at once. Close a player, or wait for a download to finish.`;
     case "archive_reading":
       return t`The archive is still being read. Try again in a moment.`;
+    case "certificate_missing":
+      return t`No certificate was found. Add the one the publisher gave you, in PEM format.`;
+    case "certificate_unreadable":
+      return t`The certificate can't be read. It may be damaged or incomplete. Try adding the full certificate again, or ask the publisher for a new copy.`;
+    case "certificate_version":
+      return t`This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate.`;
+    case "private_key_missing":
+      return t`Add the certificate's private key too.`;
+    case "private_key_locked":
+      return t`The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again.`;
+    case "private_key_unreadable":
+      return t`The private key can't be read. It may be damaged, incomplete, or in an unsupported format. Try adding it again, or ask the publisher for a new one.`;
+    case "private_key_mismatch":
+      return t`The private key doesn't match the certificate. Add the matching certificate and private key from the publisher.`;
     case "private_torrent":
       return t`This is a private torrent. Its peers come only from its trackers, so you can't add peers manually.`;
   }

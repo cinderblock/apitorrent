@@ -640,6 +640,7 @@ impl Core {
                     seed: p.extras.seed,
                     files: p.files.clone(),
                     imported: p.extras.imported.clone(),
+                    certificate: p.extras.certificate.clone(),
                 };
                 let more = (
                     p.extras.forced,
