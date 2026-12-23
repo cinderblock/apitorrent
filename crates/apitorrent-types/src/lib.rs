@@ -34,6 +34,7 @@ pub mod pack;
 pub mod pieces;
 pub mod plugins;
 pub mod programs;
+pub mod read_only_folder;
 pub mod search;
 pub mod share;
 pub mod spaces;
@@ -844,6 +845,10 @@ pub struct Settings {
     /// Whether removed files go to a trash, and how long they stay there.
     #[serde(default)]
     pub trash: trash::TrashSettings,
+    /// The finished files as a read-only folder for other programs on the server's machine.
+    /// Applies at once; `GET /read-only-folder` says how it goes.
+    #[serde(default)]
+    pub read_only_folder: read_only_folder::ReadOnlyFolder,
     /// Automatic backups, and where backups go.
     #[serde(default)]
     pub backup: backup::BackupSettings,

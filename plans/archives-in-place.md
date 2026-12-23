@@ -60,7 +60,7 @@ stored twice.
 - Linux, with the `fuser` crate, which needs no C library. Off unless the server is started with
   the folder's path, like `--on-finished`: where a server mounts something is not for the web UI.
 - `<folder>/<space>/<torrent>/…`, the finished files, archives as folders with their files.
-- Only the daemon's own user reads it, unless `--mount-allow-other` is given.
+- Only the daemon's own user reads it, unless the setting says everyone may.
 - No `auto_unmount`: it needs a recent `fusermount3`. What a killed daemon left is unmounted at the
   next start instead.
 - Installed services are sandboxed by systemd (own mount namespace, `NoNewPrivileges`), so the folder
@@ -87,16 +87,16 @@ stored twice.
 9. [x] Docs, `features.json`, Gemini review, translations
 10. [x] Lint (Linux and Windows), all tests, the mount test, and a look at the Files tab
 11. [x] Push to `master`, CI, the desktop app (2026-12-21)
+12. [ ] The read-only folder is a setting, changed while the server runs, off by default (the user,
+    2026-12-22: "a feature a user can manage via apitorrent"). It replaces `--mount` and
+    `--mount-allow-other`, which were in no release. `Keeper` in `apitorrent-mount`, `GET
+    /read-only-folder`, and a card in Settings → Files.
 
 ## Open questions
 
 1. ~~Does unpacking to a copy (step 15) stay?~~ Yes, off by default (the user, 2026-12-22).
-2. Should unpacked files take part in deduplication (the user's idea, 2026-12-22)? Today they are
-   recorded and removed with their torrent, but `dedupe` and matching only look at torrents' own
-   files. Proposed: hard-link an unpacked file with the same file in another torrent, and let a new
-   torrent use an unpacked file instead of downloading it. It can't save the space of the archive
-   itself. Risk: the engine's copy-on-write only covers its own writes, so a program that edits an
-   unpacked file in place would change the other torrent's file too. Recommendation: build it.
+2. ~~Should unpacked files take part in deduplication?~~ Not now: the read-only folder shows them
+   without a copy, which saves more. They are recorded, and removed with their torrent, as before.
 
 ## Findings
 

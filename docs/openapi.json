@@ -8351,6 +8351,82 @@
         },
         "type": "object"
       },
+      "ReadOnlyFolder": {
+        "description": "Whether the finished files of every space are shown in a read-only folder, and where.\nArchives are folders in it, whose files are unpacked as they are read. Linux only.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "everyone": {
+            "default": false,
+            "description": "Every user of the server's machine can read it, not just the one the server runs as.",
+            "type": "boolean"
+          },
+          "path": {
+            "default": "",
+            "description": "A full path, outside the folders torrents download to. The folder must be empty; it is\nmade if only it is missing.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReadOnlyFolderProblem": {
+        "description": "Why the read-only folder can't be shown.",
+        "enum": [
+          "folder",
+          "notEmpty",
+          "noFuse",
+          "notAllowed",
+          "everyoneNotAllowed",
+          "other"
+        ],
+        "type": "string"
+      },
+      "ReadOnlyFolderState": {
+        "enum": [
+          "off",
+          "changing",
+          "on",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "ReadOnlyFolderStatus": {
+        "description": "`GET /read-only-folder`: how the read-only folder is doing.",
+        "properties": {
+          "error": {
+            "description": "The same in the system's words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadOnlyFolderProblem",
+                "description": "Why it failed. It is tried again every half minute."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReadOnlyFolderState"
+          },
+          "supported": {
+            "description": "This server can show one: it runs on Linux.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "state"
+        ],
+        "type": "object"
+      },
       "ReleaseCandidate": {
         "description": "A release a source offers. Sources submit these; rules decide which become torrents.",
         "properties": {
@@ -9963,6 +10039,10 @@
           },
           "queue": {
             "$ref": "#/components/schemas/QueueSettings"
+          },
+          "readOnlyFolder": {
+            "$ref": "#/components/schemas/ReadOnlyFolder",
+            "description": "The finished files as a read-only folder for other programs on the server's machine.\nApplies at once; `GET /read-only-folder` says how it goes."
           },
           "reserveSpace": {
             "description": "Take the whole space of a new torrent's files on the disk before they download, where\nthe file system can. Torrents already here, and imported ones, stay as they are.",
@@ -18014,6 +18094,38 @@
           }
         },
         "summary": "The programs that run when a torrent is added or finishes.",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/read-only-folder": {
+      "get": {
+        "description": "Server admins only. `Settings.readOnlyFolder` turns it on and off.",
+        "operationId": "getReadOnlyFolder",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadOnlyFolderStatus"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "How the read-only folder for other programs is doing.",
         "tags": [
           "Settings"
         ]

@@ -13,6 +13,7 @@ import type { NetworkSettings } from "./NetworkSettings";
 import type { PeerCountriesSettings } from "./PeerCountriesSettings";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
+import type { ReadOnlyFolder } from "./ReadOnlyFolder";
 import type { SeedLimits } from "./SeedLimits";
 import type { SkipFiles } from "./SkipFiles";
 import type { TopFolder } from "./TopFolder";
@@ -149,6 +150,11 @@ altSpeeds: AltSpeeds,
  * Whether removed files go to a trash, and how long they stay there.
  */
 trash: TrashSettings, 
+/**
+ * The finished files as a read-only folder for other programs on the server's machine.
+ * Applies at once; `GET /read-only-folder` says how it goes.
+ */
+readOnlyFolder: ReadOnlyFolder, 
 /**
  * Automatic backups, and where backups go.
  */

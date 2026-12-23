@@ -10,7 +10,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -48,14 +48,27 @@ pub enum MountError {
 #[derive(Debug)]
 pub struct Mounted {
     _session: BackgroundSession,
+    ended: Arc<AtomicBool>,
 }
 
-/// Show the finished files of `core` in the folder `at`, which must be empty: to its own user,
-/// or to every user of this machine.
+impl Mounted {
+    /// Someone else unmounted it.
+    pub(crate) fn ended(&self) -> bool {
+        self.ended.load(Ordering::Relaxed)
+    }
+}
+
+/// Show the finished files of `core` in the folder `at`, which must be empty, and is made if only
+/// it is missing: to its own user, or to every user of this machine.
 ///
 /// Must be called on the runtime that `core` lives on. Blocks for a moment.
 pub fn mount(core: Core, at: &Path, everyone: bool) -> Result<Mounted, MountError> {
     clear(at)?;
+    if let Err(e) = std::fs::create_dir(at)
+        && e.kind() != io::ErrorKind::AlreadyExists
+    {
+        return Err(MountError::Folder(e));
+    }
     let mut there = std::fs::read_dir(at).map_err(MountError::Folder)?;
     if there.next().is_some() {
         return Err(MountError::NotEmpty);
@@ -75,7 +88,9 @@ pub fn mount(core: Core, at: &Path, everyone: bool) -> Result<Mounted, MountErro
     if everyone {
         config.acl = SessionACL::All;
     }
+    let ended = Arc::new(AtomicBool::new(false));
     let files = Files {
+        ended: ended.clone(),
         at: at.to_owned(),
         view: Arc::new(View::new(core)),
         runtime: Handle::current(),
@@ -85,7 +100,10 @@ pub fn mount(core: Core, at: &Path, everyone: bool) -> Result<Mounted, MountErro
         open: Arc::default(),
     };
     let session = fuser::spawn_mount(files, at, &config).map_err(MountError::Mount)?;
-    Ok(Mounted { _session: session })
+    Ok(Mounted {
+        _session: session,
+        ended,
+    })
 }
 
 /// Unmount what a daemon that was killed left behind: a folder that answers nothing.
@@ -94,6 +112,7 @@ fn clear(at: &Path) -> Result<(), MountError> {
     match std::fs::metadata(at) {
         Ok(_) => return Ok(()),
         Err(e) if e.raw_os_error() == Some(dead) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(MountError::Folder(e)),
     }
     if unmount(at, UnmountFlags::DETACH).is_ok() {
@@ -209,6 +228,7 @@ struct Wanted {
 type Listing = Arc<Vec<(String, INodeNo, FileType)>>;
 
 struct Files {
+    ended: Arc<AtomicBool>,
     at: PathBuf,
     view: Arc<View>,
     runtime: Handle,
@@ -236,6 +256,7 @@ impl Filesystem for Files {
     }
 
     fn destroy(&self) {
+        self.ended.store(true, Ordering::Relaxed);
         tracing::info!(folder = %self.at.display(), "the read-only folder is unmounted");
     }
 

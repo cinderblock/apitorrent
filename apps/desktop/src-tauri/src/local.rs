@@ -60,6 +60,9 @@ pub struct LocalNode {
     setup: Arc<Mutex<Option<SetupToken>>>,
     lan: Mutex<Option<Lan>>,
     housekeeping: tokio::task::JoinHandle<()>,
+    /// The read-only folder for other programs, until `shutdown`.
+    #[cfg(target_os = "linux")]
+    folder: Mutex<Option<apitorrent_mount::Keeper>>,
 }
 
 impl std::fmt::Debug for LocalNode {
@@ -167,6 +170,8 @@ impl LocalNode {
         core.use_system_trash(Arc::new(crate::system_trash::System));
 
         core.look_up_countries();
+        #[cfg(target_os = "linux")]
+        let folder = Mutex::new(Some(apitorrent_mount::Keeper::start(core.clone())));
 
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
         let node = Arc::new(Self {
@@ -177,6 +182,8 @@ impl LocalNode {
             setup,
             lan: Mutex::new(None),
             housekeeping,
+            #[cfg(target_os = "linux")]
+            folder,
         });
         if let Some(lan) = lan {
             node.start_lan(lan.clone(), web_ui);
@@ -340,6 +347,13 @@ impl LocalNode {
             }
             let _ = tokio::time::timeout(Duration::from_secs(5), &mut lan.task).await;
             lan.task.abort();
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let folder = self.folder.lock().expect("not poisoned").take();
+            if let Some(folder) = folder {
+                folder.stop().await;
+            }
         }
         if let Err(e) = self.core.shutdown().await {
             tracing::error!(error = %e, "the core didn't shut down cleanly");

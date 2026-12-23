@@ -1609,6 +1609,10 @@ msgstr "{working} funcionando"
 msgid "{years, plural, one {# year} other {# years}}"
 msgstr "{years, plural, one {# año} many {# de años} other {# años}}"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "/etc/fuse.conf on the server doesn't allow sharing with other users. Add the line user_allow_other to it."
+msgstr "/etc/fuse.conf en el servidor no permite compartir con otros usuarios. Añade la línea user_allow_other."
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "/path/on/the/server"
 msgstr "/ruta/en/el/servidor"
@@ -2607,6 +2611,14 @@ msgstr "apitorrent no pudo contactar con el servidor."
 msgid "apitorrent has nothing like these, so they stay behind:"
 msgstr "apitorrent no tiene nada equivalente a esto, así que no se trae:"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent isn't allowed to mount folders. Systemd services and containers often block this."
+msgstr "apitorrent no tiene permiso para montar carpetas. Los servicios de systemd y los contenedores suelen impedirlo."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent keeps trying. <0>How to set it up</0>"
+msgstr "apitorrent lo sigue intentando. <0>Cómo configurarlo</0>"
+
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
 msgstr "apitorrent inicia sesión en la otra máquina por SSH, con la cuenta con la que se ejecuta allí el cliente. Solo lee archivos, y pide al cliente que detenga cada torrent cuando está listo aquí."
@@ -2644,6 +2656,7 @@ msgid "Apply to {what}"
 msgstr "Aplicar a {what}"
 
 #: src/components/BulkEdit.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 msgid "Applying…"
 msgstr "Aplicando…"
 
@@ -5209,6 +5222,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr "Ir a la búsqueda de torrents (un - delante excluye)"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
@@ -5217,6 +5231,10 @@ msgstr "Carpeta"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "Carpeta <0>(absoluta o dentro del directorio de descargas)</0>"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Folder for other programs"
+msgstr "Carpeta para otros programas"
 
 #: src/components/OtherMachine.tsx
 msgid "Folder here for the files"
@@ -5470,6 +5488,14 @@ msgstr "Completo"
 #: src/auth/DevicesSection.tsx
 msgid "Full access"
 msgstr "Acceso completo"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Full path to an empty folder, outside your download folders."
+msgstr "Ruta completa de una carpeta vacía, fuera de tus carpetas de descarga."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "FUSE isn't installed on the server."
+msgstr "FUSE no está instalado en el servidor."
 
 #: src/format.ts
 msgid "Gbps"
@@ -6544,6 +6570,10 @@ msgstr "{count} sin incluir"
 msgid "less than {size} free on its drive"
 msgstr "menos de {size} libres en su unidad"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Let every user on the server read it"
+msgstr "Permitir que todos los usuarios del servidor la lean"
+
 #: src/settings/ServerSections.tsx
 msgid "Let slow torrents give up their slot"
 msgstr "Permitir que los torrents lentos cedan su puesto"
@@ -7258,6 +7288,10 @@ msgstr "Nativos"
 #: src/components/storage.ts
 msgid "Nearly full: {percent} available."
 msgstr "Casi lleno: {percent} disponible."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Needed when a media server runs as a different user. Anyone with an account on the server can then read finished files from every space."
+msgstr "Necesario cuando un servidor multimedia se ejecuta con otro usuario. Cualquiera con una cuenta en el servidor podrá leer los archivos terminados de todos los espacios."
 
 #: src/components/clients.ts
 msgid "needs {toClose} closed first"
@@ -10493,6 +10527,10 @@ msgstr "Mostrar menos"
 msgid "Show files"
 msgstr "Mostrar archivos"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Show finished files in a folder"
+msgstr "Mostrar los archivos terminados en una carpeta"
+
 #: src/settings/ServerSections.tsx
 msgid "Show how much space it would free."
 msgstr "Mostrar cuánto espacio liberaría."
@@ -10554,6 +10592,10 @@ msgstr "Se muestra cuando el servidor se inicia con <0>--tls-self-signed</0>, o 
 #: src/settings/ServerSections.tsx
 msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr "Indica a otros programas que un archivo aún no está listo. La terminación <0>.part</0> desaparece cuando termina el archivo."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Shows the finished files of every space in one read-only folder on the server, for media servers and other programs. Archives appear as folders, so their files can be opened without unpacking a copy."
+msgstr "Muestra los archivos terminados de todos los espacios en una carpeta de solo lectura en el servidor, para servidores multimedia y otros programas. Los archivos comprimidos aparecen como carpetas, así que su contenido se puede abrir sin descomprimir una copia."
 
 #: src/components/MultiDetailPane.tsx
 msgid "Side-by-side compare is available for up to {max} torrents"
@@ -11365,9 +11407,33 @@ msgstr "Los archivos se quedan donde están, y no se copia ni se vuelve a descar
 msgid "The first feed's key will be pinned."
 msgstr "Se fijará la clave del primer feed."
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder can't be created or opened."
+msgstr "No se puede crear o abrir la carpeta."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder couldn't be set up."
+msgstr "No se pudo configurar la carpeta."
+
+#: src/settings/model.ts
+msgid "The folder for other programs must be a full path: {path}"
+msgstr "La carpeta para otros programas debe ser una ruta completa: {path}"
+
+#: src/settings/model.ts
+msgid "The folder for other programs needs a path."
+msgstr "La carpeta para otros programas necesita una ruta."
+
 #: src/components/fileSettings.ts
 msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr "La carpeta de archivos sin terminar debe ser una ruta completa: {folder}"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder is ready."
+msgstr "La carpeta está lista."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder isn't empty."
+msgstr "La carpeta no está vacía."
 
 #: src/components/packModel.ts
 msgid "The folder must be inside one of the space's storage folders: {roots}"
@@ -12927,16 +12993,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "La carpeta vigilada {number} necesita una ruta."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "carpeta vigilada vigilar añadir automático automáticamente soltar directorio magnet omitir excluir ignorar patrón carpeta superior subcarpeta raíz quitar crear contenido estructura nombres portátil nativo raíces de almacenamiento compartir red ruta web enlaces de descarga orden secuencial primero mover completados terminados público destino reglas archivos abiertos descomprimir extraer comprimidos contraseña ejecutar programa script comando externo al añadir al terminar incompletos sin terminar temporal temporales parte extensión sufijo terminación disco lleno libre espacio reservar mínimo papelera reciclaje eliminar borrar deshacer restaurar devolver vaciar huérfanos sobrantes restos sin usar limpiar limpieza copia de seguridad copias respaldo exportar horario instantánea watch folder auto add autoadd drop skip exclude ignore pattern glob nfo sample root strip layout naming portable storage smb nfs unc network path http https nginx order sequential move completed public open files handles ulimit unpack extract unzip archive rar zip 7z 7zip password run command hook incomplete temp part extension disk full free space reserve trash recycle bin delete remove undo restore orphaned leftover unused clean up backup export schedule snapshot preasignar preasignación asignar fragmentación preallocate allocation sparse"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "carpeta vigilada vigilar añadir automático automáticamente soltar directorio magnet omitir excluir ignorar patrón carpeta superior subcarpeta raíz quitar crear contenido estructura nombres portátil nativo raíces de almacenamiento compartir red ruta web enlaces de descarga orden secuencial primero mover completados terminados público destino reglas archivos abiertos descomprimir extraer comprimidos contraseña ejecutar programa script comando externo al añadir al terminar incompletos sin terminar temporal temporales parte extensión sufijo terminación disco lleno libre espacio reservar mínimo papelera reciclaje eliminar borrar deshacer restaurar devolver vaciar huérfanos sobrantes restos sin usar limpiar limpieza copia de seguridad copias respaldo exportar horario instantánea watch folder auto add autoadd drop skip exclude ignore pattern glob nfo sample root strip layout naming portable storage smb nfs unc network path http https nginx order sequential move completed public open files handles ulimit unpack extract unzip archive rar zip 7z 7zip password run command hook incomplete temp part extension disk full free space reserve trash recycle bin delete remove undo restore orphaned leftover unused clean up backup export schedule snapshot preasignar preasignación asignar fragmentación preallocate allocation sparse montar mount fuse solo lectura servidor multimedia jellyfin plex kodi emby"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Carpetas vigiladas"
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
-msgstr "Carpetas vigiladas, archivos que omitir, la carpeta superior, nombres de archivo, orden de descarga, archivos sin terminar, espacio libre, mover los archivos terminados, descomprimir archivos, la papelera, copias de seguridad y dónde encuentran las descargas otros equipos"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads"
+msgstr "Carpetas vigiladas, archivos que omitir, la carpeta superior, nombres de archivo, orden de descarga, archivos sin terminar, espacio libre, mover los archivos terminados, descomprimir archivos, una carpeta para otros programas, la papelera, copias de seguridad y dónde encuentran las descargas otros equipos"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"

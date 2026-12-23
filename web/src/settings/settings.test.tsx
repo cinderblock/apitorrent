@@ -80,6 +80,7 @@ const BASE: Settings = {
   newTorrentTrackers: [],
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
+  readOnlyFolder: { enabled: false, path: "", everyone: false },
   backup: { everyDays: 0, keep: 5, folder: "" },
 };
 

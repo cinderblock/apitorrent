@@ -56,6 +56,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         peer_countries: apitorrent_types::countries::PeerCountriesSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
         trash: apitorrent_types::trash::TrashSettings::default(),
+        read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
         networks: Some(NetworkSettings::default()),
     }

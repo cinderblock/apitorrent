@@ -1797,13 +1797,21 @@ The files in a torrent's archives are used like files of the torrent, and never 
 
 ### The read-only folder
 
-`apitorrent-mount` shows `core::tree` of every torrent as a file system: `--mount <folder>`, with
-`<space>/<torrent>/…` in it. Where a server mounts something isn't for the web UI, so it is an
-option of the daemon only, off by default.
+`apitorrent-mount` shows `core::tree` of every torrent as a file system, with
+`<space>/<torrent>/…` in it. `Settings::read_only_folder` turns it on, off by default, and server
+admins change it while the server runs.
+
+- **`Keeper`** follows the setting: it mounts, unmounts, and moves the folder, tries again every half
+  minute after a failure, and mounts it again when someone else unmounted it. It tells the core how it
+  goes, for `GET /read-only-folder`. A folder that can't be shown never keeps the server from
+  starting. The crate reads through the core, so the daemon and the desktop app start the keeper.
+- **Where.** An empty folder that isn't in, or around, a download folder, a storage root, or the data
+  directory: whatever looks through those would find every file twice.
+- **Turning it off** detaches it at once, also while a program has a file open in it.
 
 - **Linux**, with `fuser`, which speaks to the kernel itself. Without root, `fusermount3` mounts.
 - **Read-only**, `nosuid`, `nodev`, and `noexec`, and only for the daemon's user unless
-  `--mount-allow-other` is given. It has the files of every space.
+  `everyone` is set. It has the files of every space.
 - **Finished files only**, as with folder pages. A torrent that is being checked answers `EBUSY`
   rather than looking empty: a media server would drop its files from the library.
 - **In order.** The kernel is told not to send several reads of a file at once, and each open file
@@ -1811,7 +1819,7 @@ option of the daemon only, off by default.
   from its start again and again.
 - **Names.** Of several torrents with the same name in a space, the first added has it, and the
   others get the start of their id behind it.
-- What a killed daemon left mounted is unmounted at the next start.
+- What a killed daemon left mounted is unmounted when the folder is shown again.
 
 ## Automation
 

@@ -1609,6 +1609,10 @@ msgstr "{working} en service"
 msgid "{years, plural, one {# year} other {# years}}"
 msgstr "{years, plural, one {# an} many {# d’ans} other {# ans}}"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "/etc/fuse.conf on the server doesn't allow sharing with other users. Add the line user_allow_other to it."
+msgstr "/etc/fuse.conf sur le serveur n’autorise pas le partage avec d’autres utilisateurs. Ajoutez-y la ligne user_allow_other."
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "/path/on/the/server"
 msgstr "/chemin/sur/le/serveur"
@@ -2607,6 +2611,14 @@ msgstr "apitorrent n’a pas pu joindre le serveur."
 msgid "apitorrent has nothing like these, so they stay behind:"
 msgstr "Sans équivalent dans apitorrent, donc non importés :"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent isn't allowed to mount folders. Systemd services and containers often block this."
+msgstr "apitorrent n’est pas autorisé à monter des dossiers. Les services systemd et les conteneurs l’empêchent souvent."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent keeps trying. <0>How to set it up</0>"
+msgstr "apitorrent continue d’essayer. <0>Comment le configurer</0>"
+
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
 msgstr "apitorrent se connecte à l’autre machine par SSH, avec le compte sous lequel votre client fonctionne. Il ne fait qu’y lire des fichiers, et demande au client d’arrêter chaque torrent quand il est prêt ici."
@@ -2644,6 +2656,7 @@ msgid "Apply to {what}"
 msgstr "Appliquer à {what}"
 
 #: src/components/BulkEdit.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 msgid "Applying…"
 msgstr "Application…"
 
@@ -5209,6 +5222,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr "Aller à la recherche de torrents (préfixe - pour exclure)"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
@@ -5217,6 +5231,10 @@ msgstr "Dossier"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "Dossier <0>(absolu, ou dans le dossier de téléchargement)</0>"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Folder for other programs"
+msgstr "Dossier pour les autres programmes"
 
 #: src/components/OtherMachine.tsx
 msgid "Folder here for the files"
@@ -5470,6 +5488,14 @@ msgstr "Complet"
 #: src/auth/DevicesSection.tsx
 msgid "Full access"
 msgstr "Accès complet"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Full path to an empty folder, outside your download folders."
+msgstr "Chemin complet d’un dossier vide, en dehors de vos dossiers de téléchargement."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "FUSE isn't installed on the server."
+msgstr "FUSE n’est pas installé sur le serveur."
 
 #: src/format.ts
 msgid "Gbps"
@@ -6544,6 +6570,10 @@ msgstr "{count} laissés de côté"
 msgid "less than {size} free on its drive"
 msgstr "moins de {size} libres sur son disque"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Let every user on the server read it"
+msgstr "Autoriser tous les utilisateurs du serveur à le lire"
+
 #: src/settings/ServerSections.tsx
 msgid "Let slow torrents give up their slot"
 msgstr "Laisser les torrents lents céder leur place"
@@ -7258,6 +7288,10 @@ msgstr "Natifs"
 #: src/components/storage.ts
 msgid "Nearly full: {percent} available."
 msgstr "Presque plein : {percent} disponibles."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Needed when a media server runs as a different user. Anyone with an account on the server can then read finished files from every space."
+msgstr "Nécessaire quand un serveur multimédia s’exécute sous un autre utilisateur. Toute personne ayant un compte sur le serveur peut alors lire les fichiers terminés de tous les espaces."
 
 #: src/components/clients.ts
 msgid "needs {toClose} closed first"
@@ -10493,6 +10527,10 @@ msgstr "Afficher moins"
 msgid "Show files"
 msgstr "Afficher les fichiers"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Show finished files in a folder"
+msgstr "Afficher les fichiers terminés dans un dossier"
+
 #: src/settings/ServerSections.tsx
 msgid "Show how much space it would free."
 msgstr "Montrer combien d’espace serait libéré."
@@ -10554,6 +10592,10 @@ msgstr "Affiché quand le serveur démarre avec <0>--tls-self-signed</0>, ou dan
 #: src/settings/ServerSections.tsx
 msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr "Montre aux autres programmes qu’un fichier n’est pas encore terminé. La terminaison <0>.part</0> disparaît quand le fichier est terminé."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Shows the finished files of every space in one read-only folder on the server, for media servers and other programs. Archives appear as folders, so their files can be opened without unpacking a copy."
+msgstr "Affiche les fichiers terminés de tous les espaces dans un dossier en lecture seule sur le serveur, pour les serveurs multimédias et d’autres programmes. Les archives y apparaissent comme des dossiers : leurs fichiers s’ouvrent sans en extraire une copie."
 
 #: src/components/MultiDetailPane.tsx
 msgid "Side-by-side compare is available for up to {max} torrents"
@@ -11365,9 +11407,33 @@ msgstr "Les fichiers restent où ils sont, et rien n’est copié ni retélécha
 msgid "The first feed's key will be pinned."
 msgstr "La clé du premier flux sera épinglée."
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder can't be created or opened."
+msgstr "Impossible de créer ou d’ouvrir le dossier."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder couldn't be set up."
+msgstr "Impossible de configurer le dossier."
+
+#: src/settings/model.ts
+msgid "The folder for other programs must be a full path: {path}"
+msgstr "Le dossier pour les autres programmes doit être un chemin complet : {path}"
+
+#: src/settings/model.ts
+msgid "The folder for other programs needs a path."
+msgstr "Le dossier pour les autres programmes a besoin d’un chemin."
+
 #: src/components/fileSettings.ts
 msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr "Le dossier des fichiers inachevés doit être un chemin complet : {folder}"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder is ready."
+msgstr "Le dossier est prêt."
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder isn't empty."
+msgstr "Le dossier n’est pas vide."
 
 #: src/components/packModel.ts
 msgid "The folder must be inside one of the space's storage folders: {roots}"
@@ -12927,16 +12993,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "Le dossier surveillé {number} doit avoir un chemin."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "dossier surveillé surveiller ajout automatique déposer répertoire magnet ignorer exclure motif glob nfo sample dossier racine sous-dossier créer disposition noms compatibles portables natifs racines de stockage partage smb nfs unc réseau chemin web http https nginx liens de téléchargement ordre séquentiel premier déplacer terminé fini public destination règles fichiers ouverts ulimit extraire extraction décompresser archive archives rar zip 7z 7zip mot de passe exécuter programme script commande externe incomplet inachevé temporaire temp part extension suffixe disque plein espace libre réserve minimum corbeille supprimer retirer annuler restaurer récupérer vider orphelin restes inutilisés fichiers sans torrent nettoyer sauvegarde sauvegardes sauvegarder exporter planification watch folder skip unpack extract move completed unfinished trash recycle bin orphaned backup réserver préallouer préallocation allocation fragmentation preallocate sparse"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "dossier surveillé surveiller ajout automatique déposer répertoire magnet ignorer exclure motif glob nfo sample dossier racine sous-dossier créer disposition noms compatibles portables natifs racines de stockage partage smb nfs unc réseau chemin web http https nginx liens de téléchargement ordre séquentiel premier déplacer terminé fini public destination règles fichiers ouverts ulimit extraire extraction décompresser archive archives rar zip 7z 7zip mot de passe exécuter programme script commande externe incomplet inachevé temporaire temp part extension suffixe disque plein espace libre réserve minimum corbeille supprimer retirer annuler restaurer récupérer vider orphelin restes inutilisés fichiers sans torrent nettoyer sauvegarde sauvegardes sauvegarder exporter planification watch folder skip unpack extract move completed unfinished trash recycle bin orphaned backup réserver préallouer préallocation allocation fragmentation preallocate sparse monter montage mount fuse lecture seule serveur multimédia jellyfin plex kodi emby"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Dossiers surveillés"
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
-msgstr "Dossiers surveillés, fichiers à ignorer, dossier racine, noms de fichiers, ordre de téléchargement, fichiers inachevés, espace libre, déplacement des fichiers terminés, extraction des archives, corbeille, sauvegardes, et où les autres ordinateurs trouvent les téléchargements"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads"
+msgstr "Dossiers surveillés, fichiers à ignorer, dossier racine, noms de fichiers, ordre de téléchargement, fichiers inachevés, espace libre, déplacement des fichiers terminés, extraction des archives, dossier pour les autres programmes, corbeille, sauvegardes, et où les autres ordinateurs trouvent les téléchargements"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"

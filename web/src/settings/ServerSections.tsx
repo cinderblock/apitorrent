@@ -26,6 +26,7 @@ import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
 
@@ -708,6 +709,7 @@ export function FilesSection(props: DraftProps) {
         <UnpackRows idPrefix="s-unpack" value={draft.unpack} onChange={(unpack) => update({ unpack })} />
         <ArchivePasswords draft={draft} update={update} />
       </SettingCard>
+      {serverAdmin && <ReadOnlyFolderCard draft={draft} update={update} />}
       <TrashCard {...props} />
       {serverAdmin && <BackupsCard {...props} />}
       <SettingCard

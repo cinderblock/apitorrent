@@ -136,6 +136,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         // `DELETE /torrents/{id}?trash=true`, `GET /trash` (server admins) and
         // `Settings.trash`.
         "trash",
+        // `GET /read-only-folder` (server admins) and `Settings.readOnlyFolder`.
+        "read-only-folder",
         // `/backups` (server admins) and `Settings.backup`.
         "backup",
         // `GET /torrents/{id}/pieces`.

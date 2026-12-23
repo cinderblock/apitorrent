@@ -1609,6 +1609,10 @@ msgstr "{working} 个正常"
 msgid "{years, plural, one {# year} other {# years}}"
 msgstr "{years, plural, other {# 年}}"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "/etc/fuse.conf on the server doesn't allow sharing with other users. Add the line user_allow_other to it."
+msgstr "服务器上的 /etc/fuse.conf 不允许与其他用户共享。请在其中添加 user_allow_other 这一行。"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "/path/on/the/server"
 msgstr "/服务器/上的/路径"
@@ -2607,6 +2611,14 @@ msgstr "apitorrent 无法连接服务器。"
 msgid "apitorrent has nothing like these, so they stay behind:"
 msgstr "apitorrent 没有与以下内容对应的功能，因此不会迁入："
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent isn't allowed to mount folders. Systemd services and containers often block this."
+msgstr "apitorrent 无权挂载文件夹。systemd 服务和容器通常会阻止此操作。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent keeps trying. <0>How to set it up</0>"
+msgstr "apitorrent 会继续尝试。<0>如何设置</0>"
+
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
 msgstr "apitorrent 通过 SSH 登录另一台机器，使用运行客户端的账号。它在那里只读取文件，并在每个种子于此处就绪后让客户端停止该种子。"
@@ -2644,6 +2656,7 @@ msgid "Apply to {what}"
 msgstr "应用到 {what}"
 
 #: src/components/BulkEdit.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 msgid "Applying…"
 msgstr "正在应用…"
 
@@ -5209,6 +5222,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr "转到种子搜索（加前缀 - 可排除）"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
@@ -5217,6 +5231,10 @@ msgstr "文件夹"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "文件夹 <0>（绝对路径，或在下载目录内）</0>"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Folder for other programs"
+msgstr "供其他程序使用的文件夹"
 
 #: src/components/OtherMachine.tsx
 msgid "Folder here for the files"
@@ -5470,6 +5488,14 @@ msgstr "完全"
 #: src/auth/DevicesSection.tsx
 msgid "Full access"
 msgstr "完全访问"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Full path to an empty folder, outside your download folders."
+msgstr "空文件夹的完整路径，须位于下载文件夹之外。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "FUSE isn't installed on the server."
+msgstr "服务器上未安装 FUSE。"
 
 #: src/format.ts
 msgid "Gbps"
@@ -6544,6 +6570,10 @@ msgstr "未选择 {count} 个"
 msgid "less than {size} free on its drive"
 msgstr "所在驱动器可用空间少于 {size}"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Let every user on the server read it"
+msgstr "允许服务器上的所有用户读取"
+
 #: src/settings/ServerSections.tsx
 msgid "Let slow torrents give up their slot"
 msgstr "让慢速种子让出队列位置"
@@ -7258,6 +7288,10 @@ msgstr "原生"
 #: src/components/storage.ts
 msgid "Nearly full: {percent} available."
 msgstr "即将用满：{percent} 可用。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Needed when a media server runs as a different user. Anyone with an account on the server can then read finished files from every space."
+msgstr "媒体服务器以其他用户身份运行时需要此项。之后，在服务器上拥有账户的任何人都可以读取所有空间中已完成的文件。"
 
 #: src/components/clients.ts
 msgid "needs {toClose} closed first"
@@ -10493,6 +10527,10 @@ msgstr "显示更少"
 msgid "Show files"
 msgstr "显示文件"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Show finished files in a folder"
+msgstr "在文件夹中显示已完成的文件"
+
 #: src/settings/ServerSections.tsx
 msgid "Show how much space it would free."
 msgstr "显示可以释放多少磁盘空间。"
@@ -10554,6 +10592,10 @@ msgstr "在服务器以 <0>--tls-self-signed</0> 启动时显示，或见“设�
 #: src/settings/ServerSections.tsx
 msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr "让其他程序知道文件尚未完成。文件完成后会去掉 <0>.part</0> 后缀。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Shows the finished files of every space in one read-only folder on the server, for media servers and other programs. Archives appear as folders, so their files can be opened without unpacking a copy."
+msgstr "在服务器上的一个只读文件夹中显示所有空间已完成的文件，供媒体服务器和其他程序使用。压缩包显示为文件夹，无需解压副本即可打开其中的文件。"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Side-by-side compare is available for up to {max} torrents"
@@ -11365,9 +11407,33 @@ msgstr "文件保留在原处，不会复制任何内容，也不会重新下载
 msgid "The first feed's key will be pinned."
 msgstr "将固定首个订阅源的密钥。"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder can't be created or opened."
+msgstr "无法创建或打开该文件夹。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder couldn't be set up."
+msgstr "无法设置该文件夹。"
+
+#: src/settings/model.ts
+msgid "The folder for other programs must be a full path: {path}"
+msgstr "供其他程序使用的文件夹必须是完整路径：{path}"
+
+#: src/settings/model.ts
+msgid "The folder for other programs needs a path."
+msgstr "供其他程序使用的文件夹需要一个路径。"
+
 #: src/components/fileSettings.ts
 msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr "未完成文件的文件夹必须是完整路径：{folder}"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder is ready."
+msgstr "文件夹已就绪。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder isn't empty."
+msgstr "该文件夹不为空。"
 
 #: src/components/packModel.ts
 msgid "The folder must be inside one of the space's storage folders: {roots}"
@@ -12927,16 +12993,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "监视文件夹 {number} 需要填写路径。"
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation 挂载 mount fuse 只读 媒体服务器 jellyfin plex kodi emby"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "监视文件夹"
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
-msgstr "监视文件夹、要跳过的文件、顶层文件夹、文件名、下载顺序、未完成的文件、可用空间、移动已完成的文件、解压压缩包、回收站、备份，以及其他计算机访问下载内容的位置"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads"
+msgstr "监视文件夹、要跳过的文件、顶层文件夹、文件名、下载顺序、未完成的文件、可用空间、移动已完成的文件、解压压缩包、供其他程序使用的文件夹、回收站、备份，以及其他计算机访问下载内容的位置"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"

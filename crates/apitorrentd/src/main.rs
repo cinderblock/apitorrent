@@ -158,19 +158,6 @@ struct Args {
     #[arg(long, env = "APITORRENT_ON_FINISHED", value_name = "PROGRAM")]
     on_finished: Option<String>,
 
-    /// Show the finished files of all torrents in this folder, read-only, for media servers and
-    /// other programs. Archives are folders in it, and their files are unpacked as they are
-    /// read, without a copy on disk. The folder must exist and be empty. Linux only; it needs
-    /// FUSE (see the README).
-    #[arg(long, env = "APITORRENT_MOUNT", value_name = "FOLDER")]
-    mount: Option<PathBuf>,
-
-    /// Let every user of this machine read the folder of `--mount`, not just the daemon's own.
-    /// A media server that runs as another user needs it. Unless the daemon runs as root,
-    /// `/etc/fuse.conf` must have the line `user_allow_other`.
-    #[arg(long, env = "APITORRENT_MOUNT_ALLOW_OTHER", requires = "mount")]
-    mount_allow_other: bool,
-
     /// Turn off local service discovery (finding peers on the LAN by multicast).
     #[arg(long, env = "APITORRENT_NO_LSD")]
     no_lsd: bool,
@@ -509,10 +496,6 @@ async fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if cfg!(not(target_os = "linux")) && args.mount.is_some() {
-        eprintln!("--mount works on Linux only");
-        return ExitCode::FAILURE;
-    }
     let base_paths = match apitorrent_server::BasePaths::new(&args.public_urls) {
         Ok(p) => p,
         Err(e) => {
@@ -619,19 +602,7 @@ async fn run() -> ExitCode {
         return ExitCode::FAILURE;
     }
     #[cfg(target_os = "linux")]
-    let mounted = match args.mount.as_deref() {
-        Some(at) => match apitorrent_mount::mount(core.clone(), at, args.mount_allow_other) {
-            Ok(m) => {
-                tracing::info!(folder = %at.display(), "finished files are in the read-only folder");
-                Some(m)
-            }
-            Err(e) => {
-                tracing::error!(folder = %at.display(), error = %e, "could not mount the read-only folder");
-                return ExitCode::FAILURE;
-            }
-        },
-        None => None,
-    };
+    let folder = apitorrent_mount::Keeper::start(core.clone());
     core.run_programs(programs);
     core.look_up_countries();
     apitorrent_memory::keep_trimmed();
@@ -699,9 +670,8 @@ async fn run() -> ExitCode {
     if let Some(p) = &plugins {
         p.shutdown().await;
     }
-    // It waits for whoever still reads, whom this runtime answers.
     #[cfg(target_os = "linux")]
-    let _ = tokio::task::spawn_blocking(move || drop(mounted)).await;
+    folder.stop().await;
     if let Err(e) = core.shutdown().await {
         tracing::error!(error = %e, "shutdown failed");
     }

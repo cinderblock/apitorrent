@@ -42,6 +42,7 @@ pub mod plugin_api;
 pub mod ports;
 pub mod programs;
 mod queue_order;
+mod read_only_folder;
 mod relocate;
 mod rename;
 mod roots;
@@ -556,6 +557,8 @@ struct Inner {
     programs: std::sync::OnceLock<programs::Programs>,
     /// See `trash`.
     trash: trash::TrashState,
+    /// See `read_only_folder`.
+    read_only_folder: read_only_folder::FolderState,
     /// See `unpack`.
     unpacks: unpack::Unpacks,
     /// See `inside`.
@@ -708,6 +711,7 @@ impl Core {
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
+                read_only_folder: read_only_folder::FolderState::default(),
                 unpacks: unpack::Unpacks::default(),
                 insides: inside::Insides::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
@@ -788,6 +792,7 @@ impl Core {
         new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
         self.check_watch_folders(&mut new.watch_folders)?;
+        self.check_read_only_folder(&mut new.read_only_folder)?;
         if let Some(folder) = unfinished::folder(&new.unfinished)
             && let Some(f) = new
                 .watch_folders
@@ -816,6 +821,7 @@ impl Core {
         self.files_settings_changed(None);
         self.watch_folders_changed();
         self.backup_settings_changed();
+        self.read_only_folder_changed(&old.read_only_folder);
         if old.min_free_space != self.settings().min_free_space {
             self.inner.floor.wake.notify_one();
         }

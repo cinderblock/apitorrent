@@ -1103,37 +1103,36 @@ reads that log can use them until they expire.
 
 #### A folder for media servers
 
-On Linux, the daemon can show every finished file in one read-only folder, for Jellyfin, Plex,
+On Linux, apitorrent can show every finished file in one read-only folder, for Jellyfin, Plex,
 backups, or anything else that reads files. Archives appear as folders, and their files are
 unpacked as they are read, with no second copy on disk.
 
-Create an empty folder that belongs to the daemon's user. Put it outside your download folders, and
-where other users can get to it (so not in `/var/lib/apitorrent`). Then start the daemon with it:
+A server admin turns it on under Settings → Files → Folder for other programs, and picks an empty
+folder outside the download folders. It is off by default, and changes apply at once, without a
+restart. apitorrent creates the folder if it has permission. Otherwise, such as in `/srv`, create it
+yourself, owned by the user apitorrent runs as:
 
 ```sh
 sudo install -d -o apitorrent -g apitorrent /srv/media
-apitorrentd --mount /srv/media --mount-allow-other
 ```
 
-For the Linux service, put `APITORRENT_MOUNT=/srv/media` and `APITORRENT_MOUNT_ALLOW_OTHER=true` in
-`/etc/apitorrent/apitorrentd.env` instead, and see below.
-
 Files are at `/srv/media/<space>/<torrent>/…`; the first [space](#spaces) is called `default`. New
-ones show up within a few seconds. An archive with a password shows as the archive itself until you
-enter the password in the Files tab or in Settings. The daemon doesn't start if the folder is
-missing or isn't empty.
+files show up within a few seconds. A password-protected archive appears as a regular file until you
+enter its password in the Files tab or in Settings. If apitorrent can't set up the folder, Settings
+says why, and apitorrent keeps trying.
 
-- **It needs FUSE**: your distribution's `fuse3` package, unless the daemon runs as root.
-- **Who can read it**: only the daemon's own user, unless you add `--mount-allow-other`, which a
-  media server that runs as another user needs. Then every user of the machine can read the files
-  of every space, whoever has access to that space in apitorrent. Unless the daemon runs as root,
-  `/etc/fuse.conf` must have the line `user_allow_other` (it is often there, commented out).
-- **As a systemd service**: the service we install is sandboxed. It can't write to system folders,
-  can't gain rights through helpers such as `fusermount3`, and has its own view of the file system,
-  so other programs don't see what it mounts. `--mount` works only without these protections, which
-  leaves the normal permissions of the service's user. If that is fine with you, run
-  `sudo systemctl edit apitorrentd`, add the lines below, and then run
-  `sudo systemctl restart apitorrentd`:
+- **It needs FUSE**: your distribution's `fuse3` package, unless apitorrent runs as root.
+- **Who can read it**: by default, only the user apitorrent runs as. If your media server runs as a
+  different user, turn on "Let every user on the server read it". Every account on the server can
+  then read finished files from every space, regardless of who has access in apitorrent. Unless
+  apitorrent runs as root, `/etc/fuse.conf` must have the line `user_allow_other` (it is often
+  there, commented out).
+- **As a systemd service**: the installed service is sandboxed. It can't write to system folders,
+  can't gain privileges through helpers such as `fusermount3`, and has its own view of the file
+  system, so other programs can't see what it mounts. To use the folder, you have to turn these
+  protections off; the service then relies on normal Linux user permissions. If that is fine with
+  you, run `sudo systemctl edit apitorrentd`, add the lines below, and then run
+  `sudo systemctl restart apitorrentd`. You only do this once:
 
   ```ini
   [Service]
@@ -1147,21 +1146,21 @@ missing or isn't empty.
   LockPersonality=no
   ```
 
-- **In Docker**: the container has to run as root, with the right to mount and without AppArmor.
-  That removes most of what separates it from the host, and new files in `/config` and
-  `/downloads` then belong to root. Create an empty `/srv/media` on the host, and add this to
-  `docker run`:
+- **In Docker**: the container must run as root, with permission to mount, and without AppArmor.
+  That removes most of its isolation from the host. New files in `/config` and `/downloads` will
+  also belong to root. Create an empty `/srv/media` on the host, add these options to `docker run`,
+  and enter `/media` in Settings:
 
   ```sh
   --user 0:0 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
-  -v /srv/media:/media:rshared -e APITORRENT_MOUNT=/media -e APITORRENT_MOUNT_ALLOW_OTHER=true
+  -v /srv/media:/media:rshared
   ```
 
   A media server in a container of its own needs `-v /srv/media:/media:ro,rslave`, or it won't see
   the files after apitorrent restarts.
-- **Without giving up protection**, or on another machine: get a link to a folder, and let rclone
-  mount it, with `rclone mount --read-only --http-url "https://…/Show/" :http: /srv/media`. That is
-  one folder, for as long as the link works.
+- **To keep the sandbox, or on another machine**: get a link to a folder, and let rclone mount it,
+  with `rclone mount --read-only --http-url "https://…/Show/" :http: /srv/media`. This shows only
+  that folder, and only for as long as the link works.
 
 #### From a web server you already run
 

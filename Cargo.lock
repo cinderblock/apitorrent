@@ -329,6 +329,7 @@ dependencies = [
  "apitorrent-engine",
  "apitorrent-log",
  "apitorrent-memory",
+ "apitorrent-mount",
  "apitorrent-mse",
  "apitorrent-server",
  "apitorrent-tls",

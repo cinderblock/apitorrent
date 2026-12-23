@@ -100,6 +100,7 @@ import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
+import type { ReadOnlyFolderStatus } from "./generated/ReadOnlyFolderStatus";
 import type { RemovedFiles } from "../components/trash";
 import { currentPrefix, serverBase } from "../spaces/prefix";
 import { desktop, isDesktop } from "../desktop/bridge";
@@ -365,6 +366,8 @@ export const api = {
   previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
     requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
+  /** How the read-only folder for other programs is doing (server admins only). */
+  readOnlyFolder: () => request<ReadOnlyFolderStatus>("GET", "/read-only-folder"),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),
   /** Show the torrent under another name; null goes back to its own. Its files keep theirs. */

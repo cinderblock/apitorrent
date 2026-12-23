@@ -40,6 +40,7 @@ mod openapi;
 mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
+mod read_only_folder_routes;
 mod routes;
 mod search_routes;
 mod space;
@@ -426,6 +427,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::refresh_blocklist))
         .routes(routes!(log_routes::lines))
         .routes(routes!(log_routes::file))
+        .routes(routes!(read_only_folder_routes::status))
         .routes(routes!(trash_routes::status))
         .routes(routes!(trash_routes::empty))
         .routes(routes!(trash_routes::put_back))

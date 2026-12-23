@@ -5,7 +5,7 @@ import { t } from "@lingui/core/macro";
 
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
-import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { isFullPath, moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
@@ -112,9 +112,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "reserveSpace", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "reserveSpace", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "readOnlyFolder", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -211,6 +211,13 @@ export function dirtySections(saved: Settings, draft: Settings): SectionId[] {
 
 export type Problem = { section: SectionId; message: string };
 
+/** What is wrong with the read-only folder, or null. */
+export function readOnlyFolderProblem(f: Settings["readOnlyFolder"]): string | null {
+  const path = f.path.trim();
+  if (path === "") return f.enabled ? t`The folder for other programs needs a path.` : null;
+  return isFullPath(path) ? null : t`The folder for other programs must be a full path: ${path}`;
+}
+
 /** What has to be fixed before the draft can be saved: the daemon's own checks
     (`settings::validate`), so the page can point at the section. */
 export function draftProblems(draft: Settings): Problem[] {
@@ -245,6 +252,8 @@ export function draftProblems(draft: Settings): Problem[] {
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
   const unpack = unpackProblem(draft.unpack);
   if (unpack) out.push({ section: "files", message: unpack });
+  const folder = readOnlyFolderProblem(draft.readOnlyFolder);
+  if (folder) out.push({ section: "files", message: folder });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
   const trackers = tiersProblem(draft.newTorrentTrackers);
@@ -271,6 +280,7 @@ export function forSaving(draft: Settings): Settings {
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted), unpack: g.unpack && trimUnpack(g.unpack) })),
     moveCompleted: trimMove(draft.moveCompleted),
     unpack: trimUnpack(draft.unpack),
+    readOnlyFolder: { ...draft.readOnlyFolder, path: draft.readOnlyFolder.path.trim() },
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },

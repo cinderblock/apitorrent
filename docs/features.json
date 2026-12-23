@@ -996,7 +996,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Unpacks RAR, ZIP, and 7z when a torrent finishes. Or reads RAR, ZIP, 7z, and tar in place, so you can play, download, or link to the files with no second copy."
+          "notes": "Unpacks RAR, ZIP, and 7z when a torrent finishes. Or reads RAR, ZIP, 7z, and tar in place, so you can play, download, or link to the files with no second copy. On Linux, a read-only folder shows them to other programs too."
         },
         {
           "name": "Cross-seed search",

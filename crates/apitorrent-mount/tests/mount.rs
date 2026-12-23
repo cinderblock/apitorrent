@@ -14,7 +14,10 @@ use std::time::Duration;
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
-use apitorrent_mount::{MountError, mount};
+use apitorrent_mount::{Keeper, MountError, mount};
+use apitorrent_types::read_only_folder::{
+    ReadOnlyFolder, ReadOnlyFolderProblem, ReadOnlyFolderState, ReadOnlyFolderStatus,
+};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
@@ -98,7 +101,7 @@ async fn other_programs_read_what_is_in_archives() {
     let key = add(&core, &downloads, "Show", files).await;
 
     let at = root.path().join("folder");
-    let missing = mount(core.clone(), &at, false).unwrap_err();
+    let missing = mount(core.clone(), &at.join("deeper"), false).unwrap_err();
     assert!(matches!(missing, MountError::Folder(_)), "{missing}");
     std::fs::create_dir(&at).unwrap();
     std::fs::write(at.join("mine"), "").unwrap();
@@ -180,5 +183,104 @@ async fn other_programs_read_what_is_in_archives() {
 
     like_a_program(move || drop(mounted)).await;
     assert_eq!(names(&at), [""; 0]);
+    core.shutdown().await.unwrap();
+}
+
+/// Turn the folder on or off, and wait until that is done.
+async fn turn(core: &Core, folder: ReadOnlyFolder) -> ReadOnlyFolderStatus {
+    let mut settings = core.settings();
+    settings.read_only_folder = folder;
+    core.set_settings(settings).await.unwrap();
+    settled(core).await
+}
+
+async fn settled(core: &Core) -> ReadOnlyFolderStatus {
+    let until = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let status = core.read_only_folder_status();
+        if status.state != ReadOnlyFolderState::Changing {
+            return status;
+        }
+        assert!(tokio::time::Instant::now() < until, "still changing");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs FUSE"]
+async fn the_setting_turns_the_folder_on_and_off() {
+    let root = tempfile::tempdir().unwrap();
+    let downloads = root.path().join("downloads");
+    let core = Core::start(CoreConfig {
+        data_dir: root.path().join("data"),
+        download_dir: downloads.clone(),
+        session: SessionConfig {
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
+            ..SessionConfig::default()
+        },
+    })
+    .await
+    .unwrap();
+    add(&core, &downloads, "Show", &[("a.txt", b"a")]).await;
+    let slug = core.space(DEFAULT_SPACE).unwrap().slug;
+    let to = |path: &Path| ReadOnlyFolder {
+        enabled: true,
+        path: path.to_str().unwrap().to_owned(),
+        everyone: false,
+    };
+    let at = root.path().join("folder");
+
+    // Nobody is there to show it.
+    let mut settings = core.settings();
+    settings.read_only_folder = to(&at);
+    core.set_settings(settings).await.unwrap_err();
+
+    let keeper = Keeper::start(core.clone());
+    assert_eq!(settled(&core).await.state, ReadOnlyFolderState::Off);
+
+    // Not where torrents download to, nor around it.
+    for wrong in [&downloads.join("folder"), root.path()] {
+        let mut settings = core.settings();
+        settings.read_only_folder = to(wrong);
+        core.set_settings(settings).await.unwrap_err();
+    }
+
+    // In the way, and out of it: another change of the setting has it looked at at once.
+    std::fs::create_dir(&at).unwrap();
+    std::fs::write(at.join("mine"), "").unwrap();
+    let status = turn(&core, to(&at)).await;
+    assert_eq!(status.state, ReadOnlyFolderState::Failed);
+    assert_eq!(status.problem, Some(ReadOnlyFolderProblem::NotEmpty));
+    assert!(status.error.is_some());
+    turn(&core, ReadOnlyFolder::default()).await;
+    std::fs::remove_file(at.join("mine")).unwrap();
+
+    let status = turn(&core, to(&at)).await;
+    assert_eq!(status.state, ReadOnlyFolderState::On, "{status:?}");
+    let top = at.clone();
+    assert_eq!(like_a_program(move || names(&top)).await, [slug.as_str()]);
+
+    // Somewhere else, which is made, while a program has a file open in the first.
+    let file = at.join(&slug).join("Show/a.txt");
+    let open = like_a_program(move || std::fs::File::open(file).unwrap()).await;
+    let other = root.path().join("other");
+    let status = turn(&core, to(&other)).await;
+    assert_eq!(status.state, ReadOnlyFolderState::On, "{status:?}");
+    let (first, second) = (at.clone(), other.clone());
+    like_a_program(move || {
+        assert_eq!(names(&first), [""; 0]);
+        assert_eq!(names(&second), [slug]);
+        drop(open);
+    })
+    .await;
+
+    let status = turn(&core, ReadOnlyFolder::default()).await;
+    assert_eq!(status.state, ReadOnlyFolderState::Off);
+    assert_eq!(names(&other), [""; 0]);
+
+    // Stopping unmounts it too.
+    turn(&core, to(&other)).await;
+    keeper.stop().await;
+    assert_eq!(names(&other), [""; 0]);
     core.shutdown().await.unwrap();
 }
