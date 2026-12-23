@@ -48,12 +48,14 @@ const EVERYTHING: &[(Kind, u8)] = &[
     (Kind::HttpTracker, 4),
     (Kind::HttpTracker, 6),
     (Kind::UdpTracker, 4),
+    (Kind::WsTracker, 4),
     (Kind::WebSeed, 4),
     (Kind::WebSeed, 6),
     (Kind::PeerTcp, 4),
     (Kind::PeerTcp, 6),
     (Kind::PeerUtp, 4),
     (Kind::PeerUtp, 6),
+    (Kind::PeerWebRtc, 4),
     (Kind::Dht, 4),
     (Kind::Dht, 6),
     (Kind::Lsd, 4),
@@ -67,6 +69,7 @@ const ON_EACH: &[(Kind, u8)] = &[
     (Kind::HttpTracker, 4),
     (Kind::HttpTracker, 6),
     (Kind::UdpTracker, 4),
+    (Kind::WsTracker, 4),
     (Kind::Dht, 4),
     (Kind::Dht, 6),
 ];
@@ -75,9 +78,12 @@ const ON_EACH: &[(Kind, u8)] = &[
 const OF_TORRENTS: &[Kind] = &[
     Kind::HttpTracker,
     Kind::UdpTracker,
+    Kind::WsTracker,
     Kind::WebSeed,
     Kind::PeerTcp,
     Kind::PeerUtp,
+    Kind::PeerWebRtc,
+    Kind::Stun,
 ];
 
 /// A VPN: a cable from the daemon's machine to a copy of the internet. Its route is worse
@@ -130,7 +136,8 @@ struct World {
     on_clear: Capture,
     on_vpn: Capture,
     on_second: Capture,
-    _internets: [Internet; 3],
+    /// The ordinary one, the VPN's, and the second VPN's.
+    internets: [Internet; 3],
     batches: Vec<Batch>,
     admin: Admin,
     /// Of the space `tv`, once there is one.
@@ -152,9 +159,15 @@ fn a_bound_daemon_sends_nothing_any_other_way() {
     w.on_clear.wait_for(EVERYTHING);
     w.on_clear.wait_for(&[(Kind::Ssdp, 4)]);
     w.on_vpn.assert_quiet("nothing is bound yet");
+    w.on_clear
+        .assert_none(&[Kind::Stun], 9, "no STUN server is set");
+    assert_eq!(w.internets[0].named(), [HOME.to_owned()].into());
 
     step("bound: everything goes through the VPN");
-    w.set(|s| s["networks"] = json!({ "interfaces": [{ "interface": "vpn0" }] }));
+    w.set(|s| {
+        s["networks"] = json!({ "interfaces": [{ "interface": "vpn0" }] });
+        s["webrtc"]["stunServer"] = json!("stun.test");
+    });
     w.wait_for_state("up");
     // Closing the old connections takes a few last packets on the old way.
     std::thread::sleep(Duration::from_secs(2));
@@ -162,8 +175,11 @@ fn a_bound_daemon_sends_nothing_any_other_way() {
     w.add(1);
     w.set(|s| s["blocklist"] = blocklist(1));
     w.on_vpn.wait_for(EVERYTHING);
+    w.on_vpn.wait_for(&[(Kind::Stun, 4)]);
     w.wait_until_done(1);
     w.on_clear.assert_quiet("bound to the VPN");
+    // Those it meets there aren't told of the ordinary address either.
+    assert_eq!(w.internets[1].named(), ["10.66.0.2".to_owned()].into());
 
     step("peers reach the port through the VPN only");
     let port = w.stats()["peerPort"].as_u64().unwrap();
@@ -379,7 +395,7 @@ impl World {
             clear,
             vpn,
             second,
-            _internets: internets,
+            internets,
             batches,
             daemon: None,
         };

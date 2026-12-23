@@ -2,6 +2,7 @@
 //! web seed, a blocklist, and two peers with every torrent. Each network has a copy with the
 //! same addresses.
 
+use std::collections::BTreeSet;
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
@@ -10,6 +11,7 @@ use std::time::Duration;
 
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
+use apitorrent_tracker::testing::WebSocketTracker;
 use base64::Engine as _;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, UdpSocket};
@@ -42,6 +44,7 @@ impl Batch {
             ("http", format!("http://tracker-{n}.test:8001/announce")),
             ("udp", format!("udp://udp-{n}.test:6969/announce")),
             ("http6", format!("http://[{HOST6}]:8001/announce")),
+            ("ws", format!("ws://browsers-{n}.test:8004/announce")),
         ];
         let torrents = trackers.map(|(kind, tracker)| {
             let name = format!("{kind}-{n}.bin");
@@ -90,6 +93,7 @@ pub struct Internet {
     /// Runs the servers, in the namespace's threads.
     _runtime: Runtime,
     _peers: Vec<Session>,
+    browsers: WebSocketTracker,
 }
 
 impl Internet {
@@ -113,7 +117,7 @@ impl Internet {
                 .enable_all()
                 .build()
                 .unwrap();
-            let peers = runtime.block_on(async {
+            let (peers, browsers) = runtime.block_on(async {
                 let files = Arc::new(files);
                 for host in [IpAddr::V4(HOST), IpAddr::V6(HOST6)] {
                     for port in [8001, 8002, 8003] {
@@ -123,19 +127,41 @@ impl Internet {
                 }
                 let udp = UdpSocket::bind((HOST, 6969)).await.unwrap();
                 tokio::spawn(udp_tracker(udp));
+                let stun = UdpSocket::bind((HOST, 3478)).await.unwrap();
+                tokio::spawn(stun_server(stun));
+                let browsers = WebSocketTracker::on((HOST, 8004).into()).await.unwrap();
                 let dns = UdpSocket::bind((DNS, 53)).await.unwrap();
                 tokio::spawn(name_server(dns));
                 let mut peers = Vec::new();
                 for port in PEERS {
                     peers.push(peer(port, &dir, &torrents).await);
                 }
-                peers
+                (peers, browsers)
             });
             Self {
                 _runtime: runtime,
                 _peers: peers,
+                browsers,
             }
         })
+    }
+
+    /// The addresses at which peers on WebRTC said they are, but for the internet's own peers.
+    pub fn named(&self) -> BTreeSet<String> {
+        let messages = self.browsers.log();
+        let offers = messages
+            .iter()
+            .flat_map(|m| m["offers"].as_array().into_iter().flatten())
+            .map(|o| &o["offer"]["sdp"]);
+        let answers = messages.iter().map(|m| &m["answer"]["sdp"]);
+        offers
+            .chain(answers)
+            .filter_map(|sdp| sdp.as_str())
+            .flat_map(str::lines)
+            .filter_map(|l| l.strip_prefix("a=candidate:")?.split(' ').nth(4))
+            .filter(|a| *a != HOST.to_string())
+            .map(str::to_owned)
+            .collect()
     }
 }
 
@@ -245,6 +271,27 @@ async fn udp_tracker(socket: UdpSocket) {
                 reply.extend(port.to_be_bytes());
             }
         }
+        let _ = socket.send_to(&reply, from).await;
+    }
+}
+
+/// Tells whoever asks where they are, as RFC 8489 has it.
+async fn stun_server(socket: UdpSocket) {
+    let mut buf = [0; 2048];
+    while let Ok((n, SocketAddr::V4(from))) = socket.recv_from(&mut buf).await {
+        if n < 20 {
+            continue;
+        }
+        let key = &buf[4..8];
+        let mut reply = [&[1, 1, 0, 12], &buf[4..20], &[0, 0x20, 0, 8, 0, 1]].concat();
+        reply.extend(
+            from.port()
+                .to_be_bytes()
+                .iter()
+                .zip(key)
+                .map(|(a, k)| a ^ k),
+        );
+        reply.extend(from.ip().octets().iter().zip(key).map(|(a, k)| a ^ k));
         let _ = socket.send_to(&reply, from).await;
     }
 }
