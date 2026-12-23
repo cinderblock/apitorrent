@@ -1003,6 +1003,24 @@ button.danger-outline {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* A choice of a few is too wide to stand next to its label. */
+  .s-row:has(> .s-row-control > .segmented) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .s-row > .s-row-control:has(> .segmented) {
+    grid-column: 1;
+    grid-row: 3;
+    align-items: flex-start;
+  }
+
+  /* Lines of text alone stay below each other. */
+  .s-state > .s-row-text:only-child {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1 / -1;
+  }
+
   .s-amount {
     width: 11rem;
   }
