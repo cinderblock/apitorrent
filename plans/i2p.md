@@ -56,7 +56,7 @@ two for that torrent.
   proxy doesn't turn I2P off.
 - **Bring-up**: keys are loaded, or made and saved before going online. Damaged keys are
   reported, never replaced. Tries again after 5 seconds, up to every 2 minutes.
-- **Stored** as `torrents.network` (migration 36: 0 ordinary, 2 both, 3 I2P after having been on
+- **Stored** as `torrents.network` (migration 37: 0 ordinary, 2 both, 3 I2P after having been on
   the ordinary network, anything else I2P). Keys
   in `meta` (`i2p_keys`, `i2p_keys_mixed`), left out of backups: a backup restored on another
   server gets new addresses there.

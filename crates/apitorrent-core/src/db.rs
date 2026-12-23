@@ -438,7 +438,7 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (space_id, torrent)
     ) WITHOUT ROWID;
     ",
-    // 36: the networks a torrent is on (`i2p::to_byte`). Those from before this stay on the
+    // 37: the networks a torrent is on (`i2p::to_byte`). Those from before this stay on the
     // ordinary network, whatever trackers they have.
     "
     ALTER TABLE torrents ADD COLUMN network INTEGER NOT NULL DEFAULT 0;
@@ -2255,7 +2255,7 @@ mod tests {
         assert_eq!(totals.len(), 3);
     }
 
-    /// Torrents from before there was a choice (migration 36) stay on the ordinary network, and
+    /// Torrents from before there was a choice (migration 37) stay on the ordinary network, and
     /// the choice is kept.
     #[test]
     fn older_torrents_are_on_the_ordinary_network() {
@@ -2263,10 +2263,13 @@ mod tests {
         let path = dir.path().join("t.db");
         {
             let conn = Connection::open(&path).unwrap();
-            for sql in &MIGRATIONS[..35] {
+            let adds = |sql: &&str| sql.contains("ADD COLUMN network");
+            let before = MIGRATIONS.iter().position(adds).unwrap();
+            for sql in &MIGRATIONS[..before] {
                 conn.execute_batch(sql).unwrap();
             }
-            conn.pragma_update(None, "user_version", 35).unwrap();
+            conn.pragma_update(None, "user_version", i64::try_from(before).unwrap())
+                .unwrap();
             conn.execute(
                 "INSERT INTO torrents (space_id, id, name, torrent, save_path, added_at)
                  VALUES (1, 'a', 'A', x'01', '/d', 1)",
