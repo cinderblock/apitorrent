@@ -1534,10 +1534,6 @@ msgid "{torrents, plural, one {# torrent running in {client} is paused there, th
 msgstr "{torrents, plural, one {# torrent running in {client} is paused there, then started here. The rest come over paused.} other {# torrents running in {client} are paused there, then started here. The rest come over paused.}}"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
-msgstr "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
-
-#: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
 msgstr "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
 
@@ -1576,6 +1572,10 @@ msgstr "{torrents, plural, one {Brings # torrent into the space {space}.} other 
 #: src/components/JobProgress.tsx
 msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
 msgstr "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {Close {client} first, so that the # torrent running there can start here. The rest come over paused.} other {Close {client} first, so that the # torrents running there can start here. The rest come over paused.}}"
+msgstr "{torrents, plural, one {Close {client} first, so that the # torrent running there can start here. The rest come over paused.} other {Close {client} first, so that the # torrents running there can start here. The rest come over paused.}}"
 
 #: src/components/OtherMachine.tsx
 msgid "{torrents, plural, one {Move # torrent here} other {Move # torrents here}}"
@@ -1770,8 +1770,8 @@ msgid "<0>Recovery link</0>: send it to {name} privately. It works once, and thi
 msgstr "<0>Recovery link</0>: send it to {name} privately. It works once, and this is the only time it is shown."
 
 #: src/components/DetailPane.tsx
-msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
-msgstr "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
+msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>. It stays paused here, so that only one client runs it."
+msgstr "<0>Still in {client}.</0> Imported from <1>{configDir}</1>. It stays paused here, so that only one client runs it."
 
 #: src/components/ThemePicker.tsx
 #: src/settings/OtherSections.tsx
@@ -3650,6 +3650,10 @@ msgstr "clone"
 #: src/plugins/PluginsPage.tsx
 msgid "Close"
 msgstr "Close"
+
+#: src/components/DetailPane.tsx
+msgid "Close {client} before you start it here."
+msgstr "Close {client} before you start it here."
 
 #: src/components/FoundClients.tsx
 msgid "Close {client} first, then check again. You can bring its torrents over once it is closed."
@@ -6426,10 +6430,6 @@ msgstr "It asks for nothing beyond what it has."
 msgid "It asks to:"
 msgstr "It asks to:"
 
-#: src/components/DetailPane.tsx
-msgid "It can start here once {client} is closed."
-msgstr "It can start here once {client} is closed."
-
 #: src/components/crossSeedModel.ts
 msgid "It couldn't be added. The server's log says why."
 msgstr "It couldn't be added. The server's log says why."
@@ -8579,6 +8579,7 @@ msgid "Nothing was changed."
 msgstr "Nothing was changed."
 
 #: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
 msgid "Nothing was left to take over."
 msgstr "Nothing was left to take over."
 
@@ -11626,8 +11627,8 @@ msgid "Speed units"
 msgstr "Speed units"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "Speed, connection and upload slot limits"
-msgstr "Speed, connection and upload slot limits"
+msgid "Speed, connection, and upload slot limits"
+msgstr "Speed, connection, and upload slot limits"
 
 #: src/App.tsx
 #: src/components/TransferDialog.tsx
@@ -12501,8 +12502,8 @@ msgid "The space's default folder"
 msgstr "The space's default folder"
 
 #: src/components/ImportWizard.tsx
-msgid "The space's short name takes lowercase letters, digits and hyphens."
-msgstr "The space's short name takes lowercase letters, digits and hyphens."
+msgid "The space's short name takes lowercase letters, digits, and hyphens."
+msgstr "The space's short name takes lowercase letters, digits, and hyphens."
 
 #: src/settings/model.ts
 msgid "The STUN server must be a host name or an IP address, with an optional port (host or host:port)."

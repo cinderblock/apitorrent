@@ -216,7 +216,7 @@ export function ImportWizard({
     chosen.kind !== "new" || created
       ? null
       : !validSlug(newSlug)
-        ? tr`The space's short name takes lowercase letters, digits and hyphens.`
+        ? tr`The space's short name takes lowercase letters, digits, and hyphens.`
         : newName.trim() === ""
           ? tr`The space needs a name.`
           : null;

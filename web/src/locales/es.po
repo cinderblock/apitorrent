@@ -1534,10 +1534,6 @@ msgid "{torrents, plural, one {# torrent running in {client} is paused there, th
 msgstr "{torrents, plural, one {# torrent en marcha en {client} se pausa allí y luego se inicia aquí. El resto se trae en pausa.} many {# de torrents en marcha en {client} se pausan allí y luego se inician aquí. El resto se trae en pausa.} other {# torrents en marcha en {client} se pausan allí y luego se inician aquí. El resto se trae en pausa.}}"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
-msgstr "{torrents, plural, one {# torrent en marcha en {client} se inicia aquí cuando {client} se cierra. El resto se trae en pausa.} many {# de torrents en marcha en {client} se inician aquí cuando {client} se cierra. El resto se trae en pausa.} other {# torrents en marcha en {client} se inician aquí cuando {client} se cierra. El resto se trae en pausa.}}"
-
-#: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
 msgstr "{torrents, plural, one {# torrent siembra como de costumbre y muestra a los pares todas las piezas.} many {# de torrents siembran como de costumbre y muestran a los pares todas las piezas.} other {# torrents siembran como de costumbre y muestran a los pares todas las piezas.}}"
 
@@ -1576,6 +1572,10 @@ msgstr "{torrents, plural, one {Trae # torrent al espacio {space}.} many {Trae #
 #: src/components/JobProgress.tsx
 msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
 msgstr "{torrents, plural, one {# torrent traído.} many {# de torrents traídos.} other {# torrents traídos.}}"
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {Close {client} first, so that the # torrent running there can start here. The rest come over paused.} other {Close {client} first, so that the # torrents running there can start here. The rest come over paused.}}"
+msgstr "{torrents, plural, one {Cierra antes {client} para que el # torrent en marcha allí pueda iniciarse aquí. El resto se trae en pausa.} many {Cierra antes {client} para que los # de torrents en marcha allí puedan iniciarse aquí. El resto se trae en pausa.} other {Cierra antes {client} para que los # torrents en marcha allí puedan iniciarse aquí. El resto se trae en pausa.}}"
 
 #: src/components/OtherMachine.tsx
 msgid "{torrents, plural, one {Move # torrent here} other {Move # torrents here}}"
@@ -1770,8 +1770,8 @@ msgid "<0>Recovery link</0>: send it to {name} privately. It works once, and thi
 msgstr "<0>Enlace de recuperación</0>: hay que enviarlo en privado a {name}. Funciona una vez, y esta es la única vez que se muestra."
 
 #: src/components/DetailPane.tsx
-msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
-msgstr "<0>Aún en {client}.</0> Importado de <1>{configDir}</1>; {client} lo sigue ejecutando, así que aquí queda en pausa."
+msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>. It stays paused here, so that only one client runs it."
+msgstr "<0>Aún en {client}.</0> Importado de <1>{configDir}</1>. Aquí queda en pausa para que solo lo ejecute un cliente."
 
 #: src/components/ThemePicker.tsx
 #: src/settings/OtherSections.tsx
@@ -3650,6 +3650,10 @@ msgstr "clon"
 #: src/plugins/PluginsPage.tsx
 msgid "Close"
 msgstr "Cerrar"
+
+#: src/components/DetailPane.tsx
+msgid "Close {client} before you start it here."
+msgstr "Cierra {client} antes de iniciarlo aquí."
 
 #: src/components/FoundClients.tsx
 msgid "Close {client} first, then check again. You can bring its torrents over once it is closed."
@@ -6426,10 +6430,6 @@ msgstr "No pide nada más de lo que ya tiene."
 msgid "It asks to:"
 msgstr "Pide:"
 
-#: src/components/DetailPane.tsx
-msgid "It can start here once {client} is closed."
-msgstr "Podrá iniciarse aquí cuando se cierre {client}."
-
 #: src/components/crossSeedModel.ts
 msgid "It couldn't be added. The server's log says why."
 msgstr "No se pudo añadir. El motivo está en el registro del servidor."
@@ -8579,6 +8579,7 @@ msgid "Nothing was changed."
 msgstr "No se cambió nada."
 
 #: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
 msgid "Nothing was left to take over."
 msgstr "No quedaba nada que traspasar."
 
@@ -11626,7 +11627,7 @@ msgid "Speed units"
 msgstr "Unidades de velocidad"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "Speed, connection and upload slot limits"
+msgid "Speed, connection, and upload slot limits"
 msgstr "Límites de velocidad, conexiones y slots de subida"
 
 #: src/App.tsx
@@ -12501,7 +12502,7 @@ msgid "The space's default folder"
 msgstr "La carpeta predeterminada del espacio"
 
 #: src/components/ImportWizard.tsx
-msgid "The space's short name takes lowercase letters, digits and hyphens."
+msgid "The space's short name takes lowercase letters, digits, and hyphens."
 msgstr "El nombre corto del espacio admite minúsculas, dígitos y guiones."
 
 #: src/settings/model.ts

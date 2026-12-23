@@ -803,7 +803,7 @@ The clients, and what `--config` takes for each:
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
 the storage root it falls in, labels, tags, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
-FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
+FROM=TO` rewrites save paths, `--settings` takes the client's own settings, `--paused` adds
 everything paused. Running it again skips what the space already has.
 
 To take only some torrents, filter them (each flag repeats; a torrent must match every
@@ -820,7 +820,7 @@ Everything about each torrent comes over unless you leave it out: `--no-labels`,
 `--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
 `--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
-`--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
+`--no-limits` (rates, connections, and upload slots), `--no-seed-limits`,
 `--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. The report
 lists private tracker hosts: they will see apitorrent. `--settings` takes all of
 the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
@@ -889,7 +889,8 @@ reason. The import does this for the torrents it starts; ones imported paused wa
 resuming one takes it over then. Settings → Import → "Take over all" takes over everything
 still waiting at once. Every later start asks the other client again, in case the torrent
 was resumed there since, and pauses it there first the same way; after a restart, those
-torrents wait until the client has been asked. The asking stops once that client no longer
+torrents wait until the client has been asked. For µTorrent and BitTorrent, it checks that the
+program is closed instead. The asking stops once that client no longer
 has the torrent, or its config folder is gone.
 
 ### Moving from another machine

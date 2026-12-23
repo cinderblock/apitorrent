@@ -140,8 +140,8 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
   return (
     <div className="banner-elsewhere" role="status">
       <p>
-        <Trans><strong>Still in {client}.</strong> Imported from <CopyableValue value={origin.configDir} what={folderWord} openFolder>{ph({ configDir: origin.configDir })}</CopyableValue>; {client} keeps running it, so it stays paused here.</Trans>{" "}
-        {closeFirst ? tr`It can start here once ${client} is closed.` : tr`Starting it here pauses it in ${client} first.`}
+        <Trans><strong>Still in {client}.</strong> Imported from <CopyableValue value={origin.configDir} what={folderWord} openFolder>{ph({ configDir: origin.configDir })}</CopyableValue>. It stays paused here, so that only one client runs it.</Trans>{" "}
+        {closeFirst ? tr`Close ${client} before you start it here.` : tr`Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (
         <button type="button" disabled={busy} onClick={() => void moveOver()}>

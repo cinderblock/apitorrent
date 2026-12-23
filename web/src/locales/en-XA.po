@@ -1534,10 +1534,6 @@ msgid "{torrents, plural, one {# torrent running in {client} is paused there, th
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
-msgid "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
-msgstr ""
-
-#: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
 msgstr ""
 
@@ -1575,6 +1571,10 @@ msgstr ""
 
 #: src/components/JobProgress.tsx
 msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {Close {client} first, so that the # torrent running there can start here. The rest come over paused.} other {Close {client} first, so that the # torrents running there can start here. The rest come over paused.}}"
 msgstr ""
 
 #: src/components/OtherMachine.tsx
@@ -1770,7 +1770,7 @@ msgid "<0>Recovery link</0>: send it to {name} privately. It works once, and thi
 msgstr ""
 
 #: src/components/DetailPane.tsx
-msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
+msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>. It stays paused here, so that only one client runs it."
 msgstr ""
 
 #: src/components/ThemePicker.tsx
@@ -3649,6 +3649,10 @@ msgstr ""
 #: src/components/Updates.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Close"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Close {client} before you start it here."
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -6426,10 +6430,6 @@ msgstr ""
 msgid "It asks to:"
 msgstr ""
 
-#: src/components/DetailPane.tsx
-msgid "It can start here once {client} is closed."
-msgstr ""
-
 #: src/components/crossSeedModel.ts
 msgid "It couldn't be added. The server's log says why."
 msgstr ""
@@ -8579,6 +8579,7 @@ msgid "Nothing was changed."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
 msgid "Nothing was left to take over."
 msgstr ""
 
@@ -11626,7 +11627,7 @@ msgid "Speed units"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
-msgid "Speed, connection and upload slot limits"
+msgid "Speed, connection, and upload slot limits"
 msgstr ""
 
 #: src/App.tsx
@@ -12501,7 +12502,7 @@ msgid "The space's default folder"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "The space's short name takes lowercase letters, digits and hyphens."
+msgid "The space's short name takes lowercase letters, digits, and hyphens."
 msgstr ""
 
 #: src/settings/model.ts
