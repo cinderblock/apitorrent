@@ -117,6 +117,10 @@ Most of this is built.
   they are read, so nothing takes up space twice. In uncompressed archives, you can download only
   the files you want. On Linux, media servers can read them too, through
   [a read-only folder](#a-folder-for-media-servers).
+- **On your TV.** Turn on the [media server](#on-your-tv-dlna) (DLNA), and TVs, consoles, and players on
+  your network can browse and play the films, music, and pictures you share, even while they
+  download. It can also show the shared media of your other apitorrent servers, such as a seedbox. It
+  is off until you turn it on.
 - **Archives, unpacked.** If you want unpacked copies on disk, RAR, ZIP, and 7z archives can also
   unpack automatically when a torrent finishes: for every torrent, for a label group, or for one torrent. Each
   archive unpacks into a new folder, next to it or inside a folder you choose. The archives stay,
@@ -1161,6 +1165,46 @@ says why, and apitorrent keeps trying.
 - **To keep the sandbox, or on another machine**: get a link to a folder, and let rclone mount it,
   with `rclone mount --read-only --http-url "https://…/Show/" :http: /srv/media`. This shows only
   that folder, and only for as long as the link works.
+
+#### On your TV (DLNA)
+
+apitorrent can be a media server for the TVs, consoles, and players on your network. They find it
+automatically, list the films, music, and pictures you share, and play them, even while they are still
+downloading. Files are sent as they are, so a TV plays only the formats it supports. Subtitle files
+next to a film are included, for TVs that support them.
+
+It is off until a server admin turns it on, in Settings → Network → Shared media:
+
+1. Choose what to share: everything in a [space](#spaces), or only some labels. At first, nothing is
+   shared.
+2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
+3. On the TV, open its media player or list of sources, and choose "apitorrent".
+
+**DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
+choose one you trust. Only devices on that network can connect. They see the names of your torrents
+and files, but no trackers, file paths on the server, or anything else in apitorrent.
+
+- **Firewall**: let in TCP port 8743 (you can change it) and UDP port 1900 from your network.
+- **In Docker**: TVs can find the server only with [host networking](#docker).
+- **Tested with** Kodi 21 and VLC 3. If your TV can't find or play something, please
+  [tell us](https://github.com/cinderblock/apitorrent/issues) which TV it is.
+- **Not on TVs yet**: files inside archives.
+
+**From your other servers.** An apitorrent at home can also show the media of your other apitorrent
+servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, which
+keeps no copy, and the other server doesn't need DLNA.
+
+1. On the other server, open Settings → Network → Shared media, choose what to share, and save. Leave
+   DLNA off.
+2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
+   space's shared media and nothing else, and you can revoke it there at any time.
+3. At home, open Settings → Network → Media from other servers, and add the server: a name for its
+   folder, its `https://` address, and the token. If it uses a self-signed certificate, also enter its
+   pairing code, from Settings → HTTPS there.
+4. If the media server for TVs isn't on at home yet, turn it on, as above.
+
+The connection between the servers is always encrypted, and the certificate is always checked.
+Backups leave these servers out, because of their tokens.
 
 #### From a web server you already run
 

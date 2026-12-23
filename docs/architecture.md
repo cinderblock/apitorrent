@@ -114,6 +114,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
+| `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -1794,6 +1795,35 @@ The files in a torrent's archives are used like files of the torrent, and never 
   whole. Only for files that are stored.
 - **As others see it** (`core::tree`). Folder pages and the read-only folder show an archive that is
   complete and can be read as a folder in place of its parts.
+
+### Media for TVs, and between servers
+
+Off until a server admin turns it on (`Settings.media`). Three parts:
+
+- **What is shared** (`core::media`). `Settings.media.shared` names spaces, whole or by label. From
+  it, `media::index` makes a tree of the torrents' films, music, pictures, and subtitles, by the
+  files' endings. It is made when someone asks, kept while nothing changes, and forgotten after ten
+  minutes without a question. Ids are an HMAC of the space and torrent under a key of this server
+  (`meta.media_identity`), so they say nothing about the torrent. An unfinished file is listed while
+  its torrent runs, and reading it goes through the same `content` code as playing in the browser.
+- **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
+  the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
+  address of the one interface that was chosen, and has no route of the API or web UI.
+  - A request must come from the interface's own network and name the listener's address in `Host`,
+    which stops DNS rebinding.
+  - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
+  - Event callbacks go only to the address that subscribed, so nobody can aim them at others
+    (CVE-2020-12695).
+  - At most 16 files go out at once, 8 of them to one device.
+  - It follows the settings and the interface: when the address goes away, it stops, and it starts
+    again on a new one. `GET /media/status` says how it is doing.
+- **Other servers** (`media::servers`). A token with the purpose `media` can read
+  `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those
+  routes. The server at home keeps such tokens (`meta.media_servers`; never shown, logged, or in a
+  backup), asks through `apitorrent-client`, and passes files through with their ranges.
+  `/media/shared` has only the server's own media in it, never that of a third one. So there is one
+  hop, and two servers that show each other don't loop. The top folder is drawn without asking
+  anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
 
 ### The read-only folder
 
