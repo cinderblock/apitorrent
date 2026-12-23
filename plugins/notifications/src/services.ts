@@ -2,7 +2,7 @@
 
 import { isApitorrentError, isNotCapable, type Api, type Email } from "@apitorrent/plugin-sdk";
 
-import { clipBytes, compose, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
+import { clipBytes, clipChars, compose, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
 
 export interface Settings {
   onAdded: boolean;
@@ -17,6 +17,13 @@ export interface Settings {
   emailUsername?: string;
   emailPassword?: string;
   emailFrom?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
+  slackWebhookUrl?: string;
+  pushoverUserKey?: string;
+  pushoverToken?: string;
+  gotifyServer?: string;
+  gotifyToken?: string;
   discordWebhookUrl?: string;
   webhookUrl?: string;
   webhookAuthorization?: string;
@@ -26,6 +33,10 @@ export interface WebRequest {
   url: string;
   authorization?: string;
   body: unknown;
+  /** What the service's own refusals mean, by status, where that isn't plain. */
+  hints?: Record<number, string>;
+  /** Its 429 means a quota that is used up, not "slow down". */
+  quota?: boolean;
 }
 
 export type Outgoing = WebRequest | { email: Email };
@@ -42,6 +53,12 @@ export interface Service {
 const NTFY_MAX_BYTES = 3500;
 /** Discord takes 4,096 characters. */
 const DISCORD_MAX_CHARS = 4000;
+/** Telegram takes 4,096 characters, title included. */
+const TELEGRAM_MAX_CHARS = 4000;
+/** Slack takes 3,000 characters in a section. */
+const SLACK_MAX_CHARS = 2900;
+/** Pushover takes 1,024 characters. */
+const PUSHOVER_MAX_CHARS = 1000;
 
 const NTFY_TAGS: Record<Notice["kind"], string> = {
   added: "inbox_tray",
@@ -61,6 +78,12 @@ const foremost = (notices: Notice[]) => (notices.some((n) => n.kind === "error")
 
 /** Text Discord shows as it is: no formatting, links, mentions, or emoji from a name. */
 export const discordText = (text: string) => text.replace(/[\\*_~`|>#[\]()<:@]/g, "\\$&");
+
+/** Text without `@name` that would ping someone in a group: a mark nobody sees comes between. */
+export const telegramText = (text: string) => text.replaceAll("@", "@\u2060");
+/** Text without Slack's own `<…>` and `&…;` codes, which mention people and make links. */
+export const slackText = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const ntfy: Service = {
   name: "ntfy",
@@ -82,6 +105,110 @@ const ntfy: Service = {
         tags: [NTFY_TAGS[kind]],
         priority: kind === "error" ? 4 : 3,
       },
+    };
+  },
+};
+
+const telegram: Service = {
+  name: "Telegram",
+  each: false,
+  outgoing(s, notices) {
+    const token = s.telegramBotToken?.trim();
+    const chat = s.telegramChatId?.trim();
+    if (!token || !chat) return null;
+    const { title, lines } = compose(notices);
+    return {
+      // The bot API takes the token nowhere else. No parse mode: the text is only text.
+      url: `https://api.telegram.org/bot${token.replace(/[^\w:-]/g, encodeURIComponent)}/sendMessage`,
+      body: {
+        chat_id: chat,
+        text: clipChars(`${title}\n${telegramText(lines.join("\n"))}`, TELEGRAM_MAX_CHARS),
+        link_preview_options: { is_disabled: true },
+      },
+      hints: {
+        400: "the chat wasn't found. Check the chat ID, and send the bot a message first, or add it to the group",
+        401: "the bot token wasn't accepted. Check it for typos",
+        403: "the bot can't write to that chat. Send it a message first, or add it to the group or channel",
+        404: "the bot token wasn't accepted. Check it for typos",
+      },
+    };
+  },
+};
+
+const slack: Service = {
+  name: "Slack",
+  each: false,
+  outgoing(s, notices) {
+    const url = s.slackWebhookUrl?.trim();
+    if (!url) return null;
+    const { title, lines } = compose(notices);
+    const text = clipChars(lines.join("\n"), SLACK_MAX_CHARS);
+    return {
+      url,
+      body: {
+        // For notifications, which don't show blocks.
+        text: slackText(`${title}: ${text}`),
+        blocks: [
+          { type: "header", text: { type: "plain_text", text: title, emoji: false } },
+          { type: "section", text: { type: "plain_text", text, emoji: false } },
+        ],
+      },
+      hints: {
+        403: "the webhook wasn't accepted. Check its URL, and that the app is still installed",
+        404: "the webhook or its channel is gone. Add a new webhook in the Slack app's settings",
+        410: "the webhook's channel was archived. Add a webhook for another channel",
+      },
+    };
+  },
+};
+
+const pushover: Service = {
+  name: "Pushover",
+  each: false,
+  outgoing(s, notices) {
+    const user = s.pushoverUserKey?.trim();
+    const token = s.pushoverToken?.trim();
+    if (!user || !token) return null;
+    const { title, lines } = compose(notices);
+    return {
+      url: "https://api.pushover.net/1/messages.json",
+      body: {
+        token,
+        user,
+        title,
+        message: clipChars(lines.join("\n"), PUSHOVER_MAX_CHARS),
+        // High priority sounds in quiet hours too.
+        priority: foremost(notices) === "error" ? 1 : 0,
+        timestamp: Math.floor(notices.at(-1)!.time / 1000),
+      },
+      hints: {
+        400: "the user key or the API token wasn't accepted. Check both for typos",
+        429: "the application has sent all the messages it may this month",
+      },
+      quota: true,
+    };
+  },
+};
+
+const gotify: Service = {
+  name: "Gotify",
+  each: false,
+  outgoing(s, notices) {
+    const server = s.gotifyServer?.trim();
+    const token = s.gotifyToken?.trim();
+    if (!server || !token) return null;
+    const { title, lines } = compose(notices);
+    const wrong = "the app token wasn't accepted. Take one from Apps, not from Clients";
+    return {
+      url: `${server.replace(/\/+$/, "")}/message`,
+      authorization: `Bearer ${token}`,
+      body: {
+        title,
+        message: lines.join("\n"),
+        // The app makes a sound from 4 on, and pops up from 8 on.
+        priority: foremost(notices) === "error" ? 8 : 5,
+      },
+      hints: { 401: wrong, 403: wrong },
     };
   },
 };
@@ -177,7 +304,7 @@ const webhook: Service = {
   },
 };
 
-export const SERVICES: readonly Service[] = [ntfy, email, discord, webhook];
+export const SERVICES: readonly Service[] = [ntfy, email, telegram, slack, pushover, gotify, discord, webhook];
 
 /** How one attempt went. `problem` never holds a secret. */
 export type Attempt = { ok: true } | { ok: false; problem: string; again: boolean; waitMs?: number };
@@ -201,6 +328,11 @@ function safeText(error: unknown, settings: Settings): string {
     settings.webhookAuthorization,
     settings.ntfyTopic,
     settings.ntfyToken,
+    settings.telegramBotToken,
+    settings.slackWebhookUrl,
+    settings.pushoverUserKey,
+    settings.pushoverToken,
+    settings.gotifyToken,
     settings.emailPassword,
   ].flatMap((s) => (s?.trim() ? [s.trim()] : []));
   // Before the addresses, which would leave half of a secret that has one inside.
@@ -253,10 +385,11 @@ export async function send(api: Api<Settings>, out: Outgoing, timeoutMs: number)
   }
   if (r.ok) return { ok: true };
   // Without the answer's body: it may repeat what was sent.
+  const own = out.hints?.[r.status];
   return {
     ok: false,
-    problem: `${host} answered ${r.status}${hint(r.status)}`,
-    again: r.status === 408 || r.status === 429 || r.status >= 500,
+    problem: `${host} answered ${r.status}${own ? `: ${own}` : hint(r.status)}`,
+    again: r.status === 408 || (r.status === 429 && !out.quota) || r.status >= 500,
     waitMs: r.status === 429 ? retryAfter(r) : undefined,
   };
 }

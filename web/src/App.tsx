@@ -54,6 +54,9 @@ import { saveTorrentFiles } from "./components/fileContent";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { Tooltip } from "./components/Tooltip";
 import { TorrentCards } from "./components/TorrentCards";
+import { useCapability } from "./components/capabilities";
+import { CrossSeedDialog } from "./components/CrossSeedDialog";
+import { canCrossSeed } from "./components/crossSeedModel";
 import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
@@ -198,6 +201,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [editing, setEditing] = useState<string[] | null>(null);
   const [labeling, setLabeling] = useState<string[] | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [crossSeeding, setCrossSeeding] = useState<string | null>(null);
+  const crossSeeds = useCapability("cross-seed");
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [speedsOpen, setSpeedsOpen] = useState(false);
@@ -631,6 +636,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
       onMakePack: showMakePack,
+      crossSeeds,
+      onCrossSeed: (id: string) => setCrossSeeding(id),
       onExport: (ts: TorrentSummary[]) => {
         void exportTorrents(ts).then(
           (said) => said && showToast(said),
@@ -673,7 +680,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
-    [mayWrite, seedQueueLimited, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
+    [mayWrite, crossSeeds, seedQueueLimited, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
   );
 
   function buildEmptyMenuEntries(openColumns: () => void): ContextMenuEntry[] {
@@ -1321,6 +1328,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
               ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
                 ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
                 : []),
+              ...(crossSeeds && selection.length === 1 && canCrossSeed(state.torrents.get(selection[0]!) ?? { size: 0, progress: 0 })
+                ? [{ label: tr`Cross-seed…`, onSelect: () => setCrossSeeding(selection[0]!) }]
+                : []),
             ]}
           />
         </div>
@@ -1434,6 +1444,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       )}
       {renaming !== null && (
         <RenameTorrentDialog id={renaming} name={state.torrents.get(renaming)?.name ?? ""} onClose={() => setRenaming(null)} />
+      )}
+      {crossSeeding !== null && (
+        <CrossSeedDialog id={crossSeeding} name={state.torrents.get(crossSeeding)?.name ?? ""} serverAdmin={serverAdmin} onClose={() => setCrossSeeding(null)} />
       )}
       {labeling && (
         <QuickLabelDialog

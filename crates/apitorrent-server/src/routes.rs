@@ -122,6 +122,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "add-url",
         // `/search`, and `AddSource` of kind `search`.
         "search",
+        // `/cross-seed`, `/torrents/{id}/cross-seed`, and `Settings.crossSeed`.
+        "cross-seed",
         // `Settings.newTorrentTrackers`.
         "new-torrent-trackers",
         // `GET /watch-folders` (admins) and `Settings.watchFolders`.

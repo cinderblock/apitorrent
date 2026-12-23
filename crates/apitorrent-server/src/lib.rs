@@ -27,6 +27,7 @@ mod base_path;
 mod certificate_routes;
 mod content_routes;
 mod create_routes;
+mod cross_seed_routes;
 mod download;
 mod embed;
 mod filter_routes;
@@ -460,6 +461,9 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(search_routes::sources))
         .routes(routes!(search_routes::start))
         .routes(routes!(search_routes::state, search_routes::end))
+        .routes(routes!(cross_seed_routes::overview))
+        .routes(routes!(cross_seed_routes::state, cross_seed_routes::start))
+        .routes(routes!(cross_seed_routes::add, cross_seed_routes::dismiss))
         .routes(routes!(library_routes::status))
         .routes(routes!(library_routes::dedupe))
         .routes(routes!(library_routes::add_folder))

@@ -5,6 +5,7 @@ import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
 import { clientNames, startsAfter } from "./clients";
+import { canCrossSeed } from "./crossSeedModel";
 import { hasTorrentFile } from "./exportTorrents";
 import { looksLikeEpisode } from "./packModel";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
@@ -30,6 +31,7 @@ import {
   IconQueueTop,
   IconQueueUp,
   IconRefresh,
+  IconSearch,
   IconTag,
   IconTracker,
   IconTrash,
@@ -100,6 +102,8 @@ export interface TorrentMenuActions {
   webBrowseUrl: string | null;
   /** The server sends files itself, to whoever may see the torrent. */
   sendsFiles: boolean;
+  /** The server can look for torrents on other indexers. */
+  crossSeeds: boolean;
   onResume: (ids: string[]) => void;
   onPause: (ids: string[]) => void;
   /** Run them whatever the queue says, or (`on` false) let it decide again. */
@@ -117,6 +121,8 @@ export interface TorrentMenuActions {
   onRename: (id: string) => void;
   /** Make one torrent of these; of one episode, the rest of its season comes along. */
   onMakePack: (ids: string[]) => void;
+  /** Look for it on other indexers. */
+  onCrossSeed: (id: string) => void;
   /** Save their `.torrent` files. */
   onExport: (torrents: TorrentSummary[]) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
@@ -320,6 +326,15 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         label: tr`Make a pack…`,
         icon: <IconPack size={14} />,
         onSelect: () => actions.onMakePack(ids),
+      });
+    }
+    if (single && actions.crossSeeds && canCrossSeed(single)) {
+      entries.push({
+        kind: "action",
+        id: "cross-seed",
+        label: tr`Cross-seed…`,
+        icon: <IconSearch size={14} />,
+        onSelect: () => actions.onCrossSeed(single.id),
       });
     }
     const files = torrents.filter(hasTorrentFile).length;

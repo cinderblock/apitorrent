@@ -51,6 +51,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         top_folder: apitorrent_types::files::TopFolder::default(),
         new_torrent_trackers: Vec::new(),
         watch_folders: Vec::new(),
+        cross_seed: apitorrent_types::cross_seed::CrossSeedSettings::default(),
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         peer_countries: apitorrent_types::countries::PeerCountriesSettings::default(),
@@ -364,6 +365,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     crate::skip::validate(&s.skip_files)?;
     crate::backup::validate(&s.backup)?;
     crate::media::validate(&s.media)?;
+    crate::cross_seed::validate(&s.cross_seed)?;
     if s.trash.keep_days > MAX_KEEP_DAYS {
         return Err(format!(
             "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"

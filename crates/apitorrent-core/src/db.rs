@@ -15,6 +15,7 @@ use crate::catch_up::ImportChoices;
 use crate::watch_folders::Stamp;
 
 pub(crate) mod backup;
+pub mod cross_seed;
 mod library;
 pub mod moves;
 pub(crate) mod transfer;
@@ -434,6 +435,32 @@ const MIGRATIONS: &[&str] = &[
         dh_params   TEXT,
         PRIMARY KEY (space_id, torrent)
     ) WITHOUT ROWID;
+    ",
+    // 36: searching other indexers for a torrent (see `cross_seed`): when, by indexer; the
+    // results compared already, by a hash; and those that match, with what is shown (JSON).
+    "
+    CREATE TABLE cross_seed_searches (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        indexer  TEXT NOT NULL,
+        at       INTEGER NOT NULL,
+        PRIMARY KEY (space_id, torrent, indexer)
+    ) WITHOUT ROWID;
+    CREATE TABLE cross_seed_compared (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        result   TEXT NOT NULL,
+        at       INTEGER NOT NULL,
+        PRIMARY KEY (space_id, torrent, result)
+    ) WITHOUT ROWID;
+    CREATE TABLE cross_seed_matches (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        id       TEXT NOT NULL,
+        record   TEXT NOT NULL,
+        file     BLOB NOT NULL,
+        PRIMARY KEY (space_id, torrent, id)
+    );
     ",
 ];
 
@@ -1277,10 +1304,17 @@ impl Database {
             "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
-        self.conn.execute(
-            "DELETE FROM unpacks WHERE space_id = ?1 AND torrent = ?2",
-            params![key.space, key.id],
-        )?;
+        for table in [
+            "unpacks",
+            "cross_seed_searches",
+            "cross_seed_compared",
+            "cross_seed_matches",
+        ] {
+            self.conn.execute(
+                &format!("DELETE FROM {table} WHERE space_id = ?1 AND torrent = ?2"),
+                params![key.space, key.id],
+            )?;
+        }
         self.set_certificate(key, None)?;
         self.conn.execute(
             "DELETE FROM superseded WHERE space_id = ?1 AND (torrent = ?2 OR by_torrent = ?2)",

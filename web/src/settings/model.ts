@@ -8,6 +8,7 @@ import type { Settings } from "../api/generated/Settings";
 import { isFullPath, moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
+import { crossSeedProblem } from "../components/crossSeedModel";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
 import { networkProblem, trimNetworks } from "./networks";
@@ -122,9 +123,9 @@ export const SECTIONS: readonly Section[] = [
     id: "library",
     title: t`Library`,
     group: "server",
-    summary: t`Reuse, share and deduplicate files across torrents`,
-    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial`,
-    fields: ["library"],
+    summary: t`Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers`,
+    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match`,
+    fields: ["library", "crossSeed"],
     visible: always,
   },
   {
@@ -257,6 +258,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (folder) out.push({ section: "files", message: folder });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
+  const crossSeed = draft.crossSeed && crossSeedProblem(draft.crossSeed);
+  if (crossSeed) out.push({ section: "library", message: crossSeed });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
   const networks = networkProblem(draft.networks);
@@ -287,6 +290,7 @@ export function forSaving(draft: Settings): Settings {
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
+    crossSeed: draft.crossSeed && { ...draft.crossSeed, folder: draft.crossSeed.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },

@@ -63,6 +63,8 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     canOpenLocal: false,
     webBrowseUrl: null,
     sendsFiles: false,
+    crossSeeds: true,
+    onCrossSeed: noop,
     onSaveFiles: noop,
     onResume: noop,
     onPause: noop,

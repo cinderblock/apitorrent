@@ -75,6 +75,7 @@ const TAGS: &[(&str, &str)] = &[
 /// What a path's parameters are, by what the path starts with.
 const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/torrents/", "id", "The torrent's id: its info-hash."),
+    ("/torrents/", "match", "The match's id: its info-hash."),
     ("/search/", "id", "The search's id."),
     (
         "/torrents/",

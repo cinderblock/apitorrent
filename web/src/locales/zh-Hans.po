@@ -391,9 +391,17 @@ msgstr "{count, plural, other {# 个文件符合跳过规则。}}"
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, other {# 个文件}}"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# finished torrent in this space is waiting to be searched for.} other {# finished torrents in this space are waiting to be searched for.}}"
+msgstr "{count, plural, other {此空间还有 # 个已完成的种子等待搜索。}}"
+
 #: src/desktop/serverSwitcherModel.ts
 msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
 msgstr "{count, plural, other {# 个文件夹映射}}"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# match to review:} other {# matches to review:}}"
+msgstr "{count, plural, other {# 个匹配项待处理：}}"
 
 #: src/components/LibrarySection.tsx
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
@@ -526,6 +534,10 @@ msgstr "{count, plural, other {已接管 # 个种子。}}"
 #: src/components/ImportWizardOptions.tsx
 msgid "{count, plural, one {What comes over, for the # ticked torrent} other {What comes over, for the # ticked torrents}}"
 msgstr "{count, plural, other {所勾选的 # 个种子会迁入哪些内容}}"
+
+#: src/components/crossSeedModel.ts
+msgid "{count, plural, one {You have {here} of {size}. # file is missing or different.} other {You have {here} of {size}. # files are missing or different.}}"
+msgstr "{count, plural, other {已有 {here}，共 {size}。# 个文件缺失或不同。}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count} couldn't be taken over, and stayed paused here:"
@@ -1083,6 +1095,10 @@ msgstr "{name} 的角色"
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
 msgstr "{name} 的服务器角色"
+
+#: src/components/crossSeedModel.ts
+msgid "{names}, and {more} more"
+msgstr "{names} 等，另有 {more} 个"
 
 #: src/components/PiecesTab.tsx
 msgid "{number} downloading"
@@ -1844,6 +1860,10 @@ msgstr "分类的文件夹"
 msgid "A folder for multiple files, none for a single file."
 msgstr "多个文件时使用文件夹，单个文件时不使用。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "A folder on the server, on the same drive as your downloads, so that files can be linked. Leave blank to use a “cross-seeds” folder in each torrent's save folder."
+msgstr "服务器上的文件夹，需与下载内容位于同一磁盘，才能链接文件。留空则使用各种子保存文件夹中的“cross-seeds”文件夹。"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "服务器上的文件夹。不会监视其子文件夹。"
@@ -2119,6 +2139,10 @@ msgstr "添加 {totalItemCount} 个种子"
 msgid "Add <0>.part</0> to file names"
 msgstr "在文件名后添加 <0>.part</0>"
 
+#: src/components/crossSeedModel.ts
+msgid "Add a copy"
+msgstr "添加副本"
+
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
 msgstr "添加文件夹…"
@@ -2159,9 +2183,17 @@ msgstr "添加 Tracker"
 msgid "Add a user…"
 msgstr "添加用户…"
 
+#: src/components/crossSeedModel.ts
+msgid "Add again"
+msgstr "重新添加"
+
 #: src/settings/RestoreBackup.tsx
 msgid "Add all torrents paused"
 msgstr "以暂停状态添加所有种子"
+
+#: src/components/crossSeedModel.ts
+msgid "Add and download the rest"
+msgstr "添加并下载其余部分"
 
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
@@ -2178,6 +2210,10 @@ msgstr "添加描述…"
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
 msgstr "添加文件夹"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Add it"
+msgstr "直接添加"
 
 #: src/components/TagField.tsx
 msgid "Add labels, separated by commas or Enter"
@@ -2314,6 +2350,10 @@ msgstr "最早添加的"
 #: src/rules/CleanupEditor.tsx
 msgid "Added this many days ago or longer"
 msgstr "添加于至少这么多天前"
+
+#: src/components/crossSeedModel.ts
+msgid "Added. It reuses the files you have."
+msgstr "已添加。复用已有的文件。"
 
 #: src/components/AddTorrent.tsx
 msgid "Adding…"
@@ -2809,6 +2849,10 @@ msgstr "至少 {size}"
 #: src/auth/SetupPage.tsx
 msgid "At least 12 characters"
 msgstr "至少 12 个字符"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "At least 30 seconds. Also applies to the searches you start."
+msgstr "至少 30 秒。手动发起的搜索也适用。"
 
 #: src/rules/CleanupEditor.tsx
 msgid "At least this many GiB big"
@@ -3549,6 +3593,7 @@ msgstr "克隆"
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
 #: src/plugins/PluginsPage.tsx
@@ -3630,6 +3675,10 @@ msgstr "并排比较所选种子"
 #: src/plugins/PluginsPage.tsx
 msgid "Compared with version {version}, it asks to:"
 msgstr "与版本 {version} 相比，它请求以下权限："
+
+#: src/components/crossSeedModel.ts
+msgid "Comparing files in the search results…"
+msgstr "正在比较搜索结果中的文件…"
 
 #: src/components/ImportWizard.tsx
 msgid "Complete"
@@ -4115,6 +4164,23 @@ msgstr "制作工具"
 msgid "Creating a new account signs you out of that account here."
 msgstr "创建新账号会在此处退出该账号。"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Cross-seed"
+msgstr "辅种"
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Cross-seed…"
+msgstr "辅种…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Cross-seeding"
+msgstr "辅种"
+
+#: src/components/crossSeedModel.ts
+msgid "Cross-seeding needs at least one search per indexer a day."
+msgstr "辅种要求每个索引站每天至少搜索一次。"
+
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Ctrl+A"
@@ -4179,6 +4245,7 @@ msgid "Day"
 msgstr "日"
 
 #: src/settings/BackupsCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/TrashCard.tsx
 msgid "days"
 msgstr "天"
@@ -4326,6 +4393,7 @@ msgstr "目标位置"
 msgid "Detail"
 msgstr "详情"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentSearch.tsx
 #: src/plugins/PluginsPage.tsx
@@ -4435,6 +4503,7 @@ msgstr "磁盘 {mountPoint}"
 msgid "Disk space"
 msgstr "磁盘空间"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/desktop/DesktopNotices.tsx
 #: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
@@ -4973,6 +5042,10 @@ msgstr "所有文件都符合“设置 → 文件”中的跳过规则。要下�
 msgid "Every file matches a pattern to skip, so nothing would download. The torrent will be added stopped."
 msgstr "所有文件都符合跳过规则，因此不会下载任何内容。种子将以停止状态添加。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Every finished torrent in this space has been searched for."
+msgstr "此空间中所有已完成的种子都已搜索过。"
+
 #: src/users/UsersPage.tsx
 msgid "Every space, as a server admin."
 msgstr "所有空间（作为服务器管理员）。"
@@ -5277,6 +5350,10 @@ msgstr "筛选和导航"
 msgid "Find a setting"
 msgstr "查找设置"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Find torrents on your indexers with the same files as a finished torrent, and seed them too. A complete match is linked to the files you have, checked, and seeded without downloading anything. Your files are never changed. For one torrent, choose “Cross-seed…” in its menu."
+msgstr "在索引站上查找与已完成种子文件相同的其他种子，并一起做种。完全匹配的种子会链接到已有文件，经校验后直接做种，无需下载。已有文件绝不会被更改。如只需处理单个种子，请在其菜单中选择“辅种…”。"
+
 #: src/settings/ServerSections.tsx
 msgid "Finding peers"
 msgstr "寻找节点"
@@ -5329,6 +5406,10 @@ msgstr "文件夹"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "文件夹 <0>（绝对路径，或在下载目录内）</0>"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Folder for matches"
+msgstr "匹配项的文件夹"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Folder for other programs"
@@ -6135,6 +6216,10 @@ msgstr "它请求以下权限："
 msgid "It can start here once {client} is closed."
 msgstr "关闭 {client} 后即可在此开始。"
 
+#: src/components/crossSeedModel.ts
+msgid "It couldn't be added. The server's log says why."
+msgstr "无法添加。原因见服务器日志。"
+
 #: src/components/OtherMachine.tsx
 msgid "It has no torrents."
 msgstr "它没有种子。"
@@ -6163,6 +6248,10 @@ msgstr "需要密码。"
 msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
 msgstr "当可用空间加上回收站中的内容达到目标后，它就会停止。应先处理哪些种子？"
 
+#: src/components/crossSeedModel.ts
+msgid "It was added, and removed since."
+msgstr "曾添加，之后已移除。"
+
 #: src/auth/DevicesSection.tsx
 msgid "It will be bound to this server's key <0>{serverKeyCode}</0>: if the server's key changes, pair it again."
 msgstr "它将绑定到此服务器的密钥 <0>{serverKeyCode}</0>：如果服务器的密钥改变，需要重新配对。"
@@ -6186,6 +6275,10 @@ msgstr "所在驱动器可用空间少于 {input} GiB"
 #: src/rules/CleanupEditor.tsx
 msgid "Its drive has less than this many GiB free"
 msgstr "所在驱动器可用空间少于这么多 GiB"
+
+#: src/components/crossSeedModel.ts
+msgid "Its files can't be linked to the folder for matches, usually because that is on another drive. Adding it makes a copy of up to {size}, if the library settings allow copying."
+msgstr "无法将文件链接到匹配项的文件夹，通常是因为该文件夹在另一个磁盘上。如果媒体库设置允许复制，添加时会创建最多 {size} 的副本。"
 
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
@@ -6593,6 +6686,10 @@ msgstr "最新：<0>{path}</0>"
 msgid "Leave blank to keep files until you empty it."
 msgstr "留空则一直保留文件，直到手动清空。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Leave blank to search for each torrent only once."
+msgstr "留空则每个种子只搜索一次。"
+
 #: src/settings/BackupsCard.tsx
 msgid "Leave blank to turn off automatic backups."
 msgstr "留空则关闭自动备份。"
@@ -6786,6 +6883,10 @@ msgstr "此文件夹当前有效的链接"
 msgid "List all"
 msgstr "全部列出"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "List it"
+msgstr "仅列出"
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr "重复列出：{urls}"
@@ -6931,6 +7032,10 @@ msgstr "正在查找更改… 目前 {files, plural, other {# 个文件}}。"
 msgid "Looking for files…"
 msgstr "正在查找文件…"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
+msgstr "在索引站上查找相同的文件。如果某个种子的文件已全部存在，则会添加、校验并做种，无需下载。已有文件只会被链接，绝不会被更改。"
+
 #: src/components/StatusTips.tsx
 msgid "Lookups"
 msgstr "查找"
@@ -7019,6 +7124,10 @@ msgstr "管理空间"
 #: src/spaces/spaceMenuModel.tsx
 msgid "Manage spaces…"
 msgstr "管理空间…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Many indexers limit how often you may search. The searches you start count too, but this limit doesn't stop them."
+msgstr "许多索引站限制搜索频率。手动发起的搜索也计入次数，但不受此上限阻止。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
@@ -7485,6 +7594,7 @@ msgstr "从不"
 #: src/auth/AccountPage.tsx
 #: src/components/fileSettings.ts
 #: src/settings/BlocklistCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/TrashCard.tsx
 msgid "Never"
@@ -8095,6 +8205,10 @@ msgstr "未运行"
 msgid "Not saved:"
 msgstr "未保存："
 
+#: src/components/crossSeedModel.ts
+msgid "Not searched for yet."
+msgstr "尚未搜索。"
+
 #: src/components/TlsSection.tsx
 msgid "Not served here"
 msgstr "未在此提供"
@@ -8172,6 +8286,10 @@ msgstr "其中没有内容。"
 #: src/components/OtherMachine.tsx
 msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr "{host} 上不会删除任何内容，也不会重新下载任何内容。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Nothing is downloaded until you add it."
+msgstr "添加之前不会下载任何内容。"
 
 #: src/settings/MediaCards.tsx
 msgid "Nothing is shared yet, so TVs see an empty server."
@@ -8323,6 +8441,10 @@ msgstr "在其 Tracker 将其下架后移除。文件会保留。"
 #: src/components/DetailPane.tsx
 msgid "One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space's copy of the torrent changes; a tracker another space's copy also lists is announced to once, by the copy added first."
 msgstr "每行一个汇报 URL。依次尝试各层级，同一层级内逐个尝试 Tracker，直到有一个响应。只更改种子在此空间中的副本；如果其他空间的副本也列出了某个 Tracker，则只由先添加的副本向它汇报一次。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "One at a time, the most recently finished first, in every space, on that space's own indexers. Check your indexers' rules first."
+msgstr "每次搜索一个，最近完成的优先，涵盖所有空间，并使用各空间自己的索引站。请先查看索引站的规则。"
 
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
@@ -8728,6 +8850,10 @@ msgstr "暂停/继续"
 msgid "Pause all ({count})"
 msgstr "全部暂停（{count}）"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Pause between searches"
+msgstr "搜索间隔"
+
 #: src/components/chartMenuModel.tsx
 msgid "Pause chart"
 msgstr "暂停图表"
@@ -9086,6 +9212,7 @@ msgstr "文件夹 {name} 的优先级"
 msgid "Privacy"
 msgstr "私密性"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/packModel.ts
 msgid "private"
 msgstr "私有"
@@ -9912,12 +10039,12 @@ msgid "Reuse files that match only in places"
 msgstr "复用仅部分相同的文件"
 
 #: src/settings/model.ts
-msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
-msgstr "复用 硬链接 复制 去重 重复 相同 指纹 共享 文件夹 媒体 重新打包 部分 辅种 reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
+msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match"
+msgstr "复用 硬链接 复制 去重 重复 相同 指纹 共享 文件夹 媒体 重新打包 部分 辅种 索引站 搜索 匹配 reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed indexer tracker"
 
 #: src/settings/model.ts
-msgid "Reuse, share and deduplicate files across torrents"
-msgstr "在种子之间复用、共享文件并去重"
+msgid "Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers"
+msgstr "在种子之间复用、共享文件并去重，以及在其他 Tracker 上辅种"
 
 #: src/library.ts
 msgid "Reused from {from} ({how}), {amount}"
@@ -10271,9 +10398,22 @@ msgstr "脚本和应用"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Search"
 msgstr "搜索"
+
+#: src/components/CrossSeedDialog.tsx
+msgid "Search again"
+msgstr "重新搜索"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for a torrent again after"
+msgstr "再次搜索同一种子的间隔"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for finished torrents automatically"
+msgstr "自动搜索已完成的种子"
 
 #: src/components/TorrentSearch.tsx
 msgid "Search for torrents"
@@ -10291,6 +10431,27 @@ msgstr "搜索名称、分类、标签…（/）"
 msgid "Search torrents"
 msgstr "搜索种子"
 
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}."
+msgstr "上次搜索：{time}。"
+
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}. No matches found."
+msgstr "上次搜索：{time}。未找到匹配项。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searches per indexer in 24 hours"
+msgstr "每个索引站 24 小时内的搜索次数"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searching for {name}…"
+msgstr "正在搜索 {name}…"
+
+#: src/components/crossSeedModel.ts
+msgid "Searching your indexers…"
+msgstr "正在搜索索引站…"
+
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "seconds"
 msgstr "秒"
@@ -10609,6 +10770,7 @@ msgstr "设置密码"
 msgid "set the label {label}"
 msgstr "将分类设为 {label}"
 
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
 msgstr "设置搜索插件…"
@@ -10691,6 +10853,10 @@ msgstr "共享的媒体"
 #: src/auth/AccountPage.tsx
 msgid "Shared media (read only)"
 msgstr "共享的媒体（只读）"
+
+#: src/components/CrossSeedMatches.tsx
+msgid "Shares files with {name}"
+msgstr "与 {name} 有相同的文件"
 
 #: src/components/AddTorrent.tsx
 msgid "Sharing files that are on the server?"
@@ -11479,6 +11645,10 @@ msgstr "标签"
 msgid "Tags to add"
 msgstr "要添加的标签"
 
+#: src/components/CrossSeedMatches.tsx
+msgid "Take {name} off the list"
+msgstr "从列表中移除 {name}"
+
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "全部接管（{total} 个）"
@@ -11657,6 +11827,10 @@ msgstr "无法创建或打开该文件夹。"
 msgid "The folder couldn't be set up."
 msgstr "无法设置该文件夹。"
 
+#: src/components/crossSeedModel.ts
+msgid "The folder for cross-seeds must be a full path: {folder}"
+msgstr "辅种文件夹必须是完整路径：{folder}"
+
 #: src/settings/model.ts
 msgid "The folder for other programs must be a full path: {path}"
 msgstr "供其他程序使用的文件夹必须是完整路径：{path}"
@@ -11768,6 +11942,10 @@ msgstr "密码只保存在内存中。如果 apitorrent 重启，需要重新登
 #: src/auth/AccountPage.tsx
 msgid "The passwords don't match."
 msgstr "两次输入的密码不一致。"
+
+#: src/components/crossSeedModel.ts
+msgid "The pause between cross-seed searches must be {min} to {max} seconds."
+msgstr "辅种搜索的间隔必须为 {min} 到 {max} 秒。"
 
 #: src/settings/PeerCountriesCard.tsx
 msgid "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
@@ -12035,6 +12213,10 @@ msgstr "然后"
 msgid "There are no backups yet."
 msgstr "还没有备份。"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "There are no indexers to search yet."
+msgstr "还没有可搜索的索引站。"
+
 #: src/plugins/PluginsPage.tsx
 msgid "There is nowhere to send to yet. Fill in a service and save."
 msgstr "还没有可发送的目标。请填写一项服务并保存。"
@@ -12253,6 +12435,10 @@ msgstr "此空间"
 #: src/settings/SettingsPage.tsx
 msgid "This space · {spaceName}"
 msgstr "此空间 · {spaceName}"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "This space has no indexers to search yet. Set up a search plugin on the Plugins page."
+msgstr "此空间还没有可搜索的索引站。请在“插件”页面设置搜索插件。"
 
 #: src/settings/SettingsPage.tsx
 msgid "This space: {space}"
@@ -12665,6 +12851,7 @@ msgid "Trusts certificates from a public CA or already trusted by this computer.
 msgstr "信任由公共 CA 签发或已受此计算机信任的证书。"
 
 #: src/auth/AuthGate.tsx
+#: src/components/crossSeedModel.ts
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
@@ -13237,6 +13424,14 @@ msgstr "正在等待批准…"
 msgid "Waiting for free space on the disk holding {folder}"
 msgstr "正在等待 {folder} 所在磁盘的可用空间"
 
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn, no earlier than {time}. Searches are spaced out so that no indexer gets too many requests."
+msgstr "正在排队，最早于 {time} 开始。搜索之间会留出间隔，以免向索引站发送过多请求。"
+
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn."
+msgstr "正在排队。"
+
 #: src/components/TlsSection.tsx
 msgid "Waiting for the first certificate from ACME."
 msgstr "正在等待来自 ACME 的第一个证书。"
@@ -13488,6 +13683,10 @@ msgstr "安装和更新时间"
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "开启时：下载 {downloadRate}，上传 {uploadRate}，对整个服务器生效。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "When some of a match's files are missing"
+msgstr "匹配项缺少部分文件时"
+
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"
 msgstr "达到限制时"
@@ -13722,6 +13921,10 @@ msgstr "插件可以访问哪些地址、可以对种子执行哪些操作，以
 msgid "You can add up to {max} peers at a time."
 msgstr "一次最多可添加 {max} 个节点。"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "You can search for it again after {time}."
+msgstr "{time} 之后可以重新搜索。"
+
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."
 msgstr "已更改 {dirty}，但尚未保存。"
@@ -13753,6 +13956,10 @@ msgstr "你的助手使用此令牌连接到 <0>{address}</0>。"
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."
 msgstr "浏览器应该已打开服务器的页面。请在那里创建通行密钥以完成登录；该链接只能使用一次，十分钟内有效。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Your files are linked and the rest is downloaded, which trackers count as a download."
+msgstr "已有文件会被链接，其余部分会下载，Tracker 会将其计入下载量。"
 
 #: src/components/TlsSection.tsx
 msgid "your own certificate (reloaded when the files change)"

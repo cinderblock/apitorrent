@@ -1,6 +1,6 @@
 /**
  * Notifications: a message when a torrent is added, finishes, or has an error, through
- * ntfy, email, Discord, or a webhook.
+ * ntfy, email, Telegram, Slack, Pushover, Gotify, Discord, or a webhook.
  *
  * - What happens close together becomes one message, so adding a hundred torrents doesn't
  *   ring a phone a hundred times. A webhook is for programs, and gets every event.
