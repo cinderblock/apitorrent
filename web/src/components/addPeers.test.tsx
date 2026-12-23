@@ -10,6 +10,7 @@ const noop = () => {};
 describe("peers added by hand", () => {
   test("reads addresses as the server does", () => {
     const good = ["203.0.113.5:6881", "[2001:db8::1]:51413", "[::1]:1", "[fe80::1%3]:6881", "[::ffff:203.0.113.5]:6881", "10.0.0.1:65535"];
+    good.push(`${"a".repeat(52)}.b32.i2p`);
     expect(good.filter((g) => !isPeer(g))).toEqual([]);
     const bad = [
       "203.0.113.5",
@@ -29,6 +30,9 @@ describe("peers added by hand", () => {
       "[203.0.113.5]:6881",
       "[2001:db8:::1]:6881",
       "203.0.113.5:6881 x",
+      `${"a".repeat(51)}.b32.i2p`,
+      `${"a".repeat(52)}.b32.i2p:6881`,
+      "tracker.i2p",
     ];
     expect(bad.filter(isPeer)).toEqual([]);
   });
@@ -38,8 +42,8 @@ describe("peers added by hand", () => {
     expect(readPeers(" 203.0.113.5:6881 \r\n\r\n203.0.113.5:6881\n")).toEqual({ peers: ["203.0.113.5:6881"], bad: [] });
     const one = readPeers("203.0.113.5:6881\n\nnonsense");
     expect(one.bad).toEqual([{ line: 3, text: "nonsense" }]);
-    expect(peersProblem(one)).toBe("Line 3: “nonsense” isn't a valid IP address and port.");
-    expect(peersProblem(readPeers("a\nb\nc"))).toBe("Line 1: “a” isn't a valid IP address and port. 2 more lines are also invalid.");
+    expect(peersProblem(one)).toBe("Line 3: “nonsense” isn't an IP address and port, or an I2P address ending in .b32.i2p.");
+    expect(peersProblem(readPeers("a\nb\nc"))).toBe("Line 1: “a” isn't an IP address and port, or an I2P address ending in .b32.i2p. 2 more lines are also invalid.");
     expect(peersProblem(readPeers("203.0.113.5:6881"))).toBeNull();
     const many = Array.from({ length: MAX_PEERS + 1 }, (_, i) => `203.0.113.5:${i + 1}`).join("\n");
     expect(peersProblem(readPeers(many))).toBe("You can add up to 1,000 peers at a time.");
@@ -52,6 +56,7 @@ describe("peers added by hand", () => {
     expect(outcome("banned").text).toContain("banned");
     expect(outcome("blocklisted").text).toContain("blocklist");
     expect(outcome("noSlot").text).toContain("limit");
+    expect(outcome("otherNetwork").text).toContain("network");
     const html = renderToStaticMarkup(<AddedPeers peers={[{ address: "[2001:db8::1]:6881", outcome: "notRunning", detail: null }]} />);
     expect(html).toContain("[2001:db8::1]:6881");
     expect(html).toContain("until the torrent starts");

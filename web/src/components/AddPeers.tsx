@@ -108,8 +108,8 @@ export function AddPeers({ id, isPrivate, refetch }: { id: string; isPrivate: bo
       />
       <p className="hint muted" id={hintId}>
         <Trans>
-          One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and
-          connection limits apply to these peers too.
+          One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a
+          port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P.
         </Trans>
       </p>
       {problem && (

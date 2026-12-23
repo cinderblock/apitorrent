@@ -2302,6 +2302,10 @@ msgstr "Vor mindestens so vielen Tagen hinzugefügt"
 msgid "Adding…"
 msgstr "Wird hinzugefügt…"
 
+#: src/settings/OtherSections.tsx
+msgid "address"
+msgstr "Adresse"
+
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2726,6 +2730,10 @@ msgstr "sobald die jeweilige Datei fertig ist"
 msgid "As each file finishes"
 msgstr "Sobald die jeweilige Datei fertig ist"
 
+#: src/components/AddAdvancedOptions.tsx
+msgid "As its trackers suggest"
+msgstr "Nach seinen Trackern"
+
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "Wie im Torrent aufgeführt"
@@ -3076,6 +3084,10 @@ msgstr "CA-Zertifikat (PEM)"
 msgid "CA certificate file (PEM)"
 msgstr "CA-Zertifikatsdatei (PEM)"
 
+#: src/components/torrentNetwork.ts
+msgid "Can find more peers, but doesn't hide your IP address."
+msgstr "Kann mehr Peers finden, verbirgt aber Ihre IP-Adresse nicht."
+
 #: src/components/library.ts
 msgid "Can't be read: {error}"
 msgstr "Nicht lesbar: {error}"
@@ -3108,6 +3120,10 @@ msgstr "Dieser Ordner kann nicht gelesen werden: {problem}"
 msgid "Can't use"
 msgstr "Nicht verwendbar"
 
+#: src/settings/i2p.ts
+msgid "Can't use I2P: {reason}. apitorrent will keep trying."
+msgstr "I2P kann nicht verwendet werden: {reason}. apitorrent versucht es weiter."
+
 #: src/auth/AccountPage.tsx
 #: src/auth/ReauthDialog.tsx
 #: src/components/AddTorrent.tsx
@@ -3118,6 +3134,7 @@ msgstr "Nicht verwendbar"
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/PackForm.tsx
 #: src/components/QuickLabelDialog.tsx
@@ -3183,6 +3200,7 @@ msgstr "Zertifikat: {summary}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/Unpacking.tsx
 msgid "Change"
 msgstr "Ändern"
@@ -3657,6 +3675,10 @@ msgstr "Verbinden Sie sich mit diesem Profil, um Zuordnungen mit dem Server abzu
 msgid "Connected"
 msgstr "Verbunden"
 
+#: src/settings/i2p.ts
+msgid "Connected to I2P"
+msgstr "Mit I2P verbunden"
+
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
 msgstr "Verbunden, alle Bereiche"
@@ -3676,6 +3698,10 @@ msgstr "Gleichzeitige Verbindungsversuche"
 #: src/desktop/DesktopGate.tsx
 msgid "Connecting to {name}…"
 msgstr "Verbindung zu {name} wird hergestellt…"
+
+#: src/settings/i2p.ts
+msgid "Connecting to I2P. This can take a few minutes."
+msgstr "Verbindung zu I2P wird hergestellt. Das kann einige Minuten dauern."
 
 #: src/components/StatusTips.tsx
 msgid "Connecting, all spaces"
@@ -4847,6 +4873,14 @@ msgstr "Eine Zahl eingeben, oder leer lassen für kein Limit."
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "Geben Sie DNS-Server als IP-Adressen ein. „{bad}“ ist keine IP-Adresse."
 
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's host."
+msgstr "Geben Sie den Host des I2P-Routers ein."
+
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's port."
+msgstr "Geben Sie den Port des I2P-Routers ein."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
 msgstr "Geben Sie zuerst die Server-URL ein."
@@ -5733,6 +5767,10 @@ msgstr "Zeitraum"
 msgid "How installing and approving works"
 msgstr "So funktionieren Installation und Genehmigung"
 
+#: src/settings/I2pCard.tsx
+msgid "How many routers each tunnel passes through, 1 to 7. A longer tunnel makes you harder to trace but is slower."
+msgstr "Wie viele Router jeder Tunnel durchläuft, 1 bis 7. Mit einem längeren Tunnel sind Sie schwerer zurückzuverfolgen, er ist aber langsamer."
+
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
 msgstr "Wie viele Datendateien von Torrents gleichzeitig geöffnet bleiben, über alle Torrents hinweg. Wird eine weitere Datei gebraucht, wird die am längsten nicht verwendete geschlossen. Immer auf ein Viertel des Systemlimits für offene Dateien begrenzt; der Rest bleibt für Netzwerkverbindungen und die Datenbank."
@@ -5764,6 +5802,42 @@ msgstr "Hybrid"
 #: src/components/OptionsFields.tsx
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr "Hybrid vereint v1 und v2, sodass jeder Client damit umgehen kann. v2 verwendet neuere, stärkere Hashes und braucht einen Client, der es unterstützt. Manche privaten Tracker akzeptieren nur v1: deren Regeln prüfen."
+
+#: src/settings/I2pCard.tsx
+msgid "I2P address"
+msgstr "I2P-Adresse"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connected"
+msgstr "I2P verbunden"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connecting"
+msgstr "I2P verbindet sich"
+
+#: src/components/torrentNetwork.ts
+msgid "I2P doesn't hide your IP address when you use both networks. Peers and trackers on the Internet see it, and anyone on both networks can link it to the I2P address that these torrents use."
+msgstr "I2P verbirgt Ihre IP-Adresse nicht, wenn Sie beide Netzwerke verwenden. Peers und Tracker im Internet sehen sie, und wer in beiden Netzwerken ist, kann sie mit der I2P-Adresse dieser Torrents in Verbindung bringen."
+
+#: src/settings/I2pCard.tsx
+msgid "I2P is an anonymous network: peers and trackers on it see an I2P address instead of your IP address. You need to run an I2P router, such as i2pd or the Java I2P router, with its SAM interface turned on. While I2P is on here, new torrents with trackers on I2P use only I2P. You can change that for each torrent."
+msgstr "I2P ist ein anonymes Netzwerk: Peers und Tracker darin sehen eine I2P-Adresse statt Ihrer IP-Adresse. Dafür müssen Sie einen I2P-Router betreiben, etwa i2pd oder den Java-I2P-Router, mit eingeschalteter SAM-Schnittstelle. Solange I2P hier eingeschaltet ist, verwenden neue Torrents mit Trackern in I2P nur I2P. Das lässt sich für jeden Torrent ändern."
+
+#: src/settings/i2p.ts
+msgid "I2P is turned off in Settings → Network."
+msgstr "I2P ist unter Einstellungen → Netzwerk ausgeschaltet."
+
+#: src/components/torrentNetwork.ts
+msgid "I2P only"
+msgstr "Nur I2P"
+
+#: src/components/AddAdvancedOptions.tsx
+msgid "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
+msgstr "Nur I2P, wenn alle seine Tracker in I2P sind oder wenn es einige sind und I2P unter Einstellungen → Netzwerk eingeschaltet ist. Sonst das Internet."
+
+#: src/components/StatusBar.tsx
+msgid "I2P unavailable"
+msgstr "I2P nicht verfügbar"
 
 #: src/spaces/SpaceBadgeFields.tsx
 msgid "Icon"
@@ -5863,6 +5937,10 @@ msgstr "In {name}"
 #: src/settings/SettingsPage.tsx
 msgid "in {sections}"
 msgstr "in {sections}"
+
+#: src/settings/I2pCard.tsx
+msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
+msgstr "In jede Richtung, 1 bis 16. Mehr Tunnel können schneller sein, machen dem Router aber mehr Arbeit."
 
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
@@ -5986,6 +6064,14 @@ msgstr "Um Plugins zu installieren, zu genehmigen oder zu entfernen, ist eine er
 msgid "Installing…"
 msgstr "Wird installiert…"
 
+#: src/components/torrentNetwork.ts
+msgid "Internet"
+msgstr "Internet"
+
+#: src/components/torrentNetwork.ts
+msgid "Internet and I2P"
+msgstr "Internet und I2P"
+
 #: src/desktop/SavesStatus.tsx
 msgid "Interrupted at {progress}"
 msgstr "Bei {progress} unterbrochen"
@@ -6018,13 +6104,16 @@ msgstr "Um jemanden einzuladen, ist eine erneute Anmeldung nötig."
 #: src/auth/DevicesSection.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
-#: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr "IP-Adresse"
 
 #: src/components/countries.tsx
 msgid "IP Geolocation by DB-IP"
 msgstr "IP-Geolokalisierung von DB-IP"
+
+#: src/settings/OtherSections.tsx
+msgid "IP or I2P address"
+msgstr "IP- oder I2P-Adresse"
 
 #: src/settings/ServerSections.tsx
 msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
@@ -6655,8 +6744,8 @@ msgid "Limits"
 msgstr "Limits"
 
 #: src/components/addPeersModel.ts
-msgid "Line {line}: “{text}” isn't a valid IP address and port."
-msgstr "Zeile {line}: „{text}“ ist keine gültige IP-Adresse mit Port."
+msgid "Line {line}: “{text}” isn't an IP address and port, or an I2P address ending in .b32.i2p."
+msgstr "Zeile {line}: „{text}“ ist weder eine IP-Adresse mit Port noch eine I2P-Adresse, die auf .b32.i2p endet."
 
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
@@ -7339,6 +7428,9 @@ msgstr "Braucht Aufmerksamkeit"
 msgid "needs fixing"
 msgstr "Korrektur nötig"
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/DetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "Netzwerk"
@@ -7706,6 +7798,10 @@ msgstr "Kein Proxy"
 msgid "No rules yet."
 msgstr "Noch keine Regeln."
 
+#: src/settings/I2pCard.tsx
+msgid "No running torrents use I2P. apitorrent will connect to the router when one does."
+msgstr "Kein laufender Torrent verwendet I2P. apitorrent verbindet sich mit dem Router, sobald einer es tut."
+
 #: src/desktop/ServerSwitcher.tsx
 msgid "No servers match “{query}”."
 msgstr "Keine Server entsprechen „{query}“."
@@ -7781,6 +7877,10 @@ msgstr "Kein Tracker"
 #: src/components/DetailPane.tsx
 msgid "No trackers configured."
 msgstr "Keine Tracker eingerichtet."
+
+#: src/components/DetailPane.tsx
+msgid "No trackers. On I2P, peers come only from trackers, peer exchange, and peers you add."
+msgstr "Keine Tracker. In I2P kommen Peers nur von Trackern, aus dem Peer-Austausch und von Hand."
 
 #: src/components/DetailPane.tsx
 msgid "No trackers. Peers come from the DHT, peer exchange, and the local network."
@@ -7890,8 +7990,12 @@ msgid "Not added yet, trying again"
 msgstr "Noch nicht hinzugefügt, neuer Versuch folgt"
 
 #: src/components/addPeersModel.ts
-msgid "Not added: this IP address is banned in Settings → Blocked peers"
-msgstr "Nicht hinzugefügt: Diese IP-Adresse ist unter Einstellungen → Blockierte Peers gesperrt"
+msgid "Not added: the torrent isn't on this peer's network. You can change that in its details, under Network."
+msgstr "Nicht hinzugefügt: Der Torrent ist nicht im Netzwerk dieses Peers. Das lässt sich in seinen Details unter „Netzwerk“ ändern."
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this address is banned in Settings → Blocked peers"
+msgstr "Nicht hinzugefügt: Diese Adresse ist unter Einstellungen → Blockierte Peers gesperrt"
 
 #: src/components/addPeersModel.ts
 msgid "Not added: this IP address is on a blocklist"
@@ -8026,6 +8130,10 @@ msgstr "Nicht Tracker"
 #: src/components/Unpacking.tsx
 msgid "Not unpacked"
 msgstr "Nicht entpackt"
+
+#: src/components/DetailPane.tsx
+msgid "Not used"
+msgstr "Nicht verwendet"
 
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
@@ -8207,8 +8315,8 @@ msgid "One label for all of them"
 msgstr "Ein Label für alle"
 
 #: src/components/AddPeers.tsx
-msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and connection limits apply to these peers too."
-msgstr "Ein Peer pro Zeile: IP-Adresse und Port. IPv6-Adressen in eckige Klammern setzen. Sperrliste, gesperrte Peers, Proxy, Netzwerkschnittstellen und Verbindungslimits gelten auch für diese Peers."
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
+msgstr "Ein Peer pro Zeile: IP-Adresse und Port. IPv6-Adressen in eckige Klammern setzen. Für einen Peer in I2P seine Adresse eingeben, die auf .b32.i2p endet, ohne Port. Sperrliste, gesperrte Peers, Netzwerkschnittstellen und Verbindungslimits gelten auch für diese Peers. Der Proxy ebenso, außer in I2P."
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -8731,6 +8839,10 @@ msgstr "Peers (0 = Standard)"
 #: src/components/TorrentTable.tsx
 msgid "Peers (seeds)"
 msgstr "Peers (Seeds)"
+
+#: src/components/torrentNetwork.ts
+msgid "Peers and trackers see an I2P address instead of your IP address. No Internet trackers, peers, DHT, local peer discovery, or web seeds are used. While I2P isn't available, the torrent waits. It never switches to the Internet."
+msgstr "Peers und Tracker sehen eine I2P-Adresse statt Ihrer IP-Adresse. Tracker und Peers im Internet, DHT, lokale Peer-Suche und Web-Seeds werden nicht verwendet. Solange I2P nicht verfügbar ist, wartet der Torrent. Er wechselt nie ins Internet."
 
 #: src/settings/ServerSections.tsx
 msgid "Peers and web seeds go through the proxy, over TCP only (uTP can't)."
@@ -9849,6 +9961,14 @@ msgstr "Rosa"
 msgid "Router forward"
 msgstr "Router-Weiterleitung"
 
+#: src/settings/I2pCard.tsx
+msgid "Router host"
+msgstr "Host des Routers"
+
+#: src/settings/I2pCard.tsx
+msgid "Router port"
+msgstr "Port des Routers"
+
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
 msgstr "Der Router meldet {fromRouter}, nicht {externalIp}: Davor liegt ein weiteres NAT (oft das des Internetanbieters), daher kann eine Portweiterleitung im Router den Port nicht öffnen."
@@ -9953,6 +10073,7 @@ msgstr "Samstag"
 #: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/Unpacking.tsx
@@ -11526,6 +11647,14 @@ msgstr "Der vollständige Pfad einer .mmdb-Datei auf dem Server, etwa GeoLite2 C
 msgid "the handshake only, when the peer allows"
 msgstr "nur der Handshake, wenn der Peer es zulässt"
 
+#: src/settings/I2pCard.tsx
+msgid "The host name or IP address of the router's SAM interface"
+msgstr "Hostname oder IP-Adresse der SAM-Schnittstelle des Routers"
+
+#: src/settings/i2p.ts
+msgid "The I2P tunnel length must be from 1 to {max}."
+msgstr "Die I2P-Tunnellänge muss zwischen 1 und {max} liegen."
+
 #: src/spaces/SpacesPage.tsx
 msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels, tags, and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later takes over the torrents that client is still running."
 msgstr "Der Import kann diesen Bereich für Sie einrichten: Er findet {clients} auf diesem Server und holt die gewählten Torrents mit Fortschritt, Labels, Tags und Reihenfolge in der Warteschlange in den neuen Bereich. Dessen Stammordner richten sich danach, wo jener Client sie gespeichert hat, und nichts wird erneut heruntergeladen. Was Sie hier ausgefüllt haben, wird übernommen. Unter Einstellungen → Import finden Sie denselben Import; dort lassen sich später auch die Torrents übernehmen, die jener Client noch ausführt."
@@ -11535,8 +11664,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "Der Import findet {clients} auf diesem Server und behält Dateien, Fortschritt und Labels jedes Torrents bei."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, Proxy und Länder der Peers"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, and peer countries"
+msgstr "Die Schnittstelle für Torrents, Ports, Peer-Suche, hinzuzufügende Tracker, Verbindungen, Verschlüsselung, Proxy, I2P und Länder der Peers"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -11577,6 +11706,10 @@ msgstr "Der neue Bereich"
 #: src/settings/LogSection.tsx
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 msgstr "Die neuesten Zeilen stehen unten. Passwörter, Token und Tracker-Passkeys werden ausgelassen."
+
+#: src/settings/i2p.ts
+msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
+msgstr "Die Anzahl der I2P-Tunnel in jede Richtung muss zwischen 1 und {max} liegen."
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -11941,6 +12074,10 @@ msgstr "Dieses Zertifikat gilt für {names}."
 msgid "This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate."
 msgstr "Dieses Zertifikat hat ein älteres Format (X.509 Version 1), das nicht unterstützt wird. Bitten Sie den Herausgeber um ein Zertifikat nach X.509 Version 3."
 
+#: src/components/NetworkEditor.tsx
+msgid "This closes the torrent's Internet connections. Peers and trackers that have already seen your IP address may remember it."
+msgstr "Damit werden die Internetverbindungen des Torrents geschlossen. Peers und Tracker, die Ihre IP-Adresse schon gesehen haben, können sie sich gemerkt haben."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "This computer"
 msgstr "Dieser Computer"
@@ -12046,6 +12183,10 @@ msgstr "Dieser Abschnitt ist noch nicht heruntergeladen, weil der Datenträger d
 msgid "This plugin has no settings."
 msgstr "Dieses Plugin hat keine Einstellungen."
 
+#: src/settings/I2pCard.tsx
+msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
+msgstr "Dieser Router ist nicht auf demselben Computer wie apitorrent. Die Verbindung zu ihm ist nicht verschlüsselt, also kann jeder im Netzwerk dazwischen Ihren I2P-Verkehr sehen. Die Verbindung verwendet die oben gewählten Netzwerkschnittstellen und nie den Proxy."
+
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 msgid "This runs on the server: close this and keep working. Its progress stays in the corner of the page."
@@ -12083,6 +12224,18 @@ msgstr "Dieser Bereich: {space}"
 msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
 msgstr "Dieser SSL-Torrent braucht ein Zertifikat von seinem Herausgeber, um sich mit Peers zu verbinden. Fügen Sie Ihres jetzt hinzu oder später in den Details des Torrents."
 
+#: src/components/torrentNetwork.ts
+msgid "This torrent is only on I2P"
+msgstr "Dieser Torrent ist nur in I2P"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is using only the Internet for now. {reason}"
+msgstr "Dieser Torrent verwendet vorerst nur das Internet. {reason}"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is waiting for I2P. {reason}"
+msgstr "Dieser Torrent wartet auf I2P. {reason}"
+
 #: src/components/TorrentWindow.tsx
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
 msgstr "Dieser Torrent ist nicht mehr hier: Er wurde entfernt oder in einen anderen Bereich verschoben."
@@ -12090,6 +12243,10 @@ msgstr "Dieser Torrent ist nicht mehr hier: Er wurde entfernt oder in einen ande
 #: src/components/certificateModel.ts
 msgid "This torrent needs an SSL certificate from its publisher. Add yours to connect to peers."
 msgstr "Dieser Torrent braucht ein SSL-Zertifikat von seinem Herausgeber. Fügen Sie Ihres hinzu, um sich mit Peers zu verbinden."
+
+#: src/components/torrentNetwork.ts
+msgid "This tracker is on I2P, and the torrent isn't"
+msgstr "Dieser Tracker ist in I2P, der Torrent nicht"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
@@ -12293,6 +12450,16 @@ msgstr "Für Torrents, auf die eine dieser Regeln zutrifft, wird im Dialog zum H
 msgid "Torrents move one at a time."
 msgstr "Die Torrents ziehen nacheinander um."
 
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on I2P only"
+msgstr "Torrents nur in I2P"
+
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on the Internet and I2P"
+msgstr "Torrents im Internet und in I2P"
+
 #: src/components/AddTorrent.tsx
 msgid "Torrents to add"
 msgstr "Hinzuzufügende Torrents"
@@ -12390,8 +12557,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker-Passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database"
+msgstr "tracker announce liste hinzufügen standard neue torrents ebene schnittstelle netzwerkschnittstelle netzwerkkarte adapter binden interface bind wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd lokale peer-suche upnp nat-pmp natpmp portweiterleitung portfreigabe router verbindungen halboffen verschlüsselung encryption mse verschleierung proxy socks socks4 socks5 http vpn anonym erzwingen land länder geoip geolokalisierung flagge datenbank i2p i2pd sam tunnel eepsite"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12426,6 +12593,10 @@ msgstr "Tracker (Hostnamen, Domains oder Announce-URLs — Passkeys werden entfe
 #: src/components/OptionsFields.tsx
 msgid "Trackers (one URL per line, a blank line between tiers)"
 msgstr "Tracker (eine URL pro Zeile, Leerzeile zwischen Ebenen)"
+
+#: src/components/torrentNetwork.ts
+msgid "Trackers and peers on I2P aren't used."
+msgstr "Tracker und Peers in I2P werden nicht verwendet."
 
 #: src/settings/model.ts
 #: src/settings/ServerSections.tsx
@@ -12515,6 +12686,14 @@ msgstr "Di"
 #: src/settings/altSpeeds.ts
 msgid "Tuesday"
 msgstr "Dienstag"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnel length"
+msgstr "Tunnellänge"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnels"
+msgstr "Tunnel"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Turn alternative limits off"
@@ -12848,6 +13027,10 @@ msgstr "Für eine .torrent-Datei oder einen Magnet-Link „Hinzufügen“ verwen
 #: src/desktop/ProfileEditor.tsx
 msgid "Use https:// (or http://localhost for an SSH tunnel)."
 msgstr "Verwenden Sie https:// (oder http://localhost bei einem SSH-Tunnel)."
+
+#: src/settings/I2pCard.tsx
+msgid "Use I2P"
+msgstr "I2P verwenden"
 
 #: src/components/library.ts
 msgid "Use the folder's full path on the server."
@@ -13376,6 +13559,10 @@ msgstr "Welche Torrents zuerst drankommen"
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "Was zuerst eintritt. Eine Gruppe oder ein Torrent in seinen Details kann eigene haben. Derzeit: <0>{seedLimits}</0>."
+
+#: src/settings/I2pCard.tsx
+msgid "While this is off, torrents that are only on I2P wait."
+msgstr "Solange das ausgeschaltet ist, warten Torrents, die nur in I2P sind."
 
 #: src/components/TransferDialog.tsx
 msgid "Whole server"

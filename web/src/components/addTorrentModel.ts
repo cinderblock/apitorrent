@@ -15,6 +15,7 @@ import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSuggestion } from "../api/generated/SpaceSuggestion";
 import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
+import type { TorrentNetwork } from "../api/generated/TorrentNetwork";
 import type { TopFolder } from "../api/generated/TopFolder";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
 import type { Unpack } from "../api/generated/Unpack";
@@ -47,6 +48,8 @@ export interface AddAdvancedState {
   moveCompleted: MoveCompleted;
   unpackMode: "follow" | "off" | "custom";
   unpack: Unpack;
+  /** `follow`: as its trackers suggest. */
+  network: "follow" | TorrentNetwork;
 }
 
 /** The options `AddAdvancedState` holds, as they are sent. */
@@ -71,6 +74,7 @@ export const DEFAULT_ADVANCED: AddAdvancedState = {
   moveCompleted: { ...NO_MOVE, enabled: true },
   unpackMode: "follow",
   unpack: { ...NO_UNPACK, enabled: true },
+  network: "follow",
 };
 
 export interface FolderPreset {
@@ -364,6 +368,7 @@ export function countCustomizedAdvanced(adv: AddAdvancedState): number {
   if (adv.uploadSlots.trim() !== "" && Number(adv.uploadSlots) > 0) n++;
   if (adv.seedMode === "custom") n++;
   if (adv.moveMode !== "follow") n++;
+  if (adv.network !== "follow") n++;
   return n;
 }
 
@@ -416,6 +421,7 @@ export function advancedOptions(adv: AddAdvancedState): AdvancedOptions {
     ...(moveCompleted ? { moveCompleted } : {}),
     ...(adv.unpackMode === "follow" ? {} : { unpack: adv.unpackMode === "off" ? NO_UNPACK : { ...adv.unpack, enabled: true } }),
     ...(adv.queueTop ? { queueTop: true } : {}),
+    ...(adv.network === "follow" ? {} : { network: adv.network }),
   };
 }
 
@@ -432,6 +438,7 @@ export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
     firstLast: o.firstLast ?? false,
     superSeed: o.superSeed ?? false,
     queueTop: o.queueTop ?? false,
+    network: o.network ?? "follow",
     unwantedPolicy: o.unwantedPolicy ?? "hold",
     downloadKib: kib(o.limits?.downloadRate),
     uploadKib: kib(o.limits?.uploadRate),

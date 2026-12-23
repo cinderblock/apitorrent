@@ -31,8 +31,12 @@ function isV6(ip: string): boolean {
   return bare !== "::" && !/^ff/i.test(bare);
 }
 
-/** Whether this is a peer's address and port, as the server reads them. */
+/** The name of a peer on I2P: it has no port. */
+const I2P_NAME = /^[a-z2-7]{52}\.b32\.i2p$/i;
+
+/** Whether this is a peer's address and port, or its name on I2P, as the server reads them. */
 export function isPeer(text: string): boolean {
+  if (I2P_NAME.test(text)) return true;
   const m = /^(?:\[([^\]]+)\]|([^:[\]]+)):(\d{1,5})$/.exec(text);
   if (!m) return false;
   const port = Number(m[3]);
@@ -57,7 +61,7 @@ export function readPeers(text: string): { peers: string[]; bad: BadLine[] } {
 export function peersProblem({ peers, bad }: ReturnType<typeof readPeers>): string | null {
   const first = bad[0];
   if (first) {
-    const where = t`Line ${{ line: first.line }}: “${{ text: first.text }}” isn't a valid IP address and port.`;
+    const where = t`Line ${{ line: first.line }}: “${{ text: first.text }}” isn't an IP address and port, or an I2P address ending in .b32.i2p.`;
     const more = bad.length - 1;
     if (more === 0) return where;
     return `${where} ${plural({ more }, { one: "# more line is also invalid.", other: "# more lines are also invalid." })}`;
@@ -86,7 +90,9 @@ export function describeOutcome(p: AddedPeer): { text: string; tone: "ok" | "wai
     case "noNetwork":
       return { text: t`Waiting: no network interface in Settings → Network can currently reach this address`, tone: "wait" };
     case "banned":
-      return { text: t`Not added: this IP address is banned in Settings → Blocked peers`, tone: "err" };
+      return { text: t`Not added: this address is banned in Settings → Blocked peers`, tone: "err" };
+    case "otherNetwork":
+      return { text: t`Not added: the torrent isn't on this peer's network. You can change that in its details, under Network.`, tone: "err" };
     case "blocklisted":
       return { text: t`Not added: this IP address is on a blocklist`, tone: "err" };
   }

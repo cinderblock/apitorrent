@@ -812,9 +812,26 @@
   background: color-mix(in srgb, var(--err) 14%, transparent);
 }
 
-.tracker-badge-pending {
+.tracker-badge-pending,
+.tracker-badge-unused {
   color: var(--muted);
   background: var(--surface-2);
+}
+
+.network-choice {
+  display: grid;
+  gap: 6px;
+}
+
+.network-choice .check {
+  align-items: baseline;
+  margin: 0;
+}
+
+.network-warning {
+  margin: 0 0 8px;
+  color: var(--warn);
+  overflow-wrap: break-word;
 }
 
 .tracker-error-msg {

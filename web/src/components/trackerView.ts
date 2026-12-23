@@ -32,9 +32,11 @@ export function parseTrackerUrl(raw: string): ParsedTrackerUrl {
   }
 }
 
-export type TrackerStateKind = "working" | "error" | "pending";
+/** `unused`: on a network the torrent isn't on. */
+export type TrackerStateKind = "working" | "error" | "pending" | "unused";
 
 export function trackerState(t: TrackerInfo): TrackerStateKind {
+  if (t.unused) return "unused";
   if (t.error) return "error";
   if (t.peers != null) return "working";
   return "pending";
@@ -65,7 +67,7 @@ export function summarizeTrackers(list: readonly TrackerInfo[]): TrackerSummary 
     const st = trackerState(t);
     if (st === "working") working += 1;
     else if (st === "error") errors += 1;
-    else pending += 1;
+    else if (st === "pending") pending += 1;
 
     if (t.seeders != null) bestSeeds = bestSeeds === null ? t.seeders : Math.max(bestSeeds, t.seeders);
     if (t.leechers != null) bestLeechers = bestLeechers === null ? t.leechers : Math.max(bestLeechers, t.leechers);

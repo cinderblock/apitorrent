@@ -80,6 +80,7 @@ import type { RestoreRequest } from "./generated/RestoreRequest";
 import type { TrashReport } from "./generated/TrashReport";
 import type { TrashStatus } from "./generated/TrashStatus";
 import type { SetNameRequest } from "./generated/SetNameRequest";
+import type { SetNetworkRequest } from "./generated/SetNetworkRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
@@ -98,6 +99,7 @@ import type { CertificateFiles } from "./generated/CertificateFiles";
 import type { SslStatus } from "./generated/SslStatus";
 import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
+import type { TorrentNetwork } from "./generated/TorrentNetwork";
 import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
@@ -394,6 +396,8 @@ export const api = {
   setSequential: (id: string, files: SequentialFile[]) => request<void>("PUT", `/torrents/${enc(id)}/sequential`, { files }),
   /** Fetch each wanted file's first and last piece first, for previews. */
   setFirstLast: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/first-last`, { on }),
+  /** Move a torrent to the Internet, I2P, or both. */
+  setNetwork: (id: string, network: TorrentNetwork) => request<void>("PUT", `/torrents/${enc(id)}/network`, { network } satisfies SetNetworkRequest),
   /** Super-seed the torrent (BEP 16). */
   setSuperSeed: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/super-seed`, { on }),
   /** A torrent's own move-when-complete setting; null follows its group's or the instance's. */

@@ -2302,6 +2302,10 @@ msgstr "添加于至少这么多天前"
 msgid "Adding…"
 msgstr "正在添加…"
 
+#: src/settings/OtherSections.tsx
+msgid "address"
+msgstr "地址"
+
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2726,6 +2730,10 @@ msgstr "每个文件完成时"
 msgid "As each file finishes"
 msgstr "每个文件完成时"
 
+#: src/components/AddAdvancedOptions.tsx
+msgid "As its trackers suggest"
+msgstr "根据其 Tracker 决定"
+
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "按种子中的顺序"
@@ -3076,6 +3084,10 @@ msgstr "CA 证书（PEM）"
 msgid "CA certificate file (PEM)"
 msgstr "CA 证书文件（PEM）"
 
+#: src/components/torrentNetwork.ts
+msgid "Can find more peers, but doesn't hide your IP address."
+msgstr "可能找到更多节点，但不会隐藏你的 IP 地址。"
+
 #: src/components/library.ts
 msgid "Can't be read: {error}"
 msgstr "无法读取：{error}"
@@ -3108,6 +3120,10 @@ msgstr "无法读取此文件夹：{problem}"
 msgid "Can't use"
 msgstr "无法使用"
 
+#: src/settings/i2p.ts
+msgid "Can't use I2P: {reason}. apitorrent will keep trying."
+msgstr "无法使用 I2P：{reason}。apitorrent 会继续尝试。"
+
 #: src/auth/AccountPage.tsx
 #: src/auth/ReauthDialog.tsx
 #: src/components/AddTorrent.tsx
@@ -3118,6 +3134,7 @@ msgstr "无法使用"
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/PackForm.tsx
 #: src/components/QuickLabelDialog.tsx
@@ -3183,6 +3200,7 @@ msgstr "证书：{summary}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/Unpacking.tsx
 msgid "Change"
 msgstr "更改"
@@ -3657,6 +3675,10 @@ msgstr "请使用此配置连接，以便对照服务器检查映射。"
 msgid "Connected"
 msgstr "已连接"
 
+#: src/settings/i2p.ts
+msgid "Connected to I2P"
+msgstr "已连接到 I2P"
+
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
 msgstr "已连接，所有空间"
@@ -3676,6 +3698,10 @@ msgstr "同时连接数"
 #: src/desktop/DesktopGate.tsx
 msgid "Connecting to {name}…"
 msgstr "正在连接 {name}…"
+
+#: src/settings/i2p.ts
+msgid "Connecting to I2P. This can take a few minutes."
+msgstr "正在连接 I2P，可能需要几分钟。"
 
 #: src/components/StatusTips.tsx
 msgid "Connecting, all spaces"
@@ -4847,6 +4873,14 @@ msgstr "输入数字，留空表示无限制。"
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "DNS 服务器必须填写 IP 地址。“{bad}”不是 IP 地址。"
 
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's host."
+msgstr "请输入 I2P 路由器的主机。"
+
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's port."
+msgstr "请输入 I2P 路由器的端口。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
 msgstr "请先输入服务器 URL。"
@@ -5733,6 +5767,10 @@ msgstr "时间范围"
 msgid "How installing and approving works"
 msgstr "安装和批准的流程"
 
+#: src/settings/I2pCard.tsx
+msgid "How many routers each tunnel passes through, 1 to 7. A longer tunnel makes you harder to trace but is slower."
+msgstr "每条隧道经过的路由器数量，1 到 7。隧道越长越难被追踪，但速度也越慢。"
+
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
 msgstr "所有种子合计同时保持打开的数据文件数。需要打开其他文件时，会关闭最久未使用的文件。始终不超过系统打开文件上限的四分之一，其余留给网络连接和数据库。"
@@ -5764,6 +5802,42 @@ msgstr "混合格式"
 #: src/components/OptionsFields.tsx
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr "混合格式同时包含 v1 和 v2，因此所有客户端都能使用。v2 使用更新、更强的哈希，需要客户端支持。有些私有 Tracker 只接受 v1：请查看其规则。"
+
+#: src/settings/I2pCard.tsx
+msgid "I2P address"
+msgstr "I2P 地址"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connected"
+msgstr "I2P 已连接"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connecting"
+msgstr "I2P 正在连接"
+
+#: src/components/torrentNetwork.ts
+msgid "I2P doesn't hide your IP address when you use both networks. Peers and trackers on the Internet see it, and anyone on both networks can link it to the I2P address that these torrents use."
+msgstr "同时使用两个网络时，I2P 不会隐藏你的 IP 地址。互联网上的节点和 Tracker 能看到它，同时在两个网络上的任何人都能把它与这些种子使用的 I2P 地址关联起来。"
+
+#: src/settings/I2pCard.tsx
+msgid "I2P is an anonymous network: peers and trackers on it see an I2P address instead of your IP address. You need to run an I2P router, such as i2pd or the Java I2P router, with its SAM interface turned on. While I2P is on here, new torrents with trackers on I2P use only I2P. You can change that for each torrent."
+msgstr "I2P 是一个匿名网络：其中的节点和 Tracker 看到的是 I2P 地址，而不是你的 IP 地址。需要自行运行 I2P 路由器（例如 i2pd 或 Java I2P 路由器），并开启其 SAM 接口。在此开启 I2P 时，有 Tracker 在 I2P 上的新种子只使用 I2P。每个种子都可以单独更改。"
+
+#: src/settings/i2p.ts
+msgid "I2P is turned off in Settings → Network."
+msgstr "I2P 已在“设置 → 网络”中关闭。"
+
+#: src/components/torrentNetwork.ts
+msgid "I2P only"
+msgstr "仅 I2P"
+
+#: src/components/AddAdvancedOptions.tsx
+msgid "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
+msgstr "如果所有 Tracker 都在 I2P 上，或部分在 I2P 上且已在“设置 → 网络”中开启 I2P，则仅使用 I2P。否则使用互联网。"
+
+#: src/components/StatusBar.tsx
+msgid "I2P unavailable"
+msgstr "I2P 不可用"
 
 #: src/spaces/SpaceBadgeFields.tsx
 msgid "Icon"
@@ -5863,6 +5937,10 @@ msgstr "{name} 中"
 #: src/settings/SettingsPage.tsx
 msgid "in {sections}"
 msgstr "位于 {sections}"
+
+#: src/settings/I2pCard.tsx
+msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
+msgstr "每个方向 1 到 16 条。更多隧道可能更快，但会增加路由器的负担。"
 
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
@@ -5986,6 +6064,14 @@ msgstr "安装、批准和移除插件需要重新登录。"
 msgid "Installing…"
 msgstr "正在安装…"
 
+#: src/components/torrentNetwork.ts
+msgid "Internet"
+msgstr "互联网"
+
+#: src/components/torrentNetwork.ts
+msgid "Internet and I2P"
+msgstr "互联网和 I2P"
+
 #: src/desktop/SavesStatus.tsx
 msgid "Interrupted at {progress}"
 msgstr "在 {progress} 处中断"
@@ -6018,13 +6104,16 @@ msgstr "邀请用户需要重新登录。"
 #: src/auth/DevicesSection.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
-#: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr "IP 地址"
 
 #: src/components/countries.tsx
 msgid "IP Geolocation by DB-IP"
 msgstr "IP 地理位置数据由 DB-IP 提供"
+
+#: src/settings/OtherSections.tsx
+msgid "IP or I2P address"
+msgstr "IP 或 I2P 地址"
 
 #: src/settings/ServerSections.tsx
 msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
@@ -6655,8 +6744,8 @@ msgid "Limits"
 msgstr "限制"
 
 #: src/components/addPeersModel.ts
-msgid "Line {line}: “{text}” isn't a valid IP address and port."
-msgstr "第 {line} 行：“{text}”不是有效的 IP 地址和端口。"
+msgid "Line {line}: “{text}” isn't an IP address and port, or an I2P address ending in .b32.i2p."
+msgstr "第 {line} 行：“{text}”既不是 IP 地址和端口，也不是以 .b32.i2p 结尾的 I2P 地址。"
 
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
@@ -7339,6 +7428,9 @@ msgstr "需要处理"
 msgid "needs fixing"
 msgstr "需要修正"
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/DetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "网络"
@@ -7706,6 +7798,10 @@ msgstr "不使用代理"
 msgid "No rules yet."
 msgstr "还没有规则。"
 
+#: src/settings/I2pCard.tsx
+msgid "No running torrents use I2P. apitorrent will connect to the router when one does."
+msgstr "没有正在运行的种子使用 I2P。有种子使用时，apitorrent 会连接到路由器。"
+
 #: src/desktop/ServerSwitcher.tsx
 msgid "No servers match “{query}”."
 msgstr "没有符合“{query}”的服务器。"
@@ -7781,6 +7877,10 @@ msgstr "无 Tracker"
 #: src/components/DetailPane.tsx
 msgid "No trackers configured."
 msgstr "未配置 Tracker。"
+
+#: src/components/DetailPane.tsx
+msgid "No trackers. On I2P, peers come only from trackers, peer exchange, and peers you add."
+msgstr "没有 Tracker。在 I2P 上，节点只来自 Tracker、节点交换和手动添加。"
 
 #: src/components/DetailPane.tsx
 msgid "No trackers. Peers come from the DHT, peer exchange, and the local network."
@@ -7890,8 +7990,12 @@ msgid "Not added yet, trying again"
 msgstr "尚未添加，正在重试"
 
 #: src/components/addPeersModel.ts
-msgid "Not added: this IP address is banned in Settings → Blocked peers"
-msgstr "未添加：此 IP 地址已在“设置 → 屏蔽的节点”中封禁"
+msgid "Not added: the torrent isn't on this peer's network. You can change that in its details, under Network."
+msgstr "未添加：种子不在此节点所在的网络上。可在种子详情的“网络”中更改。"
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this address is banned in Settings → Blocked peers"
+msgstr "未添加：此地址已在“设置 → 屏蔽的节点”中封禁"
 
 #: src/components/addPeersModel.ts
 msgid "Not added: this IP address is on a blocklist"
@@ -8026,6 +8130,10 @@ msgstr "排除 Tracker"
 #: src/components/Unpacking.tsx
 msgid "Not unpacked"
 msgstr "未解压"
+
+#: src/components/DetailPane.tsx
+msgid "Not used"
+msgstr "未使用"
 
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
@@ -8207,8 +8315,8 @@ msgid "One label for all of them"
 msgstr "全部使用同一个分类"
 
 #: src/components/AddPeers.tsx
-msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and connection limits apply to these peers too."
-msgstr "每行一个节点：IP 地址和端口。IPv6 地址请放在方括号中。屏蔽列表、封禁的节点、代理、网络接口和连接数限制同样适用于这些节点。"
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
+msgstr "每行一个节点：IP 地址和端口。IPv6 地址请放在方括号中。对于 I2P 上的节点，请输入其以 .b32.i2p 结尾的地址，不带端口。屏蔽列表、封禁的节点、网络接口和连接数限制同样适用于这些节点。代理也适用，但 I2P 除外。"
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -8731,6 +8839,10 @@ msgstr "节点数（0 表示默认）"
 #: src/components/TorrentTable.tsx
 msgid "Peers (seeds)"
 msgstr "节点（做种者）"
+
+#: src/components/torrentNetwork.ts
+msgid "Peers and trackers see an I2P address instead of your IP address. No Internet trackers, peers, DHT, local peer discovery, or web seeds are used. While I2P isn't available, the torrent waits. It never switches to the Internet."
+msgstr "节点和 Tracker 看到的是 I2P 地址，而不是你的 IP 地址。不使用互联网上的 Tracker 和节点、DHT、本地节点发现或 Web 种子。I2P 不可用时，种子会等待，绝不会切换到互联网。"
 
 #: src/settings/ServerSections.tsx
 msgid "Peers and web seeds go through the proxy, over TCP only (uTP can't)."
@@ -9849,6 +9961,14 @@ msgstr "玫瑰色"
 msgid "Router forward"
 msgstr "路由器转发"
 
+#: src/settings/I2pCard.tsx
+msgid "Router host"
+msgstr "路由器主机"
+
+#: src/settings/I2pCard.tsx
+msgid "Router port"
+msgstr "路由器端口"
+
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
 msgstr "路由器报告的是 {fromRouter}，而不是 {externalIp}：前面还有另一层 NAT（通常是网络运营商的），因此路由器端口转发无法开放该端口。"
@@ -9953,6 +10073,7 @@ msgstr "星期六"
 #: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/Unpacking.tsx
@@ -11526,6 +11647,14 @@ msgstr "服务器上 .mmdb 文件的完整路径，例如 GeoLite2 Country。提
 msgid "the handshake only, when the peer allows"
 msgstr "节点允许时仅加密握手"
 
+#: src/settings/I2pCard.tsx
+msgid "The host name or IP address of the router's SAM interface"
+msgstr "路由器 SAM 接口的主机名或 IP 地址"
+
+#: src/settings/i2p.ts
+msgid "The I2P tunnel length must be from 1 to {max}."
+msgstr "I2P 隧道长度必须在 1 到 {max} 之间。"
+
 #: src/spaces/SpacesPage.tsx
 msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels, tags, and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later takes over the torrents that client is still running."
 msgstr "导入功能可以为你设置此空间：它会在此服务器上找到 {clients}，并将你选择的种子连同进度、分类、标签和队列顺序一起迁入新空间。存储根目录取自该客户端的保存位置，不会重新下载任何内容。此处已填写的内容会沿用。“设置 → 导入”中有相同的导入功能，之后还可在那里接管该客户端仍在运行的种子。"
@@ -11535,8 +11664,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "导入功能会在此服务器上查找 {clients}，并保留每个种子的文件、进度和分类。"
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、代理，以及节点所在国家/地区"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, and peer countries"
+msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、代理、I2P，以及节点所在国家/地区"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -11577,6 +11706,10 @@ msgstr "新空间"
 #: src/settings/LogSection.tsx
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 msgstr "最新的行在底部。密码、令牌和 Tracker Passkey 不会显示。"
+
+#: src/settings/i2p.ts
+msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
+msgstr "每个方向的 I2P 隧道数量必须在 1 到 {max} 之间。"
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -11941,6 +12074,10 @@ msgstr "此证书适用于 {names}。"
 msgid "This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate."
 msgstr "此证书使用较旧的格式（X.509 版本 1），不受支持。请向发布者索取 X.509 版本 3 证书。"
 
+#: src/components/NetworkEditor.tsx
+msgid "This closes the torrent's Internet connections. Peers and trackers that have already seen your IP address may remember it."
+msgstr "这会关闭该种子的互联网连接。已经看到过你 IP 地址的节点和 Tracker 可能仍会记得它。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "This computer"
 msgstr "此计算机"
@@ -12046,6 +12183,10 @@ msgstr "这一部分尚未下载，因为服务器的磁盘已满。请释放一
 msgid "This plugin has no settings."
 msgstr "此插件没有设置。"
 
+#: src/settings/I2pCard.tsx
+msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
+msgstr "此路由器与 apitorrent 不在同一台计算机上。与它的连接未加密，因此两者之间网络上的任何人都能看到你的 I2P 流量。该连接使用上方选择的网络接口，绝不使用代理。"
+
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 msgid "This runs on the server: close this and keep working. Its progress stays in the corner of the page."
@@ -12083,6 +12224,18 @@ msgstr "此空间：{space}"
 msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
 msgstr "此 SSL 种子需要其发布者提供的证书才能连接节点。可以现在添加，也可以稍后在种子详情中添加。"
 
+#: src/components/torrentNetwork.ts
+msgid "This torrent is only on I2P"
+msgstr "此种子仅在 I2P 上"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is using only the Internet for now. {reason}"
+msgstr "此种子目前只使用互联网。{reason}"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is waiting for I2P. {reason}"
+msgstr "此种子正在等待 I2P。{reason}"
+
 #: src/components/TorrentWindow.tsx
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
 msgstr "此种子已不在这里：它已被移除，或已移到其他空间。"
@@ -12090,6 +12243,10 @@ msgstr "此种子已不在这里：它已被移除，或已移到其他空间。
 #: src/components/certificateModel.ts
 msgid "This torrent needs an SSL certificate from its publisher. Add yours to connect to peers."
 msgstr "此种子需要其发布者提供的 SSL 证书。添加证书后即可连接节点。"
+
+#: src/components/torrentNetwork.ts
+msgid "This tracker is on I2P, and the torrent isn't"
+msgstr "此 Tracker 在 I2P 上，而种子不在"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
@@ -12293,6 +12450,16 @@ msgstr "符合以下任一规则的种子，会在“添加种子”对话框中
 msgid "Torrents move one at a time."
 msgstr "种子逐个移动。"
 
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on I2P only"
+msgstr "仅在 I2P 上的种子"
+
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on the Internet and I2P"
+msgstr "同时在互联网和 I2P 上的种子"
+
 #: src/components/AddTorrent.tsx
 msgid "Torrents to add"
 msgstr "要添加的种子"
@@ -12390,8 +12557,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker Passkey"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database"
+msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 隧道 i2p i2pd sam tunnel tunnels eepsite"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12426,6 +12593,10 @@ msgstr "Tracker（主机名、域名或汇报 URL — 会去除 Passkey）"
 #: src/components/OptionsFields.tsx
 msgid "Trackers (one URL per line, a blank line between tiers)"
 msgstr "Tracker（每行一个 URL，层级之间空一行）"
+
+#: src/components/torrentNetwork.ts
+msgid "Trackers and peers on I2P aren't used."
+msgstr "不使用 I2P 上的 Tracker 和节点。"
 
 #: src/settings/model.ts
 #: src/settings/ServerSections.tsx
@@ -12515,6 +12686,14 @@ msgstr "周二"
 #: src/settings/altSpeeds.ts
 msgid "Tuesday"
 msgstr "星期二"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnel length"
+msgstr "隧道长度"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnels"
+msgstr "隧道"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Turn alternative limits off"
@@ -12848,6 +13027,10 @@ msgstr "用“添加”打开 .torrent 文件或磁力链接。"
 #: src/desktop/ProfileEditor.tsx
 msgid "Use https:// (or http://localhost for an SSH tunnel)."
 msgstr "请使用 https://（SSH 隧道可使用 http://localhost）。"
+
+#: src/settings/I2pCard.tsx
+msgid "Use I2P"
+msgstr "使用 I2P"
 
 #: src/components/library.ts
 msgid "Use the folder's full path on the server."
@@ -13376,6 +13559,10 @@ msgstr "先处理哪些种子"
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "以先达到的为准。分组或种子（在其详情中）可以单独设置。当前：<0>{seedLimits}</0>。"
+
+#: src/settings/I2pCard.tsx
+msgid "While this is off, torrents that are only on I2P wait."
+msgstr "关闭时，仅在 I2P 上的种子会等待。"
 
 #: src/components/TransferDialog.tsx
 msgid "Whole server"

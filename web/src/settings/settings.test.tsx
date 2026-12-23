@@ -75,6 +75,7 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   peerCountries: { enabled: true, file: "" },
+  i2p: { enabled: false, host: "127.0.0.1", port: 7656, tunnelLength: 3, tunnelCount: 3 },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
   newTorrentTrackers: [],

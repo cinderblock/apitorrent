@@ -13,7 +13,7 @@ function tracker(over: Partial<TrackerInfo> = {}): TrackerInfo {
     error: null,
     warning: null,
     notes: [],
-    nextAnnounceAt: null,
+    nextAnnounceAt: null, unused: false,
     ...over,
   };
 }
@@ -51,6 +51,7 @@ describe("trackerState and summarizeTrackers", () => {
     expect(trackerState(tracker({ peers: 5 }))).toBe("working");
     expect(trackerState(tracker({ error: "not allowed", peers: 5 }))).toBe("error");
     expect(trackerState(tracker())).toBe("pending");
+    expect(trackerState(tracker({ unused: true, error: "left from before" }))).toBe("unused");
   });
 
   test("summarises counts, distinct tiers, and best swarm figures", () => {
