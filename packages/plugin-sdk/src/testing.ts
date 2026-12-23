@@ -45,6 +45,10 @@ import type {
   TorrentDetail,
   TorrentSummary,
   AddPeersReport,
+  CertificateInput,
+  CertificateProblem,
+  SslStatus,
+  StoredCertificate,
 } from "./index";
 import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
@@ -78,6 +82,11 @@ export interface TestHostOptions<S> {
   control?: (control: Control) => unknown;
   /** What becomes of peers the plugin adds: `connecting` without this. Throw to refuse them. */
   addPeers?: (id: string, peers: string[]) => AddPeersReport;
+  /**
+   * What is wrong with a certificate the plugin gives an SSL torrent (`null` takes it away):
+   * nothing without this. Throw to refuse one.
+   */
+  setCertificate?: (id: string, certificate: CertificateInput | null) => CertificateProblem | null;
   /** Who calls the plugin's routes in `request()`. */
   caller?: PluginCaller;
 }
@@ -175,6 +184,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const speedLimits: { download?: number; upload?: number } = {};
   const bans: string[] = [];
   const addedPeers: { id: string; peers: string[] }[] = [];
+  const certificates = new Map<string, CertificateInput>();
   let plugin: Plugin<S> | null = null;
   let realFetch: typeof globalThis.fetch | null = null;
 
@@ -338,6 +348,11 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         else throw new TypeError("add needs `magnet` or `torrent`");
         if (!id) throw new ApitorrentError("invalid_request", "not a magnet link apitorrent can read");
         if (added.some((a) => a.id === id)) return { id: null, duplicate: true };
+        if (o.certificate) {
+          const ssl = o.torrent && new TextDecoder("latin1").decode(o.torrent as ArrayBuffer).includes("8:ssl-cert");
+          if (!ssl) throw new ApitorrentError("not_ssl_torrent", "it takes no certificate");
+          certificates.set(id, o.certificate);
+        }
         added.push({ ...o, id });
         return { id, duplicate: false };
       },
@@ -387,6 +402,20 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         };
         addedPeers.push({ id, peers });
         return report;
+      },
+      async certificate(id: string): Promise<StoredCertificate> {
+        scope("torrents:read");
+        const c = certificates.get(id);
+        return { certificate: c?.certificate ?? null, dhParams: c?.dhParams || null };
+      },
+      async setCertificate(id: string, c: CertificateInput | null): Promise<SslStatus> {
+        scope("torrents:control");
+        const privateKey = c?.privateKey ?? certificates.get(id)?.privateKey;
+        if (c && !privateKey) throw new ApitorrentError("private_key_missing", "the private key is missing");
+        const problem = options.setCertificate?.(id, c) ?? (c ? null : "missing");
+        if (c) certificates.set(id, { ...c, privateKey });
+        else certificates.delete(id);
+        return { publisherValidUntil: null, certificate: null, problem };
       },
       async remove(id: string, o?: { deleteFiles?: boolean }) {
         scope("torrents:remove");
@@ -538,6 +567,8 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     bans,
     /** The peers the plugin added. */
     addedPeers,
+    /** The certificates the plugin gave SSL torrents, by id, with their private keys. */
+    certificates,
     /** The speed limits the plugin set. */
     speedLimits,
     /** Every request the plugin's `fetch` made (and was allowed to make). */

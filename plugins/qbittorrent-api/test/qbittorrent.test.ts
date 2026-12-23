@@ -66,6 +66,10 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
       const outcome = (p: string) => (p.startsWith("192.0.2.66:") ? "banned" : "connecting");
       return { peers: peers.map((address) => ({ address, outcome: outcome(address), detail: null })) };
     },
+    setCertificate: (_, c) => {
+      if (c?.certificate.startsWith("not")) throw new ApitorrentError("certificate_unreadable", "it can't be read");
+      return null;
+    },
     control: (c) => {
       const why = refuse(c, host.torrents.find((t) => t.id === c.id));
       if (why) throw new ApitorrentError("invalid_request", why);
@@ -108,6 +112,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         supersededByUpdate: false,
         waitingIn: null,
         leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false,
+        certificateProblem: null,
       };
       host.torrents.push(summary);
       details[a.id] = {
@@ -645,6 +650,48 @@ describe("changes reach apitorrent", () => {
     await host.stop();
   });
 
+  test("an SSL torrent's certificate goes in, and comes back without its key", async () => {
+    const { host, call, post, get } = await running();
+    const read = () => get(`torrents/SSLParameters?hash=${H}`);
+    const set = (certificate: string, key: string, dh: string, hash = H) =>
+      post("torrents/setSSLParameters", { hash, ssl_certificate: certificate, ssl_private_key: key, ssl_dh_params: dh });
+    expect(await read()).toEqual({ ssl_certificate: "", ssl_private_key: "", ssl_dh_params: "" });
+    // There is no key to keep yet.
+    expect((await set("cert", "", "")).status).toBe(400);
+    expect(await set("cert\n", "key\n", "dh\n")).toEqual({ status: 200, text: "" });
+    const stored = { ssl_certificate: "cert\n", ssl_private_key: "", ssl_dh_params: "dh\n" };
+    expect(await read()).toEqual(stored);
+    // What was read can be sent back, and the key stays.
+    expect((await post("torrents/setSSLParameters", { hash: H, ...stored })).status).toBe(200);
+    expect(host.certificates.get(H)).toEqual({ certificate: "cert\n", privateKey: "key\n", dhParams: "dh\n" });
+
+    expect(await set("not one", "key", "dh")).toEqual({ status: 400, text: "it can't be read" });
+    expect((await set("", "key", "dh")).status).toBe(400);
+    expect((await set("cert", "key", "dh", "0".repeat(40))).status).toBe(404);
+    expect((await post("torrents/setSSLParameters", { hash: H, ssl_certificate: "cert" })).status).toBe(400);
+    expect((await call("GET", `torrents/SSLParameters?hash=${"0".repeat(40)}`)).status).toBe(404);
+    expect((await call("POST", "torrents/setSSLParameters", { hash: H, ...stored }, reader)).status).toBe(403);
+    await host.stop();
+  });
+
+  test("a certificate comes with the SSL torrent it is for, and no other", async () => {
+    const { host } = await running();
+    const given = { ssl_certificate: "cert", ssl_private_key: "key", ssl_dh_params: "" };
+    const addFile = async (torrent: string) => {
+      const form = new FormData();
+      form.set("torrents", new File([torrent], "a.torrent"));
+      for (const [k, v] of Object.entries(given)) form.set(k, v);
+      const request = new Request("http://x/", { method: "POST", body: form });
+      const headers = { "content-type": request.headers.get("content-type")! };
+      const r = await host.request("POST", "/api/v2/torrents/add", { caller: admin, headers, body: new Uint8Array(await request.arrayBuffer()) });
+      expect(await r.text()).toBe("Ok.");
+      return host.added.at(-1)!.certificate;
+    };
+    expect(await addFile("d4:infod8:ssl-cert4:rootee")).toEqual({ certificate: "cert", privateKey: "key", dhParams: undefined });
+    expect(await addFile("d4:infod4:name4:rootee")).toBeUndefined();
+    await host.stop();
+  });
+
   test("new trackers go in tiers, and those it has are left alone", async () => {
     const { host, post, detail } = await running();
     const own = "https://tracker.example/announce";
@@ -707,6 +754,8 @@ describe("changes reach apitorrent", () => {
     } as unknown as AppInfo;
     expect(preferences(info)).toMatchObject({
       dl_limit: 100,
+      ssl_enabled: true,
+      ssl_listen_port: 1,
       up_limit: 0,
       alt_dl_limit: 10,
       alt_up_limit: 20,

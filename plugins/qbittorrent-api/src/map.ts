@@ -481,6 +481,9 @@ export function preferences(app: AppInfo) {
     queueing_enabled: queueing(app),
     save_path: app.downloadDir,
     scheduler_enabled: speeds.alt.scheduled,
+    // SSL torrents share the ordinary port.
+    ssl_enabled: true,
+    ssl_listen_port: app.peerPort,
     start_paused_enabled: false,
     temp_path: unfinished.folder,
     temp_path_enabled: unfinished.folder !== "",
