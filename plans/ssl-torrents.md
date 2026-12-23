@@ -135,4 +135,13 @@ OpenSSL 3.4). webpki refuses them as leaves. We say so when one is given.
 - The torrent list is up to a second behind, so a problem shows there a moment after the answer to
   `PUT /torrents/{id}/certificate` says it.
 
+- The interface was tried in a headless browser against a real daemon on Windows (2026-12-23): a
+  torrent added with a certificate for another one says so, and it starts once the right one is
+  pasted. The debug daemon needs a bigger stack for this (`ISSUES.md`).
+- `cargo test` without `--locked` hides an outdated `Cargo.lock`.
+- Migration 35 is free here. If step 20 lands first with 35, this one becomes 36: the comment in
+  `db.rs`, and its place in the list.
+
 ## Open questions
+
+None.
