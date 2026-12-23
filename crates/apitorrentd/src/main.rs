@@ -391,8 +391,14 @@ fn is_the_command() -> bool {
     name.is_some_and(|n| n.file_stem().is_some_and(|n| n == "apitorrent"))
 }
 
+fn main() -> ExitCode {
+    // Before the runtime starts its threads.
+    apitorrent_memory::limit_pools();
+    run()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn run() -> ExitCode {
     if is_the_command() {
         return apitorrent_cli::main().await;
     }
@@ -595,6 +601,8 @@ async fn main() -> ExitCode {
         tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
         return ExitCode::FAILURE;
     }
+    #[cfg(target_os = "linux")]
+    let folder = apitorrent_mount::Keeper::start(core.clone());
     core.run_programs(programs);
     core.look_up_countries();
     apitorrent_memory::keep_trimmed();
@@ -650,6 +658,11 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    // Off until the settings turn it on.
+    let tvs = tokio::spawn(apitorrent_server::serve_tvs(
+        core.clone(),
+        shutdown_signal(),
+    ));
     let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
     let result = match Server::bind(core.clone(), server, tls).await {
         Ok(listening) => {
@@ -662,6 +675,13 @@ async fn main() -> ExitCode {
     if let Some(p) = &plugins {
         p.shutdown().await;
     }
+    // It says goodbye to the TVs, unless the server ended by itself.
+    if result.is_err() {
+        tvs.abort();
+    }
+    let _ = tvs.await;
+    #[cfg(target_os = "linux")]
+    folder.stop().await;
     if let Err(e) = core.shutdown().await {
         tracing::error!(error = %e, "shutdown failed");
     }

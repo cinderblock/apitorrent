@@ -7,7 +7,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { desktop, isDesktop, type ProfileView } from "./desktop/bridge";
 import { useSpaceContext } from "./spaces/context";
 
-interface DesktopTarget {
+export interface DesktopTarget {
+  id: string;
   name: string;
   detail: string | null;
   local: boolean;
@@ -42,7 +43,7 @@ export function refreshDesktopTarget(): void {
   void desktop.state().then(
     (s) => {
       const active = s.profiles.find((p) => p.id === s.connection?.profileId);
-      publish(active ? { name: active.name, detail: detailOf(active), local: active.mode === "local" } : null);
+      publish(active ? { id: active.id, name: active.name, detail: detailOf(active), local: active.mode === "local" } : null);
     },
     () => {},
   );

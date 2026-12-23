@@ -44,35 +44,32 @@ through the package manager they use. Three parts, each pushed to `master` when 
 **3. Packages**
 - [x] Check what is done; fix the plan
 - [x] Portable Linux binaries, `.deb`, `.rpm`
-- [ ] apt and dnf repository on GitHub Pages: ready, waits for the user's yes to make the signing key, then for a release
+- [x] apt and dnf repository on GitHub Pages, live with 0.4.0
 - [x] Homebrew formula and cask, tapped from this repository
 - [x] Synology, Unraid, TrueNAS, QNAP
 - [x] Install, upgrade, and removal tested in containers (x86-64): Debian 12 and 13, Ubuntu 22.04 and 26.04, Rocky
   Linux 8 and 10, Fedora. The ARM64 program builds, and needs the same glibc 2.28; its packages weren't installed anywhere
 
-**4. End** ← current
-- [ ] Tick step 16 in `feature-gaps.md`: when the apt and dnf repository is live (questions 1 to 3). Steps 1 to 15 are
-  ticked.
-- Not tried yet: `release.yml` with the new build steps on GitHub's runners. A manual run makes a draft release, so it
-  waits for question 3 too.
+**4. End**
+- [x] Signing key, Pages, and release 0.4.0 (the user's yes, 2026-12-21; tagged on `4c6b4fdd`, published 11:49 PM PST)
+- [x] Draft and published release smoke-tested (`smoke.yml`): packages on x86-64 and ARM64, Homebrew on a Mac and Linux
+- [x] All 16 steps of `feature-gaps.md` ticked
 
 ## Findings
 
 - qBittorrent reports a disk it can't read as -1 free bytes, so that is the neutral value.
 - qBitController 2.3.1's flatpak runs headless: its launcher crashes, but the same classes start with a normal
   Java 21 under Xvfb (`SKIKO_RENDER_API=SOFTWARE`), and `servers.json` sets the server up without clicking.
+- GitHub lets only the default branch deploy to Pages. A release runs from its tag, so the `github-pages` environment
+  also allows `v*` tags.
+- The first Packages run failed with `mkdir: packages: File exists`: the checkout has a folder of that name.
+- systemd mounts a new `/tmp` in Debian 13 and Fedora containers, over files copied there before.
+- `gpg --export` writes the same key with other bytes, so the site publishes `release/package-signing.asc` itself.
 - The plugin showed every file at the normal priority as "high": 4 is normal here.
 
-## Open questions for the user
+## Decided
 
-1. **Make the package signing key:** `bun scripts/package-signing-key.ts` stores two Actions secrets and writes
-   `release/package-signing.asc`. Recommended: yes. Without it there is no apt or dnf repository.
-2. **Turn on GitHub Pages** for the repository (source: GitHub Actions), at `https://cinderblock.github.io/apitorrent/`.
-   Recommended: yes, together with 1.
-3. **Cut the next release.** It brings the first daemon packages, the portable Linux programs, and the `apitorrent`
-   command to Homebrew.
-4. **A repository `homebrew-apitorrent`** would shorten the tap to `brew tap cinderblock/apitorrent`. Recommended: no, the
-   longer command works.
+- No `homebrew-apitorrent` repository, and nothing submitted to other projects (not approved, 2026-12-21).
 
 ## Things not to do
 

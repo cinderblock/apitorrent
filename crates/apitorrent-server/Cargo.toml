@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 apitorrent-auth.workspace = true
 apitorrent-core.workspace = true
+apitorrent-dlna.workspace = true
 apitorrent-log.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-tls.workspace = true
@@ -25,8 +26,16 @@ getrandom = "0.4"
 ipnet = "2"
 # Gzip for large sync messages.
 flate2 = "1"
+# Times that an assistant can read.
+jiff = "1.1"
+# The Model Context Protocol, from its own project. Its other parts sign in to other servers or
+# start programs.
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
+# How the assistants' tools describe their arguments. The version rmcp uses.
+schemars = "1"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 socket2 = { workspace = true, features = ["all"] }
 thiserror.workspace = true
 tokio.workspace = true
@@ -43,13 +52,14 @@ jsonschema.workspace = true
 data-encoding.workspace = true
 # The software authenticator in the tests; the same version webauthn-rs uses.
 p256 = "0.14"
-sha2.workspace = true
 apitorrent-engine.workspace = true
 apitorrent-metainfo.workspace = true
 base64.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
 http-body-util = "0.1"
+# A client for the MCP tests.
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 # The TLS tests: a test CA, a strict rustls client, and raw HTTP/1.1 and HTTP/2.
 bytes.workspace = true
 hyper = { version = "1", features = ["client", "http1", "http2"] }
@@ -58,6 +68,8 @@ rcgen.workspace = true
 tracing-subscriber.workspace = true
 rustls.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+rars = { version = "0.13", default-features = false, features = ["encryption", "write"] }
+tar = { version = "0.4", default-features = false }
 # The ACME test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
 

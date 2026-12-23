@@ -37,13 +37,9 @@ pub fn identity(path: &Path) -> io::Result<FileIdentity> {
 
 /// The identity of the file at `path`. Symbolic links are followed.
 #[cfg(windows)]
-#[allow(unsafe_code)]
 pub fn identity(path: &Path) -> io::Result<FileIdentity> {
     use std::os::windows::fs::OpenOptionsExt;
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
-    };
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
 
     // No access rights are needed to read the file's information, and sharing everything
     // means this never gets in the way of anyone else's handle.
@@ -52,6 +48,18 @@ pub fn identity(path: &Path) -> io::Result<FileIdentity> {
         .share_mode(7)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
+    identity_of(&f)
+}
+
+/// The identity of an open file.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn identity_of(f: &std::fs::File) -> io::Result<FileIdentity> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: the handle is a valid open file for the duration of the call, and `info` is a
     // properly sized, writable structure.

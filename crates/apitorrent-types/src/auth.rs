@@ -46,6 +46,21 @@ pub enum TokenScope {
     Full,
 }
 
+/// Where an API token works. Its [`TokenScope`] says whether it may change things there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TokenPurpose {
+    /// The whole API, for scripts and other apps.
+    #[default]
+    Api,
+    /// Only `/mcp`, for an AI assistant (the Model Context Protocol).
+    Assistant,
+    /// Only the shared media (`/media/shared`), for another server that shows it to TVs. It
+    /// can't change anything, whatever its scope was asked to be.
+    Media,
+}
+
 /// How a session was signed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -232,6 +247,9 @@ pub struct PasskeyInfo {
 pub struct CreateTokenRequest {
     pub name: String,
     pub scope: TokenScope,
+    /// Where it works: everywhere when left out.
+    #[serde(default)]
+    pub purpose: TokenPurpose,
     /// Omit for a token that lasts until revoked.
     #[serde(default)]
     pub expires_in_days: Option<u32>,
@@ -244,6 +262,7 @@ pub struct ApiTokenInfo {
     pub id: String,
     pub name: String,
     pub scope: TokenScope,
+    pub purpose: TokenPurpose,
     /// The first characters of the token, to tell tokens apart.
     pub prefix: String,
     #[ts(type = "number")]

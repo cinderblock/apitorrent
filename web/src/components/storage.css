@@ -68,6 +68,7 @@
 .storage-mount {
   font-weight: 600;
   overflow-wrap: anywhere;
+  justify-content: space-between;
 }
 
 .storage-rows {

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use apitorrent_types::ssl::CertificateFiles;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, params};
 
 use super::{Database, ImportedRow, MIGRATIONS};
@@ -10,13 +11,14 @@ use crate::seeding::SeedState;
 
 /// What a backup holds; every other table is emptied. New tables stay out until someone puts
 /// them here.
-const TABLES: [&str; 7] = [
+const TABLES: [&str; 8] = [
     "torrents",
     "spaces",
     "seeding",
     "superseded",
     "imported",
     "unpacks",
+    "certificates",
     "meta",
 ];
 
@@ -71,6 +73,7 @@ pub(crate) struct Extras {
     pub superseded: Option<(String, bool)>,
     /// Its archives, and how each is doing, as JSON.
     pub unpacks: Vec<(String, String)>,
+    pub certificate: Option<CertificateFiles>,
 }
 
 impl Database {
@@ -168,6 +171,7 @@ impl Database {
             .collect::<rusqlite::Result<_>>()?;
         Ok(Extras {
             unpacks,
+            certificate: self.certificate(key)?,
             seed,
             files,
             forced,

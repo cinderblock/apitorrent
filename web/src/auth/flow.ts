@@ -57,15 +57,20 @@ export class Cancelled extends Error {
  * problems (`invalid_request`, `conflict`) keep the server's own English message.
  */
 function describeApiError(e: ApiRequestError): string {
-  switch (e.code) {
+  if (e.code === "rate_limited" && e.retryAfter !== null) {
+    return plural(e.retryAfter, {
+      one: "Too many attempts. Try again in # second.",
+      other: "Too many attempts. Try again in # seconds.",
+    });
+  }
+  return describeCode(e.code) ?? e.message;
+}
+
+/** What an API error's code says, where that is all there is to say. */
+export function describeCode(code: string): string | null {
+  switch (code) {
     case "unauthorized":
       return t`That didn't work. Check your passkey or password and try again.`;
-    case "rate_limited":
-      if (e.retryAfter === null) return e.message;
-      return plural(e.retryAfter, {
-        one: "Too many attempts. Try again in # second.",
-        other: "Too many attempts. Try again in # seconds.",
-      });
     case "invalid_setup_token":
       return t`The setup token is wrong or has expired.`;
     case "file_checking":
@@ -88,8 +93,31 @@ function describeApiError(e: ApiRequestError): string {
       return t`None of these files are finished yet.`;
     case "too_many_downloads":
       return t`Too many files are being sent at once. Close a player, or wait for a download to finish.`;
+    case "archive_password_needed":
+    case "archive_wrong_password":
+      return t`The archive needs a password. Enter it in the torrent's Files tab.`;
+    case "archive_busy":
+      return t`Too many files are being unpacked at once. Close a player, or wait for a download to finish.`;
+    case "archive_reading":
+      return t`The archive is still being read. Try again in a moment.`;
+    case "certificate_missing":
+      return t`No certificate was found. Add the one the publisher gave you, in PEM format.`;
+    case "certificate_unreadable":
+      return t`The certificate can't be read. It may be damaged or incomplete. Try adding the full certificate again, or ask the publisher for a new copy.`;
+    case "certificate_version":
+      return t`This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate.`;
+    case "private_key_missing":
+      return t`Add the certificate's private key too.`;
+    case "private_key_locked":
+      return t`The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again.`;
+    case "private_key_unreadable":
+      return t`The private key can't be read. It may be damaged, incomplete, or in an unsupported format. Try adding it again, or ask the publisher for a new one.`;
+    case "private_key_mismatch":
+      return t`The private key doesn't match the certificate. Add the matching certificate and private key from the publisher.`;
+    case "private_torrent":
+      return t`This is a private torrent. Its peers come only from its trackers, so you can't add peers manually.`;
   }
-  return e.message;
+  return null;
 }
 
 /** A message for the user, from an API error or a WebAuthn `DOMException`. */

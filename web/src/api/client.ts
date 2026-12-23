@@ -6,8 +6,11 @@ import type { AltSpeedsStatus } from "./generated/AltSpeedsStatus";
 import type { AnnounceReport } from "./generated/AnnounceReport";
 import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
+import type { AddPeersReport } from "./generated/AddPeersReport";
+import type { AddPeersRequest } from "./generated/AddPeersRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
+import type { ArchiveContents } from "./generated/ArchiveContents";
 import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
 import type { BlocklistStatus } from "./generated/BlocklistStatus";
@@ -15,9 +18,15 @@ import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
+import type { CrossSeedAdded } from "./generated/CrossSeedAdded";
+import type { CrossSeedOverview } from "./generated/CrossSeedOverview";
+import type { CrossSeedState } from "./generated/CrossSeedState";
 import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
+import type { AddMediaServerRequest } from "./generated/AddMediaServerRequest";
+import type { MediaServer } from "./generated/MediaServer";
+import type { MediaStatus } from "./generated/MediaStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SearchSources } from "./generated/SearchSources";
 import type { SearchState } from "./generated/SearchState";
@@ -25,6 +34,8 @@ import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { PeerCountriesStatus } from "./generated/PeerCountriesStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { SetArchiveFilesRequest } from "./generated/SetArchiveFilesRequest";
+import type { SetArchivePasswordRequest } from "./generated/SetArchivePasswordRequest";
 import type { TransferHistory } from "./generated/TransferHistory";
 import type { HistoryRange } from "./generated/HistoryRange";
 import type { MemoryUsage } from "./generated/MemoryUsage";
@@ -75,6 +86,7 @@ import type { RestoreRequest } from "./generated/RestoreRequest";
 import type { TrashReport } from "./generated/TrashReport";
 import type { TrashStatus } from "./generated/TrashStatus";
 import type { SetNameRequest } from "./generated/SetNameRequest";
+import type { SetNetworkRequest } from "./generated/SetNetworkRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
@@ -89,12 +101,16 @@ import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { CertificateFiles } from "./generated/CertificateFiles";
+import type { SslStatus } from "./generated/SslStatus";
 import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
+import type { TorrentNetwork } from "./generated/TorrentNetwork";
 import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
+import type { ReadOnlyFolderStatus } from "./generated/ReadOnlyFolderStatus";
 import type { RemovedFiles } from "../components/trash";
 import { currentPrefix, serverBase } from "../spaces/prefix";
 import { desktop, isDesktop } from "../desktop/bridge";
@@ -165,9 +181,9 @@ export function torrentFilePath(id: string): string {
   return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
 }
 
-/** Where the content of one of a torrent's files is. */
-export function fileContentPath(id: string, index: number): string {
-  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}/content`;
+/** Where the content of one of a torrent's files is, or of file `number` in the archive that starts with it. */
+export function fileContentPath(id: string, index: number, number: number | null = null): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}${number === null ? "" : `/archive/${number}`}/content`;
 }
 
 /** Where a torrent's finished files are, as a zip: the `files` named (`0-9,12`), or all of them. */
@@ -360,6 +376,8 @@ export const api = {
   previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
     requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
+  /** How the read-only folder for other programs is doing (server admins only). */
+  readOnlyFolder: () => request<ReadOnlyFolderStatus>("GET", "/read-only-folder"),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),
   /** Show the torrent under another name; null goes back to its own. Its files keep theirs. */
@@ -369,6 +387,11 @@ export const api = {
     request<void>("POST", `/torrents/${enc(id)}/rename`, { from, to } satisfies RenamePathRequest),
   /** This space's announce tiers for the torrent (each URL once). */
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
+  /** Try these peers now, `address:port` each. Answers after a few seconds what became of each one. */
+  addPeers: (id: string, peers: string[]) => request<AddPeersReport>("POST", `/torrents/${enc(id)}/peers`, { peers } satisfies AddPeersRequest),
+  /** Give an SSL torrent the certificate its peers see. Without a private key, the server keeps the one it has. */
+  setCertificate: (id: string, files: CertificateFiles) => request<SslStatus>("PUT", `/torrents/${enc(id)}/certificate`, files),
+  removeCertificate: (id: string) => request<SslStatus>("DELETE", `/torrents/${enc(id)}/certificate`),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */
   tls: () => request<TlsStatus>("GET", "/tls"),
   /** A torrent's own seed limits; null follows its group's or the instance's. */
@@ -379,6 +402,8 @@ export const api = {
   setSequential: (id: string, files: SequentialFile[]) => request<void>("PUT", `/torrents/${enc(id)}/sequential`, { files }),
   /** Fetch each wanted file's first and last piece first, for previews. */
   setFirstLast: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/first-last`, { on }),
+  /** Move a torrent to the Internet, I2P, or both. */
+  setNetwork: (id: string, network: TorrentNetwork) => request<void>("PUT", `/torrents/${enc(id)}/network`, { network } satisfies SetNetworkRequest),
   /** Super-seed the torrent (BEP 16). */
   setSuperSeed: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/super-seed`, { on }),
   /** A torrent's own move-when-complete setting; null follows its group's or the instance's. */
@@ -387,6 +412,15 @@ export const api = {
   setUnpack: (id: string, settings: Unpack | null) => request<void>("PUT", `/torrents/${enc(id)}/unpack`, { settings }),
   /** Unpack every complete archive in it that isn't, whatever the settings say. */
   unpackTorrent: (id: string, req: UnpackRequest) => request<void>("POST", `/torrents/${enc(id)}/unpack`, req),
+  /** What is in the archive that starts with file `first`: as much as is known, up to `limit` files. */
+  archiveContents: (id: string, first: number, limit: number | null) =>
+    request<ArchiveContents>("GET", `/torrents/${enc(id)}/files/${first}/archive${limit === null ? "" : `?limit=${limit}`}`),
+  /** Download only these files of an archive, by their numbers; null downloads all of it. */
+  setArchiveFiles: (id: string, first: number, files: number[] | null) =>
+    request<void>("PUT", `/torrents/${enc(id)}/files/${first}/archive/wanted`, { files } satisfies SetArchiveFilesRequest),
+  /** The password of a torrent's archives; null forgets it. */
+  setArchivePassword: (id: string, password: string | null) =>
+    request<void>("PUT", `/torrents/${enc(id)}/archivePassword`, { password } satisfies SetArchivePasswordRequest),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
   /** Change torrents' tags; the ones the edit doesn't name stay. */
@@ -405,6 +439,15 @@ export const api = {
     request<void>("POST", `/torrents/${enc(id)}/held/release`, { files: files ?? null }),
 };
 
+/** `/api/v1/media`: the media server for TVs, and the other servers whose media it shows
+    (server admins only). */
+export const mediaApi = {
+  status: () => request<MediaStatus>("GET", "/media/status"),
+  /** The server is asked first, so a wrong address or token is refused. */
+  addServer: (req: AddMediaServerRequest) => request<MediaServer>("POST", "/media/servers", req),
+  removeServer: (id: string) => request<void>("DELETE", `/media/servers/${enc(id)}`),
+};
+
 /** `/api/v1/library`: dedupe and library folders (server admins only). */
 export const libraryApi = {
   status: () => request<LibraryStatus>("GET", "/library"),
@@ -413,6 +456,18 @@ export const libraryApi = {
   addFolder: (path: string) => request<LibraryFolder>("POST", "/library/folders", { path }),
   removeFolder: (id: number) => request<void>("DELETE", `/library/folders/${id}`),
   rescanFolder: (id: number) => request<void>("POST", `/library/folders/${id}/scan`),
+};
+
+/** Looking for torrents on the space's other indexers, to seed what matches (who may add torrents). */
+export const crossSeedApi = {
+  overview: () => request<CrossSeedOverview>("GET", "/cross-seed"),
+  state: (id: string) => request<CrossSeedState>("GET", `/torrents/${enc(id)}/cross-seed`),
+  /** Search when its turn comes. Within an hour of the last time, it answers with what that found. */
+  start: (id: string) => request<CrossSeedState>("POST", `/torrents/${enc(id)}/cross-seed`),
+  /** Add a match that wasn't added, and download what is missing. */
+  add: (id: string, match: string) => request<CrossSeedAdded>("POST", `/torrents/${enc(id)}/cross-seed/${enc(match)}`),
+  /** Take a match off the list. */
+  dismiss: (id: string, match: string) => request<void>("DELETE", `/torrents/${enc(id)}/cross-seed/${enc(match)}`),
 };
 
 /** `/api/v1/trash`: what is in the server's trash (server admins only). */

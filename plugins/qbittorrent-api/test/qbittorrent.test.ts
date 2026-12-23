@@ -18,6 +18,7 @@ import {
   topFolder,
   torrentInfo,
   torrentPeers,
+  torrentTrackers,
 } from "../src/map";
 import { cleanPath, joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
@@ -61,6 +62,15 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
     pieces: { [MAGNET_HASH]: [2, 1, 0, 3] },
     torrentFiles: { [MAGNET_HASH]: TORRENT },
     tokens: { [TOKEN]: admin, [READ_TOKEN]: reader },
+    addPeers: (_, peers) => {
+      if (refusePeers) throw new ApitorrentError("private_torrent", "its peers come from its tracker alone");
+      const outcome = (p: string) => (p.startsWith("192.0.2.66:") ? "banned" : "connecting");
+      return { peers: peers.map((address) => ({ address, outcome: outcome(address), detail: null })) };
+    },
+    setCertificate: (_, c) => {
+      if (c?.certificate.startsWith("not")) throw new ApitorrentError("certificate_unreadable", "it can't be read");
+      return null;
+    },
     control: (c) => {
       const why = refuse(c, host.torrents.find((t) => t.id === c.id));
       if (why) throw new ApitorrentError("invalid_request", why);
@@ -102,7 +112,8 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         supersededBy: null,
         supersededByUpdate: false,
         waitingIn: null,
-        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
+        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false,
+        certificateProblem: null, network: "internet",
       };
       host.torrents.push(summary);
       details[a.id] = {
@@ -124,7 +135,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         countriesFrom: "geoip",
         firstLast: false,
         superSeed: false,
-        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null, nextAnnounceAt: null }],
+        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null, nextAnnounceAt: null, unused: false }],
         seedLimits: null,
         effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
         seedingSecs: 0,
@@ -371,6 +382,9 @@ describe("what the conversations leave behind", () => {
   });
 });
 
+/** Have apitorrent refuse added peers, as it does for a private torrent. */
+let refusePeers = false;
+
 /** The plugin running over `app()`, with one magnet added, called as an admin. */
 async function running(refuse?: Parameters<typeof app>[0]) {
   const a = app(refuse);
@@ -453,7 +467,9 @@ describe("changes reach apitorrent", () => {
       ["torrents/setDownloadPath", { id: H, path: `${DOWNLOADS}/x` }, 404, /Not Found/],
       ["app/setPreferences", { json: "{}" }, 404, /Not Found/],
       ["torrents/setAutoManagement", { hashes: H, enable: "true" }, 404, /Not Found/],
-      ["torrents/addPeers", { hashes: H, peers: "192.0.2.1:1" }, 404, /Not Found/],
+      ["torrents/addPeers", { hashes: H }, 400, /peers/],
+      ["torrents/addPeers", { peers: "192.0.2.1:1" }, 400, /hashes/],
+      ["torrents/addPeers", { hashes: H, peers: "192.0.2.1|tracker.example:1|2001:db8::1:1|192.0.2.256:1|192.0.2.1:0|[192.0.2.1]:1" }, 400, /^No valid peers were specified$/],
       ["torrents/add", { urls: MAGNET2, stopCondition: "MetadataReceived" }, 409, /Add it paused/],
       ["torrents/add", { urls: MAGNET2, stopCondition: "FilesChecked" }, 409, /after its files are checked/],
       ["torrents/add", { urls: MAGNET2, shareLimitsMode: "MatchAll" }, 409, /first limit/],
@@ -617,6 +633,66 @@ describe("changes reach apitorrent", () => {
     await host.stop();
   });
 
+  test("added peers are counted as qBittorrent does", async () => {
+    const { host, post } = await running();
+    const add = async (hashes: string, peers: string) => {
+      const r = await post("torrents/addPeers", { hashes, peers });
+      expect(r.status).toBe(200);
+      return JSON.parse(r.text);
+    };
+    expect(await add(H, "192.0.2.1:6881| [2001:db8::1]:51413 |nonsense")).toEqual({ [H]: { added: 2, failed: 1 } });
+    expect(host.addedPeers.flatMap((p) => p.peers)).toEqual(["192.0.2.1:6881", "[2001:db8::1]:51413"]);
+    // The first of these is banned.
+    expect(await add("all", "192.0.2.66:1|192.0.2.2:1")).toEqual({ [H]: { added: 1, failed: 1 } });
+    expect(await add("0".repeat(40), "192.0.2.1:1")).toEqual({});
+    refusePeers = true;
+    expect(await add(H, "192.0.2.1:1")).toEqual({ [H]: { added: 0, failed: 1 } });
+    refusePeers = false;
+    await host.stop();
+  });
+
+  test("an SSL torrent's certificate goes in, and comes back without its key", async () => {
+    const { host, call, post, get } = await running();
+    const read = () => get(`torrents/SSLParameters?hash=${H}`);
+    const set = (certificate: string, key: string, dh: string, hash = H) =>
+      post("torrents/setSSLParameters", { hash, ssl_certificate: certificate, ssl_private_key: key, ssl_dh_params: dh });
+    expect(await read()).toEqual({ ssl_certificate: "", ssl_private_key: "", ssl_dh_params: "" });
+    // There is no key to keep yet.
+    expect((await set("cert", "", "")).status).toBe(400);
+    expect(await set("cert\n", "key\n", "dh\n")).toEqual({ status: 200, text: "" });
+    const stored = { ssl_certificate: "cert\n", ssl_private_key: "", ssl_dh_params: "dh\n" };
+    expect(await read()).toEqual(stored);
+    // What was read can be sent back, and the key stays.
+    expect((await post("torrents/setSSLParameters", { hash: H, ...stored })).status).toBe(200);
+    expect(host.certificates.get(H)).toEqual({ certificate: "cert\n", privateKey: "key\n", dhParams: "dh\n" });
+
+    expect(await set("not one", "key", "dh")).toEqual({ status: 400, text: "it can't be read" });
+    expect((await set("", "key", "dh")).status).toBe(400);
+    expect((await set("cert", "key", "dh", "0".repeat(40))).status).toBe(404);
+    expect((await post("torrents/setSSLParameters", { hash: H, ssl_certificate: "cert" })).status).toBe(400);
+    expect((await call("GET", `torrents/SSLParameters?hash=${"0".repeat(40)}`)).status).toBe(404);
+    expect((await call("POST", "torrents/setSSLParameters", { hash: H, ...stored }, reader)).status).toBe(403);
+    await host.stop();
+  });
+
+  test("a certificate comes with the SSL torrent it is for, and no other", async () => {
+    const { host } = await running();
+    const given = { ssl_certificate: "cert", ssl_private_key: "key", ssl_dh_params: "" };
+    const addFile = async (torrent: string) => {
+      const form = new FormData();
+      form.set("torrents", new File([torrent], "a.torrent"));
+      for (const [k, v] of Object.entries(given)) form.set(k, v);
+      const request = new Request("http://x/", { method: "POST", body: form });
+      const headers = { "content-type": request.headers.get("content-type")! };
+      const r = await host.request("POST", "/api/v2/torrents/add", { caller: admin, headers, body: new Uint8Array(await request.arrayBuffer()) });
+      expect(await r.text()).toBe("Ok.");
+      return host.added.at(-1)!.certificate;
+    };
+    expect(await addFile("d4:infod8:ssl-cert4:rootee")).toEqual({ certificate: "cert", privateKey: "key", dhParams: undefined });
+    expect(await addFile("d4:infod4:name4:rootee")).toBeUndefined();
+    await host.stop();
+  });
+
   test("new trackers go in tiers, and those it has are left alone", async () => {
     const { host, post, detail } = await running();
     const own = "https://tracker.example/announce";
@@ -679,6 +755,8 @@ describe("changes reach apitorrent", () => {
     } as unknown as AppInfo;
     expect(preferences(info)).toMatchObject({
       dl_limit: 100,
+      ssl_enabled: true,
+      ssl_listen_port: 1,
       up_limit: 0,
       alt_dl_limit: 10,
       alt_up_limit: 20,
@@ -698,6 +776,7 @@ describe("changes reach apitorrent", () => {
     expect([topFolder("", ""), topFolder(undefined, undefined)]).toEqual([undefined, undefined]);
     alt.on = true;
     expect(rateLimits(info)).toEqual({ download: 10, upload: 20 });
+    expect(preferences({ ...info, reserveSpace: true })).toMatchObject({ preallocate_all: true });
     expect(preferences({ ...info, unfinished: { folder: "", ending: false } })).toMatchObject({ temp_path: "", temp_path_enabled: false });
   });
 });
@@ -811,6 +890,22 @@ describe("pieces", () => {
     return { t, d: { summary: t, files: [], trackers: [], trackerStatus: [], countriesFrom: "geoip" } as unknown as TorrentDetail };
   };
 
+  test("a torrent on I2P only has no DHT, and its peers have names there", () => {
+    const { t, d } = one();
+    t.network = "i2p";
+    const tracker = { tier: 0, peers: null, seeders: null, leechers: null, error: null, warning: null, nextAnnounceAt: null, notes: [] };
+    d.trackerStatus = [
+      { ...tracker, url: "http://tracker.i2p/a", unused: false },
+      { ...tracker, url: "udp://tracker.example:1", unused: true },
+    ] as TorrentDetail["trackerStatus"];
+    expect(torrentTrackers(t, d).map((x) => x.status)).toEqual([0, 2, 0, 1, 0]);
+    const name = "a".repeat(52);
+    d.peers = [{ client: "", progress: 0, downloadRate: 0, uploadRate: 0, downloaded: 0, uploaded: 0, country: null, address: `${name}.b32.i2p`, flags: "O" }];
+    const peer = torrentPeers(t, d, 1).peers[`${name}.b32.i2p`];
+    expect(peer).toMatchObject({ i2p_dest: `${name}.b32.i2p` });
+    expect(peer).not.toHaveProperty("ip");
+  });
+
   test("peers as qBittorrent lists them", () => {
     const { t, d } = one();
     const peer = { client: "x", progress: 0.5, downloadRate: 1, uploadRate: 2, downloaded: 3, uploaded: 4, country: null };
@@ -850,8 +945,21 @@ describe("pieces", () => {
       flags: "K ? I",
       relevance: 1,
     });
+    d.peers = [{ ...peer, address: "192.0.2.7:51413", flags: "OWE" }];
+    expect(torrentPeers(t, d, 8).peers["192.0.2.7:51413"]).toMatchObject({ ip: "192.0.2.7", connection: "WebRTC" });
     expect(splitAddress("2001:db8::1")).toBeUndefined();
     expect(splitAddress("192.0.2.1")).toBeUndefined();
+  });
+
+  test("a WebSocket tracker works once it has counted the swarm, and is disabled while it isn't used", () => {
+    const { t, d } = one();
+    const tracker = { tier: 0, peers: null, seeders: null, leechers: null, error: null, warning: null, notes: [], nextAnnounceAt: null, unused: false };
+    d.trackerStatus = [
+      { ...tracker, url: "wss://a.example", seeders: 3, leechers: 1 },
+      { ...tracker, url: "wss://b.example" },
+      { ...tracker, url: "wss://c.example", unused: true },
+    ];
+    expect(torrentTrackers(t, d).slice(3).map((s) => s.status)).toEqual([2, 1, 0]);
   });
 
   test("places in the queue count unfinished torrents, from 1, and only while there is a queue", () => {

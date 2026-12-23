@@ -5,14 +5,23 @@
 //! only known after it was sent. Then it follows the data, and programs that unpack a zip as it
 //! arrives can only find the end of such a file when it is Deflate. That costs 5 bytes in 64
 //! KiB.
+//!
+//! One that broke off can go on: the same files, dated with the same time, make the same zip.
+//! Its tag has both, so nothing is remembered but the checksums of what was read, which save
+//! reading it all again.
 
+use std::collections::HashMap;
 use std::io;
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, Bytes};
+use crc32fast::Hasher;
+use sha2::{Digest as _, Sha256};
 use tokio::sync::mpsc;
 
-use apitorrent_core::content::ContentFile;
+use apitorrent_core::content::{ContentFile, OpenFile};
 use apitorrent_core::{Core, Key};
 
 use crate::content_routes::{Access, Slot};
@@ -72,6 +81,105 @@ pub(crate) fn items(torrent: &str, files: Vec<ContentFile>) -> (String, Vec<Item
     (name, items)
 }
 
+/// The checksum of a file's first `length` bytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Prefix {
+    crc: u32,
+    length: u64,
+}
+
+impl Prefix {
+    /// With `data` after it.
+    fn then(self, data: &[u8]) -> Self {
+        let mut crc = Hasher::new_with_initial_len(self.crc, self.length);
+        crc.update(data);
+        Self {
+            crc: crc.finalize(),
+            length: self.length + data.len() as u64,
+        }
+    }
+}
+
+/// How many torrents [`Checksums`] are kept of.
+const MOST_TORRENTS: usize = 64;
+
+/// The checksums of what went into zips, by torrent and file. What a torrent's file holds never
+/// changes, so they stay right.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Checksums(Arc<Mutex<HashMap<String, HashMap<usize, Prefix>>>>);
+
+impl Checksums {
+    fn get(&self, id: &str, index: usize) -> Prefix {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = all.get(id).and_then(|files| files.get(&index));
+        known.copied().unwrap_or_default()
+    }
+
+    /// Keep one, unless a longer one is known.
+    fn keep(&self, id: &str, index: usize, new: Prefix) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !all.contains_key(id) {
+            if all.len() >= MOST_TORRENTS
+                && let Some(any) = all.keys().next().cloned()
+            {
+                all.remove(&any);
+            }
+            all.insert(id.to_owned(), HashMap::new());
+        }
+        let known = all
+            .get_mut(id)
+            .expect("it was put there")
+            .entry(index)
+            .or_default();
+        if new.length > known.length {
+            *known = new;
+        }
+    }
+}
+
+/// Where a zip's files come from.
+pub(crate) struct Source {
+    pub core: Core,
+    pub key: Key,
+    pub checksums: Checksums,
+}
+
+impl Source {
+    async fn open(&self, item: &Item) -> io::Result<OpenFile> {
+        let file = self.core.open_file(&self.key, item.index).await;
+        file.map_err(io::Error::other)
+    }
+
+    /// The checksum of a file up to `until`, which reads what isn't known of it.
+    async fn checksum(
+        &self,
+        item: &Item,
+        until: u64,
+        file: &mut OpenFile,
+        access: &mut Access,
+    ) -> io::Result<Prefix> {
+        let mut sum = self.checksums.get(&self.key.id, item.index);
+        if sum.length > until {
+            sum = Prefix::default();
+        }
+        while sum.length < until {
+            let data = read(file, sum.length, until, access).await?;
+            sum = sum.then(&data);
+            self.checksums.keep(&self.key.id, item.index, sum);
+        }
+        Ok(sum)
+    }
+}
+
+/// The next chunk of a file, from `at` and not past `until`.
+async fn read(file: &mut OpenFile, at: u64, until: u64, access: &mut Access) -> io::Result<Bytes> {
+    if !access.holds().await {
+        return Err(io::Error::other("access was taken away"));
+    }
+    let len = usize::try_from((until - at).min(CHUNK as u64)).expect("small");
+    file.read(at, len).await.map_err(io::Error::other)
+}
+
 /// A zip still to be made.
 #[derive(Debug)]
 pub(crate) struct Zip {
@@ -102,6 +210,30 @@ impl Zip {
         }
     }
 
+    /// The zip that [`Self::tag`] gave `tag`, if `items` of torrent `id` are still what is in it.
+    pub(crate) fn tagged(id: &str, items: &[Item], tag: &str) -> Option<Self> {
+        let (_, rest) = tag.rsplit_once("-zip-")?;
+        let (time, _) = rest.split_once('-')?;
+        let secs = u32::from_str_radix(time, 16).ok()?;
+        let then = UNIX_EPOCH + std::time::Duration::from_secs(secs.into());
+        let zip = Self::new(items.to_vec(), then);
+        (zip.tag(id) == tag).then_some(zip)
+    }
+
+    /// Its `ETag`: two zips with the same one are the same, byte for byte.
+    pub(crate) fn tag(&self, id: &str) -> String {
+        let mut hash = Sha256::new();
+        for item in &self.items {
+            hash.update((item.index as u64).to_le_bytes());
+            hash.update(item.size.to_le_bytes());
+            hash.update((item.path.len() as u64).to_le_bytes());
+            hash.update(item.path.as_bytes());
+        }
+        let hash = hash.finalize();
+        let hash = u64::from_le_bytes(hash[..8].try_into().expect("8 bytes"));
+        format!("\"{id}-zip-{:x}-{hash:016x}\"", self.time.unix)
+    }
+
     /// How long the whole zip will be.
     pub(crate) fn length(&self) -> u64 {
         let mut at = 0;
@@ -116,13 +248,19 @@ impl Zip {
         at + directory + end(self.items.len(), at, directory).len() as u64
     }
 
-    /// The zip's bytes, as they are made. An error ends them short of [`Self::length`].
-    pub(crate) fn into_body(self, core: Core, key: Key, access: Access, slot: Slot) -> Body {
+    /// The zip's bytes in `part`, as they are made. An error ends them short of that.
+    pub(crate) fn into_body(
+        self,
+        from: Source,
+        part: Range<u64>,
+        access: Access,
+        slot: Slot,
+    ) -> Body {
         // One chunk waits while the last one goes out.
         let (tx, rx) = mpsc::channel(1);
         tokio::spawn(async move {
             let _slot = slot;
-            let work = self.write(&core, &key, access, &tx);
+            let work = self.write(&from, part, access, &tx);
             let result = tokio::select! {
                 r = work => r,
                 // Whoever wanted it is gone.
@@ -140,45 +278,100 @@ impl Zip {
 
     async fn write(
         &self,
-        core: &Core,
-        key: &Key,
+        from: &Source,
+        part: Range<u64>,
         mut access: Access,
         tx: &mpsc::Sender<io::Result<Bytes>>,
     ) -> io::Result<()> {
-        let mut out = Out { tx, at: 0 };
+        let mut out = Out { tx, at: 0, part };
+        // Where each file starts, and its checksum if it was needed on the way.
         let mut written = Vec::with_capacity(self.items.len());
         for item in &self.items {
+            if out.is_done() {
+                return Ok(());
+            }
             let offset = out.at;
             out.send(self.head(item)).await?;
-            let mut file = core
-                .open_file(key, item.index)
-                .await
-                .map_err(io::Error::other)?;
-            let mut crc = crc32fast::Hasher::new();
-            let mut at = 0;
-            loop {
-                if !access.holds() {
-                    return Err(io::Error::other("access was taken away"));
-                }
-                let len = usize::try_from((item.size - at).min(CHUNK as u64)).expect("small");
-                let data = file.read(at, len).await.map_err(io::Error::other)?;
-                at += len as u64;
-                crc.update(&data);
-                out.send(blocks(&data, at == item.size)).await?;
-                if at == item.size {
-                    break;
-                }
-            }
-            let crc = crc.finalize();
-            out.send(descriptor(item, crc)).await?;
-            written.push(Written { crc, offset });
+            let after = descriptor(item, 0).len() as u64;
+            let crc = if out.skips(packed_size(item.size) + after) {
+                None
+            } else {
+                Some(self.write_file(item, from, &mut access, &mut out).await?)
+            };
+            written.push((offset, crc));
+        }
+        if out.is_done() {
+            return Ok(());
         }
         let start = out.at;
-        for (item, w) in self.items.iter().zip(&written) {
-            out.send(self.entry(item, w)).await?;
+        for (item, (offset, crc)) in self.items.iter().zip(written) {
+            let crc = if let Some(crc) = crc {
+                crc
+            } else {
+                let mut file = from.open(item).await?;
+                let sum = from.checksum(item, item.size, &mut file, &mut access);
+                sum.await?.crc
+            };
+            out.send(self.entry(item, &Written { crc, offset })).await?;
         }
         let end = end(self.items.len(), start, out.at - start);
         out.send(end).await
+    }
+
+    /// Send a file's data and what goes after it, but for what is before the part asked for.
+    /// Returns its checksum.
+    async fn write_file(
+        &self,
+        item: &Item,
+        from: &Source,
+        access: &mut Access,
+        out: &mut Out<'_>,
+    ) -> io::Result<u32> {
+        let mut file = from.open(item).await?;
+        // The chunks before the one the part starts in needn't be read. The last one always is.
+        let before = out.part.start.saturating_sub(out.at) / packed_size(CHUNK as u64);
+        let before = before.min(item.size.saturating_sub(1) / CHUNK as u64);
+        let first = before * CHUNK as u64;
+        out.at += before * packed_size(CHUNK as u64);
+        let mut sum = from.checksums.get(&from.key.id, item.index);
+        // The checksum of what is sent, for when less than that is known of what came before.
+        let mut rest = (sum.length < first).then(Hasher::new);
+        let mut at = first;
+        loop {
+            let data = read(&mut file, at, item.size, access).await?;
+            if let Some(rest) = &mut rest {
+                rest.update(&data);
+            } else if let Some(new) = sum
+                .length
+                .checked_sub(at)
+                .and_then(|known| data.get(usize::try_from(known).ok()?..))
+                .filter(|new| !new.is_empty())
+            {
+                sum = sum.then(new);
+                from.checksums.keep(&from.key.id, item.index, sum);
+            }
+            at += data.len() as u64;
+            out.send(blocks(&data, at == item.size)).await?;
+            if out.is_done() {
+                // Nobody asks for the checksum any more.
+                return Ok(0);
+            }
+            if at == item.size {
+                break;
+            }
+        }
+        if let Some(rest) = rest {
+            let known = from.checksum(item, first, &mut file, access).await?;
+            let mut all = Hasher::new_with_initial_len(known.crc, known.length);
+            all.combine(&rest);
+            sum = Prefix {
+                crc: all.finalize(),
+                length: item.size,
+            };
+            from.checksums.keep(&from.key.id, item.index, sum);
+        }
+        out.send(descriptor(item, sum.crc)).await?;
+        Ok(sum.crc)
     }
 
     /// What goes before a file's data.
@@ -238,18 +431,43 @@ impl Zip {
     }
 }
 
+/// Where the zip goes: all of it is made, or passed over, but only `part` of it is sent.
 struct Out<'a> {
     tx: &'a mpsc::Sender<io::Result<Bytes>>,
+    /// Where in the zip the next bytes belong.
     at: u64,
+    part: Range<u64>,
 }
 
 impl Out<'_> {
     async fn send(&mut self, bytes: Vec<u8>) -> io::Result<()> {
-        self.at += bytes.len() as u64;
+        let length = bytes.len() as u64;
+        let within = |place: u64| {
+            let place = place.saturating_sub(self.at).min(length);
+            usize::try_from(place).expect("within what is in memory")
+        };
+        let (from, to) = (within(self.part.start), within(self.part.end));
+        self.at += length;
+        if from >= to {
+            return Ok(());
+        }
         self.tx
-            .send(Ok(bytes.into()))
+            .send(Ok(Bytes::from(bytes).slice(from..to)))
             .await
             .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    }
+
+    /// Pass over the next `length` bytes, if all of them are before the part asked for.
+    fn skips(&mut self, length: u64) -> bool {
+        let skips = self.at + length <= self.part.start;
+        if skips {
+            self.at += length;
+        }
+        skips
+    }
+
+    fn is_done(&self) -> bool {
+        self.at >= self.part.end
     }
 }
 

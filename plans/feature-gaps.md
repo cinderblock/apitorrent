@@ -65,12 +65,38 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 15. [x] **Plugins** (branch `gaps/plugins`)
     - Torrent search through Torznab; unpack archives. See
       [`search-and-unpack.md`](search-and-unpack.md).
-16. [ ] **Reach** (branch `gaps/reach`)
+16. [x] **Reach** (branch `gaps/reach`)
     - The interface in other languages; phone apps through the qBittorrent-compatible API;
       packages for Linux distros, Homebrew, and NAS systems. Submitting a package to someone
       else's project needs the user's yes for each one.
 
-The other open rows on `docs/features.md` aren't scheduled yet.
+17. [x] **Peers and disk space** (branch `gaps/peers-and-space`)
+    - Add a peer by hand: API and UI over what the engine has. Preallocate files, as a setting
+      that is off by default. See [`peers-and-space.md`](peers-and-space.md).
+18. [ ] **Finish what is partly there** (branch `gaps/partly`)
+    - Notifications: chat and push services that are missing. Cross-seed search built in.
+      Phone apps: tried on a phone, with the user, which is all
+      that is left. See [`finish-partly.md`](finish-partly.md).
+19. [x] **MCP server** (branch `gaps/mcp`)
+    - AI assistants control torrents through the Model Context Protocol, with the API's sign-in
+      and permissions.
+20. [x] **I2P** (branch `gaps/i2p`)
+    - Torrents over I2P through a router's SAM interface. An I2P torrent never touches the
+      ordinary network unless the user allows it.
+21. [x] **SSL torrents** (branch `gaps/ssl-torrents`)
+    - Torrents whose peers show a certificate from the publisher.
+22. [x] **WebTorrent peers** (branch `gaps/webtorrent`)
+    - Peers in web browsers, over WebRTC, found through WebSocket trackers.
+23. [x] **Media server for TVs (DLNA)** (branch `gaps/dlna`)
+    - Off until the user turns it on (decided 2026-12-22). DLNA has no sign-in, so the user
+      chooses what it shares and on which network.
+    - An apitorrent at home can also show the media of other apitorrent servers, such as a
+      seedbox, to the TVs on its network (asked 2026-12-22). It signs in to them like any
+      client, with a grant for reading media only.
+
+Steps 17 to 23 were approved on 2026-12-22. They cover every row of
+`docs/features.md` that was open then. Steps 18 to 23 were built side by side and tested and
+landed together, as the user said on 2026-12-23.
 
 ## Rules for every step
 

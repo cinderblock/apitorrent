@@ -14,9 +14,14 @@
 //! through any kind, UDP trackers through a SOCKS5 UDP association. Proxies are never
 //! picked up from the environment.
 //!
+//! WebSocket trackers, whose peers are met over WebRTC, are a client of their own: [`ws`].
+//!
 //! [`TrackerClient::on`] gives the [`Net`](apitorrent_netif::Net) requests go through: one
 //! network interface, if the user bound to one. [`Http`] is the same for other downloads,
 //! and [`guarded`] for URLs that someone else chose.
+//!
+//! [`i2p`] announces to trackers on I2P. Nothing else here connects to an I2P name, or looks one
+//! up.
 //!
 //! Not yet supported: BEP 41 UDP URL options (the path and query of a `udp://` URL are
 //! ignored).
@@ -32,11 +37,15 @@ mod client;
 mod error;
 pub mod guarded;
 pub mod http;
+pub mod i2p;
 pub mod passkey;
 mod strict;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod tls;
 mod types;
 pub mod udp;
+pub mod ws;
 
 pub use client::{TrackerClient, TrackerConfig};
 pub use error::{RequestError, TrackerError};

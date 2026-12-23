@@ -6,13 +6,23 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
+import type { PatchSpaceRequest } from "../api/generated/PatchSpaceRequest";
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";
+import { describeError } from "../auth/flow";
+import { useCapability } from "../components/capabilities";
+import { ContextMenu } from "../components/ContextMenu";
+import type { Point } from "../components/contextMenuModel";
 import { IconCheck, IconChevronDown, IconSearch, IconSettings } from "../components/Icons";
+import { copyText, showToast } from "../components/Toast";
+import { Tooltip } from "../components/Tooltip";
 import { formatRate } from "../format";
 import { navigate } from "../router";
-import { refreshSpaces, useSpaceContext } from "./context";
+import { spacesApi } from "./api";
+import { applySpaceUpdate, refreshSpaces, useSpaceContext } from "./context";
 import { spaceHome, withPrefix } from "./prefix";
+import { buildSpaceMenuEntries, buildSpaceMenuHeader, type SpaceQuickEditField } from "./spaceMenuModel";
+import { SpaceQuickEditDialog } from "./SpaceQuickEditDialog";
 import {
   filterSpaces,
   formatTorrentCount,
@@ -40,6 +50,8 @@ interface ControlProps {
   onSwitch?: (slug: string) => void;
   /** Override opening the Spaces management page (for tests). */
   onManage?: () => void;
+  /** Override patching a space's display fields (for tests). */
+  onPatch?: (slug: string, patch: PatchSpaceRequest) => Promise<SpaceView>;
 }
 
 export function SpaceSwitcherControl({
@@ -47,17 +59,23 @@ export function SpaceSwitcherControl({
   initialOpen = false,
   onSwitch = (slug) => location.assign(spaceHome(slug)),
   onManage = () => navigate("/spaces"),
+  onPatch = (slug, patch) => spacesApi.patch(slug, patch),
 }: ControlProps) {
   const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [menu, setMenu] = useState<{ spaceId: number; anchor: Point } | null>(null);
+  const [editing, setEditing] = useState<{ spaceId: number; focus: SpaceQuickEditField } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const hasOverlayRef = useRef(false);
+  hasOverlayRef.current = menu !== null || editing !== null;
   const menuId = useId();
 
+  const hasBadges = useCapability("space-badges");
   const showFilter = ctx.spaces.length >= FILTER_THRESHOLD;
   const filtered = useMemo(() => filterSpaces(ctx.spaces, query), [ctx.spaces, query]);
   const summary = useMemo(() => summarizeSpaces(ctx.spaces, ctx.current.slug), [ctx.spaces, ctx.current.slug]);
@@ -78,12 +96,16 @@ export function SpaceSwitcherControl({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Element | null;
+      if (target?.closest(".ctx-menu, .space-quick-edit-dialog")) return;
+      if (rootRef.current && !rootRef.current.contains(target)) {
         setOpen(false);
+        setMenu(null);
       }
     };
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (hasOverlayRef.current) return;
         // Close the picker, not whatever Escape would otherwise do (like clearing selection).
         e.stopPropagation();
         setOpen(false);
@@ -122,12 +144,36 @@ export function SpaceSwitcherControl({
   }
 
   function selectSpace(space: SpaceView) {
+    setMenu(null);
     setOpen(false);
     if (space.slug === ctx.current.slug) {
       triggerRef.current?.focus();
       return;
     }
     onSwitch(space.slug);
+  }
+
+  function openSpaceContextMenu(e: MouseEvent, space: SpaceView) {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ spaceId: space.id, anchor: { x: e.clientX, y: e.clientY } });
+  }
+
+  async function saveSpacePatch(slug: string, patch: PatchSpaceRequest) {
+    const updated = await onPatch(slug, patch);
+    applySpaceUpdate(updated);
+    showToast(t`Saved ${{ name: updated.name }}`, "ok");
+  }
+
+  async function setSpaceColor(space: SpaceView, color: string) {
+    if ((space.color ?? "") === color) return;
+    try {
+      await saveSpacePatch(space.slug, { color });
+    } catch (err) {
+      const problem = describeError(err);
+      if (problem) showToast(problem, "err");
+    }
   }
 
   function handleOptionClick(e: MouseEvent<HTMLAnchorElement>, space: SpaceView) {
@@ -178,43 +224,52 @@ export function SpaceSwitcherControl({
     }
   }
 
-  const currentTone = spaceTone(ctx.current.slug);
-  const currentInitials = spaceInitials(ctx.current.name, ctx.current.slug);
-  const triggerTitleParts = [
-    t`Space: ${{ name: ctx.current.name }} (${{ slug: ctx.current.slug }})`,
+  const currentTone = spaceTone(ctx.current.slug, ctx.current.color);
+  const currentInitials = spaceInitials(ctx.current.name, ctx.current.slug, ctx.current.icon);
+  const menuSpace = menu ? ctx.spaces.find((s) => s.id === menu.spaceId) ?? null : null;
+  const editingSpace = editing ? ctx.spaces.find((s) => s.id === editing.spaceId) ?? null : null;
+  const triggerTooltipDetail = [
     ctx.current.description || null,
     summary.otherErrors > 0
       ? t`${plural({ otherErrors: summary.otherErrors }, { one: "# error", other: "# errors" })} in other spaces`
       : null,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const manageHref = typeof location === "undefined" ? "/spaces" : withPrefix(location.pathname, "/spaces");
 
   return (
     <div className="space-switcher" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`space-switcher-trigger ${open ? "is-open" : ""}`}
-        aria-label={t`Space: ${{ name: ctx.current.name }}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        title={triggerTitleParts.join(" — ")}
-        onClick={toggle}
+      <Tooltip
+        label={t`Space: ${{ name: ctx.current.name }} (${{ slug: ctx.current.slug }})`}
+        detail={triggerTooltipDetail || undefined}
+        disabled={open}
       >
-        <span className={`space-avatar space-avatar-sm space-tone-${currentTone}`} aria-hidden="true">
-          {currentInitials}
-        </span>
-        <span className="space-switcher-name">{ctx.current.name}</span>
-        {summary.otherErrors > 0 && (
-          <span
-            className="space-switcher-alert-dot"
-            aria-label={plural({ otherErrors: summary.otherErrors }, { one: "# error in other spaces", other: "# errors in other spaces" })}
-          />
-        )}
-        <IconChevronDown size={14} className="space-switcher-chevron" />
-      </button>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`space-switcher-trigger ${open ? "is-open" : ""}`}
+          aria-label={t`Space: ${{ name: ctx.current.name }}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={toggle}
+          onContextMenu={(e) => openSpaceContextMenu(e, ctx.current)}
+        >
+          <span className={`space-avatar space-avatar-sm space-tone-${currentTone}`} aria-hidden="true">
+            {currentInitials}
+          </span>
+          <span className="space-switcher-name">{ctx.current.name}</span>
+          {summary.otherErrors > 0 && (
+            <span
+              className="space-switcher-alert-dot"
+              aria-label={plural({ otherErrors: summary.otherErrors }, { one: "# error in other spaces", other: "# errors in other spaces" })}
+            />
+          )}
+          <IconChevronDown size={14} className="space-switcher-chevron" />
+        </button>
+      </Tooltip>
 
       {open && (
         <div
@@ -268,7 +323,7 @@ export function SpaceSwitcherControl({
               filtered.map((s, idx) => {
                 const isCurrent = s.slug === ctx.current.slug;
                 const isActive = idx === clampedActive;
-                const tone = spaceTone(s.slug);
+                const tone = spaceTone(s.slug, s.color);
                 const activity = spaceActivity(s.stats);
                 const st = s.stats;
                 const hasRates = st && (st.downloadRate > 0 || st.uploadRate > 0);
@@ -291,9 +346,10 @@ export function SpaceSwitcherControl({
                     className={`space-option ${isCurrent ? "space-option-current" : ""} ${isActive ? "space-option-active" : ""}`}
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={(e) => handleOptionClick(e, s)}
+                    onContextMenu={(e) => openSpaceContextMenu(e, s)}
                   >
                     <span className={`space-avatar space-tone-${tone}`} aria-hidden="true">
-                      {spaceInitials(s.name, s.slug)}
+                      {spaceInitials(s.name, s.slug, s.icon)}
                       {activity !== "idle" && (
                         <span className={`space-activity-dot space-activity-${activity}`} />
                       )}
@@ -372,6 +428,47 @@ export function SpaceSwitcherControl({
             </div>
           )}
         </div>
+      )}
+
+      {menu && menuSpace && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={t`Actions for ${{ name: menuSpace.name }}`}
+          header={buildSpaceMenuHeader(menuSpace)}
+          entries={buildSpaceMenuEntries(menuSpace, {
+            isCurrent: menuSpace.slug === ctx.current.slug,
+            serverAdmin: ctx.serverAdmin,
+            hasBadges,
+            onEdit: (space, focus) => setEditing({ spaceId: space.id, focus }),
+            onSetColor: (space, color) => void setSpaceColor(space, color),
+            onSwitch: (space) => selectSpace(space),
+            onOpenNewTab: (space) => {
+              setOpen(false);
+              window.open(spaceHome(space.slug), "_blank", "noopener");
+            },
+            onCopyLink: (space) => {
+              const url =
+                typeof location === "undefined"
+                  ? spaceHome(space.slug)
+                  : new URL(spaceHome(space.slug), location.origin).href;
+              void copyText(url, t`link`);
+            },
+            onManage: () => {
+              setOpen(false);
+              onManage();
+            },
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      {editing && editingSpace && (
+        <SpaceQuickEditDialog
+          space={editingSpace}
+          initialFocus={editing.focus}
+          onSave={saveSpacePatch}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );

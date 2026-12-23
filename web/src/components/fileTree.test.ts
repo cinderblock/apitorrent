@@ -39,7 +39,8 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
-    allSkipped: false,
+    reservation: null,
+    allSkipped: false, certificateProblem: null, network: "internet",
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",
@@ -107,7 +108,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
   };
   return { summary, detail };
 }

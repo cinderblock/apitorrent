@@ -14,8 +14,10 @@ apitorrent-bencode.workspace = true
 apitorrent-client.workspace = true
 apitorrent-deluge.workspace = true
 apitorrent-dht.workspace = true
+apitorrent-dlna.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-i2p.workspace = true
 apitorrent-import.workspace = true
 apitorrent-portmap.workspace = true
 apitorrent-metainfo.workspace = true
@@ -32,11 +34,11 @@ fs4.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 # The speed schedule's time zone.
-jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+jiff = { version = "1.1", features = ["tzdb-bundle-always"] }
 apitorrent-memory.workspace = true
 rand.workspace = true
 regex.workspace = true
-ring.workspace = true
+aws-lc-rs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true

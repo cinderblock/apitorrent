@@ -2,6 +2,7 @@
 // combined multi-torrent selection. Files from different torrents in the same directory merge
 // into shared folder nodes, and identical disk paths are grouped with their contributing torrents.
 
+import type { TorrentArchive } from "../api/generated/TorrentArchive";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
@@ -53,6 +54,20 @@ export interface TreeFileEntry {
   fullPath: string;
 }
 
+/** An archive on a row of its own, which its contents go below. */
+export interface TreeArchive {
+  /** The same for as long as the torrent is there. */
+  id: string;
+  torrentId: string;
+  /** The file that stands for it. */
+  first: number;
+  archive: TorrentArchive;
+}
+
+export function archiveId(torrentId: string, first: number): string {
+  return `archive:${torrentId}:${first}`;
+}
+
 export interface TreeFileNode {
   kind: "file";
   id: string;
@@ -67,6 +82,8 @@ export interface TreeFileNode {
   progress: number;
   /** Common nearest priority across entries, or null when mixed. */
   priority: number | null;
+  /** The archive that this file is, all of it. */
+  archive?: TreeArchive;
 }
 
 export interface TreeFolderNode {
@@ -93,6 +110,8 @@ export interface TreeFolderNode {
   torrentIds: string[];
   /** All descendant file entries (used for folder-level priority changes). */
   entries: TreeFileEntry[];
+  /** It isn't a folder, but the archive that these files are the parts of. */
+  archive?: TreeArchive;
 }
 
 export type TreeNode = TreeFolderNode | TreeFileNode;
@@ -113,7 +132,8 @@ export interface BuiltFileTree {
 
 export type FlatTreeRow =
   | { kind: "folder"; node: TreeFolderNode; expanded: boolean }
-  | { kind: "file"; node: TreeFileNode };
+  /** `expanded` is there when the file is an archive. */
+  | { kind: "file"; node: TreeFileNode; expanded?: boolean };
 
 const naturalCompare = new Intl.Collator(formatLocale(), { numeric: true, sensitivity: "base" }).compare;
 
@@ -233,6 +253,7 @@ export function buildFileTree(sources: readonly TorrentFilesSource[], filter = "
 
   const root = makeFolder("__root__", "", sharedRoot ?? "", true, null, null);
   const allEntries: TreeFileEntry[] = [];
+  const archives = new Map<string, TreeArchive>();
 
   for (let sIdx = 0; sIdx < sources.length; sIdx++) {
     const { summary, detail } = sources[sIdx]!;
@@ -248,6 +269,13 @@ export function buildFileTree(sources: readonly TorrentFilesSource[], filter = "
         // Different anchors or only `/` in common: show full savePath as one top-level folder label.
         saveRootSegments = [normSave];
       }
+    }
+
+    for (const archive of detail.archives) {
+      const first = archive.parts[0];
+      if (first === undefined) continue;
+      const it = { id: archiveId(summary.id, first), torrentId: summary.id, first, archive };
+      for (const part of archive.parts) archives.set(`${summary.id}:${part}`, it);
     }
 
     for (const file of detail.files) {
@@ -332,108 +360,124 @@ export function buildFileTree(sources: readonly TorrentFilesSource[], filter = "
     return first;
   }
 
-  function finalizeFolder(m: MutableFolder, depth: number): TreeFolderNode {
-    folderIds.push(m.id);
+  /** The archive that a file is a part of. */
+  function archiveOf(entries: readonly TreeFileEntry[]): TreeArchive | undefined {
+    for (const e of entries) {
+      const it = archives.get(`${e.torrentId}:${e.file.index}`);
+      if (it) return it;
+    }
+    return undefined;
+  }
 
-    const childFolders = [...m.folders.values()]
-      .sort((a, b) => naturalCompare(a.name, b.name))
-      .map((f) => finalizeFolder(f, depth + 1));
-
-    const childFiles: TreeFileNode[] = [...m.files.values()]
-      .sort((a, b) => naturalCompare(a.name, b.name))
-      .map((f) => {
-        uniqueFileCount++;
-        if (f.entries.length > 1) sharedFileCount++;
-        const length = f.entries.reduce((max, e) => Math.max(max, e.file.length), 0);
-        const progress = f.entries.reduce((max, e) => Math.max(max, e.file.progress), 0);
-        return {
-          kind: "file",
-          id: f.id,
-          name: f.name,
-          fullPath: f.fullPath,
-          depth: depth + 1,
-          entries: f.entries,
-          length,
-          progress,
-          priority: commonPriority(f.entries),
-        };
-      });
-
-    const children: TreeNode[] = [...childFolders, ...childFiles];
-
+  /** What a folder with these in it adds up to. */
+  function folderNode(children: TreeNode[], depth: number) {
     let fileCount = 0;
     let totalBytes = 0;
     let doneBytes = 0;
-    const torrentIdSet = new Set<string>();
+    const torrentIds = new Set<string>();
     const entries: TreeFileEntry[] = [];
-
-    for (const f of childFolders) {
-      fileCount += f.fileCount;
-      totalBytes += f.totalBytes;
-      doneBytes += f.totalBytes * f.progress;
-      for (const tid of f.torrentIds) torrentIdSet.add(tid);
-      entries.push(...f.entries);
-    }
-    for (const f of childFiles) {
-      fileCount += 1;
-      totalBytes += f.length;
-      doneBytes += f.length * f.progress;
-      for (const e of f.entries) {
-        torrentIdSet.add(e.torrentId);
+    for (const c of children) {
+      const bytes = c.kind === "folder" ? c.totalBytes : c.length;
+      fileCount += c.kind === "folder" ? c.fileCount : 1;
+      totalBytes += bytes;
+      doneBytes += bytes * c.progress;
+      for (const e of c.entries) {
+        torrentIds.add(e.torrentId);
         entries.push(e);
       }
     }
-
-    const renameTarget =
-      !m.isSaveRoot && typeof m.torrentId === "string" && m.torrentId !== "multiple" && m.torrentRelPath !== null
-        ? { torrentId: m.torrentId, path: m.torrentRelPath }
-        : null;
-
     return {
-      kind: "folder",
-      id: m.id,
-      name: m.name,
-      fullPath: m.fullPath,
+      kind: "folder" as const,
       depth,
-      isSaveRoot: m.isSaveRoot,
-      renameTarget,
       children,
       fileCount,
       totalBytes,
       progress: totalBytes > 0 ? doneBytes / totalBytes : 1,
       priority: commonPriority(entries),
-      torrentIds: [...torrentIdSet],
+      torrentIds: [...torrentIds],
       entries,
     };
   }
 
-  const rootFolders = [...root.folders.values()]
-    .sort((a, b) => naturalCompare(a.name, b.name))
-    .map((f) => finalizeFolder(f, 0));
-
-  const rootFiles: TreeFileNode[] = [...root.files.values()]
-    .sort((a, b) => naturalCompare(a.name, b.name))
-    .map((f) => {
+  /** The files right in a folder. Those that are one archive's parts are together on one row. */
+  function finalizeFiles(m: MutableFolder, depth: number): TreeNode[] {
+    const files = [...m.files.values()].map((f): TreeFileNode => {
       uniqueFileCount++;
       if (f.entries.length > 1) sharedFileCount++;
-      const length = f.entries.reduce((max, e) => Math.max(max, e.file.length), 0);
-      const progress = f.entries.reduce((max, e) => Math.max(max, e.file.progress), 0);
       return {
         kind: "file",
         id: f.id,
         name: f.name,
         fullPath: f.fullPath,
-        depth: 0,
+        depth,
         entries: f.entries,
-        length,
-        progress,
+        length: f.entries.reduce((max, e) => Math.max(max, e.file.length), 0),
+        progress: f.entries.reduce((max, e) => Math.max(max, e.file.progress), 0),
         priority: commonPriority(f.entries),
       };
     });
+    const found = new Map<string, { archive: TreeArchive; first: TreeFileNode | null; parts: TreeFileNode[] }>();
+    const out: TreeNode[] = [];
+    for (const f of files.sort((a, b) => naturalCompare(a.name, b.name))) {
+      const archive = archiveOf(f.entries);
+      if (!archive) {
+        out.push(f);
+        continue;
+      }
+      const it = found.get(archive.id) ?? { archive, first: null, parts: [] };
+      found.set(archive.id, it);
+      it.parts.push(f);
+      if (f.entries.some((e) => e.torrentId === archive.torrentId && e.file.index === archive.first)) it.first = f;
+    }
+    for (const { archive, first, parts } of found.values()) {
+      if (!first) {
+        // A filter left out what it starts with.
+        out.push(...parts);
+      } else if (parts.length === 1) {
+        out.push({ ...first, archive });
+      } else {
+        // They are listed on a row of their own below the archive's.
+        for (const f of parts) f.depth = depth + 2;
+        out.push({
+          ...folderNode(parts, depth),
+          id: archive.id,
+          name: first.name,
+          fullPath: first.fullPath,
+          isSaveRoot: false,
+          renameTarget: null,
+          archive,
+        });
+      }
+    }
+    return out.sort((a, b) => naturalCompare(a.name, b.name));
+  }
+
+  function finalizeChildren(m: MutableFolder, depth: number): TreeNode[] {
+    const folders = [...m.folders.values()].sort((a, b) => naturalCompare(a.name, b.name)).map((f) => finalizeFolder(f, depth));
+    return [...folders, ...finalizeFiles(m, depth)];
+  }
+
+  function finalizeFolder(m: MutableFolder, depth: number): TreeFolderNode {
+    folderIds.push(m.id);
+    const renameTarget =
+      !m.isSaveRoot && typeof m.torrentId === "string" && m.torrentId !== "multiple" && m.torrentRelPath !== null
+        ? { torrentId: m.torrentId, path: m.torrentRelPath }
+        : null;
+    return {
+      ...folderNode(finalizeChildren(m, depth + 1), depth),
+      id: m.id,
+      name: m.name,
+      fullPath: m.fullPath,
+      isSaveRoot: m.isSaveRoot,
+      renameTarget,
+    };
+  }
+
+  const roots = finalizeChildren(root, 0);
 
   return {
     sharedRoot,
-    roots: [...rootFolders, ...rootFiles],
+    roots,
     folderIds,
     entries: allEntries,
     uniqueFileCount,
@@ -441,20 +485,25 @@ export function buildFileTree(sources: readonly TorrentFilesSource[], filter = "
   };
 }
 
+/** How many files there are, an archive in many parts being one. */
+function countFiles(nodes: readonly TreeNode[]): number {
+  return nodes.reduce((n, node) => n + (node.kind === "folder" && !node.archive ? countFiles(node.children) : 1), 0);
+}
+
 /**
  * Default collapsed folder IDs for a newly built tree:
- * - Small trees (≤ 50 unique files): expand everything.
+ * - Small trees (≤ 50 files, an archive in many parts being one): expand everything.
  * - Medium trees (≤ 15 top-level folders): expand depth 0, collapse depth ≥ 1.
  * - Large trees (> 15 top-level folders): collapse every folder so top-level folders stay scannable.
  */
 export function defaultCollapsedFolders(tree: BuiltFileTree): Set<string> {
-  if (tree.uniqueFileCount <= 50) return new Set();
-  const topFolders = tree.roots.filter((n) => n.kind === "folder").length;
+  if (countFiles(tree.roots) <= 50) return new Set();
+  const topFolders = tree.roots.filter((n) => n.kind === "folder" && !n.archive).length;
   const collapseFromDepth = topFolders > 15 ? 0 : 1;
   const out = new Set<string>();
   function visit(nodes: readonly TreeNode[]) {
     for (const node of nodes) {
-      if (node.kind === "folder") {
+      if (node.kind === "folder" && !node.archive) {
         if (node.depth >= collapseFromDepth) out.add(node.id);
         visit(node.children);
       }
@@ -464,16 +513,23 @@ export function defaultCollapsedFolders(tree: BuiltFileTree): Set<string> {
   return out;
 }
 
-/** Flatten the visible portion of `roots` into table rows, respecting `collapsed`. */
-export function flattenFileTree(
+/**
+ * Flatten the visible portion of `roots` into table rows, respecting `collapsed`. `below` has the
+ * rows below an archive.
+ */
+export function flattenFileTree<Row = never>(
   roots: readonly TreeNode[],
   collapsed: ReadonlySet<string>,
   expandAll = false,
-): FlatTreeRow[] {
-  const rows: FlatTreeRow[] = [];
+  below: (node: TreeNode, archive: TreeArchive) => { expanded: boolean; rows: readonly Row[] } = () => ({ expanded: false, rows: [] }),
+): (FlatTreeRow | Row)[] {
+  const rows: (FlatTreeRow | Row)[] = [];
   function walk(nodes: readonly TreeNode[]) {
     for (const node of nodes) {
-      if (node.kind === "folder") {
+      if (node.archive) {
+        const { expanded, rows: more } = below(node, node.archive);
+        rows.push(node.kind === "folder" ? { kind: "folder", node, expanded } : { kind: "file", node, expanded }, ...more);
+      } else if (node.kind === "folder") {
         const expanded = expandAll || !collapsed.has(node.id);
         rows.push({ kind: "folder", node, expanded });
         if (expanded) walk(node.children);

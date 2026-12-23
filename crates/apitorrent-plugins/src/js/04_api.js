@@ -13,8 +13,10 @@ import {
   op_at_auth_logout,
   op_at_auth_session,
   op_at_ban_peer,
+  op_at_add_peers,
   op_at_blocklist_clear,
   op_at_blocklist_set,
+  op_at_certificate,
   op_at_email_send,
   op_at_events,
   op_at_info,
@@ -30,6 +32,7 @@ import {
   op_at_role,
   op_at_route,
   op_at_schedule,
+  op_at_set_certificate,
   op_at_settings,
   op_at_speed_limits,
   op_at_started,
@@ -61,6 +64,12 @@ export class ApitorrentError extends Error {
     this.name = "ApitorrentError";
     this.code = code;
   }
+}
+
+/** A certificate as the API takes it: PEM texts. */
+function certificateFiles({ certificate, privateKey, dhParams }) {
+  const pem = (v) => (v == null ? null : String(v));
+  return { certificate: String(certificate), privateKey: pem(privateKey), dhParams: pem(dhParams) };
 }
 
 function unwrap(json) {
@@ -234,6 +243,7 @@ export const api = Object.freeze({
         paused: Boolean(options.paused),
         filePriorities: options.filePriorities ?? null,
         topFolder: options.topFolder ?? null,
+        certificate: options.certificate ? certificateFiles(options.certificate) : null,
       };
       return unwrap(await op_at_torrent_add(JSON.stringify(req)));
     },
@@ -284,6 +294,11 @@ export const api = Object.freeze({
     setSuperSeed: (id, on = true) => control(id, { action: "setSuperSeed", on: Boolean(on) }),
     setTrackers: (id, tiers) =>
       control(id, { action: "setTrackers", tiers: Array.from(tiers, (t) => Array.from(t, String)) }),
+    addPeers: async (id, peers) =>
+      unwrap(await op_at_add_peers(String(id), JSON.stringify(Array.from(peers, String)))),
+    certificate: async (id) => unwrap(await op_at_certificate(String(id))),
+    setCertificate: async (id, files) =>
+      unwrap(await op_at_set_certificate(String(id), JSON.stringify(files == null ? null : certificateFiles(files)))),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
     },

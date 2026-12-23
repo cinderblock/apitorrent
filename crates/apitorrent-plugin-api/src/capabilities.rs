@@ -15,7 +15,7 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
         PluginApiScope::TorrentsFiles => {
             "move torrent data within the download folder, and rename files and folders"
         }
-        PluginApiScope::TorrentsTrackers => "change which trackers torrents announce to",
+        PluginApiScope::TorrentsTrackers => "change torrents' trackers, and add peers to torrents",
         PluginApiScope::TorrentsRemove => "remove torrents, and delete their data",
         PluginApiScope::EventsRead => "be told when torrents are added, change state or finish",
         PluginApiScope::SpeedsControl => {

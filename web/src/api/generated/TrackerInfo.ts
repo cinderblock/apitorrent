@@ -13,4 +13,9 @@ notes: Array<TrackerNote>,
  * When the next announce to it goes (Unix milliseconds); null while one is under way,
  * while the torrent isn't running, and for a tracker its tier isn't using.
  */
-nextAnnounceAt: number | null, };
+nextAnnounceAt: number | null, 
+/**
+ * The torrent can't use it as things are, so nothing is ever sent there. Daemons from
+ * before this don't send it.
+ */
+unused: boolean, };

@@ -200,7 +200,7 @@
         },
         {
           "name": "I2P",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -215,7 +215,7 @@
         },
         {
           "name": "WebTorrent peers",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "partly",
@@ -239,16 +239,17 @@
         },
         {
           "name": "SSL torrents",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "deluge": "yes"
-          }
+          },
+          "notes": "Uses the same port as other torrents. Tells you what's wrong with a certificate and never shows the private key again."
         },
         {
           "name": "Add a peer by hand",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -256,7 +257,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Built into the engine. To do: API and UI."
+          "notes": "Says whether each one connected, or what stopped it. Not for private torrents, whose peers come from their trackers alone."
         }
       ]
     },
@@ -506,7 +507,7 @@
         },
         {
           "name": "Preallocate files",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -515,7 +516,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Files are sparse: they take up space as they download."
+          "notes": "A setting for new torrents, off at first. Without it, or where the file system can't reserve space, files are sparse: they take up space as they download."
         }
       ]
     },
@@ -875,7 +876,7 @@
         },
         {
           "name": "Email, chat, or push notifications",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -888,7 +889,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin."
+          "notes": "Desktop notifications from the app; ntfy, email, Telegram, Slack, Pushover, Gotify, Discord, and webhooks through a plugin."
         },
         {
           "name": "Built-in torrent search",
@@ -996,11 +997,11 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "RAR, ZIP, and 7z, when a torrent finishes: for every torrent, for a label group, or for one torrent. The archives stay, so the torrent keeps seeding."
+          "notes": "Unpacks RAR, ZIP, and 7z when a torrent finishes. Or reads RAR, ZIP, 7z, and tar in place, so you can play, download, or link to the files with no second copy. On Linux, a read-only folder shows them to other programs too."
         },
         {
           "name": "Cross-seed search",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "plugin",
@@ -1028,7 +1029,7 @@
               "sourceLabel": "cross-seed docs"
             }
           },
-          "notes": "Through cross-seed, using the qBittorrent-compatible API."
+          "notes": "Searches your indexers for one torrent, or for finished torrents automatically if you turn that on. Complete matches are linked to the files you have, checked, and seeded without downloading. Others are listed for you to decide. The cross-seed program also works, through the qBittorrent-compatible API."
         },
         {
           "name": "Import from other clients",
@@ -1277,7 +1278,7 @@
             },
             "biglybt": "yes"
           },
-          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
+          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS), [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), and [qRemote](https://github.com/taylorcox75/qRemote) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
         },
         {
           "name": "Command line or terminal control",
@@ -1469,10 +1470,11 @@
         },
         {
           "name": "MCP server",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": "yes"
-          }
+          },
+          "notes": "AI assistants connect over the Model Context Protocol at `/mcp`, or through `apitorrent mcp` if they start a local program. Off until you turn it on. Their tokens work only for MCP, and can be read only."
         }
       ]
     },
@@ -1493,7 +1495,7 @@
               "sourceLabel": "Media Server plugin"
             }
           },
-          "notes": "One file, or a folder as a zip. From a web server you already run, if you like."
+          "notes": "One file, or a folder as a zip, and either can be resumed. The desktop app has a queue for them. From a web server you already run, if you like."
         },
         {
           "name": "Stream while downloading",
@@ -1513,11 +1515,12 @@
             },
             "biglybt": "yes"
           },
-          "notes": "In the browser, or through a link in a player such as VLC or mpv."
+          "notes": "In the browser, or through a link in a player such as VLC or mpv. Also from inside an archive."
         },
         {
           "name": "Media server for TVs (DLNA)",
-          "apitorrent": "no",
+          "apitorrent": "yes",
+          "notes": "Plays films, music, and pictures, even while they download. Also shows what your other apitorrent servers share. Off until you turn it on, since DLNA has no sign-in.",
           "clients": {
             "biglybt": {
               "status": "plugin",
@@ -1584,7 +1587,7 @@
         },
         {
           "name": "Linux distro, Homebrew, or NAS packages",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1593,7 +1596,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "[Homebrew](https://github.com/cinderblock/apitorrent#installing) and [Docker files for Synology, Unraid, TrueNAS, and QNAP](https://github.com/cinderblock/apitorrent/blob/master/packaging/nas/README.md). To do: publish the apt and dnf repositories."
+          "notes": "[apt and dnf](https://github.com/cinderblock/apitorrent/blob/master/packaging/linux/README.md) and [Homebrew](https://github.com/cinderblock/apitorrent#installing) from apitorrent's own repositories, and [Docker files for Synology, Unraid, TrueNAS, and QNAP](https://github.com/cinderblock/apitorrent/blob/master/packaging/nas/README.md)."
         }
       ]
     }

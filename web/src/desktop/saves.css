@@ -1,0 +1,81 @@
+/* The files being saved to this computer: the panel of their status bar segment (SavesStatus). */
+
+.saves-panel {
+  display: grid;
+  gap: 10px;
+  width: min(400px, calc(100vw - 40px));
+  padding: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.saves-head,
+.saves-at-once {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.saves-list {
+  display: grid;
+  gap: 10px;
+  max-height: min(50vh, 360px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.saves-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+}
+
+.saves-name {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.saves-actions {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.saves-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+
+.saves-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.saves-text {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.saves-retrying .saves-text {
+  color: var(--warn);
+}
+
+.saves-retrying .saves-bar > span {
+  background: var(--warn);
+}
+
+.saves-failed .saves-text {
+  color: var(--err);
+}
+
+.saves-failed .saves-bar > span {
+  background: var(--err);
+}

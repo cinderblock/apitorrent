@@ -2,6 +2,7 @@
 import type { AddSource } from "./AddSource";
 import type { PreviewFile } from "./PreviewFile";
 import type { SpaceSuggestion } from "./SpaceSuggestion";
+import type { TorrentNetwork } from "./TorrentNetwork";
 
 /**
  * What the daemon learned from inspecting a `.torrent` file or magnet link before adding.
@@ -27,7 +28,12 @@ files: Array<PreviewFile>,
 /**
  * Unique lowercase tracker hostnames in tier order.
  */
-trackers: Array<string>, private: boolean, comment: string | null, 
+trackers: Array<string>, private: boolean, 
+/**
+ * It is an SSL torrent: it needs a certificate from its publisher (see
+ * [`AddTorrentRequest::certificate`]).
+ */
+ssl: boolean, comment: string | null, 
 /**
  * Whether this preview has full metainfo (a `.torrent` file, or a magnet whose metainfo
  * is already stored on the server).
@@ -41,6 +47,11 @@ alreadyInSpaces: Array<number>,
  * Best matching writable space based on `SpaceMatchRules`, if any.
  */
 suggestedSpace: SpaceSuggestion | null, 
+/**
+ * The networks it is on when it is added without saying (see
+ * [`AddTorrentRequest::network`]). Daemons from before this don't send it.
+ */
+network: TorrentNetwork, 
 /**
  * For a URL: the `.torrent` file or magnet link it led to. Adding that instead saves a
  * second download, which a link that works once would refuse.

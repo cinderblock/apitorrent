@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 use std::fmt::Write as _;
 
 use apitorrent_types::bulk::BulkLimits;
+use apitorrent_types::files::Reservation;
 use apitorrent_types::speeds::{AltSpeedsRequest, AltSpeedsStatus};
 use apitorrent_types::transfer::TransferHistory;
 use apitorrent_types::{
@@ -30,6 +31,7 @@ fn state(t: &TorrentSummary) -> String {
     }
     let word = match t.state {
         _ if t.low_space_on.is_some() => "Low space",
+        _ if t.reservation == Some(Reservation::Reserving) => "Reserving space",
         TorrentState::Metadata => "Fetching metadata",
         TorrentState::Checking => "Checking",
         TorrentState::Downloading => "Downloading",

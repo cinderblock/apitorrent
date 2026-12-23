@@ -1,7 +1,7 @@
 //! Keeping misbehaving and unwanted peers out: bans earned by sending bad data, and IP
 //! blocklists loaded by the user or a plugin.
 //!
-//! A ban is per IP address and session-wide, since data poisoning tends to span swarms. It
+//! A ban is per host (an IP address, or its like on another network) and session-wide, since data poisoning tends to span swarms. It
 //! lasts the base duration, doubling with each repeat offence up to a maximum. How peers
 //! earn one is decided by the torrent actor (see `docs/architecture.md`, "Misbehaving
 //! peers"); this module only keeps the list.
@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
+
+use crate::address::PeerHost;
 
 /// How long bans last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +45,7 @@ pub enum BanReason {
 /// One entry in the ban list, for display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BanInfo {
-    pub ip: IpAddr,
+    pub host: PeerHost,
     pub reason: BanReason,
     /// How many times this address has been banned this session.
     pub count: u32,
@@ -69,11 +71,19 @@ pub enum BlocklistSource {
     Plugin(String),
 }
 
+/// Why peers at an address are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocked {
+    Banned,
+    /// On a blocklist.
+    Listed,
+}
+
 /// The session's bans and blocklists.
 #[derive(Debug, Default)]
 pub struct IpFilter {
     policy: BanPolicy,
-    bans: Mutex<HashMap<IpAddr, Entry>>,
+    bans: Mutex<HashMap<PeerHost, Entry>>,
     /// The sources that have a list. Never an empty one.
     blocklists: Mutex<BTreeMap<BlocklistSource, Blocklist>>,
 }
@@ -86,35 +96,44 @@ impl IpFilter {
         }
     }
 
-    /// Whether peers at `ip` should be refused: banned now, or on the blocklist.
-    pub fn is_blocked(&self, ip: IpAddr) -> bool {
-        let ip = canonical(ip);
+    /// Whether peers at `host` should be refused: banned now, or on the blocklist.
+    pub fn is_blocked(&self, host: &PeerHost) -> bool {
+        self.blocked(host).is_some()
+    }
+
+    /// The same, with why.
+    pub fn blocked(&self, host: &PeerHost) -> Option<Blocked> {
+        let host = host.to_canonical();
         let banned = self
             .bans
             .lock()
             .expect("ban list poisoned")
-            .get(&ip)
+            .get(&host)
             .is_some_and(|e| Instant::now() < e.until);
-        banned
-            || self
-                .blocklists
-                .lock()
-                .expect("blocklist poisoned")
-                .values()
-                .any(|l| l.contains(ip))
+        if banned {
+            return Some(Blocked::Banned);
+        }
+        // Blocklists are ranges of IP addresses.
+        let ip = host.ip()?;
+        self.blocklists
+            .lock()
+            .expect("blocklist poisoned")
+            .values()
+            .any(|l| l.contains(ip))
+            .then_some(Blocked::Listed)
     }
 
-    /// Ban `ip`. Returns how long the ban lasts. Banning an address that is already banned
+    /// Ban `host`. Returns how long the ban lasts. Banning an address that is already banned
     /// counts as a repeat and extends it.
-    pub fn ban(&self, ip: IpAddr, reason: BanReason) -> Duration {
-        let ip = canonical(ip);
+    pub fn ban(&self, host: &PeerHost, reason: BanReason) -> Duration {
+        let host = host.to_canonical();
         let mut bans = self.bans.lock().expect("ban list poisoned");
         let now = Instant::now();
-        let count = bans.get(&ip).map_or(0, |e| e.count) + 1;
+        let count = bans.get(&host).map_or(0, |e| e.count) + 1;
         let factor = 1u32.checked_shl(count - 1).unwrap_or(u32::MAX);
         let length = self.policy.base.saturating_mul(factor).min(self.policy.max);
         bans.insert(
-            ip,
+            host,
             Entry {
                 reason,
                 count,
@@ -125,11 +144,11 @@ impl IpFilter {
     }
 
     /// Lift a ban. Its repeat count is forgotten too.
-    pub fn unban(&self, ip: IpAddr) -> bool {
+    pub fn unban(&self, host: &PeerHost) -> bool {
         self.bans
             .lock()
             .expect("ban list poisoned")
-            .remove(&canonical(ip))
+            .remove(&host.to_canonical())
             .is_some()
     }
 
@@ -144,14 +163,14 @@ impl IpFilter {
             .expect("ban list poisoned")
             .iter()
             .filter(|(_, e)| now < e.until)
-            .map(|(ip, e)| BanInfo {
-                ip: *ip,
+            .map(|(host, e)| BanInfo {
+                host: host.clone(),
                 reason: e.reason.clone(),
                 count: e.count,
                 until: wall + (e.until - now),
             })
             .collect();
-        out.sort_by_key(|b| b.ip);
+        out.sort_by(|a, b| a.host.cmp(&b.host));
         out
     }
 
@@ -424,37 +443,56 @@ mod tests {
         s.parse().unwrap()
     }
 
+    fn host(s: &str) -> PeerHost {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_host_without_an_ip_address_can_be_banned() {
+        let f = IpFilter::default();
+        f.set_blocklist(
+            BlocklistSource::Fixed,
+            Blocklist::parse("0.0.0.0-255.255.255.255").0,
+        );
+        let peer = host(&apitorrent_i2p::DestHash([7; 32]).to_string());
+        assert_eq!(f.blocked(&peer), None, "blocklists are for IP addresses");
+        f.ban(&peer, BanReason::Manual);
+        assert_eq!(f.blocked(&peer), Some(Blocked::Banned));
+        assert_eq!(f.bans()[0].host, peer);
+        assert!(f.unban(&peer) && !f.is_blocked(&peer));
+    }
+
     #[test]
     fn bans_escalate_and_cap() {
         let f = IpFilter::new(BanPolicy {
             base: Duration::from_secs(10),
             max: Duration::from_secs(35),
         });
-        assert!(!f.is_blocked(ip("10.0.0.1")));
+        assert!(!f.is_blocked(&host("10.0.0.1")));
         assert_eq!(
-            f.ban(ip("10.0.0.1"), BanReason::BadData),
+            f.ban(&host("10.0.0.1"), BanReason::BadData),
             Duration::from_secs(10)
         );
-        assert!(f.is_blocked(ip("10.0.0.1")));
+        assert!(f.is_blocked(&host("10.0.0.1")));
         assert!(
-            f.is_blocked(ip("::ffff:10.0.0.1")),
+            f.is_blocked(&host("::ffff:10.0.0.1")),
             "mapped addresses are the same host"
         );
         assert_eq!(
-            f.ban(ip("10.0.0.1"), BanReason::BadData),
+            f.ban(&host("10.0.0.1"), BanReason::BadData),
             Duration::from_secs(20)
         );
         assert_eq!(
-            f.ban(ip("10.0.0.1"), BanReason::BadData),
+            f.ban(&host("10.0.0.1"), BanReason::BadData),
             Duration::from_secs(35)
         );
         let list = f.bans();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].count, 3);
-        assert!(f.unban(ip("10.0.0.1")));
-        assert!(!f.is_blocked(ip("10.0.0.1")));
+        assert!(f.unban(&host("10.0.0.1")));
+        assert!(!f.is_blocked(&host("10.0.0.1")));
         assert_eq!(
-            f.ban(ip("10.0.0.1"), BanReason::Manual),
+            f.ban(&host("10.0.0.1"), BanReason::Manual),
             Duration::from_secs(10)
         );
     }
@@ -518,15 +556,15 @@ Example, Inc.:9.9.9.0-9.9.9.255
         let f = IpFilter::default();
         f.set_blocklist(BlocklistSource::Fixed, Blocklist::parse("1.1.1.1").0);
         f.set_blocklist(BlocklistSource::Settings, Blocklist::parse("2.2.2.2").0);
-        assert!(f.is_blocked(ip("1.1.1.1")) && f.is_blocked(ip("2.2.2.2")));
+        assert!(f.is_blocked(&host("1.1.1.1")) && f.is_blocked(&host("2.2.2.2")));
         f.set_blocklist(BlocklistSource::Settings, Blocklist::default());
-        assert!(f.is_blocked(ip("1.1.1.1")) && !f.is_blocked(ip("2.2.2.2")));
+        assert!(f.is_blocked(&host("1.1.1.1")) && !f.is_blocked(&host("2.2.2.2")));
         assert_eq!(f.blocklist_len(&BlocklistSource::Fixed), 1);
         let plugin = |id: &str| BlocklistSource::Plugin(id.to_owned());
         f.set_blocklist(plugin("a"), Blocklist::parse("3.3.3.3").0);
         f.set_blocklist(plugin("b"), Blocklist::parse("4.4.4.4").0);
         f.set_blocklist(plugin("a"), Blocklist::default());
-        assert!(!f.is_blocked(ip("3.3.3.3")) && f.is_blocked(ip("4.4.4.4")));
+        assert!(!f.is_blocked(&host("3.3.3.3")) && f.is_blocked(&host("4.4.4.4")));
     }
 
     #[test]

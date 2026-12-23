@@ -1,5 +1,7 @@
 //! RAR archives, with the `rars` crate.
 
+pub(crate) mod place;
+
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -33,12 +35,24 @@ fn failed(e: &rars::Error) -> Error {
     }
 }
 
+fn to_open<'a>(password: Option<&'a str>, limits: &Limits) -> ArchiveReadOptions<'a> {
+    ArchiveReadOptions::with_optional_password(password.map(str::as_bytes))
+        // The headers of one volume: a few more than there may be files.
+        .with_max_header_count(limits.entries as u64 + 1000)
+        .with_max_header_bytes(256 << 20)
+}
+
+fn to_unpack(password: Option<&str>, dictionary: u64) -> ArchiveReadOptions<'_> {
+    ArchiveReadOptions::with_optional_password(password.map(str::as_bytes))
+        .with_max_rar50_dictionary_bytes(dictionary)
+        .with_strict_member_sizes(true)
+        // Never the programs that old archives can bring along to filter their data.
+        .with_rar3_vm_programs(false)
+}
+
 impl Rar {
     pub fn open(parts: &[PathBuf], password: Option<&str>, limits: &Limits) -> Result<Self, Error> {
-        let options = ArchiveReadOptions::with_optional_password(password.map(str::as_bytes))
-            // The headers of one volume: a few more than there may be files.
-            .with_max_header_count(limits.entries as u64 + 1000)
-            .with_max_header_bytes(256 << 20);
+        let options = to_open(password, limits);
         let volumes = parts
             .iter()
             .map(|path| {
@@ -83,34 +97,31 @@ fn modified(member: &ArchiveMember) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::new(secs, at.nanoseconds()))
 }
 
+fn entry(
+    member: &ArchiveMember,
+    encoding: Option<rars::filename::LegacyNameEncoding>,
+) -> Result<Entry, Error> {
+    let name = member.decoded_name(encoding).map_err(|e| failed(&e))?;
+    Ok(Entry {
+        name: String::from_utf8_lossy(&name).into_owned(),
+        what: what(member),
+        size: member.meta.unpacked_size,
+        modified: modified(member),
+        encrypted: member.meta.is_encrypted,
+    })
+}
+
 impl Reader for Rar {
     fn entries(&self) -> Result<Vec<Entry>, Error> {
         // Older archives keep names in the code page of the system they were made on.
         let encoding = rars::detect_volume_legacy_name_encoding(&self.volumes);
-        self.members
-            .iter()
-            .map(|member| {
-                let name = member.decoded_name(encoding).map_err(|e| failed(&e))?;
-                Ok(Entry {
-                    name: String::from_utf8_lossy(&name).into_owned(),
-                    what: what(member),
-                    size: member.meta.unpacked_size,
-                    modified: modified(member),
-                    encrypted: member.meta.is_encrypted,
-                })
-            })
-            .collect()
+        self.members.iter().map(|m| entry(m, encoding)).collect()
     }
 
     fn unpack(&mut self, planned: &[Planned], out: &Out) -> Result<(), Error> {
-        let password = self.password.as_deref().map(str::as_bytes);
         let total = planned.iter().map(|p| p.size).sum();
-        let options = ArchiveReadOptions::with_optional_password(password)
-            .with_max_rar50_dictionary_bytes(self.dictionary)
-            .with_max_total_output_bytes(total)
-            .with_strict_member_sizes(true)
-            // Never the programs that old archives can bring along to filter their data.
-            .with_rar3_vm_programs(false);
+        let options =
+            to_unpack(self.password.as_deref(), self.dictionary).with_max_total_output_bytes(total);
         let mut next = self.members.iter().zip(planned);
         rars::extract_volumes_to_with_options(&self.volumes, options, |meta| {
             // Every member comes, in order: links, the only ones it leaves out, were refused.

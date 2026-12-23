@@ -1,26 +1,31 @@
 // Files tab for both a single torrent and a combined multi-torrent selection.
 // Renders either a collapsible folder tree (default, merging shared directories and paths across
 // selected torrents) or a flat file table, with folder-level rollups, priority control, and inline
-// renaming on real file and folder rows.
+// renaming on real file and folder rows. The files in an archive are listed below it.
 
 import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { api } from "../api/client";
+import type { ArchiveFile } from "../api/generated/ArchiveFile";
 import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
 import { PathActions, runPathAction, usePathAvailable } from "../desktop/PathActions";
 import { formatBytes, formatPercent } from "../format";
 import { describeReuse } from "../library";
+import { ArchiveNote, canOpen, InnerFile, InnerFolder, RowProgress, Toggle, WantedBox } from "./ArchiveRows";
+import { archiveRows, isOpen, OPEN_BY_THEMSELVES, type ArchiveRow, type InnerFileRow, type InnerFolderRow, wantedFiles } from "./insideArchive";
+import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { useCapability, useFileLinks } from "./capabilities";
-import { fileWebUrl, isFinished, mediaKind, saveArchive, saveTorrentFile } from "./fileContent";
-import { FileLinkDialog } from "./FileLinks";
+import { baseName, fileWebUrl, innerFile, isFinished, mediaKind, ownFile, saveArchive, saveTorrentFile } from "./fileContent";
+import { FileLinkDialog, type LinkedTo } from "./FileLinks";
 import { placeOf, splitMovedPath } from "./fileSettings";
 import {
+  archiveId,
   buildFileTree,
   defaultCollapsedFolders,
   flattenFileTree,
@@ -28,14 +33,15 @@ import {
   nearestFilePriority,
   saveFilesViewMode,
   type FilesViewMode,
+  type FlatTreeRow,
   type TorrentFilesSource,
+  type TreeArchive,
   type TreeFileEntry,
   type TreeFileNode,
   type TreeFolderNode,
+  type TreeNode,
 } from "./fileTree";
 import {
-  IconChevronDown,
-  IconChevronRight,
   IconCopy,
   IconDownload,
   IconEdit,
@@ -50,6 +56,7 @@ import { RenameEditor } from "./RenameEditor";
 import { foldersAbove } from "./renameModel";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
+import { useArchiveContents } from "./useArchiveContents";
 import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
 
 const PRIORITIES: Array<[number, string]> = [
@@ -63,6 +70,43 @@ const PRIORITY_NAMES = new Map<number, string>(PRIORITIES);
 
 function priorityLabel(p: number): string {
   return PRIORITY_NAMES.get(nearestFilePriority(p)) ?? tr`Normal`;
+}
+
+/** Whether they are all downloaded: then a priority only says whether to keep them. */
+function allFilesComplete(entries: readonly TreeFileEntry[]): boolean {
+  return entries.length > 0 && entries.every((e) => e.file.progress >= 1);
+}
+
+type KeepState = "keep" | "skip" | "mixed";
+
+/** Whether downloaded files are kept: any priority but Skip. */
+function completedKeepState(entries: readonly TreeFileEntry[]): KeepState {
+  let hasKeep = false;
+  let hasSkip = false;
+  for (const e of entries) {
+    if (e.file.priority > 0) hasKeep = true;
+    else hasSkip = true;
+    if (hasKeep && hasSkip) return "mixed";
+  }
+  return hasSkip ? "skip" : "keep";
+}
+
+/** In place of a priority, for files that are downloaded. */
+function KeepChoice({ label, state, readOnly, onChange }: { label: string; state: KeepState; readOnly: boolean; onChange: (priority: number) => void }) {
+  if (readOnly) {
+    if (state === "mixed") return <span className="muted"><Trans>Mixed</Trans></span>;
+    return state === "skip" ? <Trans>Skip</Trans> : <Trans>Keep</Trans>;
+  }
+  return (
+    <div className="segmented segmented-cell" role="group" aria-label={label}>
+      <button type="button" className={state === "keep" ? "active" : ""} aria-pressed={state === "keep"} onClick={() => state !== "keep" && onChange(4)}>
+        <Trans>Keep</Trans>
+      </button>
+      <button type="button" className={state === "skip" ? "active" : ""} aria-pressed={state === "skip"} onClick={() => state !== "skip" && onChange(0)}>
+        <Trans>Skip</Trans>
+      </button>
+    </div>
+  );
 }
 
 function copy(text: string, what?: string) {
@@ -105,10 +149,11 @@ function fileLocationBadge(f: TorrentFile): React.ReactNode {
 /** Where a completed file was moved; it seeds from there. */
 function MovedTo({ path }: { path: string }) {
   const { dir, name } = splitMovedPath(path);
+  const pathWord = tr`file path`;
   return (
     <div className="file-note muted">
       <Trans>
-        Moved to <code>{path}</code>, seeding from there
+        Moved to <CopyableValue value={path} what={pathWord}>{path}</CopyableValue>, seeding from there
       </Trans>
       <PathActions savePath={dir} file={name} />
       <WebLink savePath={dir} path={name}>
@@ -124,7 +169,8 @@ type RenameState =
 
 type MenuState =
   | { kind: "file"; anchor: Point; node: TreeFileNode }
-  | { kind: "folder"; anchor: Point; node: TreeFolderNode };
+  | { kind: "folder"; anchor: Point; node: TreeFolderNode }
+  | { kind: "inner"; anchor: Point; row: InnerFileRow | InnerFolderRow };
 
 /** The entry to read a file on disk by: one whose torrent has all of it, if there is one. */
 function readable(node: TreeFileNode): TreeFileEntry {
@@ -150,10 +196,15 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<RenameState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [opened, setOpened] = useState<{ as: "player" | "link"; torrentId: string; index: number } | null>(null);
+  /** What is played; `number` is a file's in the archive that starts with file `index`. */
+  const [playing, setPlaying] = useState<{ torrentId: string; index: number; number: number | null } | null>(null);
+  const [linking, setLinking] = useState<LinkedTo | null>(null);
+  /** The archives, and the rows below them, that were opened or closed by hand. */
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   const roots = useStorageRoots();
   const serves = useCapability("file-content");
+  const looksInside = useCapability("archive-content");
   const links = useFileLinks();
   const saveDirAvailable = usePathAvailable(single?.summary.savePath ?? null);
   const menuDir =
@@ -191,10 +242,44 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey]);
 
-  const rows = useMemo(
-    () => flattenFileTree(tree.roots, collapsed, needle !== ""),
-    [tree.roots, collapsed, needle],
-  );
+  const flat = viewMode === "flat";
+  // Every file on a row of its own, in the flat view.
+  const flatNodes = useMemo(() => {
+    const out: TreeFileNode[] = [];
+    function collect(nodes: readonly TreeNode[], archive?: TreeArchive) {
+      for (const n of nodes) {
+        if (n.kind === "folder") collect(n.children, n.archive);
+        else if (archive && n.entries.some((e) => e.torrentId === archive.torrentId && e.file.index === archive.first)) out.push({ ...n, archive });
+        else out.push(n);
+      }
+    }
+    collect(tree.roots);
+    return out;
+  }, [tree.roots]);
+
+  // An archive is read when it is open, and to learn whether it is small enough to open by itself.
+  const shown = useMemo(() => {
+    const out: TreeArchive[] = [];
+    if (!looksInside) return out;
+    flattenFileTree(flat ? flatNodes : tree.roots, collapsed, needle !== "", (_, archive) => {
+      out.push(archive);
+      return { expanded: false, rows: [] };
+    });
+    return out;
+  }, [looksInside, flat, flatNodes, tree.roots, collapsed, needle]);
+  const byThemselves = shown.length <= OPEN_BY_THEMSELVES;
+  const { reads, whole, all: listAll, again: readAgain } = useArchiveContents(shown.filter((a) => toggled.get(a.id) ?? byThemselves));
+
+  function below(node: TreeNode, archive: TreeArchive): { expanded: boolean; rows: ArchiveRow[] } {
+    const read = reads.get(archive.id);
+    const expanded = looksInside && isOpen(toggled.get(archive.id), byThemselves, read);
+    return { expanded, rows: expanded ? archiveRows(node, archive, read ?? null, toggled, flat) : [] };
+  }
+  const rows: (FlatTreeRow | ArchiveRow)[] = flattenFileTree(flat ? flatNodes : tree.roots, collapsed, needle !== "", below);
+
+  function toggle(id: string, expanded: boolean) {
+    setToggled((old) => new Map(old).set(id, !expanded));
+  }
 
   const hasFolders = tree.folderIds.length > 0;
   const allCollapsed = hasFolders && tree.folderIds.every((id) => collapsed.has(id));
@@ -273,7 +358,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       await Promise.all([...byTorrent].map(([id, priorities]) => api.setFilePriorities(id, priorities)));
       refetch();
       if (notify) {
-        const label = priorityLabel(priority);
+        const label = allFilesComplete(entries) && priority > 0 ? tr`Keep` : priorityLabel(priority);
         showToast(tr`Set ${plural({ files: entries.length }, { one: "# file", other: "# files" })} to ${label}`, "ok");
       }
     } catch (e) {
@@ -291,7 +376,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const done = folder.entries.filter((e) => isFinished(e.file)).map((e) => e.file.index);
     if (!serves || id === null || done.length === 0) return null;
     const all = sources.find((s) => s.summary.id === id)?.detail.files.filter(isFinished).length;
-    return { count: done.length, start: () => save(saveArchive(id, done.length === all ? null : done, folder.name)) };
+    return { count: done.length, start: () => save(saveArchive(id, done, done.length === all, folder.name)) };
   }
 
   function fileMenuEntries(node: TreeFileNode): ContextMenuEntry[] {
@@ -301,18 +386,38 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const singleEntry = node.entries.length === 1 ? primary : null;
 
     if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "priority",
-        label: tr`Priority`,
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `prio-${p}`,
-          label: name,
-          checked: node.priority === p,
-          onSelect: () => void applyPriorities(node.entries, p, node.entries.length > 1),
-        })),
-      });
+      if (allFilesComplete(node.entries)) {
+        const keepState = completedKeepState(node.entries);
+        if (keepState !== "keep") {
+          entries.push({
+            kind: "action",
+            id: "file-keep",
+            label: tr`Keep file`,
+            onSelect: () => void applyPriorities(node.entries, 4, node.entries.length > 1),
+          });
+        }
+        if (keepState !== "skip") {
+          entries.push({
+            kind: "action",
+            id: "file-skip",
+            label: tr`Skip file`,
+            onSelect: () => void applyPriorities(node.entries, 0, node.entries.length > 1),
+          });
+        }
+      } else {
+        entries.push({
+          kind: "submenu",
+          id: "priority",
+          label: tr`Priority`,
+          items: PRIORITIES.map(([p, name]) => ({
+            kind: "action",
+            id: `prio-${p}`,
+            label: name,
+            checked: node.priority === p,
+            onSelect: () => void applyPriorities(node.entries, p, node.entries.length > 1),
+          })),
+        });
+      }
       if (singleEntry && f.priority > 0 && (f.progress < 1 || f.sequential)) {
         entries.push({
           kind: "action",
@@ -391,7 +496,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         id: "file-play",
         label: tr`Play`,
         icon: <IconPlay size={14} />,
-        onSelect: () => setOpened({ as: "player", torrentId: from.torrentId, index: from.file.index }),
+        onSelect: () => setPlaying({ torrentId: from.torrentId, index: from.file.index, number: null }),
       });
     }
     const downloadUrl = fileWebUrl(roots, f, primary.savePath);
@@ -401,7 +506,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         id: "file-download",
         label: tr({ message: "Download", context: "save the file here" }),
         icon: <IconDownload size={14} />,
-        onSelect: () => (downloadUrl ? openWebUrl(downloadUrl) : save(saveTorrentFile(from.torrentId, from.file))),
+        onSelect: () => (downloadUrl ? openWebUrl(downloadUrl) : save(saveTorrentFile(ownFile(from.torrentId, from.file)))),
       });
     }
     if (links && from.file.priority > 0) {
@@ -410,9 +515,10 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         id: "file-link",
         label: tr`Get a link…`,
         icon: <IconLink size={14} />,
-        onSelect: () => setOpened({ as: "link", torrentId: from.torrentId, index: from.file.index }),
+        onSelect: () => setLinking(linkTo(from.torrentId, { file: from.file.index }, baseName(from.file.path))),
       });
     }
+    if (node.archive) entries.push(...archiveLink(node.archive));
     entries.push(
       { kind: "separator" },
       {
@@ -426,21 +532,105 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     return entries;
   }
 
+  function linkTo(torrentId: string, what: Partial<Pick<LinkedTo, "file" | "inside" | "folder">>, name: string): LinkedTo {
+    const space = sources.find((s) => s.summary.id === torrentId)?.summary.space ?? 0;
+    return { torrentId, space, file: null, inside: null, folder: null, ...what, name };
+  }
+
+  /** The menu's entry for a link to a folder. */
+  function folderLink(torrentId: string, folder: string, label = tr`Get a link…`): ContextMenuEntry[] {
+    if (!links || !looksInside) return [];
+    const onSelect = () => setLinking(linkTo(torrentId, { folder }, baseName(folder)));
+    return [{ kind: "action", id: "folder-link", label, icon: <IconLink size={14} />, onSelect }];
+  }
+
+  function archiveLink({ torrentId, archive }: TreeArchive): ContextMenuEntry[] {
+    return folderLink(torrentId, archive.listedAs, tr`Get a link to its contents…`);
+  }
+
+  /** Whether files of an archive are downloaded. Nothing to choose once all of it is here. */
+  function wantedBox({ torrentId, id, first, archive }: TreeArchive, name: string, files: readonly ArchiveFile[]) {
+    const contents = reads.get(id)?.contents;
+    const parts = sources.find((s) => s.summary.id === torrentId)?.detail.files.filter((f) => archive.parts.includes(f.index));
+    if (!contents || !parts || parts.every(isFinished)) return null;
+    const can = !readOnly && wantedFiles(contents, files, true) !== undefined;
+    const change = async (on: boolean) => {
+      setError(null);
+      try {
+        await api.setArchiveFiles(torrentId, first, wantedFiles(contents, files, on) ?? null);
+        readAgain();
+        refetch();
+      } catch (e) {
+        setError(describeError(e));
+      }
+    };
+    return <WantedBox name={name} files={files} onChange={can ? (on) => void change(on) : null} />;
+  }
+
+  /** What can be done with a file in an archive, as far as its archive is known. */
+  function innerActions({ archive, file }: InnerFileRow) {
+    const { torrentId, first } = archive;
+    const open = canOpen(file, reads.get(archive.id)?.contents?.needsPassword ?? false);
+    return {
+      play: open && mediaKind(file.path) ? () => setPlaying({ torrentId, index: first, number: file.number }) : null,
+      download: open && file.progress >= 1 ? () => save(saveTorrentFile(innerFile(torrentId, first, file))) : null,
+      link: links ? () => setLinking(linkTo(torrentId, { file: first, inside: file.path }, baseName(file.path))) : null,
+    };
+  }
+
+  function innerMenuEntries(row: InnerFileRow | InnerFolderRow): ContextMenuEntry[] {
+    const path = row.kind === "inner" ? `${row.archive.archive.listedAs}/${row.file.path}` : row.path;
+    const entries: ContextMenuEntry[] = [];
+    if (row.kind === "innerFolder") entries.push(...folderLink(row.archive.torrentId, row.path));
+    else {
+      const { play, download, link } = innerActions(row);
+      if (play) entries.push({ kind: "action", id: "file-play", label: tr`Play`, icon: <IconPlay size={14} />, onSelect: play });
+      if (download) {
+        const label = tr({ message: "Download", context: "save the file here" });
+        entries.push({ kind: "action", id: "file-download", label, icon: <IconDownload size={14} />, onSelect: download });
+      }
+      if (link) entries.push({ kind: "action", id: "file-link", label: tr`Get a link…`, icon: <IconLink size={14} />, onSelect: link });
+    }
+    if (entries.length > 0) entries.push({ kind: "separator" });
+    entries.push({ kind: "action", id: "copy-file-path", label: tr`Copy path in the torrent`, icon: <IconCopy size={14} />, onSelect: () => copy(path, tr`path`) });
+    return entries;
+  }
+
   function folderMenuEntries(folder: TreeFolderNode): ContextMenuEntry[] {
     const entries: ContextMenuEntry[] = [];
     if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "folder-priority",
-        label: tr`Priority for folder`,
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `folder-prio-${p}`,
-          label: name,
-          checked: folder.priority === p,
-          onSelect: () => void applyPriorities(folder.entries, p, true),
-        })),
-      });
+      if (allFilesComplete(folder.entries)) {
+        const keepState = completedKeepState(folder.entries);
+        if (keepState !== "keep") {
+          entries.push({
+            kind: "action",
+            id: "folder-keep",
+            label: tr`Keep folder`,
+            onSelect: () => void applyPriorities(folder.entries, 4, true),
+          });
+        }
+        if (keepState !== "skip") {
+          entries.push({
+            kind: "action",
+            id: "folder-skip",
+            label: tr`Skip folder`,
+            onSelect: () => void applyPriorities(folder.entries, 0, true),
+          });
+        }
+      } else {
+        entries.push({
+          kind: "submenu",
+          id: "folder-priority",
+          label: tr`Priority for folder`,
+          items: PRIORITIES.map(([p, name]) => ({
+            kind: "action",
+            id: `folder-prio-${p}`,
+            label: name,
+            checked: folder.priority === p,
+            onSelect: () => void applyPriorities(folder.entries, p, true),
+          })),
+        });
+      }
       if (folder.renameTarget) {
         const target = folder.renameTarget;
         entries.push({
@@ -470,23 +660,29 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           hint: download.count < folder.entries.length ? tr`${{ have: download.count }} of ${{ n: folder.entries.length }} finished` : undefined,
           onSelect: download.start,
         },
+      );
+    }
+    const link = folder.archive ? archiveLink(folder.archive) : folder.renameTarget ? folderLink(folder.renameTarget.torrentId, folder.renameTarget.path) : [];
+    entries.push(...link);
+    if (download || link.length > 0) entries.push({ kind: "separator" });
+    if (!folder.archive) {
+      entries.push(
+        {
+          kind: "action",
+          id: "folder-expand",
+          label: tr`Expand folder`,
+          onSelect: () => toggleSubtree(folder, false),
+        },
+        {
+          kind: "action",
+          id: "folder-collapse",
+          label: tr`Collapse folder`,
+          onSelect: () => toggleSubtree(folder, true),
+        },
         { kind: "separator" },
       );
     }
     entries.push(
-      {
-        kind: "action",
-        id: "folder-expand",
-        label: tr`Expand folder`,
-        onSelect: () => toggleSubtree(folder, false),
-      },
-      {
-        kind: "action",
-        id: "folder-collapse",
-        label: tr`Collapse folder`,
-        onSelect: () => toggleSubtree(folder, true),
-      },
-      { kind: "separator" },
       {
         kind: "action",
         id: "copy-folder-path",
@@ -498,7 +694,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     return entries;
   }
 
-  function renderFileRow(node: TreeFileNode, inTree: boolean) {
+  function renderFileRow(node: TreeFileNode, inTree: boolean, expanded?: boolean) {
     const primary = node.entries[0]!;
     const f = primary.file;
     const singleEntry = node.entries.length === 1 ? primary : null;
@@ -520,9 +716,12 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         }}
       >
         <td className="cell-path">
-          <div className={inTree ? "tree-cell" : undefined} style={inTree ? { paddingLeft: `${node.depth * 18}px` } : undefined}>
+          <div className={inTree || expanded !== undefined ? "tree-cell" : undefined} style={inTree ? { paddingLeft: `${node.depth * 18}px` } : undefined}>
+            {node.archive && expanded !== undefined && looksInside && (
+              <Toggle name={displayPath} expanded={expanded} onToggle={() => toggle(node.archive!.id, expanded)} />
+            )}
             {inTree && (
-              <span className="tree-file-icon" aria-hidden="true">
+              <span className={node.archive && looksInside ? "tree-folder-icon" : "tree-file-icon"} aria-hidden="true">
                 <IconFiles size={13} />
               </span>
             )}
@@ -571,7 +770,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     type="button"
                     className="link file-action"
                     aria-label={tr`Play ${{ path: displayPath }}`}
-                    onClick={() => setOpened({ as: "player", torrentId: from.torrentId, index: from.file.index })}
+                    onClick={() => setPlaying({ torrentId: from.torrentId, index: from.file.index, number: null })}
                   >
                     <Trans>Play</Trans>
                   </button>
@@ -581,7 +780,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     type="button"
                     className="link file-action"
                     aria-label={tr`Download ${{ path: displayPath }}`}
-                    onClick={() => save(saveTorrentFile(from.torrentId, from.file))}
+                    onClick={() => save(saveTorrentFile(ownFile(from.torrentId, from.file)))}
                   >
                     <Trans context="save the file here">Download</Trans>
                   </button>
@@ -643,19 +842,18 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         </td>
         <td className="end">{formatBytes(node.length)}</td>
         <td>
-          <div className="file-progress">
-            <span className="file-progress-bar" aria-hidden="true">
-              <span
-                className={`file-progress-fill ${node.progress >= 1 ? "done" : ""}`}
-                style={{ width: `${Math.min(100, node.progress * 100)}%`, display: "block" }}
-              />
-            </span>
-            <span>{formatPercent(node.progress)}</span>
-          </div>
+          <RowProgress share={node.progress} />
         </td>
         <td>{fileLocationBadge(f)}</td>
         <td>
-          {readOnly ? (
+          {allFilesComplete(node.entries) ? (
+            <KeepChoice
+              label={tr`Keep or skip ${{ path: displayPath }}`}
+              state={completedKeepState(node.entries)}
+              readOnly={readOnly}
+              onChange={(p) => void applyPriorities(node.entries, p, sharedCount > 1)}
+            />
+          ) : readOnly ? (
             node.priority === null ? (
               <span className="muted">
                 <Trans>Mixed</Trans>
@@ -693,6 +891,8 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const isRenaming = renaming?.kind === "folder" && renaming.rowId === folder.id;
     const renameTarget = folder.renameTarget;
     const download = saveDirAvailable === null ? null : folderDownload(folder);
+    const { archive } = folder;
+    const flip = () => (archive ? toggle(archive.id, expanded) : toggleFolder(folder.id));
 
     return (
       <tr
@@ -707,17 +907,9 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       >
         <td className="cell-path">
           <div className="tree-cell" style={{ paddingLeft: `${folder.depth * 18}px` }}>
-            <button
-              type="button"
-              className="tree-toggle"
-              aria-expanded={expanded}
-              aria-label={expanded ? tr`Collapse ${{ name: folder.name }}` : tr`Expand ${{ name: folder.name }}`}
-              onClick={() => toggleFolder(folder.id)}
-            >
-              {expanded ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
-            </button>
+            <Toggle name={folder.name} expanded={expanded} onToggle={flip} />
             <span className="tree-folder-icon" aria-hidden="true">
-              <IconFolder size={13} />
+              {archive ? <IconFiles size={13} /> : <IconFolder size={13} />}
             </span>
             <div className="tree-cell-body">
               <div className="tree-cell-main">
@@ -738,13 +930,15 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     type="button"
                     className="tree-folder-btn"
                     title={folder.fullPath}
-                    onClick={() => toggleFolder(folder.id)}
+                    onClick={flip}
                   >
                     {folder.name}
                   </button>
                 )}
                 <span className="tree-folder-meta muted">
-                  {plural({ files: folder.fileCount }, { one: "# file", other: "# files" })}
+                  {archive
+                    ? plural({ parts: folder.fileCount }, { one: "# part", other: "# parts" })
+                    : plural({ files: folder.fileCount }, { one: "# file", other: "# files" })}
                 </span>
                 {multi && folder.torrentIds.length > 1 && (
                   <span className="chip chip-shared">
@@ -784,19 +978,18 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         </td>
         <td className="end">{formatBytes(folder.totalBytes)}</td>
         <td>
-          <div className="file-progress">
-            <span className="file-progress-bar" aria-hidden="true">
-              <span
-                className={`file-progress-fill ${folder.progress >= 1 ? "done" : ""}`}
-                style={{ width: `${Math.min(100, folder.progress * 100)}%`, display: "block" }}
-              />
-            </span>
-            <span>{formatPercent(folder.progress)}</span>
-          </div>
+          <RowProgress share={folder.progress} />
         </td>
         <td />
         <td>
-          {readOnly ? (
+          {allFilesComplete(folder.entries) ? (
+            <KeepChoice
+              label={tr`Keep or skip folder ${{ name: folder.name }}`}
+              state={completedKeepState(folder.entries)}
+              readOnly={readOnly}
+              onChange={(p) => void applyPriorities(folder.entries, p, true)}
+            />
+          ) : readOnly ? (
             folder.priority === null ? (
               <span className="muted">
                 <Trans>Mixed</Trans>
@@ -830,21 +1023,61 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     );
   }
 
-  const openedIn = opened && sources.find((s) => s.summary.id === opened.torrentId);
-  const openedFile = openedIn?.detail.files.find((f) => f.index === opened?.index);
-
-  // Flat list of unique file nodes when Flat mode is selected.
-  const flatFileNodes = useMemo(() => {
-    const out: TreeFileNode[] = [];
-    function collect(nodes: readonly (TreeFolderNode | TreeFileNode)[]) {
-      for (const n of nodes) {
-        if (n.kind === "folder") collect(n.children);
-        else out.push(n);
-      }
+  function renderRow(r: FlatTreeRow | ArchiveRow) {
+    const onMenu = (row: InnerFileRow | InnerFolderRow) => (e: MouseEvent) => {
+      if (e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu({ kind: "inner", anchor: { x: e.clientX, y: e.clientY }, row });
+    };
+    switch (r.kind) {
+      case "folder":
+        return renderFolderRow(r.node, r.expanded);
+      case "file":
+        return renderFileRow(r.node, !flat, r.expanded);
+      case "part":
+        return renderFileRow(r.node, true);
+      case "inner":
+        return <InnerFile key={r.id} row={r} actions={innerActions(r)} onMenu={onMenu(r)} last={wantedBox(r.archive, r.name, [r.file])} />;
+      case "innerFolder":
+        return <InnerFolder key={r.id} row={r} onToggle={() => toggle(r.id, r.expanded)} onMenu={onMenu(r)} last={wantedBox(r.archive, r.name, r.files)} />;
+      case "note":
+        return (
+          <ArchiveNote
+            key={r.id}
+            row={r}
+            readOnly={readOnly}
+            onAll={whole.has(r.archive.id) ? null : () => listAll(r.archive.id)}
+            onPassword={readAgain}
+          />
+        );
+      case "parts":
+        return (
+          <tr key={r.id} className="tree-row archived-row">
+            <td className="cell-path" colSpan={5}>
+              <div className="tree-cell" style={{ paddingLeft: `${r.depth * 18}px` }}>
+                <Toggle name={tr`the parts of ${{ name: r.node.name }}`} expanded={r.expanded} onToggle={() => toggle(r.id, r.expanded)} />
+                <button type="button" className="link" onClick={() => toggle(r.id, r.expanded)}>
+                  {plural({ parts: r.node.fileCount }, { one: "The archive's # part", other: "The archive's # parts" })}
+                </button>
+              </div>
+            </td>
+          </tr>
+        );
     }
-    collect(tree.roots);
-    return out;
-  }, [tree.roots]);
+  }
+
+  const playingIn = playing && sources.find((s) => s.summary.id === playing.torrentId);
+  const playingFile = (() => {
+    if (!playing || !playingIn) return null;
+    const { torrentId, index, number } = playing;
+    if (number === null) {
+      const own = playingIn.detail.files.find((f) => f.index === index);
+      return own ? ownFile(torrentId, own) : null;
+    }
+    const inner = reads.get(archiveId(torrentId, index))?.contents?.files.find((f) => f.number === number);
+    return inner ? innerFile(torrentId, index, inner) : null;
+  })();
 
   return (
     <>
@@ -931,27 +1164,48 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           )}
           {!readOnly && totalFiles > 1 && (
             <span className="files-bulk">
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 4, true)}
-              >
-                {needle ? tr`Select matching (${{ count: tree.uniqueFileCount }})` : tr`All normal`}
-              </button>
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 7, true)}
-              >
-                {needle ? tr`High priority` : tr`All high`}
-              </button>
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 0, true)}
-              >
-                {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
-              </button>
+              {allFilesComplete(tree.entries) ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 4, true)}
+                  >
+                    {needle ? tr`Keep matching (${{ count: tree.uniqueFileCount }})` : tr`Keep all`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 0, true)}
+                  >
+                    {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 4, true)}
+                  >
+                    {needle ? tr`Select matching (${{ count: tree.uniqueFileCount }})` : tr`All normal`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 7, true)}
+                  >
+                    {needle ? tr`High priority` : tr`All high`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 0, true)}
+                  >
+                    {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
+                  </button>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -1021,9 +1275,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           </tr>
         </thead>
         <tbody>
-          {viewMode === "tree"
-            ? rows.map((r) => (r.kind === "folder" ? renderFolderRow(r.node, r.expanded) : renderFileRow(r.node, true)))
-            : flatFileNodes.map((n) => renderFileRow(n, false))}
+          {rows.map(renderRow)}
         </tbody>
       </table>
 
@@ -1057,15 +1309,22 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           onClose={() => setMenu(null)}
         />
       )}
-      {openedIn && openedFile && opened?.as === "player" && (
-        <PlayerDialog torrent={openedIn.summary} file={openedFile} links={links} readOnly={readOnly} onClose={() => setOpened(null)} />
-      )}
-      {openedIn && openedFile && opened?.as === "link" && (
-        <FileLinkDialog
-          file={{ torrentId: opened.torrentId, space: openedIn.summary.space, index: openedFile.index, path: openedFile.path }}
-          onClose={() => setOpened(null)}
+      {menu?.kind === "inner" && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={tr`Actions for ${{ path: menu.row.name }}`}
+          header={{
+            title: baseName(menu.row.name),
+            subtitle: `${formatBytes(menu.row.kind === "inner" ? menu.row.file.size : menu.row.bytes)} · ${formatPercent(menu.row.kind === "inner" ? menu.row.file.progress : menu.row.progress)}`,
+          }}
+          entries={innerMenuEntries(menu.row)}
+          onClose={() => setMenu(null)}
         />
       )}
+      {playingIn && playingFile && (
+        <PlayerDialog torrent={playingIn.summary} file={playingFile} links={links} readOnly={readOnly} onClose={() => setPlaying(null)} />
+      )}
+      {linking && <FileLinkDialog to={linking} onClose={() => setLinking(null)} />}
     </>
   );
 }

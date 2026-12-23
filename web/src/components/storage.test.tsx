@@ -60,7 +60,19 @@ describe("storage segments", () => {
 describe("VolumeDetail", () => {
   test("shows every number and the folders", () => {
     const html = renderToStaticMarkup(<VolumeDetail volume={vol()} nextName="percent used" />);
-    for (const s of ["/mnt/media", "/dev/sdb1 · ext4", "1000 GiB", "600 GiB (60%)", "400 GiB (40%)", "350 GiB", "450 GiB", "50.0 GiB", "/mnt/media/torrents", "Click to show percent used."]) {
+    for (const s of [
+      "/mnt/media",
+      "/dev/sdb1 · ext4",
+      "1000 GiB",
+      "600 GiB (60%)",
+      "400 GiB (40%)",
+      "350 GiB",
+      "450 GiB",
+      "50.0 GiB",
+      "/mnt/media/torrents",
+      'aria-label="Copy folder path"',
+      "Click to show percent used.",
+    ]) {
       expect(html).toContain(s);
     }
   });

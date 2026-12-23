@@ -11,6 +11,7 @@ use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::moves::{Mark, copying_path};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig, TorrentHandle};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
+use apitorrent_types::files::Reservation;
 use apitorrent_types::files::{MoveCompleted, UnfinishedFiles};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use apitorrent_types::{
@@ -291,6 +292,58 @@ async fn files_are_in_the_folder_until_all_are_complete() {
     let d = wait(&core, &id, "seeding again", |s, _| finished(s)).await;
     assert_eq!(d.summary.pieces_have, d.summary.pieces_total);
     assert_there(&cfg.download_dir, &renamed);
+    core.shutdown().await.unwrap();
+    seed.handle.shutdown().await;
+}
+
+/// With their space reserved, files have their whole size in the folder, also under a new name
+/// and after a restart. The torrent keeps to that when the setting is off again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reserved_files_go_the_same_way() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let folder = root.path().join("unfinished");
+    let files = show(600_000);
+    let seed = Seed::new(&files, 100_000).await;
+    let core = Core::start(cfg.clone()).await.unwrap();
+    set(&core, &folder, true).await;
+    let mut s = core.settings();
+    s.reserve_space = true;
+    core.set_settings(s.clone()).await.unwrap();
+    let id = core.add(DEFAULT_SPACE, seed.request(false)).await.unwrap();
+
+    let whole = |d: &TorrentDetail| {
+        assert_eq!(d.summary.state, TorrentState::Downloading);
+        for (f, (_, bytes)) in d.files.iter().zip(&files) {
+            let at = Path::new(f.unfinished_path.as_deref().unwrap());
+            assert!(at.starts_with(&folder), "{}", at.display());
+            assert_eq!(std::fs::metadata(at).unwrap().len(), bytes.len() as u64);
+        }
+    };
+    let reserved = |s: &TorrentSummary| s.reservation == Some(Reservation::Reserved);
+    let d = wait(&core, &id, "some of it", |s, _| {
+        s.downloaded > 50_000 && reserved(s)
+    })
+    .await;
+    whole(&d);
+
+    s.reserve_space = false;
+    core.set_settings(s).await.unwrap();
+    core.rename_path(&k(&id), A, "Show/b.mkv").await.unwrap();
+    core.shutdown().await.unwrap();
+    drop(core);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let d = wait(&core, &id, "its space again", |s, _| reserved(s)).await;
+    whole(&d);
+
+    seed.hurry();
+    let d = wait(&core, &id, "the end", |s, _| finished(s)).await;
+    assert_eq!(d.summary.reservation, None);
+    let mut renamed = files.clone();
+    renamed[0].0 = "Show/b.mkv";
+    assert_there(&cfg.download_dir, &renamed);
+    moves_done(&cfg).await;
+    assert_eq!(tree(&folder), Vec::<PathBuf>::new());
     core.shutdown().await.unwrap();
     seed.handle.shutdown().await;
 }

@@ -69,7 +69,7 @@ async fn run(seed_dir: &Path, torrent: &Arc<Torrent>, utp: bool, leechers: usize
         let handle = session
             .add_torrent(AddTorrent {
                 have: Some(Bitfield::new(pieces)),
-                peers: vec![seeder.listen_addr()],
+                peers: vec![seeder.listen_addr().into()],
                 ..AddTorrent::new(torrent.clone(), dir.path().to_path_buf())
             })
             .unwrap();

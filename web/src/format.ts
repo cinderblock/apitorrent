@@ -27,10 +27,10 @@ const UNFORCED: ReadonlySet<TorrentSummary["state"]> = new Set(["paused", "error
  * "In Deluge", say, not "Paused": starting it here pauses it there first. One that runs
  * whatever the queue says is marked as forced.
  */
-export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn" | "allSkipped">): string {
+export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn" | "allSkipped" | "reservation">): string {
   if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
   if (t.allSkipped) return tr`All files skipped`;
-  const state = t.lowSpaceOn ? tr`Low space` : STATE_LABEL[t.state];
+  const state = t.lowSpaceOn ? tr`Low space` : t.reservation === "reserving" ? tr`Reserving disk space` : STATE_LABEL[t.state];
   return t.forced && !UNFORCED.has(t.state) ? tr`${state} (forced)` : state;
 }
 
@@ -56,6 +56,27 @@ export function formatRate(bytesPerSecond: number): string {
 
 /** What a rate shows when nothing moves, where empty won't do. */
 export const NO_RATE = tr`0 B/s`;
+
+const BIT_RATE_UNITS = [tr`bps`, tr`Kbps`, tr`Mbps`, tr`Gbps`, tr`Tbps`];
+
+/** In bits per second, which count in thousands. Empty when nothing moves. */
+export function formatBitRate(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return "";
+  let value = bytesPerSecond * 8;
+  let unit = 0;
+  while (value >= 1000 && unit < BIT_RATE_UNITS.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${formatNumber(value, digits)} ${BIT_RATE_UNITS[unit]}`;
+}
+
+/** A rate in the unit chosen for the activity chart, with a zero when nothing moves. */
+export function formatTransferRate(bytesPerSecond: number, unit: "bytes" | "bits" = "bytes"): string {
+  if (unit === "bits") return formatBitRate(bytesPerSecond) || `${formatNumber(0, 0)} ${BIT_RATE_UNITS[0]}`;
+  return formatRate(bytesPerSecond) || NO_RATE;
+}
 
 export function formatPercent(fraction: number): string {
   const pct = Math.max(0, Math.min(1, fraction)) * 100;

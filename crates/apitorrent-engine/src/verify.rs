@@ -34,6 +34,7 @@ pub struct PieceHashes {
     /// data (they never are; kept for robustness). Empty for v1-only torrents: a table
     /// costs 24 bytes a piece, more than the v1 hashes themselves.
     v2_pieces: Vec<Option<V2Piece>>,
+    /// Each file's offset, length and v2 root. Empty for v1-only torrents too.
     files: Vec<(u64, u64, Option<Sha256Hash>)>,
     layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>,
 }
@@ -60,12 +61,13 @@ impl PieceHashes {
     pub fn from_info(info: &Info, layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>) -> Self {
         let piece_length = info.piece_length;
         let mut v2_pieces = Vec::new();
-        let files: Vec<(u64, u64, Option<Sha256Hash>)> = info
-            .files
-            .iter()
-            .map(|f| (f.offset, f.length, f.pieces_root))
-            .collect();
+        let mut files = Vec::new();
         if info.has_v2() {
+            files = info
+                .files
+                .iter()
+                .map(|f| (f.offset, f.length, f.pieces_root))
+                .collect();
             v2_pieces = vec![None; usize::try_from(info.piece_count()).expect("fits")];
             for (i, f) in info.files.iter().enumerate() {
                 if f.is_pad() || f.length == 0 || f.pieces_root.is_none() {

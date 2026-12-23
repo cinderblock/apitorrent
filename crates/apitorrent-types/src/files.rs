@@ -142,6 +142,20 @@ pub struct UnfinishedFiles {
     pub ending: bool,
 }
 
+/// How far a torrent is with reserving its files' space (see
+/// [`crate::Settings::reserve_space`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Reservation {
+    /// Under way. Nothing downloads until it is done.
+    Reserving,
+    /// Every file it downloads has its whole space.
+    Reserved,
+    /// The file system can't, so the files take space as they download.
+    Unsupported,
+}
+
 /// Files new torrents leave out, however they arrive: from the dialog, a watch folder, a rule,
 /// or a plugin. Torrents already here, and those imported from another client, keep theirs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]

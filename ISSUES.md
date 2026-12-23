@@ -30,11 +30,46 @@ Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeder
 `26b0e17f` and at `df6c1875`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
 in `bench/`. Why it matters: qBittorrent, Deluge, and rTorrent now finish this test first.
 
+## Daemon: a Windows debug build overflows its stack at start
+
+Found 2026-12-21 1:55 PM PST (21:55Z). `apitorrentd.exe` built on the build host with
+`cargo xwin build -p apitorrentd --target x86_64-pc-windows-msvc` (debug), master at `98822be6`,
+stops right after `listening addr=127.0.0.1:18742` with `thread 'main' (…) has overflowed its
+stack`; `/health` never answers. To reproduce: start it with a new `--data-dir`, `--api
+127.0.0.1:18742 --no-dht --no-lsd --no-utp --no-plugins --no-update-check
+--insecure-no-auth-loopback`. A debug build from 2026-12-19 (MSVC, built on Windows) starts with
+the same options. Why it matters: Windows debug builds can't be run for tests or interop checks.
+
+## Daemon: it doesn't start on a network with no default route
+
+Found 2026-12-23 2:10 AM PST (10:10Z), in a Docker network made with `--internal`. `apitorrentd`
+logs `could not start error=I/O error: No such device (os error 19)` right after `DHT started`,
+and exits. To reproduce: `docker network create --internal x`, and run the daemon in it; with
+`--no-lsd` it starts. Why it matters: a machine with nothing but an I2P router or a LAN proxy to
+reach, or one that boots before its network is up, has no daemon.
+
+## Desktop app: a command that is still running when the page changes runs twice
+
+Found 2026-12-21. Tauri takes a call that the page leaves behind (another space, a reload) for a
+blocked protocol, and sends it again another way (`scripts/ipc-protocol.js` in the `tauri` crate,
+the `customProtocolIpcFailed` part). Saving a torrent's files no longer minds (`is_new` in
+`apps/desktop/src-tauri/src/save_queue.rs`), but any other command may run twice: `api_request`
+with a slow POST, or `save_backup`, `save_log`, and `save_torrent`, which would ask where to
+save a second time. To reproduce: start a slow one, and switch spaces before it ends. To start: a
+number for each call from `web/src/desktop/bridge.ts` that the app takes only once.
+
 ## Web: native `title=` tooltips left over
 
 Found 2026-11-20. The browser's own tooltips are slow, look out of place and never show on
-touch screens. Still there: `web/src/components/DetailPane.tsx` (the pop-out and close
-buttons). Replace them with `components/Tip.tsx` or visible text.
+touch screens. The toolbar, the theme picker, the update notice, and the server and space
+switchers use the app's own since 2026-12-21. Still there, in `web/src`: `DetailPane`,
+`MultiDetailPane`, `TorrentTable`, `TorrentWindow`, `Sidebar`, `ActiveFiltersBar`,
+`AddTorrent`, `FilesTreeTab`, `ServerFolders`, `ConfirmRemove`, `ContextMenu` (all in
+`components/`), `auth/LoginPage.tsx`, and `spaces/SpaceSwitcher.tsx` (descriptions). Many
+of those show a cut-off name or path in full. To find them:
+`grep -rn " title=" web/src --include=*.tsx`, leaving out component props. Use
+`components/Tooltip.tsx` for a button's name, `components/Tip.tsx` for an explanation, or
+visible text.
 
 ## Desktop app: a release build without `tauri/custom-protocol` is a black window
 
@@ -161,3 +196,30 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 `announcing` was 1, not 0) and `requests_land_in_their_space` (`…/tests/spaces.rs`: `shared` was
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
+
+## The server doesn't start without a default route
+
+Seen 2026-12-23 on the build host, in a container on a Docker network made with `--internal`, which has an
+address but no default route: `ERROR apitorrentd: could not start error=I/O error: No such device
+(os error 19)`. With `--no-lsd` it starts. To reproduce: `docker network create --internal x`, then
+run `apitorrentd` in a container on it. Why it matters: a server that starts before its network is up,
+or on a network without a gateway, stays down.
+
+## Stopping the server can send a few packets around the VPN
+
+Seen 2026-12-23 8:09–8:18 AM PST (16:09–16:18Z) in the network interface leak test on Linux,
+`spaces_keep_to_their_own_interfaces`: 3 of 721 runs failed, one each on master (`b6cd57cc`),
+`1570d7f7`, and `dc8e806b` ([run](https://github.com/cinderblock/apitorrent/actions/runs/51376597587)).
+"two spaces on two VPNs: 3 packets leaked": ICMP "port unreachable" (`protocol 1`, starting `03, 03`)
+from the VPN's address to the DNS server, and once to a UDP tracker, on the ordinary network, within
+about 10 ms of "core stopped". To reproduce: that test alone, four copies at a time, for about 20
+minutes. Why it matters: such a packet quotes the answer it refuses, so the ordinary network can see
+which DNS server or tracker was asked, and perhaps for which name. It also makes CI fail now and then.
+
+## Web: some colored labels are a little too faint in the light theme
+
+Seen 2026-12-23 4:30 AM PST (12:30Z) in a headless browser. Small text should have a contrast of at
+least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint) has 4.27, and the
+open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
+the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
+hard to read for people with weak sight, and the same two color pairs may be used elsewhere.

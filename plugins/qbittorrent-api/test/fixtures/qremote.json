@@ -1,0 +1,590 @@
+{
+  "client": "qRemote (iPhone, github.com/taylorcox75/qRemote)",
+  "source": "Written from qRemote's source at commit f3d35a1 (2026-12-21, version 3.9.14), not recorded from a phone: services/api/*.ts and services/server-manager.ts for the calls it makes to a server with Web API 2.9.3, and types/api.ts for the fields. Signing in is as for \"Username & Password\"; with \"API Key\" it sends the token as a bearer token instead, which apitorrent checks before the plugin sees the request.",
+  "hash": "magnet",
+  "multipart": {
+    "boundary": "l3iPy71otz_4aNtrPdbB3pJ8fLm2Xw",
+    "file": "content-disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\ncontent-type: application/x-bittorrent",
+    "field": "content-disposition: form-data; name=\"{name}\""
+  },
+  "steps": [
+    {
+      "name": "sign in",
+      "method": "POST",
+      "path": "/api/v2/auth/login",
+      "form": {
+        "username": "iphone",
+        "password": "$TOKEN"
+      },
+      "expect": {
+        "status": 200,
+        "body": "Ok.",
+        "cookie": "SID"
+      }
+    },
+    {
+      "name": "is it qBittorrent",
+      "method": "GET",
+      "path": "/api/v2/app/version",
+      "expect": {
+        "status": 200,
+        "bodyMatches": "^v?\\d+\\.\\d+"
+      }
+    },
+    {
+      "name": "which calls it has",
+      "method": "GET",
+      "path": "/api/v2/app/webapiVersion",
+      "expect": {
+        "status": 200,
+        "bodyMatches": "^\\d+\\.\\d+(\\.\\d+)?$"
+      }
+    },
+    {
+      "name": "preferences",
+      "method": "GET",
+      "path": "/api/v2/app/preferences",
+      "expect": {
+        "status": 200,
+        "object": {
+          "save_path": "string",
+          "auto_tmm_enabled": "boolean",
+          "temp_path_enabled": "boolean"
+        }
+      }
+    },
+    {
+      "name": "where files go",
+      "method": "GET",
+      "path": "/api/v2/app/defaultSavePath",
+      "expect": {
+        "status": 200,
+        "bodyMatches": "^/data/torrents$"
+      }
+    },
+    {
+      "name": "add a magnet link, as the form has it",
+      "method": "POST",
+      "path": "/api/v2/torrents/add",
+      "multipart": [
+        {
+          "name": "urls",
+          "value": "$MAGNET"
+        },
+        {
+          "name": "savepath",
+          "value": "$DOWNLOADS"
+        },
+        {
+          "name": "category",
+          "value": "phone"
+        },
+        {
+          "name": "tags",
+          "value": "ios"
+        },
+        {
+          "name": "skip_checking",
+          "value": "false"
+        },
+        {
+          "name": "paused",
+          "value": "false"
+        },
+        {
+          "name": "sequentialDownload",
+          "value": "false"
+        },
+        {
+          "name": "firstLastPiecePrio",
+          "value": "false"
+        },
+        {
+          "name": "autoTMM",
+          "value": "false"
+        },
+        {
+          "name": "useDownloadPath",
+          "value": "false"
+        }
+      ],
+      "expect": {
+        "status": 200,
+        "body": "Ok."
+      }
+    },
+    {
+      "name": "the list",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata",
+      "expect": {
+        "status": 200,
+        "object": {
+          "rid": "number",
+          "full_update": "boolean",
+          "torrents": "object",
+          "categories": "object",
+          "tags": "object",
+          "server_state": "object"
+        },
+        "at": {
+          "torrents/$HASH": {
+            "added_on": "number",
+            "amount_left": "number",
+            "availability": "number",
+            "completed": "number",
+            "completion_on": "number",
+            "dl_limit": "number",
+            "dlspeed": "number",
+            "downloaded": "number",
+            "downloaded_session": "number",
+            "eta": "number",
+            "last_activity": "number",
+            "max_ratio": "number",
+            "max_seeding_time": "number",
+            "num_complete": "number",
+            "num_incomplete": "number",
+            "num_leechs": "number",
+            "num_seeds": "number",
+            "priority": "number",
+            "progress": "number",
+            "ratio": "number",
+            "ratio_limit": "number",
+            "seeding_time": "number",
+            "seeding_time_limit": "number",
+            "seen_complete": "number",
+            "size": "number",
+            "time_active": "number",
+            "total_size": "number",
+            "up_limit": "number",
+            "uploaded": "number",
+            "uploaded_session": "number",
+            "upspeed": "number",
+            "auto_tmm": "boolean",
+            "f_l_piece_prio": "boolean",
+            "force_start": "boolean",
+            "seq_dl": "boolean",
+            "super_seeding": "boolean",
+            "category": "string",
+            "download_path": "string",
+            "magnet_uri": "string",
+            "name": "string",
+            "save_path": "string",
+            "state": "string",
+            "tags": "string",
+            "tracker": "string"
+          },
+          "server_state": {
+            "alltime_dl": "number",
+            "alltime_ul": "number",
+            "average_time_queue": "number",
+            "dht_nodes": "number",
+            "dl_info_data": "number",
+            "dl_info_speed": "number",
+            "dl_rate_limit": "number",
+            "free_space_on_disk": "number",
+            "queued_io_jobs": "number",
+            "refresh_interval": "number",
+            "total_buffers_size": "number",
+            "total_peer_connections": "number",
+            "total_queued_size": "number",
+            "up_info_data": "number",
+            "up_info_speed": "number",
+            "up_rate_limit": "number",
+            "connection_status": "string",
+            "global_ratio": "string",
+            "read_cache_hits": "string",
+            "read_cache_overload": "string",
+            "write_cache_overload": "string",
+            "queueing": "boolean",
+            "use_alt_speed_limits": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "speeds",
+      "method": "GET",
+      "path": "/api/v2/transfer/info",
+      "expect": {
+        "status": 200,
+        "object": {
+          "dht_nodes": "number",
+          "dl_info_data": "number",
+          "dl_info_speed": "number",
+          "dl_rate_limit": "number",
+          "up_info_data": "number",
+          "up_info_speed": "number",
+          "up_rate_limit": "number",
+          "connection_status": "string"
+        }
+      }
+    },
+    {
+      "name": "alternative speeds",
+      "method": "GET",
+      "path": "/api/v2/transfer/speedLimitsMode",
+      "expect": {
+        "status": 200,
+        "body": "0"
+      }
+    },
+    {
+      "name": "categories",
+      "method": "GET",
+      "path": "/api/v2/torrents/categories",
+      "expect": {
+        "status": 200,
+        "at": {
+          "phone": {
+            "name": "string",
+            "savePath": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "method": "GET",
+      "path": "/api/v2/torrents/tags",
+      "expect": {
+        "status": 200,
+        "json": [
+          "ios"
+        ]
+      }
+    },
+    {
+      "name": "a torrent's page",
+      "method": "GET",
+      "path": "/api/v2/torrents/properties?hash=$HASH",
+      "expect": {
+        "status": 200,
+        "object": {
+          "addition_date": "number",
+          "completion_date": "number",
+          "creation_date": "number",
+          "dl_limit": "number",
+          "dl_speed": "number",
+          "dl_speed_avg": "number",
+          "eta": "number",
+          "peers": "number",
+          "peers_total": "number",
+          "piece_size": "number",
+          "pieces_have": "number",
+          "pieces_num": "number",
+          "reannounce": "number",
+          "seeding_time": "number",
+          "seeds": "number",
+          "seeds_total": "number",
+          "share_ratio": "number",
+          "time_elapsed": "number",
+          "total_downloaded": "number",
+          "total_size": "number",
+          "total_uploaded": "number",
+          "up_limit": "number",
+          "up_speed": "number",
+          "up_speed_avg": "number",
+          "comment": "string",
+          "created_by": "string",
+          "download_path": "string",
+          "hash": "string",
+          "infohash_v1": "string",
+          "infohash_v2": "string",
+          "save_path": "string",
+          "is_private": "boolean"
+        }
+      }
+    },
+    {
+      "name": "its trackers",
+      "method": "GET",
+      "path": "/api/v2/torrents/trackers?hash=$HASH",
+      "expect": {
+        "status": 200,
+        "arrayOf": {
+          "status": "number",
+          "tier": "number",
+          "num_peers": "number",
+          "num_seeds": "number",
+          "num_leeches": "number",
+          "num_downloaded": "number",
+          "url": "string",
+          "msg": "string"
+        }
+      }
+    },
+    {
+      "name": "its files",
+      "method": "GET",
+      "path": "/api/v2/torrents/files?hash=$HASH",
+      "expect": {
+        "status": 200,
+        "count": 1,
+        "arrayOf": {
+          "index": "number",
+          "size": "number",
+          "progress": "number",
+          "priority": "number",
+          "name": "string",
+          "is_seed": "boolean",
+          "piece_range": "object"
+        }
+      }
+    },
+    {
+      "name": "its pieces",
+      "method": "GET",
+      "path": "/api/v2/torrents/pieceStates?hash=$HASH",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "its peers",
+      "method": "GET",
+      "path": "/api/v2/sync/torrentPeers?hash=$HASH",
+      "expect": {
+        "status": 200,
+        "object": {
+          "peers": "object"
+        }
+      }
+    },
+    {
+      "name": "pause",
+      "method": "POST",
+      "path": "/api/v2/torrents/pause",
+      "form": {
+        "hashes": "$HASH"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "paused",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata?rid=1",
+      "expect": {
+        "status": 200,
+        "bodyMatches": "\"state\":\"pausedDL\""
+      }
+    },
+    {
+      "name": "resume",
+      "method": "POST",
+      "path": "/api/v2/torrents/resume",
+      "form": {
+        "hashes": "$HASH"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "force start",
+      "method": "POST",
+      "path": "/api/v2/torrents/setForceStart",
+      "form": {
+        "hashes": "$HASH",
+        "value": "true"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "recheck",
+      "method": "POST",
+      "path": "/api/v2/torrents/recheck",
+      "form": {
+        "hashes": "$HASH"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "reannounce",
+      "method": "POST",
+      "path": "/api/v2/torrents/reannounce",
+      "form": {
+        "hashes": "$HASH"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "its download limit",
+      "method": "POST",
+      "path": "/api/v2/torrents/setDownloadLimit",
+      "form": {
+        "hashes": "$HASH",
+        "limit": "1048576"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "its share limits",
+      "method": "POST",
+      "path": "/api/v2/torrents/setShareLimits",
+      "form": {
+        "hashes": "$HASH",
+        "ratioLimit": "2",
+        "seedingTimeLimit": "-2",
+        "inactiveSeedingTimeLimit": "-2"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "another category",
+      "method": "POST",
+      "path": "/api/v2/torrents/setCategory",
+      "form": {
+        "hashes": "$HASH",
+        "category": "phone"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "another tag",
+      "method": "POST",
+      "path": "/api/v2/torrents/addTags",
+      "form": {
+        "hashes": "$HASH",
+        "tags": "new"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "without a tag",
+      "method": "POST",
+      "path": "/api/v2/torrents/removeTags",
+      "form": {
+        "hashes": "$HASH",
+        "tags": "ios"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "a file first",
+      "method": "POST",
+      "path": "/api/v2/torrents/filePrio",
+      "form": {
+        "hash": "$HASH",
+        "id": "0",
+        "priority": "7"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "front to back",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleSequentialDownload",
+      "form": {
+        "hashes": "$HASH"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "another name",
+      "method": "POST",
+      "path": "/api/v2/torrents/rename",
+      "form": {
+        "hash": "$HASH",
+        "name": "Renamed"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "what that did",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata?rid=2",
+      "expect": {
+        "status": 200,
+        "bodyMatches": "\"dl_limit\":1048576.*\"name\":\"Renamed\".*\"seq_dl\":true.*\"tags\":\"new\""
+      }
+    },
+    {
+      "name": "alternative speeds on",
+      "method": "POST",
+      "path": "/api/v2/transfer/toggleSpeedLimitsMode",
+      "form": {},
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "alternative speeds are on",
+      "method": "GET",
+      "path": "/api/v2/transfer/speedLimitsMode",
+      "expect": {
+        "status": 200,
+        "body": "1"
+      }
+    },
+    {
+      "name": "add a file",
+      "method": "POST",
+      "path": "/api/v2/torrents/add",
+      "multipart": [
+        {
+          "name": "torrents",
+          "file": true,
+          "filename": "a file.torrent"
+        },
+        {
+          "name": "paused",
+          "value": "true"
+        },
+        {
+          "name": "autoTMM",
+          "value": "false"
+        }
+      ],
+      "expect": {
+        "status": 200,
+        "body": "Ok."
+      }
+    },
+    {
+      "name": "remove it and its files",
+      "method": "POST",
+      "path": "/api/v2/torrents/delete",
+      "form": {
+        "hashes": "$HASH",
+        "deleteFiles": "true"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "it is gone",
+      "method": "GET",
+      "path": "/api/v2/torrents/info?hashes=$HASH",
+      "expect": {
+        "status": 200,
+        "count": 0
+      }
+    }
+  ]
+}

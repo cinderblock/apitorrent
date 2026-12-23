@@ -1,6 +1,7 @@
 //! Mapping between the torrent's piece space and its files.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use apitorrent_metainfo::Info;
 
@@ -31,13 +32,14 @@ pub struct Layout {
     piece_length: u64,
     total_length: u64,
     piece_count: u32,
-    files: Vec<FileSpan>,
+    /// Shared by the layout's copies: the torrent, its picker and its storage each have one.
+    files: Arc<[FileSpan]>,
 }
 
 impl Layout {
-    /// Bytes of heap memory it owns.
+    /// Bytes of heap memory it shares with its copies. Count one of them.
     pub fn heap_bytes(&self) -> u64 {
-        apitorrent_memory::heap::vec(&self.files)
+        apitorrent_memory::heap::slice(&self.files)
     }
 
     pub fn from_info(info: &Info) -> Self {
@@ -157,7 +159,7 @@ mod tests {
             piece_length,
             total_length: offset,
             piece_count: u32::try_from(offset.div_ceil(piece_length)).unwrap(),
-            files,
+            files: files.into(),
         }
     }
 

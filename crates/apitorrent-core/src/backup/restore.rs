@@ -79,18 +79,18 @@ impl Staged {
             .read_to_end(&mut json)?;
         let newer = |version: &str| {
             let by = if version.is_empty() {
-                "a newer apitorrent".to_owned()
+                "a newer version of apitorrent".to_owned()
             } else {
                 format!("apitorrent {version}")
             };
             bad(format!(
-                "{by} made it, and this server has {}. Update this server first",
+                "it was made by {by}, and this server runs {}. Update this server first",
                 env!("CARGO_PKG_VERSION")
             ))
         };
         // The parts that every format has.
         let about: serde_json::Value =
-            serde_json::from_slice(&json).map_err(|_| bad("its description is broken".into()))?;
+            serde_json::from_slice(&json).map_err(|_| bad("the backup info is damaged".into()))?;
         if about["format"]
             .as_u64()
             .is_some_and(|f| f > u64::from(FORMAT))
@@ -98,12 +98,14 @@ impl Staged {
             return Err(newer(about["version"].as_str().unwrap_or("")));
         }
         let manifest: Manifest =
-            serde_json::from_value(about).map_err(|_| bad("its description is broken".into()))?;
+            serde_json::from_value(about).map_err(|_| bad("the backup info is damaged".into()))?;
         if manifest.schema > SCHEMA {
             return Err(newer(&manifest.version));
         }
         if manifest.database_bytes > size.saturating_mul(MAX_RATIO).max(MIN_LIMIT) {
-            return Err(bad("its database is too big".into()));
+            return Err(bad(
+                "it looks damaged: its database is larger than the file allows".into(),
+            ));
         }
         let dir = tempfile::tempdir_in(work)?;
         let path = dir.path().join(DATABASE);
@@ -186,9 +188,13 @@ impl Staged {
             }
             ids.get(&w.space).inspect(|id| w.space = **id).is_some()
         });
+        s.media
+            .shared
+            .retain_mut(|m| ids.get(&m.space).inspect(|id| m.space = **id).is_some());
         // The network interfaces are this machine's. Settings without a password would keep
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);
+        s.media.tvs.clone_from(&now.media.tvs);
         s.proxy.password.get_or_insert_default();
         s.proxy.password_set = false;
         s.unpack_passwords.get_or_insert_default();
@@ -240,12 +246,16 @@ fn mappings(folders: Vec<FolderMapping>) -> Result<Map, CoreError> {
         .filter(|(from, to)| !from.is_empty() && !to.is_empty() && from != to)
         .map(|(from, to)| {
             let path = Path::new(&to);
-            if path.is_absolute() && spaces::plain(path) {
-                Ok((from, to))
-            } else {
+            if !path.is_absolute() {
                 Err(CoreError::InvalidRequest(format!(
                     "{to} isn't a full path on this server"
                 )))
+            } else if !spaces::plain(path) {
+                Err(CoreError::InvalidRequest(format!(
+                    "{to} can't be used because it contains \"..\""
+                )))
+            } else {
+                Ok((from, to))
             }
         })
         .collect()
@@ -634,6 +644,7 @@ impl Core {
                     seed: p.extras.seed,
                     files: p.files.clone(),
                     imported: p.extras.imported.clone(),
+                    certificate: p.extras.certificate.clone(),
                 };
                 let more = (
                     p.extras.forced,
@@ -991,8 +1002,9 @@ mod tests {
             [("/old".to_owned(), abs.to_owned())]
         );
         assert!(one("/old", " ").unwrap().is_empty());
-        assert!(one("/old", "new").is_err());
-        assert!(one("/old", &format!("{abs}/../x")).is_err());
+        let why = |to: &str| one("/old", to).unwrap_err().to_string();
+        assert!(why("new").contains("isn't a full path"));
+        assert!(why(&format!("{abs}/../x")).contains("contains \"..\""));
     }
 
     #[test]
@@ -1027,15 +1039,20 @@ mod tests {
             })
             .unwrap()
         };
-        assert!(read(&zip("{}", b"")).contains("description is broken"));
-        assert!(read(&zip(&about(FORMAT + 1, 1, 0), b"")).contains("9.9.9"));
+        assert!(read(&zip("{}", b"")).contains("the backup info is damaged"));
+        assert!(
+            read(&zip(&about(FORMAT + 1, 1, 0), b""))
+                .contains("it was made by apitorrent 9.9.9, and this server runs")
+        );
         assert!(
             read(&zip(&about(FORMAT, SCHEMA + 1, 0), b"")).contains("Update this server first")
         );
         assert!(read(&zip(&about(FORMAT, 1, 5), b"four")).contains("is incomplete"));
         // More than it says: a file that unpacks to far more than anyone expects.
         assert!(read(&zip(&about(FORMAT, 1, 5), &[0; 5000])).contains("is incomplete"));
-        assert!(read(&zip(&about(FORMAT, 1, u64::MAX), b"")).contains("too big"));
+        assert!(
+            read(&zip(&about(FORMAT, 1, u64::MAX), b"")).contains("larger than the file allows")
+        );
         assert!(read(&zip(&about(FORMAT, 1, 9), b"no sqlite")).contains("can't be read"));
         // Nothing stays behind.
         let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();

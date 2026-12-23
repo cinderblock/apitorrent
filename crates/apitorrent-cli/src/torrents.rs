@@ -2,9 +2,11 @@
 
 use std::fmt::Write as _;
 use std::io::{self, BufRead as _, IsTerminal as _, Read as _};
+use std::path::Path;
 
 use apitorrent_types::announce::{AnnounceReport, AnnounceRequest};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkLimits, BulkReport};
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddSource, AddTorrentRequest, AddTorrentResponse, ForceStartRequest, TorrentDetail,
@@ -385,6 +387,18 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
         ..TorrentLimits::default()
     });
     // Everything is read before anything is added.
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .map_err(|e| Problem::Failed(format!("{}: {e}", clean(&path.to_string_lossy()))))
+    };
+    let certificate = match (&args.certificate, &args.key) {
+        (Some(certificate), Some(key)) => Some(CertificateFiles {
+            certificate: read(certificate)?,
+            private_key: Some(read(key)?),
+            dh_params: None,
+        }),
+        _ => None,
+    };
     let sources = sources(&args.sources)?;
     let mut added: Vec<Value> = Vec::new();
     let mut failed: Vec<Value> = Vec::new();
@@ -399,6 +413,7 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
             limits,
             sequential: args.sequential,
             queue_top: args.first,
+            certificate: certificate.clone(),
             ..AddTorrentRequest::new(source)
         };
         match api

@@ -4,7 +4,7 @@
 import type { TrackerInfo } from "../api/generated/TrackerInfo";
 
 export type ParsedTrackerUrl = {
-  /** Lower-case protocol without the colon ("http", "https", "udp"), or "" when unparseable. */
+  /** Lower-case protocol without the colon ("http", "udp", "wss"), or "" when unparseable. */
   scheme: string;
   /** Hostname without port (brackets stripped for display if present). */
   host: string;
@@ -32,11 +32,14 @@ export function parseTrackerUrl(raw: string): ParsedTrackerUrl {
   }
 }
 
-export type TrackerStateKind = "working" | "error" | "pending";
+/** `unused`: the torrent can't use it as things are. */
+export type TrackerStateKind = "working" | "error" | "pending" | "unused";
 
 export function trackerState(t: TrackerInfo): TrackerStateKind {
+  if (t.unused) return "unused";
   if (t.error) return "error";
-  if (t.peers != null) return "working";
+  // A WebSocket tracker counts the swarm, but lists no peers.
+  if (t.peers != null || t.seeders != null || t.leechers != null) return "working";
   return "pending";
 }
 
@@ -65,7 +68,7 @@ export function summarizeTrackers(list: readonly TrackerInfo[]): TrackerSummary 
     const st = trackerState(t);
     if (st === "working") working += 1;
     else if (st === "error") errors += 1;
-    else pending += 1;
+    else if (st === "pending") pending += 1;
 
     if (t.seeders != null) bestSeeds = bestSeeds === null ? t.seeders : Math.max(bestSeeds, t.seeders);
     if (t.leechers != null) bestLeechers = bestLeechers === null ? t.leechers : Math.max(bestLeechers, t.leechers);

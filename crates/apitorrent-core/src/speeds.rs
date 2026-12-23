@@ -288,7 +288,7 @@ mod tests {
     fn at(s: &str) -> Timestamp {
         s.parse::<jiff::civil::DateTime>()
             .unwrap()
-            .to_zoned(la())
+            .to_zoned_datetime(la())
             .unwrap()
             .timestamp()
     }

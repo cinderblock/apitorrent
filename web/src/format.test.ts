@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateLabel, toKiB } from "./format";
+import { formatBitRate, formatBytes, formatEta, formatPercent, formatRatio, formatTransferRate, fromKiB, stateLabel, toKiB } from "./format";
 
 test("bytes", () => {
   expect(formatBytes(0)).toBe("0 B");
@@ -38,13 +38,26 @@ test("KiB conversions round-trip", () => {
 });
 
 test("a torrent the client it came from still has says so, whatever its state here", () => {
-  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
-  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Paused");
-  expect(stateLabel({ state: "seeding", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Seeding (forced)");
-  expect(stateLabel({ state: "error", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Error");
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Paused");
+  expect(stateLabel({ state: "seeding", forced: true, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Seeding (forced)");
+  expect(stateLabel({ state: "error", forced: true, lowSpaceOn: null, reservation: null, allSkipped: false, waitingIn: null })).toBe("Error");
 });
 
 test("a download that waits for free space says so", () => {
-  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space");
-  expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", reservation: null, allSkipped: false, waitingIn: null })).toBe("Low space");
+  expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", reservation: null, allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: null, reservation: "reserving", allSkipped: false, waitingIn: null })).toBe("Reserving disk space");
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: null, reservation: "reserved", allSkipped: false, waitingIn: null })).toBe("Downloading");
+});
+
+test("bit rates and transfer rate units", () => {
+  expect(formatBitRate(0)).toBe("");
+  expect(formatBitRate(100)).toBe("800 bps");
+  expect(formatBitRate(125_000)).toBe("1.00 Mbps");
+  expect(formatBitRate(125_000_000)).toBe("1.00 Gbps");
+  expect(formatTransferRate(0, "bytes")).toBe("0 B/s");
+  expect(formatTransferRate(0, "bits")).toBe("0 bps");
+  expect(formatTransferRate(1024 * 1024, "bytes")).toBe("1.00 MiB/s");
+  expect(formatTransferRate(125_000, "bits")).toBe("1.00 Mbps");
 });

@@ -46,18 +46,18 @@ jobs:
             echo "::notice::No PACKAGE_SIGNING_KEY secret, so there is no apt or dnf repository."
             exit 0
           fi
-          mkdir packages
+          mkdir "$RUNNER_TEMP/packages"
           releases=$(gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName')
           found=0
           for tag in $releases; do
             names=$(gh release view "$tag" --json assets --jq '.assets[].name')
             # Older releases have no packages of the daemon.
             grep -q '^apitorrentd_.*\.deb$' <<< "$names" || continue
-            gh release download "$tag" --dir packages -p 'apitorrentd_*.deb' -p 'apitorrentd-*.rpm'
+            gh release download "$tag" --dir "$RUNNER_TEMP/packages" -p 'apitorrentd_*.deb' -p 'apitorrentd-*.rpm'
             found=$((found + 1))
             [ "$found" -lt 3 ] || break
           done
-          ls -l packages
+          ls -l "$RUNNER_TEMP/packages"
           if [ "$found" -eq 0 ]; then
             echo "::notice::No published release has packages of the daemon yet."
             exit 0
@@ -71,11 +71,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm-common
           GNUPGHOME=$(mktemp -d); export GNUPGHOME
           gpg --batch --quiet --import <<< "$PACKAGE_SIGNING_KEY"
-          packaging/linux/repository.sh packages site
+          packaging/linux/repository.sh "$RUNNER_TEMP/packages" site
           rm -r "$GNUPGHOME"
           # What the packages installed so far trust.
           diff <(gpg --show-keys --with-colons site/key.asc | grep '^fpr') \
                <(gpg --show-keys --with-colons release/package-signing.asc | grep '^fpr')
+          # The same key, but gpg writes it differently: publish the very file the packages have.
+          cp release/package-signing.asc site/key.asc
           du -sh site
       - if: steps.packages.outputs.build
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

@@ -13,6 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{CreateSpaceRequest, DEFAULT_SPACE, SpaceId, SpaceSettings};
 use apitorrent_types::transfer::HistoryRange;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
@@ -147,6 +148,52 @@ async fn downloaded(core: &Core, space: Option<SpaceId>) -> u64 {
     }
     assert!(said.iter().all(|d| *d == said[0]), "{said:?}");
     said[0]
+}
+
+/// A link to I2P stays there when another space already has the torrent, whose own trackers are
+/// on the ordinary network.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_to_i2p_for_a_torrent_another_space_has() {
+    let root = tempfile::tempdir().unwrap();
+    let core = Core::start(CoreConfig {
+        data_dir: root.path().join("data"),
+        download_dir: root.path().join("downloads"),
+        session: SessionConfig {
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
+            ..SessionConfig::default()
+        },
+    })
+    .await
+    .unwrap();
+    let there = root.path().join("hidden");
+    let hidden = core
+        .create_space(CreateSpaceRequest {
+            slug: "hidden".into(),
+            name: "Hidden".into(),
+            description: String::new(),
+            settings: SpaceSettings {
+                storage_roots: vec![there.to_string_lossy().into_owned()],
+                ..SpaceSettings::default()
+            },
+        })
+        .await
+        .unwrap()
+        .id;
+    let (url, _) = tracker(None).await;
+    let bytes = release(&data(), &url);
+    let id = core.add(DEFAULT_SPACE, add(&bytes)).await.unwrap();
+    let network = |space, id| core.store().get(&Key::new(space, id)).unwrap().network;
+    assert_eq!(network(DEFAULT_SPACE, id.clone()), TorrentNetwork::Internet);
+
+    let source = AddSource::Magnet {
+        uri: format!("magnet:?xt=urn:btih:{id}&x.pe={}.b32.i2p", "a".repeat(52)),
+    };
+    let preview = core.inspect(&source, &[], &[hidden]).await.unwrap();
+    assert_eq!(preview.network, TorrentNetwork::I2p);
+    let link = AddTorrentRequest::new(source);
+    let id = core.add(hidden, link).await.unwrap();
+    assert_eq!(network(hidden, id), TorrentNetwork::I2p);
+    core.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

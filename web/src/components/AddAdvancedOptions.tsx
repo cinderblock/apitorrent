@@ -11,6 +11,7 @@ import { IconChevronDown } from "./Icons";
 import { MoveCompletedFields } from "./MoveCompletedFields";
 import { UnpackFolder } from "./Unpacking";
 import { SeedLimitsFields } from "./SeedLimitsFields";
+import { BOTH_WARNING, TORRENT_NETWORKS } from "./torrentNetwork";
 import "./addTorrent.css";
 
 /** They fold away; the heading says how many are set. */
@@ -230,6 +231,29 @@ export function AddAdvancedOptions({
                 />
               </label>
             </div>
+          </fieldset>
+
+          <fieldset className="add-adv-group">
+            <legend><Trans>Network</Trans></legend>
+            <div className="add-radio-row" role="radiogroup" aria-label={tr`Network`}>
+              <label className="check">
+                <input type="radio" name={`${idPrefix}-network`} checked={advanced.network === "follow"} onChange={() => set("network", "follow")} />
+                <Trans>As its trackers suggest</Trans>
+              </label>
+              {TORRENT_NETWORKS.map((n) => (
+                <label key={n.value} className="check">
+                  <input type="radio" name={`${idPrefix}-network`} checked={advanced.network === n.value} onChange={() => set("network", n.value)} />
+                  {n.label}
+                </label>
+              ))}
+            </div>
+            <p className={advanced.network === "both" ? "network-warning add-hint" : "muted add-hint"}>
+              {advanced.network === "follow"
+                ? tr`I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet.`
+                : advanced.network === "both"
+                  ? BOTH_WARNING
+                  : TORRENT_NETWORKS.find((n) => n.value === advanced.network)?.description}
+            </p>
           </fieldset>
 
           <fieldset className="add-adv-group">

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
 use crate::fileid;
-use crate::storage::{long_path, set_sparse};
+use crate::storage::long_path;
 
 /// The ending of a copy that isn't finished. Only a move makes files with it.
 const COPYING: &str = ".apitorrent-moving";
@@ -397,8 +397,7 @@ impl Copy {
             .write(true)
             .create_new(true)
             .open(&self.path)?;
-        set_sparse(&dst);
-        dst.set_len(src.metadata()?.len())?;
+        crate::reserve::like(&src, &dst)?;
         let mut buf = vec![0u8; 1 << 20];
         let mut at = 0u64;
         loop {

@@ -24,8 +24,12 @@ import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, LinesInput, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
+import { CrossSeedCard } from "./CrossSeedCard";
+import { I2pCard } from "./I2pCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { McpCard } from "./McpCard";
+import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
 
@@ -336,7 +340,7 @@ const ENCRYPTION: readonly Choice<Settings["encryption"]>[] = [
 ];
 
 export function NetworkSection(props: DraftProps) {
-  const { draft, update } = props;
+  const { draft, update, saved } = props;
   return (
     <>
       <NetworkCards {...props} />
@@ -410,7 +414,43 @@ export function NetworkSection(props: DraftProps) {
         <ChoiceCards label={t`Encryption`} columns={2} value={draft.encryption} options={ENCRYPTION} onChange={(encryption) => update({ encryption })} />
       </SettingCard>
 
+      <SettingCard
+        title="WebTorrent"
+        description={t`Exchange data with people who use torrents in a web browser. This applies only to torrents with a WebSocket tracker (ws:// or wss://): the tracker introduces peers, and they connect directly over WebRTC. The tracker and those peers see your IP address, as with any other tracker or peer.`}
+      >
+        <ToggleRow
+          label={t`Connect to WebTorrent peers`}
+          description={t`Applies immediately. While this is off, WebSocket trackers aren't contacted.`}
+          checked={draft.webrtc.enabled}
+          onChange={(enabled) => update({ webrtc: { ...draft.webrtc, enabled } })}
+        >
+          <SettingRow
+            label={t`STUN server`}
+            description={t`Optional: none is used unless you enter one. It helps browsers connect when the peer port isn't open to the internet. This outside server sees your IP address.`}
+            htmlFor="s-stun"
+          >
+            <input
+              id="s-stun"
+              className="s-text"
+              value={draft.webrtc.stunServer}
+              placeholder="stun.example.org:3478"
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => update({ webrtc: { ...draft.webrtc, stunServer: e.target.value } })}
+            />
+          </SettingRow>
+          {draft.proxy.type !== "none" && (
+            <Note tone="warn">
+              <Trans>Not used while a proxy is set (under Proxy, below). WebRTC can&apos;t go through a proxy, so WebSocket trackers aren&apos;t contacted.</Trans>
+            </Note>
+          )}
+        </ToggleRow>
+      </SettingCard>
+
       <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
+
+      <I2pCard value={draft.i2p} saved={saved.i2p} onChange={(i2p) => update({ i2p })} />
+      <McpCard {...props} />
     </>
   );
 }
@@ -673,6 +713,12 @@ export function FilesSection(props: DraftProps) {
           checked={draft.unfinished.ending}
           onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
         />
+        <ToggleRow
+          label={t`Reserve disk space before downloading`}
+          description={t`Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer.`}
+          checked={draft.reserveSpace}
+          onChange={(reserveSpace) => update({ reserveSpace })}
+        />
       </SettingCard>
       <SettingCard title={t`Free space`}>
         <SettingRow
@@ -702,6 +748,7 @@ export function FilesSection(props: DraftProps) {
         <UnpackRows idPrefix="s-unpack" value={draft.unpack} onChange={(unpack) => update({ unpack })} />
         <ArchivePasswords draft={draft} update={update} />
       </SettingCard>
+      {serverAdmin && <ReadOnlyFolderCard draft={draft} update={update} />}
       <TrashCard {...props} />
       {serverAdmin && <BackupsCard {...props} />}
       <SettingCard
@@ -752,7 +799,8 @@ const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
   { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.` },
 ];
 
-export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps) {
+export function LibrarySection(props: DraftProps) {
+  const { draft, update, saved, serverAdmin } = props;
   const lib = draft.library;
   const set = (patch: Partial<Settings["library"]>) => update({ library: { ...lib, ...patch } });
   return (
@@ -792,6 +840,9 @@ export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps
           onChange={(updatedVersions) => set({ updatedVersions })}
         />
       </SettingCard>
+
+      {/* An older server doesn't have it. */}
+      {draft.crossSeed && <CrossSeedCard {...props} />}
 
       <SettingCard title={t`Share between running torrents`}>
         <SettingRow

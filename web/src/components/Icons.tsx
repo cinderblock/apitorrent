@@ -158,6 +158,15 @@ export function IconGlobe(props: IconProps) {
   );
 }
 
+export function IconComputer(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.25" y="2.75" width="11.5" height="7.75" rx="1.25" />
+      <path d="M5.25 13.25h5.5M8 10.5v2.75" />
+    </Icon>
+  );
+}
+
 export function IconUser(props: IconProps) {
   return (
     <Icon {...props}>
@@ -434,6 +443,42 @@ export function IconDownload(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M8 2.75v7.5M5 7.5 8 10.5l3-3M3 13h10" />
+    </Icon>
+  );
+}
+
+export function IconClock(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 4.75V8l2.25 1.5" />
+    </Icon>
+  );
+}
+
+export function IconActivity(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2 9.5h2.25L6 4.75l2.5 6.5 2-3.75L12 9.5h2" />
+    </Icon>
+  );
+}
+
+export function IconSliders(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 4.5h3.5M9.5 4.5h4M2.5 8h7M12.5 8h1M2.5 11.5h2M7.5 11.5h6" />
+      <circle cx="7.75" cy="4.5" r="1.5" />
+      <circle cx="11" cy="8" r="1.5" />
+      <circle cx="6" cy="11.5" r="1.5" />
+    </Icon>
+  );
+}
+
+export function IconHeight(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 2.75v10.5M5.5 5.25 8 2.75l2.5 2.5M5.5 10.75 8 13.25l2.5-2.5" />
     </Icon>
   );
 }

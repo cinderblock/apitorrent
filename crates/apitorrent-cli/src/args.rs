@@ -92,6 +92,9 @@ pub(crate) enum Command {
     Limits(Limits),
     /// Show speeds, connections, and totals.
     Stats,
+    /// Connect an AI assistant that starts a program and talks to it (MCP over standard input
+    /// and output). The server's MCP server must be on.
+    Mcp,
     /// Sign in to a server. Give its address, or the name of one you have.
     Login(Login),
     /// Sign out of a server, and forget it.
@@ -232,6 +235,14 @@ pub(crate) struct Add {
     /// Put them at the front of the queue.
     #[arg(long)]
     pub(crate) first: bool,
+
+    /// For SSL torrents: the certificate their publisher gave you, a PEM file on this computer.
+    #[arg(long, value_name = "FILE", requires = "key")]
+    pub(crate) certificate: Option<PathBuf>,
+
+    /// The certificate's private key, a PEM file without a passphrase.
+    #[arg(long, value_name = "FILE", requires = "certificate")]
+    pub(crate) key: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

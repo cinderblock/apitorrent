@@ -47,6 +47,7 @@ const BASE: Settings = {
     folderRescanHours: 24,
     shareRate: 0,
   },
+  crossSeed: { automatic: false, incomplete: "offer", pauseSecs: 60, perDay: 100, repeatDays: 30, folder: "" },
   encryption: "enabled",
   seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
   peerPort: 51413,
@@ -54,6 +55,7 @@ const BASE: Settings = {
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
   fileOrder: { by: "off" },
   unfinished: { folder: "", ending: false },
+  reserveSpace: false,
   skipFiles: { enabled: false, patterns: [] },
   topFolder: "asIs",
   minFreeSpace: 0,
@@ -74,12 +76,17 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   peerCountries: { enabled: true, file: "" },
+  i2p: { enabled: false, host: "127.0.0.1", port: 7656, tunnelLength: 3, tunnelCount: 3 },
+  mcp: { enabled: false },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
+  webrtc: { enabled: true, stunServer: "" },
   newTorrentTrackers: [],
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
+  readOnlyFolder: { enabled: false, path: "", everyone: false },
   backup: { everyDays: 0, keep: 5, folder: "" },
+  media: { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" } },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -116,9 +123,15 @@ describe("settings page model", () => {
       'Label "tv" is in two groups (TV and tv).',
     ]);
     // An interface still to be named isn't saved as "any interface".
+    for (const stunServer of ["", " stun.example.org ", "stun:stun.example.org:3478", "192.0.2.1:19302", "2001:db8::1", "[2001:db8::1]:3478"]) {
+      expect(draftProblems({ ...BASE, webrtc: { enabled: true, stunServer } })).toEqual([]);
+    }
+    for (const stunServer of ["https://stun.example.org", "a b", "host:0", "host:70000", "user@host", "stun:"]) {
+      expect(draftProblems({ ...BASE, webrtc: { enabled: true, stunServer } }).map((p) => p.section)).toEqual(["network"]);
+    }
     expect(draftProblems({ ...BASE, networks: { interfaces: [newChoice()], privateOnAll: false } }).map((p) => p.section)).toEqual(["network"]);
     expect(draftProblems({ ...BASE, newTorrentTrackers: [["udp://t.example:1"], ["t.example"]] })).toEqual([
-      { section: "network", message: "Trackers for new torrents: Not an http, https or udp tracker URL: t.example" },
+      { section: "network", message: "Trackers for new torrents: Not an http, https, udp, ws, or wss tracker URL: t.example" },
     ]);
     // A proxy needs a host and a port; while off, anything goes.
     expect(draftProblems({ ...BASE, proxy: { ...BASE.proxy, port: 0 } })).toEqual([]);
@@ -337,6 +350,17 @@ describe("settings sections render", () => {
     const socks4 = renderToStaticMarkup(<NetworkSection {...props} draft={{ ...BASE, proxy: { ...SOCKS5, type: "socks4" } }} />);
     expect(socks4).not.toContain('type="password"');
     expect(socks4).toContain("UDP trackers are skipped while trackers go through a SOCKS4 proxy.");
+  });
+
+  test("network: WebTorrent peers, with a STUN server only by choice, and never with a proxy", () => {
+    const html = renderToStaticMarkup(<NetworkSection {...props} draft={BASE} />);
+    expect(html).toContain("Connect to WebTorrent peers");
+    expect(html).toMatch(/id="s-stun"[^>]* value=""/);
+    expect(html).not.toContain("Not used while a proxy is set");
+    const proxied = renderToStaticMarkup(<NetworkSection {...props} draft={{ ...BASE, proxy: SOCKS5 }} />);
+    expect(proxied).toContain("Not used while a proxy is set");
+    const off = renderToStaticMarkup(<NetworkSection {...props} draft={{ ...BASE, webrtc: { enabled: false, stunServer: "" } }} />);
+    expect(off).not.toContain("s-stun");
   });
 
   test("groups: an empty state, then collapsed cards with their labels", () => {

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { StorageVolume } from "../api/generated/StorageVolume";
 import { formatBytes } from "../format";
+import { CopyableValue } from "./CopyableValue";
 import {
   STORAGE_MODE_NAMES,
   type StorageMode,
@@ -161,7 +162,7 @@ export function VolumeDetail({
       : [];
   return (
     <span className="storage-detail">
-      <span className="storage-mount">{v.mountPoint}</span>
+      <CopyableValue value={v.mountPoint} what={t`folder path`} mono={false} openFolder className="storage-mount" />
       {(v.device !== null || v.fileSystem !== null) && (
         <span className="muted">{[v.device, v.fileSystem].filter((s) => s !== null).join(" · ")}</span>
       )}
@@ -180,9 +181,7 @@ export function VolumeDetail({
         <span className="storage-locations">
           <span className="muted">{plural({ folders: v.locations.length }, { one: "Folder here", other: "Folders here" })}</span>
           {v.locations.map((l) => (
-            <span key={l} className="storage-path">
-              {l}
-            </span>
+            <CopyableValue key={l} value={l} what={t`folder path`} openFolder className="storage-path" />
           ))}
         </span>
       )}

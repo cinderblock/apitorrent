@@ -11,11 +11,13 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use apitorrent_bencode::{DecodeOptions, Dict, Value};
+use apitorrent_i2p::{DestHash, Destination};
 use apitorrent_metainfo::Sha1Hash;
 use apitorrent_wire::compact;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_encode};
 
 use crate::error::TrackerError;
+use crate::i2p::I2pAnnounce;
 use crate::types::{
     AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk, ScrapeResponse,
     ScrapeStats,
@@ -187,12 +189,9 @@ fn seconds(dict: &Dict<'_>, key: &[u8]) -> Result<Option<Duration>, TrackerError
 pub fn parse_announce(body: &[u8]) -> Result<AnnounceResponse, TrackerError> {
     let (value, trailing) = decode_body(body)?;
     let dict = value.as_dict().expect("decode_body checked");
+    let mut response = parse_all_but_peers(dict, trailing)?;
 
-    let interval =
-        seconds(dict, b"interval")?.ok_or_else(|| TrackerError::malformed("missing interval"))?;
-    let min_interval = seconds(dict, b"min interval")?;
-
-    let mut peers = Vec::new();
+    let peers = &mut response.peers;
     match dict.get(b"peers") {
         None => {}
         Some(Value::Bytes(b)) => {
@@ -202,12 +201,7 @@ pub fn parse_announce(body: &[u8]) -> Result<AnnounceResponse, TrackerError> {
         Some(Value::List(list)) => {
             peers.extend(list.iter().take(MAX_PEERS).filter_map(dict_peer));
         }
-        Some(other) => {
-            return Err(TrackerError::malformed(format!(
-                "peers is a {}",
-                other.kind()
-            )));
-        }
+        Some(other) => return Err(bad_peers("peers", other)),
     }
     match dict.get(b"peers6") {
         None => {}
@@ -216,20 +210,55 @@ pub fn parse_announce(body: &[u8]) -> Result<AnnounceResponse, TrackerError> {
             let b = &b[..b.len().min(room * 18)];
             peers.extend(compact::parse_v6(b));
         }
-        Some(other) => {
-            return Err(TrackerError::malformed(format!(
-                "peers6 is a {}",
-                other.kind()
-            )));
-        }
+        Some(other) => return Err(bad_peers("peers6", other)),
     }
     peers.retain(|p| p.port() != 0);
     peers.truncate(MAX_PEERS);
+    Ok(response)
+}
 
+/// Parse the announce response body of a tracker on I2P. Peers there are the hashes of their
+/// destinations, 32 bytes each, or from older trackers dictionaries with whole destinations.
+/// Addresses on the ordinary network aren't taken.
+pub fn parse_i2p_announce(body: &[u8]) -> Result<I2pAnnounce, TrackerError> {
+    let (value, trailing) = decode_body(body)?;
+    let dict = value.as_dict().expect("decode_body checked");
+    let mut response = parse_all_but_peers(dict, trailing)?;
+    // It can't have seen one.
+    response.external_ip = None;
+    let peers = match dict.get(b"peers") {
+        None => Vec::new(),
+        Some(Value::Bytes(b)) => b
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .take(MAX_PEERS)
+            .map(|hash| DestHash(*hash))
+            .collect(),
+        Some(Value::List(list)) => list
+            .iter()
+            .take(MAX_PEERS)
+            .filter_map(|v| {
+                let ip = v.as_dict()?.get_str(b"ip")?.trim();
+                let whole = ip.parse::<Destination>().map(|d| d.hash());
+                whole.or_else(|_| ip.parse()).ok()
+            })
+            .collect(),
+        Some(other) => return Err(bad_peers("peers", other)),
+    };
+    Ok(I2pAnnounce { response, peers })
+}
+
+fn bad_peers(key: &str, value: &Value<'_>) -> TrackerError {
+    TrackerError::malformed(format!("{key} is a {}", value.kind()))
+}
+
+fn parse_all_but_peers(dict: &Dict<'_>, trailing: usize) -> Result<AnnounceResponse, TrackerError> {
     Ok(AnnounceResponse {
-        interval,
-        min_interval,
-        peers,
+        interval: seconds(dict, b"interval")?
+            .ok_or_else(|| TrackerError::malformed("missing interval"))?,
+        min_interval: seconds(dict, b"min interval")?,
+        peers: Vec::new(),
         seeders: count(dict, b"complete"),
         leechers: count(dict, b"incomplete"),
         tracker_id: dict.get_bytes(b"tracker id").map(lossy),
@@ -300,6 +329,28 @@ mod tests {
             key: 0xDEAD_BEEF,
             tracker_id: Some("id &=x".into()),
         }
+    }
+
+    #[test]
+    fn i2p_peers_in_both_forms() {
+        let one = Destination::from_prefix(&[0; 387]).unwrap();
+        let text = format!("{}.i2p", one.to_base64());
+        let hash = DestHash([8; 32]).to_string();
+        let mut body = b"d11:external ip4:\x01\x02\x03\x048:intervali60e5:peersl".to_vec();
+        for ip in [text.as_str(), &hash, "192.0.2.1"] {
+            body.extend(format!("d2:ip{}:{ip}4:porti6881ee", ip.len()).bytes());
+        }
+        body.extend(b"ee");
+        let got = parse_i2p_announce(&body).unwrap();
+        assert_eq!(got.peers, [one.hash(), DestHash([8; 32])]);
+        assert_eq!(got.response.external_ip, None);
+        // A last peer that is cut short is left out.
+        let mut body = b"d8:intervali60e5:peers40:".to_vec();
+        body.extend([7; 40]);
+        body.push(b'e');
+        let got = parse_i2p_announce(&body).unwrap();
+        assert_eq!(got.peers, [DestHash([7; 32])]);
+        assert_eq!(got.response.peers, []);
     }
 
     #[test]

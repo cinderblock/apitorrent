@@ -9,10 +9,11 @@ use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
+use apitorrent_types::ssl::{CertificateFiles, SslStatus, StoredCertificate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
-    AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits, TorrentDetail,
-    TorrentId, TorrentState, TorrentSummary,
+    AddPeersReport, AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits,
+    TorrentDetail, TorrentId, TorrentState, TorrentSummary,
 };
 
 use crate::BoxFuture;
@@ -190,6 +191,8 @@ pub struct AppInfo {
     pub speeds: AppSpeeds,
     /// What happens to new torrents' files until they are complete.
     pub unfinished: UnfinishedFiles,
+    /// Whether new torrents reserve their files' space before they download.
+    pub reserve_space: bool,
     /// Files new torrents leave out.
     pub skip_files: SkipFiles,
     /// The folder new torrents' files are in.
@@ -264,6 +267,34 @@ pub trait AppApi: Send + Sync + 'static {
             "unsupported",
             "this server doesn't ban peers",
         ))
+    }
+
+    /// Try these peers (`address:port` each) for a torrent. Doesn't wait for how that ends.
+    /// Needs `torrents:trackers`.
+    fn add_peers(
+        &self,
+        id: TorrentId,
+        peers: Vec<String>,
+    ) -> BoxFuture<Result<AddPeersReport, AppError>> {
+        let _ = peers;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+    }
+
+    /// The certificate an SSL torrent shows its peers, without its private key. Needs
+    /// `torrents:read`.
+    fn certificate(&self, id: TorrentId) -> BoxFuture<Result<StoredCertificate, AppError>> {
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+    }
+
+    /// Give an SSL torrent its certificate, or with `None` take it away. Needs
+    /// `torrents:control`.
+    fn set_certificate(
+        &self,
+        id: TorrentId,
+        files: Option<CertificateFiles>,
+    ) -> BoxFuture<Result<SslStatus, AppError>> {
+        let _ = files;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
     }
 
     fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {

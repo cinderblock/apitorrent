@@ -25,7 +25,9 @@ pub(crate) async fn link(api: &Api, args: &Link, out: Output) -> Result<()> {
             "/links",
             &CreateLinkRequest {
                 torrent: t.id.clone(),
-                file: file.index,
+                file: Some(file.index),
+                inside: None,
+                folder: None,
                 hours: Some(args.hours),
             },
         )

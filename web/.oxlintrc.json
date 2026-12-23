@@ -18,8 +18,8 @@
           "^minmax\\(",
           // Names that are the same in every language.
           "^(Edge|Firefox|Chrome|Safari|Windows|iOS|macOS|Android|Linux|English)$",
-          "^(Deluge|qBittorrent|Transmission|rTorrent|BitTorrent|BiglyBT|Vuze)$",
-          "^(HTTP|HTTPS|SOCKS4|SOCKS5|UTC|UDP|TCP|DHT|IPv4|IPv6|UPnP|NAT-PMP)$",
+          "^(Deluge|qBittorrent|Transmission|rTorrent|BitTorrent|BiglyBT|Vuze|WebTorrent)$",
+          "^(HTTP|HTTPS|SOCKS4|SOCKS5|UTC|UDP|TCP|DHT|IPv4|IPv6|UPnP|NAT-PMP|WebRTC|I2P)$",
           "^(0 )?([KMGTP]i)?B(/s)?$",
           // Media queries, a Windows path, a device code, a PEM header, and a lone letter (a key, the T of
           // an ISO date).

@@ -3,6 +3,7 @@ import type { AltSpeedsStatus } from "./AltSpeedsStatus";
 import type { ConnectionStats } from "./ConnectionStats";
 import type { DhtDetail } from "./DhtDetail";
 import type { DhtOffReason } from "./DhtOffReason";
+import type { I2pStatus } from "./I2pStatus";
 import type { NetworkStatus } from "./NetworkStatus";
 import type { PortForwardStatus } from "./PortForwardStatus";
 import type { Reachability } from "./Reachability";
@@ -47,6 +48,10 @@ altSpeeds: AltSpeedsStatus,
  * the reachability above are the first one's that is up.
  */
 networks: Array<NetworkStatus>, 
+/**
+ * How I2P is doing. Daemons from before this don't send it.
+ */
+i2p: I2pStatus, 
 /**
  * Breakdown of peer connections and limits for the status bar hover.
  */

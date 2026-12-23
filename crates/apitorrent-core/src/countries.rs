@@ -145,7 +145,7 @@ fn downloaded(dir: &Path) -> Vec<PathBuf> {
 fn months(now_ms: i64) -> [String; 2] {
     let today = jiff::Timestamp::from_millisecond(now_ms)
         .unwrap_or_default()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     let before = today.first_of_month().yesterday().unwrap_or(today);
     [today, before].map(|d| format!("{:04}-{:02}", d.year(), d.month()))
@@ -183,9 +183,20 @@ impl Core {
             .expect("countries lock poisoned")
     }
 
+    /// The database to look these peers up in. Without one that has an IP address there is
+    /// nothing to look up, nor to download for it: I2P peers have no country, and looking at
+    /// them must not send anything over the ordinary network.
+    pub(crate) fn countries_for(
+        &self,
+        peers: impl IntoIterator<Item = Option<IpAddr>>,
+    ) -> Option<Arc<Countries>> {
+        peers.into_iter().flatten().next()?;
+        self.countries()
+    }
+
     /// The database to look peers up in; `None` when that is off, or until it is there. Asking
     /// is what has it loaded.
-    pub(crate) fn countries(&self) -> Option<Arc<Countries>> {
+    fn countries(&self) -> Option<Arc<Countries>> {
         if !self.settings().peer_countries.enabled {
             return None;
         }
@@ -477,7 +488,14 @@ mod tests {
         assert!(settings.peer_countries.enabled);
         settings.peer_countries.file = file.to_string_lossy().into_owned();
         core.set_settings(settings.clone()).await.unwrap();
-        assert!(core.countries().is_none());
+        // No peers, and peers on I2P only: the file isn't even looked for.
+        assert!(core.countries_for([]).is_none());
+        assert!(core.countries_for([None, None]).is_none());
+        core.tend_countries().await;
+        assert_eq!(core.peer_countries_status(), PeerCountriesStatus::default());
+
+        let address = "81.1.1.1".parse().unwrap();
+        assert!(core.countries_for([None, Some(address)]).is_none());
         core.tend_countries().await;
         assert!(core.peer_countries_status().error.is_some(), "no file yet");
 

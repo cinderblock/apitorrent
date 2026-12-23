@@ -13,7 +13,7 @@
 
 # --- The web UI and the first-party plugin bundles -----------------------------------------
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS web
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS web
 WORKDIR /src
 # The plugin SDK and first-party plugins (the root workspace), built to dist/first-party-plugins.
 COPY package.json bun.lock ./
@@ -63,7 +63,7 @@ RUN install -d -m 0750 -o 65532 -g 65532 /out/state/config \
 
 # Distroless "cc": glibc, libgcc, CA certificates and time zones, and nothing else (no
 # shell, no package manager). Its "nonroot" user is UID/GID 65532.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 LABEL org.opencontainers.image.title="apitorrent" \
       org.opencontainers.image.description="The apitorrent BitTorrent daemon, with its web UI" \

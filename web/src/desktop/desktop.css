@@ -23,10 +23,6 @@
   border-radius: 8px;
 }
 
-.profile-list li.active {
-  border-color: var(--accent);
-}
-
 .profile-main {
   min-width: 0;
   flex: 1 1 16rem;

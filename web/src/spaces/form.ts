@@ -12,6 +12,10 @@ export interface SpaceForm {
   slug: string;
   name: string;
   description: string;
+  /** The badge's characters; empty for the name's initials. */
+  icon: string;
+  /** The badge's color, by name; empty for one chosen from the slug. */
+  color: string;
   /** One absolute directory per line. */
   roots: string;
   downloadDir: string;
@@ -82,6 +86,8 @@ export function emptyForm(): SpaceForm {
     slug: "",
     name: "",
     description: "",
+    icon: "",
+    color: "",
     roots: "",
     downloadDir: "",
     folderRules: "",
@@ -105,6 +111,8 @@ export function formOf(slug: string, name: string, description: string, s: Space
     slug,
     name,
     description,
+    icon: s.icon ?? "",
+    color: s.color ?? "",
     roots: s.storageRoots.join("\n"),
     downloadDir: s.downloadDir ?? "",
     folderRules: s.folderRules.map((r) => `${r.label} = ${r.folder}`).join("\n"),
@@ -142,6 +150,8 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
       fileTypes: f.matchFileTypes,
       defaultLabel: f.matchDefaultLabel,
     }),
+    icon: f.icon.trim() || null,
+    color: f.color || null,
     downloadRate: num(f.downloadKib) * 1024,
     uploadRate: num(f.uploadKib) * 1024,
     maxConnections: num(f.maxConnections),

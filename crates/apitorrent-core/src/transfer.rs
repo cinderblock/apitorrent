@@ -102,14 +102,14 @@ fn days(from: i64, now: i64, zone: &jiff::tz::TimeZone) -> Vec<i64> {
     let date = |s: i64| {
         jiff::Timestamp::from_second(s)
             .unwrap_or_default()
-            .to_zoned(zone.clone())
+            .to_zoned_datetime(zone.clone())
             .date()
     };
     let mut out = Vec::new();
     let mut day = date(from);
     let last = date(now);
     while day <= last {
-        if let Ok(start) = day.to_zoned(zone.clone()) {
+        if let Ok(start) = day.to_zoned_datetime(zone.clone()) {
             out.push(start.timestamp().as_second());
         }
         let Ok(next) = day.tomorrow() else { break };
@@ -348,7 +348,7 @@ mod tests {
         let noon = |day: i8, month: i8| {
             jiff::civil::date(2026, month, day)
                 .at(12, 0, 0, 0)
-                .to_zoned(zone.clone())
+                .to_zoned_datetime(zone.clone())
                 .unwrap()
                 .timestamp()
                 .as_second()

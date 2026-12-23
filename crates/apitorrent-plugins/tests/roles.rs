@@ -417,6 +417,12 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
             firstLast: () => t.setFirstLast('aa', false),
             superSeed: () => t.setSuperSeed('aa', true),
             trackers: () => t.setTrackers('aa', [['https://a.example/announce'], []]),
+            peers: async () => (await t.addPeers('aa', ['192.0.2.1:1'])).peers[0],
+            certificate: async () => (await t.certificate('aa')).certificate,
+            giveCertificate: async () => {
+                await t.setCertificate('aa', { certificate: 'c', privateKey: 'k', extra: 1 });
+                return (await t.setCertificate('aa', null)).problem;
+            },
             limits: () => api.app.setSpeedLimits({ download: 1000 }),
             badLimits: () => api.app.setSpeedLimits({ upload: -1 }),
             ban: () => api.app.banPeer('192.0.2.1'),
@@ -453,10 +459,24 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
         probe("control", control).await,
         json!({
             "files": null, "sequential": null, "firstLast": null, "superSeed": null,
-            "trackers": "NotCapable", "limits": "NotCapable", "badLimits": "RangeError",
+            "trackers": "NotCapable", "peers": "NotCapable", "limits": "NotCapable", "badLimits": "RangeError",
             "ban": "NotCapable", "pieces": [0, 1, 2, 3], "exported": ["Show", true, 0, 255, 7],
-            "stats": null,
+            "stats": null, "certificate": "for aa", "giveCertificate": "missing",
         })
+    );
+    assert_eq!(
+        std::mem::take(&mut *app.certificates.lock().unwrap()),
+        [
+            (
+                "aa".to_owned(),
+                Some(apitorrent_types::ssl::CertificateFiles {
+                    certificate: "c".into(),
+                    private_key: Some("k".into()),
+                    dh_params: None,
+                })
+            ),
+            ("aa".to_owned(), None),
+        ]
     );
     let controls: Vec<TorrentControl> = std::mem::take(&mut *app.controls.lock().unwrap())
         .into_iter()
@@ -486,8 +506,10 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
         json!({
             "files": "NotCapable", "sequential": "NotCapable", "firstLast": "NotCapable",
             "superSeed": "NotCapable", "trackers": null, "limits": null,
+            "peers": { "address": "aa 192.0.2.1:1", "outcome": "noSlot", "detail": null },
             "badLimits": "RangeError", "ban": null, "pieces": "NotCapable",
             "exported": "NotCapable", "stats": "NotCapable",
+            "certificate": "NotCapable", "giveCertificate": "NotCapable",
         })
     );
     let (_, trackers) = app.controls.lock().unwrap().pop().unwrap();

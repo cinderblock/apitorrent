@@ -17,10 +17,13 @@ pub enum Kind {
     Dns,
     HttpTracker,
     UdpTracker,
+    WsTracker,
     WebSeed,
     Blocklist,
     PeerTcp,
     PeerUtp,
+    PeerWebRtc,
+    Stun,
     Dht,
     Lsd,
     NatPmp,
@@ -39,6 +42,8 @@ struct Seen {
     name: Option<String>,
     /// The TCP ports, the lower first: which connection it belongs to.
     connection: Option<(u16, u16)>,
+    /// What a DHT or local discovery packet says, which can be about any torrent.
+    said: Vec<u8>,
 }
 
 /// Every TCP packet of the torrent traffic, on either network and in either direction, by
@@ -144,6 +149,29 @@ impl Capture {
         );
     }
 
+    /// What the DHT and local discovery were told about the torrent with this info-hash since
+    /// the last [`forget`](Self::forget).
+    pub fn told_of(&self, hash: &[u8]) -> Vec<String> {
+        std::thread::sleep(Duration::from_millis(300));
+        let hex = hash
+            .iter()
+            .fold(String::new(), |hex, b| format!("{hex}{b:02x}"));
+        let about = |said: &[u8]| {
+            said.windows(hash.len()).any(|w| w == hash)
+                || String::from_utf8_lossy(said).to_lowercase().contains(&hex)
+        };
+        let seen = self.seen.lock().unwrap();
+        let of_it = seen.iter().filter(|s| about(&s.said));
+        of_it.map(|s| s.what.clone()).collect()
+    }
+
+    /// The names ending in this that DNS was asked for since the last [`forget`](Self::forget).
+    pub fn asked_about(&self, ending: &str) -> BTreeSet<String> {
+        let seen = self.seen.lock().unwrap();
+        let names = seen.iter().filter_map(|s| s.name.as_ref());
+        names.filter(|n| n.ends_with(ending)).cloned().collect()
+    }
+
     /// Nothing was seen since the last [`forget`](Self::forget).
     pub fn assert_quiet(&self, when: &str) {
         // What was sent just now is still being read.
@@ -246,6 +274,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
                 version: 0,
                 name: None,
                 connection: None,
+                said: Vec::new(),
                 what: format!("a frame of type {other:02x?}"),
             });
         }
@@ -263,13 +292,16 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             8001 => Kind::HttpTracker,
             8002 => Kind::WebSeed,
             8003 => Kind::Blocklist,
+            8004 => Kind::WsTracker,
             7001 | 7002 => Kind::PeerTcp,
             _ => Kind::Other,
         },
         17 => match port(2) {
             53 => Kind::Dns,
             6969 => Kind::UdpTracker,
+            7001 | 7002 if is_webrtc(&payload[8..]) => Kind::PeerWebRtc,
             7001 | 7002 => Kind::PeerUtp,
+            3478 => Kind::Stun,
             6881 => Kind::Dht,
             6771 => Kind::Lsd,
             5351 => Kind::NatPmp,
@@ -280,6 +312,10 @@ fn classify(frame: &[u8]) -> Option<Seen> {
         _ => Kind::Other,
     };
     let name = (kind == Kind::Dns && protocol == 17).then(|| asked_for(&payload[8..]));
+    let said = match kind {
+        Kind::Dht | Kind::Lsd => payload[8..].to_vec(),
+        _ => Vec::new(),
+    };
     let detail = match protocol {
         6 => format!(
             "port {} to {}, flags {:#04x}, {} bytes",
@@ -305,6 +341,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
         kind,
         version,
         name,
+        said,
         connection: (protocol == 6).then(|| (port(0).min(port(2)), port(0).max(port(2)))),
         what: format!(
             "{:02}:{:06.3} {kind:?}: protocol {protocol}, {from} to {to}, {detail}",
@@ -312,6 +349,11 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             f64::from(u32::try_from(time % 60_000).unwrap()) / 1000.0
         ),
     })
+}
+
+/// Whether a datagram is one of WebRTC's: STUN, by its magic cookie, or DTLS.
+fn is_webrtc(datagram: &[u8]) -> bool {
+    datagram.get(4..8) == Some(&[0x21, 0x12, 0xa4, 0x42]) || matches!(datagram, [20..=26, 0xfe, ..])
 }
 
 /// The name in a DNS query.
@@ -334,11 +376,11 @@ fn asked_for(query: &[u8]) -> String {
 /// isn't let through.
 fn refusal(packet: &[u8], protocol: u8, payload: &[u8]) -> bool {
     const RESET: u8 = 4;
-    const OWN4: &[u8] = &[198, 51, 100, 2];
     const OWN6: &[u8] = &[0x20, 1, 0x0d, 0xb8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    let own4 = crate::HOME.parse::<Ipv4Addr>().unwrap().octets();
     // Where a packet's source and destination are, and what the source must be.
     let (from, to, own) = if packet[0] >> 4 == 4 {
-        (12, 16, OWN4)
+        (12, 16, own4.as_slice())
     } else {
         (8, 24, OWN6)
     };

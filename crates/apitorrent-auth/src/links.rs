@@ -1,6 +1,6 @@
-//! Links to one file of a torrent, for programs that can't sign in (video players).
+//! Links to a file or a folder of a torrent, for programs that can't sign in (video players).
 //!
-//! A link's secret opens that one file and nothing else, until it expires or is revoked, and as
+//! A link's secret opens that one file, or what is in that folder, and nothing else, until it expires or is revoked, and as
 //! long as whoever made it is enabled and may use the space. As with every secret here, only
 //! its SHA-256 is stored.
 
@@ -13,18 +13,29 @@ use apitorrent_types::spaces::SpaceId;
 
 use crate::{Auth, AuthError, ClientMeta, Credential, Principal, Result, ms, secret};
 
-/// A file to link to.
+/// What to link to.
 #[derive(Debug, Clone)]
-pub struct LinkedFile<'a> {
+pub struct Linked<'a> {
     pub space: SpaceId,
     /// The torrent's id.
     pub torrent: &'a str,
-    pub file: u32,
-    /// The file's name, to tell the link apart from others.
+    pub to: LinkTo<'a>,
+    /// Its name, to tell the link apart from others.
     pub name: &'a str,
 }
 
-const COLUMNS: &str = "l.id, l.space_id, l.torrent, l.file, l.name, l.created_at, l.expires_at";
+#[derive(Debug, Clone, Copy)]
+pub enum LinkTo<'a> {
+    /// A file, by its number in the torrent.
+    File(u32),
+    /// A file in an archive, by the number of the archive's first part, and its path in there.
+    Inside(u32, &'a str),
+    /// A folder, by its path in the torrent.
+    Folder(&'a str),
+}
+
+const COLUMNS: &str = "l.id, l.space_id, l.torrent, l.file, l.name, l.created_at, l.expires_at,
+    l.inside, l.folder";
 
 /// The link works: it hasn't expired, and its maker may use the space. `?1` is the time.
 const WORKS: &str = "l.expires_at > ?1 AND EXISTS (
@@ -33,11 +44,18 @@ const WORKS: &str = "l.expires_at > ?1 AND EXISTS (
         SELECT 1 FROM space_members m WHERE m.user_id = u.id AND m.space_id = l.space_id)))";
 
 fn row(r: &Row<'_>) -> rusqlite::Result<FileLink> {
+    let folder: Option<String> = r.get(8)?;
+    let file = match folder {
+        Some(_) => None,
+        None => Some(r.get(3)?),
+    };
     Ok(FileLink {
         id: r.get(0)?,
         space: r.get(1)?,
         torrent: r.get(2)?,
-        file: r.get(3)?,
+        file,
+        inside: r.get(7)?,
+        folder,
         name: r.get(4)?,
         created_at: r.get(5)?,
         expires_at: r.get(6)?,
@@ -53,12 +71,12 @@ fn of_user(c: &Connection, now: i64, user: &str) -> rusqlite::Result<Vec<FileLin
 }
 
 impl Auth {
-    /// Make a link, and return its secret with it. The caller must be able to read the file
-    /// (the server checks that before asking).
+    /// Make a link, and return its secret with it. The caller must be able to read what it is
+    /// to (the server checks that before asking).
     pub fn create_link(
         &self,
         p: &Principal,
-        to: &LinkedFile<'_>,
+        to: &Linked<'_>,
         hours: Option<u32>,
         meta: &ClientMeta,
     ) -> Result<(String, FileLink)> {
@@ -78,11 +96,18 @@ impl Auth {
         }
         let now = self.now();
         let secret = secret::token256();
+        let (file, inside, folder) = match to.to {
+            LinkTo::File(file) => (Some(file), None, None),
+            LinkTo::Inside(file, path) => (Some(file), Some(path.to_owned()), None),
+            LinkTo::Folder(path) => (None, None, Some(path.to_owned())),
+        };
         let link = FileLink {
             id: secret::public_id(),
             space: to.space,
             torrent: to.torrent.to_owned(),
-            file: to.file,
+            file,
+            inside,
+            folder,
             name: to.name.to_owned(),
             created_at: now,
             expires_at: now + ms(Duration::from_secs(u64::from(hours) * 3600)),
@@ -96,21 +121,28 @@ impl Auth {
         }
         conn.execute(
             "INSERT INTO file_links (id, user_id, space_id, secret_hash, torrent, file, name,
-                 created_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 created_at, expires_at, inside, folder)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 link.id,
                 p.user.id,
                 link.space,
                 secret::sha256(secret.as_bytes()).as_slice(),
                 link.torrent,
-                link.file,
+                link.file.unwrap_or(0),
                 link.name,
                 link.created_at,
-                link.expires_at
+                link.expires_at,
+                link.inside,
+                link.folder
             ],
         )?;
-        let about = format!("{}: file {} of {}", link.id, link.file, link.torrent);
+        let what = match to.to {
+            LinkTo::File(file) => format!("file {file}"),
+            LinkTo::Inside(file, _) => format!("a file in archive {file}"),
+            LinkTo::Folder(_) => "a folder".to_owned(),
+        };
+        let about = format!("{}: {what} of {}", link.id, link.torrent);
         self.log_with(&conn, "link_created", Some(&p.user.id), meta, &about);
         Ok((secret, link))
     }

@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_engine::netif;
 use apitorrent_engine::{NetworkMember, NetworkSet, Networks, SessionConfig, UplinkReport};
-use apitorrent_types::network::{self, NetworkChoice, NetworkSettings};
+use apitorrent_types::network::{self, NetworkChoice, NetworkSettings, WebRtcSettings};
 use apitorrent_types::spaces::Space;
 use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
@@ -23,6 +23,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         max_open_files: clamp_u32(session.max_open_files),
         connect_rate: u32::try_from(session.connect_rate).unwrap_or(u32::MAX),
         min_free_space: 0,
+        reserve_space: false,
         queue: QueueSettings::default(),
         groups: Vec::new(),
         naming: apitorrent_types::NamingPolicy::Portable,
@@ -50,19 +51,25 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         top_folder: apitorrent_types::files::TopFolder::default(),
         new_torrent_trackers: Vec::new(),
         watch_folders: Vec::new(),
+        cross_seed: apitorrent_types::cross_seed::CrossSeedSettings::default(),
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         peer_countries: apitorrent_types::countries::PeerCountriesSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
         trash: apitorrent_types::trash::TrashSettings::default(),
+        read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
+        media: apitorrent_types::media::MediaSettings::default(),
         networks: Some(NetworkSettings::default()),
+        i2p: Some(apitorrent_types::i2p::I2pSettings::default()),
+        webrtc: Some(WebRtcSettings::default()),
+        mcp: apitorrent_types::McpSettings::default(),
     }
 }
 
 /// The settings as the database has them, or the defaults when it has none. Settings that
-/// don't parse are replaced by the defaults too, except for the network interfaces: losing
-/// those would send traffic out another way.
+/// don't parse are replaced by the defaults too, except for the network interfaces and WebRTC:
+/// losing those would send traffic out another way.
 ///
 /// # Errors
 ///
@@ -82,8 +89,37 @@ pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Sett
     });
     Ok(Settings {
         networks,
+        // `None` before torrents could be on I2P.
+        i2p: Some(settings.i2p.unwrap_or_default()),
+        webrtc: Some(stored_webrtc(json)),
         ..settings
     })
+}
+
+/// The stored WebRTC settings: the defaults when they are from before there were any, and off
+/// when they can't be read.
+fn stored_webrtc(json: &str) -> WebRtcSettings {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        webrtc: Option<WebRtcSettings>,
+    }
+    match serde_json::from_str::<Stored>(json) {
+        Ok(stored) => stored.webrtc.unwrap_or_default(),
+        Err(_) => WebRtcSettings {
+            enabled: false,
+            ..WebRtcSettings::default()
+        },
+    }
+}
+
+/// The engine's WebRTC settings for these. A STUN server that isn't one was refused when it was
+/// set.
+pub fn webrtc(s: &Settings) -> apitorrent_engine::WebRtc {
+    let s = s.webrtc.clone().unwrap_or_default();
+    apitorrent_engine::WebRtc {
+        on: s.enabled,
+        stun: s.stun_server.parse().ok(),
+    }
 }
 
 /// Which network interfaces the stored settings name. Those from before there could be
@@ -181,7 +217,7 @@ pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::Netwo
                         netif::Why::NoAddress => NetworkState::NoAddress,
                     },
                 ),
-                netif::Path::Any | netif::Path::Standby => return None,
+                netif::Path::Any | netif::Path::Standby | netif::Path::Overlay => return None,
             };
             let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
             Some(NetworkStatus {
@@ -359,6 +395,8 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     crate::unfinished::validate(&s.unfinished)?;
     crate::skip::validate(&s.skip_files)?;
     crate::backup::validate(&s.backup)?;
+    crate::media::validate(&s.media)?;
+    crate::cross_seed::validate(&s.cross_seed)?;
     if s.trash.keep_days > MAX_KEEP_DAYS {
         return Err(format!(
             "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"
@@ -373,6 +411,16 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
             return Err("a peer port and the DHT port must differ".into());
         }
+    }
+    if let Some(i2p) = &s.i2p {
+        crate::i2p::validate(i2p)?;
+    }
+    if let Some(w) = &s.webrtc
+        && !w.stun_server.trim().is_empty()
+    {
+        w.stun_server
+            .parse::<apitorrent_engine::StunServer>()
+            .map_err(|e| e.to_string())?;
     }
     crate::blocklist::validate(&s.blocklist)?;
     crate::countries::validate(&s.peer_countries)?;
@@ -551,6 +599,12 @@ mod tests {
         // Without any they were never set. When they can't be read, nothing may start.
         assert_eq!(networks(&read("{}").unwrap(), []), any);
         assert!(read(r#"{"networks": {"interfaces": 7}}"#).is_err());
+        // WebRTC stays off when it was, and when that can't be read.
+        for webrtc in [r#"{"enabled": false}"#, "7"] {
+            let json = format!(r#"{{"maxConnections": "many", "webrtc": {webrtc}}}"#);
+            assert!(!super::webrtc(&read(&json).unwrap()).on, "{webrtc}");
+        }
+        assert!(super::webrtc(&read("{}").unwrap()).on);
         assert!(read(r#"{"networks": {"interfaces": [{"backup": true}]}}"#).is_err());
         assert!(read("{").is_err());
         // Settings stored before there were any.

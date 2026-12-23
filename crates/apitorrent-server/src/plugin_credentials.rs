@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use apitorrent_auth::{Auth, Credential};
 use apitorrent_plugin_api::{AppError, Credentials, PluginCaller, VerifiedToken};
+use apitorrent_types::auth::TokenPurpose;
 
 use crate::AuthMode;
 
@@ -41,6 +42,10 @@ impl Credentials for AuthCredentials {
         let Credential::Token { id, .. } = &principal.credential else {
             return Ok(None);
         };
+        // A token for one part of the server isn't one for plugins' clients.
+        if principal.purpose() != TokenPurpose::Api {
+            return Ok(None);
+        }
         let role = match self.0.space_role(&principal, space) {
             Ok(Some(r)) => r,
             Ok(None) => return Ok(None),

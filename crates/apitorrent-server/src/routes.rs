@@ -1,5 +1,7 @@
 //! HTTP handlers.
 
+use std::time::Duration;
+
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -15,11 +17,11 @@ use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::transfer::TransferQuery;
 use apitorrent_types::{
-    API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
-    ExportTorrentsRequest, ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest,
-    QueuePlaceRequest, ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest,
-    SetLabelRequest, SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings,
-    TorrentDetail, TorrentLimits,
+    API_VERSION, AddPeersReport, AddPeersRequest, AddTorrentRequest, AddTorrentResponse, ApiError,
+    Ban, BanRequest, ClientKind, ExportTorrentsRequest, ImportReport, ImportRequest,
+    InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest, ReleaseHeldRequest, ServerInfo,
+    SessionStats, SetFilePrioritiesRequest, SetLabelRequest, SetTagsRequest, SetTrackersRequest,
+    SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
 };
 
 use crate::AppState;
@@ -53,9 +55,13 @@ impl From<CoreError> for Failure {
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let status = match &self.0 {
-            CoreError::InvalidTorrent(_) | CoreError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            CoreError::InvalidTorrent(_)
+            | CoreError::InvalidRequest(_)
+            | CoreError::Certificate(_)
+            | CoreError::NotSsl(_) => StatusCode::BAD_REQUEST,
             CoreError::Duplicate
             | CoreError::OtherOwner(_)
+            | CoreError::Private
             | CoreError::Busy(_)
             | CoreError::NeedsCopy(_)
             | CoreError::Trash(_) => StatusCode::CONFLICT,
@@ -76,7 +82,7 @@ impl IntoResponse for Failure {
     }
 }
 
-type ApiResult<T> = Result<T, Failure>;
+pub(crate) type ApiResult<T> = Result<T, Failure>;
 
 /// The server's version, and what it can do.
 ///
@@ -116,6 +122,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "add-url",
         // `/search`, and `AddSource` of kind `search`.
         "search",
+        // `/cross-seed`, `/torrents/{id}/cross-seed`, and `Settings.crossSeed`.
+        "cross-seed",
         // `Settings.newTorrentTrackers`.
         "new-torrent-trackers",
         // `GET /watch-folders` (admins) and `Settings.watchFolders`.
@@ -133,16 +141,25 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         // `DELETE /torrents/{id}?trash=true`, `GET /trash` (server admins) and
         // `Settings.trash`.
         "trash",
+        // `GET /read-only-folder` (server admins) and `Settings.readOnlyFolder`.
+        "read-only-folder",
         // `/backups` (server admins) and `Settings.backup`.
         "backup",
         // `GET /torrents/{id}/pieces`.
         "piece-map",
         // `GET /torrents/{id}/files/{index}/content` and `GET /torrents/{id}/archive`.
         "file-content",
+        // `GET /torrents/{id}/files/{index}/archive`, and links to a file in an archive and
+        // to a folder.
+        "archive-content",
         // `GET /transfer`.
         "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).
         "log",
+        // `PATCH /spaces/{slug}`, and `SpaceView.icon` and `color`.
+        "space-badges",
+        // `/mcp`, `Settings.mcp`, and `CreateTokenRequest.purpose`.
+        "mcp",
     ]
     .map(str::to_owned)
     .into();
@@ -970,6 +987,27 @@ pub(crate) async fn set_unpack(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set the password of a torrent's archives.
+///
+/// It is stored with the torrent, for reading what is in them and for unpacking them.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/archivePassword",
+    operation_id = "setArchivePassword",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_archive_password(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::SetArchivePasswordRequest>,
+) -> ApiResult<StatusCode> {
+    let key = here.key(id);
+    s.core.set_archive_password(&key, req.password).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Unpack a torrent's archives now.
 ///
 /// All that are complete and aren't unpacked yet, whatever the settings say. A job of the
@@ -1087,6 +1125,55 @@ pub(crate) async fn set_trackers(
 ) -> ApiResult<StatusCode> {
     s.core.set_trackers(&here.key(id), req.tiers).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Move a torrent to other networks: the ordinary one, I2P, or both.
+///
+/// On I2P it uses nothing else, and waits while the I2P router can't be reached. On both, whoever
+/// meets it in both places can tell that they are the same client, so I2P no longer hides the
+/// server's IP address. Its connections on a network it leaves are closed.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/network",
+    operation_id = "setNetwork",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_network(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::i2p::SetNetworkRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.set_network(&here.key(id), req.network).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How long adding peers waits to see whether they connect.
+const PEERS_PATIENCE: Duration = Duration::from_secs(6);
+
+/// Try peers for a torrent.
+///
+/// They are tried before all others, and are subject to everything other peers are: bans, the
+/// blocklist, the proxy, the network interfaces, and the connection limits. Answers for each one
+/// whether it connected, or what stopped it, after 6 seconds at most. A private torrent answers
+/// 409: its peers come from its trackers alone.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/peers",
+    operation_id = "addPeers",
+    tag = "Torrents",
+    responses((status = 200, body = AddPeersReport))
+)]
+pub(crate) async fn add_peers(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<AddPeersRequest>,
+) -> ApiResult<Json<AddPeersReport>> {
+    let key = here.key(id);
+    let report = s.core.add_peers(&key, &req.peers, PEERS_PATIENCE).await?;
+    Ok(Json(report))
 }
 
 /// Change settings of several torrents at once.

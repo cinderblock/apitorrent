@@ -1,28 +1,63 @@
-//! One file from the parts it was cut into (`.7z.001`, `.zip.001`).
+//! The parts of an archive, and one file from the parts it was cut into (`.7z.001`,
+//! `.zip.001`).
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::Arc;
+
+/// One part of an archive, open for reading. A read may wait until its bytes are here.
+pub trait Part: Read + Seek + Send {}
+
+impl<T: Read + Seek + Send> Part for T {}
+
+/// The files an archive consists of, in order.
+pub trait Parts: Send + Sync {
+    fn count(&self) -> usize;
+    /// The size of part `i`, all of it, also when it isn't here yet.
+    fn size(&self, i: usize) -> io::Result<u64>;
+    fn open(&self, i: usize) -> io::Result<Box<dyn Part>>;
+}
+
+/// Parts that are files on disk.
+impl Parts for Vec<PathBuf> {
+    fn count(&self) -> usize {
+        self.len()
+    }
+
+    fn size(&self, i: usize) -> io::Result<u64> {
+        Ok(std::fs::metadata(&self[i])?.len())
+    }
+
+    fn open(&self, i: usize) -> io::Result<Box<dyn Part>> {
+        Ok(Box::new(File::open(&self[i])?))
+    }
+}
 
 /// Reads the parts one after the other. Only one is open at a time: there can be hundreds.
 pub(crate) struct Joined {
-    /// Each part and where it ends in the whole.
-    parts: Vec<(PathBuf, u64)>,
+    parts: Arc<dyn Parts>,
+    /// Where each part ends in the whole.
+    ends: Arc<[u64]>,
     at: u64,
-    open: Option<(usize, File)>,
+    open: Option<(usize, Box<dyn Part>)>,
+}
+
+/// Where each of `parts` ends in the whole.
+pub(crate) fn ends(parts: &dyn Parts) -> io::Result<Arc<[u64]>> {
+    let mut end = 0;
+    (0..parts.count())
+        .map(|i| {
+            end += parts.size(i)?;
+            Ok(end)
+        })
+        .collect()
 }
 
 impl Joined {
-    pub fn new(paths: &[PathBuf]) -> io::Result<Self> {
-        let mut end = 0;
-        let parts = paths
-            .iter()
-            .map(|p| {
-                end += std::fs::metadata(p)?.len();
-                Ok((p.clone(), end))
-            })
-            .collect::<io::Result<_>>()?;
+    pub fn new(parts: Arc<dyn Parts>) -> io::Result<Self> {
         Ok(Self {
+            ends: ends(&*parts)?,
             parts,
             at: 0,
             open: None,
@@ -30,20 +65,20 @@ impl Joined {
     }
 
     fn len(&self) -> u64 {
-        self.parts.last().map_or(0, |(_, end)| *end)
+        self.ends.last().copied().unwrap_or(0)
     }
 }
 
 impl Read for Joined {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let i = self.parts.partition_point(|(_, end)| *end <= self.at);
-        let Some((path, end)) = self.parts.get(i) else {
+        let i = self.ends.partition_point(|end| *end <= self.at);
+        let Some(&end) = self.ends.get(i) else {
             return Ok(0);
         };
-        let start = if i == 0 { 0 } else { self.parts[i - 1].1 };
+        let start = if i == 0 { 0 } else { self.ends[i - 1] };
         let file = match &mut self.open {
             Some((open, file)) if *open == i => file,
-            open => &mut open.insert((i, File::open(path)?)).1,
+            open => &mut open.insert((i, self.parts.open(i)?)).1,
         };
         file.seek(SeekFrom::Start(self.at - start))?;
         let most = usize::try_from(end - self.at).map_or(buf.len(), |left| left.min(buf.len()));
@@ -85,7 +120,7 @@ mod tests {
                 path
             })
             .collect();
-        let mut joined = Joined::new(&paths).unwrap();
+        let mut joined = Joined::new(Arc::new(paths)).unwrap();
         let mut all = String::new();
         joined.read_to_string(&mut all).unwrap();
         assert_eq!(all, "abcdefg");

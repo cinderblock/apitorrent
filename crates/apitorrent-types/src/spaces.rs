@@ -19,6 +19,12 @@ pub fn default_space() -> SpaceId {
 /// The slug of [`DEFAULT_SPACE`].
 pub const DEFAULT_SLUG: &str = "default";
 
+/// Named badge colors accepted in [`SpaceSettings::color`] and [`PatchSpaceRequest::color`].
+/// Order matches `.space-tone-0` through `.space-tone-7` in the web UI.
+pub const SPACE_COLORS: &[&str] = &[
+    "slate", "blue", "green", "violet", "amber", "cyan", "rose", "indigo",
+];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -49,6 +55,12 @@ pub struct SpaceSettings {
     pub folder_rules: Vec<FolderRule>,
     /// Criteria that suggest this space by default when adding a torrent.
     pub match_rules: SpaceMatchRules,
+    /// The badge's one or two characters, or an emoji. `None`: the first letters of the
+    /// space's name.
+    pub icon: Option<String>,
+    /// The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or
+    /// `indigo`. `None`: chosen from the space's slug.
+    pub color: Option<String>,
     #[ts(type = "number")]
     pub download_rate: u64,
     #[ts(type = "number")]
@@ -209,6 +221,14 @@ pub struct SpaceView {
     /// Criteria that suggest this space by default when adding a torrent.
     #[serde(default)]
     pub match_rules: SpaceMatchRules,
+    /// The badge's one or two characters, or an emoji. `None`: the first letters of the
+    /// space's name.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or
+    /// `indigo`. `None`: chosen from the space's slug.
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 /// `GET /api/v1/space`: the space this request is in, and every space the caller may use
@@ -243,6 +263,31 @@ pub struct UpdateSpaceRequest {
     #[serde(default)]
     pub description: String,
     pub settings: SpaceSettings,
+}
+
+/// `PATCH /api/v1/spaces/{slug}`: update a space's display fields (name, description, badge
+/// icon, badge color). Omitted fields stay as they are; an empty `icon` or `color` resets
+/// it to automatic.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct PatchSpaceRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub description: Option<String>,
+    /// The badge's one or two characters, or an emoji. An empty string: the first letters
+    /// of the space's name again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
+    /// The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or
+    /// `indigo`. An empty string: chosen from the space's slug again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<String>,
 }
 
 /// One member of a space.

@@ -162,7 +162,7 @@ pub struct RestoreRequest {
     pub folders: Vec<FolderMapping>,
     /// Add the torrents that aren't here, and the spaces they are in.
     pub torrents: bool,
-    /// Add them all paused.
+    /// Add all the torrents paused.
     #[serde(default)]
     pub paused: bool,
     /// Replace the settings, and those of spaces that are here, with the backup's.

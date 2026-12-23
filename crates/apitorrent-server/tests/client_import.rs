@@ -36,6 +36,7 @@ async fn only_a_spaces_admins_find_clients() {
                 &CreateTokenRequest {
                     name: "t".into(),
                     scope: TokenScope::Full,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,
@@ -111,6 +112,7 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
                 &CreateTokenRequest {
                     name: "t".into(),
                     scope: TokenScope::Full,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,

@@ -36,7 +36,7 @@ use tokio::sync::watch;
 
 pub use address::is_public;
 pub use connection::{Connection, Datagrams};
-pub use interface::{Interface, V6, interfaces};
+pub use interface::{Interface, V6, interfaces, with_networks};
 
 /// How often to look at the interfaces (see [`Net::refresh_from`]).
 pub const WATCH_EVERY: Duration = Duration::from_secs(2);
@@ -115,12 +115,14 @@ pub enum Path {
     },
     /// Nothing may use it now, whatever the interface does (see [`Net::set_in_use`]).
     Standby,
+    /// Another network, inside something else's connections (see [`Net::overlay`]).
+    Overlay,
 }
 
 impl Path {
     /// Whether traffic can go this way.
     pub fn is_up(&self) -> bool {
-        matches!(self, Path::Any | Path::Up(_))
+        matches!(self, Path::Any | Path::Up(_) | Path::Overlay)
     }
 
     /// Whether this is the same way out as `other`.
@@ -138,6 +140,7 @@ impl fmt::Display for Path {
             Path::Any => f.write_str("any interface"),
             Path::Up(l) => write!(f, "{} is up", l.interface),
             Path::Standby => f.write_str("this network interface isn't used now"),
+            Path::Overlay => f.write_str("only peers of another network are reached this way"),
             Path::Down { interface, why } => match why {
                 Why::Missing => write!(f, "there is no network interface {interface}"),
                 Why::Off => write!(f, "the network interface {interface} is down"),
@@ -155,12 +158,13 @@ pub struct State {
 }
 
 impl State {
-    /// The link to use: `None` when unbound, an error while the interface is down.
+    /// The link to use: `None` when unbound, an error while the interface is down, and always
+    /// for an overlay, which has no sockets of its own.
     pub fn link(&self) -> io::Result<Option<&Link>> {
         match &self.path {
             Path::Any => Ok(None),
             Path::Up(l) => Ok(Some(l)),
-            down @ (Path::Down { .. } | Path::Standby) => {
+            down @ (Path::Down { .. } | Path::Standby | Path::Overlay) => {
                 Err(io::Error::new(io::ErrorKind::NetworkDown, down.to_string()))
             }
         }
@@ -223,6 +227,14 @@ impl Default for Net {
 impl Net {
     pub fn unbound() -> Self {
         Self::with_path(None, Path::Any)
+    }
+
+    /// For a network that isn't reached through sockets of ours, but inside the connections of
+    /// something else: a router for I2P, say. It has generations and a standby like any other,
+    /// but **every socket and name lookup here is refused**, up or not. So work that belongs on
+    /// that network can't end up on the ordinary one.
+    pub fn overlay() -> Self {
+        Self::with_path(None, Path::Overlay)
     }
 
     /// Bound to an interface, as it is now. Reads the system's tables.
@@ -294,10 +306,11 @@ impl Net {
     /// Update the path from the system. The caller holds the lock, so an older look can't
     /// replace a newer one.
     fn look(&self, wanted: &Wanted, all: &[Interface]) {
+        let now = self.seen();
         let path = match &wanted.binding {
+            _ if now == Path::Overlay => now,
             None => Path::Any,
             Some(b) => {
-                let now = self.seen();
                 let before = match &now {
                     Path::Up(l) if l.interface == b.interface => Some(l),
                     _ => None,
@@ -384,14 +397,14 @@ impl Net {
         // The sender lives in `self`, so this only ends when it is up.
         let _ = self
             .subscribe()
-            .wait_for(|s| s.link().is_ok())
+            .wait_for(|s| s.path.is_up())
             .await
             .map(drop);
     }
 
     /// Whether the interface can be used now, or none is set.
     pub fn is_up(&self) -> bool {
-        self.inner.state.borrow().link().is_ok()
+        self.inner.state.borrow().path.is_up()
     }
 
     /// Wait until `generation` is over.
@@ -556,6 +569,9 @@ impl Net {
     /// The addresses of `host`, in the order to try them. Bound, only the families the
     /// interface has an address in.
     pub async fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        if is_i2p_host(host) {
+            return Err(io::Error::other(ONLY_OVER_I2P));
+        }
         let state = self.state();
         let Some(link) = state.link()? else {
             return Ok(tokio::net::lookup_host((host, port)).await?.collect());
@@ -596,6 +612,20 @@ impl Net {
         *slot = Some((generation, link.dns.clone(), made.clone()));
         Ok(made)
     }
+}
+
+/// Why an I2P name gets no connection on the ordinary network.
+pub const ONLY_OVER_I2P: &str = "an I2P address, which can only be reached over I2P";
+
+/// Whether a host name is an I2P name. Only an I2P router can look those up. A DNS server
+/// couldn't, and would learn what somebody here is after, so none is ever asked, and nor is a
+/// proxy.
+pub fn is_i2p_host(host: &str) -> bool {
+    const SUFFIX: &str = ".i2p";
+    let host = host.strip_suffix('.').unwrap_or(host);
+    let at = host.len().checked_sub(SUFFIX.len());
+    at.and_then(|at| host.get(at..))
+        .is_some_and(|end| end.eq_ignore_ascii_case(SUFFIX))
 }
 
 fn no_address(host: &str) -> io::Error {

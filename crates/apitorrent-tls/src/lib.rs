@@ -15,9 +15,9 @@
 //!
 //! # Crypto provider
 //!
-//! rustls runs on **ring**, passed explicitly everywhere (see [`provider`]). ring builds
-//! with only a C compiler, including on Windows MSVC; aws-lc-rs would need `cmake` (and
-//! `nasm`) there. Passing the provider explicitly also means nothing here depends on, or
+//! rustls runs on **aws-lc-rs**, its recommended provider, passed explicitly everywhere (see
+//! [`provider`]). It has post-quantum key exchange, and builds with only a C compiler: on
+//! Windows its assembly comes prebuilt. Passing the provider explicitly also means nothing here depends on, or
 //! changes, rustls's process-wide default.
 //!
 //! # Pairing
@@ -47,7 +47,7 @@ pub use store::{ACME_TLS_ALPN, ActiveCert, CertSource, CertStore};
 
 /// The crypto provider for every TLS configuration apitorrent builds.
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 #[derive(Debug, thiserror::Error)]

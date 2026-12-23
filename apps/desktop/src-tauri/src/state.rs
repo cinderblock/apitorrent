@@ -17,7 +17,8 @@ use apitorrent_types::StorageRoot;
 use crate::backend::Backend;
 use crate::links::IncomingLink;
 use crate::local::{LanStatus, LocalNode};
-use crate::profiles::{Profile, ProfileKind, ProfileStore, SecretStore, token_key};
+use crate::profiles::{Profile, ProfileKind, ProfileStore, RemoteProfile, SecretStore, token_key};
+use crate::save_queue::{NoAnswer, Saves};
 
 /// Where the app keeps things.
 #[derive(Debug, Clone)]
@@ -56,12 +57,13 @@ pub struct AppState {
     /// Files being read for a window's player.
     pub media: crate::media::Media,
     /// Files being saved from the server to this computer.
-    pub saves: crate::saving::Saves,
+    pub saves: Saves,
 }
 
 impl AppState {
     pub fn new(dirs: Dirs, secrets: Arc<dyn SecretStore>) -> Self {
         let (store, problem) = ProfileStore::open(dirs.config.join("profiles.json"));
+        let saves = Saves::open(dirs.config.join("saves.json"));
         Self {
             dirs,
             store: Mutex::new(store),
@@ -76,7 +78,7 @@ impl AppState {
             watcher: Mutex::new(None),
             pairings: crate::pairing::Pairings::default(),
             media: crate::media::Media::default(),
-            saves: crate::saving::Saves::default(),
+            saves,
         }
     }
 
@@ -91,6 +93,26 @@ impl AppState {
             .as_ref()
             .map(|a| a.backend.clone())
             .ok_or_else(|| "not connected: choose a profile first".to_owned())
+    }
+
+    /// The server of the profile `id`, whether or not the app shows it now.
+    pub async fn backend_of(&self, id: &str) -> Result<Backend, NoAnswer> {
+        if let Some(a) = self.active.read().await.as_ref()
+            && a.profile.id == id
+        {
+            return Ok(a.backend.clone());
+        }
+        let profile = self.store.lock().expect("not poisoned").get(id).cloned();
+        match profile.ok_or(NoAnswer::Removed)?.kind {
+            ProfileKind::Remote(r) => self.remote(id, &r).map_err(NoAnswer::Failed),
+            ProfileKind::Local(_) => Err(NoAnswer::Away),
+        }
+    }
+
+    fn remote(&self, id: &str, r: &RemoteProfile) -> Result<Backend, String> {
+        let token = self.token(id)?.map(Token::new);
+        let remote = Remote::new(&r.base_url, &r.trust, token).map_err(|e| e.to_string())?;
+        Ok(Backend::Remote(remote))
     }
 
     pub fn token(&self, profile: &str) -> Result<Option<String>, String> {
@@ -137,9 +159,10 @@ pub async fn disconnect(state: &AppState) {
     let old = state.active.write().await.take();
     if let Some(Active {
         backend: Backend::Local(node),
-        ..
+        profile,
     }) = old
     {
+        state.saves.left(&profile.id);
         node.shutdown().await;
     }
 }
@@ -176,6 +199,7 @@ pub async fn connect<R: Runtime>(
             });
             sync_window_title(app, Some(&name));
             crate::notify::watch(app, state, backend);
+            state.saves.connected();
             Ok(())
         }
         Err(e) => {
@@ -187,11 +211,7 @@ pub async fn connect<R: Runtime>(
 
 async fn build(state: &AppState, profile: &Profile) -> Result<Backend, String> {
     match &profile.kind {
-        ProfileKind::Remote(r) => {
-            let token = state.token(&profile.id)?.map(Token::new);
-            let remote = Remote::new(&r.base_url, &r.trust, token).map_err(|e| e.to_string())?;
-            Ok(Backend::Remote(remote))
-        }
+        ProfileKind::Remote(r) => state.remote(&profile.id, r),
         ProfileKind::Local(l) => {
             let default_data = state.dirs.data.join("profiles").join(&profile.id);
             // The network listener serves the UI compiled into the app, if any.

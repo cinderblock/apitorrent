@@ -1,12 +1,14 @@
 # Installs a release on fresh GitHub-hosted machines the way a user would, and checks that
 # it runs: install.sh on Linux (amd64 and arm64, as a systemd service), the Docker image
-# (amd64 and arm64), and the Windows installer and daemon. Nothing is left behind: each job
-# is a throwaway VM.
+# (amd64 and arm64), the .deb and .rpm (amd64 and arm64), Homebrew, and the Windows installer
+# and daemon. Nothing is left behind: each job is a throwaway VM.
 #
 # Run it by hand with the tag, on the draft after `release.yml` builds it (install.sh then
 # installs the draft's executable with --binary, since a draft can't be downloaded by URL),
 # and again once the release is published (then it runs the documented one-liner, which
-# downloads and checks the executable itself). The image must be public to pull.
+# downloads and checks the executable itself; the packages come from the apt and dnf
+# repositories, and Homebrew is tried too, so let packages.yml finish first). The image must be
+# public to pull.
 
 name: Smoke test a release
 
@@ -124,6 +126,73 @@ jobs:
           docker logs smoke 2>&1 | grep -F '/setup#token=' > /dev/null \
             || { docker logs smoke; echo "::error::no first-admin link in the log"; exit 1; }
           docker rm -f smoke
+
+  packages:
+    name: Package (${{ matrix.image }}, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:13", "ubuntu:22.04", "rockylinux/rockylinux:8", "fedora:latest"]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 10 # a stuck mirror otherwise holds it for hours
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install, check, and remove
+        run: |
+          set -euo pipefail
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true ]; then
+            echo "::notice::$TAG is a draft: installing its files, not from the repositories"
+            gh release download "$TAG" --dir files -p 'apitorrentd_*.deb' -p 'apitorrentd-*.rpm'
+            packaging/linux/try-package.sh "$TAG" "${{ matrix.image }}" files
+          else
+            packaging/linux/try-package.sh "$TAG" "${{ matrix.image }}"
+          fi
+
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Install and check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true ]; then
+            echo "::notice::$TAG is a draft: Homebrew only knows published releases"
+            exit 0
+          fi
+          [ "$RUNNER_OS" = macOS ] || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap cinderblock/apitorrent https://github.com/cinderblock/apitorrent
+          brew install cinderblock/apitorrent/apitorrentd
+          brew test cinderblock/apitorrent/apitorrentd
+          apitorrentd --version | tee /dev/stderr | grep -qF "${TAG#v}"
+          apitorrent --version | tee /dev/stderr | grep -qx "apitorrent ${TAG#v}"
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew services start apitorrentd
+            for _ in $(seq 60); do curl -fsS http://127.0.0.1:8742/health && ok=1 && break; sleep 1; done
+            [ -n "${ok:-}" ] || { cat "$(brew --prefix)/var/log/apitorrentd.log"; exit 1; }
+            test -s "$(brew --prefix)/var/apitorrent/setup-token"
+            brew services stop apitorrentd
+            brew install --cask cinderblock/apitorrent/apitorrent
+            v=$(defaults read /Applications/apitorrent.app/Contents/Info CFBundleShortVersionString); echo "app $v"
+            [ "$v" = "${TAG#v}" ]
+            brew uninstall --cask cinderblock/apitorrent/apitorrent
+          fi
+          brew uninstall cinderblock/apitorrent/apitorrentd
 
   windows:
     name: Windows installer and daemon

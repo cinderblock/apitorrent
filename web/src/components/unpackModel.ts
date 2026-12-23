@@ -34,7 +34,7 @@ export function unpackBusy(a: TorrentArchive): boolean {
 
 /** Whether asking for it would unpack this one. */
 export function canUnpack(a: TorrentArchive): boolean {
-  return a.state === "notUnpacked" || a.state === "failed";
+  return a.canUnpack && (a.state === "notUnpacked" || a.state === "failed");
 }
 
 /** One line on what came of a torrent's archives. */

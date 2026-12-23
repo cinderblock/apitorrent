@@ -17,6 +17,7 @@ import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBa
 import { AddTorrent } from "./components/AddTorrent";
 import { announceMessage, WAITS_MS } from "./components/announce";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
+import { buildChartMenuEntries, buildChartMenuHeader } from "./components/chartMenuModel";
 import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
@@ -33,10 +34,6 @@ import {
   IconPause,
   IconPlay,
   IconPlus,
-  IconQueueBottom,
-  IconQueueDown,
-  IconQueueTop,
-  IconQueueUp,
   IconRefresh,
   IconTrash,
   IconUser,
@@ -55,16 +52,20 @@ import { copyText, showToast, ToastHost } from "./components/Toast";
 import { exportTorrents } from "./components/exportTorrents";
 import { saveTorrentFiles } from "./components/fileContent";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
+import { Tooltip } from "./components/Tooltip";
 import { TorrentCards } from "./components/TorrentCards";
+import { useCapability } from "./components/capabilities";
+import { CrossSeedDialog } from "./components/CrossSeedDialog";
+import { canCrossSeed } from "./components/crossSeedModel";
 import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
-import { resolveContextSelection } from "./components/torrentMenuModel";
+import { resolveContextSelection, shouldShowQueueActions } from "./components/torrentMenuModel";
 import { TransferDialog } from "./components/TransferDialog";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
 import { openWebUrl } from "./components/WebLink";
-import { DesktopMenu } from "./desktop/DesktopGate";
+import { ServerSwitcher } from "./desktop/ServerSwitcher";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
@@ -72,10 +73,22 @@ import { formatRate, formatTime, NO_RATE } from "./format";
 import { navigate } from "./router";
 import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
+import { spacesApi } from "./spaces/api";
 import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
+import { resetChartOptions, updateChartOptions, useChartOptions } from "./state/chartOptions";
 import { openTorrentWindow, useDetailsMode } from "./state/details";
-import { createHistory, recordConnections, recordRates } from "./state/history";
+import {
+  clearSessionHistory,
+  CONN_SAMPLE_SECS,
+  createHistory,
+  RATE_SAMPLE_SECS,
+  recordConnections,
+  recordRates,
+  seriesPeak,
+  sliceHistoryWindow,
+  type ChartSamples,
+} from "./state/history";
 import { applyFilters, savedFor, useSavedFilters } from "./state/savedFilters";
 import { useSelectionStyle } from "./state/selectionStyle";
 import {
@@ -188,9 +201,51 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [editing, setEditing] = useState<string[] | null>(null);
   const [labeling, setLabeling] = useState<string[] | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [crossSeeding, setCrossSeeding] = useState<string | null>(null);
+  const crossSeeds = useCapability("cross-seed");
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [speedsOpen, setSpeedsOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [queueLimits, setQueueLimits] = useState<{ maxActiveSeeds: number; maxActive: number }>({
+    maxActiveSeeds: 0,
+    maxActive: 0,
+  });
+  const currentSpaceSlug = space?.current.slug ?? null;
+  useEffect(() => {
+    let live = true;
+    const reqs: Promise<{ maxActiveSeeds: number; maxActive: number }>[] = [
+      api.settings().then(
+        (s) => ({ maxActiveSeeds: s.queue.maxActiveSeeds, maxActive: s.queue.maxActive }),
+        () => ({ maxActiveSeeds: 0, maxActive: 0 }),
+      ),
+    ];
+    if (serverAdmin && currentSpaceSlug) {
+      reqs.push(
+        spacesApi.get(currentSpaceSlug).then(
+          (sp) => ({ maxActiveSeeds: sp.settings.maxActiveSeeds, maxActive: sp.settings.maxActive }),
+          () => ({ maxActiveSeeds: 0, maxActive: 0 }),
+        ),
+      );
+    }
+    void Promise.all(reqs).then((results) => {
+      if (!live) return;
+      setQueueLimits({
+        maxActiveSeeds: Math.max(...results.map((r) => r.maxActiveSeeds)),
+        maxActive: Math.max(...results.map((r) => r.maxActive)),
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverAdmin, currentSpaceSlug]);
+  const hasQueuedSeed = useMemo(() => {
+    for (const t of state.torrents.values()) {
+      if (t.state === "queued" && t.progress >= 1) return true;
+    }
+    return false;
+  }, [state.torrents]);
+  const seedQueueLimited = queueLimits.maxActiveSeeds > 0 || queueLimits.maxActive > 0 || hasQueuedSeed;
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -200,6 +255,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     | { kind: "category"; anchor: Point; category: CategoryFilterKind; value: string }
     | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
     | { kind: "saved"; anchor: Point; id: number }
+    | { kind: "chart"; anchor: Point }
     | null
   >(null);
   // A bulk action that failed on some torrents: which, and why.
@@ -216,6 +272,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
   torrentsRef.current = state.torrents;
   const [, setHistoryTick] = useState(0);
   const [connections, setConnections] = useState<number | null>(null);
+  const chartOptions = useChartOptions();
+  /** What the activity chart showed when it was paused. */
+  const [frozenChart, setFrozenChart] = useState<ChartSamples | null>(null);
 
   useEffect(() => {
     const sample = () => {
@@ -223,7 +282,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       recordRates(historyRef.current, torrentsRef.current);
       setHistoryTick((n) => n + 1);
     };
-    const timer = setInterval(sample, 2000);
+    const timer = setInterval(sample, RATE_SAMPLE_SECS * 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -290,6 +349,29 @@ export function App({ status: auth }: { status: AuthStatus }) {
     }
     return { down, up };
   }, [state.torrents]);
+
+  const chart: ChartSamples = frozenChart ?? {
+    down: historyRef.current.sessionDown,
+    up: historyRef.current.sessionUp,
+    connections: historyRef.current.connections,
+    totalDown: totals.down,
+    totalUp: totals.up,
+    connectionsNow: connections,
+  };
+  const chartShown = {
+    down: sliceHistoryWindow(chart.down, chartOptions.windowSecs, RATE_SAMPLE_SECS),
+    up: sliceHistoryWindow(chart.up, chartOptions.windowSecs, RATE_SAMPLE_SECS),
+    connections: sliceHistoryWindow(chart.connections, chartOptions.windowSecs, CONN_SAMPLE_SECS),
+  };
+  const chartMenuState = {
+    options: chartOptions,
+    paused: frozenChart !== null,
+    hasHistory: chart.down.length > 0 || chart.up.length > 0 || chart.connections.length > 0,
+    peakDown: seriesPeak(chartShown.down),
+    peakUp: seriesPeak(chartShown.up),
+    peakConnections: seriesPeak(chartShown.connections),
+    connectionsAvailable: chart.connectionsNow !== null,
+  };
 
   // Forget selected torrents that have been removed.
   useEffect(() => {
@@ -454,6 +536,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
   const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
   const resumeTooltip = selectionWaiting.length > 0 ? tr`Resume (${{ selectionWaiting: startsAfter(selectionWaiting) }})` : tr`Resume`;
+  const spaceKey = tr({ message: "Space", context: "key on the keyboard" });
   const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : tr`Pause / Resume`;
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
@@ -526,6 +609,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const torrentMenuActions = useMemo(
     () => ({
       mayWrite,
+      seedQueueLimited,
       labels: labelNames,
       tags: tagNames,
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
@@ -552,6 +636,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
       onMakePack: showMakePack,
+      crossSeeds,
+      onCrossSeed: (id: string) => setCrossSeeding(id),
       onExport: (ts: TorrentSummary[]) => {
         void exportTorrents(ts).then(
           (said) => said && showToast(said),
@@ -594,7 +680,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
-    [mayWrite, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
+    [mayWrite, crossSeeds, seedQueueLimited, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
   );
 
   function buildEmptyMenuEntries(openColumns: () => void): ContextMenuEntry[] {
@@ -883,98 +969,98 @@ export function App({ status: auth }: { status: AuthStatus }) {
       }}
     >
       <header className="toolbar">
-        <button
-          type="button"
-          className="icon-btn narrow-only"
-          title={tr`Filters`}
-          aria-label={tr`Filters`}
-          aria-expanded={filtersOpen}
-          aria-controls="filters"
-          onClick={() => setFiltersOpen((o) => !o)}
-        >
-          <IconMenu />
-        </button>
+        <Tooltip label={tr`Filters`} className="narrow-only">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={tr`Filters`}
+            aria-expanded={filtersOpen}
+            aria-controls="filters"
+            onClick={() => setFiltersOpen((o) => !o)}
+          >
+            <IconMenu />
+          </button>
+        </Tooltip>
         {isDesktop() ? (
-          <DesktopMenu status={status} loadingLabel={loadingShort} />
+          <ServerSwitcher status={status} loadingLabel={loadingShort} />
         ) : (
           <span className="brand-group">
             <h1 className="brand">apitorrent</h1>
-            <span className={`conn-dot conn-${status}`} role="status" title={connLabel} aria-label={connLabel} />
+            <Tooltip label={connLabel}>
+              <span className={`conn-dot conn-${status}`} role="status" aria-label={connLabel} />
+            </Tooltip>
           </span>
         )}
         <SpaceSwitcher />
         {mayAdd && (
-          <button type="button" className="icon-btn primary" title={tr`Add torrent`} aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
-            <IconPlus />
-          </button>
+          <Tooltip label={tr`Add torrent`}>
+            <button type="button" className="icon-btn primary" aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
+              <IconPlus />
+            </button>
+          </Tooltip>
         )}
         {mayWrite && (
           <>
             <div className="button-group wide-only" role="group" aria-label={tr`Torrent actions`}>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0 || !selectionPaused}
-                title={resumeTooltip}
-                aria-label={resumeTooltip}
-                onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+              <Tooltip
+                label={tr`Resume`}
+                detail={selectionWaiting.length > 0 ? startsAfter(selectionWaiting) : undefined}
+                shortcut={!selectionRunning && selectionPaused ? spaceKey : undefined}
               >
-                <IconPlay />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0 || !selectionRunning}
-                title={tr`Pause`}
-                aria-label={tr`Pause`}
-                onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
-              >
-                <IconPause />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Edit…`}
-                aria-label={tr`Edit selected torrents`}
-                onClick={() => setEditing(selection)}
-              >
-                <IconEdit />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Recheck files`}
-                aria-label={tr`Recheck files`}
-                onClick={() => runOnEach("recheck", selection, api.recheck)}
-              >
-                <IconRefresh />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Remove…`}
-                aria-label={tr`Remove selected torrents`}
-                onClick={() => setRemoving(selection)}
-              >
-                <IconTrash />
-              </button>
-            </div>
-            <div className="button-group wide-only" role="group" aria-label={tr`Queue`}>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to top of queue`} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
-                <IconQueueTop />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move up the queue`} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
-                <IconQueueUp />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move down the queue`} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
-                <IconQueueDown />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to bottom of queue`} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
-                <IconQueueBottom />
-              </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0 || !selectionPaused}
+                  aria-label={resumeTooltip}
+                  onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+                >
+                  <IconPlay />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Pause`} shortcut={selectionRunning ? spaceKey : undefined}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0 || !selectionRunning}
+                  aria-label={tr`Pause`}
+                  onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
+                >
+                  <IconPause />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Edit…`} shortcut={tr`E`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Edit selected torrents`}
+                  onClick={() => setEditing(selection)}
+                >
+                  <IconEdit />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Recheck files`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Recheck files`}
+                  onClick={() => runOnEach("recheck", selection, api.recheck)}
+                >
+                  <IconRefresh />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Remove…`} shortcut={tr`Del`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Remove selected torrents`}
+                  onClick={() => setRemoving(selection)}
+                >
+                  <IconTrash />
+                </button>
+              </Tooltip>
             </div>
           </>
         )}
@@ -987,42 +1073,54 @@ export function App({ status: auth }: { status: AuthStatus }) {
           ]}
         />
         <div className="toolbar-end">
-          <input
-            ref={searchInput}
-            type="search"
-            className="search"
-            placeholder={tr`Search names, labels, tags… (/)`}
-            title={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
-            aria-label={tr`Search torrents`}
-            value={view.search}
-            onChange={(e) => setView({ ...view, search: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                if (view.search) setView((v) => ({ ...v, search: "" }));
-                else e.currentTarget.blur();
-              }
-            }}
-          />
+          <Tooltip
+            label={tr`Search torrents`}
+            detail={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
+            shortcut="/"
+            disabled={searchFocused}
+            className="toolbar-search-wrap"
+          >
+            <input
+              ref={searchInput}
+              type="search"
+              className="search"
+              placeholder={tr`Search names, labels, tags… (/)`}
+              aria-label={tr`Search torrents`}
+              value={view.search}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onChange={(e) => setView({ ...view, search: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  if (view.search) setView((v) => ({ ...v, search: "" }));
+                  else e.currentTarget.blur();
+                }
+              }}
+            />
+          </Tooltip>
           <UpdateButton isAdmin={serverAdmin} />
           {auth.authDisabled && !isDesktop() && (
-            <span className="badge badge-warn" title={tr`No sign-in (development mode)`}>
-              <Trans>Dev</Trans>
-            </span>
+            <Tooltip label={tr`No sign-in (development mode)`}>
+              <span className="badge badge-warn">
+                <Trans>Dev</Trans>
+              </span>
+            </Tooltip>
           )}
           <span className="wide-only">
             <ThemeButton />
           </span>
           {(!isDesktop() || !auth.authDisabled) && (
-            <button
-              type="button"
-              className="icon-btn"
-              title={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
-              aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
-              onClick={() => navigate("/account")}
-            >
-              <IconUser />
-            </button>
+            <Tooltip label={tr`Account`} detail={auth.user?.displayName || undefined}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
+                onClick={() => navigate("/account")}
+              >
+                <IconUser />
+              </button>
+            </Tooltip>
           )}
         </div>
       </header>
@@ -1084,13 +1182,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
         onToggleExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
         onStatusContextMenu={(anchor, status, label) => setMenu({ kind: "status", anchor, status, label })}
         onCategoryContextMenu={(anchor, category, value) => setMenu({ kind: "category", anchor, category, value })}
+        onChartContextMenu={(anchor) => setMenu({ kind: "chart", anchor })}
+        chartOptions={chartOptions}
+        chartPaused={frozenChart !== null}
         spaceAdmin={spaceAdmin}
-        sessionDown={historyRef.current.sessionDown}
-        sessionUp={historyRef.current.sessionUp}
-        connectionsHistory={historyRef.current.connections}
-        totalDown={totals.down}
-        totalUp={totals.up}
-        connections={connections}
+        sessionDown={chartShown.down}
+        sessionUp={chartShown.up}
+        connectionsHistory={chartShown.connections}
+        totalDown={chart.totalDown}
+        totalUp={chart.totalUp}
+        connections={chart.connectionsNow}
         onOpenSpeeds={() => setSpeedsOpen(true)}
       />
       <main className="main">
@@ -1162,6 +1263,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
               checkboxes={mayWrite && selectionStyle === "boxes"}
               empty={empty}
               history={historyRef.current.perTorrent}
+              chartOptions={chartOptions}
               onQueuePlace={mayWrite ? queuePlace : undefined}
             />
           )}
@@ -1214,10 +1316,20 @@ export function App({ status: auth }: { status: AuthStatus }) {
             items={[
               { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", selection, api.recheck) },
               { label: tr`Announce now`, onSelect: () => announce(selection) },
-              { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
-              { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+              ...(shouldShowQueueActions(
+                selection.map((id) => state.torrents.get(id)).filter((t): t is TorrentSummary => t !== undefined),
+                seedQueueLimited,
+              )
+                ? [
+                    { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
+                    { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+                  ]
+                : []),
               ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
                 ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
+                : []),
+              ...(crossSeeds && selection.length === 1 && canCrossSeed(state.torrents.get(selection[0]!) ?? { size: 0, progress: 0, network: "internet" })
+                ? [{ label: tr`Cross-seed…`, onSelect: () => setCrossSeeding(selection[0]!) }]
                 : []),
             ]}
           />
@@ -1285,6 +1397,25 @@ export function App({ status: auth }: { status: AuthStatus }) {
           onClose={() => setMenu(null)}
         />
       )}
+      {menu?.kind === "chart" && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={tr`Activity chart options`}
+          header={buildChartMenuHeader(chartMenuState)}
+          entries={buildChartMenuEntries(chartMenuState, {
+            onUpdate: updateChartOptions,
+            onTogglePause: () =>
+              setFrozenChart(frozenChart ? null : { ...chart, down: [...chart.down], up: [...chart.up], connections: [...chart.connections] }),
+            onClearHistory: () => {
+              clearSessionHistory(historyRef.current);
+              setFrozenChart((prev) => prev && { ...prev, down: [], up: [], connections: [] });
+              setHistoryTick((n) => n + 1);
+            },
+            onReset: resetChartOptions,
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {adding && (
         <AddTorrent
           key={addingMagnet + adding.map((f) => f.name).join()}
@@ -1313,6 +1444,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       )}
       {renaming !== null && (
         <RenameTorrentDialog id={renaming} name={state.torrents.get(renaming)?.name ?? ""} onClose={() => setRenaming(null)} />
+      )}
+      {crossSeeding !== null && (
+        <CrossSeedDialog id={crossSeeding} name={state.torrents.get(crossSeeding)?.name ?? ""} serverAdmin={serverAdmin} onClose={() => setCrossSeeding(null)} />
       )}
       {labeling && (
         <QuickLabelDialog

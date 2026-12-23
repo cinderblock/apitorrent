@@ -194,7 +194,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       trackerSeeds: null,
       trackerLeechers: null,
       waitingIn: null,
-      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
+      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false, certificateProblem: null, network: "internet",
       supersededBy: null,
       supersededByUpdate: false,
     },
@@ -226,7 +226,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
   };
 }
 
@@ -244,6 +244,7 @@ describe("TrackersTab", () => {
           warning: null,
           notes: [],
           nextAnnounceAt: null,
+          unused: false,
         },
         {
           url: "udp://backup.example.org:6969/announce",
@@ -255,6 +256,7 @@ describe("TrackersTab", () => {
           warning: "slow announce",
           notes: [],
           nextAnnounceAt: Date.UTC(2026, 11, 19, 21, 51),
+          unused: false,
         },
       ],
       true,

@@ -22,6 +22,7 @@ export function RestoreView({
   onLook,
   onRestore,
   onCancel,
+  error,
 }: {
   preview: RestorePreview;
   busy: boolean;
@@ -31,10 +32,18 @@ export function RestoreView({
   onLook: (folders: FolderMapping[], settings: boolean) => void;
   onRestore: (req: RestoreRequest) => void;
   onCancel: () => void;
+  /** Why the last look or restore failed. */
+  error?: string | null;
 }) {
   const [torrents, setTorrents] = useState(true);
-  // Paused at first if they could use a network interface here that they were kept from.
+  // Paused whenever a look finds torrents that could use a network interface here that they
+  // were kept from: at first, and again after "Check folders" brings more of them in.
   const [paused, setPaused] = useState(preview.networks.length > 0);
+  const [warned, setWarned] = useState(networksKey(preview.networks));
+  if (pauseAgain(warned, preview.networks)) {
+    setWarned(networksKey(preview.networks));
+    setPaused(true);
+  }
   const [settings, setSettings] = useState(false);
   const [edits, setEdits] = useState<Readonly<Record<string, string>>>({});
   const folders = mappingsOf(preview.folders, edits);
@@ -47,20 +56,28 @@ export function RestoreView({
   const add = torrents && canAdd;
   const adds = add && (preview.toAdd > 0 || newSpaces.length > 0);
   const replace = settings && canReplace;
+  // The folders apply to the restored settings too.
+  const mapping = add || replace;
   const madeAt = formatDateTime(preview.createdAt);
   return (
     <SettingCard
       title={t`Restore a backup`}
-      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files.`}
+      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below.`}
     >
       <div className="s-status s-restore">
         <label className="check">
           <input type="checkbox" checked={add} disabled={busy || !canAdd} onChange={(e) => setTorrents(e.target.checked)} />
           <span>
-            {preview.toAdd > 0 ? plural(preview.toAdd, { one: "Add # torrent", other: "Add # torrents" }) : t`No torrents to add`}{" "}
+            {preview.toAdd > 0
+              ? plural(preview.toAdd, { one: "Add # torrent", other: "Add # torrents" })
+              : newSpaces.length > 0
+                ? plural(newSpaces.length, { one: "Add # space", other: "Add # spaces" })
+                : preview.folders.length > 0
+                  ? t`No torrents to add from these folders`
+                  : t`No torrents to add`}{" "}
             <span className="muted">
-              {plural(preview.torrents, { one: "The backup has #.", other: "The backup has #." })}
-              {preview.here > 0 && ` ${plural(preview.here, { one: "# is already here and stays as it is.", other: "# are already here and stay as they are." })}`}
+              {plural(preview.torrents, { one: "The backup has # torrent.", other: "The backup has # torrents." })}
+              {preview.here > 0 && ` ${plural(preview.here, { one: "# is already on this server and stays as it is.", other: "# are already on this server and stay as they are." })}`}
             </span>
           </span>
         </label>
@@ -72,33 +89,27 @@ export function RestoreView({
             {preview.withoutFiles > 0 && (
               <p>
                 {plural(preview.withoutFiles, {
-                  one: "# torrent will be paused, because its files are missing or have changed since the backup.",
-                  other: "# torrents will be paused, because their files are missing or have changed since the backup.",
+                  one: "# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.",
+                  other: "# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.",
                 })}
               </p>
             )}
-            <Folders preview={preview} edits={edits} busy={busy} onEdit={(from, to) => setEdits({ ...edits, [from]: to })} />
-            {look && (
-              <div>
-                <button type="button" disabled={busy} onClick={() => onLook(folders, replace)}>
-                  <Trans>Check these folders</Trans>
-                </button>
-              </div>
-            )}
-            {preview.networks.length > 0 && (
+            {preview.toAdd > 0 && preview.networks.length > 0 && (
               <Note tone="warn">
                 <Trans>
-                  In the backup, torrents use only {ph({ interfaces: listAnd(preview.networks) })}. On this server they can use any network interface. Add them paused, and choose the
-                  interfaces in Settings → Network before you resume them.
+                  In the backup, torrents were limited to {ph({ interfaces: listAnd(preview.networks) })}. On this server, they can use any network interface. Keep “Add all torrents
+                  paused” ticked, then choose the interfaces in Settings → Network before you resume them.
                 </Trans>
               </Note>
             )}
-            <label className="check">
-              <input type="checkbox" checked={paused} disabled={busy} onChange={(e) => setPaused(e.target.checked)} />
-              <span>
-                <Trans>Add them all paused</Trans>
-              </span>
-            </label>
+            {preview.toAdd > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={paused} disabled={busy} onChange={(e) => setPaused(e.target.checked)} />
+                <span>
+                  <Trans>Add all torrents paused</Trans>
+                </span>
+              </label>
+            )}
           </div>
         )}
         {preview.skippedTotal > 0 && (
@@ -115,10 +126,22 @@ export function RestoreView({
             }}
           />
           <span>
-            <Trans>Replace the settings with the ones in the backup</Trans>{" "}
+            <Trans>Use the settings from the backup</Trans>{" "}
             <span className="muted">{canReplace ? <Changes settings={preview.settings} spaces={changedSpaces} /> : <Trans>They already match.</Trans>}</span>
           </span>
         </label>
+        {mapping && (
+          <div className="s-restore-part">
+            <Folders preview={preview} edits={edits} busy={busy} onEdit={(from, to) => setEdits({ ...edits, [from]: to })} />
+            {look && (
+              <div>
+                <button type="button" disabled={busy} onClick={() => onLook(folders, replace)}>
+                  <Trans>Check folders</Trans>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {replace && unsaved && (
           <p className="error-text">
             <Trans>Save or discard your changes on this page first.</Trans>
@@ -128,23 +151,35 @@ export function RestoreView({
           <button
             type="button"
             className="primary"
-            disabled={busy || (add && look) || (!adds && !replace) || (replace && unsaved)}
-            onClick={() => onRestore({ token: preview.token, folders: mappingsOf(preview.folders, add ? edits : {}), torrents: adds, paused, settings: replace })}
+            disabled={busy || (mapping && look) || (!adds && !replace) || (replace && unsaved)}
+            onClick={() => onRestore({ token: preview.token, folders: mappingsOf(preview.folders, mapping ? edits : {}), torrents: adds, paused, settings: replace })}
           >
             <Trans>Restore</Trans>
           </button>
           <button type="button" onClick={onCancel}>
             <Trans>Cancel</Trans>
           </button>
-          {add && look && (
+          {mapping && look && (
             <span className="muted">
-              <Trans>Check the changed folders first.</Trans>
+              <Trans>Choose “Check folders” before restoring.</Trans>
             </span>
           )}
         </div>
+        {error && (
+          <p className="error-text" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </SettingCard>
   );
+}
+
+const networksKey = (networks: readonly string[]) => networks.join("\n");
+
+/** Whether a new look found torrents kept to network interfaces that the last one didn't. */
+export function pauseAgain(warned: string, networks: readonly string[]): boolean {
+  return networks.length > 0 && networksKey(networks) !== warned;
 }
 
 /** Which settings would change: by the sections they are in, and by space. */
@@ -152,13 +187,13 @@ function Changes({ settings, spaces }: { settings: string[]; spaces: string[] })
   const sections = listAnd(settingsSections(settings));
   return (
     <>
-      {settings.length > 0 && <Trans>Changes are in {sections}.</Trans>}{" "}
+      {settings.length > 0 && <Trans>Settings in {sections} will be replaced.</Trans>}{" "}
       {spaces.length > 0 &&
         plural(spaces.length, {
-          one: `The name, description, or settings of the space ${ph({ spaces: listAnd(spaces) })} change.`,
-          other: `The names, descriptions, or settings of the spaces ${ph({ spaces: listAnd(spaces) })} change.`,
+          one: `The name, description, or settings of the space ${ph({ spaces: listAnd(spaces) })} will be replaced.`,
+          other: `The names, descriptions, or settings of the spaces ${ph({ spaces: listAnd(spaces) })} will be replaced.`,
         })}{" "}
-      <Trans>The network interfaces stay as they are here.</Trans>
+      <Trans>Network interface settings won’t be replaced.</Trans>
     </>
   );
 }
@@ -180,9 +215,9 @@ function Folders({
     <>
       <p>
         {preview.folders.every((f) => f.exists) ? (
-          <Trans>If your files are in another folder now, enter it here, and then check the folders.</Trans>
+          <Trans>If your files moved to another folder, enter the new path below, then choose “Check folders”.</Trans>
         ) : (
-          <Trans>Some folders aren&apos;t on this server. If your files are in another folder now, enter it here, and then check the folders.</Trans>
+          <Trans>Some backup folders aren&apos;t on this server. If your files moved, enter their new paths below, then choose “Check folders”.</Trans>
         )}
       </p>
       <ul className="s-restore-folders">
@@ -204,8 +239,8 @@ function Folders({
                 onChange={(to) => onEdit(f.from, to)}
               />
               {!f.exists && !unchecked([f], edits) && (
-                <span className="error-text">
-                  <Trans>This folder doesn&apos;t exist.</Trans>
+                <span className="warn-text">
+                  <Trans>This folder doesn&apos;t exist. Its torrents will be added paused.</Trans>
                 </span>
               )}
             </li>
@@ -251,18 +286,18 @@ export function RestoreResult({ status }: { status: RestoreStatus }) {
     );
   }
   return (
-    <SettingCard title={status.error ? t`The restore stopped` : t`The backup was restored`}>
+    <SettingCard title={status.error ? t`The restore didn't finish` : t`The backup was restored`}>
       <div className="s-status">
         {status.error && <p className="error-text">{status.error}</p>}
         <p role="status">
-          {plural(status.added, { one: "Added # torrent.", other: "Added # torrents." })}{" "}
+          {(status.added > 0 || !status.settingsRestored) && plural(status.added, { one: "Added # torrent.", other: "Added # torrents." })}{" "}
           {status.settingsRestored && <Trans>The settings were replaced with the ones in the backup.</Trans>}
         </p>
         {status.withoutFiles > 0 && (
           <p>
             {plural(status.withoutFiles, {
-              one: "# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.",
-              other: "# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.",
+              one: "# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.",
+              other: "# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.",
             })}
           </p>
         )}

@@ -25,6 +25,7 @@ import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { BlocklistCard } from "./BlocklistCard";
+import { MediaCards } from "./MediaCards";
 import { PeerCountriesCard } from "./PeerCountriesCard";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
@@ -230,6 +231,8 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
               problems={problems.map((p) => p.section)}
               spaceName={space?.current.name}
               detailed={narrow}
+              showServers={isDesktop() && query === ""}
+              onOpenServers={() => leave("/servers")}
             />
             {(administersASpace || usersPage) && query === "" && (
               <div className="s-nav-group">
@@ -352,6 +355,8 @@ function NavGroups({
   problems,
   spaceName,
   detailed,
+  showServers,
+  onOpenServers,
 }: {
   sections: readonly Section[];
   current: SectionId | undefined;
@@ -360,12 +365,14 @@ function NavGroups({
   spaceName: string | undefined;
   /** Each item's summary under its title (the phone's nav screen). */
   detailed: boolean;
+  showServers: boolean;
+  onOpenServers: () => void;
 }) {
   return (
     <>
       {GROUPS.map((g) => {
         const items = sections.filter((s) => s.group === g.id);
-        if (items.length === 0) return null;
+        if (items.length === 0 && !(g.id === "device" && showServers)) return null;
         return (
           <div className="s-nav-group" key={g.id}>
             <h3>{g.title(spaceName)}</h3>
@@ -391,6 +398,17 @@ function NavGroups({
                   </li>
                 );
               })}
+              {g.id === "device" && showServers && (
+                <li>
+                  <a href={withPrefix(location.pathname, "/servers")} onClick={(e) => onAppLink(e, onOpenServers)}>
+                    <span className="s-nav-label"><Trans>Servers</Trans></span>
+                    <span className="s-nav-out" aria-hidden="true">
+                      ↗
+                    </span>
+                    {detailed && <span className="s-nav-summary"><Trans>The servers this app can connect to</Trans></span>}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         );
@@ -448,6 +466,7 @@ function SectionBody({
         <>
           <NetworkSection {...props} />
           <PeerCountriesCard {...props} />
+          {serverAdmin && <MediaCards {...props} />}
         </>
       )}
       {section.id === "files" && <FilesSection {...props} />}

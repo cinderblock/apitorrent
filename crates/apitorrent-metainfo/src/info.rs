@@ -139,6 +139,11 @@ fn range_in(whole: &[u8], part: &[u8]) -> Range<usize> {
     range
 }
 
+fn name_bytes<'a>(info: &Dict<'a>) -> Option<&'a [u8]> {
+    info.get_bytes(b"name.utf-8")
+        .or_else(|| info.get_bytes(b"name"))
+}
+
 /// A parsed, validated info dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
@@ -159,6 +164,9 @@ pub struct Info {
     pub similar: Vec<Sha1Hash>,
     /// BEP 38.
     pub collections: Vec<String>,
+    /// The publisher's root certificate (PEM), in an SSL torrent: its peers connect over TLS
+    /// only, each with a certificate this one signed. `None` in an ordinary torrent.
+    pub ssl_cert: Option<Arc<[u8]>>,
     total_length: u64,
     piece_count: u64,
 }
@@ -226,10 +234,7 @@ impl Info {
 
         let piece_length = parse_piece_length(info, has_v2, limits)?;
 
-        let name_raw = info
-            .get_bytes(b"name.utf-8")
-            .or_else(|| info.get_bytes(b"name"))
-            .ok_or(MetainfoError::Field("name"))?;
+        let name_raw = name_bytes(info).ok_or(MetainfoError::Field("name"))?;
         let name = if name_raw.iter().all(|&b| b == b' ' || b == b'.') {
             info_hashes.id_string()
         } else {
@@ -308,6 +313,11 @@ impl Info {
         let private = info.get_int(b"private") == Some(1);
         let source = info.get_str(b"source").map(str::to_owned);
         let (similar, collections) = parse_bep38(info);
+        // An empty one, or one that isn't a string, makes no SSL torrent in libtorrent either.
+        let ssl_cert = info
+            .get_bytes(b"ssl-cert")
+            .filter(|c| !c.is_empty())
+            .map(Arc::from);
 
         let raw: Arc<[u8]> = Arc::from(raw);
         Ok(Self {
@@ -325,9 +335,26 @@ impl Info {
             source,
             similar,
             collections,
+            ssl_cert,
             total_length,
             piece_count,
         })
+    }
+
+    /// The name as the info dictionary has it, byte for byte. [`name`](Self::name) is made
+    /// safe for a file system.
+    pub fn exact_name(&self) -> Vec<u8> {
+        let value = apitorrent_bencode::decode_with(
+            &self.raw,
+            &apitorrent_bencode::DecodeOptions::lenient(),
+        );
+        value
+            .ok()
+            .as_ref()
+            .and_then(Value::as_dict)
+            .and_then(name_bytes)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
     }
 
     /// The exact bytes of the info dictionary. Served to peers over BEP 9.
@@ -912,5 +939,26 @@ mod tests {
         let info = parse(Version::V2);
         assert!(info.v1_pieces.is_empty());
         assert_eq!(info.v1_pieces.get(0), None);
+    }
+
+    #[test]
+    fn an_ssl_torrent_has_a_root_certificate() {
+        let parse = |cert: Option<&str>| {
+            let mut torrent = TorrentBuilder::new("a/b: c?", Version::V1)
+                .file(FileSource::from_bytes(&[], b"data".to_vec()));
+            if let Some(cert) = cert {
+                torrent = torrent.ssl_cert(cert);
+            }
+            Torrent::from_bytes(&torrent.build().unwrap()).unwrap().info
+        };
+        assert_eq!(parse(None).ssl_cert, None);
+        assert_eq!(parse(Some("")).ssl_cert, None);
+        let info = parse(Some("PEM"));
+        assert_eq!(info.ssl_cert.as_deref(), Some(&b"PEM"[..]));
+        // It is part of what the info hash covers.
+        assert_ne!(info.info_hashes, parse(None).info_hashes);
+        // Certificates name the torrent as the publisher wrote it.
+        assert_eq!(info.exact_name(), b"a/b: c?");
+        assert_ne!(info.name, "a/b: c?");
     }
 }

@@ -1,0 +1,92 @@
+# Media server for TVs (DLNA), and media of other apitorrent servers
+
+Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
+
+## Goal
+
+1. TVs, consoles, and players on the local network find apitorrent, browse what the user chose to
+   share, and play it, also while it downloads. Off until the user turns it on.
+2. An apitorrent at home shows the shared media of the user's other apitorrent servers, such as a
+   seedbox, to those TVs.
+
+## Decisions
+
+### What is shared
+- One list, `Settings.media.shared`: a space, whole or by label. Empty at first. It is what TVs see
+  *and* what a token for playing media can read. DLNA itself is a separate switch, so a seedbox
+  shares with the server at home without being a DLNA server.
+- Films, music, pictures, and subtitles, by the file's ending. Other files aren't shown.
+- A file that isn't finished is shown while its torrent runs.
+
+### What a TV gets to know
+- Ids are opaque: a keyed hash of the space and the torrent, with a random key of this server. No
+  info-hash, path on disk, tracker, or number of peers.
+- The listener is its own. It answers only the descriptions, the services, events, and the media.
+
+### Network
+- One interface, chosen by the user; there is no "any". IPv4 only: DLNA is, and so are TVs.
+- Requests and searches from outside the interface's own networks get nothing. The `Host` must be
+  the address listened on.
+- Event callbacks go only to the address that subscribed (CallStranger, CVE-2020-12695).
+- Multicast has a TTL of 1.
+- At most 16 files at once, 8 for one device; one more waits a little before it is refused.
+
+### Other servers
+- `GET /media/shared…` on the other server lists and sends what *it* shares, in the token's space.
+  It never has anything of a third server in it, so there is one hop and no loop.
+- Only tokens with the purpose `media` (step 19's `purpose`) are meant for it. They reach nothing
+  else. The token is stored as the proxy's password is, and never shown again.
+- TLS as in the desktop app: the system's CAs, or the server's key after comparing its pairing code.
+- The first level is drawn without asking anyone. A server that didn't answer is left alone for 30
+  seconds, and a folder of it is empty meanwhile.
+- A search from the top looks through this server's media only; inside another server's folder it is
+  passed on.
+
+## Parts
+
+- `crates/apitorrent-dlna`: the protocol, without I/O: SSDP, descriptions, SOAP, DIDL-Lite, search.
+- `crates/apitorrent-types/src/media.rs`; `Settings.media`.
+- `crates/apitorrent-core/src/media/`: the index of shared media, other servers, one view over both.
+- `crates/apitorrent-server/src/media_routes.rs` (API) and `src/tv/` (the TVs' listener, SSDP, events).
+- Web: Settings → Network, two cards.
+
+## Progress
+
+- [x] Protocol crate, index, settings, other servers, TV listener, SSDP, events, API: unit tests pass
+- [x] `tests/tv.rs`, a control point of our own on the loopback interface
+- [x] Web UI, six languages; docs, `features.json`, README, Gemini review
+- [x] Real players in containers on the build host, on a network without a way out (2026-12-23). GUPnP's
+  `gssdp-discover` finds it. Kodi 21.3 finds it, browses, plays a film with 10% of it downloaded,
+  skips ahead, loads its subtitles, and shows a picture. VLC 3.0.23 finds it, browses, and plays the
+  film and a song. The film arrives byte for byte. Off, no port is open and nothing is answered. A
+  second network of the server, which wasn't chosen, gets no answer.
+- [x] The same with a second server (2026-12-23): one with sign-in, a self-signed certificate, and no
+  DLNA. It is added only with the right pairing code. Kodi browses its folder through the first
+  server, plays a film from it, and skips ahead; the first server keeps no copy. Its token gets 403
+  for the list of torrents. Once revoked, the first server says the token isn't accepted.
+- [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
+- [ ] A real TV: only the user can try
+
+Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
+
+## Findings
+
+- quick-xml 0.42 hands out `&str`; `decode`/`to_vec` of older versions are gone.
+- `url::form_urlencoded::Serializer` isn't `Send`. Kept across an `await`, it makes axum say only
+  "the trait `Handler<_, _>` is not implemented".
+- VLC browses only from its own list of found servers; an `upnp://` address typed by hand sends
+  nothing.
+- Kodi opens two connections for one film, so the status counts devices, not files.
+- Without a default route the server doesn't start (local peer discovery); see `ISSUES.md`.
+- Files inside archives aren't shared yet; the README says so.
+- The other servers and their tokens aren't in backups.
+
+## Open questions
+
+1. Settings has the two cards under Network. A section of its own ("Media") would be easier to find.
+   Recommendation: yes, but a new surface is the user's call.
+
+## Things not to do
+
+- No discovery traffic on the user's own network, and no Windows Firewall rules.
+- No transcoding. No more than one hop. Nothing but media.

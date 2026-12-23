@@ -5,6 +5,7 @@ import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { PeerInfo } from "./PeerInfo";
 import type { SeedLimits } from "./SeedLimits";
+import type { SslStatus } from "./SslStatus";
 import type { TorrentArchive } from "./TorrentArchive";
 import type { TorrentFile } from "./TorrentFile";
 import type { TorrentLimits } from "./TorrentLimits";
@@ -100,4 +101,9 @@ firstLast: boolean,
 /**
  * Super-seeding (see [`files::SetSuperSeedRequest`]).
  */
-superSeed: boolean, };
+superSeed: boolean, 
+/**
+ * What its certificates say, for an SSL torrent. Null for any other. Daemons from before SSL
+ * torrents don't send it.
+ */
+ssl: SslStatus | null, };

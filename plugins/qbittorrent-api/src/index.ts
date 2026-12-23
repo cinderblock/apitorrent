@@ -23,6 +23,10 @@
  * unreadable parameter, 404 for an unknown endpoint or torrent, 409 when apitorrent refuses.
  * As in qBittorrent, hashes it doesn't know are skipped where a request may name several.
  *
+ * **SSL torrents.** `torrents/SSLParameters` answers what is stored, except the private key: it
+ * is always empty. `torrents/setSSLParameters` takes an empty key as "the one you have", so a
+ * client that sends back what it read changes nothing. DH parameters may be empty too.
+ *
  * It reports itself as qBittorrent 4.6.7 with Web API 2.9.3, so clients use the 4.x names
  * (`pause`/`resume`, `pausedUP`); the 5.x names (`stop`/`start`) work too.
  */
@@ -31,7 +35,9 @@ import {
   definePlugin,
   isApitorrentError,
   isNotCapable,
+  type AddOptions,
   type Api,
+  type CertificateInput,
   type PluginCaller,
   type SeedLimitAction,
   type TorrentDetail,
@@ -42,6 +48,7 @@ import { bool, cookie, num, readParams, type Params } from "./form";
 import {
   fromFilePriority,
   hashMatches,
+  isPeer,
   pieceStates,
   preferences,
   qbHash,
@@ -355,6 +362,36 @@ async function exportFile(c: Call): Promise<Response> {
   });
 }
 
+/** An SSL torrent's certificate and DH parameters. The key never leaves the server. */
+async function sslParameters({ api, params }: Call): Promise<Response> {
+  const t = await named(api, params);
+  const { certificate, dhParams } = await api.torrents.certificate(t.id);
+  return json({ ssl_certificate: certificate ?? "", ssl_private_key: "", ssl_dh_params: dhParams ?? "" });
+}
+
+/** The certificate in a request, if it has one. */
+function certificateIn(params: Params): CertificateInput | undefined {
+  const given = (name: string) => (params.get(name)?.trim() ? params.get(name) : undefined);
+  const certificate = given("ssl_certificate");
+  if (certificate === undefined) return undefined;
+  return { certificate, privateKey: given("ssl_private_key"), dhParams: given("ssl_dh_params") };
+}
+
+/** qBittorrent answers 400 when it can't read the certificate or its key. */
+async function setSslParameters({ api, params }: Call): Promise<Response> {
+  for (const name of ["ssl_certificate", "ssl_private_key", "ssl_dh_params"]) need(params, name);
+  const t = await named(api, params);
+  const certificate = certificateIn(params);
+  if (!certificate) throw new Refused("The certificate is empty", 400);
+  try {
+    await api.torrents.setCertificate(t.id, certificate);
+  } catch (e) {
+    if (isApitorrentError(e) && /^(certificate|private_key)_/.test(e.code)) throw new Refused(e.message, 400);
+    throw e;
+  }
+  return text("");
+}
+
 // --- Adding ---------------------------------------------------------------------------
 
 const MAGNET = /^magnet:\?/i;
@@ -422,7 +459,7 @@ async function add({ api, params }: Call): Promise<Response> {
       source = fetched;
     } else source = s;
     try {
-      const r = await api.torrents.add({ ...source, ...base, paused });
+      const r = await addWith(api, { ...source, ...base, paused }, certificateIn(params));
       if (r.duplicate || !r.id) continue;
       added++;
       await afterAdd(api, r.id, params, tags, limits);
@@ -437,6 +474,18 @@ async function add({ api, params }: Call): Promise<Response> {
   // qBittorrent answers 415 when every torrent file was unreadable.
   if (invalid > 0 && invalid === sources.length) return text("Torrent file is not valid.", 415);
   return text("Fails.");
+}
+
+/** Add a torrent with the certificate a client gave for it. As in qBittorrent, only an SSL torrent takes it. */
+async function addWith(api: Api_, torrent: AddOptions, certificate: CertificateInput | undefined) {
+  if (!certificate) return api.torrents.add(torrent);
+  try {
+    return await api.torrents.add({ ...torrent, certificate });
+  } catch (e) {
+    if (!isApitorrentError(e) || e.code !== "not_ssl_torrent") throw e;
+    console.warn(`added a torrent without the certificate given for it: ${e.message}`);
+    return api.torrents.add(torrent);
+  }
 }
 
 /** Fetch a `.torrent` URL, or follow it to a magnet link (Prowlarr and Jackett redirect). */
@@ -867,6 +916,32 @@ async function removeTrackers({ api, params }: Call): Promise<Response> {
   return ok();
 }
 
+/**
+ * Add peers: `ip:port`, separated by `|`. Answers how many each torrent took. One that is banned
+ * or on the blocklist counts as failed, and so do all of them for a private torrent.
+ */
+async function addPeers({ api, params }: Call): Promise<Response> {
+  const hashes = need(params, "hashes");
+  const peers = need(params, "peers").split("|").map((p) => p.trim());
+  const good = peers.filter(isPeer);
+  if (good.length === 0) throw new Refused("No valid peers were specified", 400);
+  const out: Record<string, { added: number; failed: number }> = {};
+  for (const t of select(await api.torrents.list(), hashes)) {
+    let added = 0;
+    // One by one, so that one apitorrent refuses doesn't stop the others.
+    for (const p of good) {
+      try {
+        const [peer] = (await api.torrents.addPeers(t.id, [p])).peers;
+        if (peer && peer.outcome !== "banned" && peer.outcome !== "blocklisted") added++;
+      } catch (e) {
+        if (refusal(e) === undefined) throw e;
+      }
+    }
+    out[qbHash(t)] = { added, failed: peers.length - added };
+  }
+  return json(out);
+}
+
 // --- App, transfer, sync --------------------------------------------------------------
 
 async function transferInfo(api: Api_) {
@@ -996,6 +1071,7 @@ const READS: Record<string, Handler> = {
   "torrents/pieceStates": pieces,
   "torrents/webseeds": webSeeds,
   "torrents/export": exportFile,
+  "torrents/SSLParameters": sslParameters,
   "torrents/categories": categoryList,
   "torrents/tags": tagList,
 };
@@ -1038,6 +1114,8 @@ const WRITES: Record<string, Handler> = {
   "torrents/addTrackers": addTrackers,
   "torrents/editTracker": editTracker,
   "torrents/removeTrackers": removeTrackers,
+  "torrents/addPeers": addPeers,
+  "torrents/setSSLParameters": setSslParameters,
   "transfer/setDownloadLimit": (c) => setServerLimit(c, "download"),
   "transfer/setUploadLimit": (c) => setServerLimit(c, "upload"),
   "transfer/banPeers": banPeers,

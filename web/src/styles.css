@@ -197,24 +197,6 @@ code {
   line-height: 1;
 }
 
-.server-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  max-width: 14rem;
-  padding: 0 10px;
-  font-weight: 600;
-  background: var(--surface-2);
-}
-
-.server-button-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Toolbar controls stay on one line with fixed widths so nothing jumps on selection or rate changes. */
 .toolbar > :not(dialog),
 .toolbar-end > :not(dialog) {
@@ -222,8 +204,7 @@ code {
   white-space: nowrap;
 }
 
-/* The update button and the desktop menu render their dialogs inside the toolbar; text in
-   them wraps as anywhere else. */
+/* The update button renders its dialog inside the toolbar; text in it wraps as anywhere else. */
 .toolbar dialog {
   white-space: normal;
 }
@@ -237,11 +218,17 @@ code {
   gap: 8px;
 }
 
-.toolbar-end > .search {
+.toolbar-end > .search,
+.toolbar-end > .toolbar-search-wrap {
   flex: 0 1 16rem;
   width: 16rem;
   min-width: 8rem;
   max-width: 16rem;
+  height: 30px;
+}
+
+.toolbar-end > .toolbar-search-wrap > .search {
+  width: 100%;
   height: 30px;
 }
 
@@ -433,6 +420,15 @@ code {
   background: var(--bg);
   display: grid;
   gap: 4px;
+  transition: border-color 120ms ease;
+}
+
+.sidebar-activity:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+.sidebar-activity-paused {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
 }
 
 .sidebar-activity-row {
@@ -442,6 +438,29 @@ code {
   gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.sidebar-activity-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-badge {
+  font-size: 9.5px;
+  line-height: 1;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
 .sidebar-activity-conn {
@@ -465,6 +484,13 @@ code {
 
 .sparkline-wide {
   width: 100%;
+}
+
+.spark-grid line {
+  stroke: color-mix(in srgb, var(--border) 80%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
 }
 
 .spark-idle {
@@ -1493,13 +1519,40 @@ code {
   padding-inline: 0;
 }
 
-.button-group button:first-child {
+.button-group > button:first-child,
+.button-group > .tooltip-anchor:first-child > button {
   border-radius: 6px 0 0 6px;
   margin-left: 0;
 }
 
-.button-group button:last-child {
+.button-group > button:last-child,
+.button-group > .tooltip-anchor:last-child > button {
   border-radius: 0 6px 6px 0;
+}
+
+.button-group > button:only-child,
+.button-group > .tooltip-anchor:only-child > button {
+  border-radius: 6px;
+}
+
+.button-group > .tooltip-anchor {
+  display: inline-flex;
+}
+
+.button-group > .tooltip-anchor > button {
+  margin-left: 0;
+}
+
+.button-group > .tooltip-anchor + .tooltip-anchor,
+.button-group > button + .tooltip-anchor,
+.button-group > .tooltip-anchor + button {
+  margin-left: -1px;
+}
+
+.button-group button:hover:not(:disabled),
+.button-group button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 .inline-edit {
@@ -2146,6 +2199,11 @@ button.auth-secondary {
   max-width: 100%;
 }
 
+/* In line with the fields beside it, which have the form's gap around them. */
+.inline-form .segmented {
+  margin-bottom: 0;
+}
+
 button.link.danger-text {
   color: var(--err);
 }
@@ -2165,7 +2223,8 @@ button.link.danger-text {
 
 /* Phone layout. Keep the width in step with NARROW_QUERY in useNarrow.ts. */
 
-.narrow-only {
+.narrow-only,
+.tooltip-anchor.narrow-only {
   display: none;
 }
 
@@ -2288,11 +2347,13 @@ button.link.danger-text {
 }
 
 @media (max-width: 720px) {
-  .narrow-only {
+  .narrow-only,
+  .tooltip-anchor.narrow-only {
     display: inline-flex;
   }
 
-  .wide-only {
+  .wide-only,
+  .tooltip-anchor.wide-only {
     display: none;
   }
 
@@ -2314,7 +2375,8 @@ button.link.danger-text {
     display: contents;
   }
 
-  .toolbar .search {
+  .toolbar .search,
+  .toolbar .toolbar-search-wrap {
     order: 10;
     flex: 1 1 100%;
     max-width: none;

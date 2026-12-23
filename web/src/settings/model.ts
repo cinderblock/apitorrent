@@ -5,13 +5,16 @@ import { t } from "@lingui/core/macro";
 
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
-import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { isFullPath, moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
+import { crossSeedProblem } from "../components/crossSeedModel";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
+import { i2pProblem } from "./i2p";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
+import { mediaProblem, trimMedia } from "./media";
 import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { LANGUAGES } from "../i18n/languages";
@@ -94,9 +97,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "webrtc", "proxy", "i2p", "peerCountries", "mcp", "media"],
     visible: always,
   },
   {
@@ -112,18 +115,18 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "reserveSpace", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "readOnlyFolder", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
     id: "library",
     title: t`Library`,
     group: "server",
-    summary: t`Reuse, share and deduplicate files across torrents`,
-    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial`,
-    fields: ["library"],
+    summary: t`Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers`,
+    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match`,
+    fields: ["library", "crossSeed"],
     visible: always,
   },
   {
@@ -211,6 +214,13 @@ export function dirtySections(saved: Settings, draft: Settings): SectionId[] {
 
 export type Problem = { section: SectionId; message: string };
 
+/** What is wrong with the read-only folder, or null. */
+export function readOnlyFolderProblem(f: Settings["readOnlyFolder"]): string | null {
+  const path = f.path.trim();
+  if (path === "") return f.enabled ? t`The folder for other programs needs a path.` : null;
+  return isFullPath(path) ? null : t`The folder for other programs must be a full path: ${path}`;
+}
+
 /** What has to be fixed before the draft can be saved: the daemon's own checks
     (`settings::validate`), so the page can point at the section. */
 export function draftProblems(draft: Settings): Problem[] {
@@ -245,8 +255,12 @@ export function draftProblems(draft: Settings): Problem[] {
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
   const unpack = unpackProblem(draft.unpack);
   if (unpack) out.push({ section: "files", message: unpack });
+  const folder = readOnlyFolderProblem(draft.readOnlyFolder);
+  if (folder) out.push({ section: "files", message: folder });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
+  const crossSeed = draft.crossSeed && crossSeedProblem(draft.crossSeed);
+  if (crossSeed) out.push({ section: "library", message: crossSeed });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
   const networks = networkProblem(draft.networks);
@@ -255,13 +269,28 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
+  if (!isStunServer(draft.webrtc.stunServer)) out.push({ section: "network", message: t`The STUN server must be a host name or an IP address, with an optional port (host or host:port).` });
+  const i2p = i2pProblem(draft.i2p);
+  if (i2p) out.push({ section: "network", message: i2p });
   const altSpeeds = altSpeedsProblem(draft.altSpeeds);
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
   if (blocklist) out.push({ section: "bans", message: blocklist });
   const countries = countriesProblem(draft.peerCountries);
   if (countries) out.push({ section: "network", message: countries });
+  const media = mediaProblem(draft.media);
+  if (media) out.push({ section: "network", message: media });
   return out;
+}
+
+/** Whether the daemon takes this as a STUN server: empty, `host`, `host:port`, or those after `stun:`. */
+export function isStunServer(text: string): boolean {
+  const server = text.trim().replace(/^stun:/, "");
+  if (text.trim() === "") return true;
+  // A bare IPv6 address has no port.
+  if (/^[0-9a-f:.]*:[0-9a-f.]*:[0-9a-f:.]*$/i.test(server)) return true;
+  const m = /^(?:\[[0-9a-f:.]+\]|[^\s:/?@[\]]+)(?::(\d{1,5}))?$/i.exec(server);
+  return m !== null && (m[1] === undefined || (Number(m[1]) > 0 && Number(m[1]) <= 65535));
 }
 
 /** The draft as it is sent: names, hosts, paths, the interfaces and the blocklist's source trimmed. */
@@ -271,13 +300,18 @@ export function forSaving(draft: Settings): Settings {
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted), unpack: g.unpack && trimUnpack(g.unpack) })),
     moveCompleted: trimMove(draft.moveCompleted),
     unpack: trimUnpack(draft.unpack),
+    readOnlyFolder: { ...draft.readOnlyFolder, path: draft.readOnlyFolder.path.trim() },
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
+    crossSeed: draft.crossSeed && { ...draft.crossSeed, folder: draft.crossSeed.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    webrtc: { ...draft.webrtc, stunServer: draft.webrtc.stunServer.trim() },
+    i2p: { ...draft.i2p, host: draft.i2p.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },
+    media: trimMedia(draft.media),
   };
 }
 

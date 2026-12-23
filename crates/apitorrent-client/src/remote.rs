@@ -132,13 +132,18 @@ pub fn is_api_path(path: &str) -> bool {
         && !rel.contains('\\')
 }
 
-/// The sync socket's path in `space` (`None`: the user's default space).
-pub fn sync_path(space: Option<&str>) -> Result<String, ClientError> {
+/// `path` in `space` (`None`: the user's default space).
+fn in_space(space: Option<&str>, path: &str) -> Result<String, ClientError> {
     match space {
-        None => Ok("/api/v1/sync".to_owned()),
-        Some(s) if apitorrent_types::spaces::valid_slug(s) => Ok(format!("/s/{s}/api/v1/sync")),
+        None => Ok(path.to_owned()),
+        Some(s) if apitorrent_types::spaces::valid_slug(s) => Ok(format!("/s/{s}{path}")),
         Some(s) => Err(ClientError::Url(format!("not a space: {s}"))),
     }
+}
+
+/// The sync socket's path in `space` (`None`: the user's default space).
+pub fn sync_path(space: Option<&str>) -> Result<String, ClientError> {
+    in_space(space, "/api/v1/sync")
 }
 
 /// Check and normalise a daemon's base URL: `https://`, or `http://` to a loopback address
@@ -312,6 +317,11 @@ impl Remote {
         if !is_api_path(path) {
             return Err(ClientError::Url(format!("not an API path: {path}")));
         }
+        self.url(path)
+    }
+
+    /// The full URL for a path that begins with `/`.
+    fn url(&self, path: &str) -> Result<Url, ClientError> {
         let rel = &path[1..];
         let url = self
             .base
@@ -377,14 +387,46 @@ impl Remote {
     }
 
     /// Get an API path and read the answer as it comes, whatever its status; with `range`, only
-    /// that part of it (a `Range` header). Dropping the answer ends it.
-    pub async fn open(&self, path: &str, range: Option<&str>) -> Result<Answer, ClientError> {
+    /// that part of it (a `Range` header), and with `if_range` only while it still has that
+    /// `ETag`: otherwise all of it comes. Dropping the answer ends it.
+    pub async fn open(
+        &self,
+        path: &str,
+        range: Option<&str>,
+        if_range: Option<&str>,
+    ) -> Result<Answer, ClientError> {
         let mut req = self.call("GET", path)?.timeout(OPEN_TIMEOUT);
         if let Some(range) = range {
             req = req.header(reqwest::header::RANGE, range);
         }
+        if let Some(tag) = if_range {
+            req = req.header(reqwest::header::IF_RANGE, tag);
+        }
         let resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
         Ok(Answer(resp))
+    }
+
+    /// Send one message of the Model Context Protocol to the server's `/mcp`, with the headers
+    /// that the protocol wants for it.
+    pub async fn mcp(
+        &self,
+        space: Option<&str>,
+        headers: &[(&str, &str)],
+        message: Vec<u8>,
+    ) -> Result<RawResponse, ClientError> {
+        let url = self.url(&in_space(space, "/mcp")?)?;
+        let mut req = self
+            .authorized(reqwest::Method::POST, url)?
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/event-stream",
+            )
+            .body(message);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        read(req.send().await.map_err(|e| ClientError::transport(&e))?).await
     }
 
     /// A request to an API path, with the token.
@@ -392,6 +434,14 @@ impl Remote {
         let url = self.api_url(path)?;
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| ClientError::Url(format!("bad method {method}")))?;
+        self.authorized(method, url)
+    }
+
+    fn authorized(
+        &self,
+        method: reqwest::Method,
+        url: Url,
+    ) -> Result<reqwest::RequestBuilder, ClientError> {
         let mut req = self.http.request(method, url);
         if let Some(t) = &self.token {
             req = req.header(reqwest::header::AUTHORIZATION, t.header()?);

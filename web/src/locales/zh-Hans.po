@@ -72,7 +72,7 @@ msgstr "（{client} 保存其 .torrent 文件的时间）"
 msgid "{0, plural, one {…and # more file} other {…and # more files}}"
 msgstr "{0, plural, other {…以及另外 # 个文件}}"
 
-#. placeholder {0}: a.parts
+#. placeholder {0}: a.parts.length
 #: src/components/Unpacking.tsx
 msgid "{0, plural, one {(# part)} other {(# parts)}}"
 msgstr "{0, plural, other {（# 个分卷）}}"
@@ -88,10 +88,25 @@ msgstr "{0, plural, other {# 个地址范围}}"
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 msgstr "{0, plural, other {# 个副本（{size}）属于从其他客户端导入的种子，该客户端可能仍在运行它们，因此只有按下“立即去重”时才会合并。}}"
 
+#. placeholder {0}: s.playing
+#: src/settings/media.ts
+msgid "{0, plural, one {# device is playing.} other {# devices are playing.}}"
+msgstr "{0, plural, other {# 台设备正在播放。}}"
+
+#. placeholder {0}: saves.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file saved} other {# files saved}}"
+msgstr "{0, plural, other {已保存 # 个文件}}"
+
 #. placeholder {0}: now.length
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}}}"
 msgstr "{0, plural, other {已选 # 个文件，{size}}}"
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file waiting to save} other {# files waiting to save}}"
+msgstr "{0, plural, other {# 个文件等待保存}}"
 
 #. placeholder {0}: group.files.length
 #: src/settings/LeftoversCard.tsx
@@ -114,8 +129,8 @@ msgstr "{0, plural, other {# 个相同副本}}"
 
 #. placeholder {0}: preview.here
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# is already here and stays as it is.} other {# are already here and stay as they are.}}"
-msgstr "{0, plural, other {# 个已在这里，保持不变。}}"
+msgid "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
+msgstr "{0, plural, other {# 个已在此服务器上，保持不变。}}"
 
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
@@ -144,8 +159,8 @@ msgstr "{0, plural, other {# 个种子无法添加}}"
 
 #. placeholder {0}: status.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.} other {# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.}}"
-msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请先放回文件，否则会重新下载。}}"
+msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -154,8 +169,8 @@ msgstr "{0, plural, other {# 个种子未添加}}"
 
 #. placeholder {0}: preview.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent will be paused, because its files are missing or have changed since the backup.} other {# torrents will be paused, because their files are missing or have changed since the backup.}}"
-msgstr "{0, plural, other {# 个种子将会暂停，因为其文件缺失，或在备份之后有更改。}}"
+msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -181,6 +196,11 @@ msgstr "{0, plural, other {<1>#</1> 个节点}}"
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 msgstr "{0, plural, other {<1>#</1> 个做种者}}"
 
+#. placeholder {0}: newSpaces.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # space} other {Add # spaces}}"
+msgstr "{0, plural, other {添加 # 个空间}}"
+
 #. placeholder {0}: preview.toAdd
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
@@ -196,6 +216,11 @@ msgstr "{0, plural, other {已添加 # 个种子。}}"
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, other {将创建空间 {spaces}。}}"
 
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {Saving # file} other {Saving # files}}"
+msgstr "{0, plural, other {正在保存 # 个文件}}"
+
 #. placeholder {0}: groups.length - SHOWN
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {Show # more} other {Show # more}}"
@@ -203,13 +228,13 @@ msgstr "{0, plural, other {再显示 # 个}}"
 
 #. placeholder {0}: preview.torrents
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The backup has #.} other {The backup has #.}}"
-msgstr "{0, plural, other {备份中有 # 个。}}"
+msgid "{0, plural, one {The backup has # torrent.} other {The backup has # torrents.}}"
+msgstr "{0, plural, other {备份中有 # 个种子。}}"
 
 #. placeholder {0}: spaces.length
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The name, description, or settings of the space {spaces} change.} other {The names, descriptions, or settings of the spaces {spaces} change.}}"
-msgstr "{0, plural, other {空间 {spaces} 的名称、描述或设置会更改。}}"
+msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
+msgstr "{0, plural, other {空间 {spaces} 的名称、描述或设置将被替换。}}"
 
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
@@ -366,6 +391,18 @@ msgstr "{count, plural, other {# 个文件符合跳过规则。}}"
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, other {# 个文件}}"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# finished torrent in this space is waiting to be searched for.} other {# finished torrents in this space are waiting to be searched for.}}"
+msgstr "{count, plural, other {此空间还有 # 个已完成的种子等待搜索。}}"
+
+#: src/desktop/serverSwitcherModel.ts
+msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
+msgstr "{count, plural, other {# 个文件夹映射}}"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# match to review:} other {# matches to review:}}"
+msgstr "{count, plural, other {# 个匹配项待处理：}}"
+
 #: src/components/LibrarySection.tsx
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 msgstr "{count, plural, other {另有 # 个相同副本在其他驱动器上，或在 apitorrent 不管理的位置有链接，因此合并它们不会释放磁盘空间。}}"
@@ -462,6 +499,10 @@ msgstr "{count, plural, other {现在会处理 # 个种子（{bytes}）：{actio
 msgid "{count, plural, one {name} other {# names}}"
 msgstr "{count, plural, other {# 个名称}}"
 
+#: src/components/chartMenuModel.tsx
+msgid "{count, plural, one {Peak # connection} other {Peak # connections}}"
+msgstr "{count, plural, other {峰值：# 个连接}}"
+
 #: src/App.tsx
 msgid "{count, plural, one {save path} other {# save paths}}"
 msgstr "{count, plural, other {# 个保存路径}}"
@@ -478,6 +519,10 @@ msgstr "{count, plural, other {已将 # 个种子的分类设为“{label}”}}"
 msgid "{count, plural, one {tag {tags}} other {tags {tags}}}"
 msgstr "{count, plural, other {标签 {tags}}}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "{count, plural, one {This plugin asks for # new permission.} other {This plugin asks for # new permissions.}}"
+msgstr "{count, plural, other {此插件请求 # 项新权限。}}"
+
 #: src/components/ConfirmRemove.tsx
 msgid "{count, plural, one {this torrent} other {these # torrents}}"
 msgstr "{count, plural, other {这 # 个种子}}"
@@ -489,6 +534,10 @@ msgstr "{count, plural, other {已接管 # 个种子。}}"
 #: src/components/ImportWizardOptions.tsx
 msgid "{count, plural, one {What comes over, for the # ticked torrent} other {What comes over, for the # ticked torrents}}"
 msgstr "{count, plural, other {所勾选的 # 个种子会迁入哪些内容}}"
+
+#: src/components/crossSeedModel.ts
+msgid "{count, plural, one {You have {here} of {size}. # file is missing or different.} other {You have {here} of {size}. # files are missing or different.}}"
+msgstr "{count, plural, other {已有 {here}，共 {size}。# 个文件缺失或不同。}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count} couldn't be taken over, and stayed paused here:"
@@ -615,6 +664,10 @@ msgstr "累计下载 {downloaded}、上传 {uploaded}，以及做种时间。分
 msgid "{encrypted} of {active}"
 msgstr "{encrypted}/{active}"
 
+#: src/components/ArchiveRows.tsx
+msgid "{entries, plural, one {# entry isn't listed because it isn't a regular file or has an invalid or duplicate path.} other {# entries aren't listed because they aren't regular files or have invalid or duplicate paths.}}"
+msgstr "{entries, plural, other {有 # 个条目未列出，因为它们不是普通文件，或者路径无效或重复。}}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "{entries, plural, one {# entry} other {# entries}}"
 msgstr "{entries, plural, other {# 个条目}}"
@@ -628,6 +681,14 @@ msgstr "{errors, plural, other {# 个错误}}"
 #: src/components/PackForm.tsx
 msgid "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
 msgstr "{extras, plural, other {每个种子保留各自的文件夹，并包含 # 个额外文件（例如样片、.nfo 文件和图片）}}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "{failed, plural, one {# save failed} other {# saves failed}}"
+msgstr "{failed, plural, other {# 个文件保存失败}}"
+
+#: src/components/Certificate.tsx
+msgid "{file} doesn't contain a certificate or private key in PEM format. Choose another file, or ask the publisher for PEM files."
+msgstr "{file} 中没有 PEM 格式的证书或私钥。请选择其他文件，或向发布者索取 PEM 文件。"
 
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
@@ -653,6 +714,7 @@ msgstr "{files, plural, other {在 {client} 中重命名的 # 个文件会保留
 msgid "{files, plural, one {# file skipped in {client} stays skipped here.} other {# files skipped in {client} stay skipped here (in {torrents, plural, one {# torrent} other {# torrents}}).}}"
 msgstr "{files, plural, other {在 {client} 中跳过的 # 个文件在此处仍会跳过（涉及 {torrents, plural, other {# 个种子}}）。}}"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/unpackModel.ts
@@ -839,6 +901,10 @@ msgstr "下载 {maxActiveDownloading}，做种 {maxActiveSeeding}，总计 {maxA
 msgid "{minutes, plural, one {# minute of seeding} other {# minutes of seeding}}"
 msgstr "{minutes, plural, other {做种 # 分钟}}"
 
+#: src/state/chartOptions.ts
+msgid "{minutes, plural, one {# minute} other {# minutes}}"
+msgstr "{minutes, plural, other {# 分钟}}"
+
 #: src/users/format.ts
 msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
 msgstr "{minutes, plural, other {# 分钟后}}"
@@ -868,7 +934,12 @@ msgstr "{more, plural, other {（以及另外 # 个问题）}}"
 msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
 msgstr "{more, plural, other {另有 # 个压缩包无法解压。}}"
 
+#: src/components/addPeersModel.ts
+msgid "{more, plural, one {# more line is also invalid.} other {# more lines are also invalid.}}"
+msgstr "{more, plural, other {另有 # 行也无效。}}"
+
 #: src/components/CreateTorrent.tsx
+#: src/components/crossSeedModel.ts
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, other {以及另外 # 个}}"
 
@@ -1042,6 +1113,10 @@ msgstr "{number} 个缺少"
 msgid "{number} not wanted"
 msgstr "{number} 个不需要"
 
+#: src/settings/media.ts
+msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
+msgstr "{on} 未找到、未启用或没有 IPv4 地址。{on} 启用并有 IPv4 地址后，电视就能再次找到此服务器。"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
 msgstr "{otherErrors, plural, other {其他空间有 # 个错误}}"
@@ -1057,6 +1132,14 @@ msgstr "{out}；{what}经由代理"
 #: src/components/clientImport.ts
 msgid "{out}; {what} through it; forced"
 msgstr "{out}；{what}经由代理；强制"
+
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {# part} other {# parts}}"
+msgstr "{parts, plural, other {# 个分卷}}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {The archive's # part} other {The archive's # parts}}"
+msgstr "{parts, plural, other {压缩包的 # 个分卷}}"
 
 #: src/users/UsersPage.tsx
 msgid "{passkeys, plural, one {# passkey} other {# passkeys}}"
@@ -1116,6 +1199,10 @@ msgstr "已连接 {peers} 个（{seedCount, plural, other {# 个做种者}}）"
 #: src/components/MultiDetailPane.tsx
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr "已连接 {peers} 个，其中 {seeds} 个做种者"
+
+#: src/desktop/SavesStatus.tsx
+msgid "{percent} of {size}"
+msgstr "{size} 的 {percent}"
 
 #: src/components/PlayerDialog.tsx
 msgid "{percent} of this file is downloaded. The part you're playing downloads first."
@@ -1177,6 +1264,10 @@ msgstr "{running} 个活动"
 msgid "{s}s"
 msgstr "{s}秒"
 
+#: src/components/chartMenuModel.tsx
+msgid "{scale} · Split"
+msgstr "{scale} · 分开"
+
 #: src/components/PiecesTab.tsx
 msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 msgstr "{seeds, plural, other {# 个已连接的节点拥有所有区块。}}"
@@ -1213,6 +1304,10 @@ msgstr "{service}：已发送。"
 msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
 msgstr "{shared, plural, other {所选种子共用 # 个文件}}"
 
+#: src/components/ArchiveRows.tsx
+msgid "{shown} of {total} files are listed."
+msgstr "已列出 {shown} 个文件，共 {total} 个。"
+
 #: src/components/TorrentSearch.tsx
 msgid "{shown} of {total} torrents shown"
 msgstr "显示 {shown} 个种子，共 {total} 个"
@@ -1240,6 +1335,10 @@ msgstr "{size}/s"
 #: src/components/DetailPane.tsx
 msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
 msgstr "{slots, plural, other {# 个上传槽位}}"
+
+#: src/components/ActivityChart.tsx
+msgid "{span} · log"
+msgstr "{span} · 对数"
 
 #: src/format.ts
 msgid "{state} (forced)"
@@ -1283,6 +1382,7 @@ msgid "{tiers, plural, one {# tier} other {# tiers}}"
 msgstr "{tiers, plural, other {# 个层级}}"
 
 #: src/components/TorrentCards.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "{time} left"
 msgstr "剩余 {time}"
 
@@ -1523,6 +1623,10 @@ msgstr "{utp} uTP · {tcp} TCP"
 msgid "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
 msgstr "{waiting, plural, other {未包含 # 个仍在等待元数据的磁力链接。}}"
 
+#: src/components/StatusTips.tsx
+msgid "{webrtc} WebRTC"
+msgstr "{webrtc} WebRTC"
+
 #: src/rules/cleanup.ts
 msgid "{when}: {what}"
 msgstr "{when}：{what}"
@@ -1534,6 +1638,10 @@ msgstr "{working} 个正常"
 #: src/components/torrentSearchModel.ts
 msgid "{years, plural, one {# year} other {# years}}"
 msgstr "{years, plural, other {# 年}}"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "/etc/fuse.conf on the server doesn't allow sharing with other users. Add the line user_allow_other to it."
+msgstr "服务器上的 /etc/fuse.conf 不允许与其他用户共享。请在其中添加 user_allow_other 这一行。"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "/path/on/the/server"
@@ -1556,6 +1664,7 @@ msgid "#{n} (forced)"
 msgstr "#{n}（强制）"
 
 #: src/components/DetailPane.tsx
+#: src/desktop/DesktopProblem.tsx
 msgid "← Back"
 msgstr "← 返回"
 
@@ -1564,6 +1673,7 @@ msgid "← Settings"
 msgstr "← 设置"
 
 #: src/auth/AccountPage.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/SettingsPage.tsx
@@ -1591,6 +1701,10 @@ msgstr "+ 添加接口"
 #: src/components/MoveCompletedFields.tsx
 msgid "+ Add rule"
 msgstr "+ 添加规则"
+
+#: src/settings/MediaCards.tsx
+msgid "+ Add server"
+msgstr "+ 添加服务器"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "+ Add watch folder"
@@ -1683,6 +1797,10 @@ msgstr "1 天"
 msgid "1 hour"
 msgstr "1 小时"
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "1 or 2 characters, or an emoji. Leave empty to use the name’s initials."
+msgstr "1 或 2 个字符，或一个表情符号。留空则使用名称的首字母。"
+
 #: src/components/FileLinks.tsx
 msgid "1 week"
 msgstr "1 周"
@@ -1743,6 +1861,10 @@ msgstr "分类的文件夹"
 msgid "A folder for multiple files, none for a single file."
 msgstr "多个文件时使用文件夹，单个文件时不使用。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "A folder on the server, on the same drive as your downloads, so that files can be linked. Leave blank to use a “cross-seeds” folder in each torrent's save folder."
+msgstr "服务器上的文件夹，需与下载内容位于同一磁盘，才能链接文件。留空则使用各种子保存文件夹中的“cross-seeds”文件夹。"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "服务器上的文件夹。不会监视其子文件夹。"
@@ -1769,6 +1891,10 @@ msgid "A hard link to the file (a copy if it's on another drive), replaced in on
 msgstr "指向该文件的硬链接（如果在其他驱动器上则为副本），较新的发布完成时会一步替换。移除旧种子后它仍然有效。"
 
 #: src/components/FileLinks.tsx
+msgid "A link opens a page listing this folder's finished files, including files in archives, without signing in. It works in browsers and tools such as wget and rclone. Anyone with the link can download all of them until it expires or you revoke it."
+msgstr "链接会打开一个页面，列出此文件夹中已完成的文件，包括压缩包里的文件，无需登录。浏览器以及 wget、rclone 等工具都可以使用。任何有链接的人都可以下载其中的全部文件，直到链接过期或被撤销。"
+
+#: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "链接可以在 VLC、mpv 等播放器或其他浏览器中打开此文件，无需登录。任何有链接的人都可以下载这一个文件，直到链接过期或被撤销。"
 
@@ -1791,10 +1917,6 @@ msgstr "在无法使用通行密钥的地方，可以用密码登录。"
 #: src/components/fileSettings.ts
 msgid "A pattern to skip has a [ without a closing ]: {open}"
 msgstr "某个跳过规则中有 [ 但缺少对应的 ]：{open}"
-
-#: src/plugins/PluginsPage.tsx
-msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
-msgstr "标记为<0>按空间</0>的插件在每个空间中单独运行，各有自己的设置和数据：可在这里管理此空间的设置并查看日志。<1>共享</1>的插件在整个服务器上只运行一次；只有服务器管理员可以安装、批准、启用或配置插件。"
 
 #: src/components/createTorrentModel.ts
 msgid "A private torrent finds peers only through its trackers: add at least one."
@@ -1931,6 +2053,7 @@ msgid "Actions for {count} torrents"
 msgstr "{count} 个种子的操作"
 
 #: src/components/TorrentContextMenu.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Actions for {name}"
 msgstr "{name} 的操作"
 
@@ -1960,7 +2083,13 @@ msgstr "已保存筛选“{name}”的操作"
 msgid "Active"
 msgstr "活动"
 
-#: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
+#: src/plugins/PluginsPage.tsx
+msgctxt "plugins that run"
+msgid "Active"
+msgstr "运行中"
+
+#: src/components/ActivityChart.tsx
 msgid "Active connections"
 msgstr "活动连接"
 
@@ -1985,10 +2114,19 @@ msgstr "活动种子"
 msgid "Activity"
 msgstr "活动"
 
+#: src/components/chartMenuModel.tsx
+msgid "Activity chart"
+msgstr "活动图表"
+
+#: src/App.tsx
+msgid "Activity chart options"
+msgstr "活动图表选项"
+
 #: src/plugins/settingsSchema.ts
 msgid "adapt behaviour to specific trackers"
 msgstr "针对特定 Tracker 调整行为"
 
+#: src/components/AddPeers.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Add"
@@ -2001,6 +2139,10 @@ msgstr "添加 {totalItemCount} 个种子"
 #: src/settings/ServerSections.tsx
 msgid "Add <0>.part</0> to file names"
 msgstr "在文件名后添加 <0>.part</0>"
+
+#: src/components/crossSeedModel.ts
+msgid "Add a copy"
+msgstr "添加副本"
 
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
@@ -2042,13 +2184,37 @@ msgstr "添加 Tracker"
 msgid "Add a user…"
 msgstr "添加用户…"
 
+#: src/components/crossSeedModel.ts
+msgid "Add again"
+msgstr "重新添加"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Add all torrents paused"
+msgstr "以暂停状态添加所有种子"
+
+#: src/components/crossSeedModel.ts
+msgid "Add and download the rest"
+msgstr "添加并下载其余部分"
+
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "请至少添加一个条件（仅排除标签是不够的），以免规则匹配所有种子。"
 
+#: src/components/Certificate.tsx
+msgid "Add certificate"
+msgstr "添加证书"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Add description…"
+msgstr "添加描述…"
+
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
 msgstr "添加文件夹"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Add it"
+msgstr "直接添加"
 
 #: src/components/TagField.tsx
 msgid "Add labels, separated by commas or Enter"
@@ -2063,6 +2229,18 @@ msgstr "添加映射"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Add paused"
 msgstr "添加后暂停"
+
+#: src/components/AddPeers.tsx
+msgid "Add peers"
+msgstr "添加节点"
+
+#: src/settings/MediaCards.tsx
+msgid "Add server"
+msgstr "添加服务器"
+
+#: src/desktop/ServersPage.tsx
+msgid "Add server…"
+msgstr "添加服务器…"
 
 #: src/components/QuickTagsDialog.tsx
 #: src/rules/cleanup.ts
@@ -2081,9 +2259,13 @@ msgstr "添加标签，用逗号或 Enter 键分隔"
 msgid "Add tags…"
 msgstr "添加标签…"
 
-#: src/settings/RestoreBackup.tsx
-msgid "Add them all paused"
-msgstr "全部添加后暂停"
+#: src/components/Certificate.tsx
+msgid "Add the certificate and private key from the publisher. The server never shows the private key again."
+msgstr "添加发布者提供的证书和私钥。服务器之后不会再显示私钥。"
+
+#: src/auth/flow.ts
+msgid "Add the certificate's private key too."
+msgstr "还需要添加证书的私钥。"
 
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
@@ -2170,14 +2352,23 @@ msgstr "最早添加的"
 msgid "Added this many days ago or longer"
 msgstr "添加于至少这么多天前"
 
+#: src/components/crossSeedModel.ts
+msgid "Added. It reuses the files you have."
+msgstr "已添加。复用已有的文件。"
+
 #: src/components/AddTorrent.tsx
 msgid "Adding…"
 msgstr "正在添加…"
+
+#: src/settings/OtherSections.tsx
+msgid "address"
+msgstr "地址"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/OtherMachine.tsx
+#: src/settings/MediaCards.tsx
 msgid "Address"
 msgstr "地址"
 
@@ -2226,12 +2417,29 @@ msgstr "再次输入"
 msgid "Age"
 msgstr "发布时间"
 
+#: src/auth/AccountPage.tsx
+msgid "AI assistant"
+msgstr "AI 助手"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read and control"
+msgstr "AI 助手：读取和控制"
+
+#: src/auth/AccountPage.tsx
+msgid "AI assistant: read only"
+msgstr "AI 助手：只读"
+
+#: src/settings/McpCard.tsx
+msgid "AI assistants"
+msgstr "AI 助手"
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr "全部"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "All"
 msgstr "全部"
 
@@ -2309,6 +2517,10 @@ msgstr "允许不经代理使用普通 HTTP"
 msgid "Already added"
 msgstr "之前已添加"
 
+#: src/components/addPeersModel.ts
+msgid "Already connected"
+msgstr "已经连接"
+
 #: src/components/AddTorrent.tsx
 msgid "Already in {name}"
 msgstr "已在 {name} 中"
@@ -2340,6 +2552,10 @@ msgstr "同时按“{value}”筛选"
 #: src/components/AddTorrent.tsx
 msgid "Also in {otherSpaces} · shares swarm"
 msgstr "也在 {otherSpaces} 中 · 共享种子群"
+
+#: src/desktop/serverSwitcherModel.ts
+msgid "Also listens on {listen}"
+msgstr "同时监听 {listen}"
 
 #: src/auth/DevicesSection.tsx
 msgid "Also manage this account (open the web UI signed in, make API tokens)"
@@ -2392,6 +2608,15 @@ msgstr "始终将 <0>{primaryTracker}</0> 默认添加到 <1>{name}</1>"
 msgid "Always, with force proxy."
 msgstr "开启强制代理时始终如此。"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Amber"
+msgstr "琥珀色"
+
+#: src/settings/McpCard.tsx
+msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
+msgstr "AI 助手可以查看你的种子、添加新种子并控制它们。它使用 API 令牌登录，权限绝不会超过创建该令牌的人。"
+
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr "传入连接可以证明端口是开放的。在收到传入连接之前，apitorrent 无法区分是端口关闭还是种子群不活跃。检查时，会请所选服务向此服务器公网地址的该端口发起连接。"
@@ -2438,6 +2663,10 @@ msgstr "已选择另一个发布"
 msgid "Another saved filter has this name."
 msgstr "已有同名的已保存筛选。"
 
+#: src/auth/AccountPage.tsx
+msgid "Another server (for TVs)"
+msgstr "另一台服务器（供电视使用）"
+
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
 msgstr "响应种子搜索，并返回供服务器下载的链接"
@@ -2452,15 +2681,21 @@ msgstr "任意"
 msgid "Any interface"
 msgstr "任意接口"
 
+#: src/components/torrentNetwork.ts
+msgid "Anyone who saw this torrent on I2P, and sees it on the Internet, could link your IP address to the I2P address it used. Other torrents set to “I2P only” use that address too."
+msgstr "在 I2P 上见过此种子、又在互联网上看到它的人，可能会将你的 IP 地址与它用过的 I2P 地址关联起来。其他设为“仅 I2P”的种子也使用该地址。"
+
 #: src/auth/AccountPage.tsx
-msgid "Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab."
-msgstr "任何人只要有这些链接，无需登录即可下载对应的文件。可在种子的“文件”选项卡中创建链接。"
+msgid "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
+msgstr "任何人只要有这些链接，无需登录即可下载对应的文件或文件夹。可在种子的“文件”选项卡中创建链接。"
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
 msgstr "任意内容"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/serverSwitcherModel.ts
+#: src/settings/MediaCards.tsx
 msgid "API token"
 msgstr "API 令牌"
 
@@ -2484,6 +2719,14 @@ msgstr "apitorrent 无法连接服务器。"
 msgid "apitorrent has nothing like these, so they stay behind:"
 msgstr "apitorrent 没有与以下内容对应的功能，因此不会迁入："
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent isn't allowed to mount folders. Systemd services and containers often block this."
+msgstr "apitorrent 无权挂载文件夹。systemd 服务和容器通常会阻止此操作。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "apitorrent keeps trying. <0>How to set it up</0>"
+msgstr "apitorrent 会继续尝试。<0>如何设置</0>"
+
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
 msgstr "apitorrent 通过 SSH 登录另一台机器，使用运行客户端的账号。它在那里只读取文件，并在每个种子于此处就绪后让客户端停止该种子。"
@@ -2499,6 +2742,10 @@ msgstr "apitorrent。这些 Tracker 之前看到的是 {client}，其中许多�
 #: src/settings/model.ts
 msgid "Appearance"
 msgstr "外观"
+
+#: src/settings/ServerSections.tsx
+msgid "Applies immediately. While this is off, WebSocket trackers aren't contacted."
+msgstr "立即生效。关闭时，不会联系 WebSocket Tracker。"
 
 #: src/settings/ServerSections.tsx
 msgid "Applies once a ratio or a time is set"
@@ -2521,6 +2768,7 @@ msgid "Apply to {what}"
 msgstr "应用到 {what}"
 
 #: src/components/BulkEdit.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 msgid "Applying…"
 msgstr "正在应用…"
 
@@ -2574,6 +2822,10 @@ msgstr "每个文件完成时"
 msgid "As each file finishes"
 msgstr "每个文件完成时"
 
+#: src/components/AddAdvancedOptions.tsx
+msgid "As its trackers suggest"
+msgstr "根据其 Tracker 决定"
+
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "按种子中的顺序"
@@ -2589,6 +2841,10 @@ msgstr "按种子原样"
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
 msgstr "请求路由器开放节点端口和 DHT 端口，以便外部节点连入"
+
+#: src/settings/McpCard.tsx
+msgid "Assistants can't connect yet. A server admin can turn this on in Settings, under Network."
+msgstr "助手目前还无法连接。服务器管理员可以在“设置”的“网络”中开启。"
 
 #: src/components/announce.ts
 msgid "at {time}"
@@ -2610,6 +2866,10 @@ msgstr "至少 {size}"
 #: src/auth/SetupPage.tsx
 msgid "At least 12 characters"
 msgstr "至少 12 个字符"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "At least 30 seconds. Also applies to the searches you start."
+msgstr "至少 30 秒。手动发起的搜索也适用。"
 
 #: src/rules/CleanupEditor.tsx
 msgid "At least this many GiB big"
@@ -2675,6 +2935,8 @@ msgstr "添加种子时自动分配"
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Automatic"
 msgstr "自动"
 
@@ -2729,6 +2991,11 @@ msgstr "备份文件夹"
 #: src/settings/BackupsCard.tsx
 msgid "Backups"
 msgstr "备份"
+
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
+msgid "Badge color"
+msgstr "徽标颜色"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2799,6 +3066,10 @@ msgstr "{first} 至 {last} 之间"
 msgid "Beyond the trackers. Private torrents never use the DHT or local discovery: their peers come from the tracker."
 msgstr "Tracker 之外的途径。私有种子绝不使用 DHT 或本地发现：其节点来自 Tracker。"
 
+#: src/components/chartMenuModel.tsx
+msgid "Bits/s (Mbps)"
+msgstr "比特/秒 (Mbps)"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
 msgstr "BitTorrent 端口 <0>（留空：选取一次后保持不变）</0>"
@@ -2831,6 +3102,11 @@ msgstr "正在屏蔽来自服务器 --blocklist 选项的 {ranges}。"
 msgid "Blocklist"
 msgstr "屏蔽列表"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Blue"
+msgstr "蓝色"
+
 #: src/components/StatusTips.tsx
 msgid "bootstrapping"
 msgstr "正在引导"
@@ -2838,6 +3114,10 @@ msgstr "正在引导"
 #: src/desktop/ProfileEditor.tsx
 msgid "Bound to the pinned server key."
 msgstr "已绑定到固定的服务器密钥。"
+
+#: src/format.ts
+msgid "bps"
+msgstr "bps"
 
 #: src/settings/model.ts
 msgid "Bring in torrents from another client, and take them over"
@@ -2892,6 +3172,10 @@ msgstr "通过其配对码（自签名）"
 msgid "By name"
 msgstr "按名称"
 
+#: src/components/chartMenuModel.tsx
+msgid "Bytes/s (MiB/s)"
+msgstr "字节/秒 (MiB/s)"
+
 #: src/rules/ChannelsSection.tsx
 msgid "CA certificate (PEM)"
 msgstr "CA 证书（PEM）"
@@ -2899,6 +3183,10 @@ msgstr "CA 证书（PEM）"
 #: src/desktop/ProfileEditor.tsx
 msgid "CA certificate file (PEM)"
 msgstr "CA 证书文件（PEM）"
+
+#: src/components/torrentNetwork.ts
+msgid "Can find more peers, but doesn't hide your IP address."
+msgstr "可能找到更多节点，但不会隐藏你的 IP 地址。"
 
 #: src/components/library.ts
 msgid "Can't be read: {error}"
@@ -2916,6 +3204,10 @@ msgstr "无法连接 apitorrent 守护进程。"
 msgid "Can't reach the daemon. Trying again…"
 msgstr "无法连接守护进程，正在重试…"
 
+#: src/desktop/SavesStatus.tsx
+msgid "can't reach the server"
+msgstr "无法连接到服务器"
+
 #: src/components/storage.ts
 msgid "Can't read this disk: {error}"
 msgstr "无法读取此磁盘：{error}"
@@ -2928,15 +3220,21 @@ msgstr "无法读取此文件夹：{problem}"
 msgid "Can't use"
 msgstr "无法使用"
 
+#: src/settings/i2p.ts
+msgid "Can't use I2P: {reason}. apitorrent will keep trying."
+msgstr "无法使用 I2P：{reason}。apitorrent 会继续尝试。"
+
 #: src/auth/AccountPage.tsx
 #: src/auth/ReauthDialog.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/PackForm.tsx
 #: src/components/QuickLabelDialog.tsx
@@ -2948,19 +3246,26 @@ msgstr "无法使用"
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/BackupsCard.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "取消"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Cancel {name}"
+msgstr "取消 {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -2978,6 +3283,14 @@ msgstr "已取消。"
 msgid "Certificate"
 msgstr "证书"
 
+#: src/components/Certificate.tsx
+msgid "Certificate added"
+msgstr "已添加证书"
+
+#: src/components/Certificate.tsx
+msgid "Certificate and private key"
+msgstr "证书和私钥"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Certificate not trusted."
 msgstr "证书不受信任。"
@@ -2988,6 +3301,7 @@ msgstr "证书：{summary}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/Unpacking.tsx
 msgid "Change"
 msgstr "更改"
@@ -3004,6 +3318,10 @@ msgstr "更改名称可在此重命名，清空则不迁入该分类。"
 #: src/settings/model.ts
 msgid "Change a private tracker's passkey on every torrent"
 msgstr "更改所有种子中某个私有 Tracker 的 Passkey"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Change icon…"
+msgstr "更改图标…"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "Change now"
@@ -3030,26 +3348,17 @@ msgid "change the speed limits for the whole server"
 msgstr "更改整个服务器的速度限制"
 
 #: src/plugins/settingsSchema.ts
-msgid "change which trackers torrents announce to"
-msgstr "更改种子向哪些 Tracker 汇报"
+msgid "change torrents' trackers, and add peers to torrents"
+msgstr "更改种子的 Tracker，以及为种子添加节点"
 
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/RulesPage.tsx
-#: src/spaces/SpacesPage.tsx
 msgid "Change…"
 msgstr "更改…"
-
-#: src/plugins/PluginsPage.tsx
-msgid "Changed"
-msgstr "更改时间"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "changed in {client}"
 msgstr "在 {client} 中更改过"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Changes are in {sections}."
-msgstr "更改涉及 {sections}。"
 
 #: src/rules/RulesPage.tsx
 msgid "Changes it already made stay as they are."
@@ -3087,6 +3396,10 @@ msgstr "此服务器关注的频道"
 msgid "Channels this server publishes"
 msgstr "此服务器发布的频道"
 
+#: src/components/chartMenuModel.tsx
+msgid "Chart height"
+msgstr "图表高度"
+
 #: src/components/FoundClients.tsx
 #: src/components/OtherMachine.tsx
 msgid "Check again"
@@ -3099,6 +3412,10 @@ msgstr "检查连接"
 #: src/rules/ChannelsSection.tsx
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Check folders"
+msgstr "检查文件夹"
 
 #: src/components/Updates.tsx
 msgid "Check for a new release once a day"
@@ -3124,14 +3441,6 @@ msgstr "请确认页面显示相同的配对码，然后批准。<0>再次打开
 #: src/plugins/settingsSchema.ts
 msgid "check the apitorrent API tokens its clients sign in with, and learn whose they are"
 msgstr "验证其客户端登录所用的 apitorrent API 令牌，并得知令牌属于谁"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check the changed folders first."
-msgstr "请先检查更改过的文件夹。"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check these folders"
-msgstr "检查这些文件夹"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -3160,9 +3469,17 @@ msgstr "正在检查…"
 msgid "Checking…"
 msgstr "正在检查…"
 
+#: src/settings/ServerSections.tsx
+msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
+msgstr "立即检查磁盘能否放下这些文件，并减少碎片。如果文件系统无法预留磁盘空间，文件会随着下载逐渐占用磁盘空间。如果此服务器运行 Windows，下载可能需要更长时间。"
+
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr "选择 .torrent 文件…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Choose “Check folders” before restoring."
+msgstr "恢复之前，请先选择“检查文件夹”。"
 
 #: src/components/ServerFolders.tsx
 msgid "Choose a folder"
@@ -3185,6 +3502,10 @@ msgstr "选择列"
 msgid "Choose columns…"
 msgstr "选择列…"
 
+#: src/components/Certificate.tsx
+msgid "Choose files…"
+msgstr "选择文件…"
+
 #: src/settings/NetworkCard.tsx
 msgid "Choose one, or type the name the server's operating system shows, such as wg0 or tun0. It may be one that isn't there now."
 msgstr "选择一个，或输入服务器操作系统显示的名称，例如 wg0 或 tun0。可以是目前不存在的接口。"
@@ -3196,6 +3517,14 @@ msgstr "请选择存放它的文件夹。"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "在此选择此空间的种子使用的接口。"
+
+#: src/settings/media.ts
+msgid "Choose the network your TVs are on, under Shared media."
+msgstr "请在“共享的媒体”中选择电视所在的网络。"
+
+#: src/settings/MediaCards.tsx
+msgid "Choose the network your TVs are on. Only devices on that network can connect."
+msgstr "选择电视所在的网络。只有该网络中的设备可以连接。"
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -3231,10 +3560,22 @@ msgstr "全部清除"
 msgid "Clear all filters"
 msgstr "清除所有筛选"
 
+#: src/components/chartMenuModel.tsx
+msgid "Clear chart history"
+msgstr "清除图表历史记录"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Clear filters"
+msgstr "清除筛选"
+
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
 msgstr "清除分类"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Clear saved"
+msgstr "清除已保存项"
 
 #: src/App.tsx
 msgid "Clear selection"
@@ -3248,6 +3589,10 @@ msgstr "已清除 {count, plural, other {# 个种子}}的分类"
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "单击种子可在列表下方显示其详情。双击仍会打开窗口。"
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr "单击切换到：{next}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "单击只会选择。双击会在单独的窗口中打开种子。"
@@ -3256,10 +3601,6 @@ msgstr "单击只会选择。双击会在单独的窗口中打开种子。"
 #: src/components/StorageStatus.tsx
 msgid "Click to show {nextName}."
 msgstr "单击可显示{nextName}。"
-
-#: src/desktop/DesktopGate.tsx
-msgid "Click to switch server"
-msgstr "单击可切换服务器"
 
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
@@ -3275,12 +3616,14 @@ msgstr "私有 Tracker 看到的客户端"
 msgid "clone"
 msgstr "克隆"
 
+#: src/components/AddPeers.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
-#: src/desktop/DesktopGate.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Close"
 msgstr "关闭"
 
@@ -3313,7 +3656,7 @@ msgstr "可能关闭"
 msgid "Code from the app (ABCD-EFGH)"
 msgstr "应用显示的配对码（ABCD-EFGH）"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Collapse {name}"
 msgstr "折叠 {name}"
 
@@ -3342,6 +3685,11 @@ msgstr "列"
 msgid "Comment"
 msgstr "备注"
 
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Compact"
+msgstr "紧凑"
+
 #: src/components/MultiDetailPane.tsx
 #: src/rules/RuleEditor.tsx
 msgid "Compare"
@@ -3354,6 +3702,10 @@ msgstr "并排比较所选种子"
 #: src/plugins/PluginsPage.tsx
 msgid "Compared with version {version}, it asks to:"
 msgstr "与版本 {version} 相比，它请求以下权限："
+
+#: src/components/crossSeedModel.ts
+msgid "Comparing files in the search results…"
+msgstr "正在比较搜索结果中的文件…"
 
 #: src/components/ImportWizard.tsx
 msgid "Complete"
@@ -3391,6 +3743,7 @@ msgstr "正在确认更改…"
 
 #: src/components/OtherMachine.tsx
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Connect"
 msgstr "连接"
 
@@ -3410,6 +3763,10 @@ msgstr "连接到服务器"
 msgid "Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here."
 msgstr "连接到 apitorrent 服务器（运行守护进程的 Seedbox 或 NAS），或直接在这里运行 apitorrent。"
 
+#: src/desktop/ServersPage.tsx
+msgid "Connect to an apitorrent server, such as one on a seedbox or NAS, or run apitorrent on this computer. Switching servers reloads the window."
+msgstr "连接到 apitorrent 服务器（例如 Seedbox 或 NAS 上的服务器），或在此计算机上运行 apitorrent。切换服务器会重新加载窗口。"
+
 #: src/components/OtherMachine.tsx
 msgid "Connect to another machine…"
 msgstr "连接到另一台机器…"
@@ -3422,15 +3779,23 @@ msgstr "连接到在其 `{p}` 设置中填写的主机"
 msgid "connect to the hosts you enter in its `{p}` setting, on your own network too"
 msgstr "连接到在其 `{p}` 设置中填写的主机，包括你自己网络上的主机"
 
+#: src/settings/ServerSections.tsx
+msgid "Connect to WebTorrent peers"
+msgstr "连接 WebTorrent 节点"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Connect with this profile to check mappings against the server."
 msgstr "请使用此配置连接，以便对照服务器检查映射。"
 
+#: src/components/addPeersModel.ts
 #: src/components/StatusTips.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Connected"
 msgstr "已连接"
+
+#: src/settings/i2p.ts
+msgid "Connected to I2P"
+msgstr "已连接到 I2P"
 
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
@@ -3452,24 +3817,30 @@ msgstr "同时连接数"
 msgid "Connecting to {name}…"
 msgstr "正在连接 {name}…"
 
+#: src/settings/i2p.ts
+msgid "Connecting to I2P. This can take a few minutes."
+msgstr "正在连接 I2P，可能需要几分钟。"
+
 #: src/components/StatusTips.tsx
 msgid "Connecting, all spaces"
 msgstr "正在连接，所有空间"
 
 #: src/App.tsx
+#: src/components/AddPeers.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
-#: src/desktop/DesktopGate.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Connecting…"
 msgstr "正在连接…"
 
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
-#: src/components/Sidebar.tsx
 #: src/components/StatusTips.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/DesktopProblem.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Connections"
@@ -3502,6 +3873,7 @@ msgstr "控制端口 {port}"
 msgid "Copied"
 msgstr "已复制"
 
+#: src/components/CopyableValue.tsx
 #: src/components/Toast.tsx
 msgid "Copied {what}"
 msgstr "已复制：{what}"
@@ -3516,11 +3888,15 @@ msgstr "副本"
 #: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/users/Invitations.tsx
 msgid "Copy"
 msgstr "复制"
+
+#: src/components/CopyableValue.tsx
+msgid "Copy {what}"
+msgstr "复制{what}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -3559,14 +3935,23 @@ msgid "Copy it now: once saved, it isn't shown again."
 msgstr "请立即复制：保存后不会再显示。"
 
 #: src/auth/AccountPage.tsx
+#: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "请立即复制，之后不会再显示。"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Copy link to this space"
+msgstr "复制此空间的链接"
 
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
 msgid "Copy magnet link"
 msgstr "复制磁力链接"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Copy path in the torrent"
+msgstr "复制种子内的路径"
 
 #: src/components/PackForm.tsx
 msgid "Copy the files instead"
@@ -3615,6 +4000,14 @@ msgstr "无法确认此地址"
 msgid "Couldn't connect: {connectError}"
 msgstr "无法连接：{connectError}"
 
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect: {reason}. Retrying later."
+msgstr "无法连接：{reason}。稍后重试。"
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect. Retrying later."
+msgstr "无法连接。稍后重试。"
+
 #: src/components/Toast.tsx
 msgid "Couldn't copy"
 msgstr "无法复制"
@@ -3657,6 +4050,10 @@ msgstr "无法暂停"
 msgid "Couldn't read their settings: {loadError}"
 msgstr "无法读取它们的设置：{loadError}"
 
+#: src/components/ArchiveRows.tsx
+msgid "Couldn't read this archive: {problem}"
+msgstr "无法读取此压缩包：{problem}"
+
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't recheck"
 msgstr "无法重新校验"
@@ -3668,6 +4065,10 @@ msgstr "无法移除"
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't resume"
 msgstr "无法继续"
+
+#: src/desktop/saves.ts
+msgid "Couldn't save {name}"
+msgstr "无法保存 {name}"
 
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
@@ -3802,6 +4203,23 @@ msgstr "制作工具"
 msgid "Creating a new account signs you out of that account here."
 msgstr "创建新账号会在此处退出该账号。"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Cross-seed"
+msgstr "辅种"
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Cross-seed…"
+msgstr "辅种…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Cross-seeding"
+msgstr "辅种"
+
+#: src/components/crossSeedModel.ts
+msgid "Cross-seeding needs at least one search per indexer a day."
+msgstr "辅种要求每个索引站每天至少搜索一次。"
+
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Ctrl+A"
@@ -3819,6 +4237,11 @@ msgstr "Ctrl+F"
 msgid "current"
 msgstr "当前"
 
+#: src/desktop/ServersPage.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Current"
+msgstr "当前"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "自定义目标位置"
@@ -3826,6 +4249,11 @@ msgstr "自定义目标位置"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom seed limits"
 msgstr "自定义做种限制"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Cyan"
+msgstr "青色"
 
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
@@ -3856,6 +4284,7 @@ msgid "Day"
 msgstr "日"
 
 #: src/settings/BackupsCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/TrashCard.tsx
 msgid "days"
 msgstr "天"
@@ -3900,6 +4329,7 @@ msgstr "默认做种限制"
 msgid "Default: {path}"
 msgstr "默认：{path}"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -3972,6 +4402,7 @@ msgid "Deleting them frees {frees}. The rest are also linked elsewhere on the dr
 msgstr "删除它们可释放 {frees}。其余文件在驱动器的其他位置也有链接，会继续保留在那里。"
 
 #: src/rules/ChannelsSection.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Description"
 msgstr "描述"
@@ -4001,8 +4432,10 @@ msgstr "目标位置"
 msgid "Detail"
 msgstr "详情"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentSearch.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Details"
 msgstr "详情"
 
@@ -4071,7 +4504,6 @@ msgstr "所选种子之间存在差异"
 msgid "Direction"
 msgstr "方向"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Disable"
 msgstr "停用"
@@ -4081,6 +4513,7 @@ msgid "disabled"
 msgstr "已停用"
 
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 #: src/plugins/PluginsPage.tsx
 msgid "Disabled"
 msgstr "已停用"
@@ -4093,7 +4526,7 @@ msgstr "已在节点发现设置中或通过守护进程参数停用。"
 msgid "Discard"
 msgstr "放弃"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Disconnect"
 msgstr "断开连接"
 
@@ -4105,7 +4538,13 @@ msgstr "磁盘 {disk}：{text}。详情；按下可显示{next}"
 msgid "Disk {mountPoint}"
 msgstr "磁盘 {mountPoint}"
 
+#: src/components/DetailPane.tsx
+msgid "Disk space"
+msgstr "磁盘空间"
+
+#: src/components/CrossSeedMatches.tsx
 #: src/desktop/DesktopNotices.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Dismiss"
 msgstr "关闭"
@@ -4114,9 +4553,17 @@ msgstr "关闭"
 msgid "Dismiss \"{title}\""
 msgstr "关闭“{title}”"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Dismiss {name}"
+msgstr "移除 {name}"
+
 #: src/components/Toast.tsx
 msgid "Dismiss notification"
 msgstr "关闭通知"
+
+#: src/components/chartMenuModel.tsx
+msgid "Display"
+msgstr "显示"
 
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
@@ -4126,6 +4573,10 @@ msgstr "显示名称 <0>可选</0>"
 #: src/rules/ChannelsSection.tsx
 msgid "Distribution"
 msgstr "分发"
+
+#: src/settings/MediaCards.tsx
+msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
+msgstr "DLNA 没有登录功能。所选网络中的任何人都可以查看和播放共享的内容，无需密码。"
 
 #: src/settings/networks.ts
 msgid "DNS lookups on {name} go to {servers}."
@@ -4196,12 +4647,14 @@ msgid "Down limit"
 msgstr "下载限制"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Download"
 msgstr "下载"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/PlayerDialog.tsx
 #: src/settings/BackupsCard.tsx
@@ -4219,9 +4672,14 @@ msgid "Download (KiB/s)"
 msgstr "下载（KiB/s）"
 
 #: src/components/AddTorrent.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Download {path}"
 msgstr "下载 {path}"
+
+#: src/components/ArchiveRows.tsx
+msgid "Download {path} from the torrent"
+msgstr "从种子下载 {path}"
 
 #: src/components/AddTorrent.tsx
 msgid "Download anyway"
@@ -4325,6 +4783,14 @@ msgstr "正在下载数据库…"
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr "当磁盘的可用空间低于此值时，下载到该磁盘的种子会等待，直到有足够空间，强制开始的种子也不例外。做种会继续。留空则关闭此功能。"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer"
+msgstr "下载到此电脑"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer: {status}"
+msgstr "下载到此电脑：{status}"
+
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Drag to resize; double-click to reset height"
@@ -4354,6 +4820,7 @@ msgstr "已被 Tracker 下架，由 <0>{name}</0> 取代。"
 msgid "Dry run"
 msgstr "试运行"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr "E"
@@ -4418,6 +4885,10 @@ msgstr "编辑 {what}"
 msgid "Edit all…"
 msgstr "全部编辑…"
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Edit description…"
+msgstr "编辑描述…"
+
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Edit selected torrents"
@@ -4437,6 +4908,8 @@ msgid "Edit trackers…"
 msgstr "编辑 Tracker…"
 
 #: src/App.tsx
+#: src/desktop/ServersPage.tsx
+#: src/spaces/SpacesPage.tsx
 msgid "Edit…"
 msgstr "编辑…"
 
@@ -4468,14 +4941,13 @@ msgstr "留空：仅在来源更改或按下“立即刷新”时刷新"
 msgid "Empty: only when you press Rescan"
 msgstr "留空：仅在按下“重新扫描”时查看"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Enable"
 msgstr "启用"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Enable it again to restart it."
-msgstr "重新启用即可重启它。"
+msgid "Enable {name}"
+msgstr "启用 {name}"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Enable it now"
@@ -4543,6 +5015,14 @@ msgstr "输入数字，留空表示无限制。"
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "DNS 服务器必须填写 IP 地址。“{bad}”不是 IP 地址。"
 
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's host."
+msgstr "请输入 I2P 路由器的主机。"
+
+#: src/settings/i2p.ts
+msgid "Enter the I2P router's port."
+msgstr "请输入 I2P 路由器的端口。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
 msgstr "请先输入服务器 URL。"
@@ -4563,6 +5043,7 @@ msgstr "已订阅频道的条目会成为来自 <0>channel:<id></0> 的候选项
 #: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Error"
 msgstr "错误"
@@ -4574,6 +5055,7 @@ msgstr "错误：{error}"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Errors"
 msgstr "错误"
@@ -4607,6 +5089,10 @@ msgstr "所有文件都符合“设置 → 文件”中的跳过规则。要下�
 msgid "Every file matches a pattern to skip, so nothing would download. The torrent will be added stopped."
 msgstr "所有文件都符合跳过规则，因此不会下载任何内容。种子将以停止状态添加。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Every finished torrent in this space has been searched for."
+msgstr "此空间中所有已完成的种子都已搜索过。"
+
 #: src/users/UsersPage.tsx
 msgid "Every space, as a server admin."
 msgstr "所有空间（作为服务器管理员）。"
@@ -4635,6 +5121,11 @@ msgstr "所有可以登录此服务器的人"
 msgid "Everything"
 msgstr "全部"
 
+#: src/settings/MediaCards.tsx
+msgctxt "what is shared"
+msgid "Everything"
+msgstr "全部"
+
 #: src/components/memory.ts
 msgid "Everything else"
 msgstr "其他"
@@ -4650,6 +5141,10 @@ msgstr "排除符合的文件"
 #: src/rules/ruleForm.ts
 msgid "except tagged {tags}"
 msgstr "含标签 {tags} 的除外"
+
+#: src/settings/ServerSections.tsx
+msgid "Exchange data with people who use torrents in a web browser. This applies only to torrents with a WebSocket tracker (ws:// or wss://): the tracker introduces peers, and they connect directly over WebRTC. The tracker and those peers see your IP address, as with any other tracker or peer."
+msgstr "与在网页浏览器中使用种子的用户交换数据。仅适用于带有 WebSocket Tracker（ws:// 或 wss://）的种子：Tracker 介绍节点，节点之间再通过 WebRTC 直接连接。与其他 Tracker 和节点一样，该 Tracker 和这些节点会看到你的 IP 地址。"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Exclude"
@@ -4679,7 +5174,7 @@ msgstr "已排除：{name}"
 msgid "Excluded: {name} — click to include, Alt+click to remove"
 msgstr "已排除：{name} — 单击可包含，Alt+单击可移除"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Expand {name}"
 msgstr "展开 {name}"
 
@@ -4772,6 +5267,10 @@ msgstr "文件"
 msgid "Files and progress"
 msgstr "文件和进度"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Files at once"
+msgstr "同时保存文件数"
+
 #: src/rules/CleanupEditor.tsx
 msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
 msgstr "文件可以从回收站放回，清空回收站之前不会释放其占用的磁盘空间。其他种子使用的文件会留在原处。"
@@ -4807,6 +5306,14 @@ msgstr "移除的文件可以移到同一驱动器上的回收站文件夹。从
 #: src/settings/TrashCard.tsx
 msgid "Files you remove can go to this computer's own trash."
 msgstr "移除的文件可以移到此计算机自带的回收站。"
+
+#: src/components/chartMenuModel.tsx
+msgid "Filled area"
+msgstr "填充区域"
+
+#: src/settings/MediaCards.tsx
+msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "种子中的影片、音乐和图片，供网络中的电视、游戏机和播放器使用，也供其他 apitorrent 服务器使用。"
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -4850,9 +5357,29 @@ msgstr "筛选文件"
 msgid "Filter files…"
 msgstr "筛选文件…"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins"
+msgstr "筛选插件"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins by status"
+msgstr "按状态筛选插件"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins…"
+msgstr "筛选插件…"
+
 #: src/components/TorrentSearch.tsx
 msgid "Filter results by name"
 msgstr "按名称筛选结果"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "Filter servers"
+msgstr "筛选服务器"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "Filter servers…"
+msgstr "筛选服务器…"
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Filter spaces"
@@ -4873,6 +5400,10 @@ msgstr "筛选和导航"
 #: src/settings/SettingsPage.tsx
 msgid "Find a setting"
 msgstr "查找设置"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Find torrents on your indexers with the same files as a finished torrent, and seed them too. A complete match is linked to the files you have, checked, and seeded without downloading anything. Your files are never changed. For one torrent, choose “Cross-seed…” in its menu."
+msgstr "在索引站上查找与已完成种子文件相同的其他种子，并一起做种。完全匹配的种子会链接到已有文件，经校验后直接做种，无需下载。已有文件绝不会被更改。如只需处理单个种子，请在其菜单中选择“辅种…”。"
 
 #: src/settings/ServerSections.tsx
 msgid "Finding peers"
@@ -4905,8 +5436,8 @@ msgid "Flags"
 msgstr "标志"
 
 #: src/components/DetailPane.tsx
-msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
-msgstr "标志：O 由我方发起连接，C 我方阻塞对方，I 我方需要对方的区块，c 对方阻塞我方，i 对方需要我方的区块，P 观察中（怀疑发送过错误数据，只向其请求完整区块），U 使用 uTP，E 已加密。"
+msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, W over WebRTC, E encrypted."
+msgstr "标志：O 由我方发起连接，C 我方阻塞对方，I 我方需要对方的区块，c 对方阻塞我方，i 对方需要我方的区块，P 观察中（怀疑发送过错误数据，只向其请求完整区块），U 使用 uTP，W 使用 WebRTC，E 已加密。"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Flat"
@@ -4917,6 +5448,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr "转到种子搜索（加前缀 - 可排除）"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ReadOnlyFolderCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
@@ -4925,6 +5457,14 @@ msgstr "文件夹"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "文件夹 <0>（绝对路径，或在下载目录内）</0>"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Folder for matches"
+msgstr "匹配项的文件夹"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Folder for other programs"
+msgstr "供其他程序使用的文件夹"
 
 #: src/components/OtherMachine.tsx
 msgid "Folder here for the files"
@@ -4946,7 +5486,12 @@ msgstr "服务器上的文件夹"
 msgid "Folder on this computer"
 msgstr "此计算机上的文件夹"
 
+#: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/LibrarySection.tsx
+#: src/components/StorageRootsSection.tsx
+#: src/components/StorageStatus.tsx
+#: src/components/TakeOverSection.tsx
 msgid "folder path"
 msgstr "文件夹路径"
 
@@ -5002,6 +5547,10 @@ msgstr "所有种子合计。留空表示无限制。"
 msgid "For an interface with its own forwarded port, as some VPN providers assign. Leave empty to use the server's peer port."
 msgstr "用于有自己转发端口的接口（某些 VPN 提供商会分配）。留空则使用服务器的节点端口。"
 
+#: src/auth/AccountPage.tsx
+msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else."
+msgstr "用于另一台 apitorrent 服务器，由它在电视上显示此服务器的媒体。它只能读取在“设置 → 网络 → 共享的媒体”中共享的内容。"
+
 #: src/settings/ServerSections.tsx
 msgid "For at least"
 msgstr "持续至少"
@@ -5039,8 +5588,8 @@ msgid "For one torrent, the folder must be inside one of the space's storage roo
 msgstr "对于单个种子，文件夹必须在该空间的某个存储根目录内。"
 
 #: src/auth/AccountPage.tsx
-msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
-msgstr "供脚本和其他应用使用。请求时以 <0>Authorization: Bearer <token></0> 发送。令牌不能管理通行密钥、密码或其他令牌。"
+msgid "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
+msgstr "供脚本、其他应用和 AI 助手使用。请求时以 <0>Authorization: Bearer <token></0> 发送。令牌不能管理通行密钥、密码或其他令牌。"
 
 #: src/components/DetailPane.tsx
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
@@ -5136,10 +5685,6 @@ msgctxt "start time"
 msgid "From"
 msgstr "开始时间"
 
-#: src/auth/DevicesSection.tsx
-msgid "from {address}"
-msgstr "来自 {address}"
-
 #: src/rules/ruleForm.ts
 msgid "from {sources}"
 msgstr "来自 {sources}"
@@ -5147,6 +5692,10 @@ msgstr "来自 {sources}"
 #: src/settings/AltSpeedsCard.tsx
 msgid "From {start} to {end}"
 msgstr "{start} 至 {end}"
+
+#: src/auth/DevicesSection.tsx
+msgid "from <0>{address}</0>"
+msgstr "来自 <0>{address}</0>"
 
 #: src/rules/CleanupEditor.tsx
 msgid "From any of these trackers"
@@ -5174,6 +5723,18 @@ msgstr "完全"
 msgid "Full access"
 msgstr "完全访问"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Full path to an empty folder, outside your download folders."
+msgstr "空文件夹的完整路径，须位于下载文件夹之外。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "FUSE isn't installed on the server."
+msgstr "服务器上未安装 FUSE。"
+
+#: src/format.ts
+msgid "Gbps"
+msgstr "Gbps"
+
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -5183,6 +5744,10 @@ msgstr "常规"
 #: src/plugins/SchemaForm.tsx
 msgid "Generate"
 msgstr "生成"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Get a link to its contents…"
+msgstr "获取其内容的链接…"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
@@ -5229,6 +5794,15 @@ msgstr "转到“{title}”"
 #: src/components/StatusTips.tsx
 msgid "Good / Total"
 msgstr "良好/总计"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Green"
+msgstr "绿色"
+
+#: src/components/chartMenuModel.tsx
+msgid "Grid and peak"
+msgstr "网格和峰值"
 
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
@@ -5288,6 +5862,10 @@ msgstr "已在这里，与原来一样保持停止"
 #: src/components/TorrentTable.tsx
 msgid "Hide \"{column}\""
 msgstr "隐藏“{column}”"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Hide details"
+msgstr "隐藏详情"
 
 #: src/components/AddTorrent.tsx
 #: src/settings/LeftoversCard.tsx
@@ -5356,6 +5934,14 @@ msgstr "排除标题的匹配方式"
 msgid "How far back"
 msgstr "时间范围"
 
+#: src/plugins/PluginsPage.tsx
+msgid "How installing and approving works"
+msgstr "安装和批准的流程"
+
+#: src/settings/I2pCard.tsx
+msgid "How many routers each tunnel passes through, 1 to 7. A longer tunnel makes you harder to trace but is slower."
+msgstr "每条隧道经过的路由器数量，1 到 7。隧道越长越难被追踪，但速度也越慢。"
+
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
 msgstr "所有种子合计同时保持打开的数据文件数。需要打开其他文件时，会关闭最久未使用的文件。始终不超过系统打开文件上限的四分之一，其余留给网络连接和数据库。"
@@ -5376,6 +5962,10 @@ msgstr "宽屏上的列表如何显示哪些种子已选中，以便执行操作
 msgid "How the title is matched"
 msgstr "标题的匹配方式"
 
+#: src/settings/McpCard.tsx
+msgid "How to connect Claude, VS Code, and other assistants"
+msgstr "如何连接 Claude、VS Code 和其他助手"
+
 #: src/settings/BlocklistCard.tsx
 msgid "https://… or /path/on/the/server"
 msgstr "https://… 或 /服务器/上的/路径"
@@ -5388,6 +5978,46 @@ msgstr "混合格式"
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr "混合格式同时包含 v1 和 v2，因此所有客户端都能使用。v2 使用更新、更强的哈希，需要客户端支持。有些私有 Tracker 只接受 v1：请查看其规则。"
 
+#: src/settings/I2pCard.tsx
+msgid "I2P address"
+msgstr "I2P 地址"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connected"
+msgstr "I2P 已连接"
+
+#: src/components/StatusBar.tsx
+msgid "I2P connecting"
+msgstr "I2P 正在连接"
+
+#: src/components/torrentNetwork.ts
+msgid "I2P doesn't hide your IP address when you use both networks. Peers and trackers on the Internet see it, and anyone on both networks can link it to the I2P address that these torrents use."
+msgstr "同时使用两个网络时，I2P 不会隐藏你的 IP 地址。互联网上的节点和 Tracker 能看到它，同时在两个网络上的任何人都能把它与这些种子使用的 I2P 地址关联起来。"
+
+#: src/settings/I2pCard.tsx
+msgid "I2P is an anonymous network: peers and trackers on it see an I2P address instead of your IP address. You need to run an I2P router, such as i2pd or the Java I2P router, with its SAM interface turned on. While I2P is on here, new torrents with trackers on I2P use only I2P. You can change that for each torrent."
+msgstr "I2P 是一个匿名网络：其中的节点和 Tracker 看到的是 I2P 地址，而不是你的 IP 地址。需要自行运行 I2P 路由器（例如 i2pd 或 Java I2P 路由器），并开启其 SAM 接口。在此开启 I2P 时，有 Tracker 在 I2P 上的新种子只使用 I2P。每个种子都可以单独更改。"
+
+#: src/settings/i2p.ts
+msgid "I2P is turned off in Settings → Network."
+msgstr "I2P 已在“设置 → 网络”中关闭。"
+
+#: src/components/torrentNetwork.ts
+msgid "I2P only"
+msgstr "仅 I2P"
+
+#: src/components/AddAdvancedOptions.tsx
+msgid "I2P only if all its trackers are on I2P, or if some are and I2P is turned on in Settings → Network. Otherwise the Internet."
+msgstr "如果所有 Tracker 都在 I2P 上，或部分在 I2P 上且已在“设置 → 网络”中开启 I2P，则仅使用 I2P。否则使用互联网。"
+
+#: src/components/StatusBar.tsx
+msgid "I2P unavailable"
+msgstr "I2P 不可用"
+
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "Icon"
+msgstr "图标"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Id <0>(lowercase, digits, -)</0>"
 msgstr "ID <0>（小写字母、数字、-）</0>"
@@ -5396,13 +6026,21 @@ msgstr "ID <0>（小写字母、数字、-）</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "各种子分别下载的、位于同一驱动器上的相同副本会变为指向同一个文件的硬链接。每个种子保留自己的路径；只有重新读取并确认内容相同后才会替换文件。"
 
+#: src/components/ActivityChart.tsx
+msgid "Idle"
+msgstr "空闲"
+
 #: src/components/FoundClients.tsx
 msgid "If the files are in another folder, set the path in Options."
 msgstr "如果文件在其他文件夹中，请在“选项”中设置路径。"
 
+#: src/settings/MediaCards.tsx
+msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
+msgstr "如果服务器有防火墙，请允许来自你的网络的此 TCP 端口和 UDP 端口 1900。"
+
 #: src/settings/RestoreBackup.tsx
-msgid "If your files are in another folder now, enter it here, and then check the folders."
-msgstr "如果文件现在位于其他文件夹，请在此输入，然后检查文件夹。"
+msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
+msgstr "如果文件已移到其他文件夹，请在下方输入新路径，然后选择“检查文件夹”。"
 
 #: src/components/JobProgress.tsx
 #: src/settings/model.ts
@@ -5479,17 +6117,17 @@ msgstr "{name} 中"
 msgid "in {sections}"
 msgstr "位于 {sections}"
 
-#: src/plugins/PluginsPage.tsx
-msgid "in {spaceName}"
-msgstr "在 {spaceName} 中"
+#: src/settings/I2pCard.tsx
+msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
+msgstr "每个方向 1 到 16 条。更多隧道可能更快，但会增加路由器的负担。"
 
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
 msgstr "尚未加入任何空间。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "In the backup, torrents use only {interfaces}. On this server they can use any network interface. Add them paused, and choose the interfaces in Settings → Network before you resume them."
-msgstr "在备份中，种子只使用 {interfaces}。在此服务器上，种子可以使用任意网络接口。请添加后保持暂停，并在继续之前先在“设置 → 网络”中选择接口。"
+msgid "In the backup, torrents were limited to {interfaces}. On this server, they can use any network interface. Keep “Add all torrents paused” ticked, then choose the interfaces in Settings → Network before you resume them."
+msgstr "在备份中，种子仅限使用 {interfaces}。在此服务器上，种子可以使用任意网络接口。请保持勾选“以暂停状态添加所有种子”，并在继续之前先在“设置 → 网络”中选择接口。"
 
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
@@ -5518,6 +6156,11 @@ msgstr "未完成"
 #: src/components/TorrentSearch.tsx
 msgid "Indexer"
 msgstr "索引站"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Indigo"
+msgstr "靛蓝色"
 
 #: src/settings/LogSection.tsx
 msgid "Info"
@@ -5589,12 +6232,28 @@ msgid "Installed"
 msgstr "安装时间"
 
 #: src/plugins/PluginsPage.tsx
+msgid "Installed {date}"
+msgstr "安装于 {date}"
+
+#: src/plugins/PluginsPage.tsx
 msgid "Installing, approving and removing plugins needs a fresh sign-in."
 msgstr "安装、批准和移除插件需要重新登录。"
 
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
 msgstr "正在安装…"
+
+#: src/components/torrentNetwork.ts
+msgid "Internet"
+msgstr "互联网"
+
+#: src/components/torrentNetwork.ts
+msgid "Internet and I2P"
+msgstr "互联网和 I2P"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Interrupted at {progress}"
+msgstr "在 {progress} 处中断"
 
 #: src/components/ImportWizard.tsx
 msgid "Into the space"
@@ -5621,13 +6280,19 @@ msgstr "邀请和管理用户需要重新登录。"
 msgid "Inviting someone needs a fresh sign-in."
 msgstr "邀请用户需要重新登录。"
 
-#: src/settings/OtherSections.tsx
+#: src/auth/DevicesSection.tsx
+#: src/components/ReachabilityTip.tsx
+#: src/components/StatusTips.tsx
 msgid "IP address"
 msgstr "IP 地址"
 
 #: src/components/countries.tsx
 msgid "IP Geolocation by DB-IP"
 msgstr "IP 地理位置数据由 DB-IP 提供"
+
+#: src/settings/OtherSections.tsx
+msgid "IP or I2P address"
+msgstr "IP 或 I2P 地址"
 
 #: src/settings/ServerSections.tsx
 msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
@@ -5653,13 +6318,13 @@ msgstr "除已有权限外，它没有请求其他权限。"
 msgid "It asks to:"
 msgstr "它请求以下权限："
 
-#: src/plugins/PluginsPage.tsx
-msgid "It asks to: {capabilities}."
-msgstr "它请求以下权限：{capabilities}。"
-
 #: src/components/DetailPane.tsx
 msgid "It can start here once {client} is closed."
 msgstr "关闭 {client} 后即可在此开始。"
+
+#: src/components/crossSeedModel.ts
+msgid "It couldn't be added. The server's log says why."
+msgstr "无法添加。原因见服务器日志。"
 
 #: src/components/OtherMachine.tsx
 msgid "It has no torrents."
@@ -5669,13 +6334,29 @@ msgstr "它没有种子。"
 msgid "It is added again only if it changes."
 msgstr "只有文件更改后才会再次添加。"
 
+#: src/components/ArchiveRows.tsx
+msgid "It is empty."
+msgstr "压缩包是空的。"
+
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
 msgstr "它未绑定服务器密钥（通过证书颁发机构信任服务器）。"
 
+#: src/settings/MediaCards.tsx
+msgid "It must start with https://"
+msgstr "必须以 https:// 开头"
+
+#: src/components/ArchiveRows.tsx
+msgid "It needs a password."
+msgstr "需要密码。"
+
 #: src/rules/CleanupEditor.tsx
 msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
 msgstr "当可用空间加上回收站中的内容达到目标后，它就会停止。应先处理哪些种子？"
+
+#: src/components/crossSeedModel.ts
+msgid "It was added, and removed since."
+msgstr "曾添加，之后已移除。"
 
 #: src/auth/DevicesSection.tsx
 msgid "It will be bound to this server's key <0>{serverKeyCode}</0>: if the server's key changes, pair it again."
@@ -5701,9 +6382,17 @@ msgstr "所在驱动器可用空间少于 {input} GiB"
 msgid "Its drive has less than this many GiB free"
 msgstr "所在驱动器可用空间少于这么多 GiB"
 
+#: src/components/crossSeedModel.ts
+msgid "Its files can't be linked to the folder for matches, usually because that is on another drive. Adding it makes a copy of up to {size}, if the library settings allow copying."
+msgstr "无法将文件链接到匹配项的文件夹，通常是因为该文件夹在另一个磁盘上。如果媒体库设置允许复制，添加时会创建最多 {size} 的副本。"
+
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
 msgstr "其文件保留在磁盘上。"
+
+#: src/settings/MediaCards.tsx
+msgid "Its media can't be shown: {problem}"
+msgstr "无法显示其媒体：{problem}"
 
 #: src/components/DetailPane.tsx
 msgid "its own"
@@ -5770,11 +6459,17 @@ msgstr "跳到第一个或最后一个种子"
 msgid "just now"
 msgstr "刚刚"
 
+#: src/format.ts
+msgid "Kbps"
+msgstr "Kbps"
+
 #: src/components/MultiDetailPane.tsx
 msgid "keep"
 msgstr "不变"
 
 #: src/components/BulkEdit.tsx
+#: src/components/FilesTreeTab.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/ServerSections.tsx
@@ -5786,6 +6481,10 @@ msgstr "保留"
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
 msgstr "保留一个始终指向最新已完成发布的路径"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep all"
+msgstr "全部保留"
 
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
@@ -5815,6 +6514,14 @@ msgstr "保留的发布数须在 0（全部）到 1000 之间。"
 msgid "Keep editing"
 msgstr "继续编辑"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Keep file"
+msgstr "保留文件"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep folder"
+msgstr "保留文件夹"
+
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr "每个磁盘保留的可用空间"
@@ -5824,6 +6531,18 @@ msgstr "每个磁盘保留的可用空间"
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "保留"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep matching ({count})"
+msgstr "保留符合项（{count}）"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip {path}"
+msgstr "保留或跳过 {path}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip folder {name}"
+msgstr "保留或跳过文件夹 {name}"
 
 #: src/rules/ruleForm.ts
 msgid "keep seeding"
@@ -5982,6 +6701,7 @@ msgstr "分类：{label}"
 
 #: src/components/ImportWizardOptions.tsx
 #: src/components/Sidebar.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "Labels"
 msgstr "分类"
@@ -6068,13 +6788,17 @@ msgstr "最新的位于 {path}"
 msgid "Latest: <0>{path}</0>"
 msgstr "最新：<0>{path}</0>"
 
-#: src/settings/BackupsCard.tsx
-msgid "Leave blank to back up only when you choose to."
-msgstr "留空则仅手动备份。"
-
 #: src/settings/TrashCard.tsx
 msgid "Leave blank to keep files until you empty it."
 msgstr "留空则一直保留文件，直到手动清空。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Leave blank to search for each torrent only once."
+msgstr "留空则每个种子只搜索一次。"
+
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to turn off automatic backups."
+msgstr "留空则关闭自动备份。"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
@@ -6168,6 +6892,14 @@ msgstr "未选择 {count} 个"
 msgid "less than {size} free on its drive"
 msgstr "所在驱动器可用空间少于 {size}"
 
+#: src/settings/McpCard.tsx
+msgid "Let assistants connect"
+msgstr "允许助手连接"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Let every user on the server read it"
+msgstr "允许服务器上的所有用户读取"
+
 #: src/settings/ServerSections.tsx
 msgid "Let slow torrents give up their slot"
 msgstr "让慢速种子让出队列位置"
@@ -6219,11 +6951,21 @@ msgstr "与所在分组或设置相同（{order}）"
 msgid "Limits"
 msgstr "限制"
 
+#: src/components/addPeersModel.ts
+msgid "Line {line}: “{text}” isn't an IP address and port, or an I2P address ending in .b32.i2p."
+msgstr "第 {line} 行：“{text}”既不是 IP 地址和端口，也不是以 .b32.i2p 结尾的 I2P 地址。"
+
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
 msgstr "用于 authorized_keys 的行"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "chart scale"
+msgid "Linear"
+msgstr "线性"
+
 #: src/components/FileLinks.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "link"
 msgstr "链接"
 
@@ -6238,6 +6980,18 @@ msgstr "文件链接"
 #: src/components/FileLinks.tsx
 msgid "Links to this file that work now"
 msgstr "此文件当前有效的链接"
+
+#: src/components/FileLinks.tsx
+msgid "Links to this folder that work now"
+msgstr "此文件夹当前有效的链接"
+
+#: src/components/ArchiveRows.tsx
+msgid "List all"
+msgstr "全部列出"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "List it"
+msgstr "仅列出"
 
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
@@ -6297,12 +7051,18 @@ msgstr "正在首次加载列表。"
 #: src/components/TransferDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Loading…"
 msgstr "正在加载…"
 
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/desktop/serverSwitcherModel.ts
 #: src/windowTitle.ts
 msgid "Local"
 msgstr "本地"
@@ -6324,9 +7084,18 @@ msgstr "位置"
 msgid "Log"
 msgstr "日志"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "logarithmic scale"
+msgid "Log"
+msgstr "对数"
+
 #: src/settings/model.ts
 msgid "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
 msgstr "日志 消息 错误 警告 事件 调试 控制台 诊断 排错 故障 下载 log logs messages errors warnings events debug journal console diagnose troubleshoot"
+
+#: src/components/chartMenuModel.tsx
+msgid "Logarithmic"
+msgstr "对数"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Logs"
@@ -6369,6 +7138,10 @@ msgstr "正在查找更改… 目前 {files, plural, other {# 个文件}}。"
 msgid "Looking for files…"
 msgstr "正在查找文件…"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
+msgstr "在索引站上查找相同的文件。如果某个种子的文件已全部存在，则会添加、校验并做种，无需下载。已有文件只会被链接，绝不会被更改。"
+
 #: src/components/StatusTips.tsx
 msgid "Lookups"
 msgstr "查找"
@@ -6387,8 +7160,8 @@ msgid "Low space ({folder})"
 msgstr "磁盘空间不足（{folder}）"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files."
-msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复只会添加种子和空间，绝不会移除任何种子或空间，也不会更改已下载的文件。"
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
+msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换服务器设置和现有空间的设置。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -6445,9 +7218,22 @@ msgstr "制作合集"
 msgid "Making a backup…"
 msgstr "正在备份…"
 
+#: src/desktop/DesktopProblem.tsx
+#: src/desktop/ServerSwitcher.tsx
+msgid "Manage servers"
+msgstr "管理服务器"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
 msgstr "管理空间"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Manage spaces…"
+msgstr "管理空间…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Many indexers limit how often you may search. The searches you start count too, but this limit doesn't stop them."
+msgstr "许多索引站限制搜索频率。手动发起的搜索也计入次数，但不受此上限阻止。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
@@ -6468,6 +7254,23 @@ msgstr "匹配正则表达式"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Max peers"
 msgstr "最大节点数"
+
+#: src/format.ts
+msgid "Mbps"
+msgstr "Mbps"
+
+#: src/settings/MediaCards.tsx
+msgid "Media from other servers"
+msgstr "其他服务器的媒体"
+
+#: src/settings/MediaCards.tsx
+msgid "Media server for TVs (DLNA)"
+msgstr "供电视使用的媒体服务器 (DLNA)"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Medium"
+msgstr "中等"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Members"
@@ -6537,6 +7340,7 @@ msgstr "缺少，5 个或更多节点拥有"
 msgid "Missing, and no connected peer has it"
 msgstr "缺少，且已连接的节点都没有"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Mixed"
@@ -6667,10 +7471,6 @@ msgstr "移动到"
 msgid "Move to bottom"
 msgstr "移到底部"
 
-#: src/App.tsx
-msgid "Move to bottom of queue"
-msgstr "移到队列底部"
-
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr "移到保留区"
@@ -6679,27 +7479,15 @@ msgstr "移到保留区"
 msgid "Move to Recycle Bin"
 msgstr "移到回收站"
 
-#: src/App.tsx
-msgid "Move to the bottom of the queue"
-msgstr "移到队列底部"
-
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr "移到保留区"
 
-#: src/App.tsx
-msgid "Move to the top of the queue"
-msgstr "移到队列顶部"
-
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
 msgstr "移到顶部"
-
-#: src/App.tsx
-msgid "Move to top of queue"
-msgstr "移到队列顶部"
 
 #: src/components/trash.ts
 msgid "Move to trash"
@@ -6789,7 +7577,9 @@ msgstr "必须在 {name} 的存储根目录内：<0>{storageRoots}</0>。"
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
 msgstr "名称"
@@ -6847,11 +7637,20 @@ msgstr "原生"
 msgid "Nearly full: {percent} available."
 msgstr "即将用满：{percent} 可用。"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Needed when a media server runs as a different user. Anyone with an account on the server can then read finished files from every space."
+msgstr "媒体服务器以其他用户身份运行时需要此项。之后，在服务器上拥有账户的任何人都可以读取所有空间中已完成的文件。"
+
 #: src/components/clients.ts
 msgid "needs {toClose} closed first"
 msgstr "需要先关闭 {toClose}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Needs approval"
+msgstr "需要批准"
+
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Needs attention"
 msgstr "需要处理"
 
@@ -6859,6 +7658,10 @@ msgstr "需要处理"
 msgid "needs fixing"
 msgstr "需要修正"
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/DetailPane.tsx
+#: src/components/NetworkEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "网络"
@@ -6867,9 +7670,17 @@ msgstr "网络"
 msgid "Network access"
 msgstr "网络访问"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Network access failed: {error}"
 msgstr "网络访问失败：{error}"
+
+#: src/settings/MediaCards.tsx
+msgid "Network interface for TVs"
+msgstr "供电视使用的网络接口"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Network interface settings won’t be replaced."
+msgstr "网络接口设置不会被替换。"
 
 #: src/settings/NetworkCard.tsx
 #: src/spaces/SpacesPage.tsx
@@ -6892,6 +7703,7 @@ msgstr "从不"
 #: src/auth/AccountPage.tsx
 #: src/components/fileSettings.ts
 #: src/settings/BlocklistCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/TrashCard.tsx
 msgid "Never"
@@ -7025,6 +7837,14 @@ msgstr "无响应"
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
 msgstr "没有复选框。Ctrl+单击（Mac 上为 ⌘）可添加一个种子，Shift+单击可选择一个范围，Ctrl+A 可全选。"
 
+#: src/auth/flow.ts
+msgid "No certificate was found. Add the one the publisher gave you, in PEM format."
+msgstr "未找到证书。请添加发布者提供的 PEM 格式证书。"
+
+#: src/components/Certificate.tsx
+msgid "No certificate yet"
+msgstr "尚无证书"
+
 #: src/rules/ChannelsSection.tsx
 msgid "No channels yet."
 msgstr "还没有频道。"
@@ -7133,6 +7953,7 @@ msgstr "无限制"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr "无限制"
@@ -7165,7 +7986,7 @@ msgstr "还没有成员。"
 msgid "No metadata yet"
 msgstr "还没有元数据"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 msgstr "目前还没有人能从网络登录。请在浏览器中打开此一次性链接，创建第一个账号：<0>{setupLink}</0>"
 
@@ -7193,9 +8014,17 @@ msgstr "没有已连接的节点。"
 msgid "No plugins installed."
 msgstr "未安装插件。"
 
+#: src/plugins/PluginsPage.tsx
+msgid "No plugins match this filter."
+msgstr "没有符合此筛选条件的插件。"
+
 #: src/components/fileSettings.ts
 msgid "No preference"
 msgstr "无偏好"
+
+#: src/components/Certificate.tsx
+msgid "No private key yet"
+msgstr "尚无私钥"
 
 #: src/settings/ServerSections.tsx
 msgid "No proxy"
@@ -7204,6 +8033,22 @@ msgstr "不使用代理"
 #: src/rules/RulesPage.tsx
 msgid "No rules yet."
 msgstr "还没有规则。"
+
+#: src/settings/I2pCard.tsx
+msgid "No running torrents use I2P. apitorrent will connect to the router when one does."
+msgstr "没有正在运行的种子使用 I2P。有种子使用时，apitorrent 会连接到路由器。"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "No servers match “{query}”."
+msgstr "没有符合“{query}”的服务器。"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "No servers saved yet."
+msgstr "尚未保存服务器。"
+
+#: src/desktop/ServersPage.tsx
+msgid "No servers saved yet. To get started, add a server, or run apitorrent on this computer."
+msgstr "尚未保存服务器。请先添加服务器，或在此计算机上运行 apitorrent。"
 
 #: src/App.tsx
 msgid "No sign-in (development mode)"
@@ -7257,6 +8102,10 @@ msgstr "没有符合此视图的种子。"
 msgid "No torrents to add"
 msgstr "没有可添加的种子"
 
+#: src/settings/RestoreBackup.tsx
+msgid "No torrents to add from these folders"
+msgstr "这些文件夹中没有要添加的种子"
+
 #: src/components/packModel.ts
 msgid "No tracker"
 msgstr "无 Tracker"
@@ -7264,6 +8113,10 @@ msgstr "无 Tracker"
 #: src/components/DetailPane.tsx
 msgid "No trackers configured."
 msgstr "未配置 Tracker。"
+
+#: src/components/DetailPane.tsx
+msgid "No trackers. On I2P, peers come only from trackers, peer exchange, and peers you add."
+msgstr "没有 Tracker。在 I2P 上，节点只来自 Tracker、节点交换和手动添加。"
 
 #: src/components/DetailPane.tsx
 msgid "No trackers. Peers come from the DHT, peer exchange, and the local network."
@@ -7372,9 +8225,21 @@ msgstr "不是有效的种子或磁力链接"
 msgid "Not added yet, trying again"
 msgstr "尚未添加，正在重试"
 
+#: src/components/addPeersModel.ts
+msgid "Not added: the torrent isn't on this peer's network. You can change that in its details, under Network."
+msgstr "未添加：种子不在此节点所在的网络上。可在种子详情的“网络”中更改。"
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this address is banned in Settings → Blocked peers"
+msgstr "未添加：此地址已在“设置 → 屏蔽的节点”中封禁"
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is on a blocklist"
+msgstr "未添加：此 IP 地址在屏蔽列表中"
+
 #: src/components/trackerTiers.ts
-msgid "Not an http, https or udp tracker URL: {urls}"
-msgstr "不是 http、https 或 udp 的 Tracker URL：{urls}"
+msgid "Not an http, https, udp, ws, or wss tracker URL: {urls}"
+msgstr "不是 http、https、udp、ws 或 wss 的 Tracker URL：{urls}"
 
 #: src/components/DetailPane.tsx
 msgid "Not announced yet"
@@ -7449,6 +8314,10 @@ msgstr "未移动：仍在 {host} 上，保持原样"
 msgid "not registered with its tracker any more"
 msgstr "已不在其 Tracker 上注册"
 
+#: src/components/DetailPane.tsx
+msgid "Not reserved: this file system can't reserve disk space, so files use disk space as they download"
+msgstr "未预留：此文件系统无法预留磁盘空间，文件会随着下载逐渐占用磁盘空间"
+
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "未运行"
@@ -7456,6 +8325,10 @@ msgstr "未运行"
 #: src/settings/SettingsPage.tsx
 msgid "Not saved:"
 msgstr "未保存："
+
+#: src/components/crossSeedModel.ts
+msgid "Not searched for yet."
+msgstr "尚未搜索。"
 
 #: src/components/TlsSection.tsx
 msgid "Not served here"
@@ -7471,6 +8344,11 @@ msgstr "尚未共享"
 
 #: src/users/UsersPage.tsx
 msgid "not signed in"
+msgstr "未登录"
+
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+msgid "Not signed in"
 msgstr "未登录"
 
 #: src/components/ActiveFiltersBar.tsx
@@ -7493,6 +8371,14 @@ msgstr "排除 Tracker"
 msgid "Not unpacked"
 msgstr "未解压"
 
+#: src/components/DetailPane.tsx
+msgid "Not used"
+msgstr "未使用"
+
+#: src/settings/ServerSections.tsx
+msgid "Not used while a proxy is set (under Proxy, below). WebRTC can't go through a proxy, so WebSocket trackers aren't contacted."
+msgstr "设置了代理时不使用（见下方“代理”）。WebRTC 无法通过代理，因此不会联系 WebSocket Tracker。"
+
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
 msgstr "不需要"
@@ -7507,6 +8393,11 @@ msgstr "备注（邀请对象；仅管理员可见）"
 
 #: src/rules/RuleEditor.tsx
 msgid "nothing"
+msgstr "无"
+
+#: src/settings/MediaCards.tsx
+msgctxt "what is shared"
+msgid "Nothing"
 msgstr "无"
 
 #: src/components/TorrentSearch.tsx
@@ -7524,6 +8415,14 @@ msgstr "其中没有内容。"
 #: src/components/OtherMachine.tsx
 msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr "{host} 上不会删除任何内容，也不会重新下载任何内容。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Nothing is downloaded until you add it."
+msgstr "添加之前不会下载任何内容。"
+
+#: src/settings/MediaCards.tsx
+msgid "Nothing is shared yet, so TVs see an empty server."
+msgstr "尚未共享任何内容，因此电视看到的是空的服务器。"
 
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
@@ -7636,6 +8535,10 @@ msgstr "待命：仅当没有主用接口可用时，种子才会使用它。"
 msgid "On the backup, {name}"
 msgstr "正在使用备用接口 {name}"
 
+#: src/settings/MediaCards.tsx
+msgid "On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose \"Another server (for TVs)\". It can read shared media and nothing else."
+msgstr "在另一台服务器上，打开“设置 → 网络 → 共享的媒体”，选择要共享的内容，并让 DLNA 保持关闭。然后在其账号页面创建 API 令牌，并选择“另一台服务器（供电视使用）”。该令牌只能读取共享的媒体。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
 msgstr "在服务器上"
@@ -7668,9 +8571,17 @@ msgstr "在其 Tracker 将其下架后移除。文件会保留。"
 msgid "One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space's copy of the torrent changes; a tracker another space's copy also lists is announced to once, by the copy added first."
 msgstr "每行一个汇报 URL。依次尝试各层级，同一层级内逐个尝试 Tracker，直到有一个响应。只更改种子在此空间中的副本；如果其他空间的副本也列出了某个 Tracker，则只由先添加的副本向它汇报一次。"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "One at a time, the most recently finished first, in every space, on that space's own indexers. Check your indexers' rules first."
+msgstr "每次搜索一个，最近完成的优先，涵盖所有空间，并使用各空间自己的索引站。请先查看索引站的规则。"
+
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
 msgstr "全部使用同一个分类"
+
+#: src/components/AddPeers.tsx
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
+msgstr "每行一个节点：IP 地址和端口。IPv6 地址请放在方括号中。对于 I2P 上的节点，请输入其以 .b32.i2p 结尾的地址，不带端口。屏蔽列表、封禁的节点、网络接口和连接数限制同样适用于这些节点。代理也适用，但 I2P 除外。"
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -7720,6 +8631,10 @@ msgstr "仅对此浏览器或应用生效；更改语言会重新加载页面。
 msgid "Only if no accounts exist"
 msgstr "仅当还没有账号时"
 
+#: src/settings/MediaCards.tsx
+msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
+msgstr "仅当另一台服务器使用自签名证书时需要。可在该服务器的“设置 → HTTPS”中找到配对码。"
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "只有它的 .torrent 文件在 {name} 的文件夹中：{name} 的列表中没有它，因此它不在那里运行。迁入后保持暂停，日期为该文件的写入时间，并标记为遗留。"
@@ -7761,6 +8676,7 @@ msgstr "只应用更改过的内容，其余设置保持每个种子原样。"
 msgid "open"
 msgstr "开放"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
@@ -7796,6 +8712,10 @@ msgstr "打开的文件"
 msgid "Open focused torrent in a window"
 msgstr "在窗口中打开当前种子"
 
+#: src/components/CopyableValue.tsx
+msgid "Open folder"
+msgstr "打开文件夹"
+
 #: src/components/PlayerDialog.tsx
 msgid "Open in another player…"
 msgstr "用其他播放器打开…"
@@ -7803,6 +8723,10 @@ msgstr "用其他播放器打开…"
 #: src/auth/AccountPage.tsx
 msgid "Open in my browser, signed in"
 msgstr "在浏览器中打开并登录"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Open in new tab"
+msgstr "在新标签页中打开"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Open in window"
@@ -7836,6 +8760,14 @@ msgstr "在浏览器中打开服务器，以便用账号或通行密钥批准此
 msgid "optional"
 msgstr "可选"
 
+#: src/spaces/SpaceQuickEditDialog.tsx
+msgid "Optional"
+msgstr "可选"
+
+#: src/settings/ServerSections.tsx
+msgid "Optional: none is used unless you enter one. It helps browsers connect when the peer port isn't open to the internet. This outside server sees your IP address."
+msgstr "可选：不填写则不使用任何 STUN 服务器。当节点端口未对互联网开放时，它可帮助浏览器建立连接。这台外部服务器会看到你的 IP 地址。"
+
 #: src/components/FoundClients.tsx
 msgid "Options…"
 msgstr "选项…"
@@ -7855,6 +8787,10 @@ msgstr "或在下方创建新账号。"
 #: src/components/ImportWizard.tsx
 msgid "Or do it later, from Settings → Import, or by resuming one torrent at a time."
 msgstr "也可以稍后在“设置 → 导入”中操作，或逐个继续种子。"
+
+#: src/components/Certificate.tsx
+msgid "Or paste the text here"
+msgstr "或在此粘贴文本"
 
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
@@ -7922,7 +8858,13 @@ msgstr "配对于"
 msgid "Paired devices"
 msgstr "已配对的设备"
 
+#: src/auth/DevicesSection.tsx
 #: src/components/TlsSection.tsx
+msgid "pairing code"
+msgstr "配对码"
+
+#: src/components/TlsSection.tsx
+#: src/settings/MediaCards.tsx
 msgid "Pairing code"
 msgstr "配对码"
 
@@ -7980,12 +8922,14 @@ msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账�
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/Unpacking.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
 msgstr "密码"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr "压缩包密码"
@@ -8001,6 +8945,10 @@ msgstr "这样，密码和会话 Cookie 会以未加密的方式通过网络，�
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
 msgstr "粘贴服务器上的令牌"
+
+#: src/components/FilesTreeTab.tsx
+msgid "path"
+msgstr "路径"
 
 #: src/rules/RuleEditor.tsx
 msgid "Path inside the download directory"
@@ -8035,6 +8983,14 @@ msgstr "暂停/继续"
 msgid "Pause all ({count})"
 msgstr "全部暂停（{count}）"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Pause between searches"
+msgstr "搜索间隔"
+
+#: src/components/chartMenuModel.tsx
+msgid "Pause chart"
+msgstr "暂停图表"
+
 #: src/components/DetailPane.tsx
 msgid "Pause in {client}, start here"
 msgstr "在 {client} 中暂停，在此开始"
@@ -8056,6 +9012,8 @@ msgid "paused"
 msgstr "已暂停"
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
@@ -8082,6 +9040,11 @@ msgstr "先在 {from} 中暂停它"
 #: src/components/DetailPane.tsx
 msgid "Pausing in {client}…"
 msgstr "正在 {client} 中暂停…"
+
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
+msgid "Peak {value}"
+msgstr "峰值：{value}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -8155,6 +9118,10 @@ msgstr "节点数（0 表示默认）"
 msgid "Peers (seeds)"
 msgstr "节点（做种者）"
 
+#: src/components/torrentNetwork.ts
+msgid "Peers and trackers see an I2P address instead of your IP address. No Internet trackers, peers, DHT, local peer discovery, or web seeds are used. While I2P isn't available, the torrent waits. It never switches to the Internet."
+msgstr "节点和 Tracker 看到的是 I2P 地址，而不是你的 IP 地址。不使用互联网上的 Tracker 和节点、DHT、本地节点发现或 Web 种子。I2P 不可用时，种子会等待，绝不会切换到互联网。"
+
 #: src/settings/ServerSections.tsx
 msgid "Peers and web seeds go through the proxy, over TCP only (uTP can't)."
 msgstr "节点和 Web 种子通过代理连接，仅使用 TCP（uTP 不支持代理）。"
@@ -8171,6 +9138,10 @@ msgstr "为没有 Tracker 的公开种子和磁力链接寻找节点"
 msgid "Peers on the same network, found by multicast"
 msgstr "通过多播发现同一网络中的节点"
 
+#: src/components/AddPeers.tsx
+msgid "Peers to add"
+msgstr "要添加的节点"
+
 #: src/components/DetailPane.tsx
 msgid "Peers uploaded to at once"
 msgstr "同时上传的节点数"
@@ -8184,7 +9155,7 @@ msgid "per second"
 msgstr "每秒"
 
 #: src/plugins/PluginsPage.tsx
-msgid "per space"
+msgid "Per space"
 msgstr "按空间"
 
 #: src/components/storage.ts
@@ -8194,6 +9165,10 @@ msgstr "已用百分比"
 #: src/plugins/PluginsPage.tsx
 msgid "Permissions"
 msgstr "权限"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Permissions granted"
+msgstr "已授予的权限"
 
 #: src/format.ts
 msgid "PiB"
@@ -8265,6 +9240,10 @@ msgstr "请先在“证书”中固定服务器的密钥。"
 msgid "pinned key"
 msgstr "已固定密钥"
 
+#: src/desktop/serverSwitcherModel.ts
+msgid "Pinned key"
+msgstr "已固定密钥"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Pinned key <0>{spkiSha256}</0>"
 msgstr "已固定密钥 <0>{spkiSha256}</0>"
@@ -8273,10 +9252,12 @@ msgstr "已固定密钥 <0>{spkiSha256}</0>"
 msgid "Places"
 msgstr "位置"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play"
 msgstr "播放"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play {path}"
 msgstr "播放 {path}"
@@ -8293,8 +9274,12 @@ msgid "Plugins"
 msgstr "插件"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your approval while the current version keeps running. Install files are <0>*.plugin.json</0>, made by <1>apitorrent-plugin-build</1>."
-msgstr "插件在 apitorrent 内运行，各自处于独立的沙盒中。插件只能做你批准的事：可以访问哪些主机、可以对种子执行哪些操作等。如果更新请求更多权限，会等待批准，期间当前版本继续运行。安装文件为 <0>*.plugin.json</0>，由 <1>apitorrent-plugin-build</1> 生成。"
+msgid "Plugins marked <0>Per space</0> run separately in each space, with settings and logs you manage here. Those marked <1>Shared</1> run once for the whole server, and a server admin manages them."
+msgstr "标有<0>按空间</0>的插件在每个空间中单独运行，可在这里管理其设置和日志。标有<1>共享</1>的插件在整个服务器上只运行一份，由服务器管理员管理。"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
+msgstr "插件在 apitorrent 内运行，每个插件都有自己的沙盒。插件只能执行已批准的操作。"
 
 #: src/components/StatusTips.tsx
 msgid "Policy"
@@ -8302,6 +9287,7 @@ msgstr "策略"
 
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "Port"
 msgstr "端口"
@@ -8363,6 +9349,7 @@ msgstr "文件夹 {name} 的优先级"
 msgid "Privacy"
 msgstr "私密性"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/packModel.ts
 msgid "private"
 msgstr "私有"
@@ -8379,6 +9366,7 @@ msgid "private CA"
 msgstr "私有 CA"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Private CA"
 msgstr "私有 CA"
 
@@ -8389,6 +9377,10 @@ msgstr "私有 CA（已加载 {caCount} 个）"
 #: src/desktop/ProfileEditor.tsx
 msgid "Private CA (no file chosen)"
 msgstr "私有 CA（未选择文件）"
+
+#: src/components/Certificate.tsx
+msgid "Private key added"
+msgstr "已添加私钥"
 
 #: src/components/DetailPane.tsx
 msgid "Private torrent: announces only to its trackers"
@@ -8506,7 +9498,6 @@ msgstr "放回文件不会重新添加其种子。请用相同的文件夹添加
 msgid "Queries"
 msgstr "查询"
 
-#: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -8532,6 +9523,7 @@ msgstr "队列位置（#）"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 msgid "Queued"
 msgstr "排队中"
@@ -8595,6 +9587,10 @@ msgstr "可通过 {addresses} 访问"
 msgid "Reached; it seeds on until these change"
 msgstr "已达到；更改限制之前会继续做种"
 
+#: src/auth/AccountPage.tsx
+msgid "Read and control"
+msgstr "读取和控制"
+
 #: src/settings/ServerSections.tsx
 msgid "Read in idle time at up to"
 msgstr "空闲时的最高读取速度"
@@ -8614,6 +9610,14 @@ msgstr "只读"
 msgid "Read-only mode (BEP 43): queries peers without answering incoming lookups."
 msgstr "只读模式（BEP 43）：向其他节点查询，但不响应传入的查找。"
 
+#: src/components/ArchiveRows.tsx
+msgid "Reading archive contents…"
+msgstr "正在读取压缩包内容…"
+
+#: src/components/ArchiveRows.tsx
+msgid "Reading the rest of the archive…"
+msgstr "正在读取压缩包的其余部分…"
+
 #: src/components/BulkEdit.tsx
 msgid "Reading their settings…"
 msgstr "正在读取它们的设置…"
@@ -8632,10 +9636,13 @@ msgstr "重新校验文件"
 msgid "Recommended. Plain connections still work with peers that can't encrypt."
 msgstr "推荐。对于无法加密的节点，仍可使用普通连接。"
 
+#: src/desktop/SavesStatus.tsx
+msgid "reconnecting…"
+msgstr "正在重新连接…"
+
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Reconnecting…"
 msgstr "正在重新连接…"
 
@@ -8737,6 +9744,7 @@ msgstr "远程控制"
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/Certificate.tsx
 #: src/components/ConfirmRemove.tsx
 #: src/components/DetailPane.tsx
 #: src/components/LibrarySection.tsx
@@ -8746,6 +9754,7 @@ msgstr "远程控制"
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/plugins/SchemaForm.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpacesPage.tsx
@@ -8757,6 +9766,8 @@ msgid "Remove {displayName}"
 msgstr "移除 {displayName}"
 
 #: src/components/AddTorrent.tsx
+#: src/desktop/ServersPage.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
 msgstr "移除 {name}"
@@ -8784,6 +9795,10 @@ msgstr "移除并保留文件"
 #: src/rules/cleanup.ts
 msgid "remove and move the files to the trash"
 msgstr "移除并将文件移到回收站"
+
+#: src/components/Certificate.tsx
+msgid "Remove certificate"
+msgstr "移除证书"
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
@@ -8842,6 +9857,10 @@ msgstr "移除所选种子…"
 #: src/components/TagField.tsx
 msgid "Remove tag: {tag}"
 msgstr "移除标签：{tag}"
+
+#: src/components/Certificate.tsx
+msgid "Remove the certificate and its private key? The torrent will stop until you add a new certificate and private key."
+msgstr "移除证书及其私钥？种子将停止，直到添加新的证书和私钥。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Remove the saved token"
@@ -8902,6 +9921,7 @@ msgstr "移除，将文件移到回收站"
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Remove…"
 msgstr "移除…"
@@ -8978,6 +9998,7 @@ msgstr "重命名种子"
 #: src/components/FilesTreeTab.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Rename…"
 msgstr "重命名…"
 
@@ -8994,6 +10015,10 @@ msgstr "替换"
 msgid "Replace {url} with"
 msgstr "将 {url} 替换为"
 
+#: src/components/Certificate.tsx
+msgid "Replace certificate"
+msgstr "替换证书"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Replace saved API token"
 msgstr "替换已保存的 API 令牌"
@@ -9001,10 +10026,6 @@ msgstr "替换已保存的 API 令牌"
 #: src/settings/ServerSections.tsx
 msgid "Replace the extra copies with links to one."
 msgstr "用指向同一文件的链接替换多余的副本。"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Replace the settings with the ones in the backup"
-msgstr "用备份中的设置替换当前设置"
 
 #: src/settings/ServerSections.tsx
 msgid "Report only"
@@ -9022,6 +10043,23 @@ msgstr "必需"
 msgid "Rescan"
 msgstr "重新扫描"
 
+#: src/settings/ServerSections.tsx
+msgid "Reserve disk space before downloading"
+msgstr "下载前预留磁盘空间"
+
+#: src/components/DetailPane.tsx
+msgid "Reserved for all files set to download"
+msgstr "已为所有要下载的文件预留"
+
+#: src/components/multiDetailModel.ts
+#: src/format.ts
+msgid "Reserving disk space"
+msgstr "正在预留磁盘空间"
+
+#: src/components/DetailPane.tsx
+msgid "Reserving disk space before downloading"
+msgstr "正在预留磁盘空间，然后开始下载"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Reset"
 msgstr "重置"
@@ -9029,6 +10067,10 @@ msgstr "重置"
 #: src/components/TorrentTable.tsx
 msgid "Reset \"{label}\" width"
 msgstr "重置“{label}”的宽度"
+
+#: src/components/chartMenuModel.tsx
+msgid "Reset chart options"
+msgstr "重置图表选项"
 
 #: src/components/TorrentTable.tsx
 msgid "Reset columns to defaults"
@@ -9097,6 +10139,10 @@ msgstr "继续（先在 {client} 中暂停）"
 msgid "Resume all ({count})"
 msgstr "全部继续（{count}）"
 
+#: src/components/chartMenuModel.tsx
+msgid "Resume chart"
+msgstr "继续图表"
+
 #: src/settings/ServerSections.tsx
 msgid "Resume it by hand to seed on; its limits then leave it alone."
 msgstr "手动继续可让它接着做种；此后其限制不再影响它。"
@@ -9104,6 +10150,10 @@ msgstr "手动继续可让它接着做种；此后其限制不再影响它。"
 #: src/components/PlayerDialog.tsx
 msgid "Resume the torrent"
 msgstr "继续种子"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Resumes when you connect to its server again"
+msgstr "重新连接到其服务器后继续"
 
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
@@ -9126,12 +10176,12 @@ msgid "Reuse files that match only in places"
 msgstr "复用仅部分相同的文件"
 
 #: src/settings/model.ts
-msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
-msgstr "复用 硬链接 复制 去重 重复 相同 指纹 共享 文件夹 媒体 重新打包 部分 辅种 reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
+msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match"
+msgstr "复用 硬链接 复制 去重 重复 相同 指纹 共享 文件夹 媒体 重新打包 部分 辅种 索引站 搜索 匹配 reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed indexer tracker"
 
 #: src/settings/model.ts
-msgid "Reuse, share and deduplicate files across torrents"
-msgstr "在种子之间复用、共享文件并去重"
+msgid "Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers"
+msgstr "在种子之间复用、共享文件并去重，以及在其他 Tracker 上辅种"
 
 #: src/library.ts
 msgid "Reused from {from} ({how}), {amount}"
@@ -9188,9 +10238,22 @@ msgstr "在 {name} 中的角色"
 msgid "Root: <0>{root}</0>"
 msgstr "根目录：<0>{root}</0>"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Rose"
+msgstr "玫瑰色"
+
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
 msgstr "路由器转发"
+
+#: src/settings/I2pCard.tsx
+msgid "Router host"
+msgstr "路由器主机"
+
+#: src/settings/I2pCard.tsx
+msgid "Router port"
+msgstr "路由器端口"
 
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
@@ -9240,6 +10303,7 @@ msgid "run jobs on a schedule"
 msgstr "按计划运行任务"
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Run on this computer"
 msgstr "在此计算机上运行"
 
@@ -9262,6 +10326,7 @@ msgid "Running in total"
 msgstr "同时运行总数"
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Runs on this computer"
 msgstr "在此计算机上运行"
 
@@ -9291,14 +10356,17 @@ msgstr "星期六"
 
 #: src/auth/AccountPage.tsx
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/NetworkEditor.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
 msgstr "保存"
@@ -9407,7 +10475,12 @@ msgstr "保存更改？"
 msgid "saved"
 msgstr "已保存"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Saved"
+msgstr "已保存"
+
 #: src/desktop/saves.ts
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Saved {name}"
 msgstr "已保存 {name}"
 
@@ -9423,25 +10496,34 @@ msgstr "已保存的筛选"
 msgid "Saved filters"
 msgstr "已保存的筛选"
 
+#: src/desktop/ServerSwitcher.tsx
+msgid "Saved servers"
+msgstr "已保存的服务器"
+
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saved."
 msgstr "已保存。"
 
-#: src/desktop/DesktopNotices.tsx
-msgid "Saving {name}"
-msgstr "正在保存 {name}"
+#: src/desktop/saves.ts
+msgid "Saving {name} to this computer. Check progress in the main window."
+msgstr "正在将 {name} 保存到此电脑。可在主窗口中查看进度。"
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Saving…"
 msgstr "正在保存…"
 
 #: src/rules/cleanup.ts
 msgid "Say which tags to add."
 msgstr "请指定要添加的标签。"
+
+#: src/components/chartMenuModel.tsx
+msgid "Scale"
+msgstr "刻度"
 
 #: src/settings/altSpeeds.ts
 msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
@@ -9456,11 +10538,28 @@ msgstr "计划关闭时间：{at} <0>（{utc}）</0>。"
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "计划开启时间：{at} <0>（{utc}）</0>。"
 
+#: src/auth/AccountPage.tsx
+msgid "Scripts and apps"
+msgstr "脚本和应用"
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Search"
 msgstr "搜索"
+
+#: src/components/CrossSeedDialog.tsx
+msgid "Search again"
+msgstr "重新搜索"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for a torrent again after"
+msgstr "再次搜索同一种子的间隔"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for finished torrents automatically"
+msgstr "自动搜索已完成的种子"
 
 #: src/components/TorrentSearch.tsx
 msgid "Search for torrents"
@@ -9478,6 +10577,27 @@ msgstr "搜索名称、分类、标签…（/）"
 msgid "Search torrents"
 msgstr "搜索种子"
 
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}."
+msgstr "上次搜索：{time}。"
+
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}. No matches found."
+msgstr "上次搜索：{time}。未找到匹配项。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searches per indexer in 24 hours"
+msgstr "每个索引站 24 小时内的搜索次数"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searching for {name}…"
+msgstr "正在搜索 {name}…"
+
+#: src/components/crossSeedModel.ts
+msgid "Searching your indexers…"
+msgstr "正在搜索索引站…"
+
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "seconds"
 msgstr "秒"
@@ -9501,6 +10621,7 @@ msgid "Seed until a ratio or a time, then…"
 msgstr "做种直到达到分享率或时间，然后…"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/MediaCards.tsx
 msgid "Seedbox"
 msgstr "Seedbox"
 
@@ -9637,6 +10758,10 @@ msgstr "正在发送…"
 msgid "Sent data that failed verification"
 msgstr "发送的数据未通过校验"
 
+#: src/components/chartMenuModel.tsx
+msgid "Separate scales for download and upload"
+msgstr "下载和上传使用不同刻度"
+
 #: src/components/QuickTagsDialog.tsx
 msgid "Separate tags with commas or Enter. Existing tags are kept."
 msgstr "用逗号或 Enter 键分隔标签。现有标签会保留。"
@@ -9644,6 +10769,10 @@ msgstr "用逗号或 Enter 键分隔标签。现有标签会保留。"
 #: src/settings/OtherSections.tsx
 msgid "Separate windows"
 msgstr "单独的窗口"
+
+#: src/settings/MediaCards.tsx
+msgid "Separated by commas. Each is a folder on the TV."
+msgstr "用逗号分隔。每个分类在电视上是一个文件夹。"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/ImportWizardOptions.tsx
@@ -9696,11 +10825,15 @@ msgstr "服务器默认"
 msgid "Server key"
 msgstr "服务器密钥"
 
+#: src/auth/DevicesSection.tsx
+msgid "server key code"
+msgstr "服务器密钥代码"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Server key code"
 msgstr "服务器密钥配对码"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Server key code for other apps: <0>{pairingCode}</0>"
 msgstr "供其他应用使用的服务器密钥配对码：<0>{pairingCode}</0>"
 
@@ -9717,27 +10850,37 @@ msgstr "服务器日志"
 msgid "Server role"
 msgstr "服务器角色"
 
+#: src/desktop/ServersPage.tsx
+msgid "server URL"
+msgstr "服务器 URL"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Server URL"
 msgstr "服务器 URL"
 
-#: src/desktop/DesktopGate.tsx
+#: src/desktop/ServerSwitcher.tsx
 msgid "Server: {label}"
 msgstr "服务器：{label}"
 
-#: src/desktop/DesktopGate.tsx
+#: src/desktop/ServerSwitcher.tsx
 msgid "Server: {label}, {statusText}"
 msgstr "服务器：{label}，{statusText}"
+
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Servers"
+msgstr "服务器"
 
 #: src/components/TlsSection.tsx
 msgid "Serving"
 msgstr "正在使用"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Serving the web UI on {address}."
 msgstr "正在 {address} 提供 Web 界面。"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Session bandwidth. Open speeds and totals"
 msgstr "会话带宽。打开速度与总量"
 
@@ -9773,6 +10916,7 @@ msgstr "设置密码"
 msgid "set the label {label}"
 msgstr "将分类设为 {label}"
 
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
 msgstr "设置搜索插件…"
@@ -9796,6 +10940,14 @@ msgstr "设置 → 导入"
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "{spaceName} 的设置；其他空间各有自己的设置。"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Settings in {sections} will be replaced."
+msgstr "{sections} 中的设置将被替换。"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Settings in {space}"
+msgstr "{space} 中的设置"
+
 #: src/plugins/PluginsPage.tsx
 msgid "Settings saved."
 msgstr "设置已保存。"
@@ -9817,7 +10969,7 @@ msgid "Share up to"
 msgstr "共享速度上限"
 
 #: src/plugins/PluginsPage.tsx
-msgid "shared"
+msgid "Shared"
 msgstr "共享"
 
 #: src/components/StorageRootsSection.tsx
@@ -9832,9 +10984,25 @@ msgstr "由所有空间共享；由服务器管理员管理。"
 msgid "Shared by the group's torrents"
 msgstr "由分组内的种子共享"
 
+#: src/settings/MediaCards.tsx
+msgid "Shared from {space}"
+msgstr "从 {space} 共享"
+
 #: src/settings/model.ts
 msgid "Shared limits for torrents by label"
 msgstr "按分类为种子设置共享限制"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared media"
+msgstr "共享的媒体"
+
+#: src/auth/AccountPage.tsx
+msgid "Shared media (read only)"
+msgstr "共享的媒体（只读）"
+
+#: src/components/CrossSeedMatches.tsx
+msgid "Shares files with {name}"
+msgstr "与 {name} 有相同的文件"
 
 #: src/components/AddTorrent.tsx
 msgid "Sharing files that are on the server?"
@@ -9848,6 +11016,7 @@ msgstr "Shift+F10"
 msgid "Short name (in its address)"
 msgstr "短名称（用于地址）"
 
+#: src/components/chartMenuModel.tsx
 #: src/settings/LogSection.tsx
 msgid "Show"
 msgstr "显示"
@@ -9888,6 +11057,10 @@ msgstr "显示更少"
 msgid "Show files"
 msgstr "显示文件"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Show finished files in a folder"
+msgstr "在文件夹中显示已完成的文件"
+
 #: src/settings/ServerSections.tsx
 msgid "Show how much space it would free."
 msgstr "显示可以释放多少磁盘空间。"
@@ -9922,6 +11095,10 @@ msgstr "显示或隐藏键盘快捷键"
 msgid "Show peers' countries"
 msgstr "显示节点所在国家/地区"
 
+#: src/settings/MediaCards.tsx
+msgid "Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server, which keeps no copy. Changes here apply at once."
+msgstr "显示其他 apitorrent 服务器（例如 Seedbox）共享的媒体，每台服务器在电视上是一个文件夹。文件通过此服务器播放，不会在此保留副本。此处的更改立即生效。"
+
 #: src/rules/CleanupEditor.tsx
 msgid "Show what matches now"
 msgstr "显示当前符合的种子"
@@ -9949,6 +11126,10 @@ msgstr "在服务器以 <0>--tls-self-signed</0> 启动时显示，或见“设�
 #: src/settings/ServerSections.tsx
 msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr "让其他程序知道文件尚未完成。文件完成后会去掉 <0>.part</0> 后缀。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "Shows the finished files of every space in one read-only folder on the server, for media servers and other programs. Archives appear as folders, so their files can be opened without unpacking a copy."
+msgstr "在服务器上的一个只读文件夹中显示所有空间已完成的文件，供媒体服务器和其他程序使用。压缩包显示为文件夹，无需解压副本即可打开其中的文件。"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Side-by-side compare is available for up to {max} torrents"
@@ -9991,6 +11172,10 @@ msgstr "登录方式"
 msgid "Signed in"
 msgstr "登录时间"
 
+#: src/desktop/serverSwitcherModel.ts
+msgid "Signed in as {name}"
+msgstr "已登录为 {name}"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Signed in as <0>{name}</0>. Sign in again below to replace it."
 msgstr "已登录为 <0>{name}</0>。在下方重新登录可替换。"
@@ -10030,6 +11215,10 @@ msgstr "跳过"
 msgid "Skip all"
 msgstr "全部跳过"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Skip file"
+msgstr "跳过文件"
+
 #: src/settings/ServerSections.tsx
 msgid "Skip files that match a pattern"
 msgstr "跳过符合规则的文件"
@@ -10039,8 +11228,16 @@ msgid "Skip files that match the patterns in settings"
 msgstr "跳过符合设置中规则的文件"
 
 #: src/components/FilesTreeTab.tsx
+msgid "Skip folder"
+msgstr "跳过文件夹"
+
+#: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"
 msgstr "跳过符合项（{count}）"
+
+#: src/components/ArchiveRows.tsx
+msgid "Skipped"
+msgstr "已跳过"
 
 #: src/components/ImportWizard.tsx
 msgid "skipped {count}"
@@ -10053,6 +11250,11 @@ msgstr "已跳过，因为它符合 <0>{pattern}</0>"
 #: src/components/ImportWizardOptions.tsx
 msgid "Skipped files"
 msgstr "跳过的文件"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Slate"
+msgstr "石板灰"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Slots"
@@ -10078,13 +11280,21 @@ msgstr "短名称（用于 URL）"
 msgid "Smallest first"
 msgstr "从小到大"
 
+#: src/components/chartMenuModel.tsx
+msgid "Smooth curves"
+msgstr "平滑曲线"
+
 #: src/components/OtherMachine.tsx
 msgid "Some are private. Many private trackers allow only the clients they approve, and some ask to be told about a new IP address. Check these first:"
 msgstr "其中一些是私有种子。许多私有 Tracker 只允许经其认可的客户端，有些还要求告知新的 IP 地址。请先确认以下 Tracker："
 
 #: src/settings/RestoreBackup.tsx
-msgid "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
-msgstr "此服务器上缺少某些文件夹。如果文件现在位于其他文件夹，请在此输入，然后检查文件夹。"
+msgid "Some backup folders aren't on this server. If your files moved, enter their new paths below, then choose “Check folders”."
+msgstr "此服务器上缺少备份中的某些文件夹。如果文件已移动，请在下方输入新路径，然后选择“检查文件夹”。"
+
+#: src/settings/MediaCards.tsx
+msgid "Some labels"
+msgstr "部分分类"
 
 #: src/settings/ServerSections.tsx
 msgid "Some networks throttle or block plain BitTorrent traffic."
@@ -10158,6 +11368,7 @@ msgstr "来源，每行一个 <0>（留空：所有来源）</0>"
 msgid "Space"
 msgstr "空间"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"
@@ -10213,6 +11424,10 @@ msgstr "速度限制"
 msgid "Speed limits, their schedule, and how many torrents run at once"
 msgstr "速度限制及其计划，以及同时运行的种子数"
 
+#: src/components/chartMenuModel.tsx
+msgid "Speed units"
+msgstr "速度单位"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "Speed, connection and upload slot limits"
 msgstr "速度、连接和上传槽位限制"
@@ -10233,6 +11448,18 @@ msgstr "速度变化。可用方向键逐点查看。"
 #: src/components/OtherMachine.tsx
 msgid "SSH port"
 msgstr "SSH 端口"
+
+#: src/components/AddTorrent.tsx
+msgid "SSL"
+msgstr "SSL"
+
+#: src/components/DetailPane.tsx
+msgid "SSL certificate"
+msgstr "SSL 证书"
+
+#: src/components/torrentNetwork.ts
+msgid "SSL torrents don't use WebSocket trackers."
+msgstr "SSL 种子不使用 WebSocket Tracker。"
 
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
@@ -10323,6 +11550,10 @@ msgstr "仍在其他客户端中"
 msgid "Still to download"
 msgstr "尚待下载"
 
+#: src/components/addPeersModel.ts
+msgid "Still trying to connect"
+msgstr "仍在尝试连接"
+
 #: src/settings/blocklist.ts
 msgid "Still using the last good list."
 msgstr "仍在使用上一份有效的列表。"
@@ -10332,7 +11563,6 @@ msgid "Still using the list from the earlier source."
 msgstr "仍在使用之前来源的列表。"
 
 #: src/components/Jobs.tsx
-#: src/desktop/DesktopNotices.tsx
 msgid "Stop"
 msgstr "停止"
 
@@ -10373,7 +11603,6 @@ msgid "stopped on {host}, not started here: {reason}. Retry it here, or start it
 msgstr "已在 {host} 上停止，未在此开始：{reason}。请在此重试，或在 {host} 上开始。"
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
 msgid "Stopped on an error"
 msgstr "因错误停止"
 
@@ -10412,6 +11641,14 @@ msgstr "存储自己的数据"
 #: src/settings/ServerSections.tsx
 msgid "Stored, never shown ({state})"
 msgstr "会保存，但绝不显示（{state}）"
+
+#: src/settings/ServerSections.tsx
+msgid "STUN server"
+msgstr "STUN 服务器"
+
+#: src/components/chartMenuModel.tsx
+msgid "Style"
+msgstr "样式"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Subscribe"
@@ -10480,9 +11717,17 @@ msgstr "种子群下载者"
 msgid "Swarm seeds"
 msgstr "种子群做种者"
 
+#: src/desktop/ServerSwitcher.tsx
+msgid "Switch server"
+msgstr "切换服务器"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Switch space"
 msgstr "切换空间"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Switch to this space"
+msgstr "切换到此空间"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Switched by hand; the schedule takes over again at its next change."
@@ -10554,6 +11799,10 @@ msgstr "标签"
 msgid "Tags to add"
 msgstr "要添加的标签"
 
+#: src/components/CrossSeedMatches.tsx
+msgid "Take {name} off the list"
+msgstr "从列表中移除 {name}"
+
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "全部接管（{total} 个）"
@@ -10574,6 +11823,15 @@ msgstr "采用时间"
 #: src/components/JobProgress.tsx
 msgid "Taking torrents over"
 msgstr "正在接管种子"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Tall"
+msgstr "较高"
+
+#: src/format.ts
+msgid "Tbps"
+msgstr "Tbps"
 
 #: src/components/StatusTips.tsx
 msgid "TCP + uTP"
@@ -10603,9 +11861,21 @@ msgstr "登录失败。请检查通行密钥或密码，然后重试。"
 msgid "That folder is outside this space's storage roots."
 msgstr "该文件夹不在此空间的存储根目录内。"
 
+#: src/settings/McpCard.tsx
+msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "地址是 <0>{address}</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "别名路径必须是相对于下载目录的路径，且不含“..”。"
+
+#: src/auth/flow.ts
+msgid "The archive is still being read. Try again in a moment."
+msgstr "压缩包仍在读取中。请稍后再试。"
+
+#: src/auth/flow.ts
+msgid "The archive needs a password. Enter it in the torrent's Files tab."
+msgstr "压缩包需要密码。请在种子的“文件”选项卡中输入。"
 
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
@@ -10630,6 +11900,10 @@ msgstr "屏蔽列表的 URL 无效。"
 #: src/auth/flow.ts
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr "浏览器拒绝了请求：通行密钥需要 https 或 http://localhost。"
+
+#: src/auth/flow.ts
+msgid "The certificate can't be read. It may be damaged or incomplete. Try adding the full certificate again, or ask the publisher for a new copy."
+msgstr "无法读取证书。它可能已损坏或不完整。请重新添加完整的证书，或向发布者索取新的副本。"
 
 #: src/settings/KeepNetworkPage.tsx
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
@@ -10699,13 +11973,45 @@ msgstr "文件保留在原处，不会复制任何内容，也不会重新下载
 msgid "The first feed's key will be pinned."
 msgstr "将固定首个订阅源的密钥。"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder can't be created or opened."
+msgstr "无法创建或打开该文件夹。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder couldn't be set up."
+msgstr "无法设置该文件夹。"
+
+#: src/components/crossSeedModel.ts
+msgid "The folder for cross-seeds must be a full path: {folder}"
+msgstr "辅种文件夹必须是完整路径：{folder}"
+
+#: src/settings/model.ts
+msgid "The folder for other programs must be a full path: {path}"
+msgstr "供其他程序使用的文件夹必须是完整路径：{path}"
+
+#: src/settings/model.ts
+msgid "The folder for other programs needs a path."
+msgstr "供其他程序使用的文件夹需要一个路径。"
+
 #: src/components/fileSettings.ts
 msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr "未完成文件的文件夹必须是完整路径：{folder}"
 
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder is ready."
+msgstr "文件夹已就绪。"
+
+#: src/settings/ReadOnlyFolderCard.tsx
+msgid "The folder isn't empty."
+msgstr "该文件夹不为空。"
+
 #: src/components/packModel.ts
 msgid "The folder must be inside one of the space's storage folders: {roots}"
 msgstr "文件夹必须在该空间的某个存储文件夹内：{roots}"
+
+#: src/settings/MediaCards.tsx
+msgid "The folder name shown on your TV"
+msgstr "在电视上显示的文件夹名称"
 
 #: src/components/unpackModel.ts
 msgid "The folder to unpack to must be a full path: {to}"
@@ -10719,6 +12025,14 @@ msgstr "服务器上 .mmdb 文件的完整路径，例如 GeoLite2 Country。提
 msgid "the handshake only, when the peer allows"
 msgstr "节点允许时仅加密握手"
 
+#: src/settings/I2pCard.tsx
+msgid "The host name or IP address of the router's SAM interface"
+msgstr "路由器 SAM 接口的主机名或 IP 地址"
+
+#: src/settings/i2p.ts
+msgid "The I2P tunnel length must be from 1 to {max}."
+msgstr "I2P 隧道长度必须在 1 到 {max} 之间。"
+
 #: src/spaces/SpacesPage.tsx
 msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels, tags, and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later takes over the torrents that client is still running."
 msgstr "导入功能可以为你设置此空间：它会在此服务器上找到 {clients}，并将你选择的种子连同进度、分类、标签和队列顺序一起迁入新空间。存储根目录取自该客户端的保存位置，不会重新下载任何内容。此处已填写的内容会沿用。“设置 → 导入”中有相同的导入功能，之后还可在那里接管该客户端仍在运行的种子。"
@@ -10728,8 +12042,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "导入功能会在此服务器上查找 {clients}，并保留每个种子的文件、进度和分类。"
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、代理，以及节点所在国家/地区"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, WebTorrent, proxy, I2P, peer countries, AI assistants, and media for TVs"
+msgstr "种子使用的接口、端口、节点发现、要添加的 Tracker、连接、加密、WebTorrent、代理、I2P、节点所在国家/地区、AI 助手，以及供电视使用的媒体"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -10759,10 +12073,6 @@ msgstr "移动已完成。可查看每个种子的位置。"
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "移动在后台进行，每次一个种子。文件到位之前，种子显示为“移动中”；如果移动失败，种子会留在原处并说明原因。"
 
-#: src/settings/RestoreBackup.tsx
-msgid "The network interfaces stay as they are here."
-msgstr "网络接口保持此处的设置不变。"
-
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
 msgstr "Tracker 上显示的新 Passkey"
@@ -10775,13 +12085,17 @@ msgstr "新空间"
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 msgstr "最新的行在底部。密码、令牌和 Tracker Passkey 不会显示。"
 
-#: src/settings/BackupsCard.tsx
-msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
-msgstr "超出数量时会删除最旧的。手动创建的备份会一直保留，直到你将其删除。"
+#: src/settings/i2p.ts
+msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
+msgstr "每个方向的 I2P 隧道数量必须在 1 到 {max} 之间。"
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
 msgstr "新版本响应后，页面会重新加载。"
+
+#: src/components/FilesTreeTab.tsx
+msgid "the parts of {name}"
+msgstr "{name} 的分卷"
 
 #: src/auth/flow.ts
 msgid "The passkey request was cancelled or timed out."
@@ -10794,6 +12108,10 @@ msgstr "密码只保存在内存中。如果 apitorrent 重启，需要重新登
 #: src/auth/AccountPage.tsx
 msgid "The passwords don't match."
 msgstr "两次输入的密码不一致。"
+
+#: src/components/crossSeedModel.ts
+msgid "The pause between cross-seed searches must be {min} to {max} seconds."
+msgstr "辅种搜索的间隔必须为 {min} 到 {max} 秒。"
 
 #: src/settings/PeerCountriesCard.tsx
 msgid "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
@@ -10819,6 +12137,18 @@ msgstr "插件 {plugin} 无法搜索：{error}"
 msgid "The plugin isn't running."
 msgstr "插件未在运行。"
 
+#: src/auth/flow.ts
+msgid "The private key can't be read. It may be damaged, incomplete, or in an unsupported format. Try adding it again, or ask the publisher for a new one."
+msgstr "无法读取私钥。它可能已损坏、不完整，或格式不受支持。请重新添加，或向发布者索取新的私钥。"
+
+#: src/auth/flow.ts
+msgid "The private key doesn't match the certificate. Add the matching certificate and private key from the publisher."
+msgstr "私钥与证书不匹配。请添加发布者提供的证书和与之匹配的私钥。"
+
+#: src/auth/flow.ts
+msgid "The private key has a passphrase, which isn't supported. Remove the passphrase or ask the publisher for a key without one, then add it again."
+msgstr "私钥设有密码短语，不受支持。请移除密码短语，或向发布者索取没有密码短语的私钥，然后重新添加。"
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr "代理需要填写主机。"
@@ -10834,6 +12164,14 @@ msgstr "代理的名称或地址"
 #: src/rules/RuleEditor.tsx
 msgid "the publication date"
 msgstr "发布日期"
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent can't be read. Ask the publisher for a new .torrent file."
+msgstr "无法读取此种子中发布者的证书。请向发布者索取新的 .torrent 文件。"
+
+#: src/components/certificateModel.ts
+msgid "The publisher's certificate in this torrent has expired. Ask the publisher for a new .torrent file."
+msgstr "此种子中发布者的证书已过期。请向发布者索取新的 .torrent 文件。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "The registration token expired."
@@ -10852,8 +12190,8 @@ msgid "The request was refused on the server."
 msgstr "请求在服务器上被拒绝。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "The restore stopped"
-msgstr "恢复已停止"
+msgid "The restore didn't finish"
+msgstr "恢复未完成"
 
 #: src/rules/CleanupEditor.tsx
 msgid "The rule stays off until you turn it on. Changing which torrents it matches or what it does turns it off again."
@@ -10876,20 +12214,24 @@ msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these
 msgstr "服务器会添加放入这些文件夹的 <0>.torrent</0> 和 <1>.magnet</1> 文件，每个文件夹有各自的选项。<2>.magnet</2> 文件包含磁力链接，每行一个。无效的文件会重命名为以 <3>.failed</3> 结尾；其他文件不作处理。"
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in."
-msgstr "服务器不接受此连接的登录信息，或尚未保存登录信息。请打开“连接”，编辑此服务器并登录。"
+msgid "The server didn't accept this connection's sign-in, or none is saved. Open Servers to edit this server and sign in."
+msgstr "服务器不接受此连接的登录信息，或尚未保存登录信息。请打开“服务器”，编辑此服务器并登录。"
 
 #: src/components/TlsSection.tsx
 msgid "The server doesn't serve HTTPS itself. If you reach it through a TLS reverse proxy, that's expected. Otherwise see \"Built-in HTTPS\" in the README (<0>--tls-cert</0>, <1>--acme-domain</1> or <2>--tls-self-signed</2>)."
 msgstr "服务器本身不提供 HTTPS。如果通过 TLS 反向代理访问，这是正常情况。否则请参阅 README 中的“Built-in HTTPS”（<0>--tls-cert</0>、<1>--acme-domain</1> 或 <2>--tls-self-signed</2>）。"
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first."
-msgstr "服务器还没有账号。请打开“连接”，用服务器的启动令牌注册；或先在浏览器中打开它显示的设置链接。"
+msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
+msgstr "服务器还没有账号。请打开“服务器”，用服务器的启动令牌注册；或先在浏览器中打开它显示的设置链接。"
+
+#: src/settings/MediaCards.tsx
+msgid "The server has no network interface with an IPv4 address."
+msgstr "服务器没有带 IPv4 地址的网络接口。"
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device."
-msgstr "服务器要求输入密码，而桌面应用不使用密码。请打开“连接”，编辑此服务器，并作为设备登录。"
+msgid "The server is asking for a password, which the desktop app doesn't use. Open Servers, edit this server, and sign in as a device."
+msgstr "服务器要求输入密码，而桌面应用不使用密码。请打开“服务器”，编辑此服务器，并作为设备登录。"
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the .torrent file…"
@@ -10923,6 +12265,10 @@ msgstr "服务器的证书受信任。"
 msgid "The server's memory"
 msgstr "服务器内存"
 
+#: src/settings/SettingsPage.tsx
+msgid "The servers this app can connect to"
+msgstr "此应用可以连接的服务器"
+
 #: src/settings/RestoreBackup.tsx
 msgid "The settings were replaced with the ones in the backup."
 msgstr "已用备份中的设置替换当前设置。"
@@ -10946,6 +12292,10 @@ msgstr "空间的默认文件夹"
 #: src/components/ImportWizard.tsx
 msgid "The space's short name takes lowercase letters, digits and hyphens."
 msgstr "空间的短名称只能包含小写字母、数字和连字符。"
+
+#: src/settings/model.ts
+msgid "The STUN server must be a host name or an IP address, with an optional port (host or host:port)."
+msgstr "STUN 服务器必须是主机名或 IP 地址，可附带端口（主机 或 主机:端口）。"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "The ticked ones replace the space's settings; the seed limits go on each imported torrent, since spaces have none of their own."
@@ -11033,6 +12383,10 @@ msgstr "然后"
 msgid "There are no backups yet."
 msgstr "还没有备份。"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "There are no indexers to search yet."
+msgstr "还没有可搜索的索引站。"
+
 #: src/plugins/PluginsPage.tsx
 msgid "There is nowhere to send to yet. Fill in a service and save."
 msgstr "还没有可发送的目标。请填写一项服务并保存。"
@@ -11077,6 +12431,10 @@ msgstr "此地址可用"
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
 msgstr "此应用配对时没有获得管理账号的权限，因此无法让浏览器登录。请重新配对并授予该权限，或用服务器上的令牌注册此应用。"
 
+#: src/components/ArchiveRows.tsx
+msgid "This archive needs a password, which can't be entered with read-only access."
+msgstr "此压缩包需要密码，但只读权限无法输入密码。"
+
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr "此验证器已有该账号的通行密钥。"
@@ -11102,6 +12460,18 @@ msgstr "此构建无法安装更新：{reason}。"
 msgid "This build can't install updates: {reason}. Update it the way it was installed."
 msgstr "此构建无法安装更新：{reason}。请按原来的安装方式更新。"
 
+#: src/components/Certificate.tsx
+msgid "This certificate is for {names}."
+msgstr "此证书适用于 {names}。"
+
+#: src/auth/flow.ts
+msgid "This certificate uses an older format (X.509 version 1) that isn't supported. Ask the publisher for an X.509 version 3 certificate."
+msgstr "此证书使用较旧的格式（X.509 版本 1），不受支持。请向发布者索取 X.509 版本 3 证书。"
+
+#: src/components/NetworkEditor.tsx
+msgid "This closes the torrent's Internet connections. Peers and trackers that have already seen your IP address may remember it."
+msgstr "这会关闭该种子的互联网连接。已经看到过你 IP 地址的节点和 Tracker 可能仍会记得它。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "This computer"
 msgstr "此计算机"
@@ -11122,6 +12492,10 @@ msgstr "此设备"
 msgid "This device"
 msgstr "此设备"
 
+#: src/components/PlayerDialog.tsx
+msgid "This file is compressed in its archive, so skipping ahead or back takes longer."
+msgstr "此文件在压缩包中经过压缩，因此快进或快退需要更长时间。"
+
 #: src/auth/flow.ts
 msgid "This file is set to Skip, so it isn't downloading. Give it another priority to download it."
 msgstr "此文件设为“跳过”，因此不会下载。要下载它，请设为其他优先级。"
@@ -11131,8 +12505,8 @@ msgid "This file points outside the torrent's folder, so the server won't send i
 msgstr "此文件指向种子文件夹之外，因此服务器不会发送它。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "This folder doesn't exist."
-msgstr "此文件夹不存在。"
+msgid "This folder doesn't exist. Its torrents will be added paused."
+msgstr "此文件夹不存在。其中的种子将以暂停状态添加。"
 
 #: src/auth/AccountPage.tsx
 msgid "This instance asks for your password after your passkey, if you set one."
@@ -11141,6 +12515,15 @@ msgstr "如果设置了密码，此实例会在通行密钥之后再要求输入
 #: src/auth/EnrollPage.tsx
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr "此邀请会创建服务器管理员，因此只能用来创建新账号。"
+
+#: src/auth/flow.ts
+#: src/components/AddPeers.tsx
+msgid "This is a private torrent. Its peers come only from its trackers, so you can't add peers manually."
+msgstr "这是私有种子。它的节点只来自其 Tracker，因此无法手动添加节点。"
+
+#: src/settings/media.ts
+msgid "This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers."
+msgstr "这是公共互联网地址。只有该网络中的设备可以连接，但在数据中心里，这些设备可能是其他人的服务器。"
 
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
@@ -11174,10 +12557,6 @@ msgstr "此链接不会再显示。播放列表是一个小文件，可在播放
 msgid "This list isn't loaded yet."
 msgstr "此列表尚未加载。"
 
-#: src/spaces/SpacesPage.tsx
-msgid "this page"
-msgstr "此页面"
-
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "此页面需要邀请中的链接。请打开收到的完整链接；<0>#</0> 之后的部分就是邀请本身。"
@@ -11201,6 +12580,10 @@ msgstr "这一部分尚未下载，因为服务器的磁盘已满。请释放一
 #: src/plugins/PluginsPage.tsx
 msgid "This plugin has no settings."
 msgstr "此插件没有设置。"
+
+#: src/settings/I2pCard.tsx
+msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic. The connection uses the network interfaces chosen above, and never the proxy."
+msgstr "此路由器与 apitorrent 不在同一台计算机上。与它的连接未加密，因此两者之间网络上的任何人都能看到你的 I2P 流量。该连接使用上方选择的网络接口，绝不使用代理。"
 
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
@@ -11231,13 +12614,41 @@ msgstr "此空间"
 msgid "This space · {spaceName}"
 msgstr "此空间 · {spaceName}"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "This space has no indexers to search yet. Set up a search plugin on the Plugins page."
+msgstr "此空间还没有可搜索的索引站。请在“插件”页面设置搜索插件。"
+
 #: src/settings/SettingsPage.tsx
 msgid "This space: {space}"
 msgstr "此空间：{space}"
 
+#: src/components/AddTorrent.tsx
+msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
+msgstr "此 SSL 种子需要其发布者提供的证书才能连接节点。可以现在添加，也可以稍后在种子详情中添加。"
+
+#: src/components/torrentNetwork.ts
+msgid "This torrent is only on I2P"
+msgstr "此种子仅在 I2P 上"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is using only the Internet for now. {reason}"
+msgstr "此种子目前只使用互联网。{reason}"
+
+#: src/components/DetailPane.tsx
+msgid "This torrent is waiting for I2P. {reason}"
+msgstr "此种子正在等待 I2P。{reason}"
+
 #: src/components/TorrentWindow.tsx
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
 msgstr "此种子已不在这里：它已被移除，或已移到其他空间。"
+
+#: src/components/certificateModel.ts
+msgid "This torrent needs an SSL certificate from its publisher. Add yours to connect to peers."
+msgstr "此种子需要其发布者提供的 SSL 证书。添加证书后即可连接节点。"
+
+#: src/components/torrentNetwork.ts
+msgid "This tracker is on I2P, and the torrent isn't"
+msgstr "此 Tracker 在 I2P 上，而种子不在"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
@@ -11278,6 +12689,10 @@ msgstr "层级 {number}"
 #: src/components/DetailPane.tsx
 msgid "Tier {number} trackers"
 msgstr "层级 {number} 的 Tracker"
+
+#: src/components/chartMenuModel.tsx
+msgid "Time window"
+msgstr "时间范围"
 
 #: src/settings/LogSection.tsx
 msgid "Times"
@@ -11342,6 +12757,10 @@ msgstr "令牌名称"
 #: src/auth/flow.ts
 msgid "Too many files are being sent at once. Close a player, or wait for a download to finish."
 msgstr "同时发送的文件过多。请关闭一个播放器，或等待某个下载完成。"
+
+#: src/auth/flow.ts
+msgid "Too many files are being unpacked at once. Close a player, or wait for a download to finish."
+msgstr "同时解压的文件过多。请关闭一个播放器，或等待一个下载完成。"
 
 #: src/components/JobProgress.tsx
 msgid "Took over {moved}; {skipped} couldn't be taken over."
@@ -11432,6 +12851,16 @@ msgstr "符合以下任一规则的种子，会在“添加种子”对话框中
 #: src/components/OtherMachine.tsx
 msgid "Torrents move one at a time."
 msgstr "种子逐个移动。"
+
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on I2P only"
+msgstr "仅在 I2P 上的种子"
+
+#: src/components/StatusTips.tsx
+#: src/settings/I2pCard.tsx
+msgid "Torrents on the Internet and I2P"
+msgstr "同时在互联网和 I2P 上的种子"
 
 #: src/components/AddTorrent.tsx
 msgid "Torrents to add"
@@ -11530,8 +12959,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker Passkey"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
+msgstr "服务器 汇报 列表 添加 默认 新种子 层级 接口 网卡 绑定 断网保护 节点 端口 本地 发现 端口转发 端口映射 路由器 连接 半开 加密 混淆 代理 匿名 强制 国家 地区 地理位置 国旗 数据库 tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database 人工智能 助手 智能体 聊天机器人 ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv 电视 游戏机 媒体服务器 媒体 共享 影片 电影 音乐 图片 播放 其他服务器 隧道 i2p i2pd sam tunnel tunnels eepsite 浏览器 网页 webtorrent webrtc websocket browser stun ice"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -11567,6 +12996,10 @@ msgstr "Tracker（主机名、域名或汇报 URL — 会去除 Passkey）"
 msgid "Trackers (one URL per line, a blank line between tiers)"
 msgstr "Tracker（每行一个 URL，层级之间空一行）"
 
+#: src/components/torrentNetwork.ts
+msgid "Trackers and peers on I2P aren't used."
+msgstr "不使用 I2P 上的 Tracker 和节点。"
+
 #: src/settings/model.ts
 #: src/settings/ServerSections.tsx
 msgid "Trackers for new torrents"
@@ -11576,7 +13009,7 @@ msgstr "新种子的 Tracker"
 msgid "Transfer"
 msgstr "传输"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Transfer and connection activity"
 msgstr "传输和连接活动"
 
@@ -11626,14 +13059,24 @@ msgid "Trusts certificates from a public CA or already trusted by this computer.
 msgstr "信任由公共 CA 签发或已受此计算机信任的证书。"
 
 #: src/auth/AuthGate.tsx
+#: src/components/crossSeedModel.ts
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Try again"
 msgstr "重试"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Try again: {name}"
+msgstr "重试：{name}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "trying again"
+msgstr "正在重试"
 
 #: src/settings/blocklist.ts
 msgid "Trying again: {next}."
@@ -11646,6 +13089,14 @@ msgstr "周二"
 #: src/settings/altSpeeds.ts
 msgid "Tuesday"
 msgstr "星期二"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnel length"
+msgstr "隧道长度"
+
+#: src/settings/I2pCard.tsx
+msgid "Tunnels"
+msgstr "隧道"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Turn alternative limits off"
@@ -11674,6 +13125,26 @@ msgstr "为整个服务器开启和关闭备用速度限制"
 #: src/components/StatusTips.tsx
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "强制代理启用期间关闭。关闭强制代理并重启后恢复。"
+
+#: src/settings/media.ts
+msgid "TVs can find this server now. Its address is {address}."
+msgstr "电视现在可以找到此服务器。其地址为 {address}。"
+
+#: src/settings/media.ts
+msgid "TVs can't find this server: {why}. apitorrent keeps trying."
+msgstr "电视无法找到此服务器：{why}。apitorrent 会继续尝试。"
+
+#: src/settings/MediaCards.tsx
+msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
+msgstr "电视还看不到这些服务器：上方的“供电视使用的媒体服务器 (DLNA)”已关闭。"
+
+#: src/settings/MediaCards.tsx
+msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
+msgstr "电视将不再在此看到它的媒体。在那台服务器上撤销之前，令牌仍然有效。"
+
+#: src/settings/MediaCards.tsx
+msgid "TVs, consoles, and players such as VLC find this server automatically. Files are sent as they are, so a TV plays only the formats it supports."
+msgstr "电视、游戏机和 VLC 等播放器会自动找到此服务器。文件按原样发送，因此电视只能播放其支持的格式。"
 
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
@@ -11862,6 +13333,14 @@ msgstr "更新到 {version}"
 msgid "update upgrade version release install automatic"
 msgstr "更新 升级 版本 发布 安装 自动 update upgrade version release install automatic"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Updated"
+msgstr "更新时间"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Updated {date}"
+msgstr "更新于 {date}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Updated {ok} of {total}; {failed} failed"
 msgstr "已更新 {ok}/{total} 个；{failed} 个失败"
@@ -11879,6 +13358,7 @@ msgid "Updates"
 msgstr "更新"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -11938,6 +13418,10 @@ msgstr "URL"
 msgid "Use {name}"
 msgstr "使用 {name}"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgid "Use 1 or 2 characters, or one emoji."
+msgstr "请使用 1 或 2 个字符，或一个表情符号。"
+
 #: src/settings/BlocklistCard.tsx
 msgid "Use a blocklist"
 msgstr "使用屏蔽列表"
@@ -11967,6 +13451,10 @@ msgstr "用“添加”打开 .torrent 文件或磁力链接。"
 msgid "Use https:// (or http://localhost for an SSH tunnel)."
 msgstr "请使用 https://（SSH 隧道可使用 http://localhost）。"
 
+#: src/settings/I2pCard.tsx
+msgid "Use I2P"
+msgstr "使用 I2P"
+
 #: src/components/library.ts
 msgid "Use the folder's full path on the server."
 msgstr "请使用服务器上该文件夹的完整路径。"
@@ -11974,6 +13462,10 @@ msgstr "请使用服务器上该文件夹的完整路径。"
 #: src/components/RenameTorrentDialog.tsx
 msgid "Use the original name"
 msgstr "使用原始名称"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Use the settings from the backup"
+msgstr "使用备份中的设置"
 
 #: src/settings/TrashCard.tsx
 msgid "Use the trash by default"
@@ -11992,6 +13484,10 @@ msgstr "使用此文件夹"
 msgid "Use this name"
 msgstr "使用此名称"
 
+#: src/settings/McpCard.tsx
+msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
+msgstr "使用服务器的地址，并在末尾加上 <0>/mcp</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+
 #: src/components/StorageStatus.tsx
 msgid "Used"
 msgstr "已使用"
@@ -12000,6 +13496,10 @@ msgstr "已使用"
 msgctxt "invitation"
 msgid "Used"
 msgstr "已使用"
+
+#: src/auth/AccountPage.tsx
+msgid "Used by"
+msgstr "使用者"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."
@@ -12039,6 +13539,10 @@ msgstr "用户"
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
 msgstr "使用 DB-IP 的免费数据库，约 4 MB。服务器从 download.db-ip.com 下载，每月更新一次，但仅在有人查看有节点的种子时才会下载。"
 
+#: src/settings/McpCard.tsx
+msgid "Uses the Model Context Protocol (MCP)"
+msgstr "使用 Model Context Protocol (MCP)"
+
 #: src/settings/peerCountries.ts
 msgid "Using {database}, made on {made}."
 msgstr "正在使用 {database}，制作于 {made}。"
@@ -12054,6 +13558,14 @@ msgstr "uTP 连接"
 #: src/components/TlsSection.tsx
 msgid "Valid until"
 msgstr "有效期至"
+
+#: src/components/certificateModel.ts
+msgid "Valid until {until}"
+msgstr "有效期至 {until}"
+
+#: src/components/certificateModel.ts
+msgid "Valid until {until} (for all torrents from this publisher)"
+msgstr "有效期至 {until}（适用于此发布者的所有种子）"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Value / Differences"
@@ -12093,6 +13605,11 @@ msgstr "查看者（只读，所有空间）"
 msgid "Viewer (reads only)"
 msgstr "查看者（只读）"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Violet"
+msgstr "紫罗兰色"
+
 #: src/components/reachability.ts
 msgid "waiting"
 msgstr "等待中"
@@ -12114,7 +13631,7 @@ msgid "Waiting for a peer to download this part from…"
 msgstr "正在等待可下载这一部分的节点…"
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Waiting for approval"
 msgstr "等待批准"
 
@@ -12126,6 +13643,14 @@ msgstr "正在等待批准…"
 #: src/components/multiDetailModel.ts
 msgid "Waiting for free space on the disk holding {folder}"
 msgstr "正在等待 {folder} 所在磁盘的可用空间"
+
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn, no earlier than {time}. Searches are spaced out so that no indexer gets too many requests."
+msgstr "正在排队，最早于 {time} 开始。搜索之间会留出间隔，以免向索引站发送过多请求。"
+
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn."
+msgstr "正在排队。"
 
 #: src/components/TlsSection.tsx
 msgid "Waiting for the first certificate from ACME."
@@ -12156,9 +13681,21 @@ msgstr "等待解压"
 msgid "Waiting to be walked."
 msgstr "等待扫描。"
 
+#: src/components/addPeersModel.ts
+msgid "Waiting until the torrent starts"
+msgstr "等待种子启动"
+
 #: src/components/PlayerDialog.tsx
 msgid "Waiting until the torrent's files are checked…"
 msgstr "正在等待种子的文件完成校验…"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: connection limit reached"
+msgstr "等待中：已达到连接数限制"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: no network interface in Settings → Network can currently reach this address"
+msgstr "等待中：“设置 → 网络”中的网络接口目前都无法访问此地址"
 
 #: src/rules/cleanup.ts
 msgid "Waits: {host} hasn't said anything about it"
@@ -12175,6 +13712,10 @@ msgstr "等待中：报告未注册已 {time}，需达到 {of}"
 #: src/components/TorrentSearch.tsx
 msgid "Want to search for torrents here?"
 msgstr "想在这里搜索种子？"
+
+#: src/components/ArchiveRows.tsx
+msgid "Wanted"
+msgstr "需要"
 
 #: src/settings/LogSection.tsx
 msgid "Warning"
@@ -12197,16 +13738,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "监视文件夹 {number} 需要填写路径。"
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation 挂载 mount fuse 只读 媒体服务器 jellyfin plex kodi emby"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "监视文件夹"
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
-msgstr "监视文件夹、要跳过的文件、顶层文件夹、文件名、下载顺序、未完成的文件、可用空间、移动已完成的文件、解压压缩包、回收站、备份，以及其他计算机访问下载内容的位置"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, a folder for other programs, the trash, backups, and where other computers find downloads"
+msgstr "监视文件夹、要跳过的文件、顶层文件夹、文件名、下载顺序、未完成的文件、可用空间、移动已完成的文件、解压压缩包、供其他程序使用的文件夹、回收站、备份，以及其他计算机访问下载内容的位置"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"
@@ -12240,6 +13781,10 @@ msgstr "Web 界面"
 msgctxt "qBittorrent's, inside a sentence"
 msgid "Web UI"
 msgstr "Web 界面"
+
+#: src/components/torrentNetwork.ts
+msgid "WebSocket trackers aren't used while WebTorrent is off or a proxy is set."
+msgstr "WebTorrent 关闭或设置了代理时，不使用 WebSocket Tracker。"
 
 #: src/settings/altSpeeds.ts
 msgid "Wed"
@@ -12284,6 +13829,10 @@ msgstr "什么是“现在的位置”？"
 msgid "What is a leftover .torrent file?"
 msgstr "什么是遗留的 .torrent 文件？"
 
+#: src/settings/MediaCards.tsx
+msgid "What is shared"
+msgstr "共享的内容"
+
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
 msgstr "已执行的操作"
@@ -12299,6 +13848,10 @@ msgstr "如何处理这些种子"
 #: src/components/CreateTorrent.tsx
 msgid "What to share"
 msgstr "要分享的内容"
+
+#: src/settings/MediaCards.tsx
+msgid "What TVs call this server"
+msgstr "此服务器在电视上显示的名称"
 
 #: src/components/OtherMachine.tsx
 msgid "What was copied is kept. Sign in again to continue."
@@ -12346,9 +13899,17 @@ msgstr "完成后，解压到各压缩包旁边"
 msgid "When finished, to {to}"
 msgstr "完成后，解压到 {to}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "When it was installed and updated"
+msgstr "安装和更新时间"
+
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "开启时：下载 {downloadRate}，上传 {uploadRate}，对整个服务器生效。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "When some of a match's files are missing"
+msgstr "匹配项缺少部分文件时"
 
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"
@@ -12365,6 +13926,10 @@ msgstr "整个种子完成时"
 #: src/components/fileSettings.ts
 msgid "When the whole torrent is done"
 msgstr "整个种子完成时"
+
+#: src/settings/BackupsCard.tsx
+msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
+msgstr "超出此数量时，会先删除最旧的自动备份。手动创建的备份会一直保留，直到你将其删除。"
 
 #: src/components/ImportWizard.tsx
 msgid "When you take them over, apitorrent pauses each running torrent in {name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here."
@@ -12453,6 +14018,10 @@ msgstr "先处理哪些种子"
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "以先达到的为准。分组或种子（在其详情中）可以单独设置。当前：<0>{seedLimits}</0>。"
+
+#: src/settings/I2pCard.tsx
+msgid "While this is off, torrents that are only on I2P wait."
+msgstr "关闭时，仅在 I2P 上的种子会等待。"
 
 #: src/components/TransferDialog.tsx
 msgid "Whole server"
@@ -12551,6 +14120,10 @@ msgstr "将取代"
 msgid "Would take"
 msgstr "将采用"
 
+#: src/components/ArchiveRows.tsx
+msgid "Wrong password. Try again."
+msgstr "密码错误。请重试。"
+
 #: src/components/TransferDialog.tsx
 msgid "Year"
 msgstr "年"
@@ -12567,6 +14140,18 @@ msgstr "是：仅限 Tracker"
 #: src/users/UsersPage.tsx
 msgid "you"
 msgstr "你"
+
+#: src/plugins/PluginsPage.tsx
+msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
+msgstr "插件可以访问哪些地址、可以对种子执行哪些操作，以及它请求的其他所有权限，都需要批准。如果更新请求新权限，则会等待批准，在此期间当前版本继续运行。插件文件为 <0>*.plugin.json</0>，使用 <1>apitorrent-plugin-build</1> 构建。"
+
+#: src/components/addPeersModel.ts
+msgid "You can add up to {max} peers at a time."
+msgstr "一次最多可添加 {max} 个节点。"
+
+#: src/components/CrossSeedDialog.tsx
+msgid "You can search for it again after {time}."
+msgstr "{time} 之后可以重新搜索。"
 
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."
@@ -12592,9 +14177,17 @@ msgstr "当前以 {displayName}（{name}）的身份登录。"
 msgid "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
 msgstr "应用将你带到这里，以 <0>{displayName}</0>（{username}）的身份登录。请先为此浏览器创建通行密钥：以后就用它在这里登录。账号的其他内容不会改变。此链接只能使用一次，有效期至 {expires}。"
 
+#: src/settings/McpCard.tsx
+msgid "Your assistant connects to <0>{address}</0> with this token."
+msgstr "你的助手使用此令牌连接到 <0>{address}</0>。"
+
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."
 msgstr "浏览器应该已打开服务器的页面。请在那里创建通行密钥以完成登录；该链接只能使用一次，十分钟内有效。"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Your files are linked and the rest is downloaded, which trackers count as a download."
+msgstr "已有文件会被链接，其余部分会下载，Tracker 会将其计入下载量。"
 
 #: src/components/TlsSection.tsx
 msgid "your own certificate (reloaded when the files change)"
@@ -12615,3 +14208,27 @@ msgstr "服务商可能会列出它。在那台机器上，以下命令会显示
 #: src/auth/EnrollPage.tsx
 msgid "Your server role: {role}."
 msgstr "你的服务器角色：{role}。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate can't be used. Its signature type may not be supported. Ask the publisher for a new certificate."
+msgstr "无法使用你的 SSL 证书。它的签名类型可能不受支持。请向发布者索取新的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate doesn't allow both outgoing and incoming connections. Ask the publisher for a certificate that allows both."
+msgstr "你的 SSL 证书不能同时用于传出连接和传入连接。请向发布者索取两者都允许的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate has expired. Ask the publisher for a new one."
+msgstr "你的 SSL 证书已过期。请向发布者索取新的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate is for a different torrent. Replace it with one for this torrent."
+msgstr "你的 SSL 证书适用于其他种子。请替换为适用于此种子的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't from this torrent's publisher. Replace it with one from this publisher."
+msgstr "你的 SSL 证书不是由此种子的发布者提供的。请替换为此发布者提供的证书。"
+
+#: src/components/certificateModel.ts
+msgid "Your SSL certificate isn't valid yet. The torrent will start once the certificate becomes valid. If that seems wrong, check the server's clock."
+msgstr "你的 SSL 证书尚未生效。证书生效后，种子会自动开始。如果这看起来不对，请检查服务器的时钟。"

@@ -150,6 +150,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+.peers-add {
+  margin: 0 0 10px;
+}
+
+.peers-add p {
+  margin: 0;
+}
+
+.peers-add-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+
+.peers-added {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.peers-added code {
+  overflow-wrap: anywhere;
+}
+
+.peers-added-ok {
+  color: var(--ok);
+}
+
+.peers-added-wait {
+  color: var(--muted);
+}
+
+.peers-added-err {
+  color: var(--err);
+}
+
 /* On a phone the peers scroll sideways, so an address keeps its room. */
 .peers-table-wrap {
   overflow-x: auto;
@@ -765,9 +812,26 @@
   background: color-mix(in srgb, var(--err) 14%, transparent);
 }
 
-.tracker-badge-pending {
+.tracker-badge-pending,
+.tracker-badge-unused {
   color: var(--muted);
   background: var(--surface-2);
+}
+
+.network-choice {
+  display: grid;
+  gap: 6px;
+}
+
+.network-choice .check {
+  align-items: baseline;
+  margin: 0;
+}
+
+.network-warning {
+  margin: 0 0 8px;
+  color: var(--warn);
+  overflow-wrap: break-word;
 }
 
 .tracker-error-msg {
@@ -797,6 +861,58 @@
 @media (hover: none) {
   .tracker-copy-btn {
     opacity: 0.8;
+  }
+}
+
+/* On a phone the columns leave no room for a status: each tracker gets its status and swarm below. */
+@media (max-width: 720px) {
+  .trackers-table:not(.multi-trackers-table) {
+    display: block;
+    min-width: 0;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: 3rem minmax(0, 1fr);
+      padding: 8px 0;
+      border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    }
+
+    tbody tr:first-child {
+      border-top: none;
+    }
+
+    td {
+      grid-column: 2;
+      padding: 0 10px 0 0;
+      border-top: none;
+    }
+
+    .tracker-cell-tier {
+      grid-column: 1;
+      padding: 0;
+    }
+
+    .tracker-cell-status {
+      margin-top: 6px;
+    }
+
+    .tracker-cell-swarm {
+      margin-top: 4px;
+      text-align: left;
+    }
+
+    /* A dash says nothing without its column's heading. */
+    .tracker-cell-swarm:not(:has(.tracker-swarm)) {
+      display: none;
+    }
   }
 }
 
@@ -836,6 +952,18 @@
 .segmented button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* In a table cell, as high as the menus beside it. */
+.segmented.segmented-cell {
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 1px;
+}
+
+.segmented.segmented-cell button {
+  padding: 1px 8px;
+  white-space: nowrap;
 }
 
 /* Combined folder tree view in FilesTab */
@@ -920,6 +1048,23 @@
 
 .tree-folder-row.tree-save-root {
   background: color-mix(in srgb, var(--surface-2) 75%, transparent);
+}
+
+/* What is in an archive, below it. */
+.archived-row {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.archive-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 23px;
+  font-family: var(--font);
+}
+
+.archive-note-body p {
+  margin: 0;
 }
 
 .tree-folder-btn {

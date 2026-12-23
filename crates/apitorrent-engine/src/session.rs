@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use tokio::net::TcpListener;
@@ -14,16 +14,20 @@ use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
 use apitorrent_wire::PeerId;
 
+use crate::address::{PeerAddr, PeerHost, Transport};
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
+use crate::i2p::{I2p, I2pAddress, I2pConfig, I2pKeys, I2pReport, NewKeys};
 use crate::limits::{Bucket, Counter, Group, GroupLimits, SpaceConnections};
 use crate::networks::{self, Planner};
 use crate::online;
 use crate::peer;
 use crate::reachability::ReachabilityReport;
-use crate::route::{Lease, Name, Networks, Route, Routes};
-use crate::torrent::{ActorMsg, AddTorrent, TorrentActor, TorrentHandle};
+use crate::route::{Lease, Name, Networks, Route, Routes, Tenant, Via};
+use crate::ssl::{self, Tls};
+use crate::torrent::{ActorMsg, AddTorrent, Incoming, TorrentActor, TorrentHandle};
 use crate::uplink::{Common, Identity, Uplink, web_seed_http};
+use crate::webrtc::{PortView, WebRtc};
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -96,6 +100,13 @@ pub struct SessionConfig {
     /// How long an interface that comes back has to stay up before it takes over again from
     /// the one that stood in for it.
     pub network_settle: std::time::Duration,
+    /// Peers in web browsers (see [`Session::set_webrtc`]).
+    pub webrtc: WebRtc,
+    /// The I2P router for torrents on I2P. `None`: I2P is off, and they wait. It can change while
+    /// the session runs (see [`Session::set_i2p`]).
+    pub i2p: Option<I2pConfig>,
+    /// Where the keys of our I2P addresses are kept.
+    pub i2p_keys: Arc<dyn I2pKeys>,
 }
 
 impl Default for SessionConfig {
@@ -125,6 +136,9 @@ impl Default for SessionConfig {
             port_mapping: None,
             networks: Networks::default(),
             network_settle: std::time::Duration::from_secs(30),
+            webrtc: WebRtc::default(),
+            i2p: None,
+            i2p_keys: Arc::new(NewKeys),
         }
     }
 }
@@ -211,6 +225,9 @@ pub(crate) struct Shared {
     /// Every interface used so far, the server's first one first. They are kept when nothing
     /// uses them any more, on standby.
     uplinks: RwLock<Vec<Arc<Uplink>>>,
+    /// The way to I2P. Its uplinks aren't among `uplinks`: what is done on every interface isn't
+    /// done there. Set when the session starts.
+    i2p: std::sync::OnceLock<I2p>,
     pub(crate) planner: Mutex<Planner>,
     /// What each set of interfaces uses now. `None` only until the session has started.
     pub(crate) routes: watch::Sender<Option<Arc<Routes>>>,
@@ -226,6 +243,9 @@ pub(crate) struct Shared {
     pub(crate) filter: IpFilter,
     /// The proxy settings, as last set.
     proxy: Mutex<Option<ProxySettings>>,
+    /// The WebRTC settings, as last set. Whether it is on: [`Shared::webrtc`].
+    pub(crate) webrtc: Mutex<WebRtc>,
+    pub(crate) meeting: crate::webrtc::Budget,
     /// Set once force proxy has closed the listener and stopped the DHT and LSD. They
     /// can't start again in this session, so it stays set until a restart.
     pub(crate) forced: tokio::sync::watch::Sender<bool>,
@@ -248,6 +268,8 @@ pub(crate) struct Shared {
     next_key: AtomicU64,
     /// Each torrent, by its wire info-hashes.
     torrents: Mutex<HashMap<Sha1Hash, Registered>>,
+    /// How many of those hashes are an SSL torrent's. With none, nobody comes with TLS.
+    ssl_hashes: AtomicUsize,
     /// The wire info-hashes in `torrents`, by `HASH('req2', info_hash)`: how an incoming
     /// encrypted connection names its torrent.
     skeys: Mutex<apitorrent_mse::SkeyTable>,
@@ -257,14 +279,23 @@ pub(crate) struct Shared {
     pub(crate) files: tokio::sync::broadcast::Sender<crate::torrent::FileEvent>,
 }
 
-/// The spaces whose entries of a torrent run now: whose network interfaces it may be found on.
-/// The torrent keeps it up to date.
-pub(crate) type Claims = Arc<Mutex<Vec<Option<Arc<str>>>>>;
+/// The entries of a torrent that run now. The torrent keeps it up to date.
+pub(crate) type Claims = Arc<Mutex<Vec<Claim>>>;
+
+#[derive(Debug)]
+pub(crate) struct Claim {
+    /// Where the torrent may be found.
+    pub(crate) tenant: Arc<Tenant>,
+    /// In an SSL torrent, how it meets its peers.
+    pub(crate) tls: Option<Arc<Tls>>,
+}
 
 #[derive(Debug, Clone)]
 struct Registered {
     tx: mpsc::Sender<ActorMsg>,
     private: bool,
+    /// An SSL torrent, which ordinary connections don't reach.
+    ssl: bool,
     claims: Claims,
 }
 
@@ -314,8 +345,10 @@ impl Shared {
             .clone()
     }
 
-    pub(crate) fn new_uplink(&self, name: Name, net: Net, port: u16) -> io::Result<Arc<Uplink>> {
-        let common = Common {
+    fn common(&self) -> Common<'_> {
+        // Before the proxy's lock is held below: it takes that too.
+        let webrtc = self.webrtc();
+        Common {
             config: &self.config,
             encryption: self.encryption.clone(),
             peer_proxy: self.peer_proxy.clone(),
@@ -327,17 +360,54 @@ impl Shared {
                 .filter(|p| p.for_trackers())
                 .map(|p| p.proxy.clone()),
             ours: self.ours.clone(),
+            webrtc,
+        }
+    }
+
+    pub(crate) fn i2p(&self) -> &I2p {
+        self.i2p.get().expect("made when the session starts")
+    }
+
+    fn make_i2p(&self) -> io::Result<()> {
+        // No proxy of ours is on the way there, and no browser.
+        let common = Common {
+            tracker_proxy: None,
+            peer_proxy: Arc::default(),
+            webrtc: false,
+            ..self.common()
         };
+        let (config, keys) = (self.config.i2p.clone(), self.config.i2p_keys.clone());
+        let i2p = I2p::new(config, keys, |which, net, overlay| {
+            let n = match which {
+                I2pAddress::Alone => 0,
+                I2pAddress::Mixed => 1,
+            };
+            let identity = self.keep_identity(Identity::anonymous());
+            Uplink::overlay(n, net, overlay, identity, &common).map(Arc::new)
+        })?;
+        self.i2p.set(i2p).expect("made once");
+        Ok(())
+    }
+
+    pub(crate) fn new_uplink(&self, name: Name, net: Net, port: u16) -> io::Result<Arc<Uplink>> {
+        let common = self.common();
         let identity = self.new_identity();
         let mut all = self.uplinks.write().unwrap_or_else(PoisonError::into_inner);
         let id = u32::try_from(all.len()).expect("few interfaces");
         let made = Arc::new(Uplink::new(id, name, net, identity, port, &common)?);
         all.push(made.clone());
+        drop(all);
+        // It may have been turned off since we looked, by someone who didn't see this one yet.
+        self.turn(&made);
         Ok(made)
     }
 
     pub(crate) fn new_identity(&self) -> Identity {
-        let identity = Identity::random();
+        self.keep_identity(Identity::random())
+    }
+
+    /// Know it as ours from now on.
+    fn keep_identity(&self, identity: Identity) -> Identity {
         self.ours
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -353,32 +423,37 @@ impl Shared {
             .expect("the session has started")
     }
 
-    /// What the torrents of `space` use now, or the server's.
+    /// What `space`, or the server, uses now on the ordinary network.
     pub(crate) fn route(&self, space: Option<&str>) -> Arc<Route> {
-        self.routes().of(space).clone()
+        self.routes().of(space, Via::Internet).clone()
     }
 
     /// The server's first interface that is up: where the session is, when it can only be in
     /// one place.
     fn main_uplink(&self) -> Option<Arc<Uplink>> {
-        let route = self.routes.borrow().as_ref().map(|r| r.server.clone());
+        let route = self
+            .routes
+            .borrow()
+            .as_ref()
+            .map(|r| r.server.internet.clone());
         route
             .and_then(|r| r.single.clone())
             .or_else(|| self.uplinks().into_iter().next())
     }
 
-    /// The right to use `uplink` for a torrent of `space`, as it is now.
-    pub(crate) fn lease(
-        &self,
-        uplink: &Arc<Uplink>,
-        space: Option<Arc<str>>,
-        private: bool,
-    ) -> Lease {
+    /// Have every [`Lease`] look whether it still holds.
+    pub(crate) fn recheck_leases(&self) {
+        self.routes.send_modify(|_| {});
+    }
+
+    /// The right to use `uplink` for a torrent, as it is now.
+    pub(crate) fn lease(&self, uplink: &Arc<Uplink>, tenant: &Arc<Tenant>, private: bool) -> Lease {
         Lease {
             uplink: uplink.clone(),
             generation: uplink.net.generation(),
-            space,
+            tenant: tenant.clone(),
             private,
+            webrtc: false,
             routes: self.routes.subscribe(),
         }
     }
@@ -406,14 +481,20 @@ impl Shared {
     pub(crate) fn unregister(&self, hashes: &InfoHashes) {
         let mut map = self.torrents.lock().expect("torrent map poisoned");
         let mut skeys = self.skeys.lock().expect("skey table poisoned");
-        if let Some(v1) = hashes.get_v1() {
-            map.remove(&v1);
-            skeys.remove(&v1);
+        for hash in crate::torrent::announce_hashes(hashes) {
+            if map.remove(&hash).is_some_and(|t| t.ssl) {
+                self.ssl_hashes.fetch_sub(1, Ordering::Relaxed);
+            }
+            skeys.remove(&hash);
         }
-        if let Some(v2) = hashes.get_v2() {
-            map.remove(&v2.truncated());
-            skeys.remove(&v2.truncated());
-        }
+    }
+
+    /// Whether anything goes through a proxy.
+    pub(crate) fn has_proxy(&self) -> bool {
+        self.proxy
+            .lock()
+            .expect("proxy settings poisoned")
+            .is_some()
     }
 
     /// Whether force proxy has turned off incoming connections, the DHT and LSD.
@@ -432,6 +513,21 @@ impl Shared {
             .cloned()?;
         let routes = self.routes();
         torrent.on(&routes, uplink.id).then_some(torrent)
+    }
+
+    /// The same, for a connection that is TLS or isn't. A torrent it can't be for is as good as
+    /// absent, too.
+    fn reached_on(&self, uplink: &Uplink, hash: &Sha1Hash, tls: bool) -> Option<Registered> {
+        self.registered_on(uplink, hash).filter(|t| t.ssl == tls)
+    }
+
+    /// How the SSL torrent with this wire info-hash meets the peers that come on `uplink`.
+    fn tls_on(&self, uplink: &Uplink, hash: &Sha1Hash) -> Option<Arc<Tls>> {
+        let torrent = self.reached_on(uplink, hash, true)?;
+        let routes = self.routes();
+        let claims = torrent.claims.lock().expect("claims poisoned");
+        let allowed = |c: &&Claim| c.on(&routes, uplink.id, torrent.private);
+        claims.iter().find(allowed)?.tls.clone()
     }
 
     /// Wire info-hashes of the torrents that run on `uplink` and aren't private: the ones LSD
@@ -456,6 +552,7 @@ impl Shared {
         peers: Vec<SocketAddr>,
     ) {
         if let Some(t) = self.registered_on(uplink, hash).filter(|t| !t.private) {
+            let peers = peers.into_iter().map(PeerAddr::from).collect();
             let _ =
                 t.tx.send(ActorMsg::Command(crate::torrent::Command::AddPeers(peers)))
                     .await;
@@ -470,7 +567,13 @@ impl Registered {
             .lock()
             .expect("claims poisoned")
             .iter()
-            .any(|space| routes.of(space.as_deref()).allows(uplink, self.private))
+            .any(|c| c.on(routes, uplink, self.private))
+    }
+}
+
+impl Claim {
+    fn on(&self, routes: &Routes, uplink: u32, private: bool) -> bool {
+        self.tenant.route(routes).allows(uplink, private)
     }
 }
 
@@ -504,12 +607,15 @@ impl Session {
             groups: Mutex::new(HashMap::new()),
             spaces: Mutex::new(HashMap::new()),
             uplinks: RwLock::default(),
+            i2p: std::sync::OnceLock::new(),
             planner: Mutex::default(),
             routes: watch::Sender::new(None),
             ours: Arc::default(),
             lsd_cookie: format!("{:08x}", rand::random::<u32>()),
             encryption: Arc::new(Mutex::new(config.encryption)),
             peer_proxy: Arc::default(),
+            webrtc: Mutex::new(config.webrtc.clone()),
+            meeting: crate::webrtc::Budget::new(),
             config,
             memory,
             disk: crate::disk::DiskPool::new()?,
@@ -519,10 +625,12 @@ impl Session {
             forced: tokio::sync::watch::channel(false).0,
             next_key: AtomicU64::new(1),
             torrents: Mutex::new(HashMap::new()),
+            ssl_hashes: AtomicUsize::new(0),
             skeys: Mutex::new(apitorrent_mse::SkeyTable::new()),
             pieces: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
             files: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
         });
+        shared.make_i2p()?;
         let networks = shared.config.networks.clone();
         let planned = {
             let shared = shared.clone();
@@ -536,6 +644,7 @@ impl Session {
             tokio::spawn(dht_announcer(Arc::downgrade(&shared)));
         }
         tokio::spawn(networks::watch(Arc::downgrade(&shared)));
+        crate::i2p::start(&shared);
         Ok(Self {
             shared,
             port_checks: Arc::default(),
@@ -550,6 +659,21 @@ impl Session {
             tokio::spawn(online::follow(Arc::downgrade(&self.shared), uplink, None));
         }
         Ok(())
+    }
+
+    /// Use another I2P router, or none. What was open over the one before is closed.
+    pub fn set_i2p(&self, config: Option<I2pConfig>) {
+        self.shared.i2p().configure(config);
+    }
+
+    /// The I2P router in use.
+    pub fn i2p_config(&self) -> Option<I2pConfig> {
+        self.shared.i2p().config()
+    }
+
+    /// How our I2P addresses are doing.
+    pub fn i2p(&self) -> I2pReport {
+        self.shared.i2p().report()
     }
 
     /// Where the server's own requests go, and whether they can: over the first of its network
@@ -790,12 +914,12 @@ impl Session {
     }
 
     /// Ban an address by hand. Its connections close within a second.
-    pub fn ban(&self, ip: std::net::IpAddr) -> std::time::Duration {
-        self.shared.filter.ban(ip, BanReason::Manual)
+    pub fn ban(&self, host: &PeerHost) -> std::time::Duration {
+        self.shared.filter.ban(host, BanReason::Manual)
     }
 
-    pub fn unban(&self, ip: std::net::IpAddr) -> bool {
-        self.shared.filter.unban(ip)
+    pub fn unban(&self, host: &PeerHost) -> bool {
+        self.shared.filter.unban(host)
     }
 
     /// Addresses banned right now.
@@ -839,6 +963,12 @@ impl Session {
         self.shared
             .open_files
             .set_capacity(open_file_budget(max_open_files));
+    }
+
+    /// Bytes to leave free on a disk where torrents reserve space (see
+    /// [`AddTorrent::reserve_space`]). 0 is no floor.
+    pub fn set_min_free_space(&self, bytes: u64) {
+        self.shared.open_files.reserves.set_floor(bytes);
     }
 
     /// Use a proxy, or stop using one (`None`). New connections follow the change at once;
@@ -904,7 +1034,39 @@ impl Session {
             );
         }
         *shared.proxy.lock().expect("proxy settings poisoned") = settings;
+        self.follow_webrtc()
+    }
+
+    /// Meet peers in web browsers, or don't. They come from WebSocket trackers (`wss://`), and
+    /// connect over WebRTC, on the UDP side of the peer port. In force when it returns:
+    /// turned off, those connections are gone.
+    ///
+    /// WebRTC can't go through a proxy, so while one is set it is off, whatever this says (see
+    /// [`webrtc_active`](Self::webrtc_active)).
+    pub fn set_webrtc(&self, settings: WebRtc) -> io::Result<()> {
+        *self
+            .shared
+            .webrtc
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = settings;
+        self.follow_webrtc()
+    }
+
+    fn follow_webrtc(&self) -> io::Result<()> {
+        for uplink in self.shared.follow_webrtc()? {
+            tokio::spawn(online::follow(Arc::downgrade(&self.shared), uplink, None));
+        }
         Ok(())
+    }
+
+    /// The WebRTC settings, as last set.
+    pub fn webrtc(&self) -> WebRtc {
+        self.shared.webrtc_settings()
+    }
+
+    /// Whether peers may be met over WebRTC now.
+    pub fn webrtc_active(&self) -> bool {
+        self.shared.webrtc()
     }
 
     /// The proxy settings, as last set.
@@ -1066,20 +1228,22 @@ impl Session {
 
     /// Start fetching the info dictionary for a magnet link (BEP 9). The peers in the link
     /// (`x.pe`) and its trackers are used; more can be added to the returned fetch. `space` is
-    /// the one it is for, whose network interfaces it uses.
+    /// the one it is for, whose network interfaces it uses. `via`: the networks to find it on.
     pub fn fetch_metadata(
         &self,
         magnet: &apitorrent_metainfo::Magnet,
         space: Option<&str>,
+        via: Via,
     ) -> crate::metadata::MetadataFetch {
         let peers = magnet
             .peers
             .iter()
-            .filter_map(|p| p.parse::<SocketAddr>().ok())
+            .filter_map(|p| p.parse::<PeerAddr>().ok())
             .collect();
         crate::metadata::start(
             self.shared.clone(),
             space,
+            via,
             magnet.info_hashes,
             &magnet.trackers,
             peers,
@@ -1108,9 +1272,14 @@ impl Session {
         self.shared.config.dht.is_some()
     }
 
-    /// Whether connections to and from `ip` are refused.
-    pub fn is_blocked(&self, ip: std::net::IpAddr) -> bool {
-        self.shared.filter.is_blocked(ip)
+    /// Whether connections to and from `host` are refused.
+    pub fn is_blocked(&self, host: &PeerHost) -> bool {
+        self.shared.filter.is_blocked(host)
+    }
+
+    /// The same, with why.
+    pub fn blocked(&self, host: &PeerHost) -> Option<crate::ban::Blocked> {
+        self.shared.filter.blocked(host)
     }
 
     pub fn add_torrent(&self, params: AddTorrent) -> Result<TorrentHandle, AddError> {
@@ -1126,6 +1295,7 @@ impl Session {
             }
         }
         let private = params.torrent.info.private;
+        let ssl = params.torrent.info.ssl_cert.is_some();
         let claims = Claims::default();
         let (handle, keys) = TorrentActor::spawn(params, self.shared.clone(), claims.clone());
         let mut map = self.shared.torrents.lock().expect("torrent map poisoned");
@@ -1136,10 +1306,14 @@ impl Session {
                 Registered {
                     tx: handle.tx.clone(),
                     private,
+                    ssl,
                     claims: claims.clone(),
                 },
             );
             skeys.insert(key);
+            if ssl {
+                self.shared.ssl_hashes.fetch_add(1, Ordering::Relaxed);
+            }
         }
         Ok(handle)
     }
@@ -1198,7 +1372,7 @@ pub(crate) async fn accept_loop(listener: TcpListener, way: CameIn, shared: Arc<
         };
         match accepted {
             Ok((stream, addr)) => {
-                if shared.filter.is_blocked(addr.ip()) {
+                if shared.filter.is_blocked(&addr.ip().into()) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
@@ -1212,11 +1386,13 @@ pub(crate) async fn accept_loop(listener: TcpListener, way: CameIn, shared: Arc<
                 let from_self = stream.local_addr().is_ok_and(|l| l.ip() == addr.ip());
                 let stream = apitorrent_netif::Connection::new(&net, stream);
                 tokio::spawn(route_incoming(
-                    Box::new(stream),
-                    false,
-                    from_self,
-                    addr,
-                    way.clone(),
+                    Arrival {
+                        stream: Box::new(stream),
+                        transport: Transport::Tcp,
+                        addr: addr.into(),
+                        from_self,
+                        way: way.clone(),
+                    },
                     shared.clone(),
                 ));
             }
@@ -1466,7 +1642,7 @@ pub(crate) async fn utp_accept_loop(
     loop {
         match socket.accept().await {
             Ok((stream, addr)) => {
-                if shared.filter.is_blocked(addr.ip()) {
+                if shared.filter.is_blocked(&addr.ip().into()) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
@@ -1477,11 +1653,13 @@ pub(crate) async fn utp_accept_loop(
                     continue;
                 }
                 tokio::spawn(route_incoming(
-                    Box::new(stream),
-                    true,
-                    false,
-                    addr,
-                    way.clone(),
+                    Arrival {
+                        stream: Box::new(stream),
+                        transport: Transport::Utp,
+                        addr: addr.into(),
+                        from_self: false,
+                        way: way.clone(),
+                    },
                     shared.clone(),
                 ));
             }
@@ -1499,74 +1677,112 @@ struct SkeyIndex(Arc<Shared>, Arc<Uplink>);
 
 impl apitorrent_mse::SkeyLookup for SkeyIndex {
     fn lookup(&self, req2: &[u8; 20]) -> Option<Sha1Hash> {
-        self.0
+        // A statement of its own, so the table is free again before the torrent map is locked:
+        // adding and removing a torrent lock them the other way around.
+        let hash = self
+            .0
             .skeys
             .lock()
             .expect("skey table poisoned")
-            .lookup(req2)
-            // Answering would tell that it is here.
-            .filter(|h| self.0.registered_on(&self.1, h).is_some())
+            .lookup(req2)?;
+        // Answering for a torrent that isn't used here would tell that it exists.
+        self.0
+            .reached_on(&self.1, &hash, false)
+            .is_some()
+            .then_some(hash)
     }
 }
 
-/// Run the encryption handshake if the peer starts one, read its BitTorrent handshake,
-/// and hand the connection to the torrent it names. `from_self`: the connection comes from
-/// one of this machine's own addresses. `way`: the network it came over.
-async fn route_incoming(
-    stream: peer::BoxIo,
-    utp: bool,
-    from_self: bool,
-    addr: SocketAddr,
-    way: CameIn,
-    shared: Arc<Shared>,
-) {
-    let (net, generation) = (way.uplink.net.clone(), way.generation);
-    let route = async move { read_incoming(stream, utp, from_self, addr, way, shared).await };
+/// A connection a peer opened to us.
+pub(crate) struct Arrival {
+    pub stream: peer::BoxIo,
+    pub transport: Transport,
+    pub addr: PeerAddr,
+    /// It comes from one of this machine's own addresses.
+    pub from_self: bool,
+    /// The network it came over.
+    pub way: CameIn,
+}
+
+/// Run the TLS or encryption handshake if the peer starts one, read its BitTorrent handshake,
+/// and hand the connection to the torrent it names.
+pub(crate) async fn route_incoming(arrival: Arrival, shared: Arc<Shared>) {
+    let (net, generation) = (arrival.way.uplink.net.clone(), arrival.way.generation);
+    let addr = arrival.addr.clone();
+    let route = read_incoming(arrival, shared);
     if net.hold_from(generation, route).await.is_err() {
         tracing::debug!(%addr, "incoming connection dropped: the network changed");
     }
 }
 
-async fn read_incoming(
-    stream: peer::BoxIo,
-    utp: bool,
-    from_self: bool,
-    addr: SocketAddr,
-    way: CameIn,
-    shared: Arc<Shared>,
-) {
+async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
+    let Arrival {
+        stream,
+        transport,
+        addr,
+        from_self,
+        way,
+    } = arrival;
     let policy = way.uplink.dialer.encryption();
-    let (mut stream, link, named): (peer::BoxIo, peer::Link, Option<Sha1Hash>) =
-        if policy.accepts_mse() {
-            let config = apitorrent_mse::MseConfig::new(policy);
-            match apitorrent_mse::MseStream::accept(
-                stream,
-                SkeyIndex(shared.clone(), way.uplink.clone()),
-                config,
-            )
-            .await
-            {
-                Ok(s) => {
-                    let link = peer::Link {
-                        utp,
-                        encrypted: s.encryption().is_rc4(),
-                    };
-                    let named = s.info_hash();
-                    (Box::new(s), link, named)
-                }
-                Err(e) => {
-                    tracing::debug!(%addr, error = %e, "incoming connection rejected");
-                    return;
-                }
+    let patience = transport.handshake_timeout();
+    let (stream, is_tls) = if shared.ssl_hashes.load(Ordering::Relaxed) == 0 {
+        (stream, false)
+    } else {
+        match ssl::sniff(stream, patience).await {
+            Ok(looked) => looked,
+            Err(e) => {
+                tracing::debug!(%addr, error = %e, "incoming connection rejected");
+                return;
             }
-        } else {
-            let link = peer::Link {
-                utp,
-                encrypted: false,
-            };
-            (stream, link, None)
+        }
+    };
+    let mut tls: Option<Arc<Tls>> = None;
+    let (mut stream, link, named): (peer::BoxIo, peer::Link, Option<Sha1Hash>) = if is_tls {
+        let find = |hash: &Sha1Hash| shared.tls_on(&way.uplink, hash);
+        match ssl::accept(stream, patience, find).await {
+            Ok((stream, named, with)) => {
+                tls = Some(with);
+                let link = peer::Link {
+                    transport,
+                    encrypted: true,
+                };
+                (stream, link, Some(named))
+            }
+            Err(reason) => {
+                tracing::debug!(%addr, %reason, "incoming connection rejected");
+                return;
+            }
+        }
+    } else if policy.accepts_mse() && !transport.encrypts() {
+        let config = apitorrent_mse::MseConfig::new(policy);
+        match apitorrent_mse::MseStream::accept(
+            stream,
+            SkeyIndex(shared.clone(), way.uplink.clone()),
+            config,
+        )
+        .await
+        {
+            Ok(s) => {
+                let link = peer::Link {
+                    transport,
+                    encrypted: s.encryption().is_rc4(),
+                };
+                let named = s.info_hash();
+                (Box::new(s), link, named)
+            }
+            Err(e) => {
+                tracing::debug!(%addr, error = %e, "incoming connection rejected");
+                return;
+            }
+        }
+    } else {
+        let link = peer::Link {
+            transport,
+            encrypted: transport.encrypts(),
         };
-    let handshake = match peer::read_handshake(&mut stream).await {
+        (stream, link, None)
+    };
+    let handshake = match peer::read_handshake(&mut stream, patience).await {
         Ok(h) => h,
         Err(reason) => {
             tracing::debug!(%addr, %reason, "incoming connection rejected");
@@ -1574,26 +1790,37 @@ async fn read_incoming(
         }
     };
     // A peer got all the way here on its own, whichever torrent it asks for.
-    if !from_self {
+    if let (false, Some(addr)) = (from_self, addr.socket()) {
+        let utp = transport == Transport::Utp;
         way.uplink
             .reach
             .incoming(utp, addr, std::time::Instant::now());
     }
-    // An encrypted connection already named its torrent; the handshake must agree.
-    if named.is_some_and(|h| h != handshake.info_hash) {
+    let torrent = shared.reached_on(&way.uplink, &handshake.info_hash, is_tls);
+    // An encrypted connection already named its torrent; the handshake must agree. A TLS one
+    // may have named a hybrid torrent by its other hash.
+    let agrees = |named: Sha1Hash| {
+        let other = || shared.reached_on(&way.uplink, &named, true);
+        named == handshake.info_hash
+            || is_tls
+                && (torrent.as_ref().zip(other())).is_some_and(|(a, b)| a.tx.same_channel(&b.tx))
+    };
+    if !named.is_none_or(agrees) {
         tracing::debug!(%addr, "incoming connection rejected: handshake names another torrent");
         return;
     }
-    if let Some(torrent) = shared.registered_on(&way.uplink, &handshake.info_hash) {
+    if let Some(torrent) = torrent {
         let _ = torrent
             .tx
-            .send(ActorMsg::Incoming {
+            .send(ActorMsg::Incoming(Box::new(Incoming {
                 stream,
                 handshake,
                 link,
+                tls,
                 addr,
                 way,
-            })
+                met: None,
+            })))
             .await;
     }
 }
@@ -1710,6 +1937,26 @@ pub struct PortAnswers {
     pub families: [Option<Result<bool, String>>; 2],
 }
 
+/// Where the peer port is, and how the internet sees it, for WebRTC's offers.
+pub(crate) fn port_view(uplink: &Uplink) -> PortView {
+    let dht = uplink.dht();
+    let online = uplink.online();
+    let report = reachability(uplink, &online, dht.as_ref());
+    let roamed = uplink.reach.roamed();
+    let external = |of: &crate::reachability::FamilyReport, roamed: bool| {
+        // The DHT's nodes don't say when they saw us there.
+        let recent = of.from_peers.or(of.from_tracker);
+        if roamed { recent } else { of.external_ip }
+    };
+    PortView {
+        listen: online.listen.clone(),
+        external: [
+            external(&report.ipv4, roamed[0]),
+            external(&report.ipv6, roamed[1]),
+        ],
+    }
+}
+
 fn reachability(
     uplink: &Uplink,
     online: &online::Online,
@@ -1731,4 +1978,53 @@ fn reachability(
             .and_then(|m| m.status().external_ip),
     };
     uplink.reach.report(&inputs, std::time::Instant::now())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use apitorrent_mse::SkeyLookup as _;
+
+    use super::*;
+
+    /// Adding a torrent locks the torrents and then the keys. An encrypted peer that arrives
+    /// meanwhile must not hold the keys while it waits for the torrents, or both wait forever.
+    #[tokio::test]
+    async fn an_encrypted_peer_and_a_new_torrent_dont_wait_for_each_other() {
+        let session = Session::start(SessionConfig {
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
+            ..SessionConfig::default()
+        })
+        .await
+        .unwrap();
+        let shared = session.shared.clone();
+        let hash = Sha1Hash([7; 20]);
+        shared.skeys.lock().unwrap().insert(hash);
+        let index = SkeyIndex(shared.clone(), shared.main_uplink().unwrap());
+
+        let torrents = shared.torrents.lock().unwrap();
+        let (started, starts) = std::sync::mpsc::channel();
+        let lookup = std::thread::spawn(move || {
+            started.send(()).unwrap();
+            index.lookup(&apitorrent_mse::req2(&hash))
+        });
+        starts.recv().unwrap();
+        // Long enough for the lookup to be waiting for the torrents.
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!lookup.is_finished(), "it looks at the torrents too");
+        let end = Instant::now() + Duration::from_secs(5);
+        let free = loop {
+            if shared.skeys.try_lock().is_ok() {
+                break true;
+            }
+            if Instant::now() > end {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        drop(torrents);
+        assert_eq!(lookup.join().unwrap(), None, "no such torrent");
+        assert!(free, "the keys were held while waiting for the torrents");
+    }
 }

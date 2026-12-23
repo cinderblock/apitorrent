@@ -1,0 +1,82 @@
+/* Cross-seeding: the matches, in a torrent's dialog and in the settings */
+
+.cross-seed-dialog {
+  width: min(44rem, calc(100vw - 32px));
+}
+
+.cross-seed-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.cross-seed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+
+.cross-seed-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 0;
+}
+
+.cross-seed-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.cross-seed-main {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cross-seed-name {
+  font-weight: 600;
+}
+
+.cross-seed-missing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 7.5em;
+  overflow-y: auto;
+}
+
+/* A path fills its lines instead of breaking after a space in a folder's name. */
+.cross-seed-missing > li {
+  padding-left: 1em;
+  text-indent: -1em;
+  word-break: break-all;
+}
+
+.cross-seed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cross-seed-problems {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
+
+.cross-seed-dialog > .actions {
+  margin-top: 14px;
+}
+
+/* Its line goes from edge to edge, as between the rows above it. */
+.s-card-body > .s-status.cross-seed-progress {
+  margin-inline: 0;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px 0;
+}
+
+.s-card-body > .cross-seed-list {
+  padding-inline: 16px;
+}

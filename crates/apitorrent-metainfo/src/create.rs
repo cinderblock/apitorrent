@@ -65,6 +65,7 @@ pub struct TorrentBuilder {
     web_seeds: Vec<String>,
     private: bool,
     source: Option<String>,
+    ssl_cert: Option<Vec<u8>>,
     comment: Option<String>,
     created_by: Option<String>,
     creation_date: Option<i64>,
@@ -81,6 +82,7 @@ impl TorrentBuilder {
             web_seeds: Vec::new(),
             private: false,
             source: None,
+            ssl_cert: None,
             comment: None,
             created_by: Some(concat!("apitorrent ", env!("CARGO_PKG_VERSION")).to_owned()),
             creation_date: None,
@@ -123,6 +125,13 @@ impl TorrentBuilder {
     #[must_use]
     pub fn private(mut self, private: bool) -> Self {
         self.private = private;
+        self
+    }
+
+    /// Make it an SSL torrent, with the root certificate (PEM) that signs its peers'.
+    #[must_use]
+    pub fn ssl_cert(mut self, pem: impl Into<Vec<u8>>) -> Self {
+        self.ssl_cert = Some(pem.into());
         self
     }
 
@@ -262,6 +271,9 @@ impl TorrentBuilder {
         }
         if let Some(s) = &self.source {
             info = info.insert("source", s.as_str());
+        }
+        if let Some(pem) = &self.ssl_cert {
+            info = info.insert("ssl-cert", pem.clone());
         }
 
         let info_bytes = info.to_bytes();

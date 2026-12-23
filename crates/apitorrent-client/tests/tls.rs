@@ -69,7 +69,7 @@ type Seen = Arc<Mutex<Vec<String>>>;
 /// `/api/v1/sync` (with the right token) with one text message.
 async fn serve(id: Identity) -> (SocketAddr, Seen) {
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .unwrap()

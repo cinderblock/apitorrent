@@ -5,6 +5,7 @@ import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
 import { clientNames, startsAfter } from "./clients";
+import { canCrossSeed } from "./crossSeedModel";
 import { hasTorrentFile } from "./exportTorrents";
 import { looksLikeEpisode } from "./packModel";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
@@ -30,6 +31,7 @@ import {
   IconQueueTop,
   IconQueueUp,
   IconRefresh,
+  IconSearch,
   IconTag,
   IconTracker,
   IconTrash,
@@ -37,6 +39,19 @@ import {
 } from "./Icons";
 
 export type DetailTab = "general" | "files" | "peers" | "trackers";
+
+/**
+ * Whether queue-order moves apply to `torrents`.
+ *
+ * Queue order only affects seeding torrents when a seeding or total active limit
+ * (`maxActiveSeeds` or `maxActive`) is configured. When `seedQueueLimited` is false,
+ * hide queue moves if every selected torrent is seeding.
+ */
+export function shouldShowQueueActions(torrents: readonly TorrentSummary[], seedQueueLimited: boolean): boolean {
+  if (torrents.length === 0) return false;
+  if (seedQueueLimited) return true;
+  return torrents.some((t) => t.state !== "seeding");
+}
 
 /**
  * Right-click selection rule:
@@ -75,6 +90,8 @@ export function buildTorrentMenuHeader(torrents: readonly TorrentSummary[]): Con
 
 export interface TorrentMenuActions {
   mayWrite: boolean;
+  /** Whether queue limits apply to seeding torrents (maxActiveSeeds > 0 or maxActive > 0). */
+  seedQueueLimited?: boolean;
   /** Available labels in the current space. */
   labels: readonly string[];
   /** Tags in use in the current space. */
@@ -85,6 +102,8 @@ export interface TorrentMenuActions {
   webBrowseUrl: string | null;
   /** The server sends files itself, to whoever may see the torrent. */
   sendsFiles: boolean;
+  /** The server can look for torrents on other indexers. */
+  crossSeeds: boolean;
   onResume: (ids: string[]) => void;
   onPause: (ids: string[]) => void;
   /** Run them whatever the queue says, or (`on` false) let it decide again. */
@@ -102,6 +121,8 @@ export interface TorrentMenuActions {
   onRename: (id: string) => void;
   /** Make one torrent of these; of one episode, the rest of its season comes along. */
   onMakePack: (ids: string[]) => void;
+  /** Look for it on other indexers. */
+  onCrossSeed: (id: string) => void;
   /** Save their `.torrent` files. */
   onExport: (torrents: TorrentSummary[]) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
@@ -307,6 +328,15 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         onSelect: () => actions.onMakePack(ids),
       });
     }
+    if (single && actions.crossSeeds && canCrossSeed(single)) {
+      entries.push({
+        kind: "action",
+        id: "cross-seed",
+        label: tr`Cross-seed…`,
+        icon: <IconSearch size={14} />,
+        onSelect: () => actions.onCrossSeed(single.id),
+      });
+    }
     const files = torrents.filter(hasTorrentFile).length;
     entries.push({
       kind: "action",
@@ -392,42 +422,44 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       items: tagItems,
     });
 
-    entries.push({
-      kind: "submenu",
-      id: "queue",
-      label: tr`Queue`,
-      icon: <IconQueue size={14} />,
-      items: [
-        {
-          kind: "action",
-          id: "queue-top",
-          label: tr`Move to top`,
-          icon: <IconQueueTop size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "top"),
-        },
-        {
-          kind: "action",
-          id: "queue-up",
-          label: tr`Move up`,
-          icon: <IconQueueUp size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "up"),
-        },
-        {
-          kind: "action",
-          id: "queue-down",
-          label: tr`Move down`,
-          icon: <IconQueueDown size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "down"),
-        },
-        {
-          kind: "action",
-          id: "queue-bottom",
-          label: tr`Move to bottom`,
-          icon: <IconQueueBottom size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "bottom"),
-        },
-      ],
-    });
+    if (shouldShowQueueActions(torrents, actions.seedQueueLimited ?? false)) {
+      entries.push({
+        kind: "submenu",
+        id: "queue",
+        label: tr`Queue`,
+        icon: <IconQueue size={14} />,
+        items: [
+          {
+            kind: "action",
+            id: "queue-top",
+            label: tr`Move to top`,
+            icon: <IconQueueTop size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "top"),
+          },
+          {
+            kind: "action",
+            id: "queue-up",
+            label: tr`Move up`,
+            icon: <IconQueueUp size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "up"),
+          },
+          {
+            kind: "action",
+            id: "queue-down",
+            label: tr`Move down`,
+            icon: <IconQueueDown size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "down"),
+          },
+          {
+            kind: "action",
+            id: "queue-bottom",
+            label: tr`Move to bottom`,
+            icon: <IconQueueBottom size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "bottom"),
+          },
+        ],
+      });
+    }
     entries.push({ kind: "separator" });
   }
 

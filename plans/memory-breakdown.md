@@ -73,10 +73,23 @@ Split the resident memory the OS reports into parts that are each measured, not 
     the raw info dictionary (12cd56ee). On the seedbox: metadata 130 → 71 MiB. The process
     was at 323 MiB (102 of it kept by the allocator), but only minutes after a restart
     and with 3 connections, so expect more once it has run for a while.
-14. [ ] **Current:** give freed memory back (the user's yes, 2026-12-21):
+14. [x] Give freed memory back (the user's yes, 2026-12-21):
     `apitorrent_memory::keep_trimmed`, a thread in the daemon and the desktop app that looks
     once a minute and calls `malloc_trim(0)` when spare memory has grown by 32 MiB since the
-    last trim. glibc only. Left: push, deploy, read the seedbox after a few hours.
+    last trim. glibc only (1a9c55e9). On the seedbox since 2026-12-21 11:30 AM PST: levelled off at
+    447 MiB after 1 h 45 (588 before); what the allocator keeps rises and falls, 64-151.
+15. [x] Cap glibc at 4 pools (`limit_pools`, 2fc9f502). On the seedbox since 2026-12-21 3:48 PM PST:
+    305-355 MiB from 28 minutes to 2 h 24 after the start, without growing (588 at two hours
+    before steps 14 and 15).
+16. [ ] **Now:** slimmer per-torrent state (the user's yes, 2026-12-22). Written, engine tests
+    running; not pushed.
+    - The picker's per-piece tables (`PerPiece`) exist only while pieces differ, so a seed has
+      none.
+    - The part store's slot table lists only the pieces that have a slot.
+    - A torrent's three copies of its file table are one; v1-only torrents have no v2 file
+      table; paths are kept once, relative to the torrent's folder.
+    - Still to do: measure each torrent's task and message queues, which the hover counts under
+      "Everything else".
 
 ## Findings
 
@@ -147,8 +160,9 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   - The benchmark suite's idle test (S5, 1,000 seeding torrents of 64 KiB, no peers,
     anonymous memory, median of 5): apitorrent 106 -> 73.9 MiB with the picker, v2 table
     and piece hash fixes (4f6352d -> eeec0354). Others: Transmission 16.5, rTorrent 30.0,
-    rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000 only the old build is measured
-    (906 MiB, the most of all); the rerun is in progress.
+    rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000: 906 -> 449 MiB, between
+    rqbit (432) and Deluge (511); qBittorrent 536, rTorrent 268, Transmission 135. Both are
+    before steps 14 and 15.
   - The seedbox, 9:27 AM PST, 2 h after a restart: 588 MiB. Default 93.2, delugex 56.6, plugins
     3.4, server 58.2, program 32.8, freed but kept 344 (it was 102 MiB just after the
     previous restart). Anonymous: 555 MiB for 899 torrents, 48 connections. The two Deluge daemons
@@ -159,12 +173,24 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   non-stop): 1-44 ms per trim, off the runtime. The longest stall in the other threads was
   17-35 ms with a trim and 18-33 ms without, so too noisy to see any effect of the trim.
   Kept memory 88 -> 26 MiB, and 26-29 after more churn.
+- Fewer glibc pools (the build host, 900 torrents; MiB kept after churn, then after a trim):
+  default 88 / 25, 8 pools 75 / 11, 4 pools 11 / 6, 2 pools 68 / 5. The seedbox had 53 pools.
+  Engine throughput test, medians of three passes, busy machine (load 15-18), MiB/s:
+  default TCP 479, 435, 708 (4 leechers 1075, 836, 1482), uTP 140, 134, 161; 4 pools TCP 529,
+  552, 569 (975, 993, 1273), uTP 124, 155, 161. No consistent difference; too noisy for a
+  small one. The seedbox uses no transparent huge pages (`madvise`), so those play no part.
 - Spare memory is counted as private minus Rust's live allocations, so V8, SQLite and
   stacks are in it. What a trim leaves becomes the floor, so those don't cause trims.
 
+- The seedbox, 2026-12-22, from a backup of its database: 903 torrents, 36,698 files, 3.07 M
+  pieces, 2.5 MB of relative paths, no v2. Of the 68 MiB of state, the tables of 14 bytes a
+  piece are about 43 MiB (estimate), and per-file data about 18 MiB (estimate: 3 x 24 bytes of
+  layout, 56 of hash table, two full paths and the slot).
+
 ## Open questions
 
-None.
+1. After step 16, keep idle torrents' metadata on disk and read it when a peer connects (71 MiB
+   on the seedbox)? It costs a small disk read when a torrent wakes up. Recommended: yes.
 
 Answered: plugin runtimes stay separate (all of the seedbox's plugins take under 20 MiB).
 

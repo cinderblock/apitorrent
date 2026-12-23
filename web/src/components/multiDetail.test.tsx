@@ -18,7 +18,8 @@ function makeSummary(id: string, overrides: Partial<TorrentSummary> = {}): Torre
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
-    allSkipped: false,
+    reservation: null,
+    allSkipped: false, certificateProblem: null, network: "internet",
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",
@@ -106,7 +107,7 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
-    superSeed: false,
+    superSeed: false, ssl: null,
     ...overrides,
   };
 }
@@ -190,6 +191,41 @@ describe("FilesTreeTab", () => {
     expect(html).toContain("2 torrents");
     expect(html).toContain("Pack A");
     expect(html).toContain("Pack B");
+  });
+
+  test("uses Keep/Skip instead of Low/Normal/High for completed files and folders, while keeping priorities for incomplete files", () => {
+    const seeding = makeSummary("t1", { name: "Done", state: "seeding", progress: 1 });
+    const doneDetail = makeDetail(seeding, {
+      files: [
+        makeFile({ index: 0, path: "Album/track1.flac", length: 1000, progress: 1, priority: 4 }),
+        makeFile({ index: 1, path: "Album/track2.flac", length: 1000, progress: 1, priority: 0 }),
+      ],
+    });
+    const doneHtml = renderToStaticMarkup(
+      <FilesTreeTab sources={[{ summary: seeding, detail: doneDetail }]} refetch={noop} readOnly={false} initialViewMode="tree" />,
+    );
+    expect(doneHtml).toContain("Keep all");
+    expect(doneHtml).toContain("Skip all");
+    expect(doneHtml).not.toContain("All high");
+    expect(doneHtml).toContain('aria-label="Keep or skip track1.flac"');
+    expect(doneHtml).not.toContain(">High</option>");
+    expect(doneHtml).not.toContain(">Low</option>");
+
+    const downloading = makeSummary("t2", { name: "Partial", state: "downloading", progress: 0.5 });
+    const partialDetail = makeDetail(downloading, {
+      files: [
+        makeFile({ index: 0, path: "Pack/part1.bin", length: 1000, progress: 0.3, priority: 4 }),
+        makeFile({ index: 1, path: "Pack/part2.bin", length: 1000, progress: 1, priority: 4 }),
+      ],
+    });
+    const partialHtml = renderToStaticMarkup(
+      <FilesTreeTab sources={[{ summary: downloading, detail: partialDetail }]} refetch={noop} readOnly={false} initialViewMode="tree" />,
+    );
+    expect(partialHtml).toContain("All high");
+    expect(partialHtml).toContain("Priority of part1.bin");
+    expect(partialHtml).toContain("Keep or skip part2.bin");
+    expect(partialHtml).toContain(">High</option>");
+    expect(partialHtml).toContain(">Keep</button>");
   });
 });
 

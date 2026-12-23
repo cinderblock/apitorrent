@@ -5,6 +5,9 @@
 //! being loaded, a long list sent to the web UI) can come to hold more spare memory than
 //! memory in use. [`keep_trimmed`] watches for that and asks glibc to return it.
 //!
+//! A trim returns whole pages, so every pool keeps the pages where something small is still
+//! in use. [`limit_pools`] has the threads share a few pools, which leaves far fewer.
+//!
 //! Only on glibc: other allocators return memory on their own, or have no such call.
 
 use std::time::Duration;
@@ -14,6 +17,21 @@ const CHECK_EVERY: Duration = Duration::from_mins(1);
 
 /// How far the spare memory may grow past what the last trim couldn't return.
 const SLACK: u64 = 32 * 1024 * 1024;
+
+/// How many pools the threads share. Four left as little behind after a trim as two did, and
+/// transfers over loopback were as fast as with glibc's own limit (eight per core).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const POOLS: i32 = 4;
+
+/// Have the threads share a few of glibc's memory pools. Call it before any thread starts:
+/// pools already made stay. `MALLOC_ARENA_MAX` in the environment wins. Does nothing where
+/// the allocator isn't glibc's.
+pub fn limit_pools() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+        imp::limit_pools(POOLS);
+    }
+}
 
 /// Decides when a trim is worth it.
 ///
@@ -91,6 +109,12 @@ mod imp {
         // SAFETY: thread-safe, and touches only memory that is already free. 0 is how much
         // to leave at the top of the main pool.
         unsafe { libc::malloc_trim(0) };
+    }
+
+    pub(super) fn limit_pools(most: i32) {
+        // SAFETY: sets one of the allocator's own numbers, under its lock. It can only refuse
+        // a number out of range, and then keeps its default.
+        unsafe { libc::mallopt(libc::M_ARENA_MAX, most) };
     }
 }
 

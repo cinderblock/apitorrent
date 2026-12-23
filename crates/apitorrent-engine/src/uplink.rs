@@ -4,22 +4,31 @@
 //!
 //! An uplink no set uses now is on standby: its [`Net`] refuses everything, and it has nothing
 //! open.
+//!
+//! I2P is one too (see [`crate::i2p`]). It has an [`Overlay`] in place of sockets, so none of
+//! the above is ever open there.
 
 use std::collections::HashSet;
 use std::io;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
-use apitorrent_tracker::{Http, Strict, TrackerClient, TrackerConfig};
+use apitorrent_tracker::ws::{Seek, WebSocketTrackers, is_websocket};
+use apitorrent_tracker::{
+    AnnounceRequest, AnnounceResponse, Http, Strict, TrackerClient, TrackerConfig,
+};
 use apitorrent_wire::PeerId;
 
+use crate::address::PeerAddr;
 use crate::online::Online;
-use crate::peer::Dialer;
+use crate::peer::{Dialer, Overlay};
 use crate::reachability::Reachability;
 use crate::session::SessionConfig;
+use crate::webrtc;
 
 /// Who we are to trackers and peers. Each uplink has its own, so nobody can tell from it that
 /// two addresses are ours, and a tracker that goes by peer id lists both.
@@ -37,6 +46,42 @@ impl Identity {
             peer_id: PeerId::azureus(*b"AT", version, rand::random()),
             key: rand::random(),
         }
+    }
+
+    /// One that doesn't say which client we are.
+    pub(crate) fn anonymous() -> Self {
+        Self {
+            peer_id: PeerId(rand::random()),
+            key: rand::random(),
+        }
+    }
+}
+
+/// What a tracker answered.
+#[derive(Debug)]
+pub(crate) struct Told {
+    /// Its peers are those with IP addresses.
+    pub(crate) response: AnnounceResponse,
+    pub(crate) elsewhere: Vec<PeerAddr>,
+}
+
+impl From<AnnounceResponse> for Told {
+    fn from(response: AnnounceResponse) -> Self {
+        Self {
+            response,
+            elsewhere: Vec::new(),
+        }
+    }
+}
+
+impl Told {
+    pub(crate) fn peer_count(&self) -> usize {
+        self.response.peers.len() + self.elsewhere.len()
+    }
+
+    pub(crate) fn into_peers(self) -> impl Iterator<Item = PeerAddr> {
+        let peers = self.response.peers.into_iter().map(PeerAddr::from);
+        peers.chain(self.elsewhere)
     }
 }
 
@@ -62,6 +107,8 @@ pub(crate) struct Uplink {
     saved_dht: Mutex<Option<Vec<u8>>>,
     /// Evidence of whether peers on the internet can reach us here.
     pub(crate) reach: Arc<Reachability>,
+    /// WebSocket trackers, and what meeting the peers they bring needs.
+    pub(crate) rtc: webrtc::Side,
 }
 
 /// What every uplink of a session has in common.
@@ -71,9 +118,33 @@ pub(crate) struct Common<'a> {
     pub(crate) peer_proxy: Arc<Mutex<Option<Arc<Proxy>>>>,
     pub(crate) tracker_proxy: Option<Proxy>,
     pub(crate) ours: Arc<RwLock<HashSet<PeerId>>>,
+    /// Whether peers may be met over WebRTC now.
+    pub(crate) webrtc: bool,
+}
+
+/// The ids of overlays count down from here, those of interfaces up from 0.
+const LAST_ID: u32 = u32::MAX;
+
+/// Whether an uplink's id is an overlay's.
+pub(crate) fn is_overlay(id: u32) -> bool {
+    id > LAST_ID - 16
 }
 
 impl Uplink {
+    /// The `n`th overlay: a network inside something else's connections.
+    pub(crate) fn overlay(
+        n: u32,
+        net: Net,
+        overlay: Arc<dyn Overlay>,
+        identity: Identity,
+        common: &Common<'_>,
+    ) -> io::Result<Self> {
+        let mut uplink = Self::new(LAST_ID - n, None, net, identity, 0, common)?;
+        let dialer = Arc::get_mut(&mut uplink.dialer).expect("nobody else has it yet");
+        dialer.overlay = Some(overlay);
+        Ok(uplink)
+    }
+
     pub(crate) fn new(
         id: u32,
         interface: Option<String>,
@@ -82,8 +153,12 @@ impl Uplink {
         port: u16,
         common: &Common<'_>,
     ) -> io::Result<Self> {
-        let tracker =
-            TrackerClient::on(net.clone(), TrackerConfig::default()).map_err(io::Error::other)?;
+        let trackers = TrackerConfig::default();
+        let websocket =
+            WebSocketTrackers::new(net.clone(), &trackers.user_agent, trackers.connect_timeout)
+                .map_err(io::Error::other)?;
+        websocket.set_on(common.webrtc);
+        let tracker = TrackerClient::on(net.clone(), trackers).map_err(io::Error::other)?;
         tracker
             .set_proxy(common.tracker_proxy.clone())
             .map_err(io::Error::other)?;
@@ -103,6 +178,7 @@ impl Uplink {
             reach: reach.clone(),
             proxy: common.peer_proxy.clone(),
             ours: common.ours.clone(),
+            overlay: None,
         });
         Ok(Self {
             id,
@@ -117,6 +193,7 @@ impl Uplink {
             holds_port: AtomicBool::new(false),
             saved_dht: Mutex::new(None),
             reach,
+            rtc: webrtc::Side::new(websocket),
         })
     }
 
@@ -162,6 +239,40 @@ impl Uplink {
             .unwrap_or_else(PoisonError::into_inner) = Some(state);
     }
 
+    /// Announce to a tracker on this network.
+    pub(crate) async fn announce(&self, url: &str, req: &AnnounceRequest) -> Result<Told, String> {
+        if let Some(overlay) = &self.dialer.overlay {
+            overlay.announce(url, req).await
+        } else {
+            let told = self.tracker.announce(url, req).await;
+            told.map(Told::from).map_err(|e| e.to_string())
+        }
+    }
+
+    /// The addresses packets leave from, IPv4 and IPv6. To be looked at before anything about
+    /// our public address is learned or used: on an interface of its own, the network says when
+    /// that changes, but with any interface, only this does (see
+    /// [`Reachability::leaves_from`]).
+    pub(crate) fn sources(&self) -> [Option<IpAddr>; 2] {
+        if self.is_overlay() {
+            return [None, None];
+        }
+        let sources = [false, true].map(|v6| webrtc::source(&self.net, v6));
+        if !self.net.is_bound() {
+            self.reach.leaves_from(sources, Instant::now());
+        }
+        sources
+    }
+
+    pub(crate) fn is_overlay(&self) -> bool {
+        self.dialer.overlay.is_some()
+    }
+
+    /// Whether peers with this kind of address are on this network, up or not.
+    pub(crate) fn speaks(&self, peer: &PeerAddr) -> bool {
+        self.is_overlay() == peer.is_i2p()
+    }
+
     /// The web seed HTTP client.
     pub(crate) fn http(&self) -> Http {
         self.http
@@ -174,12 +285,33 @@ impl Uplink {
         *self.http.write().unwrap_or_else(PoisonError::into_inner) = http;
     }
 
-    /// Whether connections to one family can go this way now.
-    pub(crate) fn reaches(&self, v6: bool) -> bool {
-        self.net
-            .state()
-            .link()
-            .is_ok_and(|l| l.is_none_or(|l| l.source(v6).is_some()))
+    /// Send a tracker a `stopped`.
+    pub(crate) async fn say_goodbye(
+        &self,
+        url: &str,
+        stopped: AnnounceRequest,
+    ) -> Result<Told, String> {
+        if !is_websocket(url) {
+            return self.announce(url, &stopped).await;
+        }
+        let trackers = &self.rtc.trackers;
+        let told = trackers.announce(url, stopped, Seek::nobody()).await;
+        told.map(Told::from).map_err(|e| e.to_string())
+    }
+
+    /// Whether a peer can be reached this way now, going by its kind of address.
+    pub(crate) fn reaches(&self, peer: &PeerAddr) -> bool {
+        match peer {
+            _ if !self.speaks(peer) => false,
+            PeerAddr::Ip(addr) => self.net.state().link().is_ok_and(|link| {
+                link.is_none_or(|l| l.source(addr.is_ipv6()).is_some())
+                    // The proxy reaches both families.
+                    || self.dialer.proxy().is_some()
+            }),
+            PeerAddr::I2p(_) => self.net.is_up(),
+            // It is where it was met, and isn't dialed.
+            PeerAddr::WebRtc(_) => false,
+        }
     }
 }
 
@@ -203,9 +335,39 @@ impl Uplink {
             peer_proxy: Arc::default(),
             tracker_proxy: None,
             ours: Arc::default(),
+            webrtc: true,
         };
         let name = Some(format!("test{id}"));
         let identity = Identity::random();
         Arc::new(Self::new(id, name, Net::unbound(), identity, 6881, &common).unwrap())
+    }
+
+    /// An overlay that is up, and reaches nobody.
+    pub(crate) fn overlay_for_test() -> Arc<Self> {
+        #[derive(Debug)]
+        struct Nowhere;
+        impl Overlay for Nowhere {
+            fn connect<'a>(&'a self, _: &'a PeerAddr) -> crate::peer::Connecting<'a> {
+                Box::pin(async { Err("nowhere".to_owned()) })
+            }
+            fn announce<'a>(
+                &'a self,
+                _: &'a str,
+                _: &'a AnnounceRequest,
+            ) -> crate::peer::Announcing<'a> {
+                Box::pin(async { Err("nowhere".to_owned()) })
+            }
+        }
+        let common = Common {
+            config: &SessionConfig::default(),
+            encryption: Arc::default(),
+            peer_proxy: Arc::default(),
+            tracker_proxy: None,
+            ours: Arc::default(),
+            webrtc: false,
+        };
+        let identity = Identity::anonymous();
+        let net = Net::overlay();
+        Arc::new(Self::overlay(0, net, Arc::new(Nowhere), identity, &common).unwrap())
     }
 }

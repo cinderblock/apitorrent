@@ -24,8 +24,10 @@ mod authn;
 mod automation_routes;
 mod backup_routes;
 mod base_path;
+mod certificate_routes;
 mod content_routes;
 mod create_routes;
+mod cross_seed_routes;
 mod download;
 mod embed;
 mod filter_routes;
@@ -35,11 +37,14 @@ mod library_routes;
 mod link_routes;
 mod listen;
 mod log_routes;
+mod mcp;
+mod media_routes;
 mod metrics;
 mod openapi;
 mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
+mod read_only_folder_routes;
 mod routes;
 mod search_routes;
 mod space;
@@ -47,6 +52,7 @@ mod space_routes;
 mod sync;
 mod tls;
 mod trash_routes;
+mod tv;
 mod update_routes;
 mod user_routes;
 mod webui;
@@ -57,6 +63,7 @@ pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
 pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
+pub use tv::serve_tvs;
 pub use update_routes::{UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
 use std::net::{IpAddr, SocketAddr};
@@ -66,7 +73,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, header};
-use axum::routing::get;
+use axum::routing::{any, get};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt as _};
@@ -241,6 +248,7 @@ pub(crate) struct AppState {
     pub(crate) started_at: u64,
     /// The torrents' files on their way out.
     pub(crate) slots: content_routes::Slots,
+    pub(crate) checksums: zip_stream::Checksums,
 }
 
 /// Build the router. Exposed separately from [`Server`] for tests and embedding.
@@ -269,14 +277,20 @@ pub(crate) fn build_router(
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
         slots: content_routes::Slots::default(),
+        checksums: zip_stream::Checksums::default(),
     };
     let signed_in = || axum::middleware::from_fn_with_state(state.clone(), authn::layer);
     let api = Router::from(api())
         .fallback(routes::not_found)
         .layer(signed_in());
+    let mcp = mcp::router(state.clone(), api.clone().with_state(state.clone()));
     let mut app = Router::new()
         .route("/health", get(health))
         .route("/metrics", get(metrics::handler).layer(signed_in()))
+        .merge(mcp.layer(signed_in()))
+        // Programs look here for how to sign in. There is nothing, and the web UI's page would
+        // say otherwise.
+        .route("/.well-known/{*path}", any(routes::not_found))
         .nest("/api/v1", api);
     let under_base = axum::middleware::from_fn(base_path::web_ui);
     match &config.web_ui {
@@ -359,7 +373,11 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::pieces))
         .routes(routes!(content_routes::file))
         .routes(routes!(content_routes::archive))
+        .routes(routes!(content_routes::contents))
+        .routes(routes!(content_routes::set_archive_files))
+        .routes(routes!(content_routes::archived_file))
         .merge(link_routes::router())
+        .merge(media_routes::router())
         .routes(routes!(routes::pause))
         .routes(routes!(routes::resume))
         .routes(routes!(routes::recheck))
@@ -387,11 +405,15 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_super_seed))
         .routes(routes!(routes::set_move_completed))
         .routes(routes!(routes::set_unpack, routes::unpack_now))
+        .routes(routes!(routes::set_archive_password))
         .routes(routes!(routes::set_name))
         .routes(routes!(routes::rename))
         .routes(routes!(routes::set_label))
         .routes(routes!(routes::set_tags))
         .routes(routes!(routes::set_trackers))
+        .merge(certificate_routes::router())
+        .routes(routes!(routes::set_network))
+        .routes(routes!(routes::add_peers))
         .routes(routes!(routes::queue_move))
         .routes(routes!(routes::force_start))
         .routes(routes!(routes::find_clients))
@@ -419,6 +441,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::refresh_blocklist))
         .routes(routes!(log_routes::lines))
         .routes(routes!(log_routes::file))
+        .routes(routes!(read_only_folder_routes::status))
         .routes(routes!(trash_routes::status))
         .routes(routes!(trash_routes::empty))
         .routes(routes!(trash_routes::put_back))
@@ -439,6 +462,9 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(search_routes::sources))
         .routes(routes!(search_routes::start))
         .routes(routes!(search_routes::state, search_routes::end))
+        .routes(routes!(cross_seed_routes::overview))
+        .routes(routes!(cross_seed_routes::state, cross_seed_routes::start))
+        .routes(routes!(cross_seed_routes::add, cross_seed_routes::dismiss))
         .routes(routes!(library_routes::status))
         .routes(routes!(library_routes::dedupe))
         .routes(routes!(library_routes::add_folder))

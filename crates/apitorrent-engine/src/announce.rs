@@ -30,11 +30,13 @@
 //!   stop therefore never repeats bytes the `stopped` already reported, which trackers
 //!   that credit a new peer's first announce would count twice.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_tracker::ws::is_websocket;
 use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
@@ -71,14 +73,20 @@ impl Totals {
 /// One announce to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Job {
-    pub lane: usize,
-    pub tier: usize,
+    /// No other has the same, so an answer that comes late isn't taken for a later one's.
+    pub id: u64,
     pub url: String,
     pub info_hash: Sha1Hash,
     pub event: AnnounceEvent,
     pub tracker_id: Option<String>,
     /// What to report: the bytes since this tracker session's `started`.
     pub report: Totals,
+}
+
+/// A new [`Job::id`].
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// A tracker's latest status, for display.
@@ -99,6 +107,18 @@ pub struct TrackerStatus {
     pub next: Option<Instant>,
     /// Until when the tracker wants no announce, not even one asked for by hand.
     pub not_before: Option<Instant>,
+    /// The torrent can't use it now, so nothing is ever sent there.
+    pub unused: bool,
+}
+
+impl TrackerStatus {
+    /// Of one that nothing speaks to now.
+    pub(crate) fn idle(url: &str, tier: usize, unused: bool) -> Self {
+        Self {
+            unused,
+            ..fresh_status(url, tier)
+        }
+    }
 }
 
 /// What asking for an announce right away did, by tracker URL.
@@ -141,6 +161,8 @@ struct Tier {
     /// A `stopped` to `urls[current]` is under way; nothing else goes until it is answered
     /// or `next` passes.
     stopping: bool,
+    /// Whose answer it waits for, while `in_flight` or `stopping`.
+    awaits: u64,
     status: Vec<TrackerStatus>,
 }
 
@@ -161,6 +183,7 @@ impl Tier {
             tracker_id: None,
             base: None,
             stopping: false,
+            awaits: 0,
             status,
         }
     }
@@ -191,6 +214,7 @@ impl Tier {
             .unwrap_or(0);
         self.in_flight = flying.is_some() && prev.in_flight;
         self.stopping = flying.is_some() && prev.stopping;
+        self.awaits = prev.awaits;
         self.base = prev.base;
         self.status = urls
             .iter()
@@ -225,6 +249,7 @@ fn fresh_status(url: &str, tier: usize) -> TrackerStatus {
         quirks: Vec::new(),
         next: None,
         not_before: None,
+        unused: false,
     }
 }
 
@@ -357,9 +382,9 @@ impl Announcer {
         allowed: impl Fn(&str) -> bool,
     ) -> Vec<Job> {
         let mut jobs = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let reports = lane.reports;
-            for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
+            for tier in &mut lane.tiers {
                 if tier.stopping {
                     if tier.next > now {
                         continue;
@@ -379,9 +404,9 @@ impl Announcer {
                 };
                 let base = *tier.base.get_or_insert(totals);
                 tier.in_flight = true;
+                tier.awaits = next_id();
                 jobs.push(Job {
-                    lane: lane_index,
-                    tier: tier_index,
+                    id: tier.awaits,
                     url: tier.urls[tier.current].clone(),
                     info_hash: lane.info_hash,
                     event,
@@ -393,7 +418,14 @@ impl Announcer {
         jobs
     }
 
-    pub(crate) fn on_success(&mut self, job: &Job, resp: &AnnounceResponse, now: Instant) {
+    /// `peers`: how many it named.
+    pub(crate) fn on_success(
+        &mut self,
+        job: &Job,
+        resp: &AnnounceResponse,
+        peers: usize,
+        now: Instant,
+    ) {
         let Some(tier) = self.tier(job) else { return };
         if job.event == AnnounceEvent::Stopped {
             tier.stopping = false;
@@ -423,7 +455,8 @@ impl Announcer {
             .clamp(MIN_INTERVAL, MAX_INTERVAL);
         tier.next = now + wait;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
-            s.peers = Some(u32::try_from(resp.peers.len()).unwrap_or(u32::MAX));
+            // A WebSocket tracker names none. It introduces them, one at a time.
+            s.peers = (!is_websocket(&job.url)).then(|| u32::try_from(peers).unwrap_or(u32::MAX));
             s.seeders = resp.seeders;
             s.leechers = resp.leechers;
             s.error = None;
@@ -474,6 +507,26 @@ impl Announcer {
             tier.in_flight = false;
             tier.next = now;
         }
+    }
+
+    /// The WebSocket trackers `which` accepts have forgotten us, with the connection to them,
+    /// say. They bring nobody until they hear from us again.
+    pub(crate) fn forgotten(&mut self, which: impl Fn(&str) -> bool) {
+        for tier in self.lanes.iter_mut().flat_map(|l| l.tiers.iter_mut()) {
+            let theirs = |s: &&mut TrackerStatus| is_websocket(&s.url) && which(&s.url);
+            for s in tier.status.iter_mut().filter(theirs) {
+                s.not_before = None;
+            }
+        }
+    }
+
+    /// Whether this is a tracker it announces a hash to, rather than one it lists for later, or
+    /// doesn't list.
+    pub(crate) fn is_at(&self, url: &str, hash: Sha1Hash) -> bool {
+        let lanes = self.lanes.iter().filter(|l| l.info_hash == hash);
+        lanes
+            .flat_map(|l| &l.tiers)
+            .any(|t| t.urls[t.current] == url)
     }
 
     /// Announce as soon as each tracker allows: make the tiers whose current tracker
@@ -531,16 +584,27 @@ impl Announcer {
     /// `totals`. Pass each job's result to [`Announcer::on_success`] or
     /// [`Announcer::on_failure`].
     pub(crate) fn stop(&mut self, now: Instant, totals: Totals) -> Vec<Job> {
+        self.stop_at(now, totals, |_| true)
+    }
+
+    /// The same, for the tiers whose current tracker `which` accepts.
+    pub(crate) fn stop_at(
+        &mut self,
+        now: Instant,
+        totals: Totals,
+        which: impl Fn(&str) -> bool,
+    ) -> Vec<Job> {
         let mut jobs = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let reports = lane.reports;
-            for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
+            let there = |t: &&mut Tier| which(&t.urls[t.current]);
+            for tier in lane.tiers.iter_mut().filter(there) {
                 if tier.stopping {
                     // Already stopped, and waiting for that answer.
                 } else if tier.started || tier.in_flight {
+                    tier.awaits = next_id();
                     jobs.push(Job {
-                        lane: lane_index,
-                        tier: tier_index,
+                        id: tier.awaits,
                         url: tier.urls[tier.current].clone(),
                         info_hash: lane.info_hash,
                         event: AnnounceEvent::Stopped,
@@ -633,12 +697,11 @@ impl Announcer {
             self.lanes.push(lane);
         }
         let mut stops = Vec::new();
-        for (lane_index, lane) in old.into_iter().enumerate() {
-            for (tier_index, t) in lane.tiers.into_iter().enumerate() {
+        for lane in old {
+            for t in lane.tiers {
                 if (t.started || t.in_flight) && !t.stopping {
                     stops.push(Job {
-                        lane: lane_index,
-                        tier: tier_index,
+                        id: next_id(),
                         url: t.urls[t.current].clone(),
                         info_hash: lane.info_hash,
                         event: AnnounceEvent::Stopped,
@@ -664,7 +727,7 @@ impl Announcer {
     ) -> Vec<Job> {
         let mut rng = rand::rng();
         let mut stops = Vec::new();
-        for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+        for lane in &mut self.lanes {
             let mut old: Vec<Option<Tier>> = std::mem::take(&mut lane.tiers)
                 .into_iter()
                 .map(Some)
@@ -683,13 +746,12 @@ impl Announcer {
                 }
                 lane.tiers.push(tier);
             }
-            for (tier_index, t) in old.into_iter().enumerate() {
+            for t in old {
                 let Some(t) = t.filter(|t| (t.started || t.in_flight) && !t.stopping) else {
                     continue;
                 };
                 stops.push(Job {
-                    lane: lane_index,
-                    tier: tier_index,
+                    id: next_id(),
                     url: t.urls[t.current].clone(),
                     info_hash: lane.info_hash,
                     event: AnnounceEvent::Stopped,
@@ -703,22 +765,10 @@ impl Announcer {
 
     /// The tier waiting for this job's answer. Tiers move when they are retargeted (and
     /// lanes when they are fitted), and a stop forgets announces under way, so it is found
-    /// by what it waits for, not by its index; an answer nothing waits for is ignored.
+    /// by what it waits for, not by its place; an answer nothing waits for is ignored.
     fn tier(&mut self, job: &Job) -> Option<&mut Tier> {
-        let lane = self
-            .lanes
-            .iter_mut()
-            .find(|l| l.info_hash == job.info_hash)?;
-        let stop = job.event == AnnounceEvent::Stopped;
-        let waiting = |t: &Tier| {
-            (if stop { t.stopping } else { t.in_flight }) && t.urls[t.current] == job.url
-        };
-        let at = if lane.tiers.get(job.tier).is_some_and(waiting) {
-            job.tier
-        } else {
-            lane.tiers.iter().position(waiting)?
-        };
-        lane.tiers.get_mut(at)
+        let waits = |t: &&mut Tier| (t.in_flight || t.stopping) && t.awaits == job.id;
+        self.lanes.iter_mut().flat_map(|l| &mut l.tiers).find(waits)
     }
 }
 
@@ -758,23 +808,23 @@ mod tests {
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].event, AnnounceEvent::Started);
         assert!(a.due(t0, NONE).is_empty(), "in flight");
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
         assert!(a.due(t0 + Duration::from_secs(1799), NONE).is_empty());
         let jobs = a.due(t0 + Duration::from_mins(30), NONE);
         assert_eq!(jobs[0].event, AnnounceEvent::None);
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
 
         a.completed(t0);
         let jobs = a.due(t0, NONE);
         assert_eq!(jobs[0].event, AnnounceEvent::Completed);
-        a.on_success(&jobs[0], &response(1800), t0);
+        a.on_success(&jobs[0], &response(1800), 0, t0);
 
         let stops = a.stop(t0, NONE);
         assert_eq!(stops.len(), 1);
         assert_eq!(stops[0].event, AnnounceEvent::Stopped);
         // After a stop, the next announce starts again, once the stop is answered.
         assert!(a.due(t0, NONE).is_empty(), "waits for the stop's answer");
-        a.on_success(&stops[0], &response(1800), t0);
+        a.on_success(&stops[0], &response(1800), 0, t0);
         assert_eq!(a.due(t0, NONE)[0].event, AnnounceEvent::Started);
     }
 
@@ -790,7 +840,7 @@ mod tests {
         let t0 = Instant::now();
         let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = a.due(t0, NONE).remove(0);
-        a.on_success(&start, &response(1800), t0);
+        a.on_success(&start, &response(1800), 0, t0);
         let stop = a.stop(t0, NONE).remove(0);
         assert!(a.stop(t0, NONE).is_empty(), "one stop is enough");
         // A failed stop releases the tier too.
@@ -800,7 +850,7 @@ mod tests {
         // An unanswered stop holds the tier for STOP_WAIT, then gives up.
         let mut b = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = b.due(t0, NONE).remove(0);
-        b.on_success(&start, &response(1800), t0);
+        b.on_success(&start, &response(1800), 0, t0);
         let stop = b.stop(t0, NONE).remove(0);
         assert!(
             b.due(t0 + STOP_WAIT.saturating_sub(Duration::from_secs(1)), NONE)
@@ -809,7 +859,7 @@ mod tests {
         let late = b.due(t0 + STOP_WAIT, NONE).remove(0);
         assert_eq!(late.event, AnnounceEvent::Started);
         // The stop's late answer then changes nothing.
-        b.on_success(&stop, &response(1800), t0 + STOP_WAIT);
+        b.on_success(&stop, &response(1800), 0, t0 + STOP_WAIT);
         assert!(
             b.due(t0 + STOP_WAIT, NONE).is_empty(),
             "the start is in flight"
@@ -820,9 +870,9 @@ mod tests {
         let mut c = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = c.due(t0, NONE).remove(0);
         let stop = c.stop(t0, NONE).remove(0);
-        c.on_success(&start, &response(1800), t0);
+        c.on_success(&start, &response(1800), 0, t0);
         assert!(c.due(t0, NONE).is_empty());
-        c.on_success(&stop, &response(1800), t0);
+        c.on_success(&stop, &response(1800), 0, t0);
         assert_eq!(c.due(t0, NONE)[0].event, AnnounceEvent::Started);
     }
 
@@ -833,13 +883,13 @@ mod tests {
         // Bytes before the first `started` aren't this session's.
         let start = a.due(t0, totals(100, 50)).remove(0);
         assert_eq!(start.report, NONE);
-        a.on_success(&start, &response(60), t0);
+        a.on_success(&start, &response(60), 0, t0);
         let regular = a.due(t0 + MIN_INTERVAL, totals(400, 80)).remove(0);
         assert_eq!(regular.report, totals(300, 30));
-        a.on_success(&regular, &response(60), t0);
+        a.on_success(&regular, &response(60), 0, t0);
         let stop = a.stop(t0, totals(1000, 90)).remove(0);
         assert_eq!(stop.report, totals(900, 40));
-        a.on_success(&stop, &response(60), t0);
+        a.on_success(&stop, &response(60), 0, t0);
         // The next session counts from the stop: nothing is reported twice, and bytes
         // between the stop and the next `started` are the new session's.
         let restart = a.due(t0, totals(1010, 90)).remove(0);
@@ -856,10 +906,10 @@ mod tests {
             tracker_id: Some("abc".into()),
             ..response(60)
         };
-        a.on_success(&start, &resp, t0);
+        a.on_success(&start, &resp, 0, t0);
         let stop = a.stop(t0, NONE).remove(0);
         assert_eq!(stop.tracker_id.as_deref(), Some("abc"), "the old session's");
-        a.on_success(&stop, &response(60), t0);
+        a.on_success(&stop, &response(60), 0, t0);
         assert_eq!(a.due(t0, NONE)[0].tracker_id, None);
     }
 
@@ -868,7 +918,7 @@ mod tests {
         let t0 = Instant::now();
         let mut a = Announcer::new(&[vec!["http://a".into()]], &[Sha1Hash([1; 20])], false, t0);
         let jobs = a.due(t0, NONE);
-        a.on_success(&jobs[0], &response(1), t0);
+        a.on_success(&jobs[0], &response(1), 0, t0);
         assert!(a.due(t0 + Duration::from_secs(59), NONE).is_empty());
         assert_eq!(a.due(t0 + MIN_INTERVAL, NONE).len(), 1);
     }
@@ -891,7 +941,7 @@ mod tests {
             min_interval: Some(secs(900)),
             ..response(1800)
         };
-        a.on_success(&start, &resp, t0);
+        a.on_success(&start, &resp, 0, t0);
 
         // Too soon: the next announce moves up from 30 to 15 minutes.
         let asked = now_on(&mut a, t0 + secs(10));
@@ -901,7 +951,7 @@ mod tests {
         assert!(a.due(t0 + secs(899), NONE).is_empty());
         let job = a.due(t0 + secs(900), NONE).remove(0);
         assert_eq!(a.status()[0].next, None, "under way");
-        a.on_success(&job, &resp, t0 + secs(900));
+        a.on_success(&job, &resp, 0, t0 + secs(900));
 
         // Past the minimum, though the regular interval isn't over.
         let later = t0 + secs(1900);
@@ -911,7 +961,7 @@ mod tests {
         assert_eq!(job.event, AnnounceEvent::None);
 
         // A failure doesn't shorten what the tracker asked for, and repeats wait a little.
-        a.on_success(&job, &resp, later);
+        a.on_success(&job, &resp, 0, later);
         a.completed(later);
         let job = a.due(later, NONE).remove(0);
         a.on_failure(&job, "refused", later);
@@ -925,7 +975,7 @@ mod tests {
         for (interval, quiet) in [(1800, 300), (120, 120), (1, 60)] {
             let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
             let start = a.due(t0, NONE).remove(0);
-            a.on_success(&start, &response(interval), t0);
+            a.on_success(&start, &response(interval), 0, t0);
             assert_eq!(now_on(&mut a, t0).waiting[0].1, t0 + secs(quiet));
         }
     }
@@ -964,7 +1014,13 @@ mod tests {
         let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
         let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], false, t0);
         let first = a.due(t0, NONE).remove(0);
+        assert!(a.is_at(&first.url, first.info_hash));
+        assert!(!a.is_at(&first.url, Sha1Hash([2; 20])));
         a.on_failure(&first, "refused", t0);
+        assert!(
+            !a.is_at(&first.url, first.info_hash),
+            "the other one's turn"
+        );
         // The other tracker is tried immediately.
         let second = a.due(t0, NONE).remove(0);
         assert_ne!(second.url, first.url);
@@ -984,7 +1040,7 @@ mod tests {
         let first = a.due(t0, NONE).remove(0);
         a.on_failure(&first, "down", t0);
         let second = a.due(t0, NONE).remove(0);
-        a.on_success(&second, &response(60), t0);
+        a.on_success(&second, &response(60), 0, t0);
         let next = a.due(t0 + MIN_INTERVAL, NONE).remove(0);
         assert_eq!(next.url, second.url);
     }
@@ -1004,7 +1060,7 @@ mod tests {
         );
         let jobs = a.due(t0, NONE);
         for j in &jobs {
-            a.on_success(j, &response(1800), t0);
+            a.on_success(j, &response(1800), 0, t0);
         }
         // Drop b, keep a (now the second tier), add c in front.
         let stops = a.retarget(&[urls(&["udp://c"]), urls(&["http://a"])], t0, NONE);
@@ -1042,7 +1098,7 @@ mod tests {
         );
         let due = a.due(t0, NONE);
         assert_eq!(due.len(), 1, "only z: a is still in flight");
-        a.on_success(&job, &response(1800), t0);
+        a.on_success(&job, &response(1800), 0, t0);
         assert_eq!(
             a.status()
                 .iter()
@@ -1061,6 +1117,24 @@ mod tests {
     }
 
     #[test]
+    fn a_late_answer_isnt_taken_for_a_later_announces() {
+        let t0 = Instant::now();
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
+        let first = a.due(t0, NONE).remove(0);
+        let stop = a.stop(t0, NONE).remove(0);
+        a.on_success(&stop, &response(1800), 0, t0);
+        let second = a.due(t0, NONE).remove(0);
+        assert_eq!(second.event, AnnounceEvent::Started);
+        // The one that was stopped says so only now.
+        a.on_cut_off(&first, t0);
+        a.on_failure(&first, "stopped", t0);
+        assert!(a.due(t0, NONE).is_empty(), "the second is under way");
+        assert_eq!(a.status()[0].error, None);
+        a.on_success(&second, &response(1800), 3, t0);
+        assert_eq!(a.status()[0].peers, Some(3));
+    }
+
+    #[test]
     fn fitting_lanes_keeps_the_sessions_of_hashes_that_stay() {
         let t0 = Instant::now();
         let (v1, bogus, v2) = (Sha1Hash([1; 20]), Sha1Hash([9; 20]), Sha1Hash([2; 20]));
@@ -1072,7 +1146,7 @@ mod tests {
             ..response(1800)
         };
         for j in a.due(t0, NONE) {
-            a.on_success(&j, &resp, t0);
+            a.on_success(&j, &resp, 0, t0);
         }
         // The metadata says v1 and v2: the bogus lane stops, v2 starts, v1 carries on and
         // is now the lane that reports.
@@ -1095,7 +1169,7 @@ mod tests {
         assert_eq!(kept.tracker_id.as_deref(), Some("abc"));
         assert_eq!(kept.report, totals(10, 20), "v1 reports now");
         // Answers still find their lane after the lanes moved.
-        a.on_success(kept, &response(1800), t1);
+        a.on_success(kept, &response(1800), 0, t1);
         assert!(
             a.due(t1 + Duration::from_mins(30), NONE)
                 .iter()
@@ -1112,7 +1186,7 @@ mod tests {
         // Unknown until the metadata arrives: the fetch announces both hashes.
         let mut a = Announcer::new(&tiers, &[v1, v2], false, t0);
         for j in a.due(t0, NONE) {
-            a.on_success(&j, &response(1800), t0);
+            a.on_success(&j, &response(1800), 0, t0);
         }
         let stops = a.fit_lanes(&[v1, v2], &tiers, true, t0, NONE);
         assert_eq!(stops.len(), 1);
@@ -1198,7 +1272,7 @@ mod tests {
         fn run(&mut self, a: &mut Announcer, jobs: &[Job], now: Instant) {
             for job in jobs {
                 self.announce(job);
-                a.on_success(job, &response(60), now);
+                a.on_success(job, &response(60), 0, now);
             }
         }
 
@@ -1317,7 +1391,7 @@ mod tests {
         assert!(lanes.contains(&("http://open/announce", V2)), "{lanes:?}");
         assert!(!lanes.contains(&(keyed, V2)), "{lanes:?}");
         for j in &jobs {
-            a.on_success(j, &response(60), t0);
+            a.on_success(j, &response(60), 0, t0);
         }
         let later = a.due(t0 + MIN_INTERVAL, totals(500, 200));
         for j in &later {

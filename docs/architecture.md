@@ -98,9 +98,11 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-wire` | The sans-IO peer wire protocol: handshake, messages, extension protocol. Pure state machines, no sockets. |
 | `crates/apitorrent-mse` | Message Stream Encryption (MSE/PE): sans-IO initiator and receiver handshakes, and `MseStream` over any async byte stream. |
 | `crates/apitorrent-utp` | uTP (BEP 29) with LEDBAT congestion control: a sans-IO connection, a socket multiplexer and tokio streams. |
-| `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP or uTP, encrypted or not, and drives the DHT. |
-| `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy. Pure codecs plus a shared async client. |
+| `crates/apitorrent-rtc` | WebRTC data channels as byte streams (`str0m`, sans-IO): offers and answers that name only the addresses they are given, on a UDP port shared with uTP. |
+| `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
+| `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
+| `crates/apitorrent-i2p` | Names and keys on I2P, and a client for the SAM interface of an I2P router: our address there, streams to peers, and streams from them. A stand-in router and tracker behind the `testing` feature. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
 | `crates/apitorrent-log` | Logs in memory: the ring that plugins' logs and the server's own share, and taking secrets out of the server's. |
@@ -112,7 +114,9 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-client` | A Rust client for the API with strict TLS and certificate pinning. Used by the desktop thin client and the CLI. |
 | `crates/apitorrent-plugin-api` | The plugin contract without V8: manifests, capabilities and their expansion, network grants, the settings-schema subset, and the `AppApi` (core implements), `PluginService` (host implements, server calls) and `SourceFetcher` (host implements, core's rules call) traits. |
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
-| `crates/apitorrent-unpack` | Finds the archives in a list of files, and unpacks RAR, ZIP, and 7z archives that come from strangers. See "Unpacking archives". |
+| `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
+| `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
+| `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -164,7 +168,7 @@ licence notices intact.
 | Core protocol | BEP 3, 6 (fast), 10 (extension protocol), 20 (peer id), 21 (partial seeds: `upload_only` in the handshake and libtorrent's `upload_only` message), libtorrent's `lt_donthave` |
 | Metadata | BEP 9 (magnet metadata), 12 (multitracker), 47 (pad files, attributes), 52 (v2, hybrid), 53 (magnet file selection) |
 | Discovery | BEP 5 (DHT), 11 (PEX), 14 (LSD), 15 (UDP tracker), 23 (compact), 7 / 32 (IPv6), 48 (scrape) |
-| Transport | TCP, BEP 29 (uTP), BEP 55 (holepunch), MSE/PE encryption, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
+| Transport | TCP, BEP 29 (uTP), WebRTC data channels (WebTorrent), BEP 55 (holepunch), MSE/PE encryption, TLS for SSL torrents, SOCKS4/SOCKS5/HTTP proxy, IPv6 |
 | Data | BEP 19 (webseeds), 17 (HTTP seeds). Not BEP 30, the superseded v1 merkle extension. |
 | Picking | rarest-first with availability tracking, priorities, sequential and streaming deadlines, first and last pieces first, endgame |
 | Choking | tit-for-tat with optimistic unchoke, a rate-based seed choker, upload slots (per session, or per torrent), BEP 16 super-seeding (libtorrent's non-strict mode: a peer gets a new piece once it has one it was shown) |
@@ -185,6 +189,54 @@ DHT has a node per family. A port picked at random must be free on all of them. 
 address that can't be bound for a reason other than the port being taken (a host without
 IPv6) is left out with a warning, and the status bar's reachability shows no line for
 that family.
+
+**SSL torrents.** A `.torrent` with an `ssl-cert` in its info dictionary has peers with a
+certificate its publisher signed, and nobody else. It works as in libtorrent
+(`apitorrent_engine::ssl`):
+
+- Every peer connection is TLS 1.2 or 1.3 over TCP or uTP, and both sides show a certificate. Its
+  only root is the torrent's: no system roots, and the torrent's root counts for nothing else, not
+  even the torrent's own trackers and web seeds. The certificate must name the torrent, exactly, or
+  say `*`, in a DNS name or else the last common name.
+- That name isn't a host name, so rustls can't compare it, and `ssl/verify.rs` does. The chain, the
+  dates, the purpose, and the signatures stay with rustls and webpki. The root's own dates are
+  checked too. Sessions aren't resumed, so each connection is checked anew.
+- The side that connects names the torrent in the TLS server name: 40 hex digits of its info hash.
+- There is no second port. TLS is told from BitTorrent's own handshakes by its first six bytes, so
+  the interfaces, port forwarding, and proxy apply to it unchanged. The first bytes are looked at only
+  while the session has an SSL torrent.
+- Ordinary connections and SSL torrents never meet, in either direction: each is answered as if the
+  torrent weren't there, also in the encryption handshake.
+- The DHT, PEX, and LSD work as for any torrent that isn't private: they pass on addresses, which lead
+  nowhere without a certificate.
+- Without a certificate that works now, the torrent does nothing on the network and shows why
+  (`certificateProblem`). It starts by itself once it can, and stops when its certificate expires.
+- The user's certificate belongs to a torrent in a space (`certificates` table, `PUT
+  /torrents/{id}/certificate`). Its private key is stored like the proxy password: never given back,
+  logged, or exported, but in backups. Imports from qBittorrent and Deluge bring certificates along.
+
+**WebTorrent.** Peers in web browsers speak the ordinary peer protocol over WebRTC data channels, and
+WebSocket trackers (`ws://`, `wss://`) introduce them (`apitorrent_engine::webrtc`,
+`apitorrent_tracker::ws`, `apitorrent-rtc`; the wire details are in
+[`plans/webtorrent.md`](../plans/webtorrent.md)):
+
+- A WebSocket tracker is in the tiers like any other. An announce that wants peers carries up to five
+  offers, which the tracker passes to peers of its choice; their answers, and other peers' offers, come
+  back over the same connection. TLS certificates are checked as for HTTPS trackers.
+- WebRTC shares the peer port's UDP socket with uTP; the first bytes of a datagram tell them apart. So
+  the network interfaces and the port forward hold for it as they do for uTP. Nothing is opened until a
+  torrent has a WebSocket tracker to announce to.
+- An offer or answer names only the peer port on public addresses we already know, or the LAN address
+  when the tracker itself isn't on a public address. No server is asked for more unless the user names
+  a STUN server (`Settings::webrtc`). There is no TURN.
+- WebRTC can't go through a proxy. With any proxy set, with the setting off, and for SSL torrents, whose
+  peers must show the publisher's certificate, WebSocket trackers are listed as unused
+  (`TrackerInfo::unused`) and never contacted.
+- An offer from a stranger is only answered while the torrent wants peers, and within the connection
+  limits and rate. Addresses on the blocklist, banned ones, and ones that aren't public (unless the
+  tracker isn't either) are never sent anything. Sizes, counts, and times have limits.
+- These peers aren't dialed again, aren't passed on over PEX, and don't count as proof that the port is
+  open. A peer that is connected over TCP or uTP as well keeps that connection.
 
 **Requests and uploads.** A peer may queue up to our `reqq` requests (2000). Queued requests are read from disk only as its send budget allows: piece
 bytes being read or not yet written to its socket stay under about one second of its
@@ -313,7 +365,48 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   daemon runs between an ordinary network and two VPNs in network namespaces, and nothing but
   the web UI's answers may reach the ordinary one. It also takes a main interface away and
   back with a backup beside it, and checks that a space's torrents never show on another
-  space's interface.
+  space's interface. A torrent on I2P only is put through all of it too, with a stand-in for the
+  router: its hash, trackers, web seeds, and peers may show nowhere on the wire, whether the
+  router is up, gone, or turned off.
+
+**I2P** (`engine::i2p`, `core::i2p`). Torrents can be on I2P through the SAM interface of a
+router the user runs (`Settings::i2p`); apitorrent contains none. The rule is that a torrent on
+I2P only never touches the ordinary network, and that nothing has to remember it:
+
+- **I2P is an uplink of its own**, beside the network interfaces. A torrent on I2P only has a
+  route with that uplink and no other, so the DHT, local discovery, web seeds, and incoming
+  connections of the others don't know it. The uplink's `Net` refuses every ordinary socket and
+  name lookup. Code that forgets about I2P fails instead of leaking.
+- **The networks are chosen once**, when a torrent is added, and stored with each space's entry
+  of it (`TorrentNetwork`): what the user says, or what its trackers suggest. After that only
+  the user changes them. A value the database doesn't know counts as I2P only. The same torrent
+  can be on I2P in one space and not in another.
+- **There are two addresses on I2P**: one for torrents that are only there, and one for those
+  that are on the ordinary network too. Whoever links the second to our IP address learns nothing
+  about the first. Each is brought up when a torrent first needs it. A torrent that has been on
+  the ordinary network, in any space, keeps to the second (`Via::I2pApart`), also after it is
+  moved to I2P only and after a restart. That is forgotten with its last entry. Torrents are
+  compared by each of their hashes, since a hybrid torrent and a link for it can have different
+  IDs. One that goes the other way gives the first address away, and the UI says so.
+- **A move takes effect at once**: every request and connection of a torrent holds a `Lease`,
+  which ends when the torrent leaves that network. Only its goodbyes to the trackers there are
+  still sent.
+- **Nothing we send there says who we are**: a random peer ID, no client name, port, or
+  `yourip`, and the user agent that I2P's own HTTP proxy sends. Peer exchange with peers on I2P
+  is only about peers on I2P (`i2p_pex`). Connections aren't encrypted again, as I2P does that.
+- **When the router can't be reached**, those torrents wait. It is tried again after 5 seconds,
+  and then less often, up to every 2 minutes. `SessionStats::i2p` says how each address is doing.
+- **Addresses there cost nothing to make up**, so what strangers can cause is limited: a torrent
+  keeps track of 1000 peers on I2P, of which peer exchange can add 200, and forgets the ones it
+  couldn't reach to make room. It dials 16 at once, of 32 in all, and at most 64 incoming
+  connections may be on their first message. Both of those are counted for each address on its
+  own, so that using one up doesn't show at the other.
+- **Names ending in `.i2p` are never looked up**, whichever torrent or request they come from.
+- **The keys of the addresses** are in the database's `meta` table. They are never shown,
+  logged, or put in a backup, and damaged ones are reported, not replaced.
+- A router on the server's own machine is reached directly. Any other is reached over the
+  server's network interfaces, and never the proxy. Force proxy leaves I2P on.
+- I2P's DHT and UDP trackers there aren't supported.
 
 **The web UI's interfaces** (`apitorrent_server::listen`). `--api` takes several places, each
 an address or an interface with a port. An interface stands for the addresses it has at the
@@ -577,8 +670,9 @@ each month under CC BY 4.0. The licence asks for a link to DB-IP where its data 
 under the peer list and in the settings.
 
 The daemon and the desktop app download it (about 4 MB, from `download.db-ip.com`, with no key)
-when someone looks at a torrent with peers, and again in a new month while someone does. A server
-nobody looks at downloads nothing. The download goes the way the blocklist's does: through the
+when someone looks at a torrent with peers that have an IP address, and again in a new month while
+someone does. A server nobody looks at downloads nothing, and neither does looking at peers on I2P,
+which have no country. The download goes the way the blocklist's does: through the
 torrents' network interface and the proxy. It is kept in `<data dir>/countries`, and in memory
 (about 8 MB) until ten minutes after the last look. The settings can switch it off, or name a file
 of one's own; then nothing is downloaded. Without a database the list simply has no countries.
@@ -602,9 +696,9 @@ of one's own; then nothing is downloaded. Without a database the list simply has
   `servers`. Other apps on that host are the same origin to a browser, which no check of ours
   can tell apart; the README says so.
 - **Built-in TLS** (rustls, `crates/apitorrent-tls`) is for direct exposure. It runs on the
-  **ring** provider, always passed explicitly: ring builds on Windows MSVC with only a C
-  compiler, where aws-lc-rs needs CMake and NASM, and nothing depends on rustls's
-  process-wide default. ALPN offers `h2` and `http/1.1`; the sync WebSocket works over
+  **aws-lc-rs** provider, which rustls recommends and which has post-quantum key exchange
+  (X25519MLKEM768). It is passed explicitly, so nothing in the daemon depends on rustls's
+  process-wide default. It builds with only a C compiler: Windows gets its assembly prebuilt. ALPN offers `h2` and `http/1.1`; the sync WebSocket works over
   both (HTTP/1.1 `Upgrade`, or HTTP/2 extended CONNECT per RFC 8441). Handshakes run off
   the accept loop with a 10-second timeout and at most 512 in flight. The certificate is
   resolved per handshake from a store that is swapped atomically, so a new certificate
@@ -690,7 +784,7 @@ certificate errors" switch. A server is trusted in one of three ways:
      keys whenever the operator rotates them; trust those through the platform verifier
      or a private CA instead.
 
-Built in `crates/apitorrent-client` (rustls with the ring provider). The pin is the
+Built in `crates/apitorrent-client` (rustls with the aws-lc-rs provider). The pin is the
 SHA-256 of the server certificate's DER `SubjectPublicKeyInfo`. The user types the short
 pairing code the daemon prints (its first 100 bits in base32, `ABCD-EFGH-IJKL-MNOP-QRST`;
 case, spacing and `0`/`1`/`8` for `O`/`I`/`B` don't matter), or the full hash in hex or
@@ -898,7 +992,7 @@ plugins.
 | WebAssembly components | Sandboxed and multi-language, but authoring friction is high. Rejected. |
 | Bun as the plugin runtime | Great tooling, but it has **no permission system**: every plugin would run with the daemon's full privileges. It can't be embedded either, so plugins would be subprocesses. Rejected as the runtime. **Kept as the authoring toolchain.** |
 | Full Node or Deno compatibility | A large surface and a large attack surface. Most of it is never needed. Rejected. |
-| Deno's extension crates (`deno_web`, `deno_fetch`, `deno_crypto`) | Checked 2026-11-08: `deno_crypto` pulls in aws-lc-rs (CMake and NASM on Windows), `deno_fetch` brings its own TLS stack with an "ignore certificate errors" switch, `deno_web` brings Blob URLs, BroadcastChannel, Locks and CSS. Rejected. |
+| Deno's extension crates (`deno_web`, `deno_fetch`, `deno_crypto`) | Checked 2026-11-08: `deno_fetch` brings its own TLS stack with an "ignore certificate errors" switch, `deno_web` brings Blob URLs, BroadcastChannel, Locks and CSS. Rejected. |
 | **Embedded V8 with our own globals** (`deno_core` 0.413, V8 150) | TypeScript, fast, in-process, with a small curated API in which every privileged call is an op the host checks against the plugin's grants. **Chosen.** |
 
 - Authors write TypeScript against `@apitorrent/plugin-sdk`, test with `bun test` (the SDK's
@@ -964,8 +1058,8 @@ plugin runs. Undeclared calls throw `NotCapable`.
   `torrents:control` changes nothing on disk; moving torrents' files and renaming them
   takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
   relative to the download directory; absolute paths and `..` are refused.
-  `torrents:trackers` replaces a torrent's trackers, since a tracker learns the server's
-  address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
+  `torrents:trackers` replaces a torrent's trackers and adds peers, since both learn the
+  server's address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
   limits in force, and `peers:ban` bans an address. Those three change the whole server: a
   plugin that does it for a caller must allow only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an
@@ -1042,6 +1136,39 @@ to 20 seconds for something new. A source has 90 seconds. The Add dialog shows i
   which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
   each one's URL, API key, and categories.
 
+### Cross-seeding
+
+`core::cross_seed` looks for a finished torrent on the space's other indexers, and seeds what
+matches from links to its files. It is made of parts that exist: `search` plugins find candidates,
+and the content library finds and links files. `Settings.crossSeed` has the rules.
+
+- **Search**: the title with its season and episode, or with its year, since indexers want every
+  word to match and names differ between them. Only results within 2% of the size, with every word
+  asked for and no other resolution, have their `.torrent` downloaded: at most 10, two seconds
+  apart. What was compared once isn't downloaded again for 90 days.
+- **Compare**: each file of the candidate is looked for among the files that are here, by its
+  `pieces root` or by sampled pieces. Files too small to have a piece of their own are checked by the
+  pieces they share. A candidate with no file that is here is ignored.
+- **Add**: a match that is here whole is added stopped, checked in full, and started only if every
+  piece is right. One that differs is listed, and someone can add it; `incomplete: "add"` does it
+  without asking. One that couldn't be added is listed too, and can be tried again: the log has
+  the error.
+- **Files**: hard links, or clones where the drive has them. A copy is made only for someone who asks,
+  if the library may copy. The links go in `<save folder>/cross-seeds/<indexer>`, or under the
+  folder set, and always in a place where nothing exists yet: beside the original, under the same
+  name, the match would take the original's files as its own. The engine is copy-on-write on linked
+  files, so nothing it downloads can change them. File rules (skipped files, top folder, moving, and
+  unpacking) don't apply to a match.
+- **Pace**: one torrent at a time, `pauseSecs` apart. By itself (`automatic`, off by default) also at
+  most `perDay` torrents an indexer in 24 hours, none again within `repeatDays`, and an indexer that
+  fails is left alone for an hour, then longer. A search someone asks for isn't repeated within an
+  hour. When each indexer was asked is in the database, by the indexer's name, so a restart doesn't
+  start over.
+- **The torrent added** has the tag `cross-seed` and no label, since other programs look for their
+  downloads by label. It keeps its own trackers and private flag, and isn't searched for itself.
+- **I2P**: indexers are on the ordinary network, so a torrent that is only on I2P is never searched
+  for, and what was found before it moved there can't be added.
+
 ### Management API and plugin routes
 
 - `GET/POST /api/v1/plugins` (list, install a bundle), `GET/DELETE /api/v1/plugins/{id}`,
@@ -1114,7 +1241,8 @@ They prove the plugin API, and they ship in the box:
     download directory are refused; the speed limits mode is the alternative speed limits,
     and `transfer/setDownloadLimit` and `setUploadLimit` set the limits in force; only a
     server admin's token can change those or ban peers; `temp_path` is the folder for
-    unfinished files. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
+    unfinished files; an SSL torrent's private key can be set, but reads as empty, and setting an
+    empty one keeps it. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
   - **`server_state`** has the server's own numbers: totals, ratio, connections, DHT nodes,
     and free space. For what apitorrent doesn't measure (wasted bytes, and the disk cache's
     queue, hits, and overload), it has what qBittorrent sends when there is nothing to
@@ -1126,10 +1254,10 @@ They prove the plugin API, and they ship in the box:
     totals are its all-time totals, a peer's relevance is 0 unless it has the whole torrent, and
     `sync/maindata` and `sync/torrentPeers` are always full updates.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr, cross-seed, qBitController (Android and iOS), and qBitControl (iPhone), multipart
-    layouts included, and end to end in Rust. The two phone apps' conversations are written from
-    their source, and check every field their models need. qBitController's desktop build was also run
-    against a daemon; neither app was run on a phone.
+    autobrr, cross-seed, qBitController (Android and iOS), qBitControl (iPhone), and qRemote
+    (iPhone), multipart layouts included, and end to end in Rust. The three phone apps'
+    conversations are written from their source, and check the fields they show. qBitController's
+    desktop build was also run against a daemon; none of the apps was run on a phone.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and
@@ -1140,13 +1268,14 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
-- **`notifications`** (built): a message through ntfy, email, Discord, or a webhook when a
-  torrent is added, finishes, or has an error. Space-aware. Every address that carries a key
-  (the webhook's and Discord's URLs, ntfy's topic), every token, and the mail server's
+- **`notifications`** (built): a message through ntfy, email, Telegram, Slack, Pushover,
+  Gotify, Discord, or a webhook when a torrent is added, finishes, or has an error.
+  Space-aware. Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
+  ntfy's topic), every token, and the mail server's
   password is a write-only setting; logs and test results name the service and its host,
   never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
-  the password taken out). Redirects aren't followed. Discord gets names escaped and with
-  mentions off. Events within three seconds share a message, except on a webhook, which gets
+  the password taken out). Redirects aren't followed. Names are only ever text:
+  escaped and with mentions off for Discord, as plain text for Slack and Telegram. Events within three seconds share a message, except on a webhook, which gets
   each. Busy or unreachable services are tried four times over about three minutes
   (`Retry-After` is followed). What waits is in memory only.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
@@ -1529,6 +1658,23 @@ hashes, never disk names.
 - In several spaces, only the entry whose files the swarm uses has unfinished ones. The others
   get their files when they are complete, as before.
 
+### Reserving disk space
+
+- `Settings::reserve_space` has the system set aside each file's whole length before the torrent
+  asks for its first piece (`engine/src/reserve.rs`). It is decided when a torrent is added, like
+  the unfinished folder, so the files of torrents already here never change.
+- Linux: `fallocate`; macOS: `F_PREALLOCATE`; Windows: the length of a file that isn't sparse.
+  Nothing is filled with zeros, and `SetFileValidData` is never used, because it shows what was on
+  the disk before. The file is then asked how much it has. Where that isn't enough, the torrent
+  goes on with sparse files (`TorrentSummary.reservation` says `unsupported`).
+- It happens on a thread of its own. The torrent stays connected meanwhile, and asks for nothing.
+- Windows fills with zeros up to a write that lands beyond all earlier ones, and lets nobody read
+  the file until that is done. The engine closes such a gap in steps of 64 MiB, with reads in
+  between.
+- With a free-space floor, reserving must leave the floor free; otherwise the torrent waits, and
+  goes on by itself when there is room. Without a floor, a full disk stops it with an error that
+  says how much is missing. Either way, the files made for it are removed again.
+
 ### Free-space floor
 
 - `Settings::min_free_space` is how much to keep free on every disk torrents download to; 0 is
@@ -1622,9 +1768,9 @@ and a copy of the database, made while the server runs.
   tables named in `db::backup::TABLES` and the settings, and every other table is emptied: a new
   table stays out until someone adds it there.
 - In it: torrents with their `.torrent` data, resume state, labels, tags, limits, and trackers;
-  spaces; settings. Tracker passkeys and the proxy's password are part of those, so its file is
-  readable by the server's user only, and a read-only token can't download it.
-- Not in it: users, sign-ins, API tokens, TLS keys, automation rules, and plugins. Those are in
+  spaces; settings. Tracker passkeys, SSL torrents' private keys, and the proxy's password are part
+  of those, so its file is by the server's user only, and a read-only token can't download it.
+- Not in it: users, sign-ins, API tokens, the server's TLS keys, automation rules, and plugins. Those are in
   other files, and restoring must not bring back an account or a token that was taken away.
 - `Settings::backup` makes automatic ones every so many days. Those over the number to keep are
   deleted, oldest first; ones a person made never are. Only files with a name apitorrent gives
@@ -1722,10 +1868,16 @@ since it is a read. A file is named by its torrent and its number in it, never b
   length is known before, so a browser can tell one that was cut short. The files in it are in
   Deflate's "stored" blocks rather than the zip's own "stored" method: their sizes and checksums
   then follow the data, which readers accept only for compressed entries. ZIP64 when needed.
+  One that broke off goes on with `Range` and `If-Range`: the `ETag` has the time its files are
+  dated with and a hash of what is in it, so the same zip can be made again, and only the
+  checksums of what was read are remembered.
 - **Links** (`/links`, `apitorrent-auth/src/links.rs`) are for programs that can't sign in. The
   database has the SHA-256 of a 256-bit secret, with its maker, space, torrent, and file. A link
   opens that file and nothing else, until it expires (a day, or up to 30), is revoked, or its
-  maker is disabled or leaves the space; an open download ends then too. The secret is in the
+  maker is disabled or leaves the space; an open download ends then too. It can also be to a file
+  in an archive, by its path there, or to a folder. A folder's page is plain HTML without scripts,
+  sandboxed, with relative links, and lists only what is finished; a path that isn't listed is
+  `404`, whatever the torrent has. The secret is in the
   path, as a player can send nothing else, and is taken out of the server's own log. The
   playlist for a link is made in the page.
 - **Strangers wrote these files.** Every answer is an attachment, with `nosniff`, a
@@ -1735,10 +1887,96 @@ since it is a read. A file is named by its torrent and its number in it, never b
 - **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
   reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
   limits leave it out.
-- **The desktop app** can't let the page reach the server. It saves a file itself
-  (`saving.rs`, to a file beside the chosen one until it is whole), and answers the page's player
+- **The desktop app** can't let the page reach the server. It saves files itself, to a file beside
+  the chosen one until it is whole. The queue of them (`save_queue.rs`) is the app's, not a
+  page's, since every space is another page: they go on across spaces, servers, lost connections,
+  and restarts of the app (`saves.json`). It also answers the page's player
   on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
   server's answer open, so what comes next stays ahead of the rest.
+
+### Archives, read in place
+
+The files in a torrent's archives are used like files of the torrent, and never written to disk.
+
+- **Parts.** `apitorrent-unpack` reads an archive from `Part`s (`Read + Seek`), not from paths. The
+  core's parts read through `Core::open_file`, so all of the above holds: only checked pieces,
+  fetched first, and the space's rights on every read.
+- **The catalog** (`core::inside`) is what is known of one archive: its files, and which ranges of
+  the parts each one needs. It is read in the background when someone looks, volume by volume for
+  RAR and header by header for tar, so a list grows while the archive downloads. For that, only
+  the headers are fetched, with nothing read ahead.
+- **Direct or decoded.** A stored file is ranges of the parts, and any range of it can be read. A
+  compressed one is unpacked by a thread from its start, or from the start of its solid block, into
+  a small buffer: a jump forward unpacks what is between, and a jump back starts over. A decoder
+  that is let go of waits half a minute for whoever goes on where it was. All decoders together
+  have a limit on their memory; one too many waits, and then gets `archive_busy`.
+- **Names.** In the API, a file is the number of the archive's first part and its number in the
+  catalog, which only grows. In a stored link, it is the path in the archive. An entry that isn't a
+  plain file, or whose path is absolute, leads out, or is there twice, is left out and counted.
+- **Passwords.** Those in the settings are tried, and the one entered for the torrent, which is
+  stored with it: a link has to work after a restart. It is never sent to a client.
+- **Only some of the files** (`PUT …/archive/wanted`). The archive stays a wanted file. The engine
+  gets the pieces that are wanted of it (`FilePieces`): those with the chosen files, and
+  those with anything that belongs to no file, such as headers. The torrent is complete when these
+  are here. The archive itself then never counts as finished: it isn't moved, unpacked, or served
+  whole. Only for files that are stored.
+- **As others see it** (`core::tree`). Folder pages and the read-only folder show an archive that is
+  complete and can be read as a folder in place of its parts.
+
+### Media for TVs, and between servers
+
+Off until a server admin turns it on (`Settings.media`). Three parts:
+
+- **What is shared** (`core::media`). `Settings.media.shared` names spaces, whole or by label. From
+  it, `media::index` makes a tree of the torrents' films, music, pictures, and subtitles, by the
+  files' endings. It is made when someone asks, kept while nothing changes, and forgotten after ten
+  minutes without a question. Ids are an HMAC of the space and torrent under a key of this server
+  (`meta.media_identity`), so they say nothing about the torrent. An unfinished file is listed while
+  its torrent runs, and reading it goes through the same `content` code as playing in the browser.
+- **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
+  the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
+  address of the one interface that was chosen, and has no route of the API or web UI.
+  - A request must come from the interface's own network and name the listener's address in `Host`,
+    which stops DNS rebinding.
+  - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
+  - Event callbacks go only to the address that subscribed, so nobody can aim them at others
+    (CVE-2020-12695).
+  - At most 16 files go out at once, 8 of them to one device.
+  - It follows the settings and the interface: when the address goes away, it stops, and it starts
+    again on a new one. `GET /media/status` says how it is doing.
+- **Other servers** (`media::servers`). A token with the purpose `media` can read
+  `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those
+  routes. The server at home keeps such tokens (`meta.media_servers`; never shown, logged, or in a
+  backup), asks through `apitorrent-client`, and passes files through with their ranges.
+  `/media/shared` has only the server's own media in it, never that of a third one. So there is one
+  hop, and two servers that show each other don't loop. The top folder is drawn without asking
+  anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+
+### The read-only folder
+
+`apitorrent-mount` shows `core::tree` of every torrent as a file system, with
+`<space>/<torrent>/…` in it. `Settings::read_only_folder` turns it on, off by default, and server
+admins change it while the server runs.
+
+- **`Keeper`** follows the setting: it mounts, unmounts, and moves the folder, tries again every half
+  minute after a failure, and mounts it again when someone else unmounted it. It tells the core how it
+  goes, for `GET /read-only-folder`. A folder that can't be shown never keeps the server from
+  starting. The crate reads through the core, so the daemon and the desktop app start the keeper.
+- **Where.** An empty folder that isn't in, or around, a download folder, a storage root, or the data
+  directory: whatever looks through those would find every file twice.
+- **Turning it off** detaches it at once, also while a program has a file open in it.
+
+- **Linux**, with `fuser`, which speaks to the kernel itself. Without root, `fusermount3` mounts.
+- **Read-only**, `nosuid`, `nodev`, and `noexec`, and only for the daemon's user unless
+  `everyone` is set. It has the files of every space.
+- **Finished files only**, as with folder pages. A torrent that is being checked answers `EBUSY`
+  rather than looking empty: a media server would drop its files from the library.
+- **In order.** The kernel is told not to send several reads of a file at once, and each open file
+  has a task that answers one after the other. Out of order, a compressed file would be unpacked
+  from its start again and again.
+- **Names.** Of several torrents with the same name in a space, the first added has it, and the
+  others get the start of their id behind it.
+- What a killed daemon left mounted is unmounted when the folder is shown again.
 
 ## Automation
 
@@ -1898,7 +2136,7 @@ from signing anything usable elsewhere. The revision moves only when the entries
 
 **The key** is the instance's Ed25519 key, a PKCS#8 file at
 `<data dir>/automation/channel-key.p8` (owner-only on Unix), made on first start. It comes
-from `ring`, which the TLS stack already uses as its provider: no second implementation of
+from `aws-lc-rs`, which the TLS stack already uses as its provider: no second implementation of
 Ed25519 to build or audit, constant-time, maintained. (`ed25519-dalek` was the
 alternative; its stricter verification rules matter for multi-party protocols, not for a
 key pinned by the subscriber.)
@@ -2188,7 +2426,8 @@ works as before, and the UI hides the switcher.
     Private memory left over is what the allocator keeps for reuse, and threads' stacks.
     glibc returns little of that by itself, so on Linux both look once a minute and
     calls `malloc_trim` when it has grown by 32 MiB since the last trim
-    (`apitorrent_memory::keep_trimmed`).
+    (`apitorrent_memory::keep_trimmed`). They also limit glibc to four memory pools, since
+    each one keeps scraps that a trim can't return.
   - Rust's allocations are split by owner from `heap_bytes()` estimates (capacities) of the
     structures that grow: each space gets its torrents' pieces being downloaded, metadata,
     live state (picker, hashes, file tables, trackers, known peers, the core's records and
@@ -2226,6 +2465,8 @@ works as before, and the UI hides the switcher.
   not in the request's own space, so this works from a page in any space.
 - `GET /space` (the request's space, the caller's role and the spaces they may switch to),
   `GET/POST /spaces` and `GET/PUT/DELETE /spaces/{slug}` (server admins),
+  `PATCH /spaces/{slug}` (name, description, and the badge's icon and color; server admins
+  and the space's admins),
   `/spaces/{slug}/members[/{user}]` and `GET /spaces/{slug}/invitations` (server admins and
   the space's admins), `POST /invitations`, `GET /invitations` (server admins),
   `DELETE /invitations/{id}`, and `GET /users`, `PATCH|DELETE /users/{id}` and

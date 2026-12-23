@@ -11,6 +11,7 @@ import type { TorrentSettings } from "../api/generated/TorrentSettings";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatRate, STATE_LABEL } from "../format";
 import { peerIpFromAddress } from "../state/detailHeight";
+import { whyStopped } from "./certificateModel";
 import { clientName } from "./clients";
 import { describeSeedLimits } from "./SeedLimitsFields";
 import { parseTrackerUrl, trackerState, type ParsedTrackerUrl } from "./trackerView";
@@ -76,11 +77,12 @@ export interface SelectionOverview {
 
 /** Human-readable status bucket for a torrent, accounting for errors, imports, low space, and force start. */
 export function torrentStatusInfo(t: TorrentSummary): { key: string; label: string; detail: string; tone: BucketTone } {
-  if (t.error) {
+  const error = whyStopped(t);
+  if (error) {
     return {
       key: "error",
       label: tr`Error`,
-      detail: tr`Error: ${{ error: t.error }}`,
+      detail: tr`Error: ${error}`,
       tone: "err",
     };
   }
@@ -110,11 +112,13 @@ export function torrentStatusInfo(t: TorrentSummary): { key: string; label: stri
       tone: "warn",
     };
   }
-  const base = STATE_LABEL[t.state];
+  const reserving = t.reservation === "reserving";
+  const base = reserving ? tr`Reserving disk space` : STATE_LABEL[t.state];
   const label = t.forced ? tr`${base} (forced)` : base;
   const tone: BucketTone = t.state === "seeding" ? "ok" : "normal";
+  const state = reserving ? "reserving" : t.state;
   return {
-    key: t.forced ? `forced:${t.state}` : `state:${t.state}`,
+    key: t.forced ? `forced:${state}` : `state:${state}`,
     label,
     detail: label,
     tone,
@@ -342,7 +346,7 @@ export function aggregateTrackers(
           const st = trackerState(info);
           if (st === "working") a.workingCount++;
           else if (st === "error") a.errorCount++;
-          else a.pendingCount++;
+          else if (st === "pending") a.pendingCount++;
         }
         if (info.error) a.errors.add(info.error);
         if (info.warning) a.warnings.add(info.warning);

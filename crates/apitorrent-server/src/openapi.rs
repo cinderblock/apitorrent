@@ -51,6 +51,10 @@ const TAGS: &[(&str, &str)] = &[
     ),
     ("Search", "Search for torrents through plugins."),
     (
+        "Shared media",
+        "Films, music, and pictures for TVs, and between servers.",
+    ),
+    (
         "Trash and backups",
         "Removed files, files no torrent uses, and backups.",
     ),
@@ -71,18 +75,22 @@ const TAGS: &[(&str, &str)] = &[
 /// What a path's parameters are, by what the path starts with.
 const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/torrents/", "id", "The torrent's id: its info-hash."),
+    ("/torrents/", "match", "The match's id: its info-hash."),
     ("/search/", "id", "The search's id."),
     (
         "/torrents/",
         "index",
         "The file's number in the torrent, from 0.",
     ),
+    ("/torrents/", "number", "The file's number in the archive."),
     ("/spaces/", "slug", "The space's short name in URLs."),
     ("/spaces/", "user", "The user's id."),
     ("/users/", "id", "The user's id."),
     ("/jobs/", "id", "The job's id."),
     ("/backups/", "name", "The backup's file name."),
     ("/bans/", "ip", "The banned address."),
+    ("/media/servers/", "id", "The server's id."),
+    ("/media/shared/", "id", "The folder's or file's id."),
     ("/import/", "client", "The client the torrents are in."),
     ("/import/", "id", "The move's id."),
     ("/plugins/", "id", "The plugin's id."),
@@ -92,7 +100,12 @@ const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/filters/", "id", "The filter's id."),
     ("/links/", "id", "The link's id, not its secret."),
     ("/links/", "secret", "The link's secret."),
-    ("/links/", "name", "The file's name, or anything else."),
+    (
+        "/links/",
+        "path",
+        "The file's name, or anything else. For a folder: its name, a slash, and the path of \
+         what is in it. Slashes in it are plain ones.",
+    ),
     ("/rules/", "id", "The rule's id."),
     ("/channels/", "id", "The channel's id."),
     ("/subscriptions/", "id", "The subscription's id."),
@@ -174,6 +187,11 @@ pub fn document() -> Value {
         },
     });
     if let Some(paths) = doc["paths"].as_object_mut() {
+        // The router's way to write a parameter that takes the rest of the path.
+        *paths = std::mem::take(paths)
+            .into_iter()
+            .map(|(path, item)| (path.replace("{*", "{"), item))
+            .collect();
         for (path, item) in paths {
             for operation in item.as_object_mut().into_iter().flat_map(Map::values_mut) {
                 complete(path, operation);

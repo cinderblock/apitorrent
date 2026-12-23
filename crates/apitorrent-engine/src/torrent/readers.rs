@@ -83,10 +83,13 @@ impl TorrentHandle {
 }
 
 impl FileReader {
+    /// How much is fetched ahead of a reader, in bytes.
+    pub const AHEAD: u64 = AHEAD;
+
     /// Wait until `len` bytes from byte `from` of the file are here, and move on to them: what
-    /// comes after is fetched next. Returns where they are in the torrent's piece space. Without
-    /// `fetch`, nothing is fetched or waited for.
-    async fn wait(&self, from: u64, len: u64, fetch: bool) -> Result<u64, CantRead> {
+    /// `mode` says of what comes after is fetched next. Returns where they are in the torrent's
+    /// piece space.
+    async fn wait(&self, from: u64, len: u64, mode: Mode) -> Result<u64, CantRead> {
         let (reply, answer) = oneshot::channel();
         let ask = Ask {
             key: self.key,
@@ -94,7 +97,7 @@ impl FileReader {
             file: self.file,
             from,
             len,
-            fetch,
+            mode,
             reply,
         };
         self.handle
@@ -107,20 +110,30 @@ impl FileReader {
 
     /// `len` bytes from byte `from` of the file, once they are here.
     pub async fn read(&self, from: u64, len: usize) -> Result<Bytes, CantRead> {
-        self.take(from, len, true).await
+        self.take(from, len, Mode::Ahead(u64::MAX)).await
+    }
+
+    /// Like [`Self::read`], but nothing from byte `until` of the file on is fetched ahead.
+    pub async fn read_until(&self, from: u64, len: usize, until: u64) -> Result<Bytes, CantRead> {
+        self.take(from, len, Mode::Ahead(until)).await
+    }
+
+    /// Fetch bytes `from` to `until` of the file, for later: this doesn't wait for them.
+    pub async fn prepare(&self, from: u64, until: u64) -> Result<(), CantRead> {
+        self.wait(from, 1, Mode::Prepare(until)).await.map(|_| ())
     }
 
     /// `len` bytes from byte `from` of the file, if they are here: [`CantRead::Stopped`] when
     /// not. For a reader that may not make the torrent download.
     pub async fn read_here(&self, from: u64, len: usize) -> Result<Bytes, CantRead> {
-        self.take(from, len, false).await
+        self.take(from, len, Mode::Here).await
     }
 
-    async fn take(&self, from: u64, len: usize, fetch: bool) -> Result<Bytes, CantRead> {
+    async fn take(&self, from: u64, len: usize, mode: Mode) -> Result<Bytes, CantRead> {
         if len == 0 {
             return Ok(Bytes::new());
         }
-        let at = self.wait(from, len as u64, fetch).await?;
+        let at = self.wait(from, len as u64, mode).await?;
         let storage = self.handle.storage.clone();
         // Not on the threads that read for peers: a slow disk or many readers would hold up
         // uploads.
@@ -134,6 +147,17 @@ impl FileReader {
     }
 }
 
+/// What a reader does about what isn't here.
+#[derive(Debug, Clone, Copy)]
+enum Mode {
+    /// Nothing is fetched or waited for.
+    Here,
+    /// It is fetched, and then what comes after, up to that byte of the file.
+    Ahead(u64),
+    /// The same, and it isn't waited for.
+    Prepare(u64),
+}
+
 /// What a [`FileReader`] asks its torrent for.
 #[derive(Debug)]
 pub(crate) struct Ask {
@@ -142,7 +166,7 @@ pub(crate) struct Ask {
     file: usize,
     from: u64,
     len: u64,
-    fetch: bool,
+    mode: Mode,
     reply: oneshot::Sender<Result<u64, CantRead>>,
 }
 
@@ -200,11 +224,15 @@ impl TorrentActor {
             u32::try_from(byte / self.layout.piece_length()).expect("piece index fits u32")
         };
         let pieces = piece(at)..piece(at + ask.len - 1) + 1;
-        let ahead = window(
-            &self.layout,
-            pieces.start,
-            self.layout.file_pieces(ask.file).end,
-        );
+        let until = match ask.mode {
+            Mode::Here => None,
+            Mode::Ahead(until) | Mode::Prepare(until) => Some(until),
+        };
+        let ahead = until.map(|until| {
+            let until = until.clamp(ask.from + ask.len, span.length);
+            let end = piece(span.offset + until - 1) + 1;
+            window(&self.layout, pieces.start, end)
+        });
         self.forget_readers();
         let Some(picker) = self.picker.as_mut() else {
             let why = match &self.error {
@@ -215,10 +243,10 @@ impl TorrentActor {
             return;
         };
         // With nothing ahead to fetch, the picker needn't know of it.
-        let ahead = missing(picker, &ahead).filter(|_| ask.fetch).map(|_| ahead);
+        let ahead = ahead.filter(|a| missing(picker, a).is_some());
         let moved = picker.set_reader(ask.key, ahead);
         let here = missing(picker, &pieces).is_none();
-        if !here && !ask.fetch {
+        if !here && until.is_none() {
             let _ = ask.reply.send(Err(CantRead::Stopped));
             return;
         }
@@ -231,7 +259,7 @@ impl TorrentActor {
             });
             self.readers.len() - 1
         });
-        if here {
+        if here || matches!(ask.mode, Mode::Prepare(_)) {
             self.readers[i].waiting = None;
             let _ = ask.reply.send(Ok(at));
         } else {

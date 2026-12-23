@@ -1,0 +1,82 @@
+/* Atomic copyable strings (IPs, folder paths, info-hashes, keys) with click-to-select-all
+   and hover-revealed copy / open-folder actions (components/CopyableValue.tsx). */
+
+.copyable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: baseline;
+}
+
+.copyable-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+  border-radius: 3px;
+}
+
+.copyable-mono {
+  font-family: var(--mono);
+}
+
+.copyable-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease;
+}
+
+.copyable:hover .copyable-actions,
+.copyable:focus-within .copyable-actions,
+.copyable.copyable-copied .copyable-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Also reveal when hovering the containing table row, list item, or tooltip family header. */
+tr:hover .copyable-actions,
+.reach-family:hover .copyable-actions,
+.status-row:hover .copyable-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.copyable-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.copyable-btn:hover,
+.copyable-btn:focus-visible {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.copyable-btn-copied,
+.copyable-btn-copied:hover {
+  color: var(--ok);
+}
+
+@media (hover: none) {
+  .copyable-actions {
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+}

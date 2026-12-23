@@ -19,6 +19,7 @@ use apitorrent_plugin_api::{
 };
 use apitorrent_plugins::{HostConfig, PluginHost};
 use apitorrent_types::auth::Role;
+use apitorrent_types::ssl::{CertificateFiles, CertificateProblem, SslStatus, StoredCertificate};
 use apitorrent_types::{
     AddSource, AddTorrentRequest, TorrentDetail, TorrentId, TorrentState, TorrentSummary,
 };
@@ -32,6 +33,8 @@ pub struct FakeApp {
     /// The speed limits plugins set (download, upload).
     pub speed_limits: Mutex<Vec<(Option<u64>, Option<u64>)>>,
     pub bans: Mutex<Vec<String>>,
+    /// The certificates plugins gave SSL torrents (`None`: taken away).
+    pub certificates: Mutex<Vec<(TorrentId, Option<CertificateFiles>)>>,
     pub events: broadcast::Sender<AppEvent>,
     /// Release candidates submitted, with their source.
     pub candidates: Mutex<Vec<(String, apitorrent_types::automation::ReleaseCandidate)>>,
@@ -49,6 +52,7 @@ impl FakeApp {
             alt_speeds: Mutex::new(Vec::new()),
             speed_limits: Mutex::default(),
             bans: Mutex::default(),
+            certificates: Mutex::default(),
             events: broadcast::channel(64).0,
             candidates: Mutex::new(Vec::new()),
             blocklists: Mutex::default(),
@@ -96,6 +100,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         label: None,
         save_path: "/downloads".to_owned(),
         private: false,
+        network: apitorrent_types::i2p::TorrentNetwork::Internet,
         error: None,
         queue_position: 0,
         forced: false,
@@ -107,6 +112,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         root: None,
         unfinished_dir: None,
         low_space_on: None,
+        reservation: None,
         all_skipped: false,
         trackers: Vec::new(),
         tracker_seeds: None,
@@ -115,6 +121,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         upload_limit: 0,
         seeding_secs: 0,
         library_bytes: 0,
+        certificate_problem: None,
     }
 }
 
@@ -128,6 +135,7 @@ impl AppApi for FakeApp {
             peer_port: 6881,
             speeds: apitorrent_plugin_api::AppSpeeds::default(),
             unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+            reserve_space: false,
             skip_files: apitorrent_types::files::SkipFiles::default(),
             top_folder: apitorrent_types::files::TopFolder::default(),
         }
@@ -173,6 +181,46 @@ impl AppApi for FakeApp {
     fn ban_peer(&self, ip: &str) -> Result<(), AppError> {
         self.bans.lock().unwrap().push(ip.to_owned());
         Ok(())
+    }
+
+    fn add_peers(
+        &self,
+        id: TorrentId,
+        peers: Vec<String>,
+    ) -> BoxFuture<Result<apitorrent_types::AddPeersReport, AppError>> {
+        let answers = peers
+            .into_iter()
+            .map(|p| apitorrent_types::AddedPeer {
+                address: format!("{id} {p}"),
+                outcome: apitorrent_types::AddPeerOutcome::NoSlot,
+                detail: None,
+            })
+            .collect();
+        Box::pin(async { Ok(apitorrent_types::AddPeersReport { peers: answers }) })
+    }
+
+    fn certificate(&self, id: TorrentId) -> BoxFuture<Result<StoredCertificate, AppError>> {
+        Box::pin(async move {
+            Ok(StoredCertificate {
+                certificate: Some(format!("for {id}")),
+                dh_params: None,
+            })
+        })
+    }
+
+    fn set_certificate(
+        &self,
+        id: TorrentId,
+        files: Option<CertificateFiles>,
+    ) -> BoxFuture<Result<SslStatus, AppError>> {
+        self.certificates.lock().unwrap().push((id, files));
+        Box::pin(async {
+            Ok(SslStatus {
+                publisher_valid_until: None,
+                certificate: None,
+                problem: Some(CertificateProblem::Missing),
+            })
+        })
     }
 
     fn pieces(&self, _id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {

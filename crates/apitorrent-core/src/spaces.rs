@@ -10,8 +10,9 @@ use std::path::{Component, Path, PathBuf};
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_types::QueueSettings;
 use apitorrent_types::spaces::{
-    CreateSpaceRequest, DEFAULT_SPACE, Space, SpaceId, SpaceMatchKind, SpaceMatchReason,
-    SpaceMatchRules, SpaceSettings, SpaceSuggestion, UpdateSpaceRequest, valid_slug,
+    CreateSpaceRequest, DEFAULT_SPACE, PatchSpaceRequest, SPACE_COLORS, Space, SpaceId,
+    SpaceMatchKind, SpaceMatchReason, SpaceMatchRules, SpaceSettings, SpaceSuggestion,
+    UpdateSpaceRequest, valid_slug,
 };
 
 use crate::{Core, CoreError};
@@ -44,6 +45,53 @@ pub fn queue_limited(s: &SpaceSettings) -> bool {
 pub(crate) fn plain(path: &Path) -> bool {
     path.components()
         .all(|c| !matches!(c, Component::ParentDir | Component::CurDir))
+}
+
+/// Normalize and validate an optional custom space icon/letter (1–2 visible characters or
+/// an emoji; empty resets to `None`).
+pub fn normalize_space_icon(raw: Option<&str>) -> Result<Option<String>, CoreError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let s = raw.trim();
+    if s.is_empty() {
+        return Ok(None);
+    }
+    if s.chars().any(char::is_control) {
+        return Err(CoreError::InvalidRequest(
+            "a space's icon cannot contain control characters".into(),
+        ));
+    }
+    let scalar_count = s.chars().count();
+    let visible_count = s
+        .chars()
+        .filter(|&c| !matches!(c, '\u{FE0E}' | '\u{FE0F}'))
+        .count();
+    if scalar_count > 8 || s.len() > 32 || (!s.contains('\u{200D}') && visible_count > 2) {
+        return Err(CoreError::InvalidRequest(
+            "a space's icon must be 1 or 2 characters".into(),
+        ));
+    }
+    Ok(Some(s.to_owned()))
+}
+
+/// Normalize and validate an optional badge color name (empty resets to `None`).
+pub fn normalize_space_color(raw: Option<&str>) -> Result<Option<String>, CoreError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() {
+        return Ok(None);
+    }
+    if !SPACE_COLORS.contains(&s.as_str()) {
+        return Err(CoreError::InvalidRequest(format!(
+            "unknown space color {:?} (expected one of: {})",
+            raw.trim(),
+            SPACE_COLORS.join(", ")
+        )));
+    }
+    Ok(Some(s))
 }
 
 pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
@@ -341,6 +389,8 @@ impl Core {
         }
         req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
         req.settings.networks.get_or_insert_default();
+        req.settings.icon = normalize_space_icon(req.settings.icon.as_deref())?;
+        req.settings.color = normalize_space_color(req.settings.color.as_deref())?;
         validate(&req.settings)?;
         if self.space_by_slug(&slug).is_some() {
             return Err(CoreError::Duplicate);
@@ -386,6 +436,8 @@ impl Core {
         if req.settings.networks.is_none() {
             req.settings.networks = space.settings.networks.take();
         }
+        req.settings.icon = normalize_space_icon(req.settings.icon.as_deref())?;
+        req.settings.color = normalize_space_color(req.settings.color.as_deref())?;
         validate(&req.settings)?;
         let (n, d, settings) = (name.clone(), req.description.clone(), req.settings.clone());
         self.db(move |db| db.update_space(id, &n, &d, &settings))
@@ -403,6 +455,46 @@ impl Core {
         self.apply_space_limits();
         self.apply_queue().await;
         self.refresh();
+        Ok(space)
+    }
+
+    /// Update a space's display fields (name, description, badge icon, badge color) without
+    /// touching its storage, limits or match rules. Safe for space admins as well as server
+    /// admins.
+    pub async fn patch_space(
+        &self,
+        id: SpaceId,
+        req: PatchSpaceRequest,
+    ) -> Result<Space, CoreError> {
+        let mut space = self.space(id)?;
+        if let Some(name) = req.name {
+            let trimmed = name.trim().to_owned();
+            if trimmed.is_empty() {
+                return Err(CoreError::InvalidRequest("a space needs a name".into()));
+            }
+            space.name = trimmed;
+        }
+        if let Some(description) = req.description {
+            description.trim().clone_into(&mut space.description);
+        }
+        if let Some(icon) = req.icon {
+            space.settings.icon = normalize_space_icon(Some(&icon))?;
+        }
+        if let Some(color) = req.color {
+            space.settings.color = normalize_space_color(Some(&color))?;
+        }
+        let (n, d, settings) = (
+            space.name.clone(),
+            space.description.clone(),
+            space.settings.clone(),
+        );
+        self.db(move |db| db.update_space(id, &n, &d, &settings))
+            .await?;
+        self.inner
+            .spaces
+            .write()
+            .expect("spaces lock poisoned")
+            .insert(id, space.clone());
         Ok(space)
     }
 
@@ -456,6 +548,7 @@ impl Core {
             .remove(&id);
         self.inner.session.remove_space(&crate::engine_space(id));
         self.forget_transfer(id);
+        self.stop_sharing(id).await?;
         self.apply_networks().await
     }
 
@@ -720,5 +813,41 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn icon_and_color_validation() {
+        assert_eq!(normalize_space_icon(None).unwrap(), None);
+        assert_eq!(normalize_space_icon(Some("   ")).unwrap(), None);
+        assert_eq!(
+            normalize_space_icon(Some(" M ")).unwrap().as_deref(),
+            Some("M")
+        );
+        assert_eq!(
+            normalize_space_icon(Some("4K")).unwrap().as_deref(),
+            Some("4K")
+        );
+        assert_eq!(
+            normalize_space_icon(Some("🎬")).unwrap().as_deref(),
+            Some("🎬")
+        );
+        assert_eq!(
+            normalize_space_icon(Some("🎞️")).unwrap().as_deref(),
+            Some("🎞️")
+        );
+        assert_eq!(
+            normalize_space_icon(Some("🏴‍☠️")).unwrap().as_deref(),
+            Some("🏴‍☠️")
+        );
+        assert!(normalize_space_icon(Some("Movies")).is_err());
+        assert!(normalize_space_icon(Some("A\nB")).is_err());
+
+        assert_eq!(normalize_space_color(None).unwrap(), None);
+        assert_eq!(normalize_space_color(Some("  ")).unwrap(), None);
+        assert_eq!(
+            normalize_space_color(Some(" Blue ")).unwrap().as_deref(),
+            Some("blue")
+        );
+        assert!(normalize_space_color(Some("chartreuse")).is_err());
     }
 }

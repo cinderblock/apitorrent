@@ -190,6 +190,13 @@ const MIGRATIONS: &[&str] = &[
          expires_at INTEGER NOT NULL
      );
      CREATE INDEX file_links_user ON file_links(user_id);",
+    // 8: links to a file in an archive (`inside`, its path there; `file` is the archive's first
+    // part), and to a folder of a torrent (`folder`; `file` means nothing then).
+    "ALTER TABLE file_links ADD COLUMN inside TEXT;
+     ALTER TABLE file_links ADD COLUMN folder TEXT;",
+    // 9: API tokens that work in one part of the server only (`TokenPurpose`). No CHECK: a
+    // purpose added later needs no new table, and one that isn't known authenticates nobody.
+    "ALTER TABLE api_tokens ADD COLUMN purpose TEXT NOT NULL DEFAULT 'api';",
 ];
 
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {

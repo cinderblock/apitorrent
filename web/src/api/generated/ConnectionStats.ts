@@ -60,6 +60,10 @@ outgoing: number,
  */
 utpPeers: number, 
 /**
+ * Connected peers using WebRTC.
+ */
+webrtcPeers: number, 
+/**
  * Connected peers using TCP.
  */
 tcpPeers: number, 
@@ -71,6 +75,10 @@ encrypted: number,
  * Whether uTP is active on this session.
  */
 utp: boolean, 
+/**
+ * Whether peers may be met over WebRTC now: it is on, and no proxy rules it out.
+ */
+webrtc: boolean, 
 /**
  * Encryption policy for new peer connections.
  */

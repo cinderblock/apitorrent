@@ -9,10 +9,19 @@ export type FileLink = { id: string, space: number,
  */
 torrent: string, 
 /**
- * The file's number in the torrent.
+ * The file's number in the torrent, or that of the first part of the archive it is in.
+ * `null` for a link to a folder.
  */
-file: number, 
+file: number | null, 
 /**
- * The file's name when the link was made.
+ * The file's path in the archive.
+ */
+inside: string | null, 
+/**
+ * The folder's path in the torrent.
+ */
+folder: string | null, 
+/**
+ * The file's or folder's name when the link was made.
  */
 name: string, createdAt: number, expiresAt: number, };

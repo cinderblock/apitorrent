@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
+import { CopyableValue } from "../components/CopyableValue";
 import { FoundClients } from "../components/FoundClients";
 import { OtherMachine } from "../components/OtherMachine";
 import { TakeOverSection } from "../components/TakeOverSection";
@@ -59,7 +60,7 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
               );
             }}
           >
-            <input aria-label={tr`Address to ban`} value={ip} placeholder={tr`IP address`} spellCheck={false} onChange={(e) => setIp(e.target.value)} />
+            <input aria-label={tr`Address to ban`} value={ip} placeholder={tr`IP or I2P address`} spellCheck={false} onChange={(e) => setIp(e.target.value)} />
             <button type="submit" disabled={ip.trim() === ""}>
               <Trans>Ban</Trans>
             </button>
@@ -73,7 +74,7 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
           {bans.map((b) => (
             <li key={b.ip}>
               <div className="s-list-main">
-                <code>{b.ip}</code>
+                <CopyableValue value={b.ip} what={tr`address`} />
                 <span className="muted">
                   {BAN_REASONS[b.reason]}
                   {b.count > 1 && ` (${plural({ count: b.count }, { one: "# time", other: "# times" })})`} · <Trans>until {ph({ until: formatDateTime(b.until) })}</Trans>

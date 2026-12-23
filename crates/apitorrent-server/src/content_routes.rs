@@ -14,18 +14,21 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use axum::Extension;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::Deserialize;
 use tokio::sync::watch;
 
 use apitorrent_auth::{Auth, Principal};
-use apitorrent_core::Key;
-use apitorrent_core::content::{CantRead, ContentError, OpenFile};
+use apitorrent_core::content::{CantRead, ContentError, Open};
+use apitorrent_core::inside::Which;
+use apitorrent_core::media::View;
+use apitorrent_core::{Core, Key};
 use apitorrent_types::spaces::SpaceId;
+use apitorrent_types::unpack::{ArchiveContents, SetArchiveFilesRequest};
 
 use crate::authn::RequestCtx;
 use crate::download::attachment;
@@ -48,8 +51,18 @@ const MOST: usize = 64;
 const MOST_EACH: usize = 16;
 
 /// The files on their way out, by who gets them.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Slots(Arc<Mutex<HashMap<String, usize>>>);
+#[derive(Debug, Clone)]
+pub(crate) struct Slots {
+    now: Arc<Mutex<HashMap<String, usize>>>,
+    most: usize,
+    most_each: usize,
+}
+
+impl Default for Slots {
+    fn default() -> Self {
+        Self::new(MOST, MOST_EACH)
+    }
+}
 
 /// Held as long as an answer goes out.
 #[derive(Debug)]
@@ -59,10 +72,37 @@ pub(crate) struct Slot {
 }
 
 impl Slots {
+    /// `most` at once, and `most_each` for each who gets them.
+    pub(crate) fn new(most: usize, most_each: usize) -> Self {
+        Self {
+            now: Arc::default(),
+            most,
+            most_each,
+        }
+    }
+
+    /// How many have at least one.
+    pub(crate) fn holders(&self) -> usize {
+        let now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
+        now.len()
+    }
+
+    /// Take one, or wait up to `wait` for one to be free.
+    pub(crate) async fn take_within(&self, who: &str, wait: Duration) -> Option<Slot> {
+        let until = tokio::time::Instant::now() + wait;
+        loop {
+            let slot = self.take(who);
+            if slot.is_some() || tokio::time::Instant::now() >= until {
+                return slot;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     pub(crate) fn take(&self, who: &str) -> Option<Slot> {
-        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
         let mine = now.get(who).copied().unwrap_or(0);
-        if mine >= MOST_EACH || now.values().sum::<usize>() >= MOST {
+        if mine >= self.most_each || now.values().sum::<usize>() >= self.most {
             return None;
         }
         now.insert(who.to_owned(), mine + 1);
@@ -75,7 +115,7 @@ impl Slots {
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        let mut now = self.all.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = self.all.now.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(n) = now.get_mut(&self.who) {
             *n -= 1;
             if *n == 0 {
@@ -88,7 +128,20 @@ impl Drop for Slot {
 /// Whether whoever asked for a file may still have it, while it goes out: signing out, a
 /// revoked token, or leaving the space ends it.
 #[derive(Debug)]
-pub(crate) struct Access(Option<Watched>);
+pub(crate) struct Access {
+    who: Option<Watched>,
+    shared: Option<Shared>,
+}
+
+/// A file that is had because it is shared media: it goes out as long as it is.
+#[derive(Debug)]
+struct Shared {
+    core: Core,
+    view: View,
+    id: String,
+    /// The settings when it was last looked at.
+    seen: u64,
+}
 
 #[derive(Debug)]
 struct Watched {
@@ -106,38 +159,82 @@ enum Holder {
 
 impl Access {
     pub(crate) fn of(s: &AppState, principal: Option<&Principal>, space: SpaceId) -> Self {
-        Self(match (&s.auth, principal) {
+        let who = match (&s.auth, principal) {
             (AuthMode::Enabled(auth), Some(p)) => Some(Watched {
                 auth: auth.clone(),
                 changes: auth.revocations(),
                 holder: Holder::Caller(p.clone(), space),
             }),
             _ => None,
-        })
+        };
+        Self { who, shared: None }
     }
 
     pub(crate) fn link(auth: &Auth, id: String) -> Self {
-        Self(Some(Watched {
-            auth: auth.clone(),
-            changes: auth.revocations(),
-            holder: Holder::Link(id),
-        }))
+        Self {
+            who: Some(Watched {
+                auth: auth.clone(),
+                changes: auth.revocations(),
+                holder: Holder::Link(id),
+            }),
+            shared: None,
+        }
     }
 
-    pub(crate) fn holds(&mut self) -> bool {
-        let Some(w) = &mut self.0 else {
-            return true;
-        };
-        if !w.changes.has_changed().unwrap_or(true) {
+    /// For a TV, which doesn't sign in: as long as `id` is shared media.
+    pub(crate) fn tv(core: &Core, id: &str) -> Self {
+        Self {
+            who: None,
+            shared: None,
+        }
+        .while_shared(core, View::All, id)
+    }
+
+    /// The same, but only as long as `id` is shared media.
+    pub(crate) fn while_shared(mut self, core: &Core, view: View, id: &str) -> Self {
+        self.shared = Some(Shared {
+            core: core.clone(),
+            view,
+            id: id.to_owned(),
+            seen: core.media_settings_version(),
+        });
+        self
+    }
+
+    pub(crate) async fn holds(&mut self) -> bool {
+        if !self.who.as_mut().is_none_or(Watched::holds) {
+            return false;
+        }
+        match &mut self.shared {
+            Some(s) => s.holds().await,
+            None => true,
+        }
+    }
+}
+
+impl Shared {
+    async fn holds(&mut self) -> bool {
+        let now = self.core.media_settings_version();
+        if now == self.seen {
             return true;
         }
-        w.changes.mark_unchanged();
-        match &w.holder {
+        self.seen = now;
+        self.core.media_file(self.view, &self.id).await.is_ok()
+    }
+}
+
+impl Watched {
+    fn holds(&mut self) -> bool {
+        if !self.changes.has_changed().unwrap_or(true) {
+            return true;
+        }
+        self.changes.mark_unchanged();
+        match &self.holder {
             Holder::Caller(p, space) => {
-                w.auth.still_valid(p).unwrap_or(false)
-                    && (p.server_admin() || matches!(w.auth.space_role(p, *space), Ok(Some(_))))
+                self.auth.still_valid(p).unwrap_or(false)
+                    && (p.server_admin() || matches!(self.auth.space_role(p, *space), Ok(Some(_))))
             }
-            Holder::Link(id) => w.auth.link_works(id).unwrap_or(false),
+            Holder::Link(id) => self.auth.link_works(id).unwrap_or(false),
         }
     }
 }
@@ -177,7 +274,120 @@ pub(crate) async fn file(
 ) -> Response {
     let key = here.key(id);
     let access = Access::of(&s, ctx.principal.as_ref(), key.space);
-    send_file(&s, &key, index, &method, &headers, &who(&ctx), access).await
+    send_file(
+        &s,
+        &key,
+        (index, None),
+        &method,
+        &headers,
+        &who(&ctx),
+        access,
+    )
+    .await
+}
+
+/// The most files of an archive in one answer.
+const MOST_LISTED: usize = 5000;
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ContentsQuery {
+    /// Skip files with a lower number.
+    #[serde(default)]
+    from: usize,
+    /// The most files to list: 5000, which is also the limit, when it is left out.
+    limit: Option<usize>,
+}
+
+/// What is in an archive.
+///
+/// The file is the archive's first part, as `TorrentArchive.parts` has it. Its contents are read
+/// where they are, also while it downloads: what lists them is fetched before everything else,
+/// and nothing is unpacked to disk. Ask again while the state is `reading`; it stops being read
+/// half a minute after nobody asks.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/files/{index}/archive",
+    operation_id = "getArchiveContents",
+    tag = "Torrents",
+    params(ContentsQuery),
+    responses((status = 200, body = ArchiveContents))
+)]
+pub(crate) async fn contents(
+    State(s): State<AppState>,
+    here: Here,
+    Path((id, index)): Path<(String, usize)>,
+    Query(q): Query<ContentsQuery>,
+) -> Response {
+    let most = q.limit.unwrap_or(MOST_LISTED).min(MOST_LISTED);
+    let key = here.key(id);
+    match s.core.archive_contents(&key, index, q.from, most).await {
+        Ok(c) => Json(c).into_response(),
+        Err(e) => refusal(&e),
+    }
+}
+
+/// Choose which files of an archive to download.
+///
+/// Only the pieces that those files take are downloaded, and those that say what is in the
+/// archive. A file in a solid block takes all that is before it in the block too. The archive
+/// itself keeps its priority, and is never finished; the torrent is, once it has what is wanted.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/files/{index}/archive/wanted",
+    operation_id = "setArchiveFiles",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_archive_files(
+    State(s): State<AppState>,
+    here: Here,
+    Path((id, index)): Path<(String, usize)>,
+    Json(req): Json<SetArchiveFilesRequest>,
+) -> Response {
+    let key = here.key(id);
+    match s.core.pick_inside(&key, index, req.files.as_deref()).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refusal(&e),
+    }
+}
+
+/// A file in an archive, or a part of it.
+///
+/// It answers as `getFileContent` does. A file that is stored in the archive without
+/// compression, encrypted or not, is read at any place. Any other is unpacked from its start on
+/// while it is sent, so a part further on takes longer.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/files/{index}/archive/{number}/content",
+    operation_id = "getArchivedFileContent",
+    tag = "Torrents",
+    responses(
+        (status = 200, description = "The whole file.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 206, description = "The part asked for.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 304, description = "The file is the one named in `If-None-Match`."),
+    )
+)]
+pub(crate) async fn archived_file(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path((id, index, number)): Path<(String, usize, usize)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let key = here.key(id);
+    let access = Access::of(&s, ctx.principal.as_ref(), key.space);
+    let what = (index, Some(Which::Number(number)));
+    send_file(&s, &key, what, &method, &headers, &who(&ctx), access).await
 }
 
 fn who(ctx: &RequestCtx) -> String {
@@ -185,84 +395,121 @@ fn who(ctx: &RequestCtx) -> String {
     format!("user {id}")
 }
 
-/// Answer a request for file `index` of `key` by someone who may have it.
+/// Answer a request for file `index` of `key`, or one in the archive that starts there, by
+/// someone who may have it.
 pub(crate) async fn send_file(
     s: &AppState,
     key: &Key,
-    index: usize,
+    (index, inside): (usize, Option<Which<'_>>),
     method: &Method,
     headers: &HeaderMap,
     who: &str,
     access: Access,
 ) -> Response {
-    let mut file = match s.core.open_file(key, index).await {
-        Ok(f) => f,
-        Err(e) => return refusal(&e),
+    let started = tokio::time::Instant::now();
+    let open = s.core.open(key, index, inside);
+    let file = match tokio::time::timeout_at(started + FIRST_WAIT, open).await {
+        Ok(Ok(f)) => f,
+        Ok(Err(e)) => return refusal(&e),
+        Err(_) => {
+            let message = "what is in the archive is still being read";
+            let r = error(StatusCode::SERVICE_UNAVAILABLE, "archive_reading", message);
+            return ([(header::RETRY_AFTER, "10")], r).into_response();
+        }
     };
     // What a torrent's file holds never changes: its hash is in the torrent's id.
-    let tag = format!("\"{}-{index}\"", key.id);
-    let given = |name| {
-        headers
-            .get(name)
-            .and_then(|v: &HeaderValue| v.to_str().ok())
-    };
-    if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
+    let number = file.number().map_or(String::new(), |n| format!("-{n}"));
+    let name = file.name().to_owned();
+    let answer = Outgoing {
+        tag: format!("\"{}-{index}{number}\"", key.id),
+        content_type: content_type(&name),
+        file,
+        started,
+        slots: &s.slots,
+        wait: Duration::ZERO,
+        who,
+        access,
     }
-    let range = given(header::RANGE)
-        .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
-        .map_or(Asked::Whole, |v| asked(v, file.length));
-    let (status, part) = match range {
-        Asked::Whole => (StatusCode::OK, 0..file.length),
-        Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
-        Asked::Beyond => {
-            let mut r = error(
-                StatusCode::RANGE_NOT_SATISFIABLE,
-                "bad_range",
-                "the file is shorter than that",
-            )
-            .into_response();
-            let length = format!("bytes */{}", file.length);
-            r.headers_mut().insert(header::CONTENT_RANGE, text(length));
-            return r;
-        }
-    };
-    let mut answer = Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, content_type(&file.name))
-        .header(header::CONTENT_LENGTH, part.end - part.start)
-        .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::ETAG, tag);
-    if status == StatusCode::PARTIAL_CONTENT {
-        let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length);
-        answer = answer.header(header::CONTENT_RANGE, what);
-    }
-    let name = file.name.clone();
-    let body = if method == Method::HEAD || part.is_empty() {
-        Body::empty()
+    .send(method, headers)
+    .await;
+    if answer.status().is_success() {
+        guarded(answer, &name)
     } else {
-        let Some(slot) = s.slots.take(who) else {
-            return busy();
+        answer
+    }
+}
+
+/// An open file, and who it goes to.
+pub(crate) struct Outgoing<'a> {
+    pub file: Open,
+    /// Its `ETag`.
+    pub tag: String,
+    pub content_type: &'static str,
+    /// When it was asked for.
+    pub started: tokio::time::Instant,
+    pub slots: &'a Slots,
+    /// How long it may wait for a slot.
+    pub wait: Duration,
+    pub who: &'a str,
+    pub access: Access,
+}
+
+impl Outgoing<'_> {
+    /// The answer to a request for it: the whole, a part, or why not.
+    pub(crate) async fn send(self, method: &Method, headers: &HeaderMap) -> Response {
+        let Self { mut file, tag, .. } = self;
+        let given = |name| {
+            headers
+                .get(name)
+                .and_then(|v: &HeaderValue| v.to_str().ok())
         };
-        let first = (part.end - part.start).min(FIRST_CHUNK);
-        let first = usize::try_from(first).expect("small");
-        let first = match tokio::time::timeout(FIRST_WAIT, file.read(part.start, first)).await {
-            Ok(Ok(bytes)) => Some(bytes),
-            Ok(Err(e)) => return refusal(&e),
-            // It comes, but slowly.
-            Err(_) => None,
-        };
-        Sending {
-            file,
-            part,
-            first,
-            access,
-            _slot: slot,
+        if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
+            return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
         }
-        .into_body()
-    };
-    let answer = answer.body(body).expect("the headers are valid");
-    guarded(answer, &name)
+        let range = given(header::RANGE)
+            .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
+            .map_or(Asked::Whole, |v| asked(v, file.length()));
+        let (status, part) = match range {
+            Asked::Whole => (StatusCode::OK, 0..file.length()),
+            Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
+            Asked::Beyond => return beyond(file.length()),
+        };
+        let mut answer = Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, self.content_type)
+            .header(header::CONTENT_LENGTH, part.end - part.start)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::ETAG, tag);
+        if status == StatusCode::PARTIAL_CONTENT {
+            let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length());
+            answer = answer.header(header::CONTENT_RANGE, what);
+        }
+        let body = if method == Method::HEAD || part.is_empty() {
+            Body::empty()
+        } else {
+            let Some(slot) = self.slots.take_within(self.who, self.wait).await else {
+                return busy();
+            };
+            let first = (part.end - part.start).min(FIRST_CHUNK);
+            let first = usize::try_from(first).expect("small");
+            let read = file.read(part.start, first);
+            let first = match tokio::time::timeout_at(self.started + FIRST_WAIT, read).await {
+                Ok(Ok(bytes)) => Some(bytes),
+                Ok(Err(e)) => return refusal(&e),
+                // It comes, but slowly.
+                Err(_) => None,
+            };
+            Sending {
+                file,
+                part,
+                first,
+                access: self.access,
+                _slot: slot,
+            }
+            .into_body()
+        };
+        answer.body(body).expect("the headers are valid")
+    }
 }
 
 /// The headers that keep a stranger's file from being more than a file (see the module docs).
@@ -308,7 +555,7 @@ pub(crate) fn busy() -> Response {
 
 /// An open file on its way out.
 struct Sending {
-    file: OpenFile,
+    file: Open,
     /// What is left to send.
     part: Range<u64>,
     first: Option<Bytes>,
@@ -329,7 +576,7 @@ impl Sending {
         if self.part.is_empty() {
             return Ok(None);
         }
-        if !self.access.holds() {
+        if !self.access.holds().await {
             return Err(io::Error::other("access was taken away"));
         }
         let bytes = if let Some(first) = self.first.take() {
@@ -352,26 +599,22 @@ impl Sending {
 pub(crate) fn refusal(e: &ContentError) -> Response {
     const LATER: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
     const NO: StatusCode = StatusCode::CONFLICT;
-    let (status, code) = match e {
-        ContentError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
-        ContentError::NoMetadata => (NO, "no_metadata"),
-        ContentError::LeadsOutside => (NO, "file_leads_outside"),
-        ContentError::Cant(e) => match e {
-            CantRead::Checking => (LATER, "file_checking"),
-            CantRead::Stopped => (NO, "file_stopped"),
-            CantRead::NoSpace => (NO, "file_no_space"),
-            CantRead::Skipped => (NO, "file_skipped"),
-            CantRead::NoPeers => (LATER, "file_no_peers"),
-            CantRead::Stalled | CantRead::Gone => (LATER, "file_stalled"),
-            CantRead::OutOfRange => (StatusCode::RANGE_NOT_SATISFIABLE, "bad_range"),
-            CantRead::Failed(why) => {
-                // The reason can name a path, which isn't for whoever has a link.
-                tracing::warn!(error = %why, "a file could not be sent");
-                return error(NO, "file_failed", "the torrent has an error").into_response();
-            }
-        },
+    let status = match e {
+        ContentError::NotFound => StatusCode::NOT_FOUND,
+        ContentError::Busy
+        | ContentError::Reading
+        | ContentError::Cant(
+            CantRead::Checking | CantRead::NoPeers | CantRead::Stalled | CantRead::Gone,
+        ) => LATER,
+        ContentError::Cant(CantRead::OutOfRange) => StatusCode::RANGE_NOT_SATISFIABLE,
+        ContentError::Cant(CantRead::Failed(why)) => {
+            // The reason can name a path, which isn't for whoever has a link.
+            tracing::warn!(error = %why, "a file could not be sent");
+            return error(NO, e.code(), "the torrent has an error").into_response();
+        }
+        _ => NO,
     };
-    let mut r = error(status, code, &e.to_string()).into_response();
+    let mut r = error(status, e.code(), &e.to_string()).into_response();
     if status == LATER {
         r.headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
@@ -467,14 +710,22 @@ pub(crate) struct ArchiveQuery {
 /// Finished files of a torrent, in one zip.
 ///
 /// It is made while it is sent, without compression, and its size is known from the start.
-/// Files that aren't finished can't be in it.
+/// Files that aren't finished can't be in it. To go on with one that broke off, send its `ETag`
+/// in `If-Range`: without that, a `Range` that doesn't begin at the start gets the whole zip.
 #[utoipa::path(
     get,
     path = "/torrents/{id}/archive",
     operation_id = "getArchive",
     tag = "Torrents",
-    params(ArchiveQuery),
-    responses((status = 200, body = Binary, content_type = "application/zip"))
+    params(
+        ArchiveQuery,
+        ("Range" = Option<String>, Header, description = "One range of bytes."),
+        ("If-Range" = Option<String>, Header, description = "The `ETag` of the zip to go on with."),
+    ),
+    responses(
+        (status = 200, description = "The whole zip.", body = Binary, content_type = "application/zip"),
+        (status = 206, description = "The part asked for.", body = Binary, content_type = "application/zip"),
+    )
 )]
 pub(crate) async fn archive(
     State(s): State<AppState>,
@@ -483,6 +734,7 @@ pub(crate) async fn archive(
     Path(id): Path<String>,
     Query(q): Query<ArchiveQuery>,
     method: Method,
+    headers: HeaderMap,
 ) -> Response {
     let key = here.key(id);
     let contents = match s.core.contents(&key).await {
@@ -516,11 +768,35 @@ pub(crate) async fn archive(
         .into_response();
     }
     let (name, items) = zip_stream::items(&contents.name, files);
-    let zip = zip_stream::Zip::new(items, std::time::SystemTime::now());
-    let answer = Response::builder()
+    let given = |name| {
+        headers
+            .get(name)
+            .and_then(|v: &HeaderValue| v.to_str().ok())
+    };
+    // The same zip again, when the same files would go in it.
+    let before = given(header::IF_RANGE)
+        .and_then(|tag| zip_stream::Zip::tagged(&key.id, &items, tag.trim()));
+    let goes_on = before.is_some();
+    let zip = before.unwrap_or_else(|| zip_stream::Zip::new(items, std::time::SystemTime::now()));
+    let length = zip.length();
+    let part = match given(header::RANGE).map_or(Asked::Whole, |v| asked(v, length)) {
+        // Without its tag, what came before may have been of another zip.
+        Asked::Part(part) if goes_on || part.start == 0 => Some(part),
+        Asked::Beyond if goes_on => return beyond(length),
+        _ => None,
+    };
+    let mut answer = Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
-        .header(header::CONTENT_LENGTH, zip.length())
-        .header(header::ACCEPT_RANGES, "none");
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, zip.tag(&key.id));
+    if let Some(part) = &part {
+        let what = format!("bytes {}-{}/{length}", part.start, part.end - 1);
+        answer = answer
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, what);
+    }
+    let part = part.unwrap_or(0..length);
+    let answer = answer.header(header::CONTENT_LENGTH, part.end - part.start);
     let body = if method == Method::HEAD {
         Body::empty()
     } else {
@@ -528,10 +804,28 @@ pub(crate) async fn archive(
             return busy();
         };
         let access = Access::of(&s, ctx.principal.as_ref(), key.space);
-        zip.into_body(s.core.clone(), key, access, slot)
+        let from = zip_stream::Source {
+            core: s.core.clone(),
+            key,
+            checksums: s.checksums.clone(),
+        };
+        zip.into_body(from, part, access, slot)
     };
     let answer = answer.body(body).expect("the headers are valid");
     guarded(answer, &format!("{name}.zip"))
+}
+
+/// The answer to a range that starts past the end.
+fn beyond(length: u64) -> Response {
+    let mut r = error(
+        StatusCode::RANGE_NOT_SATISFIABLE,
+        "bad_range",
+        "the file is shorter than that",
+    )
+    .into_response();
+    let length = format!("bytes */{length}");
+    r.headers_mut().insert(header::CONTENT_RANGE, text(length));
+    r
 }
 
 /// `0-99,105` as ranges.
@@ -602,6 +896,7 @@ mod tests {
         let slots = Slots::default();
         let mut one: Vec<_> = (0..MOST_EACH).map(|_| slots.take("a").unwrap()).collect();
         assert!(slots.take("a").is_none());
+        assert_eq!(slots.holders(), 1);
         let others: Vec<_> = (0..MOST - MOST_EACH)
             .map(|i| slots.take(&format!("b{}", i / MOST_EACH)).unwrap())
             .collect();
@@ -609,7 +904,7 @@ mod tests {
         one.pop();
         assert!(slots.take("c").is_some());
         drop((one, others));
-        assert!(slots.0.lock().unwrap().is_empty());
+        assert_eq!(slots.holders(), 0);
     }
 
     #[test]

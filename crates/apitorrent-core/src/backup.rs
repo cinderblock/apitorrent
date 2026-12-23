@@ -3,8 +3,8 @@
 //! - A backup is a zip with a [`Manifest`] and a copy of the database, taken while the server
 //!   runs, that holds only what is listed in `db::backup`. Users, passwords, API tokens, keys,
 //!   automation rules, and plugins are in other files, and never in it. It does hold secrets:
-//!   tracker passkeys are part of `.torrent` files, and the proxy's password is a setting. So
-//!   its file is readable by the server's user only, and by server admins over the API.
+//!   tracker passkeys are part of `.torrent` files, the proxy's password is a setting, and the
+//!   certificates of SSL torrents come with their private keys. So its file is readable by the server's user only, and by server admins over the API.
 //! - Only files with a name this module gives ([`Name`]) are listed, sent, or deleted.
 //! - [`restore`] reads one back.
 
@@ -123,7 +123,7 @@ impl Name {
         };
         let at = jiff::civil::DateTime::strptime(WHEN, when)
             .ok()?
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .ok()?;
         let found = Self::new(automatic, at.timestamp().as_millisecond());
         (found.to_string() == name).then_some(found)

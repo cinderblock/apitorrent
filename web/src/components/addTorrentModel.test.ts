@@ -33,6 +33,8 @@ function makeSpace(overrides: Partial<SpaceView> & Pick<SpaceView, "id" | "slug"
     storageRoots: [],
     folderRules: [],
     matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
+    icon: null,
+    color: null,
     ...overrides,
   };
 }
@@ -83,9 +85,10 @@ describe("addTorrentModel", () => {
       files: [{ index: 0, path: "a.mkv", length: 100, skippedBy: null }],
       trackers: ["movies.example"],
       private: false,
+    ssl: false,
       comment: null,
       hasMetadata: true,
-      alreadyInSpaces: [],
+      alreadyInSpaces: [], network: "internet",
       source: null,
     };
     const previews: TorrentPreview[] = [
@@ -258,9 +261,10 @@ describe("addTorrentModel", () => {
       ],
       trackers: [],
       private: false,
+    ssl: false,
       comment: null,
       hasMetadata: true,
-      alreadyInSpaces: [],
+      alreadyInSpaces: [], network: "internet",
       source: null,
       suggestedSpace: null,
     };

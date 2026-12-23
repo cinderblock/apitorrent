@@ -589,10 +589,15 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
   font-size: 12.5px;
 }
 
-.s-card-body > .s-note {
+.s-card-body > .s-note,
+.s-nested > .s-note {
   margin: 0;
   border-radius: 0;
   padding: 10px 16px;
+}
+
+.s-nested > .s-note {
+  padding-left: 14px;
 }
 
 .s-note-info {
@@ -605,13 +610,19 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
 }
 
 /* The card has the sides and the round corners. */
-.s-card-body > .s-note-warn {
+.s-card-body > .s-note-warn,
+.s-nested > .s-note-warn {
   border-width: 1px 0;
 }
 
 .s-card-body > .s-note:last-child {
   border-bottom: 0;
   border-radius: 0 0 9px 9px;
+}
+
+.s-card-body > .s-nested:last-child > .s-note:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 9px 0;
 }
 
 .s-card-body > .s-note-info {
@@ -703,7 +714,10 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
 
 .s-status {
   display: grid;
+  /* Never wider than the card: a torrent's name or a path can be one long word. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .s-status p {
@@ -1244,6 +1258,14 @@ button.danger-outline {
   position: absolute;
   right: 22px;
   bottom: 10px;
+}
+
+/* On the smallest phones, a row inside another leaves its label too little room. A speed keeps
+   its width: it has more digits, and a unit to choose. */
+@media (max-width: 360px) {
+  .s-nested .s-amount:not(.s-rate) {
+    width: 9rem;
+  }
 }
 
 @media (max-width: 640px) {

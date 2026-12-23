@@ -13,6 +13,7 @@ use crate::compact;
 pub mod names {
     pub const UT_METADATA: &str = "ut_metadata";
     pub const UT_PEX: &str = "ut_pex";
+    pub const I2P_PEX: &str = "i2p_pex";
     pub const UPLOAD_ONLY: &str = "upload_only";
     pub const UT_HOLEPUNCH: &str = "ut_holepunch";
     pub const LT_DONTHAVE: &str = "lt_donthave";
@@ -407,6 +408,42 @@ impl PexMessage {
     }
 }
 
+/// Peer exchange over I2P: BEP 11's message, with the hashes of destinations for addresses.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct I2pPexMessage {
+    pub added: Vec<([u8; 32], PexFlags)>,
+    pub dropped: Vec<[u8; 32]>,
+}
+
+impl I2pPexMessage {
+    pub fn decode(payload: &[u8]) -> Result<Self, ExtendedError> {
+        let v = apitorrent_bencode::decode_with(payload, &DecodeOptions::lenient())?;
+        let d = v.as_dict().ok_or(ExtendedError::Malformed("i2p_pex"))?;
+        let hashes = |key: &[u8]| -> Vec<[u8; 32]> {
+            let all = d.get_bytes(key).unwrap_or_default().as_chunks().0;
+            all.iter().take(PexMessage::MAX_PEERS).copied().collect()
+        };
+        let flags = d.get_bytes(b"added.f").unwrap_or_default();
+        let added = hashes(b"added");
+        Ok(Self {
+            added: (added.into_iter().enumerate())
+                .map(|(i, a)| (a, PexFlags(flags.get(i).copied().unwrap_or_default())))
+                .collect(),
+            dropped: hashes(b"dropped"),
+        })
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let (added, flags): (Vec<[u8; 32]>, Vec<u8>) =
+            self.added.iter().map(|(a, f)| (*a, f.0)).unzip();
+        OwnedValue::dict()
+            .insert("added", added.concat())
+            .insert("added.f", flags)
+            .insert("dropped", self.dropped.concat())
+            .to_bytes()
+    }
+}
+
 /// Decode a value only to check it is bencoded, for extension payloads we pass through.
 pub fn is_bencoded(payload: &[u8]) -> bool {
     matches!(
@@ -418,6 +455,24 @@ pub fn is_bencoded(payload: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn i2p_pex() {
+        let msg = I2pPexMessage {
+            added: vec![([1; 32], PexFlags(0x02)), ([2; 32], PexFlags(0))],
+            dropped: vec![[3; 32]],
+        };
+        let bytes = msg.encode();
+        assert_eq!(I2pPexMessage::decode(&bytes).unwrap(), msg);
+        // Too many, and a piece of one at the end.
+        let long = OwnedValue::dict()
+            .insert("added", vec![7; 32 * 60 + 5])
+            .to_bytes();
+        let got = I2pPexMessage::decode(&long).unwrap();
+        assert_eq!(got.added.len(), PexMessage::MAX_PEERS);
+        assert_eq!(got.added[0], ([7; 32], PexFlags(0)));
+        assert!(got.dropped.is_empty());
+    }
 
     #[test]
     fn handshake_round_trip() {

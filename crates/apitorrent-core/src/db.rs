@@ -1,12 +1,16 @@
 //! The instance database: SQLite in WAL mode with embedded, forward-only migrations.
 
+use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::types::{FromSql, FromSqlResult, Null, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use apitorrent_metainfo::InfoHashes;
 use apitorrent_types::filters::{SavedFilter, TorrentFilters};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
+use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
@@ -14,6 +18,7 @@ use crate::catch_up::ImportChoices;
 use crate::watch_folders::Stamp;
 
 pub(crate) mod backup;
+pub mod cross_seed;
 mod library;
 pub mod moves;
 pub(crate) mod transfer;
@@ -422,6 +427,51 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (space_id, torrent, archive)
     ) WITHOUT ROWID;
     ",
+    // 35: what users show the peers of SSL torrents (PEM, see `certificates`). The private key
+    // is a secret.
+    "
+    CREATE TABLE certificates (
+        space_id    INTEGER NOT NULL,
+        torrent     TEXT NOT NULL,
+        certificate TEXT NOT NULL,
+        private_key TEXT NOT NULL,
+        dh_params   TEXT,
+        PRIMARY KEY (space_id, torrent)
+    ) WITHOUT ROWID;
+    ",
+    // 36: searching other indexers for a torrent (see `cross_seed`): when, by indexer; the
+    // results compared already, by a hash; and those that match, with what is shown (JSON).
+    "
+    CREATE TABLE cross_seed_searches (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        indexer  TEXT NOT NULL,
+        at       INTEGER NOT NULL,
+        PRIMARY KEY (space_id, torrent, indexer)
+    ) WITHOUT ROWID;
+    CREATE TABLE cross_seed_compared (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        result   TEXT NOT NULL,
+        at       INTEGER NOT NULL,
+        PRIMARY KEY (space_id, torrent, result)
+    ) WITHOUT ROWID;
+    CREATE TABLE cross_seed_matches (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        id       TEXT NOT NULL,
+        record   TEXT NOT NULL,
+        file     BLOB NOT NULL,
+        PRIMARY KEY (space_id, torrent, id)
+    );
+    ",
+    // 37: the networks a torrent is on (`i2p::to_byte`). Those from before this stay on the
+    // ordinary network, whatever trackers they have.
+    "
+    ALTER TABLE torrents ADD COLUMN network INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX torrents_by_v1 ON torrents(info_hash_v1);
+    CREATE INDEX torrents_by_v2 ON torrents(info_hash_v2);
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -449,12 +499,12 @@ impl Completed {
 }
 
 impl ToSql for Completed {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match *self {
-            Self::NotYet => ToSqlOutput::from(Null),
-            Self::Unknown => ToSqlOutput::from(0i64),
-            Self::At(ms) => ToSqlOutput::from(ms),
-        })
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match *self {
+            Self::NotYet => a.assign_null(),
+            Self::Unknown => a.assign_int(0),
+            Self::At(ms) => a.assign_int(ms),
+        }
     }
 }
 
@@ -489,13 +539,13 @@ impl There {
 }
 
 impl ToSql for There {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match *self {
-            Self::Unknown => ToSqlOutput::from(Null),
-            Self::Stopped => ToSqlOutput::from(0i64),
-            Self::Running => ToSqlOutput::from(1i64),
-            Self::AskedToStop => ToSqlOutput::from(2i64),
-        })
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match *self {
+            Self::Unknown => a.assign_null(),
+            Self::Stopped => a.assign_int(0),
+            Self::Running => a.assign_int(1),
+            Self::AskedToStop => a.assign_int(2),
+        }
     }
 }
 
@@ -589,6 +639,8 @@ pub struct NewImport {
     pub files: crate::files::FileOptions,
     /// Which client it came from; `None` if it was added here.
     pub imported: Option<ImportedRow>,
+    /// What an SSL torrent's peers are shown.
+    pub certificate: Option<CertificateFiles>,
 }
 
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
@@ -661,13 +713,14 @@ pub struct TorrentRow {
     pub file_paths: Option<String>,
     /// The entry's announce tiers as JSON, once edited; `None` uses the `.torrent`'s own.
     pub trackers: Option<String>,
+    pub network: TorrentNetwork,
 }
 
 const TORRENT_COLUMNS: &str = "id, info_hash_v1, info_hash_v2, name, torrent, save_path, \
      label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total, \
      placements, held_path, unwanted_policy, queue_position, download_rate, upload_rate, \
      max_connections, magnet, naming, linked, file_paths, space_id, trackers, upload_slots, \
-     completed_at, tags";
+     completed_at, tags, network";
 
 fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
     let id: String = r.get(0)?;
@@ -700,6 +753,7 @@ fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
         file_paths: r.get(23)?,
         trackers: r.get(25)?,
         upload_slots: r.get(26)?,
+        network: crate::i2p::from_byte(r.get(29)?),
         completed: r.get(27)?,
     })
 }
@@ -741,10 +795,7 @@ impl Database {
     }
 
     /// The torrent ids a space has (with metadata or not).
-    pub fn torrent_ids(
-        &self,
-        space: SpaceId,
-    ) -> rusqlite::Result<std::collections::HashSet<String>> {
+    pub fn torrent_ids(&self, space: SpaceId) -> rusqlite::Result<HashSet<String>> {
         let mut stmt = self
             .conn
             .prepare("SELECT id FROM torrents WHERE space_id = ?1")?;
@@ -811,9 +862,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots, completed_at, tags)
+                 trackers, upload_slots, completed_at, tags, network)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -844,9 +895,10 @@ impl Database {
                 row.upload_slots,
                 row.completed,
                 tags_json(&row.tags),
+                crate::i2p::to_byte(row.network),
             ],
         )?;
-        Ok(())
+        self.mark_seen_on_internet(&row.id)
     }
 
     pub fn contains(&self, key: &Key) -> rusqlite::Result<bool> {
@@ -1009,7 +1061,7 @@ impl Database {
     }
 
     /// Every torrent started by force.
-    pub fn forced(&self) -> rusqlite::Result<std::collections::HashSet<Key>> {
+    pub fn forced(&self) -> rusqlite::Result<HashSet<Key>> {
         let mut stmt = self
             .conn
             .prepare("SELECT space_id, id FROM torrents WHERE forced")?;
@@ -1095,6 +1147,45 @@ impl Database {
             Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
         })?
         .collect()
+    }
+
+    /// What a torrent's peers are shown, private key and all.
+    pub(crate) fn certificate(&self, key: &Key) -> rusqlite::Result<Option<CertificateFiles>> {
+        self.conn
+            .prepare_cached(
+                "SELECT certificate, private_key, dh_params FROM certificates
+                 WHERE space_id = ?1 AND torrent = ?2",
+            )?
+            .query_row(params![key.space, key.id], |r| {
+                Ok(CertificateFiles {
+                    certificate: r.get(0)?,
+                    private_key: Some(r.get(1)?),
+                    dh_params: r.get(2)?,
+                })
+            })
+            .optional()
+    }
+
+    /// Store it, or remove it. Nothing is stored for a torrent that is gone.
+    pub(crate) fn set_certificate(
+        &self,
+        key: &Key,
+        files: Option<&CertificateFiles>,
+    ) -> rusqlite::Result<()> {
+        let Some(f) = files else {
+            self.conn.execute(
+                "DELETE FROM certificates WHERE space_id = ?1 AND torrent = ?2",
+                params![key.space, key.id],
+            )?;
+            return Ok(());
+        };
+        self.conn.execute(
+            "INSERT OR REPLACE INTO certificates
+                 (space_id, torrent, certificate, private_key, dh_params)
+             SELECT space_id, id, ?3, ?4, ?5 FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, f.certificate, f.private_key, f.dh_params],
+        )?;
+        Ok(())
     }
 
     /// Every file move that was begun and not ended.
@@ -1198,6 +1289,52 @@ impl Database {
         Ok(())
     }
 
+    /// One that has been on the ordinary network stays marked as such (see `i2p::to_byte`).
+    pub fn set_network(&self, key: &Key, network: TorrentNetwork) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET network = iif(?3 = 1 AND network <> 1, 3, ?3)
+             WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, crate::i2p::to_byte(network)],
+        )?;
+        self.mark_seen_on_internet(&key.id)
+    }
+
+    /// Mark a torrent's entries that are only on I2P, if another one isn't. A hybrid torrent and
+    /// a magnet link for it can have different ids, and share one hash.
+    fn mark_seen_on_internet(&self, id: &str) -> rusqlite::Result<()> {
+        let hashes: Vec<(Option<String>, Option<String>)> = self
+            .conn
+            .prepare("SELECT DISTINCT info_hash_v1, info_hash_v2 FROM torrents WHERE id = ?1")?
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (v1, v2) in hashes {
+            self.conn.execute(
+                "UPDATE torrents SET network = 3
+                 WHERE network = 1 AND (info_hash_v1 = ?1 OR info_hash_v2 = ?2)
+                 AND EXISTS (SELECT 1 FROM torrents
+                             WHERE network <> 1 AND (info_hash_v1 = ?1 OR info_hash_v2 = ?2))",
+                params![v1, v2],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The torrents that are, or have been, on the ordinary network.
+    pub fn seen_on_internet(&self) -> rusqlite::Result<Vec<InfoHashes>> {
+        let hashes = self
+            .conn
+            .prepare("SELECT info_hash_v1, info_hash_v2 FROM torrents WHERE network <> 1")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(Option<String>, Option<String>)>>>()?;
+        let read = |(v1, v2): (Option<String>, Option<String>)| {
+            InfoHashes::new(
+                v1.and_then(|h| h.parse().ok()),
+                v2.and_then(|h| h.parse().ok()),
+            )
+        };
+        Ok(hashes.into_iter().filter_map(read).collect())
+    }
+
     pub fn set_label(&self, key: &Key, label: Option<&str>) -> rusqlite::Result<()> {
         self.conn.execute(
             "UPDATE torrents SET label = ?3 WHERE space_id = ?1 AND id = ?2",
@@ -1223,10 +1360,18 @@ impl Database {
             "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
-        self.conn.execute(
-            "DELETE FROM unpacks WHERE space_id = ?1 AND torrent = ?2",
-            params![key.space, key.id],
-        )?;
+        for table in [
+            "unpacks",
+            "cross_seed_searches",
+            "cross_seed_compared",
+            "cross_seed_matches",
+        ] {
+            self.conn.execute(
+                &format!("DELETE FROM {table} WHERE space_id = ?1 AND torrent = ?2"),
+                params![key.space, key.id],
+            )?;
+        }
+        self.set_certificate(key, None)?;
         self.conn.execute(
             "DELETE FROM superseded WHERE space_id = ?1 AND (torrent = ?2 OR by_torrent = ?2)",
             params![key.space, key.id],
@@ -1257,6 +1402,7 @@ impl Database {
                 seed,
                 files,
                 imported,
+                certificate,
             } = new;
             let one = || -> rusqlite::Result<()> {
                 self.insert_torrent(row)?;
@@ -1282,6 +1428,10 @@ impl Database {
                     let json = serde_json::to_string(files).expect("file options serialize");
                     let key = Key::new(row.space, row.id.as_str());
                     self.set_file_options(&key, Some(&json))?;
+                }
+                if certificate.is_some() {
+                    let key = Key::new(row.space, row.id.as_str());
+                    self.set_certificate(&key, certificate.as_ref())?;
                 }
                 match imported {
                     Some(imported) => self.set_imported(imported),
@@ -2029,6 +2179,7 @@ mod tests {
             upload_rate: 0,
             max_connections: None,
             upload_slots: None,
+            network: TorrentNetwork::Internet,
             magnet: None,
             naming: 0,
             linked: None,
@@ -2136,6 +2287,90 @@ mod tests {
             assert!(row.since > 1_700_000_000_000);
         }
         assert_eq!(totals.len(), 3);
+    }
+
+    /// Torrents from before there was a choice (migration 37) stay on the ordinary network, and
+    /// the choice is kept.
+    #[test]
+    fn older_torrents_are_on_the_ordinary_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            let adds = |sql: &&str| sql.contains("ADD COLUMN network");
+            let before = MIGRATIONS.iter().position(adds).unwrap();
+            for sql in &MIGRATIONS[..before] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", i64::try_from(before).unwrap())
+                .unwrap();
+            conn.execute(
+                "INSERT INTO torrents (space_id, id, name, torrent, save_path, added_at)
+                 VALUES (1, 'a', 'A', x'01', '/d', 1)",
+                [],
+            )
+            .unwrap();
+        }
+        let network = |db: &Database| db.torrents().unwrap()[0].network;
+        let db = Database::open(&path).unwrap();
+        assert_eq!(network(&db), TorrentNetwork::Internet);
+        for choice in [TorrentNetwork::I2p, TorrentNetwork::Both] {
+            db.set_network(&Key::new(1, "a"), choice).unwrap();
+            assert_eq!(network(&db), choice);
+        }
+    }
+
+    /// Whoever saw a torrent on the ordinary network could link our I2P address for it to us,
+    /// so it is remembered for as long as some space has the torrent.
+    #[test]
+    fn having_been_on_the_ordinary_network_is_kept() {
+        use TorrentNetwork::{Both, I2p, Internet};
+        let db = Database::open_in_memory().unwrap();
+        db.conn
+            .execute_batch("INSERT INTO spaces (slug, name, created_at) VALUES ('tv', 'TV', 1);")
+            .unwrap();
+        let hash = |id: &str| id.repeat(40);
+        let add = |space, id: &str, network| {
+            db.insert_torrent(&TorrentRow {
+                space,
+                network,
+                info_hash_v1: Some(hash(id)),
+                ..row(id)
+            })
+            .unwrap();
+            Key::new(space, id)
+        };
+        let seen = || {
+            let seen = db.seen_on_internet().unwrap().into_iter();
+            let mut ids: Vec<_> = seen
+                .map(|h| h.get_v1().unwrap().to_hex()[..1].to_owned())
+                .collect();
+            ids.sort();
+            ids
+        };
+        let (a, b) = (add(1, "a", I2p), add(1, "b", Both));
+        assert_eq!(seen(), ["b"]);
+        // Moved, and moved again.
+        db.set_network(&a, I2p).unwrap();
+        db.set_network(&b, I2p).unwrap();
+        db.set_network(&b, I2p).unwrap();
+        assert_eq!(seen(), ["b"]);
+        assert!(db.torrents().unwrap().iter().all(|t| t.network == I2p));
+        // Another space has it too, for a while.
+        let other = add(2, "a", Internet);
+        db.remove_torrent(&other).unwrap();
+        assert_eq!(seen(), ["a", "b"]);
+        // A hybrid torrent, and a link that names one of its hashes.
+        db.insert_torrent(&TorrentRow {
+            network: I2p,
+            info_hash_v1: Some(hash("c")),
+            info_hash_v2: Some("d".repeat(64)),
+            ..row("d")
+        })
+        .unwrap();
+        assert_eq!(seen(), ["a", "b"]);
+        add(2, "c", Internet);
+        assert_eq!(seen(), ["a", "b", "c", "c"]);
     }
 
     #[test]

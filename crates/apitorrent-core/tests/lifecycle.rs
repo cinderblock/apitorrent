@@ -1782,17 +1782,10 @@ async fn recheck_of_a_seeding_torrent_finds_damage() {
     std::fs::write(&file, &data).unwrap();
 
     let core = Core::start(cfg.clone()).await.unwrap();
-    let req = AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
-        },
-        save_path: Some(cfg.download_dir.to_string_lossy().into_owned()),
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    };
-    let id = core.add(DEFAULT_SPACE, req).await.unwrap();
+    let id = core
+        .add(DEFAULT_SPACE, add_req(&torrent, None))
+        .await
+        .unwrap();
     wait_for(&core, &id, TorrentState::Seeding).await;
 
     {

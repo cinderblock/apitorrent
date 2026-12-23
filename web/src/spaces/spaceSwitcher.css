@@ -83,6 +83,13 @@
   font-size: 9.5px;
 }
 
+.space-avatar-lg {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 15px;
+}
+
 .space-tone-0 {
   --space-bg: light-dark(#e2e8f0, #28303d);
   --space-fg: light-dark(#334155, #cbd5e1);
@@ -126,6 +133,16 @@
   border: 1.5px solid var(--surface);
 }
 
+.space-activity-dot-sm {
+  width: 7px;
+  height: 7px;
+  border-color: var(--surface-2);
+}
+
+.space-switcher-trigger.is-open .space-activity-dot-sm {
+  border-color: var(--surface);
+}
+
 .space-activity-error {
   background: var(--err);
 }
@@ -134,8 +151,13 @@
   background: var(--accent);
 }
 
-.space-activity-transferring {
+.space-activity-transferring,
+.space-activity-live {
   background: var(--ok);
+}
+
+.space-activity-connecting {
+  background: var(--warn);
 }
 
 /* Popover panel. */
@@ -253,18 +275,29 @@
   transition: background-color 90ms ease, border-color 90ms ease;
 }
 
+button.space-option {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+}
+
 .space-option:hover,
-.space-option-active {
+.space-option-active,
+button.space-option:hover:not(:disabled),
+button.space-option.space-option-active {
   background: var(--row-hover);
 }
 
-.space-option-current {
+.space-option-current,
+button.space-option.space-option-current {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .space-option-current:hover,
-.space-option-current.space-option-active {
+.space-option-current.space-option-active,
+button.space-option.space-option-current:hover:not(:disabled),
+button.space-option.space-option-current.space-option-active {
   background: color-mix(in srgb, var(--accent-soft) 85%, var(--accent));
 }
 
@@ -328,6 +361,24 @@
 .space-role-admin {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
+}
+
+.space-role-local {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+
+.space-role-error {
+  background: color-mix(in srgb, var(--err) 16%, transparent);
+  color: var(--err);
+}
+
+.switcher-error {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--err) 8%, var(--surface));
 }
 
 .space-option-desc {
@@ -434,4 +485,115 @@
     width: auto;
     max-width: none;
   }
+}
+
+/* Space context menu badge/swatch icons. */
+.space-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--space-bg);
+  color: var(--space-fg);
+  border: 1px solid color-mix(in srgb, var(--space-fg) 22%, transparent);
+}
+
+.space-color-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--space-fg);
+  box-shadow: inset 0 0 0 2px var(--space-bg);
+  border: 1px solid color-mix(in srgb, var(--space-fg) 45%, transparent);
+}
+
+/* Quick-edit modal for space name, icon, color and description. */
+.space-quick-edit-dialog {
+  width: min(26rem, calc(100vw - 24px));
+}
+
+.space-quick-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 14px;
+}
+
+.space-quick-edit-title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.space-quick-edit-title-wrap h2 {
+  margin: 0;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The icon and color, in the quick edit and the space's own form. */
+.space-icon-input {
+  width: 6rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.space-color-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.space-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: var(--space-bg);
+  color: var(--space-fg);
+  border: 2px solid color-mix(in srgb, var(--space-fg) 26%, transparent);
+  cursor: pointer;
+  transition: transform 90ms ease, border-color 90ms ease, box-shadow 90ms ease;
+}
+
+.space-color-swatch::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--space-fg);
+}
+
+.space-color-swatch-auto {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.space-color-swatch-auto::after {
+  display: none;
+}
+
+.space-color-swatch:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--space-fg);
+}
+
+.space-color-swatch.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }

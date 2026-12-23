@@ -22,8 +22,13 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
+import { i2pWait } from "../settings/i2p";
+import { useI2pStatus } from "../settings/useI2pStatus";
+import { AddPeers } from "./AddPeers";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
+import { CertificateEditor } from "./Certificate";
+import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import { CountriesCredit, countryName } from "./countries";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
@@ -32,6 +37,7 @@ import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { NetworkEditor } from "./NetworkEditor";
 import { TorrentUnpacking } from "./Unpacking";
 import { unpackBusy } from "./unpackModel";
 import { rootOf } from "./renameModel";
@@ -41,6 +47,7 @@ import { copyText, showToast } from "./Toast";
 import { PiecesTab } from "./PiecesTab";
 import { WebLink } from "./WebLink";
 import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
+import { unusedTracker } from "./torrentNetwork";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
 
@@ -59,7 +66,9 @@ const UNPACKING_MS = 1000;
 
 /** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
 function useDetail(id: string, revision: unknown, everyMs: number | null) {
-  const [detail, setDetail] = useState<TorrentDetail | null>(null);
+  const [fetched, setDetail] = useState<TorrentDetail | null>(null);
+  // Another torrent's, until this one's arrives: nothing is shown, and nothing asked of it.
+  const detail = fetched?.summary.id === id ? fetched : null;
   const [error, setError] = useState<string | null>(null);
   // Bumped after an action whose effect (a file moving, say) doesn't change the summary.
   const [nudge, setNudge] = useState(0);
@@ -112,6 +121,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  */
 function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary; origin: ImportOrigin; readOnly: boolean }) {
   const { name: client, closeFirst } = clientInfo(origin.client);
+  const folderWord = tr`folder path`;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function moveOver() {
@@ -129,7 +139,7 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
   return (
     <div className="banner-elsewhere" role="status">
       <p>
-        <Trans><strong>Still in {client}.</strong> Imported from <code>{ph({ configDir: origin.configDir })}</code>; {client} keeps running it, so it stays paused here.</Trans>{" "}
+        <Trans><strong>Still in {client}.</strong> Imported from <CopyableValue value={origin.configDir} what={folderWord} openFolder>{ph({ configDir: origin.configDir })}</CopyableValue>; {client} keeps running it, so it stays paused here.</Trans>{" "}
         {closeFirst ? tr`It can start here once ${client} is closed.` : tr`Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (
@@ -528,7 +538,17 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
   );
 }
 
-function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
+export function PeersTab(props: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
+  const { id, private: isPrivate } = props.detail.summary;
+  return (
+    <>
+      {!props.readOnly && <AddPeers key={id} id={id} isPrivate={isPrivate} refetch={props.refetch} />}
+      <PeerList {...props} />
+    </>
+  );
+}
+
+function PeerList({ detail, readOnly, refetch }: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
   const [peerMenu, setPeerMenu] = useState<{ anchor: Point; peer: PeerInfo } | null>(null);
   const [banning, setBanning] = useState<string | null>(null);
 
@@ -625,7 +645,8 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
                 }}
               >
                 <td className="cell-path">
-                  <code>{p.address}</code>
+                  <CopyableValue value={p.address} what={tr`peer address`} />
+                  {p.flags.includes("W") && <span className="chip">WebRTC</span>}
                   {!readOnly && (
                     <button
                       type="button"
@@ -664,7 +685,7 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
       <p className="hint muted">
         <Trans>
           Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
-          pieces only), U over uTP, E encrypted.
+          pieces only), U over uTP, W over WebRTC, E encrypted.
         </Trans>
       </p>
       {detail.countriesFrom && (
@@ -819,7 +840,9 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
         <p className="muted">
           {detail.summary.private
             ? tr`No trackers configured.`
-            : tr`No trackers. Peers come from the DHT, peer exchange, and the local network.`}
+            : detail.summary.network === "i2p"
+              ? tr`No trackers. On I2P, peers come only from trackers, peer exchange, and peers you add.`
+              : tr`No trackers. Peers come from the DHT, peer exchange, and the local network.`}
         </p>
         {editButton}
       </div>
@@ -911,16 +934,18 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                       </button>
                     </div>
                     <div className="tracker-raw-url" title={t.url}>
-                      <code>{t.url}</code>
+                      <CopyableValue value={t.url} what={tr`tracker URL`} copyable={false} />
                     </div>
                   </td>
                   <td className="tracker-cell-status">
                     <div className="tracker-status-line">
                       <span className={`tracker-badge tracker-badge-${state}`}>
                         <span className="tracker-dot" aria-hidden="true" />
-                        {state === "working" ? tr`Working` : state === "error" ? tr`Error` : tr`Pending`}
+                        {state === "working" ? tr`Working` : state === "error" ? tr`Error` : state === "unused" ? tr`Not used` : tr`Pending`}
                       </span>
-                      {t.error ? (
+                      {state === "unused" ? (
+                        <span className="muted">{unusedTracker(detail.summary.network, t.url, !!detail.ssl)}</span>
+                      ) : t.error ? (
                         <span className="tracker-error-msg">{t.error}</span>
                       ) : state === "pending" ? (
                         <span className="muted"><Trans>Not announced yet</Trans></span>
@@ -1041,7 +1066,11 @@ export function DetailPane({
   const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
   const [height, setHeight] = useState<number>(loadDetailHeight);
   const [resizing, setResizing] = useState(false);
+  const folderWord = tr`folder path`;
   const { detail, error, refetch } = useDetail(summary.id, summary, tab === "trackers" ? TRACKERS_MS : null);
+  const i2p = useI2pStatus(summary.network !== "internet" || tab === "general");
+  const running = summary.state !== "paused" && summary.state !== "queued" && !summary.waitingIn;
+  const waitsForI2p = i2p && running ? i2pWait(summary.network, i2p) : null;
 
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
@@ -1153,6 +1182,11 @@ export function DetailPane({
         {error && <p className="error-text">{error}</p>}
         {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
         {summary.waitingIn && <WaitingBanner key={`waiting-${summary.id}`} summary={summary} origin={summary.waitingIn} readOnly={readOnly} />}
+        {waitsForI2p && (
+          <p key={`i2p-${summary.id}`} className="network-warning" role="status">
+            {summary.network === "i2p" ? <Trans>This torrent is waiting for I2P. {ph({ reason: waitsForI2p })}</Trans> : <Trans>This torrent is using only the Internet for now. {ph({ reason: waitsForI2p })}</Trans>}
+          </p>
+        )}
         {tab === "general" && (
           <dl className="facts">
             <Row label={tr`Name`} value={summary.name} />
@@ -1160,13 +1194,17 @@ export function DetailPane({
             <Row
               label={tr`Status`}
               value={
-                summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
+                // The row below says what is wrong with the certificate.
+                summary.certificateProblem ? <span className="error-text">{STATE_LABEL[summary.state]}</span>
+                : summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
                 : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
                 : summary.allSkipped ? tr`${{ state: STATE_LABEL[summary.state] }}. Every file matched a pattern to skip.`
                 : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
+                : summary.reservation === "reserving" ? tr`Reserving disk space before downloading`
                 : STATE_LABEL[summary.state]
               }
             />
+            {detail?.ssl && <Row label={tr`SSL certificate`} value={<CertificateEditor key={summary.id} id={summary.id} ssl={detail.ssl} refetch={refetch} readOnly={readOnly} />} />}
             <Row label={tr`Progress`} value={tr`${{ progress: formatPercent(summary.progress) }} (${{ piecesHave: summary.piecesHave }} of ${{ piecesTotal: summary.piecesTotal }} pieces)`} />
             <Row label={tr`Size`} value={formatBytes(summary.size)} />
             <Row label={tr`Peers`} value={tr`${{ peers: summary.peers }} connected, ${{ seeds: summary.seeds }} of them seeds`} />
@@ -1176,10 +1214,7 @@ export function DetailPane({
               label={tr`Save path`}
               value={
                 <>
-                  <code>{summary.savePath}</code>
-                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, tr`save path`)}>
-                    <IconCopy size={12} /> <Trans>Copy</Trans>
-                  </button>
+                  <CopyableValue value={summary.savePath} what={tr`save path`} openFolder />
                   <WebLink savePath={summary.savePath} dir>
                     <Trans>Browse</Trans>
                   </WebLink>
@@ -1192,17 +1227,21 @@ export function DetailPane({
                 label={tr`Top folder`}
                 value={
                   <Trans>
-                    Kept as the torrent has it: something else was already at <code>{ph({ path: detail.topFolderClash })}</code>
+                    Kept as the torrent has it: something else was already at <CopyableValue value={detail.topFolderClash} what={folderWord} openFolder>{ph({ path: detail.topFolderClash })}</CopyableValue>
                   </Trans>
                 }
               />
+            )}
+            {summary.reservation === "reserved" && <Row label={tr`Disk space`} value={tr`Reserved for all files set to download`} />}
+            {summary.reservation === "unsupported" && (
+              <Row label={tr`Disk space`} value={tr`Not reserved: this file system can't reserve disk space, so files use disk space as they download`} />
             )}
             {summary.unfinishedDir && (
               <Row
                 label={tr`Unfinished files`}
                 value={
                   <>
-                    <code>{summary.unfinishedDir}</code>
+                    <CopyableValue value={summary.unfinishedDir} what={folderWord} openFolder />
                     <PathActions savePath={summary.unfinishedDir} explain />
                   </>
                 }
@@ -1258,7 +1297,7 @@ export function DetailPane({
                 value={<MoveCompletedEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />}
               />
             )}
-            {detail && (detail.archives.length > 0 || detail.unpack !== null) && (
+            {detail && (detail.archives.some((a) => a.canUnpack) || detail.unpack !== null) && (
               <Row
                 label={tr`Archives`}
                 value={
@@ -1291,7 +1330,7 @@ export function DetailPane({
                   <>
                     <Trans>
                       <span className="chip chip-leftover">{ph({ client: clientName(summary.leftoverIn.client) })} leftover</span> A .torrent file left in{" "}
-                      <code>{ph({ configDir: summary.leftoverIn.configDir })}</code>. {ph({ client: clientName(summary.leftoverIn.client) })} didn&apos;t list it and never ran it.
+                      <CopyableValue value={summary.leftoverIn.configDir} what={folderWord} openFolder>{ph({ configDir: summary.leftoverIn.configDir })}</CopyableValue>. {ph({ client: clientName(summary.leftoverIn.client) })} didn&apos;t list it and never ran it.
                     </Trans>
                   </>
                 }
@@ -1301,12 +1340,7 @@ export function DetailPane({
               <Row
                 label={tr`Info-hash v1`}
                 value={
-                  <>
-                    <code>{summary.infoHashV1}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, tr`info-hash v1`)}>
-                      <IconCopy size={12} /> <Trans>Copy</Trans>
-                    </button>
-                  </>
+                  <CopyableValue value={summary.infoHashV1} what={tr`info-hash v1`} />
                 }
               />
             )}
@@ -1314,14 +1348,12 @@ export function DetailPane({
               <Row
                 label={tr`Info-hash v2`}
                 value={
-                  <>
-                    <code>{summary.infoHashV2}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, tr`info-hash v2`)}>
-                      <IconCopy size={12} /> <Trans>Copy</Trans>
-                    </button>
-                  </>
+                  <CopyableValue value={summary.infoHashV2} what={tr`info-hash v2`} />
                 }
               />
+            )}
+            {(summary.network !== "internet" || (i2p && i2p.alone.state !== "off")) && (
+              <Row label={tr`Network`} value={<NetworkEditor key={summary.id} id={summary.id} network={summary.network} readOnly={readOnly} refetch={refetch} />} />
             )}
             {summary.private && <Row label={tr`Private`} value={tr`Yes: trackers only`} />}
             {detail?.comment && <Row label={tr`Comment`} value={detail.comment} />}

@@ -202,6 +202,7 @@ impl Mover<'_> {
         let space = self.core.space(self.row.space)?;
         let first_position = self.core.next_queue_position(self.row.space);
         let choices = self.row.choices.clone();
+        let i2p = crate::i2p::config(&self.core.settings()).is_some();
         let save = theirs
             .save_path
             .clone()
@@ -233,6 +234,7 @@ impl Mover<'_> {
                     limits_per_torrent: false,
                     options: &choices.options,
                     first_position,
+                    i2p,
                 },
             );
             if let Some(m) = plan.magnets.pop() {

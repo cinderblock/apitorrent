@@ -24,6 +24,8 @@ env:
   CARGO_TERM_COLOR: always
   # CI builds once; incremental state is wasted cache space.
   CARGO_INCREMENTAL: "0"
+  # Enough for a backtrace. With all of it, the tests' executables fill a runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   RUST_BACKTRACE: "1"
 
 # Every job has a time limit, a few times what it normally takes: GitHub's own is six hours.
@@ -101,6 +103,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
+      # V8's build script puts its library in target/debug/gn_out, which the cache leaves out. With
+      # another Cargo.lock's cache, V8 may compile again without its build script: no library.
+      - name: Forget V8 from an older cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --locked -p v8
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
@@ -114,6 +122,12 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
         run: cargo test --locked --test interface_leak -- --ignored --nocapture
+      # The read-only folder, mounted for real. Root doesn't need fusermount3 for it.
+      - name: Read-only folder test
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+        run: cargo test --locked -p apitorrent-mount --test mount -- --ignored --nocapture
       # A release daemon with the UI and the first-party plugins compiled in.
       - run: cargo build --locked -p apitorrentd --features embedded-ui,first-party-plugins
       - run: cargo test --locked -p apitorrentd --features first-party-plugins --bin apitorrentd
@@ -229,7 +243,7 @@ jobs:
       APITORRENT_PEBBLE_DIR: ${{ github.workspace }}/pebble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache: false
@@ -245,8 +259,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
         with:
           key: acme
+      # See the Rust job.
+      - name: Forget V8 from an older cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --locked -p v8
       - run: cargo test --locked -p apitorrent-server --test acme_pebble -- --ignored
       - run: cargo test --locked -p apitorrentd --test acme_dns01 -- --ignored
 

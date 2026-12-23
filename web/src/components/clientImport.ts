@@ -91,6 +91,8 @@ export function newSpaceFor(
     settings: {
       folderRules: [],
       matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
+      icon: null,
+      color: null,
       downloadRate: 0,
       uploadRate: 0,
       maxConnections: 0,

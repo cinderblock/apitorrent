@@ -53,6 +53,8 @@ describe("the space form", () => {
         fileTypes: ["mkv", "mp4"],
         defaultLabel: "tv",
       },
+      icon: "TV",
+      color: "blue",
       downloadRate: 2048,
       uploadRate: 0,
       maxConnections: 100,

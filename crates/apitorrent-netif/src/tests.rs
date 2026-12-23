@@ -306,3 +306,49 @@ async fn the_other_family_is_tried_too() {
     assert!(n.connect_any(&addrs[..1], wait).await.is_err());
     assert!(n.connect_any(&[], wait).await.is_err());
 }
+
+#[test]
+fn i2p_hosts_end_in_i2p() {
+    for yes in ["tracker2.postman.i2p", "A.I2P", "x.b32.i2p", "x.i2p."] {
+        assert!(is_i2p_host(yes), "{yes}");
+    }
+    for no in [
+        "i2p",
+        "example.com",
+        "x.i2p.example.com",
+        "noti2p",
+        "",
+        "\u{f1}i2p",
+    ] {
+        assert!(!is_i2p_host(no), "{no}");
+    }
+}
+
+#[tokio::test]
+async fn i2p_names_are_never_looked_up() {
+    for net in [Net::unbound(), net(&[wg0()])] {
+        let e = net.resolve("Tracker.I2P", 80).await.unwrap_err();
+        assert_eq!(e.to_string(), ONLY_OVER_I2P);
+        let e = net.connect_host("a.b32.i2p.", 80).await.unwrap_err();
+        assert_eq!(e.to_string(), ONLY_OVER_I2P);
+    }
+}
+
+/// Whatever is meant for another network can't end up on the ordinary one.
+#[tokio::test]
+async fn an_overlay_opens_nothing_here() {
+    let n = Net::overlay();
+    assert!(n.is_up());
+    let there = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 9);
+    let wait = Duration::from_secs(5);
+    let socket = Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
+    // Nor once the system's interfaces are looked at again.
+    for _ in 0..2 {
+        assert!(n.resolve("localhost", 80).await.is_err());
+        assert!(n.connect_host("localhost", 80).await.is_err());
+        let e = n.connect_any(&[there], wait).await.unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NetworkDown);
+        assert!(n.pin(&socket, false).is_err());
+        n.refresh();
+    }
+}

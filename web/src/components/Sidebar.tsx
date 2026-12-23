@@ -3,13 +3,13 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import type { PluginInfo } from "../api/generated/PluginInfo";
-import { formatRate, NO_RATE } from "../format";
 import { pluginsApi } from "../plugins/api";
 import { navigate } from "../router";
+import { DEFAULT_CHART_OPTIONS, type ChartOptions } from "../state/chartOptions";
 import type { CategoryFilterKind, ExcludeStateFilter, StateFilter } from "../state/torrents";
+import { ActivityChart } from "./ActivityChart";
 import type { Point } from "./contextMenuModel";
 import { IconBan, IconPlugins, IconRules, IconSettings } from "./Icons";
-import { BandwidthSparkline, SingleSparkline } from "./Sparkline";
 import "./detailUx.css";
 
 export const STATUS_FILTERS: Array<[StateFilter, string]> = [
@@ -157,6 +157,12 @@ interface Props {
   onStatusContextMenu?: (anchor: Point, status: ExcludeStateFilter, label: string) => void;
   /** Right-click on a label, tag, group, or tracker in the sidebar. */
   onCategoryContextMenu?: (anchor: Point, kind: CategoryFilterKind, value: string) => void;
+  /** Right-click on the activity chart in the sidebar footer. */
+  onChartContextMenu?: (anchor: Point) => void;
+  /** Display preferences for the activity chart. */
+  chartOptions?: ChartOptions;
+  /** Whether the activity chart display is currently frozen. */
+  chartPaused?: boolean;
   /** Whether this user can manage plugins (server admin or space admin). */
   spaceAdmin: boolean;
   /** Live session sparkline series. */
@@ -204,6 +210,9 @@ export function Sidebar({
   onToggleExcludeGroup,
   onStatusContextMenu,
   onCategoryContextMenu,
+  onChartContextMenu,
+  chartOptions = DEFAULT_CHART_OPTIONS,
+  chartPaused = false,
   spaceAdmin,
   sessionDown,
   sessionUp,
@@ -400,24 +409,18 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-footer">
-          <div className="sidebar-activity" aria-label={tr`Transfer and connection activity`}>
-            <button type="button" className="sidebar-activity-open" aria-haspopup="dialog" onClick={onOpenSpeeds}>
-              <span className="sidebar-activity-row">
-                <span className="spark-down-text">↓ {formatRate(totalDown) || NO_RATE}</span>
-                <span className="spark-up-text">↑ {formatRate(totalUp) || NO_RATE}</span>
-              </span>
-              <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label={tr`Session bandwidth. Open speeds and totals`} />
-            </button>
-            {connections !== null && (
-              <>
-                <div className="sidebar-activity-row sidebar-activity-conn">
-                  <span className="muted"><Trans>Connections</Trans></span>
-                  <span className="count">{connections}</span>
-                </div>
-                <SingleSparkline values={connectionsHistory} width={160} height={18} className="sparkline-wide" label={tr`Active connections`} />
-              </>
-            )}
-          </div>
+          <ActivityChart
+            options={chartOptions}
+            paused={chartPaused}
+            down={sessionDown}
+            up={sessionUp}
+            connectionsHistory={connectionsHistory}
+            totalDown={totalDown}
+            totalUp={totalUp}
+            connections={connections}
+            onOpenSpeeds={onOpenSpeeds}
+            onContextMenu={onChartContextMenu}
+          />
 
           <div className="sidebar-nav" role="group" aria-label={tr`Workspace`}>
             <button
