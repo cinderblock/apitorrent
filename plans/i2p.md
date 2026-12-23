@@ -29,7 +29,8 @@ two for that torrent.
   Torrents from before this change stay as they are.
 - **Mixed torrents have an I2P address of their own**, one for all of them. The same address as
   the I2P-only torrents would tie those to our IP address. The same goes for a torrent one
-  space has over I2P and another over the ordinary network.
+  space has over I2P and another over the ordinary network, and for one that has been on the
+  ordinary network before: whoever saw it there could link the address it uses now.
 - **Nothing tells who we are**: a random peer id without a client name, no client name, port, or
   `yourip` in the extension handshake, and the user agent of I2P's own HTTP proxy.
 - **No BitTorrent encryption over I2P**: I2P encrypts end to end already, and its clients don't
@@ -48,13 +49,15 @@ two for that torrent.
   around. A tracker is only announced to over its own network; one that isn't used is listed as
   such (`TrackerInfo.unused`).
 - **Peer exchange stays on its network**: `i2p_pex` with I2P peers, `ut_pex` with the others.
-- **I2P dials have their own limit** (32 at once), since each can take over a minute.
+- **I2P dials have their own limit** (32 at once, 16 for one torrent), since each can take over
+  a minute.
 - **The router's connection.** One on loopback is reached directly. Any other goes over the
   server's network interfaces, so it fails closed like the rest. Never through the proxy. Force
   proxy doesn't turn I2P off.
 - **Bring-up**: keys are loaded, or made and saved before going online. Damaged keys are
   reported, never replaced. Tries again after 5 seconds, up to every 2 minutes.
-- **Stored** as `torrents.network` (migration 35: 0 ordinary, 2 both, anything else I2P). Keys
+- **Stored** as `torrents.network` (migration 36: 0 ordinary, 2 both, 3 I2P after having been on
+  the ordinary network, anything else I2P). Keys
   in `meta` (`i2p_keys`, `i2p_keys_mixed`), left out of backups: a backup restored on another
   server gets new addresses there.
 - **API**: `Settings.i2p`, `SessionStats.i2p`, `TorrentSummary.network`, `AddTorrentRequest.network`,
@@ -88,12 +91,12 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 ## Steps
 
 1. [x] The seam: `PeerAddr`, `PeerHost`, `Transport`; pushed (`31c7752a`), coordinating thread told
-2. [ ] `apitorrent-i2p`: names, SAM client, stand-in router for tests
-3. [ ] Engine: the I2P uplinks, `Via`, trackers, peers in and out, peer exchange, magnet links
-4. [ ] Leak tests
-5. [ ] Core, database, API: settings, keys, the choice per torrent, status, bans, peers by hand
-6. [ ] Web, translations, qBittorrent-compatible API
-7. [ ] Docs, `features.json`, OpenAPI, README, text review
+2. [x] `apitorrent-i2p`: names, SAM client, stand-in router for tests
+3. [x] Engine: the I2P uplinks, `Via`, trackers, peers in and out, peer exchange, magnet links
+4. [x] Leak tests
+5. [x] Core, database, API: settings, keys, the choice per torrent, status, bans, peers by hand
+6. [x] Web, translations, qBittorrent-compatible API
+7. [x] Docs, `features.json`, OpenAPI, README, text review
 8. [x] A real transfer through i2pd in a container on the build host (2026-12-23 2:15 AM PST)
 9. [ ] Clean up, report
 
@@ -126,6 +129,15 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
   - i2pd closes the other waiting `STREAM ACCEPT`s whenever one gets a connection. We ask again
     a second later, and the one that got it asks again at once.
   - The daemon doesn't start in such a network with local discovery on; see `ISSUES.md`.
+- 2026-12-23: an independent review found no way from an I2P-only torrent to the ordinary
+  network. It did find that a torrent moved from the ordinary network to I2P, or whose other
+  entry was paused, went on at the *alone* address, which linked that address to our IP address.
+  Fixed: it keeps to the *mixed* one. Also fixed: requests under way outlived a move to I2P; a
+  router that vanished without closing its connections was taken for a working one; made-up peers
+  could fill the dial limit; and a few smaller ones.
+- What remains: a torrent added on I2P that later goes on the ordinary network, because its user
+  moves it or another space adds it, was seen at the *alone* address until then. The UI warns
+  before the first. A torrent that is removed and added again is a new one.
 
 ## Open questions
 

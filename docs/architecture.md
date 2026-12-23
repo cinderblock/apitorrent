@@ -356,14 +356,23 @@ I2P only never touches the ordinary network, and that nothing has to remember it
   of it (`TorrentNetwork`): what the user says, or what its trackers suggest. After that only
   the user changes them. A value the database doesn't know counts as I2P only. The same torrent
   can be on I2P in one space and not in another.
-- **There are two addresses on I2P**: one for torrents that are only there, and one for those on
-  both networks or in several spaces that differ. Whoever links the second to our IP address
-  learns nothing about the first. Each is brought up when a torrent first needs it.
+- **There are two addresses on I2P**: one for torrents that are only there, and one for those
+  that are on the ordinary network too. Whoever links the second to our IP address learns nothing
+  about the first. Each is brought up when a torrent first needs it. A torrent that has been on
+  the ordinary network, in any space, keeps to the second (`Via::I2pApart`), also after it is
+  moved to I2P only and after a restart. That is forgotten with its last entry. One that goes the
+  other way gives the first address away, and the UI says so.
+- **A move takes effect at once**: every request and connection of a torrent holds a `Lease`,
+  which ends when the torrent leaves that network. Only its goodbyes to the trackers there are
+  still sent.
 - **Nothing we send there says who we are**: a random peer ID, no client name, port, or
   `yourip`, and the user agent that I2P's own HTTP proxy sends. Peer exchange with peers on I2P
   is only about peers on I2P (`i2p_pex`). Connections aren't encrypted again, as I2P does that.
 - **When the router can't be reached**, those torrents wait. It is tried again after 5 seconds,
   and then less often, up to every 2 minutes. `SessionStats::i2p` says how each address is doing.
+- **Addresses there cost nothing to make up**, so what strangers can cause is limited: a torrent
+  keeps track of 1000 peers on I2P, of which peer exchange can add 200, and dials 16 at once, of
+  32 in all. At most 64 incoming connections may be on their first message.
 - **Names ending in `.i2p` are never looked up**, whichever torrent or request they come from.
 - **The keys of the addresses** are in the database's `meta` table. They are never shown,
   logged, or put in a backup, and damaged ones are reported, not replaced.
