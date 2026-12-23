@@ -2,12 +2,15 @@
 import type { AltSpeeds } from "./AltSpeeds";
 import type { BackupSettings } from "./BackupSettings";
 import type { BlocklistSettings } from "./BlocklistSettings";
+import type { CrossSeedSettings } from "./CrossSeedSettings";
 import type { DiscoverySettings } from "./DiscoverySettings";
 import type { EncryptionPolicy } from "./EncryptionPolicy";
 import type { FileOrder } from "./FileOrder";
 import type { GroupSettings } from "./GroupSettings";
 import type { I2pSettings } from "./I2pSettings";
 import type { LibrarySettings } from "./LibrarySettings";
+import type { McpSettings } from "./McpSettings";
+import type { MediaSettings } from "./MediaSettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { NetworkSettings } from "./NetworkSettings";
@@ -131,6 +134,10 @@ newTorrentTrackers: Array<Array<string>>,
  */
 watchFolders: Array<WatchFolder>, 
 /**
+ * Searching other indexers for finished torrents, to seed them there too.
+ */
+crossSeed: CrossSeedSettings, 
+/**
  * A proxy for peer, web seed and tracker connections. Applies at once to new
  * connections.
  */
@@ -161,6 +168,10 @@ readOnlyFolder: ReadOnlyFolder,
  */
 backup: BackupSettings, 
 /**
+ * The films, music, and pictures shared with TVs and with other apitorrent servers.
+ */
+media: MediaSettings, 
+/**
  * The network interfaces torrent traffic uses. Applies at once. A settings update
  * without it keeps the stored ones, so a client that doesn't know this setting can't
  * send traffic out another way; the API always gives it.
@@ -170,4 +181,8 @@ networks: NetworkSettings,
  * The I2P router for torrents on I2P. Applies at once. A settings update without it keeps
  * the stored one; the API always gives it.
  */
-i2p: I2pSettings, };
+i2p: I2pSettings, 
+/**
+ * The server for AI assistants, at `/mcp`.
+ */
+mcp: McpSettings, };

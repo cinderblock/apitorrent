@@ -39,6 +39,7 @@ async fn requests_land_in_their_space() {
                 &CreateTokenRequest {
                     name: format!("space {space}"),
                     scope: TokenScope::Full,
+                    purpose: apitorrent_auth::TokenPurpose::Api,
                     expires_in_days: None,
                 },
                 &meta,
@@ -361,6 +362,7 @@ async fn only_admins_of_a_space_can_patch_it() {
         let req = CreateTokenRequest {
             name: "t".into(),
             scope,
+            purpose: apitorrent_auth::TokenPurpose::Api,
             expires_in_days: None,
         };
         f.auth

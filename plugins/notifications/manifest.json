@@ -1,13 +1,14 @@
 {
   "id": "notifications",
   "name": "Notifications",
-  "version": "1.1.1",
-  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, by email, to a Discord channel, or to a web address of yours (a webhook). Fill in the ones you want, save, and press Send a test. What you enter in a secret field isn't shown again once saved. Each space has its own settings.",
+  "version": "1.2.0",
+  "description": "Sends a message when a torrent is added, finishes, or has an error, through ntfy, Pushover, Gotify, email, Telegram, Slack, Discord, or a webhook. Fill in the ones you want, save, and press Send a test. Secret fields aren't shown again after saving. Each space has its own settings.",
   "author": "apitorrent",
   "apiVersion": 1,
   "spaceAware": true,
   "capabilities": {
-    "networkFromSettings": ["ntfyServer", "discordWebhookUrl", "webhookUrl"],
+    "network": ["api.telegram.org", "api.pushover.net"],
+    "networkFromSettings": ["ntfyServer", "slackWebhookUrl", "gotifyServer", "discordWebhookUrl", "webhookUrl"],
     "smtpFromSettings": ["emailServer"],
     "api": ["events:read"],
     "routes": [{ "path": "/test", "methods": ["POST"] }]
@@ -78,6 +79,55 @@
         "title": "Send email from",
         "description": "If this is empty, email comes from the username if that is an email address, and otherwise from the first address it goes to.",
         "maxLength": 300
+      },
+      "telegramBotToken": {
+        "type": "string",
+        "title": "Telegram bot token",
+        "description": "In Telegram, send /newbot to @BotFather. It answers with the token.",
+        "writeOnly": true,
+        "maxLength": 200
+      },
+      "telegramChatId": {
+        "type": "string",
+        "title": "Telegram chat ID",
+        "description": "Your own ID, or a group's or channel's. A bot such as @userinfobot tells you yours. Send your own bot a message first: it can't start a chat.",
+        "maxLength": 100
+      },
+      "slackWebhookUrl": {
+        "type": "string",
+        "title": "Slack webhook URL",
+        "description": "At api.slack.com/apps: your app, Incoming Webhooks, Add New Webhook.",
+        "writeOnly": true,
+        "format": "uri",
+        "maxLength": 1000
+      },
+      "pushoverUserKey": {
+        "type": "string",
+        "title": "Pushover user key",
+        "description": "On your page at pushover.net. A group's key works too.",
+        "writeOnly": true,
+        "maxLength": 100
+      },
+      "pushoverToken": {
+        "type": "string",
+        "title": "Pushover API token",
+        "description": "At pushover.net: Create an Application/API Token.",
+        "writeOnly": true,
+        "maxLength": 100
+      },
+      "gotifyServer": {
+        "type": "string",
+        "title": "Gotify server",
+        "description": "Such as https://gotify.example.com. For one on your own network, use its IP address.",
+        "format": "uri",
+        "maxLength": 500
+      },
+      "gotifyToken": {
+        "type": "string",
+        "title": "Gotify app token",
+        "description": "In Gotify: Apps, Create Application.",
+        "writeOnly": true,
+        "maxLength": 200
       },
       "discordWebhookUrl": {
         "type": "string",

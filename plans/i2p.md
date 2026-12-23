@@ -85,7 +85,8 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 13. Fetches of the torrent's own URLs
 14. Peers added by hand, and those in a magnet link
 15. Tracker plugins, which look a torrent up on its tracker's website: never asked about a torrent
-    that is only on I2P. Other plugins, and programs the user runs on events, do what the user
+    that is only on I2P. The same goes for cross-seeding, which asks indexers through search
+    plugins. Other plugins, and programs the user runs on events, do what the user
     set them up for, and may tell others about any torrent.
 
 ## Steps

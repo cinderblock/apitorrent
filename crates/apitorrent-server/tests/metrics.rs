@@ -53,6 +53,7 @@ async fn a_spaces_figures_stay_there() {
         let req = CreateTokenRequest {
             name: format!("space {space}"),
             scope: TokenScope::Read,
+            purpose: apitorrent_auth::TokenPurpose::Api,
             expires_in_days: None,
         };
         let made = f.auth.create_token_in(&admin, space, &req, &meta);

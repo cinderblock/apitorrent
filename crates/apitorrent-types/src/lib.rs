@@ -20,6 +20,7 @@ pub mod bulk;
 pub mod cleanup;
 pub mod countries;
 pub mod create;
+pub mod cross_seed;
 pub mod files;
 pub mod filters;
 pub mod folders;
@@ -28,6 +29,7 @@ pub mod leftovers;
 pub mod library;
 pub mod links;
 pub mod log;
+pub mod media;
 pub mod memory;
 pub mod moves;
 pub mod network;
@@ -854,6 +856,9 @@ pub struct Settings {
     /// Folders on the server whose `.torrent` and `.magnet` files are added.
     #[serde(default)]
     pub watch_folders: Vec<watch::WatchFolder>,
+    /// Searching other indexers for finished torrents, to seed them there too.
+    #[serde(default)]
+    pub cross_seed: cross_seed::CrossSeedSettings,
     /// A proxy for peer, web seed and tracker connections. Applies at once to new
     /// connections.
     #[serde(default)]
@@ -877,6 +882,9 @@ pub struct Settings {
     /// Automatic backups, and where backups go.
     #[serde(default)]
     pub backup: backup::BackupSettings,
+    /// The films, music, and pictures shared with TVs and with other apitorrent servers.
+    #[serde(default)]
+    pub media: media::MediaSettings,
     /// The network interfaces torrent traffic uses. Applies at once. A settings update
     /// without it keeps the stored ones, so a client that doesn't know this setting can't
     /// send traffic out another way; the API always gives it.
@@ -888,6 +896,18 @@ pub struct Settings {
     #[serde(default)]
     #[ts(as = "i2p::I2pSettings")]
     pub i2p: Option<i2p::I2pSettings>,
+    /// The server for AI assistants, at `/mcp`.
+    #[serde(default)]
+    pub mcp: McpSettings,
+}
+
+/// The Model Context Protocol server, which lets AI assistants use apitorrent with an API
+/// token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct McpSettings {
+    pub enabled: bool,
 }
 
 impl Settings {
@@ -910,6 +930,7 @@ impl Settings {
         s.blocklist.source = s.blocklist.public_source();
         s.new_torrent_trackers.clear();
         s.watch_folders.clear();
+        s.media = media::MediaSettings::default();
         s
     }
 }

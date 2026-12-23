@@ -115,6 +115,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
+| `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -1110,6 +1111,39 @@ to 20 seconds for something new. A source has 90 seconds. The Add dialog shows i
   which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
   each one's URL, API key, and categories.
 
+### Cross-seeding
+
+`core::cross_seed` looks for a finished torrent on the space's other indexers, and seeds what
+matches from links to its files. It is made of parts that exist: `search` plugins find candidates,
+and the content library finds and links files. `Settings.crossSeed` has the rules.
+
+- **Search**: the title with its season and episode, or with its year, since indexers want every
+  word to match and names differ between them. Only results within 2% of the size, with every word
+  asked for and no other resolution, have their `.torrent` downloaded: at most 10, two seconds
+  apart. What was compared once isn't downloaded again for 90 days.
+- **Compare**: each file of the candidate is looked for among the files that are here, by its
+  `pieces root` or by sampled pieces. Files too small to have a piece of their own are checked by the
+  pieces they share. A candidate with no file that is here is ignored.
+- **Add**: a match that is here whole is added stopped, checked in full, and started only if every
+  piece is right. One that differs is listed, and someone can add it; `incomplete: "add"` does it
+  without asking. One that couldn't be added is listed too, and can be tried again: the log has
+  the error.
+- **Files**: hard links, or clones where the drive has them. A copy is made only for someone who asks,
+  if the library may copy. The links go in `<save folder>/cross-seeds/<indexer>`, or under the
+  folder set, and always in a place where nothing exists yet: beside the original, under the same
+  name, the match would take the original's files as its own. The engine is copy-on-write on linked
+  files, so nothing it downloads can change them. File rules (skipped files, top folder, moving, and
+  unpacking) don't apply to a match.
+- **Pace**: one torrent at a time, `pauseSecs` apart. By itself (`automatic`, off by default) also at
+  most `perDay` torrents an indexer in 24 hours, none again within `repeatDays`, and an indexer that
+  fails is left alone for an hour, then longer. A search someone asks for isn't repeated within an
+  hour. When each indexer was asked is in the database, by the indexer's name, so a restart doesn't
+  start over.
+- **The torrent added** has the tag `cross-seed` and no label, since other programs look for their
+  downloads by label. It keeps its own trackers and private flag, and isn't searched for itself.
+- **I2P**: indexers are on the ordinary network, so a torrent that is only on I2P is never searched
+  for, and what was found before it moved there can't be added.
+
 ### Management API and plugin routes
 
 - `GET/POST /api/v1/plugins` (list, install a bundle), `GET/DELETE /api/v1/plugins/{id}`,
@@ -1195,10 +1229,10 @@ They prove the plugin API, and they ship in the box:
     totals are its all-time totals, a peer's relevance is 0 unless it has the whole torrent, and
     `sync/maindata` and `sync/torrentPeers` are always full updates.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr, cross-seed, qBitController (Android and iOS), and qBitControl (iPhone), multipart
-    layouts included, and end to end in Rust. The two phone apps' conversations are written from
-    their source, and check every field their models need. qBitController's desktop build was also run
-    against a daemon; neither app was run on a phone.
+    autobrr, cross-seed, qBitController (Android and iOS), qBitControl (iPhone), and qRemote
+    (iPhone), multipart layouts included, and end to end in Rust. The three phone apps'
+    conversations are written from their source, and check the fields they show. qBitController's
+    desktop build was also run against a daemon; none of the apps was run on a phone.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and
@@ -1209,13 +1243,14 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
-- **`notifications`** (built): a message through ntfy, email, Discord, or a webhook when a
-  torrent is added, finishes, or has an error. Space-aware. Every address that carries a key
-  (the webhook's and Discord's URLs, ntfy's topic), every token, and the mail server's
+- **`notifications`** (built): a message through ntfy, email, Telegram, Slack, Pushover,
+  Gotify, Discord, or a webhook when a torrent is added, finishes, or has an error.
+  Space-aware. Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
+  ntfy's topic), every token, and the mail server's
   password is a write-only setting; logs and test results name the service and its host,
   never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
-  the password taken out). Redirects aren't followed. Discord gets names escaped and with
-  mentions off. Events within three seconds share a message, except on a webhook, which gets
+  the password taken out). Redirects aren't followed. Names are only ever text:
+  escaped and with mentions off for Discord, as plain text for Slack and Telegram. Events within three seconds share a message, except on a webhook, which gets
   each. Busy or unreachable services are tried four times over about three minutes
   (`Retry-After` is followed). What waits is in memory only.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
@@ -1862,6 +1897,35 @@ The files in a torrent's archives are used like files of the torrent, and never 
   whole. Only for files that are stored.
 - **As others see it** (`core::tree`). Folder pages and the read-only folder show an archive that is
   complete and can be read as a folder in place of its parts.
+
+### Media for TVs, and between servers
+
+Off until a server admin turns it on (`Settings.media`). Three parts:
+
+- **What is shared** (`core::media`). `Settings.media.shared` names spaces, whole or by label. From
+  it, `media::index` makes a tree of the torrents' films, music, pictures, and subtitles, by the
+  files' endings. It is made when someone asks, kept while nothing changes, and forgotten after ten
+  minutes without a question. Ids are an HMAC of the space and torrent under a key of this server
+  (`meta.media_identity`), so they say nothing about the torrent. An unfinished file is listed while
+  its torrent runs, and reading it goes through the same `content` code as playing in the browser.
+- **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
+  the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
+  address of the one interface that was chosen, and has no route of the API or web UI.
+  - A request must come from the interface's own network and name the listener's address in `Host`,
+    which stops DNS rebinding.
+  - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
+  - Event callbacks go only to the address that subscribed, so nobody can aim them at others
+    (CVE-2020-12695).
+  - At most 16 files go out at once, 8 of them to one device.
+  - It follows the settings and the interface: when the address goes away, it stops, and it starts
+    again on a new one. `GET /media/status` says how it is doing.
+- **Other servers** (`media::servers`). A token with the purpose `media` can read
+  `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those
+  routes. The server at home keeps such tokens (`meta.media_servers`; never shown, logged, or in a
+  backup), asks through `apitorrent-client`, and passes files through with their ranges.
+  `/media/shared` has only the server's own media in it, never that of a third one. So there is one
+  hop, and two servers that show each other don't loop. The top folder is drawn without asking
+  anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
 
 ### The read-only folder
 

@@ -8,11 +8,13 @@ import type { Settings } from "../api/generated/Settings";
 import { isFullPath, moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
+import { crossSeedProblem } from "../components/crossSeedModel";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
 import { i2pProblem } from "./i2p";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
+import { mediaProblem, trimMedia } from "./media";
 import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { LANGUAGES } from "../i18n/languages";
@@ -95,9 +97,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, and peer countries`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "i2p", "peerCountries"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, I2P, peer countries, AI assistants, and media for TVs`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "i2p", "peerCountries", "mcp", "media"],
     visible: always,
   },
   {
@@ -122,9 +124,9 @@ export const SECTIONS: readonly Section[] = [
     id: "library",
     title: t`Library`,
     group: "server",
-    summary: t`Reuse, share and deduplicate files across torrents`,
-    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial`,
-    fields: ["library"],
+    summary: t`Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers`,
+    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match`,
+    fields: ["library", "crossSeed"],
     visible: always,
   },
   {
@@ -257,6 +259,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (folder) out.push({ section: "files", message: folder });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
+  const crossSeed = draft.crossSeed && crossSeedProblem(draft.crossSeed);
+  if (crossSeed) out.push({ section: "library", message: crossSeed });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
   const networks = networkProblem(draft.networks);
@@ -273,6 +277,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (blocklist) out.push({ section: "bans", message: blocklist });
   const countries = countriesProblem(draft.peerCountries);
   if (countries) out.push({ section: "network", message: countries });
+  const media = mediaProblem(draft.media);
+  if (media) out.push({ section: "network", message: media });
   return out;
 }
 
@@ -287,11 +293,13 @@ export function forSaving(draft: Settings): Settings {
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
+    crossSeed: draft.crossSeed && { ...draft.crossSeed, folder: draft.crossSeed.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     i2p: { ...draft.i2p, host: draft.i2p.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },
+    media: trimMedia(draft.media),
   };
 }
 

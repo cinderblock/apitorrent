@@ -78,6 +78,17 @@ export function compose(notices: Notice[]): Message {
   return { title: same ? MANY[kind](notices.length) : `${notices.length} torrent updates`, lines };
 }
 
+/** Cut to at most `max` UTF-16 units, which most services count, at a character. */
+export function clipChars(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = "";
+  for (const char of text) {
+    if (out.length + char.length + 1 > max) break;
+    out += char;
+  }
+  return `${out}…`;
+}
+
 /** Cut to at most `max` bytes of UTF-8, at a character. */
 export function clipBytes(text: string, max: number): string {
   const encoder = new TextEncoder();

@@ -658,6 +658,11 @@ async fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    // Off until the settings turn it on.
+    let tvs = tokio::spawn(apitorrent_server::serve_tvs(
+        core.clone(),
+        shutdown_signal(),
+    ));
     let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
     let result = match Server::bind(core.clone(), server, tls).await {
         Ok(listening) => {
@@ -670,6 +675,11 @@ async fn run() -> ExitCode {
     if let Some(p) = &plugins {
         p.shutdown().await;
     }
+    // It says goodbye to the TVs, unless the server ended by itself.
+    if result.is_err() {
+        tvs.abort();
+    }
+    let _ = tvs.await;
     #[cfg(target_os = "linux")]
     folder.stop().await;
     if let Err(e) = core.shutdown().await {

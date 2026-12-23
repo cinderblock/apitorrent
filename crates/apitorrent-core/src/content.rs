@@ -375,15 +375,15 @@ impl OpenFile {
     }
 }
 
-fn wanted(priorities: &[u8], index: usize) -> bool {
+pub(crate) fn wanted(priorities: &[u8], index: usize) -> bool {
     priorities.get(index).is_none_or(|&p| p > 0)
 }
 
-fn is_here(layout: &Layout, have: &Bitfield, index: usize) -> bool {
+pub(crate) fn is_here(layout: &Layout, have: &Bitfield, index: usize) -> bool {
     layout.files()[index].length == 0 || layout.file_pieces(index).all(|p| have.get(p))
 }
 
-fn split(path: &str) -> Vec<String> {
+pub(crate) fn split(path: &str) -> Vec<String> {
     path.split('/').map(str::to_owned).collect()
 }
 

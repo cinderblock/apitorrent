@@ -124,8 +124,13 @@ fn every_operation_is_described() {
 fn answers_are_the_handlers_types() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut checked = 0;
-    for file in std::fs::read_dir(src).unwrap() {
-        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+    let mut left = vec![src];
+    while let Some(path) = left.pop() {
+        if path.is_dir() {
+            left.extend(std::fs::read_dir(path).unwrap().map(|f| f.unwrap().path()));
+            continue;
+        }
+        let text = std::fs::read_to_string(path).unwrap();
         let text: String = text.split_whitespace().collect();
         for described in text.split("#[utoipa::path(").skip(1) {
             let (about, handler) = described.split_once("asyncfn").unwrap();

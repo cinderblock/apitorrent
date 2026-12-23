@@ -58,6 +58,35 @@
         ],
         "type": "object"
       },
+      "AddMediaServerRequest": {
+        "description": "`POST /media/servers`: show another server's shared media.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "pairingCode": {
+            "description": "The pairing code of its key, for a certificate no authority vouches for. With one, only\na server that has that key is accepted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "A token for playing media, made on that server.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its address, `https://…`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "token"
+        ],
+        "type": "object"
+      },
       "AddOptions": {
         "description": "An `AddTorrentRequest` for torrents that aren't known yet: without its source, and\nwithout priorities for its files.",
         "properties": {
@@ -835,6 +864,9 @@
             "description": "The first characters of the token, to tell tokens apart.",
             "type": "string"
           },
+          "purpose": {
+            "$ref": "#/components/schemas/TokenPurpose"
+          },
           "scope": {
             "$ref": "#/components/schemas/TokenScope"
           },
@@ -847,6 +879,7 @@
           "id",
           "name",
           "scope",
+          "purpose",
           "prefix",
           "createdAt",
           "space"
@@ -3317,6 +3350,10 @@
           "name": {
             "type": "string"
           },
+          "purpose": {
+            "$ref": "#/components/schemas/TokenPurpose",
+            "description": "Where it works: everywhere when left out."
+          },
           "scope": {
             "$ref": "#/components/schemas/TokenScope"
           }
@@ -3517,6 +3554,286 @@
           "leftOut",
           "leftOutPaths",
           "seeding"
+        ],
+        "type": "object"
+      },
+      "CrossSeedAdded": {
+        "description": "`POST /torrents/{id}/cross-seed/{match}`: the torrent that was added.",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "CrossSeedMatch": {
+        "description": "A torrent from an indexer with files that are here.",
+        "properties": {
+          "added": {
+            "description": "The space has it now.",
+            "type": "boolean"
+          },
+          "details": {
+            "description": "Its page on the indexer's site.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "foundAt": {
+            "description": "When it was found (ms since the Unix epoch).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "Bytes in the files that are here whole.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Its torrent id.",
+            "type": "string"
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "Up to 20 of the files that aren't.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missingCount": {
+            "description": "How many aren't.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "obstacle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CrossSeedObstacle",
+                "description": "Why it wasn't added, unless it was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "indexer",
+          "private",
+          "size",
+          "here",
+          "missing",
+          "missingCount",
+          "foundAt",
+          "added"
+        ],
+        "type": "object"
+      },
+      "CrossSeedObstacle": {
+        "description": "Why a match wasn't added.",
+        "enum": [
+          "incomplete",
+          "otherDrive",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "CrossSeedOffer": {
+        "description": "A match that waits for someone's decision, and the torrent whose files it has.",
+        "properties": {
+          "found": {
+            "$ref": "#/components/schemas/CrossSeedMatch"
+          },
+          "torrent": {
+            "description": "The id of the torrent that is here.",
+            "type": "string"
+          },
+          "torrentName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "torrent",
+          "torrentName",
+          "found"
+        ],
+        "type": "object"
+      },
+      "CrossSeedOverview": {
+        "description": "`GET /cross-seed`: how searching goes in this space.",
+        "properties": {
+          "current": {
+            "description": "The name of the one being searched for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexers": {
+            "description": "How many indexers the space has.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left": {
+            "description": "The finished torrents still to be searched for. 0 while it isn't automatic.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offers": {
+            "description": "Matches that weren't added, newest first, at most 200.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedOffer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "indexers",
+          "left",
+          "offers"
+        ],
+        "type": "object"
+      },
+      "CrossSeedPhase": {
+        "description": "Where the search for one torrent is.",
+        "enum": [
+          "idle",
+          "waiting",
+          "searching",
+          "comparing"
+        ],
+        "type": "string"
+      },
+      "CrossSeedProblem": {
+        "description": "An indexer that couldn't be asked.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "indexer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "indexer",
+          "error"
+        ],
+        "type": "object"
+      },
+      "CrossSeedSettings": {
+        "description": "Searching for finished torrents on the indexers of their space's search plugins.",
+        "properties": {
+          "automatic": {
+            "default": false,
+            "description": "Search for finished torrents without being asked, the newest first. Off, only those\nsomeone asks for are searched for.",
+            "type": "boolean"
+          },
+          "folder": {
+            "default": "",
+            "description": "The folder on the server for the files of matches, each indexer's in a folder of its\nown. Empty: `cross-seeds` in the save folder of the torrent whose files they are. On\nanother drive than those, nothing can be linked.",
+            "type": "string"
+          },
+          "incomplete": {
+            "$ref": "#/components/schemas/IncompleteMatches",
+            "default": "offer"
+          },
+          "pauseSecs": {
+            "default": 60,
+            "description": "Seconds from one torrent's search to the next, also for those someone asks for:\n30 to 86400.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "perDay": {
+            "default": 100,
+            "description": "How many torrents each indexer is asked about in 24 hours. Those someone asks for\ncount, and aren't held up by it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repeatDays": {
+            "default": 30,
+            "description": "Days until a torrent is searched for again; 0 is never. It never holds up someone who\nasks.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CrossSeedState": {
+        "description": "`GET /torrents/{id}/cross-seed`: what searching for one torrent found.",
+        "properties": {
+          "againAt": {
+            "description": "Asking before this starts no new search.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "matches": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedMatch"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/CrossSeedPhase"
+          },
+          "problems": {
+            "description": "The indexers that failed last time.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedProblem"
+            },
+            "type": "array"
+          },
+          "searchedAt": {
+            "description": "When it was last searched for.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "startsAt": {
+            "description": "While waiting, the earliest its turn can come.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "phase",
+          "problems",
+          "matches"
         ],
         "type": "object"
       },
@@ -5913,6 +6230,14 @@
         ],
         "type": "object"
       },
+      "IncompleteMatches": {
+        "description": "What happens to a match whose files aren't all here.",
+        "enum": [
+          "offer",
+          "add"
+        ],
+        "type": "string"
+      },
       "InspectTorrentRequest": {
         "description": "`POST /api/v1/torrents/inspect`: inspect a `.torrent` file or magnet link before adding it.",
         "properties": {
@@ -6768,6 +7093,229 @@
           "regex"
         ],
         "type": "string"
+      },
+      "McpSettings": {
+        "description": "The Model Context Protocol server, which lets AI assistants use apitorrent with an API\ntoken.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MediaEntry": {
+        "description": "A folder of shared media, or a file in one.",
+        "properties": {
+          "addedAt": {
+            "description": "When its torrent was added.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ending": {
+            "description": "The end of a file's name, which says its format: `mkv`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entries": {
+            "description": "How many entries are in a folder.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "It says nothing about the torrent the file is from.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "parent": {
+            "description": "The folder it is in; null for the top.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subtitles": {
+            "description": "Of a film.",
+            "items": {
+              "$ref": "#/components/schemas/MediaSubtitle"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "MediaKind": {
+        "description": "What an entry in the shared media is.",
+        "enum": [
+          "folder",
+          "video",
+          "audio",
+          "image",
+          "subtitle"
+        ],
+        "type": "string"
+      },
+      "MediaPage": {
+        "description": "Part of a folder, or of what a search found.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/MediaEntry"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many there are in all.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MediaServer": {
+        "description": "Another apitorrent server whose shared media TVs see here.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of its folder on TVs.",
+            "type": "string"
+          },
+          "pairingCode": {
+            "description": "The pairing code of the key it must have; null: its certificate is checked against the\nauthorities this system trusts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "Why it couldn't be asked the last time.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "type": "object"
+      },
+      "MediaSettings": {
+        "description": "Which torrents' media is shared, and whether TVs find it.",
+        "properties": {
+          "shared": {
+            "default": [],
+            "description": "What TVs see, and what a token for playing media can read. Empty: nothing.",
+            "items": {
+              "$ref": "#/components/schemas/MediaShare"
+            },
+            "type": "array"
+          },
+          "tvs": {
+            "$ref": "#/components/schemas/TvSettings",
+            "default": {
+              "enabled": false,
+              "interface": "",
+              "name": "",
+              "port": 8743
+            },
+            "description": "The media server for TVs."
+          }
+        },
+        "type": "object"
+      },
+      "MediaShare": {
+        "description": "Torrents whose films, music, and pictures are shared.",
+        "properties": {
+          "label": {
+            "description": "Only those with this label; null: all in the space.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64"
+          }
+        },
+        "required": [
+          "space"
+        ],
+        "type": "object"
+      },
+      "MediaStatus": {
+        "description": "`GET /media/status`: the media server for TVs, and the other servers whose media is shown.\nFor server admins.",
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/MediaServer"
+            },
+            "type": "array"
+          },
+          "tvs": {
+            "$ref": "#/components/schemas/TvStatus"
+          }
+        },
+        "required": [
+          "tvs",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "MediaSubtitle": {
+        "description": "A film's subtitles: a file of the shared media too, which no folder lists.",
+        "properties": {
+          "ending": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ending"
+        ],
+        "type": "object"
       },
       "MemoryItem": {
         "description": "A named piece of a `MemoryPart`.",
@@ -10204,6 +10752,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "crossSeed": {
+            "$ref": "#/components/schemas/CrossSeedSettings",
+            "description": "Searching other indexers for finished torrents, to seed them there too."
+          },
           "dhtPort": {
             "description": "The DHT's UDP port, chosen and kept like `peer_port`. `--dht-port` overrides it.",
             "format": "int32",
@@ -10264,6 +10816,14 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "mcp": {
+            "$ref": "#/components/schemas/McpSettings",
+            "description": "The server for AI assistants, at `/mcp`."
+          },
+          "media": {
+            "$ref": "#/components/schemas/MediaSettings",
+            "description": "The films, music, and pictures shared with TVs and with other apitorrent servers."
           },
           "minFreeSpace": {
             "description": "Bytes to keep free on every disk torrents download to. Below it, the downloads there\nwait, those started by force too, and go on once there is room. Seeding goes on. 0 is\nno floor.",
@@ -11703,6 +12263,15 @@
           "enabled"
         ],
         "type": "object"
+      },
+      "TokenPurpose": {
+        "description": "Where an API token works. Its `TokenScope` says whether it may change things there.",
+        "enum": [
+          "api",
+          "assistant",
+          "media"
+        ],
+        "type": "string"
       },
       "TokenScope": {
         "description": "What an API token may do.",
@@ -13169,6 +13738,80 @@
         "required": [
           "system",
           "items"
+        ],
+        "type": "object"
+      },
+      "TvSettings": {
+        "description": "The media server for the TVs, consoles, and players on a network (DLNA). They don't sign\nin: whoever is on the network can see and play what is shared.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Off, nothing listens and nothing is announced.",
+            "type": "boolean"
+          },
+          "interface": {
+            "default": "",
+            "description": "The network interface whose network it is for, such as `eth0`. Only devices on that\nnetwork are answered.",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "What TVs call it. Empty: `apitorrent`.",
+            "type": "string"
+          },
+          "port": {
+            "default": 8743,
+            "description": "The TCP port the media is served on.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TvState": {
+        "description": "How the media server for TVs is doing.",
+        "enum": [
+          "off",
+          "on",
+          "noNetwork",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "TvStatus": {
+        "properties": {
+          "address": {
+            "description": "The address it is at, with the port.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playing": {
+            "description": "How many devices are getting a file right now.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public": {
+            "description": "The address is one on the internet, so what the router lets in could reach it.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TvState"
+          }
+        },
+        "required": [
+          "state",
+          "public",
+          "playing"
         ],
         "type": "object"
       },
@@ -15945,6 +16588,38 @@
         ]
       }
     },
+    "/cross-seed": {
+      "get": {
+        "description": "Whether a search is under way, how many finished torrents are left to search for, and the\nmatches that weren't added.",
+        "operationId": "getCrossSeeding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedOverview"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "How cross-seeding goes in the space.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
     "/filters": {
       "get": {
         "operationId": "listFilters",
@@ -17721,6 +18396,327 @@
         "summary": "The server's own log, as a text file.",
         "tags": [
           "Server"
+        ]
+      }
+    },
+    "/media/servers": {
+      "post": {
+        "description": "It is asked first, so an address or a token that doesn't work is refused. Its certificate is\nalways checked. The token is kept, and never shown again. Server admins only.",
+        "operationId": "addMediaServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMediaServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServer"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Show the shared media of another server.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/servers/{id}": {
+      "delete": {
+        "description": "The token still works there until it is revoked on that server. Server admins only.",
+        "operationId": "removeMediaServer",
+        "parameters": [
+          {
+            "description": "The server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Show another server's media no longer, and forget its token.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared": {
+      "get": {
+        "description": "For tokens for playing media only. It is what the server's settings share of the token's\nspace.",
+        "operationId": "listSharedMedia",
+        "parameters": [
+          {
+            "description": "The folder's id; the top when it is left out.",
+            "in": "query",
+            "name": "in",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skip this many entries.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most entries to list: 1000, which is also the limit, when it is left out.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "List what fits, anywhere in the folder: a search as UPnP writes it, such as\n`dc:title contains \"alps\"`.",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPage"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The shared media in a folder.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}": {
+      "get": {
+        "description": "For tokens for playing media only.",
+        "operationId": "getSharedMedia",
+        "parameters": [
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaEntry"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "One folder or file of the shared media.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}/content": {
+      "get": {
+        "description": "It answers as `getFileContent` does, for tokens for playing media only. It ends when the\nfile is no longer shared.",
+        "operationId": "getSharedMediaContent",
+        "parameters": [
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "text/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The whole file."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "text/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
+          },
+          "304": {
+            "description": "The file is the one named in `If-None-Match`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "A file of the shared media, or a part of it.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/status": {
+      "get": {
+        "description": "Server admins only.",
+        "operationId": "getMediaStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaStatus"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The media server for TVs, and the other servers whose media it shows.",
+        "tags": [
+          "Shared media"
         ]
       }
     },
@@ -21066,6 +22062,184 @@
         ]
       }
     },
+    "/torrents/{id}/cross-seed": {
+      "get": {
+        "operationId": "getCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedState"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "What cross-seeding a torrent has found.",
+        "tags": [
+          "Search"
+        ]
+      },
+      "post": {
+        "description": "It waits its turn: there is a pause between searches. Within an hour of the last one, no new\nsearch starts. A match whose files are all here is added, checked, and seeded from links to\nthem. Others are listed, or added too if `Settings.crossSeed` says so.",
+        "operationId": "startCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedState"
+                }
+              }
+            },
+            "description": "Started. It goes on in the background."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Look for a finished torrent on the space's other indexers.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/torrents/{id}/cross-seed/{match}": {
+      "delete": {
+        "description": "It isn't listed again for 90 days. A torrent that was added stays.",
+        "operationId": "dismissCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The match's id: its info-hash.",
+            "in": "path",
+            "name": "match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Take a match off the list.",
+        "tags": [
+          "Search"
+        ]
+      },
+      "post": {
+        "description": "The files that are here are linked, and what is missing is downloaded.",
+        "operationId": "addCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The match's id: its info-hash.",
+            "in": "path",
+            "name": "match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedAdded"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Add a match that wasn't added.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
     "/torrents/{id}/file-order": {
       "put": {
         "operationId": "setFileOrder",
@@ -23055,6 +24229,10 @@
     {
       "description": "Search for torrents through plugins.",
       "name": "Search"
+    },
+    {
+      "description": "Films, music, and pictures for TVs, and between servers.",
+      "name": "Shared media"
     },
     {
       "description": "Removed files, files no torrent uses, and backups.",

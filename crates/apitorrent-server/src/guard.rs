@@ -120,7 +120,9 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
     // can't be forged by another site and skip the CSRF checks.
     let bearer = headers.contains_key(header::AUTHORIZATION);
     let changes_state = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    if !bearer && (changes_state || is_websocket(req.method(), headers)) {
+    // The Model Context Protocol asks its servers to look at `Origin` whatever else there is.
+    let mcp = req.uri().path() == crate::mcp::PATH;
+    if mcp || (!bearer && (changes_state || is_websocket(req.method(), headers))) {
         if let Some(origin) = headers.get(header::ORIGIN) {
             let ok = origin
                 .to_str()

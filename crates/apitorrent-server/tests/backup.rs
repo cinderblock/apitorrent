@@ -145,6 +145,7 @@ async fn reading_is_not_enough() {
     let read = CreateTokenRequest {
         name: "monitor".into(),
         scope: TokenScope::Read,
+        purpose: apitorrent_auth::TokenPurpose::Api,
         expires_in_days: None,
     };
     let read = f.auth.create_token(&admin, &read, &meta).unwrap().token;

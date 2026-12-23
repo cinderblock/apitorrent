@@ -87,7 +87,7 @@ stored twice.
 9. [x] Docs, `features.json`, Gemini review, translations
 10. [x] Lint (Linux and Windows), all tests, the mount test, and a look at the Files tab
 11. [x] Push to `master`, CI, the desktop app (2026-12-21)
-12. [ ] The read-only folder is a setting, changed while the server runs, off by default (the user,
+12. [x] The read-only folder is a setting, changed while the server runs, off by default (the user,
     2026-12-22: "a feature a user can manage via apitorrent"). It replaces `--mount` and
     `--mount-allow-other`, which were in no release. `Keeper` in `apitorrent-mount`, `GET
     /read-only-folder`, and a card in Settings → Files.

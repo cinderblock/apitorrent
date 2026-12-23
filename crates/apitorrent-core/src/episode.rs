@@ -36,6 +36,13 @@ pub(crate) struct Key {
     group: Option<String>,
 }
 
+impl Episode {
+    /// The name up to where the episode is given, with the separator.
+    pub(crate) fn head(&self) -> &str {
+        &self.head
+    }
+}
+
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
 }

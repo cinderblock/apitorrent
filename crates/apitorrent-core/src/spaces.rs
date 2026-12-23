@@ -548,6 +548,7 @@ impl Core {
             .remove(&id);
         self.inner.session.remove_space(&crate::engine_space(id));
         self.forget_transfer(id);
+        self.stop_sharing(id).await?;
         self.apply_networks().await
     }
 

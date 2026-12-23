@@ -876,7 +876,7 @@
         },
         {
           "name": "Email, chat, or push notifications",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -889,7 +889,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin."
+          "notes": "Desktop notifications from the app; ntfy, email, Telegram, Slack, Pushover, Gotify, Discord, and webhooks through a plugin."
         },
         {
           "name": "Built-in torrent search",
@@ -1001,7 +1001,7 @@
         },
         {
           "name": "Cross-seed search",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "plugin",
@@ -1029,7 +1029,7 @@
               "sourceLabel": "cross-seed docs"
             }
           },
-          "notes": "Through cross-seed, using the qBittorrent-compatible API."
+          "notes": "Searches your indexers for one torrent, or for finished torrents automatically if you turn that on. Complete matches are linked to the files you have, checked, and seeded without downloading. Others are listed for you to decide. The cross-seed program also works, through the qBittorrent-compatible API."
         },
         {
           "name": "Import from other clients",
@@ -1278,7 +1278,7 @@
             },
             "biglybt": "yes"
           },
-          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
+          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS), [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), and [qRemote](https://github.com/taylorcox75/qRemote) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
         },
         {
           "name": "Command line or terminal control",
@@ -1470,10 +1470,11 @@
         },
         {
           "name": "MCP server",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": "yes"
-          }
+          },
+          "notes": "AI assistants connect over the Model Context Protocol at `/mcp`, or through `apitorrent mcp` if they start a local program. Off until you turn it on. Their tokens work only for MCP, and can be read only."
         }
       ]
     },
@@ -1518,7 +1519,8 @@
         },
         {
           "name": "Media server for TVs (DLNA)",
-          "apitorrent": "no",
+          "apitorrent": "yes",
+          "notes": "Plays films, music, and pictures, even while they download. Also shows what your other apitorrent servers share. Off until you turn it on, since DLNA has no sign-in.",
           "clients": {
             "biglybt": {
               "status": "plugin",

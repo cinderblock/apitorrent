@@ -401,6 +401,7 @@ fn space_admin(f: &AuthFixture) -> String {
     let req = CreateTokenRequest {
         name: "t".into(),
         scope: TokenScope::Full,
+        purpose: apitorrent_auth::TokenPurpose::Api,
         expires_in_days: None,
     };
     f.auth

@@ -48,7 +48,7 @@ use webauthn_rs::prelude::{
 
 pub use apitorrent_types::auth::{
     ApiTokenInfo, CeremonyStart, CreateTokenRequest, CreatedToken, PasskeyInfo, PasswordMode, Role,
-    SessionInfo, SessionMethod, SessionState, TokenScope, UserInfo,
+    SessionInfo, SessionMethod, SessionState, TokenPurpose, TokenScope, UserInfo,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use devices::DEVICE_PREFIX;
@@ -202,6 +202,7 @@ pub enum Credential {
     Token {
         id: String,
         scope: TokenScope,
+        purpose: TokenPurpose,
         /// The space the token works in.
         space: apitorrent_types::spaces::SpaceId,
     },
@@ -276,6 +277,14 @@ impl Principal {
                 ..
             }
         )
+    }
+
+    /// Where the credential works. Anything but a token works everywhere.
+    pub fn purpose(&self) -> TokenPurpose {
+        match self.credential {
+            Credential::Token { purpose, .. } => purpose,
+            _ => TokenPurpose::Api,
+        }
     }
 
     pub fn may_read(&self) -> bool {
@@ -989,6 +998,7 @@ impl Auth {
             credential: Credential::Token {
                 id: row.info.id,
                 scope: row.info.scope,
+                purpose: row.info.purpose,
                 space: row.info.space,
             },
         }))
@@ -1672,7 +1682,12 @@ impl Auth {
             info: ApiTokenInfo {
                 id: secret::public_id(),
                 name,
-                scope: req.scope,
+                // One for playing media has nothing to change.
+                scope: match req.purpose {
+                    TokenPurpose::Media => TokenScope::Read,
+                    TokenPurpose::Api | TokenPurpose::Assistant => req.scope,
+                },
+                purpose: req.purpose,
                 prefix: token.chars().take(TOKEN_PREFIX.len() + 6).collect(),
                 created_at: now,
                 expires_at: req
@@ -1689,7 +1704,12 @@ impl Auth {
             "token_created",
             Some(&p.user.id),
             meta,
-            &format!("{} ({})", row.info.name, store::scope_str(row.info.scope)),
+            &format!(
+                "{} ({}, {})",
+                row.info.name,
+                store::scope_str(row.info.scope),
+                store::purpose_str(row.info.purpose)
+            ),
         );
         Ok(CreatedToken {
             token,

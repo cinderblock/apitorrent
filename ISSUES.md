@@ -169,6 +169,14 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
+## The server doesn't start without a default route
+
+Seen 2026-12-23 on the build host, in a container on a Docker network made with `--internal`, which has an
+address but no default route: `ERROR apitorrentd: could not start error=I/O error: No such device
+(os error 19)`. With `--no-lsd` it starts. To reproduce: `docker network create --internal x`, then
+run `apitorrentd` in a container on it. Why it matters: a server that starts before its network is up,
+or on a network without a gateway, stays down.
+
 ## The network interface leak test can hang in CI
 
 Seen 2026-12-21 9:55 PM PST (2026-12-22 05:55Z) in [CI run

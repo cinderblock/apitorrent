@@ -1,0 +1,60 @@
+/* Cross-seeding: the matches, in a torrent's dialog and in the settings */
+
+.cross-seed-dialog {
+  width: min(44rem, calc(100vw - 32px));
+}
+
+.cross-seed-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.cross-seed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+
+.cross-seed-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 0;
+}
+
+.cross-seed-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.cross-seed-main {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cross-seed-name {
+  font-weight: 600;
+}
+
+.cross-seed-missing {
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.cross-seed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cross-seed-problems {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.s-card-body > .cross-seed-list {
+  padding-inline: 16px;
+}
