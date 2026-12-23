@@ -2,7 +2,7 @@
   "id": "notifications",
   "name": "Notifications",
   "version": "1.2.0",
-  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, Pushover, or Gotify, by email, to a chat in Telegram, Slack, or Discord, or to a web address of yours (a webhook). Fill in the ones you want, save, and press Send a test. What you enter in a secret field isn't shown again once saved. Each space has its own settings.",
+  "description": "Sends a message when a torrent is added, finishes, or has an error, through ntfy, Pushover, Gotify, email, Telegram, Slack, Discord, or a webhook. Fill in the ones you want, save, and press Send a test. Secret fields aren't shown again after saving. Each space has its own settings.",
   "author": "apitorrent",
   "apiVersion": 1,
   "spaceAware": true,

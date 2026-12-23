@@ -539,7 +539,7 @@ settings.
   (Incoming Webhooks, Add New Webhook).
 - **Pushover** (phone and desktop): your user key, and the API token of an application you
   make at [pushover.net](https://pushover.net/apps/build).
-- **Gotify**: your server, and the token of an application you make there under Apps.
+- **Gotify**: your server's URL, and the token of an application you make there under Apps.
 - **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
 - **Webhook**: a URL of yours, which gets a POST with JSON for every event:
   `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
