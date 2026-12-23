@@ -47,7 +47,10 @@ on leaks need. It uses the same cryptography library as rustls does here, so not
 | `datachannel` 0.16 | C++ (libdatachannel), MPL-2.0, sockets of its own |
 | `libwebrtc` 0.5 | Google's whole library, with a very large C++ build |
 
-Costs: binary size and idle memory are **still to be measured**. A connection's state is about 20 KiB.
+Costs, measured on a Linux runner (release build, without the web UI): the program grows by 4.0 MB,
+from 156.8 to 160.8 MB (3.4 MB when stripped). With no torrents, its own memory (`RssAnon`) goes from
+15.2 to 15.4 MB, about as much as runs differ. A connection's state is about 20 KiB, and a torrent
+without WebSocket trackers has none.
 
 ## Decisions
 
@@ -91,8 +94,24 @@ Costs: binary size and idle memory are **still to be measured**. A connection's 
 - [x] Settings, API, web UI, translations, docs, README, `features.json` (`e274bf75`)
 - [x] Leak tests: a proxy, a bound interface, and what an offer names (`a59ea4b2`)
 - [x] Joined with step 20
-- [ ] Transfers with webtorrent in a headless browser, both ways
-- [ ] Binary size and idle memory, measured
+- [x] Transfers with webtorrent 3.0.21 in headless Chromium 161, both ways, over a
+      `bittorrent-tracker` 11.2.3 of our own
+- [x] Binary size and idle memory, measured
+
+## Checked with a real browser
+
+2026-12-23, in a throwaway [CI job](https://github.com/cinderblock/apitorrent/actions/runs/51323677598)
+on Linux, with a debug build of the daemon, 24 MiB of random data, Chromium's own hiding of addresses
+(mDNS) left on, and no STUN server on either side. The data was the same each time.
+
+| | With the connection's start |
+| --- | --- |
+| apitorrent seeds, the browser downloads | 6.4 MiB/s |
+| The browser seeds, apitorrent downloads from a `.torrent` (it took our offer) | 7.5 MiB/s |
+| The browser seeds, apitorrent downloads from a magnet link (we took its offer) | 5.6 MiB/s |
+| Turned off | The tracker heard nothing, and is listed as not used |
+
+Both were on one machine. A browser behind NAT, Firefox, and Safari weren't tried.
 
 ## Findings
 
@@ -103,6 +122,8 @@ Costs: binary size and idle memory are **still to be measured**. A connection's 
   start. `common()` asks first.
 - "Has no socket address" meant "is on I2P" in step 20's peer exchange. A WebRTC peer has none
   either, and would have been sent I2P addresses. `PeerAddr::is_i2p` asks what is meant.
+- With full debug info, the Linux CI job ran out of disk space ("No space left on device") once
+  this crate and its tests were added. CI now builds with line numbers only.
 - A connection opened only to see its local address was closed again before the announce came. It now
   waits 10 seconds for one.
 
