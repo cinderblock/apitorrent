@@ -51,6 +51,42 @@ Three rows of `docs/features.md` that say "partly" become a full "yes":
 - Only server admins change the setting. Anyone who can add torrents to a space can search for one
   of its torrents.
 
+### Phone apps
+
+- **The iPhone test uses [qRemote](https://apps.apple.com/us/app/qremote-for-qbittorrent/id6756276747)**, which is free
+  in the App Store. qBitController and qBitControl aren't in the US App Store: they need AltStore or
+  another way to sideload, which makes a long test. Neither changed since 1.3.0 was checked against its source.
+- qRemote's source (`f3d35a1`, version 3.9.14) was read, and its calls are a third replay test. The plugin
+  needed no change.
+
+## iPhone test (for the user, one step at a time)
+
+Needed: the address apitorrent has in Safari on the iPhone, with HTTPS. Each step waits for the answer
+to the one before.
+
+1. **On the iPhone, open apitorrent in Safari.** Under Plugins, "qBittorrent API" has to be enabled, at
+   version 1.3.0. If it asks for approval, approve it. *Send back: the version it shows.*
+2. **On the Account page, under API tokens, make a token** named `iPhone test` with full access, and copy
+   it. *Send back: "copied". Not the token.*
+3. **Install [qRemote for qBittorrent](https://apps.apple.com/us/app/qremote-for-qbittorrent/id6756276747)**, open
+   it, and choose to add a server. Fill in the whole form:
+   - Server Name: `apitorrent`
+   - IP / Domain: the address from Safari without `https://`, then `/api/v1/plugins/qbittorrent-api`
+   - Port: blank, or the number if the address has one (then leave it out of the line above)
+   - Authentication Method: API Key, and paste the token
+   - Use HTTPS: on
+
+   Tap Test Connection, then Save. The note that a path was detected in the host is expected. *Send back:
+   what Test Connection says.*
+4. **Look at the list.** *Send back: whether it shows the same torrents as Safari, and a screenshot if
+   anything looks wrong.*
+5. **Open one torrent that is seeding.** Look at its files, trackers, and peers, then pause it and resume
+   it. *Send back: anything empty, wrong, or with an error.*
+6. **Clean up**: revoke the token `iPhone test` on the Account page, unless you keep the app.
+
+If all of it works, the row "Phone apps" becomes "yes", and the README says which app was tried on an
+iPhone. RSS, search, and qBittorrent's preferences are expected to stay empty or show an error there.
+
 ## Web Push: design and size (not built)
 
 - A service worker in the web UI, a VAPID key pair on the server, a table of subscriptions per user
@@ -64,12 +100,12 @@ Three rows of `docs/features.md` that say "partly" become a full "yes":
 ## Steps
 
 1. [x] Notifications: Telegram, Slack, Pushover, Gotify, tests, docs
-2. [ ] Cross-seed: types, core, database, tests
-3. [ ] Cross-seed: routes, OpenAPI
-4. [ ] Cross-seed: menu, dialog, settings, translations
-5. [ ] Cross-seed: docs, `features.json`
-6. [ ] Phone apps: requests checked, instructions for the user
-7. [ ] Gemini's review of new texts
+2. [x] Cross-seed: types, core, database, tests
+3. [x] Cross-seed: routes, OpenAPI
+4. [x] Cross-seed: menu, dialog, settings, translations
+5. [x] Cross-seed: docs, `features.json`
+6. [x] Phone apps: requests checked, instructions for the user
+7. [x] Gemini's review of new texts
 8. [ ] Rebase, push, report to the coordinating thread
 
 ## Findings
@@ -81,6 +117,17 @@ Three rows of `docs/features.md` that say "partly" become a full "yes":
   download over them. Hence the folder of its own.
 - A Torznab source's id is its place in the settings list, so what is remembered about an indexer
   goes by its name.
+
+- Files being moved are in neither place for a moment. A result compared just then would be remembered
+  as no match for 90 days, so nothing is compared while a move runs (`move_lock`).
+- The setting that moves finished files also moves torrents that finished before it was turned on. A
+  test that turns it on has to exempt the original.
+- A match can have missing files and also fail to be added, or need a copy (when incomplete ones are
+  added too). The text for those says what is missing as well.
+- Gemini's review: 25 suggestions, nearly all taken, some reworded. Not taken as written: "hard-linked"
+  (clones are used too), and dropping why there is a pause between searches.
+- qRemote's switch for automatic torrent management gets an error: apitorrent has no such mode, and always
+  says it is off.
 
 ## Things not to do
 

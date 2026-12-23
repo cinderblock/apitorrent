@@ -1043,6 +1043,37 @@ to 20 seconds for something new. A source has 90 seconds. The Add dialog shows i
   which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
   each one's URL, API key, and categories.
 
+### Cross-seeding
+
+`core::cross_seed` looks for a finished torrent on the space's other indexers, and seeds what
+matches from links to its files. It is made of parts that exist: `search` plugins find candidates,
+and the content library finds and links files. `Settings.crossSeed` has the rules.
+
+- **Search**: the title with its season and episode, or with its year, since indexers want every
+  word to match and names differ between them. Only results within 2% of the size, with every word
+  asked for and no other resolution, have their `.torrent` downloaded: at most 10, two seconds
+  apart. What was compared once isn't downloaded again for 90 days.
+- **Compare**: each file of the candidate is looked for among the files that are here, by its
+  `pieces root` or by sampled pieces. Files too small to have a piece of their own are checked by the
+  pieces they share. A candidate with no file that is here is ignored.
+- **Add**: a match that is here whole is added stopped, checked in full, and started only if every
+  piece is right. One that differs is listed, and someone can add it; `incomplete: "add"` does it
+  without asking. One that couldn't be added is listed too, and can be tried again: the log has
+  the error.
+- **Files**: hard links, or clones where the drive has them. A copy is made only for someone who asks,
+  if the library may copy. The links go in `<save folder>/cross-seeds/<indexer>`, or under the
+  folder set, and always in a place where nothing exists yet: beside the original, under the same
+  name, the match would take the original's files as its own. The engine is copy-on-write on linked
+  files, so nothing it downloads can change them. File rules (skipped files, top folder, moving, and
+  unpacking) don't apply to a match.
+- **Pace**: one torrent at a time, `pauseSecs` apart. By itself (`automatic`, off by default) also at
+  most `perDay` torrents an indexer in 24 hours, none again within `repeatDays`, and an indexer that
+  fails is left alone for an hour, then longer. A search someone asks for isn't repeated within an
+  hour. When each indexer was asked is in the database, by the indexer's name, so a restart doesn't
+  start over.
+- **The torrent added** has the tag `cross-seed` and no label, since other programs look for their
+  downloads by label. It keeps its own trackers and private flag, and isn't searched for itself.
+
 ### Management API and plugin routes
 
 - `GET/POST /api/v1/plugins` (list, install a bundle), `GET/DELETE /api/v1/plugins/{id}`,

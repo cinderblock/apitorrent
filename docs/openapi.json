@@ -3415,6 +3415,286 @@
         ],
         "type": "object"
       },
+      "CrossSeedAdded": {
+        "description": "`POST /torrents/{id}/cross-seed/{match}`: the torrent that was added.",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "CrossSeedMatch": {
+        "description": "A torrent from an indexer with files that are here.",
+        "properties": {
+          "added": {
+            "description": "The space has it now.",
+            "type": "boolean"
+          },
+          "details": {
+            "description": "Its page on the indexer's site.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "foundAt": {
+            "description": "When it was found (ms since the Unix epoch).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "Bytes in the files that are here whole.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Its torrent id.",
+            "type": "string"
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "Up to 20 of the files that aren't.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missingCount": {
+            "description": "How many aren't.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "obstacle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CrossSeedObstacle",
+                "description": "Why it wasn't added, unless it was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "indexer",
+          "private",
+          "size",
+          "here",
+          "missing",
+          "missingCount",
+          "foundAt",
+          "added"
+        ],
+        "type": "object"
+      },
+      "CrossSeedObstacle": {
+        "description": "Why a match wasn't added.",
+        "enum": [
+          "incomplete",
+          "otherDrive",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "CrossSeedOffer": {
+        "description": "A match that waits for someone's decision, and the torrent whose files it has.",
+        "properties": {
+          "found": {
+            "$ref": "#/components/schemas/CrossSeedMatch"
+          },
+          "torrent": {
+            "description": "The id of the torrent that is here.",
+            "type": "string"
+          },
+          "torrentName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "torrent",
+          "torrentName",
+          "found"
+        ],
+        "type": "object"
+      },
+      "CrossSeedOverview": {
+        "description": "`GET /cross-seed`: how searching goes in this space.",
+        "properties": {
+          "current": {
+            "description": "The name of the one being searched for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexers": {
+            "description": "How many indexers the space has.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left": {
+            "description": "The finished torrents still to be searched for. 0 while it isn't automatic.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offers": {
+            "description": "Matches that weren't added, newest first, at most 200.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedOffer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "indexers",
+          "left",
+          "offers"
+        ],
+        "type": "object"
+      },
+      "CrossSeedPhase": {
+        "description": "Where the search for one torrent is.",
+        "enum": [
+          "idle",
+          "waiting",
+          "searching",
+          "comparing"
+        ],
+        "type": "string"
+      },
+      "CrossSeedProblem": {
+        "description": "An indexer that couldn't be asked.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "indexer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "indexer",
+          "error"
+        ],
+        "type": "object"
+      },
+      "CrossSeedSettings": {
+        "description": "Searching for finished torrents on the indexers of their space's search plugins.",
+        "properties": {
+          "automatic": {
+            "default": false,
+            "description": "Search for finished torrents without being asked, the newest first. Off, only those\nsomeone asks for are searched for.",
+            "type": "boolean"
+          },
+          "folder": {
+            "default": "",
+            "description": "The folder on the server for the files of matches, each indexer's in a folder of its\nown. Empty: `cross-seeds` in the save folder of the torrent whose files they are. On\nanother drive than those, nothing can be linked.",
+            "type": "string"
+          },
+          "incomplete": {
+            "$ref": "#/components/schemas/IncompleteMatches",
+            "default": "offer"
+          },
+          "pauseSecs": {
+            "default": 60,
+            "description": "Seconds from one torrent's search to the next, also for those someone asks for:\n30 to 86400.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "perDay": {
+            "default": 100,
+            "description": "How many torrents each indexer is asked about in 24 hours. Those someone asks for\ncount, and aren't held up by it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repeatDays": {
+            "default": 30,
+            "description": "Days until a torrent is searched for again; 0 is never. It never holds up someone who\nasks.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CrossSeedState": {
+        "description": "`GET /torrents/{id}/cross-seed`: what searching for one torrent found.",
+        "properties": {
+          "againAt": {
+            "description": "Asking before this starts no new search.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "matches": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedMatch"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/CrossSeedPhase"
+          },
+          "problems": {
+            "description": "The indexers that failed last time.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSeedProblem"
+            },
+            "type": "array"
+          },
+          "searchedAt": {
+            "description": "When it was last searched for.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "startsAt": {
+            "description": "While waiting, the earliest its turn can come.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "phase",
+          "problems",
+          "matches"
+        ],
+        "type": "object"
+      },
       "DedupeMode": {
         "description": "What the dedupe pass does with identical files that torrents downloaded separately.",
         "enum": [
@@ -5662,6 +5942,14 @@
           "reach"
         ],
         "type": "object"
+      },
+      "IncompleteMatches": {
+        "description": "What happens to a match whose files aren't all here.",
+        "enum": [
+          "offer",
+          "add"
+        ],
+        "type": "string"
       },
       "InspectTorrentRequest": {
         "description": "`POST /api/v1/torrents/inspect`: inspect a `.torrent` file or magnet link before adding it.",
@@ -9937,6 +10225,10 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "crossSeed": {
+            "$ref": "#/components/schemas/CrossSeedSettings",
+            "description": "Searching other indexers for finished torrents, to seed them there too."
           },
           "dhtPort": {
             "description": "The DHT's UDP port, chosen and kept like `peer_port`. `--dht-port` overrides it.",
@@ -15567,6 +15859,38 @@
         ]
       }
     },
+    "/cross-seed": {
+      "get": {
+        "description": "Whether a search is under way, how many finished torrents are left to search for, and the\nmatches that weren't added.",
+        "operationId": "getCrossSeeding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedOverview"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "How cross-seeding goes in the space.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
     "/filters": {
       "get": {
         "operationId": "listFilters",
@@ -20551,6 +20875,184 @@
         "summary": "Set the password of a torrent's archives.",
         "tags": [
           "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/cross-seed": {
+      "get": {
+        "operationId": "getCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedState"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "What cross-seeding a torrent has found.",
+        "tags": [
+          "Search"
+        ]
+      },
+      "post": {
+        "description": "It waits its turn: there is a pause between searches. Within an hour of the last one, no new\nsearch starts. A match whose files are all here is added, checked, and seeded from links to\nthem. Others are listed, or added too if `Settings.crossSeed` says so.",
+        "operationId": "startCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedState"
+                }
+              }
+            },
+            "description": "Started. It goes on in the background."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Look for a finished torrent on the space's other indexers.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/torrents/{id}/cross-seed/{match}": {
+      "delete": {
+        "description": "It isn't listed again for 90 days. A torrent that was added stays.",
+        "operationId": "dismissCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The match's id: its info-hash.",
+            "in": "path",
+            "name": "match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Take a match off the list.",
+        "tags": [
+          "Search"
+        ]
+      },
+      "post": {
+        "description": "The files that are here are linked, and what is missing is downloaded.",
+        "operationId": "addCrossSeed",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The match's id: its info-hash.",
+            "in": "path",
+            "name": "match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSeedAdded"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Add a match that wasn't added.",
+        "tags": [
+          "Search"
         ]
       }
     },

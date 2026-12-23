@@ -174,6 +174,10 @@ Most of this is built.
   but never changed, and identical files that were downloaded separately are merged
   into links to free the space, soon after a torrent finishes. Files of imported torrents
   are only reported until you say to merge them. Shared files are copy-on-write, so one torrent never changes another's data.
+- **Cross-seeding.** Seed what you have on your other trackers too. apitorrent searches your
+  indexers for torrents with the same files, links the files you have, checks them, and seeds
+  complete matches without downloading the data again. Search for one torrent from its menu, or
+  turn on the paced automatic search for finished torrents. [More about it](#cross-seeding).
 - **Automation.** Plugins watch sources such as feeds and Ubuntu releases and offer what
   they find. Rules decide what to fetch (the latest N, with a label, tags, a folder, and
   only the files you want) and what to retire, keep a stable "latest" path, and signed channels push
@@ -451,6 +455,32 @@ own endpoints, and only a server admin can change them.
 A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
 or several, and add them with the usual options. The server downloads the .torrent files, so API keys
 never reach the browser.
+
+### Cross-seeding
+
+The indexers you set up for [torrent search](#torrent-search) can also find other torrents with
+the files you already have, so you can seed those too:
+
+- **One torrent**: choose **Cross-seed…** in the menu of a finished torrent.
+- **All finished torrents**: turn it on under Settings, Library, Cross-seeding. It is off until
+  you do. It searches for one torrent at a time, a minute apart, and asks each indexer about at
+  most 100 torrents in 24 hours. You can change both. Check your indexers' rules about automatic
+  searches first.
+
+apitorrent compares names and sizes, then downloads the `.torrent` files that could match and
+compares their files with yours. File and folder names may differ. A match whose files are all
+here is added with links to them and the tag `cross-seed`, checked in full, and then seeded. If
+some of its files are missing, it is listed, and you can add it, which downloads the rest, or
+dismiss it. You can have those added automatically too, in Settings.
+
+Your files are never moved, renamed, or changed. The links go in a `cross-seeds` folder in the
+original torrent's save folder, or in a folder you choose, and take no extra space. That folder
+needs to be on the same drive as your downloads.
+
+The idea, and the care not to burden trackers with it, come from
+[cross-seed](https://www.cross-seed.org), which does much more: it matches files that aren't in
+any torrent, follows new releases as they are announced, and works with several clients. It works
+with apitorrent too, through the API below.
 
 ### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed, phone apps)
 

@@ -2,6 +2,7 @@
 import type { AltSpeeds } from "./AltSpeeds";
 import type { BackupSettings } from "./BackupSettings";
 import type { BlocklistSettings } from "./BlocklistSettings";
+import type { CrossSeedSettings } from "./CrossSeedSettings";
 import type { DiscoverySettings } from "./DiscoverySettings";
 import type { EncryptionPolicy } from "./EncryptionPolicy";
 import type { FileOrder } from "./FileOrder";
@@ -129,6 +130,10 @@ newTorrentTrackers: Array<Array<string>>,
  * Folders on the server whose `.torrent` and `.magnet` files are added.
  */
 watchFolders: Array<WatchFolder>, 
+/**
+ * Searching other indexers for finished torrents, to seed them there too.
+ */
+crossSeed: CrossSeedSettings, 
 /**
  * A proxy for peer, web seed and tracker connections. Applies at once to new
  * connections.

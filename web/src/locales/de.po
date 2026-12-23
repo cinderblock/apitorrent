@@ -386,9 +386,17 @@ msgstr "{count, plural, one {# Datei entspricht einem Muster zum Überspringen.}
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# Datei} other {# Dateien}}"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# finished torrent in this space is waiting to be searched for.} other {# finished torrents in this space are waiting to be searched for.}}"
+msgstr "{count, plural, one {In diesem Bereich wartet noch # fertiger Torrent auf seine Suche.} other {In diesem Bereich warten noch # fertige Torrents auf ihre Suche.}}"
+
 #: src/desktop/serverSwitcherModel.ts
 msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
 msgstr "{count, plural, one {# Ordnerzuordnung} other {# Ordnerzuordnungen}}"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "{count, plural, one {# match to review:} other {# matches to review:}}"
+msgstr "{count, plural, one {# Treffer zu prüfen:} other {# Treffer zu prüfen:}}"
 
 #: src/components/LibrarySection.tsx
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
@@ -521,6 +529,10 @@ msgstr "{count, plural, one {# Torrent übernommen.} other {# Torrents übernomm
 #: src/components/ImportWizardOptions.tsx
 msgid "{count, plural, one {What comes over, for the # ticked torrent} other {What comes over, for the # ticked torrents}}"
 msgstr "{count, plural, one {Was für den # angekreuzten Torrent übernommen wird} other {Was für die # angekreuzten Torrents übernommen wird}}"
+
+#: src/components/crossSeedModel.ts
+msgid "{count, plural, one {You have {here} of {size}. # file is missing or different.} other {You have {here} of {size}. # files are missing or different.}}"
+msgstr "{count, plural, one {{here} von {size} sind vorhanden. # Datei fehlt oder ist anders.} other {{here} von {size} sind vorhanden. # Dateien fehlen oder sind anders.}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count} couldn't be taken over, and stayed paused here:"
@@ -1074,6 +1086,10 @@ msgstr "Rolle von {name}"
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
 msgstr "Serverrolle von {name}"
+
+#: src/components/crossSeedModel.ts
+msgid "{names}, and {more} more"
+msgstr "{names} und {more} weitere"
 
 #: src/components/PiecesTab.tsx
 msgid "{number} downloading"
@@ -1827,6 +1843,10 @@ msgstr "Ein Ordner für ein Label"
 msgid "A folder for multiple files, none for a single file."
 msgstr "Ein Ordner bei mehreren Dateien, keiner bei einer einzelnen Datei."
 
+#: src/settings/CrossSeedCard.tsx
+msgid "A folder on the server, on the same drive as your downloads, so that files can be linked. Leave blank to use a “cross-seeds” folder in each torrent's save folder."
+msgstr "Ein Ordner auf dem Server, auf demselben Laufwerk wie Ihre Downloads, damit Dateien verlinkt werden können. Leer lassen, um einen Ordner „cross-seeds“ im Speicherordner des jeweiligen Torrents zu verwenden."
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "Ein Ordner auf dem Server. Seine Unterordner werden nicht überwacht."
@@ -2102,6 +2122,10 @@ msgstr "{totalItemCount} Torrents hinzufügen"
 msgid "Add <0>.part</0> to file names"
 msgstr "<0>.part</0> an Dateinamen anhängen"
 
+#: src/components/crossSeedModel.ts
+msgid "Add a copy"
+msgstr "Kopie hinzufügen"
+
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
 msgstr "Ordner hinzufügen…"
@@ -2142,9 +2166,17 @@ msgstr "Tracker hinzufügen"
 msgid "Add a user…"
 msgstr "Benutzer hinzufügen…"
 
+#: src/components/crossSeedModel.ts
+msgid "Add again"
+msgstr "Erneut hinzufügen"
+
 #: src/settings/RestoreBackup.tsx
 msgid "Add all torrents paused"
 msgstr "Alle Torrents pausiert hinzufügen"
+
+#: src/components/crossSeedModel.ts
+msgid "Add and download the rest"
+msgstr "Hinzufügen und Rest herunterladen"
 
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
@@ -2157,6 +2189,10 @@ msgstr "Beschreibung hinzufügen…"
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
 msgstr "Ordner hinzufügen"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Add it"
+msgstr "Hinzufügen"
 
 #: src/components/TagField.tsx
 msgid "Add labels, separated by commas or Enter"
@@ -2281,6 +2317,10 @@ msgstr "Zuerst hinzugefügte"
 #: src/rules/CleanupEditor.tsx
 msgid "Added this many days ago or longer"
 msgstr "Vor mindestens so vielen Tagen hinzugefügt"
+
+#: src/components/crossSeedModel.ts
+msgid "Added. It reuses the files you have."
+msgstr "Hinzugefügt. Verwendet Ihre vorhandenen Dateien."
 
 #: src/components/AddTorrent.tsx
 msgid "Adding…"
@@ -2746,6 +2786,10 @@ msgstr "mindestens {size}"
 #: src/auth/SetupPage.tsx
 msgid "At least 12 characters"
 msgstr "Mindestens 12 Zeichen"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "At least 30 seconds. Also applies to the searches you start."
+msgstr "Mindestens 30 Sekunden. Gilt auch für Suchen, die Sie selbst starten."
 
 #: src/rules/CleanupEditor.tsx
 msgid "At least this many GiB big"
@@ -3464,6 +3508,7 @@ msgstr "Klon"
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
 #: src/plugins/PluginsPage.tsx
@@ -3545,6 +3590,10 @@ msgstr "Ausgewählte Torrents nebeneinander vergleichen"
 #: src/plugins/PluginsPage.tsx
 msgid "Compared with version {version}, it asks to:"
 msgstr "Gegenüber Version {version} möchte es zusätzlich:"
+
+#: src/components/crossSeedModel.ts
+msgid "Comparing files in the search results…"
+msgstr "Dateien der Suchergebnisse werden verglichen…"
 
 #: src/components/ImportWizard.tsx
 msgid "Complete"
@@ -4030,6 +4079,23 @@ msgstr "Erstellt mit"
 msgid "Creating a new account signs you out of that account here."
 msgstr "Wenn Sie ein neues Konto erstellen, werden Sie hier von diesem Konto abgemeldet."
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Cross-seed"
+msgstr "Cross-Seed"
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Cross-seed…"
+msgstr "Cross-Seed…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Cross-seeding"
+msgstr "Cross-Seeding"
+
+#: src/components/crossSeedModel.ts
+msgid "Cross-seeding needs at least one search per indexer a day."
+msgstr "Cross-Seeding braucht mindestens eine Suche pro Indexer und Tag."
+
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Ctrl+A"
@@ -4094,6 +4160,7 @@ msgid "Day"
 msgstr "Tag"
 
 #: src/settings/BackupsCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/TrashCard.tsx
 msgid "days"
 msgstr "Tage"
@@ -4241,6 +4308,7 @@ msgstr "Ziel"
 msgid "Detail"
 msgstr "Detail"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentSearch.tsx
 #: src/plugins/PluginsPage.tsx
@@ -4350,6 +4418,7 @@ msgstr "Datenträger {mountPoint}"
 msgid "Disk space"
 msgstr "Speicherplatz"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/desktop/DesktopNotices.tsx
 #: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
@@ -4884,6 +4953,10 @@ msgstr "Alle Dateien entsprechen einem Muster zum Überspringen aus Einstellunge
 msgid "Every file matches a pattern to skip, so nothing would download. The torrent will be added stopped."
 msgstr "Alle Dateien entsprechen einem Muster zum Überspringen, es würde also nichts heruntergeladen. Der Torrent wird gestoppt hinzugefügt."
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Every finished torrent in this space has been searched for."
+msgstr "Für jeden fertigen Torrent in diesem Bereich wurde gesucht."
+
 #: src/users/UsersPage.tsx
 msgid "Every space, as a server admin."
 msgstr "Alle Bereiche, als Server-Admin."
@@ -5179,6 +5252,10 @@ msgstr "Filter und Navigation"
 msgid "Find a setting"
 msgstr "Einstellung suchen"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Find torrents on your indexers with the same files as a finished torrent, and seed them too. A complete match is linked to the files you have, checked, and seeded without downloading anything. Your files are never changed. For one torrent, choose “Cross-seed…” in its menu."
+msgstr "Auf Ihren Indexern Torrents mit denselben Dateien wie ein fertiger Torrent finden und sie ebenfalls seeden. Ein vollständiger Treffer wird mit Ihren vorhandenen Dateien verlinkt, geprüft und geseedet, ohne etwas herunterzuladen. Ihre Dateien werden nie verändert. Für einen einzelnen Torrent „Cross-Seed…“ in seinem Menü wählen."
+
 #: src/settings/ServerSections.tsx
 msgid "Finding peers"
 msgstr "Peer-Suche"
@@ -5231,6 +5308,10 @@ msgstr "Ordner"
 #: src/rules/RuleEditor.tsx
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "Ordner <0>(absolut oder innerhalb des Downloadverzeichnisses)</0>"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Folder for matches"
+msgstr "Ordner für Treffer"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Folder for other programs"
@@ -6025,6 +6106,10 @@ msgstr "Es möchte:"
 msgid "It can start here once {client} is closed."
 msgstr "Er kann hier starten, sobald {client} geschlossen ist."
 
+#: src/components/crossSeedModel.ts
+msgid "It couldn't be added. The server's log says why."
+msgstr "Konnte nicht hinzugefügt werden. Der Grund steht im Protokoll des Servers."
+
 #: src/components/OtherMachine.tsx
 msgid "It has no torrents."
 msgstr "Er hat keine Torrents."
@@ -6049,6 +6134,10 @@ msgstr "Es braucht ein Passwort."
 msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
 msgstr "Es hört auf, sobald der freie Platz zusammen mit dem Inhalt des Papierkorbs Ihr Ziel erreicht. Welche Torrents sollen zuerst drankommen?"
 
+#: src/components/crossSeedModel.ts
+msgid "It was added, and removed since."
+msgstr "Wurde hinzugefügt und inzwischen entfernt."
+
 #: src/auth/DevicesSection.tsx
 msgid "It will be bound to this server's key <0>{serverKeyCode}</0>: if the server's key changes, pair it again."
 msgstr "Es wird an den Schlüssel dieses Servers gebunden: <0>{serverKeyCode}</0>. Ändert sich der Schlüssel, muss es erneut gekoppelt werden."
@@ -6072,6 +6161,10 @@ msgstr "Auf seinem Laufwerk sind weniger als {input} GiB frei"
 #: src/rules/CleanupEditor.tsx
 msgid "Its drive has less than this many GiB free"
 msgstr "Auf seinem Laufwerk sind weniger als so viele GiB frei"
+
+#: src/components/crossSeedModel.ts
+msgid "Its files can't be linked to the folder for matches, usually because that is on another drive. Adding it makes a copy of up to {size}, if the library settings allow copying."
+msgstr "Die Dateien können nicht mit dem Ordner für Treffer verlinkt werden, meist weil er auf einem anderen Laufwerk liegt. Beim Hinzufügen entsteht eine Kopie von bis zu {size}, sofern die Bibliothekseinstellungen das Kopieren erlauben."
 
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
@@ -6474,6 +6567,10 @@ msgstr "Neuestes: <0>{path}</0>"
 msgid "Leave blank to keep files until you empty it."
 msgstr "Leer lassen, um Dateien zu behalten, bis Sie ihn leeren."
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Leave blank to search for each torrent only once."
+msgstr "Leer lassen, um für jeden Torrent nur einmal zu suchen."
+
 #: src/settings/BackupsCard.tsx
 msgid "Leave blank to turn off automatic backups."
 msgstr "Leer lassen, um automatische Backups auszuschalten."
@@ -6663,6 +6760,10 @@ msgstr "Derzeit gültige Links zu diesem Ordner"
 msgid "List all"
 msgstr "Alle anzeigen"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "List it"
+msgstr "Auflisten"
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr "Doppelt aufgeführt: {urls}"
@@ -6807,6 +6908,10 @@ msgstr "Suche nach Änderungen… bisher {files, plural, one {# Datei} other {# 
 msgid "Looking for files…"
 msgstr "Suche nach Dateien…"
 
+#: src/components/CrossSeedDialog.tsx
+msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
+msgstr "Sucht auf Ihren Indexern nach denselben Dateien. Ein Torrent, dessen Dateien alle vorhanden sind, wird hinzugefügt, geprüft und geseedet, ohne etwas herunterzuladen. Ihre vorhandenen Dateien werden nur verlinkt, nie verändert."
+
 #: src/components/StatusTips.tsx
 msgid "Lookups"
 msgstr "Suchen"
@@ -6895,6 +7000,10 @@ msgstr "Bereiche verwalten"
 #: src/spaces/spaceMenuModel.tsx
 msgid "Manage spaces…"
 msgstr "Bereiche verwalten…"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Many indexers limit how often you may search. The searches you start count too, but this limit doesn't stop them."
+msgstr "Viele Indexer begrenzen, wie oft gesucht werden darf. Suchen, die Sie selbst starten, zählen mit, werden von dieser Grenze aber nicht aufgehalten."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
@@ -7347,6 +7456,7 @@ msgstr "nie"
 #: src/auth/AccountPage.tsx
 #: src/components/fileSettings.ts
 #: src/settings/BlocklistCard.tsx
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/TrashCard.tsx
 msgid "Never"
@@ -7945,6 +8055,10 @@ msgstr "läuft nicht"
 msgid "Not saved:"
 msgstr "Nicht gespeichert:"
 
+#: src/components/crossSeedModel.ts
+msgid "Not searched for yet."
+msgstr "Noch nicht gesucht."
+
 #: src/components/TlsSection.tsx
 msgid "Not served here"
 msgstr "Hier nicht bereitgestellt"
@@ -8017,6 +8131,10 @@ msgstr "Leer."
 #: src/components/OtherMachine.tsx
 msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr "Auf {host} wird nichts gelöscht, und nichts wird erneut heruntergeladen."
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Nothing is downloaded until you add it."
+msgstr "Nichts wird heruntergeladen, bis Sie den Torrent hinzufügen."
 
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
@@ -8160,6 +8278,10 @@ msgstr "Sobald ihr Tracker sie entfernt. Ihre Dateien bleiben."
 #: src/components/DetailPane.tsx
 msgid "One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space's copy of the torrent changes; a tracker another space's copy also lists is announced to once, by the copy added first."
 msgstr "Eine Announce-URL pro Zeile. Die Ebenen werden der Reihe nach versucht, innerhalb einer Ebene ein Tracker nach dem anderen, bis einer antwortet. Nur die Kopie des Torrents in diesem Bereich ändert sich; ein Tracker, den auch die Kopie eines anderen Bereichs enthält, erhält nur eine Meldung, und zwar von der zuerst hinzugefügten Kopie."
+
+#: src/settings/CrossSeedCard.tsx
+msgid "One at a time, the most recently finished first, in every space, on that space's own indexers. Check your indexers' rules first."
+msgstr "Einer nach dem anderen, zuletzt fertiggestellte zuerst, in jedem Bereich und auf dessen eigenen Indexern. Prüfen Sie vorher die Regeln Ihrer Indexer."
 
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
@@ -8556,6 +8678,10 @@ msgstr "Pausieren / Fortsetzen"
 msgid "Pause all ({count})"
 msgstr "Alle pausieren ({count})"
 
+#: src/settings/CrossSeedCard.tsx
+msgid "Pause between searches"
+msgstr "Pause zwischen Suchen"
+
 #: src/components/chartMenuModel.tsx
 msgid "Pause chart"
 msgstr "Diagramm pausieren"
@@ -8913,6 +9039,7 @@ msgstr "Priorität des Ordners {name}"
 msgid "Privacy"
 msgstr "Privat"
 
+#: src/components/CrossSeedMatches.tsx
 #: src/components/packModel.ts
 msgid "private"
 msgstr "privat"
@@ -9716,12 +9843,12 @@ msgid "Reuse files that match only in places"
 msgstr "Dateien wiederverwenden, die nur stellenweise übereinstimmen"
 
 #: src/settings/model.ts
-msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
-msgstr "wiederverwenden hardlink link kopie deduplizieren duplikate identisch fingerabdruck teilen ordner medien repack teilweise reuse dedupe"
+msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial cross seed cross-seed crossseed cross-seeding indexer indexers search tracker trackers match"
+msgstr "wiederverwenden hardlink link kopie deduplizieren duplikate identisch fingerabdruck teilen ordner medien repack teilweise cross-seed crossseed cross-seeding indexer suche tracker treffer reuse dedupe cross seed"
 
 #: src/settings/model.ts
-msgid "Reuse, share and deduplicate files across torrents"
-msgstr "Dateien über Torrents hinweg wiederverwenden, teilen und deduplizieren"
+msgid "Reuse, share, and deduplicate files across torrents, and cross-seed them on other trackers"
+msgstr "Dateien über Torrents hinweg wiederverwenden, teilen und deduplizieren und auf anderen Trackern cross-seeden"
 
 #: src/library.ts
 msgid "Reused from {from} ({how}), {amount}"
@@ -10070,9 +10197,22 @@ msgstr "Einschalten geplant: {at} <0>({utc})</0>."
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Search"
 msgstr "Suchen"
+
+#: src/components/CrossSeedDialog.tsx
+msgid "Search again"
+msgstr "Erneut suchen"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for a torrent again after"
+msgstr "Für einen Torrent erneut suchen nach"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Search for finished torrents automatically"
+msgstr "Automatisch für fertige Torrents suchen"
 
 #: src/components/TorrentSearch.tsx
 msgid "Search for torrents"
@@ -10090,6 +10230,27 @@ msgstr "Namen, Labels, Tags suchen… (/)"
 msgid "Search torrents"
 msgstr "Torrents suchen"
 
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}."
+msgstr "Gesucht: {time}."
+
+#: src/components/crossSeedModel.ts
+msgid "Searched {time}. No matches found."
+msgstr "Gesucht: {time}. Keine Treffer."
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searches per indexer in 24 hours"
+msgstr "Suchen pro Indexer in 24 Stunden"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Searching for {name}…"
+msgstr "Suche nach {name}…"
+
+#: src/components/crossSeedModel.ts
+msgid "Searching your indexers…"
+msgstr "Ihre Indexer werden durchsucht…"
+
+#: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "seconds"
 msgstr "Sekunden"
@@ -10403,6 +10564,7 @@ msgstr "Passwort festlegen"
 msgid "set the label {label}"
 msgstr "Label {label} setzen"
 
+#: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
 msgstr "Such-Plugin einrichten…"
@@ -10473,6 +10635,10 @@ msgstr "Gemeinsam für alle Torrents der Gruppe"
 #: src/settings/model.ts
 msgid "Shared limits for torrents by label"
 msgstr "Gemeinsame Limits für Torrents nach Label"
+
+#: src/components/CrossSeedMatches.tsx
+msgid "Shares files with {name}"
+msgstr "Hat gemeinsame Dateien mit {name}"
 
 #: src/components/AddTorrent.tsx
 msgid "Sharing files that are on the server?"
@@ -11245,6 +11411,10 @@ msgstr "Tags"
 msgid "Tags to add"
 msgstr "Hinzuzufügende Tags"
 
+#: src/components/CrossSeedMatches.tsx
+msgid "Take {name} off the list"
+msgstr "{name} aus der Liste nehmen"
+
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "Alle {total} übernehmen"
@@ -11415,6 +11585,10 @@ msgstr "Der Ordner kann nicht erstellt oder geöffnet werden."
 msgid "The folder couldn't be set up."
 msgstr "Der Ordner konnte nicht eingerichtet werden."
 
+#: src/components/crossSeedModel.ts
+msgid "The folder for cross-seeds must be a full path: {folder}"
+msgstr "Der Ordner für Cross-Seeds muss ein vollständiger Pfad sein: {folder}"
+
 #: src/settings/model.ts
 msgid "The folder for other programs must be a full path: {path}"
 msgstr "Der Ordner für andere Programme muss ein vollständiger Pfad sein: {path}"
@@ -11522,6 +11696,10 @@ msgstr "Das Passwort wird nur im Arbeitsspeicher gehalten. Startet apitorrent ne
 #: src/auth/AccountPage.tsx
 msgid "The passwords don't match."
 msgstr "Die Passwörter stimmen nicht überein."
+
+#: src/components/crossSeedModel.ts
+msgid "The pause between cross-seed searches must be {min} to {max} seconds."
+msgstr "Die Pause zwischen Cross-Seed-Suchen muss {min} bis {max} Sekunden betragen."
 
 #: src/settings/PeerCountriesCard.tsx
 msgid "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
@@ -11765,6 +11943,10 @@ msgstr "Danach"
 msgid "There are no backups yet."
 msgstr "Es gibt noch keine Backups."
 
+#: src/components/CrossSeedDialog.tsx
+msgid "There are no indexers to search yet."
+msgstr "Es gibt noch keine Indexer zum Durchsuchen."
+
 #: src/plugins/PluginsPage.tsx
 msgid "There is nowhere to send to yet. Fill in a service and save."
 msgstr "Es gibt noch kein Ziel zum Senden. Einen Dienst ausfüllen und speichern."
@@ -11971,6 +12153,10 @@ msgstr "Dieser Bereich"
 #: src/settings/SettingsPage.tsx
 msgid "This space · {spaceName}"
 msgstr "Dieser Bereich · {spaceName}"
+
+#: src/settings/CrossSeedCard.tsx
+msgid "This space has no indexers to search yet. Set up a search plugin on the Plugins page."
+msgstr "Dieser Bereich hat noch keine Indexer zum Durchsuchen. Richten Sie auf der Seite „Plugins“ ein Such-Plugin ein."
 
 #: src/settings/SettingsPage.tsx
 msgid "This space: {space}"
@@ -12375,6 +12561,7 @@ msgid "Trusts certificates from a public CA or already trusted by this computer.
 msgstr "Vertraut Zertifikaten einer öffentlichen CA und solchen, denen dieser Computer bereits vertraut."
 
 #: src/auth/AuthGate.tsx
+#: src/components/crossSeedModel.ts
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
@@ -12907,6 +13094,14 @@ msgstr "Warten auf Genehmigung…"
 msgid "Waiting for free space on the disk holding {folder}"
 msgstr "Wartet auf freien Speicherplatz auf dem Datenträger mit {folder}"
 
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn, no earlier than {time}. Searches are spaced out so that no indexer gets too many requests."
+msgstr "Wartet, bis er an der Reihe ist, frühestens um {time}. Zwischen den Suchen liegen Pausen, damit kein Indexer zu viele Anfragen erhält."
+
+#: src/components/crossSeedModel.ts
+msgid "Waiting for its turn."
+msgstr "Wartet, bis er an der Reihe ist."
+
 #: src/components/TlsSection.tsx
 msgid "Waiting for the first certificate from ACME."
 msgstr "Warten auf das erste Zertifikat von ACME."
@@ -13150,6 +13345,10 @@ msgstr "Wann es installiert und aktualisiert wurde"
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "Wenn eingeschaltet: Download {downloadRate}, Upload {uploadRate}, für den ganzen Server."
 
+#: src/settings/CrossSeedCard.tsx
+msgid "When some of a match's files are missing"
+msgstr "Wenn einem Treffer Dateien fehlen"
+
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"
 msgstr "Wenn das Limit erreicht ist"
@@ -13384,6 +13583,10 @@ msgstr "Sie genehmigen, welche Adressen ein Plugin erreichen darf, was es mit To
 msgid "You can add up to {max} peers at a time."
 msgstr "Es lassen sich bis zu {max} Peers auf einmal hinzufügen."
 
+#: src/components/CrossSeedDialog.tsx
+msgid "You can search for it again after {time}."
+msgstr "Eine neue Suche ist nach {time} möglich."
+
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."
 msgstr "Nicht gespeicherte Änderungen in: {dirty}."
@@ -13411,6 +13614,10 @@ msgstr "Ihre App hat Sie hierher geschickt, um Sie als <0>{displayName}</0> ({us
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."
 msgstr "Im Browser sollte sich die Seite des Servers geöffnet haben. Erstellen Sie dort einen Passkey, um die Anmeldung abzuschließen; der Link funktioniert einmal und zehn Minuten lang."
+
+#: src/settings/CrossSeedCard.tsx
+msgid "Your files are linked and the rest is downloaded, which trackers count as a download."
+msgstr "Ihre Dateien werden verlinkt und der Rest wird heruntergeladen, was Tracker als Download zählen."
 
 #: src/components/TlsSection.tsx
 msgid "your own certificate (reloaded when the files change)"

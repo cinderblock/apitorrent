@@ -47,6 +47,7 @@ const BASE: Settings = {
     folderRescanHours: 24,
     shareRate: 0,
   },
+  crossSeed: { automatic: false, incomplete: "offer", pauseSecs: 60, perDay: 100, repeatDays: 30, folder: "" },
   encryption: "enabled",
   seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
   peerPort: 51413,
