@@ -302,13 +302,15 @@ const TRACKER_NOT_WORKING = 4;
 
 /** `torrents/trackers`: the DHT, PeX and LSD pseudo-entries first, as qBittorrent lists them. */
 export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
+  // On I2P alone, there is peer exchange but neither of the others.
+  const onlyI2p = t.network === "i2p";
   const pseudo = ["** [DHT] **", "** [PeX] **", "** [LSD] **"].map((url) => ({
     msg: "",
     num_downloaded: 0,
     num_leeches: 0,
     num_peers: 0,
     num_seeds: 0,
-    status: t.private ? TRACKER_DISABLED : TRACKER_WORKING,
+    status: t.private || (onlyI2p && url !== "** [PeX] **") ? TRACKER_DISABLED : TRACKER_WORKING,
     tier: -1,
     url,
   }));
@@ -318,7 +320,7 @@ export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
     num_leeches: s.leechers ?? -1,
     num_peers: s.peers ?? -1,
     num_seeds: s.seeders ?? -1,
-    status: s.error ? TRACKER_NOT_WORKING : s.peers === null ? TRACKER_NOT_CONTACTED : TRACKER_WORKING,
+    status: s.unused ? TRACKER_DISABLED : s.error ? TRACKER_NOT_WORKING : s.peers === null ? TRACKER_NOT_CONTACTED : TRACKER_WORKING,
     tier: s.tier,
     url: s.url,
   }));
@@ -361,7 +363,8 @@ const PEER_FLAGS: [string, string, (has: (flag: string) => boolean) => boolean][
 /** A peer as `sync/torrentPeers` lists it. */
 function peer(t: TorrentSummary, p: PeerInfo) {
   const flags = PEER_FLAGS.filter(([, , applies]) => applies((f) => p.flags.includes(f)));
-  const { ip, port } = splitAddress(p.address) ?? { ip: p.address, port: 0 };
+  // A peer on I2P has a name there, and no IP address or port.
+  const where = p.address.endsWith(".b32.i2p") ? { i2p_dest: p.address } : (splitAddress(p.address) ?? { ip: p.address, port: 0 });
   return {
     client: p.client,
     connection: p.flags.includes("U") ? "μTP" : "BT",
@@ -372,9 +375,8 @@ function peer(t: TorrentSummary, p: PeerInfo) {
     files: "",
     flags: flags.map(([f]) => f).join(" "),
     flags_desc: flags.map(([f, words]) => `${f} = ${words}`).join("\n"),
-    ip,
+    ...where,
     peer_id_client: "",
-    port,
     progress: p.progress,
     relevance: p.progress >= 1 && t.progress < 1 ? 1 : 0,
     up_speed: p.uploadRate,

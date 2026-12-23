@@ -18,6 +18,7 @@ import {
   topFolder,
   torrentInfo,
   torrentPeers,
+  torrentTrackers,
 } from "../src/map";
 import { cleanPath, joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
@@ -112,7 +113,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         supersededByUpdate: false,
         waitingIn: null,
         leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, reservation: null, allSkipped: false,
-        certificateProblem: null,
+        certificateProblem: null, network: "internet",
       };
       host.torrents.push(summary);
       details[a.id] = {
@@ -134,7 +135,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         countriesFrom: "geoip",
         firstLast: false,
         superSeed: false,
-        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null, nextAnnounceAt: null }],
+        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null, nextAnnounceAt: null, unused: false }],
         seedLimits: null,
         effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
         seedingSecs: 0,
@@ -888,6 +889,22 @@ describe("pieces", () => {
     } as unknown as TorrentSummary;
     return { t, d: { summary: t, files: [], trackers: [], trackerStatus: [], countriesFrom: "geoip" } as unknown as TorrentDetail };
   };
+
+  test("a torrent on I2P only has no DHT, and its peers have names there", () => {
+    const { t, d } = one();
+    t.network = "i2p";
+    const tracker = { tier: 0, peers: null, seeders: null, leechers: null, error: null, warning: null, nextAnnounceAt: null, notes: [] };
+    d.trackerStatus = [
+      { ...tracker, url: "http://tracker.i2p/a", unused: false },
+      { ...tracker, url: "udp://tracker.example:1", unused: true },
+    ] as TorrentDetail["trackerStatus"];
+    expect(torrentTrackers(t, d).map((x) => x.status)).toEqual([0, 2, 0, 1, 0]);
+    const name = "a".repeat(52);
+    d.peers = [{ client: "", progress: 0, downloadRate: 0, uploadRate: 0, downloaded: 0, uploaded: 0, country: null, address: `${name}.b32.i2p`, flags: "O" }];
+    const peer = torrentPeers(t, d, 1).peers[`${name}.b32.i2p`];
+    expect(peer).toMatchObject({ i2p_dest: `${name}.b32.i2p` });
+    expect(peer).not.toHaveProperty("ip");
+  });
 
   test("peers as qBittorrent lists them", () => {
     const { t, d } = one();
