@@ -25,6 +25,7 @@ import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { BlocklistCard } from "./BlocklistCard";
+import { MediaCards } from "./MediaCards";
 import { PeerCountriesCard } from "./PeerCountriesCard";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
@@ -465,6 +466,7 @@ function SectionBody({
         <>
           <NetworkSection {...props} />
           <PeerCountriesCard {...props} />
+          {serverAdmin && <MediaCards {...props} />}
         </>
       )}
       {section.id === "files" && <FilesSection {...props} />}

@@ -1682,7 +1682,11 @@ impl Auth {
             info: ApiTokenInfo {
                 id: secret::public_id(),
                 name,
-                scope: req.scope,
+                // One for playing media has nothing to change.
+                scope: match req.purpose {
+                    TokenPurpose::Media => TokenScope::Read,
+                    TokenPurpose::Api | TokenPurpose::Assistant => req.scope,
+                },
                 purpose: req.purpose,
                 prefix: token.chars().take(TOKEN_PREFIX.len() + 6).collect(),
                 created_at: now,

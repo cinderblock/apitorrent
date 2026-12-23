@@ -23,9 +23,10 @@ use serde::Deserialize;
 use tokio::sync::watch;
 
 use apitorrent_auth::{Auth, Principal};
-use apitorrent_core::Key;
 use apitorrent_core::content::{CantRead, ContentError, Open};
 use apitorrent_core::inside::Which;
+use apitorrent_core::media::View;
+use apitorrent_core::{Core, Key};
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::unpack::{ArchiveContents, SetArchiveFilesRequest};
 
@@ -50,8 +51,18 @@ const MOST: usize = 64;
 const MOST_EACH: usize = 16;
 
 /// The files on their way out, by who gets them.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Slots(Arc<Mutex<HashMap<String, usize>>>);
+#[derive(Debug, Clone)]
+pub(crate) struct Slots {
+    now: Arc<Mutex<HashMap<String, usize>>>,
+    most: usize,
+    most_each: usize,
+}
+
+impl Default for Slots {
+    fn default() -> Self {
+        Self::new(MOST, MOST_EACH)
+    }
+}
 
 /// Held as long as an answer goes out.
 #[derive(Debug)]
@@ -61,10 +72,37 @@ pub(crate) struct Slot {
 }
 
 impl Slots {
+    /// `most` at once, and `most_each` for each who gets them.
+    pub(crate) fn new(most: usize, most_each: usize) -> Self {
+        Self {
+            now: Arc::default(),
+            most,
+            most_each,
+        }
+    }
+
+    /// How many have at least one.
+    pub(crate) fn holders(&self) -> usize {
+        let now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
+        now.len()
+    }
+
+    /// Take one, or wait up to `wait` for one to be free.
+    pub(crate) async fn take_within(&self, who: &str, wait: Duration) -> Option<Slot> {
+        let until = tokio::time::Instant::now() + wait;
+        loop {
+            let slot = self.take(who);
+            if slot.is_some() || tokio::time::Instant::now() >= until {
+                return slot;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     pub(crate) fn take(&self, who: &str) -> Option<Slot> {
-        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
         let mine = now.get(who).copied().unwrap_or(0);
-        if mine >= MOST_EACH || now.values().sum::<usize>() >= MOST {
+        if mine >= self.most_each || now.values().sum::<usize>() >= self.most {
             return None;
         }
         now.insert(who.to_owned(), mine + 1);
@@ -77,7 +115,7 @@ impl Slots {
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        let mut now = self.all.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = self.all.now.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(n) = now.get_mut(&self.who) {
             *n -= 1;
             if *n == 0 {
@@ -90,7 +128,20 @@ impl Drop for Slot {
 /// Whether whoever asked for a file may still have it, while it goes out: signing out, a
 /// revoked token, or leaving the space ends it.
 #[derive(Debug)]
-pub(crate) struct Access(Option<Watched>);
+pub(crate) struct Access {
+    who: Option<Watched>,
+    shared: Option<Shared>,
+}
+
+/// A file that is had because it is shared media: it goes out as long as it is.
+#[derive(Debug)]
+struct Shared {
+    core: Core,
+    view: View,
+    id: String,
+    /// The settings when it was last looked at.
+    seen: u64,
+}
 
 #[derive(Debug)]
 struct Watched {
@@ -108,38 +159,82 @@ enum Holder {
 
 impl Access {
     pub(crate) fn of(s: &AppState, principal: Option<&Principal>, space: SpaceId) -> Self {
-        Self(match (&s.auth, principal) {
+        let who = match (&s.auth, principal) {
             (AuthMode::Enabled(auth), Some(p)) => Some(Watched {
                 auth: auth.clone(),
                 changes: auth.revocations(),
                 holder: Holder::Caller(p.clone(), space),
             }),
             _ => None,
-        })
+        };
+        Self { who, shared: None }
     }
 
     pub(crate) fn link(auth: &Auth, id: String) -> Self {
-        Self(Some(Watched {
-            auth: auth.clone(),
-            changes: auth.revocations(),
-            holder: Holder::Link(id),
-        }))
+        Self {
+            who: Some(Watched {
+                auth: auth.clone(),
+                changes: auth.revocations(),
+                holder: Holder::Link(id),
+            }),
+            shared: None,
+        }
     }
 
-    pub(crate) fn holds(&mut self) -> bool {
-        let Some(w) = &mut self.0 else {
-            return true;
-        };
-        if !w.changes.has_changed().unwrap_or(true) {
+    /// For a TV, which doesn't sign in: as long as `id` is shared media.
+    pub(crate) fn tv(core: &Core, id: &str) -> Self {
+        Self {
+            who: None,
+            shared: None,
+        }
+        .while_shared(core, View::All, id)
+    }
+
+    /// The same, but only as long as `id` is shared media.
+    pub(crate) fn while_shared(mut self, core: &Core, view: View, id: &str) -> Self {
+        self.shared = Some(Shared {
+            core: core.clone(),
+            view,
+            id: id.to_owned(),
+            seen: core.media_settings_version(),
+        });
+        self
+    }
+
+    pub(crate) async fn holds(&mut self) -> bool {
+        if !self.who.as_mut().is_none_or(Watched::holds) {
+            return false;
+        }
+        match &mut self.shared {
+            Some(s) => s.holds().await,
+            None => true,
+        }
+    }
+}
+
+impl Shared {
+    async fn holds(&mut self) -> bool {
+        let now = self.core.media_settings_version();
+        if now == self.seen {
             return true;
         }
-        w.changes.mark_unchanged();
-        match &w.holder {
+        self.seen = now;
+        self.core.media_file(self.view, &self.id).await.is_ok()
+    }
+}
+
+impl Watched {
+    fn holds(&mut self) -> bool {
+        if !self.changes.has_changed().unwrap_or(true) {
+            return true;
+        }
+        self.changes.mark_unchanged();
+        match &self.holder {
             Holder::Caller(p, space) => {
-                w.auth.still_valid(p).unwrap_or(false)
-                    && (p.server_admin() || matches!(w.auth.space_role(p, *space), Ok(Some(_))))
+                self.auth.still_valid(p).unwrap_or(false)
+                    && (p.server_admin() || matches!(self.auth.space_role(p, *space), Ok(Some(_))))
             }
-            Holder::Link(id) => w.auth.link_works(id).unwrap_or(false),
+            Holder::Link(id) => self.auth.link_works(id).unwrap_or(false),
         }
     }
 }
@@ -313,7 +408,7 @@ pub(crate) async fn send_file(
 ) -> Response {
     let started = tokio::time::Instant::now();
     let open = s.core.open(key, index, inside);
-    let mut file = match tokio::time::timeout_at(started + FIRST_WAIT, open).await {
+    let file = match tokio::time::timeout_at(started + FIRST_WAIT, open).await {
         Ok(Ok(f)) => f,
         Ok(Err(e)) => return refusal(&e),
         Err(_) => {
@@ -324,61 +419,97 @@ pub(crate) async fn send_file(
     };
     // What a torrent's file holds never changes: its hash is in the torrent's id.
     let number = file.number().map_or(String::new(), |n| format!("-{n}"));
-    let tag = format!("\"{}-{index}{number}\"", key.id);
-    let given = |name| {
-        headers
-            .get(name)
-            .and_then(|v: &HeaderValue| v.to_str().ok())
-    };
-    if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
-    }
-    let range = given(header::RANGE)
-        .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
-        .map_or(Asked::Whole, |v| asked(v, file.length()));
-    let (status, part) = match range {
-        Asked::Whole => (StatusCode::OK, 0..file.length()),
-        Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
-        Asked::Beyond => return beyond(file.length()),
-    };
-    let mut answer = Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, content_type(file.name()))
-        .header(header::CONTENT_LENGTH, part.end - part.start)
-        .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::ETAG, tag);
-    if status == StatusCode::PARTIAL_CONTENT {
-        let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length());
-        answer = answer.header(header::CONTENT_RANGE, what);
-    }
     let name = file.name().to_owned();
-    let body = if method == Method::HEAD || part.is_empty() {
-        Body::empty()
+    let answer = Outgoing {
+        tag: format!("\"{}-{index}{number}\"", key.id),
+        content_type: content_type(&name),
+        file,
+        started,
+        slots: &s.slots,
+        wait: Duration::ZERO,
+        who,
+        access,
+    }
+    .send(method, headers)
+    .await;
+    if answer.status().is_success() {
+        guarded(answer, &name)
     } else {
-        let Some(slot) = s.slots.take(who) else {
-            return busy();
+        answer
+    }
+}
+
+/// An open file, and who it goes to.
+pub(crate) struct Outgoing<'a> {
+    pub file: Open,
+    /// Its `ETag`.
+    pub tag: String,
+    pub content_type: &'static str,
+    /// When it was asked for.
+    pub started: tokio::time::Instant,
+    pub slots: &'a Slots,
+    /// How long it may wait for a slot.
+    pub wait: Duration,
+    pub who: &'a str,
+    pub access: Access,
+}
+
+impl Outgoing<'_> {
+    /// The answer to a request for it: the whole, a part, or why not.
+    pub(crate) async fn send(self, method: &Method, headers: &HeaderMap) -> Response {
+        let Self { mut file, tag, .. } = self;
+        let given = |name| {
+            headers
+                .get(name)
+                .and_then(|v: &HeaderValue| v.to_str().ok())
         };
-        let first = (part.end - part.start).min(FIRST_CHUNK);
-        let first = usize::try_from(first).expect("small");
-        let first =
-            match tokio::time::timeout_at(started + FIRST_WAIT, file.read(part.start, first)).await
-            {
+        if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
+            return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
+        }
+        let range = given(header::RANGE)
+            .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
+            .map_or(Asked::Whole, |v| asked(v, file.length()));
+        let (status, part) = match range {
+            Asked::Whole => (StatusCode::OK, 0..file.length()),
+            Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
+            Asked::Beyond => return beyond(file.length()),
+        };
+        let mut answer = Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, self.content_type)
+            .header(header::CONTENT_LENGTH, part.end - part.start)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::ETAG, tag);
+        if status == StatusCode::PARTIAL_CONTENT {
+            let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length());
+            answer = answer.header(header::CONTENT_RANGE, what);
+        }
+        let body = if method == Method::HEAD || part.is_empty() {
+            Body::empty()
+        } else {
+            let Some(slot) = self.slots.take_within(self.who, self.wait).await else {
+                return busy();
+            };
+            let first = (part.end - part.start).min(FIRST_CHUNK);
+            let first = usize::try_from(first).expect("small");
+            let read = file.read(part.start, first);
+            let first = match tokio::time::timeout_at(self.started + FIRST_WAIT, read).await {
                 Ok(Ok(bytes)) => Some(bytes),
                 Ok(Err(e)) => return refusal(&e),
                 // It comes, but slowly.
                 Err(_) => None,
             };
-        Sending {
-            file,
-            part,
-            first,
-            access,
-            _slot: slot,
-        }
-        .into_body()
-    };
-    let answer = answer.body(body).expect("the headers are valid");
-    guarded(answer, &name)
+            Sending {
+                file,
+                part,
+                first,
+                access: self.access,
+                _slot: slot,
+            }
+            .into_body()
+        };
+        answer.body(body).expect("the headers are valid")
+    }
 }
 
 /// The headers that keep a stranger's file from being more than a file (see the module docs).
@@ -445,7 +576,7 @@ impl Sending {
         if self.part.is_empty() {
             return Ok(None);
         }
-        if !self.access.holds() {
+        if !self.access.holds().await {
             return Err(io::Error::other("access was taken away"));
         }
         let bytes = if let Some(first) = self.first.take() {
@@ -765,6 +896,7 @@ mod tests {
         let slots = Slots::default();
         let mut one: Vec<_> = (0..MOST_EACH).map(|_| slots.take("a").unwrap()).collect();
         assert!(slots.take("a").is_none());
+        assert_eq!(slots.holders(), 1);
         let others: Vec<_> = (0..MOST - MOST_EACH)
             .map(|i| slots.take(&format!("b{}", i / MOST_EACH)).unwrap())
             .collect();
@@ -772,7 +904,7 @@ mod tests {
         one.pop();
         assert!(slots.take("c").is_some());
         drop((one, others));
-        assert!(slots.0.lock().unwrap().is_empty());
+        assert_eq!(slots.holders(), 0);
     }
 
     #[test]

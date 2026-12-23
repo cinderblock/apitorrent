@@ -391,13 +391,16 @@ const EXPIRY_CHOICES: { label: string; days: number | null }[] = [
 ];
 
 /** What a token is for, and what its access is called there. */
-const TOKEN_PURPOSES: { purpose: TokenPurpose; label: string; read: string; full: string }[] = [
-  { purpose: "api", label: tr`Scripts and apps`, read: tr`Read only`, full: tr`Full access` },
-  { purpose: "assistant", label: tr`AI assistant`, read: tr`Read only`, full: tr`Read and control` },
+/** `access`: what the two scopes are called. A token for media only ever reads it. */
+const TOKEN_PURPOSES: { purpose: TokenPurpose; label: string; access?: { read: string; full: string } }[] = [
+  { purpose: "api", label: tr`Scripts and apps`, access: { read: tr`Read only`, full: tr`Full access` } },
+  { purpose: "assistant", label: tr`AI assistant`, access: { read: tr`Read only`, full: tr`Read and control` } },
+  { purpose: "media", label: tr`Another server (for TVs)` },
 ];
 
 function tokenAccess({ purpose, scope }: ApiTokenInfo): string {
   if (purpose === "assistant") return scope === "full" ? tr`AI assistant: read and control` : tr`AI assistant: read only`;
+  if (purpose === "media") return tr`Shared media (read only)`;
   return scope === "full" ? tr`Full` : tr`Read only`;
 }
 
@@ -431,7 +434,7 @@ function TokensSection({
   // With several spaces, a token works in the one it was made in: say which.
   const space = useSpaceContext();
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
-  const access = TOKEN_PURPOSES.find((p) => p.purpose === purpose)!;
+  const access = TOKEN_PURPOSES.find((p) => p.purpose === purpose)?.access;
   const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? tr`space ${id}`;
   return (
     <section className="account-section">
@@ -508,7 +511,7 @@ function TokensSection({
           void change(async () => {
             const t = await authApi.createToken({
               name,
-              scope,
+              scope: access ? scope : "read",
               purpose,
               expiresInDays: EXPIRY_CHOICES[expiry]?.days ?? null,
             });
@@ -525,7 +528,7 @@ function TokensSection({
           required
         />
         <Segments label={tr`Used by`} value={purpose} choices={TOKEN_PURPOSES.map((p) => [p.purpose, p.label])} onChange={setPurpose} />
-        <Segments label={tr`Access`} value={scope} choices={[["read", access.read], ["full", access.full]]} onChange={setScope} />
+        {access && <Segments label={tr`Access`} value={scope} choices={[["read", access.read], ["full", access.full]]} onChange={setScope} />}
         <select value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} aria-label={tr`Expires`}>
           {EXPIRY_CHOICES.map((c, i) => (
             <option key={c.label} value={i}>
@@ -537,6 +540,11 @@ function TokensSection({
           <Trans>Create token</Trans>
         </button>
       </form>
+      {purpose === "media" && (
+        <p className="muted">
+          <Trans>For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else.</Trans>
+        </p>
+      )}
     </section>
   );
 }

@@ -83,6 +83,7 @@ const BASE: Settings = {
   trash: { byDefault: false, keepDays: 30 },
   readOnlyFolder: { enabled: false, path: "", everyone: false },
   backup: { everyDays: 0, keep: 5, folder: "" },
+  media: { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" } },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };

@@ -59,6 +59,8 @@ pub struct LocalNode {
     auth: Auth,
     setup: Arc<Mutex<Option<SetupToken>>>,
     lan: Mutex<Option<Lan>>,
+    /// The media server for TVs, and how to stop it.
+    tvs: Mutex<Option<(oneshot::Sender<()>, tokio::task::JoinHandle<()>)>>,
     housekeeping: tokio::task::JoinHandle<()>,
     /// The read-only folder for other programs, until `shutdown`.
     #[cfg(target_os = "linux")]
@@ -174,6 +176,11 @@ impl LocalNode {
         let folder = Mutex::new(Some(apitorrent_mount::Keeper::start(core.clone())));
 
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
+        // Off until the settings turn it on.
+        let (stop_tvs, tvs_stopped) = oneshot::channel::<()>();
+        let tvs = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), async move {
+            let _ = tvs_stopped.await;
+        }));
         let node = Arc::new(Self {
             core,
             embedded,
@@ -181,6 +188,7 @@ impl LocalNode {
             auth,
             setup,
             lan: Mutex::new(None),
+            tvs: Mutex::new(Some((stop_tvs, tvs))),
             housekeeping,
             #[cfg(target_os = "linux")]
             folder,
@@ -354,6 +362,12 @@ impl LocalNode {
             if let Some(folder) = folder {
                 folder.stop().await;
             }
+        }
+        let tvs = self.tvs.lock().expect("not poisoned").take();
+        if let Some((stop, mut task)) = tvs {
+            let _ = stop.send(());
+            let _ = tokio::time::timeout(Duration::from_secs(5), &mut task).await;
+            task.abort();
         }
         if let Err(e) = self.core.shutdown().await {
             tracing::error!(error = %e, "the core didn't shut down cleanly");

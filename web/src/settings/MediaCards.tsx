@@ -1,0 +1,398 @@
+// Sharing films, music, and pictures: which torrents' media is shared, whether TVs find it
+// (DLNA), and the other apitorrent servers whose shared media TVs see here too.
+
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { useCallback, useEffect, useState } from "react";
+
+import { mediaApi } from "../api/client";
+import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
+import type { MediaServer } from "../api/generated/MediaServer";
+import type { MediaSettings } from "../api/generated/MediaSettings";
+import type { MediaStatus } from "../api/generated/MediaStatus";
+import type { NetworkInterface } from "../api/generated/NetworkInterface";
+import type { TvSettings } from "../api/generated/TvSettings";
+import type { TvStatus } from "../api/generated/TvStatus";
+import { useSpaceContext } from "../spaces/context";
+import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
+import { TV_PORT, sharesOf, tvLines, withShares, type Shares } from "./media";
+import { useNetworkOverview } from "./NetworkCard";
+import { stateWords } from "./networks";
+import type { DraftProps } from "./ServerSections";
+
+const POLL_MS = 5000;
+
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function MediaCards({ draft, saved, update }: DraftProps) {
+  const spaces = useSpaceContext()?.spaces ?? [];
+  const { overview } = useNetworkOverview(draft.media.tvs.enabled);
+  const [status, setStatus] = useState<MediaStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(
+    () =>
+      mediaApi.status().then(
+        (s) => {
+          setStatus(s);
+          setError(null);
+        },
+        (e: unknown) => setError(words(e)),
+      ),
+    [],
+  );
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [load, saved.media]);
+  return (
+    <>
+      <MediaView
+        value={draft.media}
+        saved={saved.media}
+        spaces={spaces}
+        interfaces={overview?.interfaces ?? null}
+        status={status?.tvs ?? null}
+        others={(status?.servers.length ?? 0) > 0}
+        error={error}
+        onChange={(media) => update({ media })}
+      />
+      {status && (
+        <MediaServersView
+          servers={status.servers}
+          tvsOn={saved.media.tvs.enabled}
+          onAdd={async (req) => {
+            await mediaApi.addServer(req);
+            await load();
+          }}
+          onRemove={async (id) => {
+            await mediaApi.removeServer(id);
+            await load();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+type SpaceName = { id: number; name: string };
+
+export function MediaView({
+  value,
+  saved,
+  spaces,
+  interfaces,
+  status,
+  others,
+  error,
+  onChange,
+}: {
+  value: MediaSettings;
+  saved: MediaSettings;
+  spaces: readonly SpaceName[];
+  /** The server's interfaces; null while they aren't known. */
+  interfaces: readonly NetworkInterface[] | null;
+  status: TvStatus | null;
+  /** There are other servers whose media TVs see here. */
+  others: boolean;
+  error: string | null;
+  onChange: (v: MediaSettings) => void;
+}) {
+  const { shared, tvs } = value;
+  const setTvs = (patch: Partial<TvSettings>) => onChange({ ...value, tvs: { ...tvs, ...patch } });
+  const lines = status && saved.tvs.enabled ? tvLines(status, saved.tvs.interface) : [];
+  return (
+    <SettingCard
+      title={t`Shared media`}
+      description={t`Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers.`}
+    >
+      {spaces.map((s) => (
+        <SpaceShares
+          key={s.id}
+          space={s}
+          only={spaces.length === 1}
+          {...sharesOf(shared, s.id)}
+          onChange={(now) => onChange({ ...value, shared: withShares(shared, s.id, now) })}
+        />
+      ))}
+      <ToggleRow
+        label={t`Media server for TVs (DLNA)`}
+        description={t`TVs, consoles, and players such as VLC find this server automatically. Files are sent as they are, so a TV plays only the formats it supports.`}
+        checked={tvs.enabled}
+        onChange={(enabled) => setTvs({ enabled })}
+      >
+        <Note tone="warn">
+          <Trans>DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password.</Trans>
+        </Note>
+        <SettingRow label={t`Network`} description={t`Choose the network your TVs are on. Only devices on that network can connect.`} wide>
+          <InterfacePicker value={tvs.interface} interfaces={interfaces} onChange={(name) => setTvs({ interface: name })} />
+        </SettingRow>
+        <SettingRow label={t`Name`} description={t`What TVs call this server`} htmlFor="s-tv-name">
+          <input
+            id="s-tv-name"
+            className="s-text"
+            value={tvs.name}
+            maxLength={64}
+            placeholder="apitorrent"
+            autoComplete="off"
+            onChange={(e) => setTvs({ name: e.target.value })}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t`Port`}
+          description={t`If the server has a firewall, allow this TCP port and UDP port 1900 from your network.`}
+          htmlFor="s-tv-port"
+        >
+          <AmountInput id="s-tv-port" value={tvs.port} max={65535} placeholder={String(TV_PORT)} onChange={(port) => setTvs({ port })} />
+        </SettingRow>
+        {shared.length === 0 && !others && (
+          <Note>
+            <Trans>Nothing is shared yet, so TVs see an empty server.</Trans>
+          </Note>
+        )}
+      </ToggleRow>
+      {(lines.length > 0 || error) && (
+        <div className="s-row s-state">
+          <div className="s-row-text" role="status">
+            {lines.map((l) => (
+              <div key={l.text} className={l.problem ? "error-text" : "s-row-desc"}>
+                {l.text}
+              </div>
+            ))}
+            {error && <div className="error-text">{error}</div>}
+          </div>
+        </div>
+      )}
+    </SettingCard>
+  );
+}
+
+function SpaceShares({
+  space,
+  only,
+  shares,
+  labels,
+  onChange,
+}: {
+  space: SpaceName;
+  /** There are no other spaces, so its name says nothing. */
+  only: boolean;
+  shares: Shares;
+  labels: string[];
+  onChange: (now: "everything" | string[]) => void;
+}) {
+  // Labels were asked for and none is typed yet, which is still nothing.
+  const [typing, setTyping] = useState(false);
+  const shown = shares === "nothing" && typing ? "labels" : shares;
+  const options: { value: Shares; label: string }[] = [
+    { value: "nothing", label: t({ message: "Nothing", context: "what is shared" }) },
+    { value: "labels", label: t`Some labels` },
+    { value: "everything", label: t({ message: "Everything", context: "what is shared" }) },
+  ];
+  const id = `s-share-${space.id}`;
+  const label = only ? t`What is shared` : t`Shared from ${{ space: space.name }}`;
+  return (
+    <>
+      <SettingRow label={label}>
+        <div className="segmented" role="radiogroup" aria-label={label}>
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={o.value === shown}
+              className={o.value === shown ? "active" : undefined}
+              onClick={() => {
+                setTyping(o.value === "labels");
+                if (o.value !== shown) onChange(o.value === "everything" ? "everything" : []);
+              }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+      {shown === "labels" && (
+        <div className="s-nested">
+          <SettingRow label={t`Labels`} description={t`Separated by commas. Each is a folder on the TV.`} htmlFor={id}>
+            <ListInput
+              id={id}
+              value={labels}
+              onChange={(now) => {
+                setTyping(true);
+                onChange(now);
+              }}
+            />
+          </SettingRow>
+        </div>
+      )}
+    </>
+  );
+}
+
+function InterfacePicker({ value, interfaces, onChange }: { value: string; interfaces: readonly NetworkInterface[] | null; onChange: (name: string) => void }) {
+  const known = interfaces ?? [];
+  const names = known.filter((i) => i.up && i.addresses.some((a) => a.includes("."))).map((i) => i.name);
+  // The one that was chosen stays in the list while it isn't there.
+  if (value !== "" && !names.includes(value)) names.push(value);
+  if (names.length === 0) {
+    return <span className="muted">{interfaces ? <Trans>The server has no network interface with an IPv4 address.</Trans> : <Trans>Loading…</Trans>}</span>;
+  }
+  return (
+    <ChoiceCards
+      label={t`Network interface for TVs`}
+      columns={2}
+      value={value}
+      options={names.map((name) => ({ value: name, label: name, description: stateWords(name, undefined, known)?.text }))}
+      onChange={onChange}
+    />
+  );
+}
+
+const EMPTY = { name: "", url: "", token: "", pairingCode: "" };
+
+export function MediaServersView({
+  servers,
+  tvsOn,
+  onAdd,
+  onRemove,
+  initialAdding = false,
+}: {
+  servers: readonly MediaServer[];
+  /** TVs can find this server, and so the media of the others. */
+  tvsOn: boolean;
+  onAdd: (req: AddMediaServerRequest) => Promise<void>;
+  onRemove: (id: string) => Promise<void>;
+  initialAdding?: boolean;
+}) {
+  const [adding, setAdding] = useState(initialAdding);
+  const [form, setForm] = useState(EMPTY);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (change: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await change();
+      return true;
+    } catch (e) {
+      setError(words(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = () => {
+    setAdding(false);
+    setForm(EMPTY);
+    setError(null);
+  };
+  const ready = form.name.trim() !== "" && form.url.trim() !== "" && form.token.trim() !== "";
+  const add = async () => {
+    const req = { name: form.name.trim(), url: form.url.trim(), token: form.token.trim(), pairingCode: form.pairingCode.trim() || null };
+    if (await run(() => onAdd(req))) close();
+  };
+  const remove = async (id: string) => {
+    if (await run(() => onRemove(id))) setRemoving(null);
+  };
+  const field = (key: keyof typeof EMPTY, more: { placeholder?: string; type?: "password" } = {}) => (
+    <input
+      id={`s-ms-${key}`}
+      className="s-text"
+      type={more.type ?? "text"}
+      value={form[key]}
+      placeholder={more.placeholder}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoComplete="off"
+      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && ready && !busy) void add();
+      }}
+    />
+  );
+  return (
+    <SettingCard
+      title={t`Media from other servers`}
+      description={t`Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server, which keeps no copy. Changes here apply at once.`}
+      footer={
+        adding ? (
+          <div className="actions">
+            <button type="button" className="primary" disabled={busy || !ready} onClick={() => void add()}>
+              <Trans>Add server</Trans>
+            </button>
+            <button type="button" disabled={busy} onClick={close}>
+              <Trans>Cancel</Trans>
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)}>
+            <Trans>+ Add server</Trans>
+          </button>
+        )
+      }
+    >
+      {servers.length > 0 && !tvsOn && (
+        <Note>
+          <Trans>TVs don&apos;t see these servers yet: &quot;Media server for TVs (DLNA)&quot; above is off.</Trans>
+        </Note>
+      )}
+      {servers.map((s) => (
+        <SettingRow
+          key={s.id}
+          label={s.name}
+          description={
+            <>
+              <div>{s.url}</div>
+              {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
+              {removing === s.id && (
+                <div>
+                  <Trans>TVs will no longer see its media here. The token still works until you revoke it on that server.</Trans>
+                </div>
+              )}
+            </>
+          }
+        >
+          {removing === s.id ? (
+            <div className="actions">
+              <button type="button" className="danger-outline" disabled={busy} onClick={() => void remove(s.id)}>
+                <Trans>Remove</Trans>
+              </button>
+              <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
+                <Trans>Cancel</Trans>
+              </button>
+            </div>
+          ) : (
+            <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
+              <Trans>Remove</Trans>
+            </button>
+          )}
+        </SettingRow>
+      ))}
+      {adding && (
+        <>
+          <Note>
+            <Trans>
+              On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose &quot;Another
+              server (for TVs)&quot;. It can read shared media and nothing else.
+            </Trans>
+          </Note>
+          <SettingRow label={t`Name`} description={t`The folder name shown on your TV`} htmlFor="s-ms-name">
+            {field("name", { placeholder: t`Seedbox` })}
+          </SettingRow>
+          <SettingRow label={t`Address`} description={t`It must start with https://`} htmlFor="s-ms-url">
+            {field("url", { placeholder: "https://seedbox.example.org" })}
+          </SettingRow>
+          <SettingRow label={t`API token`} htmlFor="s-ms-token">
+            {field("token", { type: "password" })}
+          </SettingRow>
+          <SettingRow label={t`Pairing code`} description={t`Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS.`} htmlFor="s-ms-pairingCode">
+            {field("pairingCode")}
+          </SettingRow>
+        </>
+      )}
+      {error && <p className="error-text">{error}</p>}
+    </SettingCard>
+  );
+}

@@ -118,10 +118,16 @@ fn personal(path: &str) -> bool {
 
 /// Whether a token for `purpose` works at a path (relative to `/api/v1`). A purpose lists what
 /// it allows, so a new route is refused to it until it is named here.
-fn purpose_allows(purpose: TokenPurpose, _method: &Method, path: &str) -> bool {
+fn purpose_allows(purpose: TokenPurpose, method: &Method, path: &str) -> bool {
     match purpose {
         TokenPurpose::Api => true,
         TokenPurpose::Assistant => path == crate::mcp::PATH,
+        TokenPurpose::Media => {
+            matches!(*method, Method::GET | Method::HEAD)
+                && path
+                    .strip_prefix("/media/shared")
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        }
     }
 }
 
@@ -621,6 +627,13 @@ mod tests {
         assert!(get(TokenPurpose::Assistant, "/mcp"));
         for path in ["/torrents", "/sync", "/metrics", "/plugins/qb/x", "/mcp/x"] {
             assert!(!get(TokenPurpose::Assistant, path), "{path}");
+        }
+        for path in ["/media/shared", "/media/shared/a.b/content"] {
+            assert!(get(TokenPurpose::Media, path), "{path}");
+            assert!(!purpose_allows(TokenPurpose::Media, &Method::POST, path));
+        }
+        for path in ["/media/status", "/media/sharedx", "/torrents", "/mcp"] {
+            assert!(!get(TokenPurpose::Media, path), "{path}");
         }
     }
 

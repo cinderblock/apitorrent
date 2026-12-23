@@ -34,6 +34,7 @@ mod journal;
 pub mod leftovers;
 pub mod library;
 mod library_index;
+pub mod media;
 mod memory;
 mod moving;
 mod pack;
@@ -571,6 +572,8 @@ struct Inner {
     read_only_folder: read_only_folder::FolderState,
     /// See `unpack`.
     unpacks: unpack::Unpacks,
+    /// See `media`.
+    media: media::MediaState,
     /// See `inside`.
     insides: inside::Insides,
     /// See `leftovers`.
@@ -723,6 +726,7 @@ impl Core {
                 trash: trash::TrashState::default(),
                 read_only_folder: read_only_folder::FolderState::default(),
                 unpacks: unpack::Unpacks::default(),
+                media: media::MediaState::default(),
                 insides: inside::Insides::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
@@ -803,6 +807,7 @@ impl Core {
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
         self.check_watch_folders(&mut new.watch_folders)?;
         self.check_read_only_folder(&mut new.read_only_folder)?;
+        self.check_shares(&mut new.media)?;
         if let Some(folder) = unfinished::folder(&new.unfinished)
             && let Some(f) = new
                 .watch_folders
@@ -832,6 +837,7 @@ impl Core {
         self.watch_folders_changed();
         self.backup_settings_changed();
         self.read_only_folder_changed(&old.read_only_folder);
+        self.media_settings_changed();
         if old.min_free_space != self.settings().min_free_space {
             self.inner.floor.wake.notify_one();
         }

@@ -319,6 +319,17 @@ fn api_tokens_for_one_part_of_the_server() {
         TokenPurpose::Assistant
     );
 
+    // One for playing media changes nothing, whatever was asked for.
+    let req = CreateTokenRequest {
+        purpose: TokenPurpose::Media,
+        ..req
+    };
+    let media = f.auth.create_token(&admin, &req, &meta()).unwrap();
+    assert_eq!(media.info.scope, TokenScope::Read);
+    let holder = f.auth.authenticate_token(&media.token).unwrap().unwrap();
+    assert_eq!(holder.purpose(), TokenPurpose::Media);
+    assert!(!holder.may_write());
+
     // One a newer version made for something this one doesn't know.
     f.auth
         .db()

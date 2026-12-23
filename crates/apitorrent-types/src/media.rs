@@ -1,0 +1,192 @@
+//! Sharing films, music, and pictures: with the TVs on a network (DLNA), and between apitorrent
+//! servers.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use utoipa::ToSchema;
+
+use crate::spaces::SpaceId;
+
+/// Which torrents' media is shared, and whether TVs find it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MediaSettings {
+    /// What TVs see, and what a token for playing media can read. Empty: nothing.
+    pub shared: Vec<MediaShare>,
+    /// The media server for TVs.
+    pub tvs: TvSettings,
+}
+
+/// Torrents whose films, music, and pictures are shared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaShare {
+    #[ts(type = "number")]
+    pub space: SpaceId,
+    /// Only those with this label; null: all in the space.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// The media server for the TVs, consoles, and players on a network (DLNA). They don't sign
+/// in: whoever is on the network can see and play what is shared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct TvSettings {
+    /// Off, nothing listens and nothing is announced.
+    pub enabled: bool,
+    /// The network interface whose network it is for, such as `eth0`. Only devices on that
+    /// network are answered.
+    pub interface: String,
+    /// The TCP port the media is served on.
+    pub port: u16,
+    /// What TVs call it. Empty: `apitorrent`.
+    pub name: String,
+}
+
+pub const TV_PORT: u16 = 8743;
+
+impl Default for TvSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interface: String::new(),
+            port: TV_PORT,
+            name: String::new(),
+        }
+    }
+}
+
+/// How the media server for TVs is doing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TvState {
+    #[default]
+    Off,
+    On,
+    /// Its network interface is missing, off, or has no IPv4 address. It starts once there is
+    /// one.
+    NoNetwork,
+    /// It can't listen (see `TvStatus.problem`). It keeps trying.
+    Failed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TvStatus {
+    pub state: TvState,
+    /// The address it is at, with the port.
+    pub address: Option<String>,
+    /// The address is one on the internet, so what the router lets in could reach it.
+    pub public: bool,
+    pub problem: Option<String>,
+    /// How many devices are getting a file right now.
+    pub playing: u32,
+}
+
+/// `GET /media/status`: the media server for TVs, and the other servers whose media is shown.
+/// For server admins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaStatus {
+    pub tvs: TvStatus,
+    pub servers: Vec<MediaServer>,
+}
+
+/// Another apitorrent server whose shared media TVs see here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaServer {
+    pub id: String,
+    /// The name of its folder on TVs.
+    pub name: String,
+    pub url: String,
+    /// The pairing code of the key it must have; null: its certificate is checked against the
+    /// authorities this system trusts.
+    pub pairing_code: Option<String>,
+    /// Why it couldn't be asked the last time.
+    pub problem: Option<String>,
+}
+
+/// `POST /media/servers`: show another server's shared media.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AddMediaServerRequest {
+    pub name: String,
+    /// Its address, `https://…`.
+    pub url: String,
+    /// A token for playing media, made on that server.
+    pub token: String,
+    /// The pairing code of its key, for a certificate no authority vouches for. With one, only
+    /// a server that has that key is accepted.
+    #[serde(default)]
+    pub pairing_code: Option<String>,
+}
+
+/// What an entry in the shared media is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MediaKind {
+    Folder,
+    Video,
+    Audio,
+    Image,
+    Subtitle,
+}
+
+/// A folder of shared media, or a file in one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaEntry {
+    /// It says nothing about the torrent the file is from.
+    pub id: String,
+    /// The folder it is in; null for the top.
+    pub parent: Option<String>,
+    pub title: String,
+    pub kind: MediaKind,
+    /// How many entries are in a folder.
+    #[serde(default)]
+    pub entries: Option<u32>,
+    /// The end of a file's name, which says its format: `mkv`.
+    #[serde(default)]
+    pub ending: Option<String>,
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub size: Option<u64>,
+    /// When its torrent was added.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub added_at: Option<i64>,
+    /// Of a film.
+    #[serde(default)]
+    pub subtitles: Vec<MediaSubtitle>,
+}
+
+/// A film's subtitles: a file of the shared media too, which no folder lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaSubtitle {
+    pub id: String,
+    pub ending: String,
+}
+
+/// Part of a folder, or of what a search found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaPage {
+    pub entries: Vec<MediaEntry>,
+    /// How many there are in all.
+    pub total: u32,
+}

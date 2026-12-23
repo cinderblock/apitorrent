@@ -12,6 +12,7 @@ import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
+import { mediaProblem, trimMedia } from "./media";
 import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { LANGUAGES } from "../i18n/languages";
@@ -94,9 +95,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and AI assistants`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries", "mcp"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, AI assistants, and media for TVs`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries", "mcp", "media"],
     visible: always,
   },
   {
@@ -270,6 +271,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (blocklist) out.push({ section: "bans", message: blocklist });
   const countries = countriesProblem(draft.peerCountries);
   if (countries) out.push({ section: "network", message: countries });
+  const media = mediaProblem(draft.media);
+  if (media) out.push({ section: "network", message: media });
   return out;
 }
 
@@ -288,6 +291,7 @@ export function forSaving(draft: Settings): Settings {
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
     peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },
+    media: trimMedia(draft.media),
   };
 }
 

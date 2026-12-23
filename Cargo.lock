@@ -260,6 +260,7 @@ dependencies = [
  "apitorrent-client",
  "apitorrent-deluge",
  "apitorrent-dht",
+ "apitorrent-dlna",
  "apitorrent-engine",
  "apitorrent-import",
  "apitorrent-memory",
@@ -382,6 +383,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "apitorrent-dlna"
+version = "0.4.0"
+dependencies = [
+ "jiff 1.1.1",
+ "proptest",
+ "quick-xml",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -627,6 +638,7 @@ version = "0.4.0"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-core",
+ "apitorrent-dlna",
  "apitorrent-engine",
  "apitorrent-log",
  "apitorrent-metainfo",

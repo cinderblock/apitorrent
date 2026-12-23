@@ -173,7 +173,7 @@ impl Source {
 
 /// The next chunk of a file, from `at` and not past `until`.
 async fn read(file: &mut OpenFile, at: u64, until: u64, access: &mut Access) -> io::Result<Bytes> {
-    if !access.holds() {
+    if !access.holds().await {
         return Err(io::Error::other("access was taken away"));
     }
     let len = usize::try_from((until - at).min(CHUNK as u64)).expect("small");

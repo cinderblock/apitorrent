@@ -8,6 +8,7 @@ import type { FileOrder } from "./FileOrder";
 import type { GroupSettings } from "./GroupSettings";
 import type { LibrarySettings } from "./LibrarySettings";
 import type { McpSettings } from "./McpSettings";
+import type { MediaSettings } from "./MediaSettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { NetworkSettings } from "./NetworkSettings";
@@ -160,6 +161,10 @@ readOnlyFolder: ReadOnlyFolder,
  * Automatic backups, and where backups go.
  */
 backup: BackupSettings, 
+/**
+ * The films, music, and pictures shared with TVs and with other apitorrent servers.
+ */
+media: MediaSettings, 
 /**
  * The network interfaces torrent traffic uses. Applies at once. A settings update
  * without it keeps the stored ones, so a client that doesn't know this setting can't

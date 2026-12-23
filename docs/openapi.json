@@ -58,6 +58,35 @@
         ],
         "type": "object"
       },
+      "AddMediaServerRequest": {
+        "description": "`POST /media/servers`: show another server's shared media.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "pairingCode": {
+            "description": "The pairing code of its key, for a certificate no authority vouches for. With one, only\na server that has that key is accepted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "A token for playing media, made on that server.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its address, `https://…`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "token"
+        ],
+        "type": "object"
+      },
       "AddOptions": {
         "description": "An `AddTorrentRequest` for torrents that aren't known yet: without its source, and\nwithout priorities for its files.",
         "properties": {
@@ -6618,6 +6647,219 @@
         },
         "type": "object"
       },
+      "MediaEntry": {
+        "description": "A folder of shared media, or a file in one.",
+        "properties": {
+          "addedAt": {
+            "description": "When its torrent was added.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ending": {
+            "description": "The end of a file's name, which says its format: `mkv`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entries": {
+            "description": "How many entries are in a folder.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "It says nothing about the torrent the file is from.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "parent": {
+            "description": "The folder it is in; null for the top.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subtitles": {
+            "description": "Of a film.",
+            "items": {
+              "$ref": "#/components/schemas/MediaSubtitle"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "MediaKind": {
+        "description": "What an entry in the shared media is.",
+        "enum": [
+          "folder",
+          "video",
+          "audio",
+          "image",
+          "subtitle"
+        ],
+        "type": "string"
+      },
+      "MediaPage": {
+        "description": "Part of a folder, or of what a search found.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/MediaEntry"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many there are in all.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MediaServer": {
+        "description": "Another apitorrent server whose shared media TVs see here.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of its folder on TVs.",
+            "type": "string"
+          },
+          "pairingCode": {
+            "description": "The pairing code of the key it must have; null: its certificate is checked against the\nauthorities this system trusts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "Why it couldn't be asked the last time.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "type": "object"
+      },
+      "MediaSettings": {
+        "description": "Which torrents' media is shared, and whether TVs find it.",
+        "properties": {
+          "shared": {
+            "default": [],
+            "description": "What TVs see, and what a token for playing media can read. Empty: nothing.",
+            "items": {
+              "$ref": "#/components/schemas/MediaShare"
+            },
+            "type": "array"
+          },
+          "tvs": {
+            "$ref": "#/components/schemas/TvSettings",
+            "default": {
+              "enabled": false,
+              "interface": "",
+              "name": "",
+              "port": 8743
+            },
+            "description": "The media server for TVs."
+          }
+        },
+        "type": "object"
+      },
+      "MediaShare": {
+        "description": "Torrents whose films, music, and pictures are shared.",
+        "properties": {
+          "label": {
+            "description": "Only those with this label; null: all in the space.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64"
+          }
+        },
+        "required": [
+          "space"
+        ],
+        "type": "object"
+      },
+      "MediaStatus": {
+        "description": "`GET /media/status`: the media server for TVs, and the other servers whose media is shown.\nFor server admins.",
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/MediaServer"
+            },
+            "type": "array"
+          },
+          "tvs": {
+            "$ref": "#/components/schemas/TvStatus"
+          }
+        },
+        "required": [
+          "tvs",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "MediaSubtitle": {
+        "description": "A film's subtitles: a file of the shared media too, which no folder lists.",
+        "properties": {
+          "ending": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ending"
+        ],
+        "type": "object"
+      },
       "MemoryItem": {
         "description": "A named piece of a `MemoryPart`.",
         "properties": {
@@ -10091,6 +10333,10 @@
             "$ref": "#/components/schemas/McpSettings",
             "description": "The server for AI assistants, at `/mcp`."
           },
+          "media": {
+            "$ref": "#/components/schemas/MediaSettings",
+            "description": "The films, music, and pictures shared with TVs and with other apitorrent servers."
+          },
           "minFreeSpace": {
             "description": "Bytes to keep free on every disk torrents download to. Below it, the downloads there\nwait, those started by force too, and go on once there is room. Seeding goes on. 0 is\nno floor.",
             "format": "int64",
@@ -11534,7 +11780,8 @@
         "description": "Where an API token works. Its `TokenScope` says whether it may change things there.",
         "enum": [
           "api",
-          "assistant"
+          "assistant",
+          "media"
         ],
         "type": "string"
       },
@@ -12982,6 +13229,80 @@
         "required": [
           "system",
           "items"
+        ],
+        "type": "object"
+      },
+      "TvSettings": {
+        "description": "The media server for the TVs, consoles, and players on a network (DLNA). They don't sign\nin: whoever is on the network can see and play what is shared.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Off, nothing listens and nothing is announced.",
+            "type": "boolean"
+          },
+          "interface": {
+            "default": "",
+            "description": "The network interface whose network it is for, such as `eth0`. Only devices on that\nnetwork are answered.",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "What TVs call it. Empty: `apitorrent`.",
+            "type": "string"
+          },
+          "port": {
+            "default": 8743,
+            "description": "The TCP port the media is served on.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TvState": {
+        "description": "How the media server for TVs is doing.",
+        "enum": [
+          "off",
+          "on",
+          "noNetwork",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "TvStatus": {
+        "properties": {
+          "address": {
+            "description": "The address it is at, with the port.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playing": {
+            "description": "How many devices are getting a file right now.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public": {
+            "description": "The address is one on the internet, so what the router lets in could reach it.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TvState"
+          }
+        },
+        "required": [
+          "state",
+          "public",
+          "playing"
         ],
         "type": "object"
       },
@@ -17534,6 +17855,327 @@
         "summary": "The server's own log, as a text file.",
         "tags": [
           "Server"
+        ]
+      }
+    },
+    "/media/servers": {
+      "post": {
+        "description": "It is asked first, so an address or a token that doesn't work is refused. Its certificate is\nalways checked. The token is kept, and never shown again. Server admins only.",
+        "operationId": "addMediaServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMediaServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServer"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Show the shared media of another server.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/servers/{id}": {
+      "delete": {
+        "description": "The token still works there until it is revoked on that server. Server admins only.",
+        "operationId": "removeMediaServer",
+        "parameters": [
+          {
+            "description": "The server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Show another server's media no longer, and forget its token.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared": {
+      "get": {
+        "description": "For tokens for playing media only. It is what the server's settings share of the token's\nspace.",
+        "operationId": "listSharedMedia",
+        "parameters": [
+          {
+            "description": "The folder's id; the top when it is left out.",
+            "in": "query",
+            "name": "in",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skip this many entries.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most entries to list: 1000, which is also the limit, when it is left out.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "List what fits, anywhere in the folder: a search as UPnP writes it, such as\n`dc:title contains \"alps\"`.",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPage"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The shared media in a folder.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}": {
+      "get": {
+        "description": "For tokens for playing media only.",
+        "operationId": "getSharedMedia",
+        "parameters": [
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaEntry"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "One folder or file of the shared media.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}/content": {
+      "get": {
+        "description": "It answers as `getFileContent` does, for tokens for playing media only. It ends when the\nfile is no longer shared.",
+        "operationId": "getSharedMediaContent",
+        "parameters": [
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "text/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The whole file."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "text/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
+          },
+          "304": {
+            "description": "The file is the one named in `If-None-Match`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "A file of the shared media, or a part of it.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/status": {
+      "get": {
+        "description": "Server admins only.",
+        "operationId": "getMediaStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaStatus"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The media server for TVs, and the other servers whose media it shows.",
+        "tags": [
+          "Shared media"
         ]
       }
     },
@@ -22822,6 +23464,10 @@
     {
       "description": "Search for torrents through plugins.",
       "name": "Search"
+    },
+    {
+      "description": "Films, music, and pictures for TVs, and between servers.",
+      "name": "Shared media"
     },
     {
       "description": "Removed files, files no torrent uses, and backups.",

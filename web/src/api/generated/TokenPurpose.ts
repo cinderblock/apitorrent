@@ -3,4 +3,4 @@
 /**
  * Where an API token works. Its [`TokenScope`] says whether it may change things there.
  */
-export type TokenPurpose = "api" | "assistant";
+export type TokenPurpose = "api" | "assistant" | "media";

@@ -36,7 +36,7 @@ use tokio::sync::watch;
 
 pub use address::is_public;
 pub use connection::{Connection, Datagrams};
-pub use interface::{Interface, V6, interfaces};
+pub use interface::{Interface, V6, interfaces, with_networks};
 
 /// How often to look at the interfaces (see [`Net::refresh_from`]).
 pub const WATCH_EVERY: Duration = Duration::from_secs(2);
