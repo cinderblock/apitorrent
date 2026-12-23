@@ -216,7 +216,7 @@ async fn settled(f: &Fixture, id: &str, wanted: &str) {
 async fn torrents_from_adding_to_removing() {
     let f = Fixture::new().await;
     f.sign_in().await;
-    assert_eq!(f.run("list").await.done(), "No torrents.\n");
+    assert_eq!(f.run("list").await.done(), "No downloads.\n");
 
     // A file, a magnet link, and a file from standard input.
     let one = torrent_file(f.dir.path(), "one.bin");
@@ -394,7 +394,7 @@ async fn exit_codes_say_what_went_wrong() {
     };
     let read_only = f.token(TokenScope::Read) + "\n";
     std::fs::write(&file, &read_only).unwrap();
-    assert_eq!(f.run(&with("list")).await.done(), "No torrents.\n");
+    assert_eq!(f.run(&with("list")).await.done(), "No downloads.\n");
     // One that may only read can't change anything.
     let r = f.run(&with("limits --down 1M")).await;
     assert_eq!(r.code, 4, "{}", r.err);

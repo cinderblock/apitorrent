@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 use std::fmt::Write as _;
 
 use apitorrent_types::bulk::BulkLimits;
+use apitorrent_types::downloads::{DownloadState, DownloadSummary};
 use apitorrent_types::files::Reservation;
 use apitorrent_types::speeds::{AltSpeedsRequest, AltSpeedsStatus};
 use apitorrent_types::transfer::TransferHistory;
@@ -14,7 +15,8 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::api::Api;
-use crate::args::{self, Limits, List, OnOff, Show, Sort, Torrents};
+use crate::args::{Limits, List, OnOff, Show, Sort, Torrents};
+use crate::item::{self, Item, Named, file_state};
 use crate::output::{
     self, Column, Output, bytes, date, duration, facts, limit, percent, ratio, speed, table,
 };
@@ -52,31 +54,20 @@ fn state(t: &TorrentSummary) -> String {
     }
 }
 
-fn is_in(t: &TorrentSummary, wanted: args::State) -> bool {
-    let named = match t.state {
-        TorrentState::Metadata => args::State::Metadata,
-        TorrentState::Checking => args::State::Checking,
-        TorrentState::Downloading => args::State::Downloading,
-        TorrentState::Seeding => args::State::Seeding,
-        TorrentState::Paused => args::State::Paused,
-        TorrentState::Queued => args::State::Queued,
-        TorrentState::Error => args::State::Error,
-        TorrentState::Moving => args::State::Moving,
-    };
-    named == wanted
-}
-
-fn wanted(t: &TorrentSummary, args: &List) -> bool {
+fn wanted(t: &Item, args: &List) -> bool {
     let text = args.text.as_ref().map(|t| t.to_lowercase());
-    (text.is_none_or(|text| t.name.to_lowercase().contains(&text)))
-        && (args.state.is_empty() || args.state.iter().any(|s| is_in(t, *s)))
-        && (args.label.as_ref()).is_none_or(|l| t.label.as_deref().unwrap_or_default() == l)
-        && args.tag.iter().all(|tag| t.tags.contains(tag))
-        && (args.tracker.as_ref()).is_none_or(|h| t.trackers.contains(&h.to_lowercase()))
+    (text.is_none_or(|text| t.name().to_lowercase().contains(&text)))
+        && (args.state.is_empty() || args.state.iter().any(|s| t.is_in(*s)))
+        && (args.label.as_ref()).is_none_or(|l| t.label().unwrap_or_default() == l)
+        && args.tag.iter().all(|tag| t.tags().contains(tag))
+        && (args.tracker.as_ref()).is_none_or(|h| t.trackers().contains(&h.to_lowercase()))
 }
 
 #[allow(clippy::cast_precision_loss, reason = "only compared")]
-fn share_ratio(t: &TorrentSummary) -> f64 {
+fn share_ratio(t: &Item) -> f64 {
+    let Item::Torrent(t) = t else {
+        return 0.0;
+    };
     match (t.uploaded, t.downloaded) {
         (0, 0) => 0.0,
         (_, 0) => f64::INFINITY,
@@ -84,14 +75,14 @@ fn share_ratio(t: &TorrentSummary) -> f64 {
     }
 }
 
-fn sort(all: &mut [TorrentSummary], by: Sort, reverse: bool) {
+fn sort(all: &mut [Item], by: Sort, reverse: bool) {
     match by {
-        Sort::Added => all.sort_by_key(|t| Reverse(t.added_at)),
-        Sort::Name => all.sort_by_key(|t| t.name.to_lowercase()),
-        Sort::Size => all.sort_by_key(|t| Reverse(t.size)),
-        Sort::Progress => all.sort_by(|a, b| a.progress.total_cmp(&b.progress)),
-        Sort::Down => all.sort_by_key(|t| Reverse(t.download_rate)),
-        Sort::Up => all.sort_by_key(|t| Reverse(t.upload_rate)),
+        Sort::Added => all.sort_by_key(|t| Reverse(t.added_at())),
+        Sort::Name => all.sort_by_key(|t| t.name().to_lowercase()),
+        Sort::Size => all.sort_by_key(|t| Reverse(t.size())),
+        Sort::Progress => all.sort_by(|a, b| a.progress().total_cmp(&b.progress())),
+        Sort::Down => all.sort_by_key(|t| Reverse(t.download_rate())),
+        Sort::Up => all.sort_by_key(|t| Reverse(t.upload_rate())),
         Sort::Ratio => all.sort_by(|a, b| share_ratio(b).total_cmp(&share_ratio(a))),
     }
     if reverse {
@@ -99,9 +90,9 @@ fn sort(all: &mut [TorrentSummary], by: Sort, reverse: bool) {
     }
 }
 
-/// How much of the ids to show, so that each still names one torrent.
-fn id_length(all: &[TorrentSummary]) -> usize {
-    let mut ids: Vec<&str> = all.iter().map(|t| t.id.as_str()).collect();
+/// How much of the ids to show, so that each still names one of them.
+fn id_length(all: &[Item]) -> usize {
+    let mut ids: Vec<&str> = all.iter().map(Named::id).collect();
     ids.sort_unstable();
     let shared = |a: &str, b: &str| a.bytes().zip(b.bytes()).take_while(|(a, b)| a == b).count();
     let needed = ids.windows(2).map(|w| shared(w[0], w[1]) + 1);
@@ -109,20 +100,21 @@ fn id_length(all: &[TorrentSummary]) -> usize {
 }
 
 pub(crate) async fn list(api: &Api, args: &List, out: Output) -> Result<()> {
-    let all: Vec<TorrentSummary> = api.get("/torrents").await?;
+    let all = item::all(api).await?;
     let length = id_length(&all);
-    let mut shown: Vec<TorrentSummary> = all.into_iter().filter(|t| wanted(t, args)).collect();
+    let mut shown: Vec<Item> = all.into_iter().filter(|t| wanted(t, args)).collect();
     sort(&mut shown, args.sort, args.reverse);
     if args.ids {
-        let ids = shown.iter().flat_map(|t| [t.id.as_str(), "\n"]);
+        let ids = shown.iter().flat_map(|t| [t.id(), "\n"]);
         return output::print(&ids.collect::<String>());
     }
-    out.show(&shown, || rows(&shown, length, output::width()))
+    let json: Vec<Value> = shown.iter().map(Item::json).collect();
+    out.show(&json, || rows(&shown, length, output::width()))
 }
 
-fn rows(shown: &[TorrentSummary], id_length: usize, fit: Option<usize>) -> String {
+fn rows(shown: &[Item], id_length: usize, fit: Option<usize>) -> String {
     if shown.is_empty() {
-        return "No torrents.\n".to_owned();
+        return "No downloads.\n".to_owned();
     }
     let columns = [
         Column::Left("ID"),
@@ -138,28 +130,32 @@ fn rows(shown: &[TorrentSummary], id_length: usize, fit: Option<usize>) -> Strin
     let rows: Vec<Vec<String>> = shown
         .iter()
         .map(|t| {
+            let (state, ratio) = match t {
+                Item::Torrent(t) => (state(t), ratio(t.uploaded, t.downloaded)),
+                Item::File(d) => (file_state(d), String::new()),
+            };
             vec![
-                t.id.chars().take(id_length).collect(),
-                t.name.clone(),
-                state(t),
-                percent(t.progress),
-                bytes(t.size),
-                speed(t.download_rate),
-                speed(t.upload_rate),
-                ratio(t.uploaded, t.downloaded),
-                t.label.clone().unwrap_or_default(),
+                t.id().chars().take(id_length).collect(),
+                t.name().to_owned(),
+                state,
+                percent(t.progress()),
+                bytes(t.size()),
+                speed(t.download_rate()),
+                speed(t.upload_rate()),
+                ratio,
+                t.label().unwrap_or_default().to_owned(),
             ]
         })
         .collect();
     let mut text = table(&columns, &rows, fit);
-    let sum = |f: fn(&TorrentSummary) -> u64| shown.iter().map(f).sum::<u64>();
+    let sum = |f: fn(&Item) -> u64| shown.iter().map(f).sum::<u64>();
     let _ = writeln!(
         text,
         "\n{}, {}, down {}/s, up {}/s",
-        output::torrents(shown.len()),
-        bytes(sum(|t| t.size)),
-        bytes(sum(|t| t.download_rate)),
-        bytes(sum(|t| t.upload_rate)),
+        output::downloads(shown.len()),
+        bytes(sum(Item::size)),
+        bytes(sum(Item::download_rate)),
+        bytes(sum(Item::upload_rate)),
     );
     text
 }
@@ -177,12 +173,37 @@ fn tracker(url: &str) -> String {
 }
 
 pub(crate) async fn one(api: &Api, args: &Show, out: Output) -> Result<()> {
-    let found = torrents::find(api, std::slice::from_ref(&args.torrent)).await?;
-    let [t] = &found[..] else {
-        return Err(Problem::Usage("name one torrent".into()));
+    let found = torrents::find_any(api, std::slice::from_ref(&args.torrent)).await?;
+    let t = match &found[..] {
+        [Item::Torrent(t)] => t,
+        [file @ Item::File(d)] => return out.show(&file.json(), || file_details(d, file)),
+        _ => return Err(Problem::Usage("name one torrent or file".into())),
     };
     let detail: TorrentDetail = api.get(&format!("/torrents/{}", t.id)).await?;
     out.show(&detail, || details(&detail, args.peers, output::width()))
+}
+
+fn file_details(d: &DownloadSummary, item: &Item) -> String {
+    let done = match d.size {
+        Some(size) => format!("{} of {}", percent(item.progress()), bytes(size)),
+        None if d.state == DownloadState::Complete => percent(1.0),
+        None => "unknown: the server didn't say how large it is".to_owned(),
+    };
+    facts(&[
+        ("Name", d.name.clone()),
+        ("Id", d.id.clone()),
+        ("State", file_state(d)),
+        ("Message", d.message.clone().unwrap_or_default()),
+        ("Done", done),
+        ("Downloaded", with_speed(d.done, d.download_rate)),
+        ("From", d.host.clone()),
+        ("Folder", d.save_path.clone()),
+        ("Label", d.label.clone().unwrap_or_default()),
+        ("Tags", d.tags.join(", ")),
+        ("Limit", limit(d.rate_limit)),
+        ("Added", date(d.added_at)),
+        ("Finished", d.completed_at.map(date).unwrap_or_default()),
+    ])
 }
 
 fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
@@ -541,6 +562,7 @@ mod tests {
         t.label = Some("films".into());
         t.tags = vec!["a".into(), "b".into()];
         t.trackers = vec!["t.example".into()];
+        let t = Item::from(t);
         for (line, yes) in [
             ("list", true),
             ("list film", true),
@@ -557,13 +579,13 @@ mod tests {
         ] {
             assert_eq!(wanted(&t, &list(line)), yes, "{line}");
         }
-        assert!(wanted(&torrent("aa", "x"), &list("list --label=")));
+        assert!(wanted(&torrent("aa", "x").into(), &list("list --label=")));
     }
 
     #[test]
     fn ids_are_as_long_as_they_need_to_be() {
         assert_eq!(id_length(&[]), 8);
-        let ids = ["aaaaaaaaaa1", "aaaaaaaaaa2", "bbbbbbbbbbb"].map(|i| torrent(i, "x"));
+        let ids = ["aaaaaaaaaa1", "aaaaaaaaaa2", "bbbbbbbbbbb"].map(|i| torrent(i, "x").into());
         assert_eq!(id_length(&ids), 11);
     }
 
@@ -579,11 +601,44 @@ mod tests {
         let mut t = torrent("abcdef0123", "One");
         t.upload_rate = 2048;
         assert_eq!(
-            rows(&[t], 8, None),
+            rows(&[t.into()], 8, None),
             "ID        NAME  STATE    DONE      SIZE  DOWN          UP  RATIO  LABEL\n\
              abcdef01  One   Seeding  100%  1.00 KiB        2.00 KiB/s   2.00\n\
-             \n1 torrent, 1.00 KiB, down 0 B/s, up 2.00 KiB/s\n"
+             \n1 download, 1.00 KiB, down 0 B/s, up 2.00 KiB/s\n"
         );
-        assert_eq!(rows(&[], 8, None), "No torrents.\n");
+        assert_eq!(rows(&[], 8, None), "No downloads.\n");
+    }
+
+    #[test]
+    fn files_are_in_the_list_too() {
+        let file: DownloadSummary = serde_json::from_value(json!({
+            "id": "00ff00ff00ff00ff", "space": 1, "name": "disc.iso", "host": "files.example",
+            "state": "retrying", "problem": null, "message": "It didn't answer", "size": 4096,
+            "done": 1024, "downloadRate": 0, "savePath": "/d", "label": "iso", "tags": ["a"],
+            "queuePosition": 0, "forced": false, "rateLimit": 0, "addedAt": 5, "completedAt": null,
+        }))
+        .unwrap();
+        let mut all = [
+            torrent("abcdef0123", "One").into(),
+            Item::from(file.clone()),
+        ];
+        for (line, yes) in [
+            ("list disc", true),
+            ("list --state downloading", true),
+            ("list --state complete", false),
+            ("list --label iso --tag a", true),
+            ("list --tracker t.example", false),
+        ] {
+            assert_eq!(wanted(&all[1], &list(line)), yes, "{line}");
+        }
+        sort(&mut all, Sort::Added, false);
+        assert_eq!(all[0].name(), "disc.iso");
+        let text = rows(&all, 8, None);
+        assert!(text.contains("00ff00ff  disc.iso  Retrying"), "{text}");
+        assert!(text.contains("2 downloads, 5.00 KiB"), "{text}");
+        let shown = file_details(&file, &all[0]);
+        assert!(shown.contains("25.0% of 4.00 KiB"), "{shown}");
+        assert!(shown.contains("files.example"), "{shown}");
+        assert_eq!(all[0].json()["kind"], "file");
     }
 }

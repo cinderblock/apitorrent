@@ -25,6 +25,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         min_free_space: 0,
         reserve_space: false,
         queue: QueueSettings::default(),
+        downloads: apitorrent_types::downloads::DownloadSettings::default(),
         groups: Vec::new(),
         naming: apitorrent_types::NamingPolicy::Portable,
         library: apitorrent_types::LibrarySettings::default(),

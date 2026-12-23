@@ -162,6 +162,7 @@ impl Core {
                 .iter()
                 .filter(|(_, e)| !e.handle.stats().finished)
                 .map(|(_, e)| e.files.downloads_to(&e.save_path).to_path_buf())
+                .chain(self.download_folders())
                 .collect()
         };
         let ask: Vec<PathBuf> = {

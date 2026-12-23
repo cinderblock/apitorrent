@@ -30,6 +30,7 @@ mod create_routes;
 mod cross_seed_routes;
 mod download;
 mod embed;
+mod file_download_routes;
 mod filter_routes;
 mod folder_routes;
 mod guard;
@@ -510,6 +511,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_routes::device_deny))
         .merge(plugin_routes::router())
         .merge(automation_routes::router())
+        .merge(file_download_routes::router())
         .merge(filter_routes::router())
         .merge(update_routes::router())
         .merge(space_routes::router())

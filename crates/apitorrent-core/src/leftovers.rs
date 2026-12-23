@@ -512,7 +512,7 @@ impl Core {
         for f in changed {
             say(
                 &mut report,
-                format!("{}: it changed, or a torrent uses it now", f.path.display()),
+                format!("{}: it changed, or it is used by now", f.path.display()),
             );
         }
         // What is directly in a storage folder goes by itself, the rest by the folder in it.
@@ -626,6 +626,7 @@ impl Core {
                 })
                 .chain(aliases)
                 .chain(self.inner.unpacks.files())
+                .chain(self.download_files(None))
                 .collect()
         };
         let mut origins: Vec<ImportOrigin> = Vec::new();

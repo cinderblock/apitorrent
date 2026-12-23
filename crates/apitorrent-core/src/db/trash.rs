@@ -41,6 +41,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<TrashRow> {
         name: r.get(2)?,
         reason: match r.get::<_, u8>(3)? {
             0 => TrashReason::TorrentRemoved,
+            2 => TrashReason::DownloadRemoved,
             _ => TrashReason::Leftover,
         },
         source: r.get(4)?,
@@ -80,6 +81,7 @@ impl Database {
         let reason = match row.reason {
             TrashReason::TorrentRemoved => 0,
             TrashReason::Leftover => 1,
+            TrashReason::DownloadRemoved => 2,
         };
         self.conn.pragma_update(None, "synchronous", "FULL")?;
         let result = self.conn.execute(

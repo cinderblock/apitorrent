@@ -21,6 +21,7 @@ pub mod cleanup;
 pub mod countries;
 pub mod create;
 pub mod cross_seed;
+pub mod downloads;
 pub mod files;
 pub mod filters;
 pub mod folders;
@@ -795,6 +796,9 @@ pub struct Settings {
     #[ts(type = "number")]
     pub min_free_space: u64,
     pub queue: QueueSettings,
+    /// Downloads that aren't torrents.
+    #[serde(default)]
+    pub downloads: downloads::DownloadSettings,
     pub groups: Vec<GroupSettings>,
     /// How file names are made safe for new torrents. Existing torrents keep theirs.
     #[serde(default)]
@@ -2366,6 +2370,12 @@ pub enum SyncMessage {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(type = "Array<number>", optional)]
         removed_spaces: Vec<spaces::SpaceId>,
+    },
+    /// All downloads that aren't torrents, at first and after every change. Sent only to a
+    /// socket that asked for them (`?downloads=1`), and apart from the revisions.
+    #[serde(rename_all = "camelCase")]
+    Downloads {
+        downloads: Vec<downloads::DownloadSummary>,
     },
 }
 
