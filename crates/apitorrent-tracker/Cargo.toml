@@ -8,6 +8,10 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[features]
+# A small WebSocket tracker, for tests.
+testing = []
+
 [dependencies]
 apitorrent-bencode.workspace = true
 apitorrent-metainfo.workspace = true

@@ -36,6 +36,8 @@ pub mod guarded;
 pub mod http;
 pub mod passkey;
 mod strict;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod tls;
 mod types;
 pub mod udp;

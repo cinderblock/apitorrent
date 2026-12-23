@@ -1,9 +1,7 @@
 //! WebSocket trackers against a small one on this machine that passes messages on as the
 //! `bittorrent-tracker` package does.
 
-use std::collections::HashMap;
-use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_metainfo::Sha1Hash;
@@ -11,116 +9,15 @@ use apitorrent_netif::Net;
 use apitorrent_tracker::ws::{Introduction, WebSocketTrackers};
 use apitorrent_tracker::{AnnounceEvent, AnnounceRequest, TrackerError};
 use apitorrent_wire::PeerId;
-use futures_util::{SinkExt as _, StreamExt as _};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::Message;
+
+#[path = "../src/testing.rs"]
+mod testing;
+use testing::WebSocketTracker;
 
 const HASH: Sha1Hash = Sha1Hash([0xab; 20]);
-
-#[derive(Default)]
-struct State {
-    /// Every message, in order.
-    log: Vec<Value>,
-    /// Peers by id.
-    peers: HashMap<String, mpsc::UnboundedSender<Message>>,
-    connections: usize,
-}
-
-#[derive(Clone)]
-struct Tracker {
-    addr: SocketAddr,
-    state: Arc<Mutex<State>>,
-}
-
-impl Tracker {
-    async fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let this = Self {
-            addr: listener.local_addr().unwrap(),
-            state: Arc::default(),
-        };
-        let tracker = this.clone();
-        tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                tracker.state.lock().unwrap().connections += 1;
-                tokio::spawn(tracker.clone().serve(stream));
-            }
-        });
-        this
-    }
-
-    async fn serve(self, stream: tokio::net::TcpStream) {
-        let (mut write, mut read) = tokio_tungstenite::accept_async(stream)
-            .await
-            .unwrap()
-            .split();
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let writer = tokio::spawn(async move {
-            while let Some(m) = rx.recv().await {
-                let last = matches!(m, Message::Close(_));
-                if write.send(m).await.is_err() || last {
-                    return;
-                }
-            }
-        });
-        while let Some(Ok(Message::Text(text))) = read.next().await {
-            let m: Value = serde_json::from_str(&text).unwrap();
-            self.on_message(&m, &tx);
-        }
-        writer.abort();
-    }
-
-    fn on_message(&self, m: &Value, from: &mpsc::UnboundedSender<Message>) {
-        let mut state = self.state.lock().unwrap();
-        state.log.push(m.clone());
-        let send = |to: &mpsc::UnboundedSender<Message>, m: Value| {
-            let _ = to.send(Message::Text(m.to_string().into()));
-        };
-        let me = m["peer_id"].as_str().unwrap().to_owned();
-        state.peers.insert(me.clone(), from.clone());
-        if let Some(answer) = m.get("answer") {
-            let to = &state.peers[m["to_peer_id"].as_str().unwrap()];
-            let hash = &m["info_hash"];
-            send(
-                to,
-                json!({"action": "announce", "answer": answer, "offer_id": m["offer_id"], "peer_id": me, "info_hash": hash}),
-            );
-            return;
-        }
-        if m["left"] == 666 {
-            send(from, json!({"failure reason": "go away"}));
-            return;
-        }
-        send(
-            from,
-            json!({"action": "announce", "info_hash": m["info_hash"], "complete": 1, "incomplete": 2, "interval": 120}),
-        );
-        let others = state.peers.iter().filter(|(id, _)| **id != me);
-        for (offer, (_, to)) in m["offers"].as_array().into_iter().flatten().zip(others) {
-            send(
-                to,
-                json!({"action": "announce", "offer": offer["offer"], "offer_id": offer["offer_id"], "peer_id": me, "info_hash": m["info_hash"]}),
-            );
-        }
-    }
-
-    fn url(&self) -> String {
-        format!("ws://{}/announce", self.addr)
-    }
-
-    fn log(&self) -> Vec<Value> {
-        self.state.lock().unwrap().log.clone()
-    }
-
-    /// Hang up on everyone.
-    fn hang_up(&self) {
-        for (_, peer) in self.state.lock().unwrap().peers.drain() {
-            let _ = peer.send(Message::Close(None));
-        }
-    }
-}
 
 fn trackers() -> WebSocketTrackers {
     WebSocketTrackers::new(Net::unbound(), "test/1", Duration::from_secs(5)).unwrap()
@@ -153,13 +50,13 @@ async fn wait_for(what: impl Fn() -> bool) {
 
 #[tokio::test]
 async fn brings_two_peers_together() {
-    let tracker = Tracker::start().await;
+    let tracker = WebSocketTracker::start().await.unwrap();
     let url = tracker.url();
     let (a, b) = (trackers(), trackers());
     let (a_tx, mut a_rx) = mpsc::channel(4);
     let (b_tx, mut b_rx) = mpsc::channel(4);
     let ends = a.open(&url, PeerId([200; 20])).await.unwrap();
-    assert_eq!(ends.tracker, tracker.addr);
+    assert_eq!(ends.tracker, tracker.addr());
     let got = a
         .announce(&url, request(200, AnnounceEvent::Started), vec![], a_tx)
         .await
@@ -180,14 +77,14 @@ async fn brings_two_peers_together() {
         panic!("an offer")
     };
     assert_eq!((peer, sdp.as_str()), (PeerId([201; 20]), "the offer"));
-    assert_eq!(ends.tracker, tracker.addr);
+    assert_eq!(ends.tracker, tracker.addr());
     reply.send("the answer".into());
     let Some(Introduction::Answer { peer, offer, sdp }) = b_rx.recv().await else {
         panic!("an answer")
     };
     assert_eq!((peer, offer), (PeerId([200; 20]), [0xfe; 20]));
     assert_eq!(sdp, "the answer");
-    assert_eq!(tracker.state.lock().unwrap().connections, 2);
+    assert_eq!(tracker.connections(), 2);
 
     // Once stopped, the connection goes.
     let stopped = request(200, AnnounceEvent::Stopped);
@@ -201,7 +98,7 @@ async fn brings_two_peers_together() {
 
 #[tokio::test]
 async fn failures_are_the_trackers_own_words() {
-    let tracker = Tracker::start().await;
+    let tracker = WebSocketTracker::start().await.unwrap();
     let (tx, _rx) = mpsc::channel(4);
     let mut bad = request(1, AnnounceEvent::Started);
     bad.left = 666;
@@ -222,7 +119,7 @@ async fn failures_are_the_trackers_own_words() {
 
 #[tokio::test]
 async fn says_goodbye_for_a_torrent_nobody_listens_for() {
-    let tracker = Tracker::start().await;
+    let tracker = WebSocketTracker::start().await.unwrap();
     let (tx, rx) = mpsc::channel(4);
     let t = trackers();
     t.announce(
@@ -240,7 +137,7 @@ async fn says_goodbye_for_a_torrent_nobody_listens_for() {
 
 #[tokio::test(start_paused = true)]
 async fn comes_back_after_the_connection_breaks() {
-    let tracker = Tracker::start().await;
+    let tracker = WebSocketTracker::start().await.unwrap();
     let (tx, _rx) = mpsc::channel(4);
     let t = trackers();
     let mut plain = request(1, AnnounceEvent::None);
@@ -260,18 +157,54 @@ async fn comes_back_after_the_connection_breaks() {
         (&log[1]["event"], &log[1]["uploaded"]),
         (&json!("started"), &json!(77))
     );
-    assert_eq!(tracker.state.lock().unwrap().connections, 2);
+    assert_eq!(tracker.connections(), 2);
 }
 
 /// One that was opened for an announce that never came doesn't stay.
 #[tokio::test(start_paused = true)]
 async fn an_unused_connection_closes() {
-    let tracker = Tracker::start().await;
+    let tracker = WebSocketTracker::start().await.unwrap();
     let t = trackers();
     t.open(&tracker.url(), PeerId([1; 20])).await.unwrap();
     assert_eq!(t.connections(), 1);
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert_eq!(t.connections(), 0);
+}
+
+/// Off is off at once, for connections that are open and for new ones.
+#[tokio::test]
+async fn turned_off_nothing_is_connected() {
+    let tracker = WebSocketTracker::start().await.unwrap();
+    let (url, t) = (tracker.url(), trackers());
+    let (tx, mut rx) = mpsc::channel(4);
+    let started = || request(1, AnnounceEvent::Started);
+    t.announce(&url, started(), vec![], tx.clone())
+        .await
+        .unwrap();
+    t.set_on(false);
+    assert_eq!(t.connections(), 0);
+    let got = t.announce(&url, started(), vec![], tx.clone()).await;
+    assert!(matches!(got, Err(TrackerError::Network(_))), "{got:?}");
+    assert!(t.open(&url, PeerId([1; 20])).await.is_err());
+    drop(tx);
+    assert!(rx.recv().await.is_none(), "the connection is gone");
+    assert_eq!(tracker.connections(), 1);
+
+    t.set_on(true);
+    t.open(&url, PeerId([1; 20])).await.unwrap();
+}
+
+/// A goodbye goes over the connection there is, and doesn't make one.
+#[tokio::test]
+async fn a_goodbye_alone_connects_to_nobody() {
+    let tracker = WebSocketTracker::start().await.unwrap();
+    let t = trackers();
+    let stopped = request(1, AnnounceEvent::Stopped);
+    t.announce(&tracker.url(), stopped, vec![], mpsc::channel(1).0)
+        .await
+        .unwrap();
+    assert_eq!(t.connections(), 0);
+    assert_eq!(tracker.connections(), 0);
 }
 
 /// As for HTTPS trackers, nothing makes a bad certificate good.

@@ -164,11 +164,20 @@ impl Hub {
 
     /// End every connection, now and from now on.
     pub fn close(&self) {
+        self.reset(true);
+    }
+
+    /// End every connection there is, and take back every offer.
+    pub fn clear(&self) {
+        self.reset(false);
+    }
+
+    fn reset(&self, close: bool) {
         let mut table = self.table();
-        let next = table.next;
+        let (closed, next) = (table.closed || close, table.next);
         // Dropping an entry drops the queue its connection reads, which ends it.
         *table = Table {
-            closed: true,
+            closed,
             next,
             ..Table::default()
         };

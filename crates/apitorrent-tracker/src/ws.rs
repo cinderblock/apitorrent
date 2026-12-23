@@ -31,7 +31,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use rustls::pki_types::ServerName;
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
@@ -148,6 +148,8 @@ struct Inner {
     connect_timeout: Duration,
     user_agent: HeaderValue,
     connections: Mutex<Connections>,
+    /// Changed while `connections` is locked.
+    on: watch::Sender<bool>,
 }
 
 /// The WebSocket trackers in use on one network interface. Clones share the connections.
@@ -169,8 +171,25 @@ impl WebSocketTrackers {
                 connect_timeout,
                 user_agent: HeaderValue::from_str(user_agent).map_err(TrackerError::network)?,
                 connections: Mutex::default(),
+                on: watch::Sender::new(true),
             }),
         })
+    }
+
+    /// Turn all of it on or off. Off, every connection ends, and none is made: the trackers
+    /// notice that we are gone. It starts on.
+    pub fn set_on(&self, on: bool) {
+        let mut table = self.table();
+        self.inner
+            .on
+            .send_if_modified(|now| std::mem::replace(now, on) != on);
+        if !on {
+            table.clear();
+        }
+    }
+
+    pub fn is_on(&self) -> bool {
+        *self.inner.on.borrow()
     }
 
     /// How many connections there are, open or to be opened again.
@@ -185,7 +204,8 @@ impl WebSocketTrackers {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Hand a command to the tracker's connection, which is made if there is none.
+    /// Hand a command to the tracker's connection, which is made if there is none, except to
+    /// say goodbye: a tracker that lost us knows we are gone.
     fn command(&self, url: &str, peer_id: PeerId, command: Command) -> Result<(), TrackerError> {
         let key = (url.to_owned(), peer_id);
         let mut table = self.table();
@@ -196,6 +216,16 @@ impl WebSocketTrackers {
                 Err(unsent) => unsent.0,
             },
             None => command,
+        };
+        if !*self.inner.on.borrow() {
+            return Err(TrackerError::network("WebSocket trackers are off"));
+        }
+        let command = match command {
+            Command::Announce(a) if a.request.event == AnnounceEvent::Stopped => {
+                let _ = a.done.send(Ok(no_news()));
+                return Ok(());
+            }
+            other => other,
         };
         let server = Server::parse(url)?;
         let (tx, rx) = mpsc::unbounded_channel();
@@ -317,9 +347,17 @@ struct Connection {
 impl Connection {
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
         let net = self.trackers.inner.net.clone();
+        let mut on = self.trackers.inner.on.subscribe();
         loop {
             // A change of network ends it. The caller announces again there, by itself.
-            let done = net.hold(self.serve(&mut commands)).await.is_ok();
+            let serving = async {
+                tokio::select! {
+                    biased;
+                    _ = on.wait_for(|on| !on) => false,
+                    () = self.serve(&mut commands) => true,
+                }
+            };
+            let done = net.hold(serving).await == Ok(true);
             let mut table = self.trackers.table();
             // Commands are sent under this lock, so none is missed between here and the end.
             if done && !commands.is_empty() {
@@ -367,6 +405,13 @@ impl Connection {
             tokio::select! {
                 // Someone asks now, and has limits of its own on how often.
                 c = commands.recv() => match c {
+                    Some(Command::Announce(a)) if a.request.event == AnnounceEvent::Stopped => {
+                        self.swarms.remove(&a.request.info_hash);
+                        let _ = a.done.send(Ok(no_news()));
+                        if self.swarms.is_empty() {
+                            return;
+                        }
+                    }
                     Some(c) => first = Some(c),
                     None => return,
                 },
