@@ -403,11 +403,14 @@ dependencies = [
  "bytes",
  "fs4",
  "futures-util",
+ "hex",
  "libc",
  "proptest",
  "rand 0.10.5",
+ "rcgen",
  "reflink-copy",
  "rustix 1.1.6",
+ "rustls",
  "serde",
  "serde_json",
  "sha1 0.11.0",
@@ -416,10 +419,12 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-subscriber",
  "url",
  "windows-sys 0.61.2",
+ "x509-parser",
 ]
 
 [[package]]

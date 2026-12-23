@@ -30,6 +30,7 @@ pub mod reputation;
 mod reserve;
 mod route;
 mod session;
+pub mod ssl;
 pub mod storage;
 mod torrent;
 mod uplink;

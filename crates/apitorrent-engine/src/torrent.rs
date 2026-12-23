@@ -11,7 +11,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -39,7 +39,8 @@ use crate::picker::{PeerKey, Picker, PieceMap, Received};
 use crate::reputation::Reputation;
 use crate::reserve::{self, Reservation};
 use crate::route::{Lease, Route, Routes};
-use crate::session::{CameIn, Claims, Shared};
+use crate::session::{CameIn, Claim, Claims, Shared};
+use crate::ssl::{Access, CertificateProblem, PeerCertificate, Tls};
 use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, StoragePaths};
 use crate::uplink::Uplink;
 use crate::verify::{PieceHashes, Verdict};
@@ -240,6 +241,8 @@ pub struct EntryParams {
     /// The space whose shared limits apply too (see [`crate::Session::set_space`]).
     pub space: Option<String>,
     pub paused: bool,
+    /// What it shows the peers of an SSL torrent (see [`TorrentHandle::set_certificate`]).
+    pub certificate: Option<PeerCertificate>,
     /// The tracker sessions of the magnet link's metadata fetch, for the entry to carry on
     /// (see [`TrackerSession`]).
     pub tracker_session: Option<TrackerSession>,
@@ -254,6 +257,7 @@ impl EntryParams {
             group: None,
             space: None,
             paused: false,
+            certificate: None,
             tracker_session: None,
         }
     }
@@ -263,7 +267,10 @@ impl EntryParams {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryStats {
     pub key: EntryKey,
+    /// It doesn't run: it was paused, or see `certificate`.
     pub paused: bool,
+    /// Why it can't meet the peers of an SSL torrent, for which it doesn't run.
+    pub certificate: Option<CertificateProblem>,
     /// Payload bytes this entry's peers sent us and we sent them, in this session.
     pub downloaded: u64,
     pub uploaded: u64,
@@ -411,6 +418,9 @@ pub struct AddTorrent {
     pub trackers: Option<Vec<Vec<String>>>,
     /// The first entry's space (see [`crate::Session::set_space`]).
     pub space: Option<String>,
+    /// What the first entry shows the peers of an SSL torrent (see
+    /// [`TorrentHandle::set_certificate`]).
+    pub certificate: Option<PeerCertificate>,
     /// More entries, after the first, oldest first.
     pub more_entries: Vec<EntryParams>,
     /// This torrent's own rate, connection and memory limits.
@@ -468,6 +478,7 @@ impl AddTorrent {
             entry: 0,
             trackers: None,
             space: None,
+            certificate: None,
             more_entries: Vec::new(),
             limits: TorrentLimits::default(),
             group: None,
@@ -494,6 +505,7 @@ impl AddTorrent {
             group: self.group.clone(),
             space: self.space.clone(),
             paused: self.paused,
+            certificate: self.certificate.clone(),
             tracker_session: self.tracker_session.clone(),
         }
     }
@@ -530,6 +542,7 @@ pub(crate) enum Command {
     SetLimits(EntryKey, TorrentLimits),
     SetGroup(EntryKey, Option<String>),
     SetSpace(EntryKey, Option<String>),
+    SetCertificate(EntryKey, Option<Box<PeerCertificate>>),
     SetTrackers(EntryKey, Vec<Vec<String>>),
     AddEntry(Box<EntryParams>),
     RemoveEntry(EntryKey),
@@ -622,6 +635,8 @@ pub(crate) struct Incoming {
     pub(crate) stream: peer::BoxIo,
     pub(crate) handshake: Handshake,
     pub(crate) link: peer::Link,
+    /// How it was met, for an SSL torrent.
+    pub(crate) tls: Option<Arc<Tls>>,
     pub(crate) addr: PeerAddr,
     /// The uplink it came in on.
     pub(crate) way: CameIn,
@@ -966,6 +981,15 @@ impl TorrentHandle {
         self.command(Command::SetSpace(entry, space)).await;
     }
 
+    /// Show the peers of an SSL torrent this certificate, or none. Without one that is good for
+    /// the torrent now, an entry of an SSL torrent doesn't run (see
+    /// [`EntryStats::certificate`]), and it goes on by itself once it has one. Connections made
+    /// with another certificate close.
+    pub async fn set_certificate(&self, entry: EntryKey, certificate: Option<PeerCertificate>) {
+        self.command(Command::SetCertificate(entry, certificate.map(Box::new)))
+            .await;
+    }
+
     /// Replace one entry's announce tiers. Trackers it keeps carry on where they were (no
     /// `stopped` and `started` again); trackers it drops are told `stopped`. A URL an older
     /// running entry lists is still announced by that entry only.
@@ -1262,7 +1286,11 @@ impl Peer {
 /// An entry's running state (see [`EntryParams`]).
 struct Entry {
     key: EntryKey,
+    /// It doesn't run: it wasn't asked to, or can't meet its peers now.
     paused: bool,
+    asked_to_run: bool,
+    /// How it meets its peers.
+    access: Access,
     /// Every announce URL the entry lists, to tell which an older entry covers.
     urls: HashSet<String>,
     voices: Voices,
@@ -1292,9 +1320,12 @@ impl Entry {
     fn new(params: EntryParams, torrent: &Torrent, keys: &[Sha1Hash], shared: &Shared) -> Self {
         let trackers = params.trackers.unwrap_or_else(|| torrent.trackers.clone());
         let route = shared.route(params.space.as_deref());
+        let access = Access::of(&torrent.info, params.certificate.as_ref());
         Self {
             key: params.key,
-            paused: params.paused,
+            paused: params.paused || access.problem(SystemTime::now()).is_some(),
+            asked_to_run: !params.paused,
+            access,
             urls: trackers.iter().flatten().cloned().collect(),
             voices: Voices::new(
                 trackers,
@@ -1319,6 +1350,12 @@ impl Entry {
             last_downloaded: 0,
             last_uploaded: 0,
         }
+    }
+
+    /// Run from now on, or as soon as it can meet its peers.
+    fn resume(&mut self) {
+        self.asked_to_run = true;
+        self.paused = self.access.problem(SystemTime::now()).is_some();
     }
 
     /// What a voice reports: everything for the account's, else what went over its uplink.
@@ -2704,7 +2741,7 @@ impl TorrentActor {
                     // Resuming is also how the user retries after a disk error.
                     self.clear_error();
                     for e in &mut self.entries {
-                        e.paused = false;
+                        e.resume();
                     }
                     self.claim();
                     self.announce();
@@ -2718,7 +2755,7 @@ impl TorrentActor {
                 Command::ResumeEntry(key) => {
                     self.clear_error();
                     if let Some(e) = self.entry_mut(key) {
-                        e.paused = false;
+                        e.resume();
                     }
                     self.claim();
                     self.announce();
@@ -2840,6 +2877,10 @@ impl TorrentActor {
                     // The space may use other network interfaces.
                     self.follow_routes();
                 }
+                Command::SetCertificate(key, certificate) => {
+                    self.set_certificate(key, certificate.as_deref());
+                    self.publish_stats();
+                }
                 Command::SetTrackers(key, tiers) => {
                     let now = Instant::now();
                     let stops = self.entry_mut(key).map(|e| {
@@ -2889,14 +2930,7 @@ impl TorrentActor {
                 Command::Shutdown(_) => unreachable!("handled in run"),
             },
             ActorMsg::Incoming(incoming) => {
-                let Incoming {
-                    stream,
-                    handshake,
-                    link,
-                    addr,
-                    way,
-                } = *incoming;
-                self.accept(stream, handshake, link, addr, &way);
+                self.accept(*incoming);
             }
             ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
@@ -3263,9 +3297,52 @@ impl TorrentActor {
         self.error.is_none() && self.entries.iter().any(|e| !e.paused)
     }
 
+    fn pause_entry(&mut self, key: EntryKey) {
+        if let Some(e) = self.entry_mut(key) {
+            e.asked_to_run = false;
+        }
+        self.stop_entry(key);
+    }
+
+    /// Show an SSL torrent's peers another certificate from now on.
+    fn set_certificate(&mut self, key: EntryKey, certificate: Option<&PeerCertificate>) {
+        let access = Access::of(&self.torrent.info, certificate);
+        // It starts again below, if it can.
+        self.stop_entry(key);
+        if let Some(e) = self.entry_mut(key) {
+            e.access = access;
+        }
+        self.follow_certificates();
+    }
+
+    /// In an SSL torrent, stop the entries whose certificate has just expired, and start those
+    /// that wait and have a good one now.
+    fn follow_certificates(&mut self) {
+        let now = SystemTime::now();
+        let (mut stop, mut start) = (Vec::new(), false);
+        for e in self.entries.iter_mut().filter(|e| e.asked_to_run) {
+            match (e.paused, e.access.problem(now)) {
+                (false, Some(_)) => stop.push(e.key),
+                (true, None) => {
+                    e.paused = false;
+                    start = true;
+                }
+                _ => {}
+            }
+        }
+        for key in stop {
+            self.stop_entry(key);
+        }
+        if start {
+            self.claim();
+            self.announce();
+            self.connect_more();
+        }
+    }
+
     /// Stop one entry: tell its trackers, and close its connections. Outbound peers stay
     /// candidates for whichever entry runs next.
-    fn pause_entry(&mut self, key: EntryKey) {
+    fn stop_entry(&mut self, key: EntryKey) {
         let Some(e) = self.entry_mut(key) else {
             return;
         };
@@ -3392,7 +3469,13 @@ impl TorrentActor {
                 self.candidates.push_front((addr, from));
                 break;
             }
-            let throttle = self.entry(entry).expect("checked").throttle.clone();
+            let e = self.entry(entry).expect("checked");
+            let (throttle, tls) = (e.throttle.clone(), e.access.tls().cloned());
+            assert_eq!(
+                tls.is_some(),
+                self.torrent.info.ssl_cert.is_some(),
+                "an entry runs only when it can meet its peers"
+            );
             let key = self.shared.next_key();
             let on = self.on_uplink(entry, &uplink);
             let ours = self.our_handshake(on.our_id);
@@ -3411,6 +3494,7 @@ impl TorrentActor {
                 hint,
                 ours,
                 upgrade,
+                tls,
                 key,
                 self.max_message,
                 self.peer_tx.clone(),
@@ -3457,11 +3541,14 @@ impl TorrentActor {
         self.shared.lease(uplink, space, self.torrent.info.private)
     }
 
-    /// Tell the session which spaces' interfaces the torrent may be found on.
+    /// Tell the session which spaces' interfaces the torrent may be found on, and how.
     fn claim(&self) {
         let running = self.entries.iter().filter(|e| !e.paused);
-        let spaces = running.map(|e| e.space.clone()).collect();
-        *self.claims.lock().expect("claims poisoned") = spaces;
+        let claims = running.map(|e| Claim {
+            space: e.space.clone(),
+            tls: e.access.tls().cloned(),
+        });
+        *self.claims.lock().expect("claims poisoned") = claims.collect();
     }
 
     /// Follow what the entries' spaces use now: close what is on an interface they don't use,
@@ -3519,24 +3606,32 @@ impl TorrentActor {
         )
     }
 
-    fn accept(
-        &mut self,
-        stream: peer::BoxIo,
-        handshake: Handshake,
-        link: peer::Link,
-        addr: PeerAddr,
-        way: &CameIn,
-    ) {
+    fn accept(&mut self, incoming: Incoming) {
+        let Incoming {
+            stream,
+            handshake,
+            link,
+            tls,
+            addr,
+            way,
+        } = incoming;
         if !self.running() || self.picker.is_none() {
             return;
         }
+        // An SSL torrent's peer belongs to whoever showed it the certificate, and never came
+        // without TLS.
+        let met = |e: &Entry| match (e.access.tls(), &tls) {
+            (None, None) => true,
+            (Some(ours), Some(shown)) => Arc::ptr_eq(ours, shown),
+            _ => false,
+        };
         // Incoming peers are the oldest running entry's, or the next one with room, of those
         // that use the interface it came in on.
         let private = self.torrent.info.private;
         let Some(entry) = self
             .entries
             .iter()
-            .filter(|e| e.route.allows(way.uplink.id, private))
+            .filter(|e| e.route.allows(way.uplink.id, private) && met(e))
             .map(|e| e.key)
             .find(|&k| self.has_room(k))
         else {
@@ -5326,6 +5421,7 @@ impl TorrentActor {
 
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        self.follow_certificates();
         // Finishing, more files selected, super-seeding on or off.
         self.sync_upload_only();
         for peer in self.peers.values_mut() {
@@ -5537,6 +5633,7 @@ impl TorrentActor {
                 EntryStats {
                     key: e.key,
                     paused: e.paused,
+                    certificate: e.access.problem(SystemTime::now()),
                     downloaded: e.downloaded,
                     uploaded: e.uploaded,
                     download_rate: e.downloaded - e.last_downloaded,

@@ -24,6 +24,7 @@ use crate::address::{PeerAddr, Transport};
 use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
 use crate::route::Lease;
+use crate::ssl::{self, Tls};
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -96,7 +97,7 @@ pub(crate) type BoxIo = Box<dyn PeerIo>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Link {
     pub(crate) transport: Transport,
-    /// The payload is encrypted: by the transport, or with RC4 (MSE). An MSE connection that
+    /// The payload is encrypted: by the transport, with TLS, or with RC4 (MSE). An MSE connection that
     /// settled on plaintext only obfuscated its handshake, so it doesn't count.
     pub(crate) encrypted: bool,
 }
@@ -266,17 +267,20 @@ impl Dialer {
 
     /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
     /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
-    /// a connection they can't read).
+    /// a connection they can't read). With `tls`, through that and nothing else.
     async fn handshake_over(
         &self,
         addr: &PeerAddr,
         ours: &Handshake,
         transport: Transport,
+        tls: Option<&Arc<Tls>>,
     ) -> Result<(BoxIo, Handshake, Link), String> {
         let policy = self.encryption();
         let patience = transport.handshake_timeout();
         let mut io = self.open(addr, transport).await?;
-        if policy.initiates_mse() && !transport.encrypts() {
+        if let Some(tls) = tls {
+            io = ssl::connect(io, patience, tls.client.clone(), ours.info_hash).await?;
+        } else if policy.initiates_mse() && !transport.encrypts() {
             let config = MseConfig::new(policy);
             match MseStream::connect(io, ours.info_hash, &ours.encode(), config).await {
                 Ok(mut stream) => {
@@ -305,7 +309,7 @@ impl Dialer {
         let theirs = read_handshake(&mut io, patience).await?;
         let link = Link {
             transport,
-            encrypted: transport.encrypts(),
+            encrypted: transport.encrypts() || tls.is_some(),
         };
         Ok((io, theirs, link))
     }
@@ -317,6 +321,7 @@ impl Dialer {
         addr: &PeerAddr,
         ours: &Handshake,
         hint: UtpHint,
+        tls: Option<&Arc<Tls>>,
     ) -> Result<(BoxIo, Handshake, Link), String> {
         let order = self.order(addr, hint);
         if order.is_empty() {
@@ -328,7 +333,7 @@ impl Dialer {
         }
         let mut errors = Vec::new();
         for &transport in order {
-            match self.handshake_over(addr, ours, transport).await {
+            match self.handshake_over(addr, ours, transport, tls).await {
                 Ok(done) => return Ok(done),
                 Err(e) => {
                     tracing::debug!(%addr, %transport, error = %e, "dial attempt failed");
@@ -383,13 +388,14 @@ pub(crate) fn check_answer(
 
 /// Connect to `addr`, handshake, and run the connection until it closes. `upgrade` is the
 /// truncated v2 hash of a hybrid torrent, which the peer may answer under (see
-/// [`check_answer`]).
+/// [`check_answer`]). An SSL torrent's peers are met with `tls`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_outbound(
     addr: PeerAddr,
     hint: UtpHint,
     ours: Handshake,
     upgrade: Option<Sha1Hash>,
+    tls: Option<Arc<Tls>>,
     key: PeerKey,
     max_message: u32,
     events: EventTx,
@@ -398,7 +404,7 @@ pub(crate) async fn run_outbound(
 ) {
     let dialer = &lease.uplink.dialer;
     let dial = async {
-        let (stream, theirs, link) = dialer.dial(&addr, &ours, hint).await?;
+        let (stream, theirs, link) = dialer.dial(&addr, &ours, hint, tls.as_ref()).await?;
         check_answer(&ours, &theirs, upgrade)?;
         if dialer.is_ours(&theirs.peer_id) {
             return Err("connected to ourselves".to_owned());
@@ -783,13 +789,14 @@ mod tests {
         };
         let ours = our_handshake(Sha1Hash([1; 20]), PeerId([7; 20]), false, false);
         let peer = DestHash([1; 32]).into();
-        let (_, theirs, link) = d.dial(&peer, &ours, UtpHint::Unknown).await.unwrap();
+        let dialed = d.dial(&peer, &ours, UtpHint::Unknown, None).await;
+        let (_, theirs, link) = dialed.unwrap();
         assert_eq!(theirs.info_hash, ours.info_hash);
         assert_eq!((link.transport, link.encrypted), (I2p, true));
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let ip = listener.local_addr().unwrap().into();
-        assert!(d.dial(&ip, &ours, UtpHint::Unknown).await.is_err());
+        assert!(d.dial(&ip, &ours, UtpHint::Unknown, None).await.is_err());
         assert!(d.open(&ip, Tcp).await.is_err());
         let came = tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept());
         assert!(came.await.is_err(), "it dialed an IP address");

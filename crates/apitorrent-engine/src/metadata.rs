@@ -578,6 +578,8 @@ impl Fetcher {
                 peer::UtpHint::Unknown,
                 ours,
                 self.hashes.get_v2().map(|v2| v2.truncated()),
+                // Whether it is an SSL torrent isn't known either. Its peers don't answer.
+                None,
                 key,
                 2 * 1024 * 1024,
                 self.events_tx.clone(),
