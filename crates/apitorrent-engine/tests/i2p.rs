@@ -933,11 +933,13 @@ async fn peers_on_i2p_learn_nothing_and_cannot_send_us_elsewhere() {
 
 // ----- the way to the router --------------------------------------------------------------------
 
-/// The router, as one that isn't on this machine: an address the engine doesn't read as ours, and
-/// the system does.
+/// This machine, by a name the engine doesn't read as ours, and the system does.
+const ELSEWHERE: &str = if cfg!(windows) { "localhost." } else { "127.1" };
+
+/// The router, as one that isn't on this machine.
 fn elsewhere(router: &TestRouter) -> I2pConfig {
     let mut config = i2p(router);
-    "127.1".clone_into(&mut config.router.host);
+    ELSEWHERE.clone_into(&mut config.router.host);
     config
 }
 
@@ -995,7 +997,7 @@ async fn the_router_is_reached_through_the_proxy_and_never_around_it() {
     }));
     alone(&s).await;
     let asked = socks.requests();
-    let want = format!("CONNECT 127.1:{}", router.addr().port());
+    let want = format!("CONNECT {ELSEWHERE}:{}", router.addr().port());
     assert!(
         !asked.is_empty() && asked.iter().all(|r| *r == want),
         "{asked:?}"
