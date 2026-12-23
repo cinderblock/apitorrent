@@ -200,7 +200,7 @@
         },
         {
           "name": "I2P",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",

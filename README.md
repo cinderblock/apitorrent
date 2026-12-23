@@ -36,6 +36,15 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
+- **Over I2P, if you run a router.** Torrents can use I2P, an anonymous network, through an I2P
+  router you already run, such as i2pd or the Java I2P router (Settings → Network → I2P). A
+  torrent on I2P only uses no Internet trackers, peers, DHT, local peer discovery, or web seeds.
+  Its peers and trackers see an I2P address instead of your IP address, and apitorrent doesn't
+  tell them which client it is. If the router can't be reached, the torrent waits and says why.
+  It never switches to the Internet. New torrents whose trackers are all on I2P start this way,
+  and you can choose for each torrent. One can also be on both networks: that can find more
+  peers, but doesn't hide your IP address. Magnet links on I2P need a tracker or a peer you add,
+  since I2P's own DHT isn't supported.
 - **One API for everything.** The web UI, desktop app, CLI and plugins all use it, and it
   has an OpenAPI reference: [`docs/openapi.json`](docs/openapi.json), or
   `/api/v1/openapi.json` on your own server. The desktop app embeds the engine, or acts as a
@@ -135,12 +144,12 @@ Most of this is built.
   files are missing or changed come back paused. Restoring never removes a torrent, and never
   touches your downloaded files; settings are replaced only if you choose to. The file also has
   your tracker passkeys, proxy password, archive passwords, and SSL torrents' private keys in it,
-  so store it as safely as a password. Downloaded files, users and their passwords, API tokens, HTTPS certificates,
-  automation rules, and plugins aren't in it.
+  so store it as safely as a password. Downloaded files, users and their passwords, API tokens, HTTPS
+  certificates, the keys of your I2P addresses, automation rules, and plugins aren't in it.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
-- **Add peers manually.** Paste IPv4 or IPv6 peer addresses, and see whether each one connected,
+- **Add peers manually.** Paste IPv4, IPv6, or I2P peer addresses, and see whether each one connected,
   or why it didn't. Your blocklist, proxy, and connection limits still apply. Private torrents
   take peers only from their trackers.
 - **SSL torrents.** Some publishers share torrents only with people they give a certificate to. Add
