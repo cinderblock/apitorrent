@@ -875,7 +875,7 @@
         },
         {
           "name": "Email, chat, or push notifications",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -888,7 +888,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin."
+          "notes": "Desktop notifications from the app; ntfy, email, Telegram, Slack, Pushover, Gotify, Discord, and webhooks through a plugin."
         },
         {
           "name": "Built-in torrent search",

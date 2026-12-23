@@ -1141,13 +1141,14 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
-- **`notifications`** (built): a message through ntfy, email, Discord, or a webhook when a
-  torrent is added, finishes, or has an error. Space-aware. Every address that carries a key
-  (the webhook's and Discord's URLs, ntfy's topic), every token, and the mail server's
+- **`notifications`** (built): a message through ntfy, email, Telegram, Slack, Pushover,
+  Gotify, Discord, or a webhook when a torrent is added, finishes, or has an error.
+  Space-aware. Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
+  ntfy's topic), every token, and the mail server's
   password is a write-only setting; logs and test results name the service and its host,
   never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
-  the password taken out). Redirects aren't followed. Discord gets names escaped and with
-  mentions off. Events within three seconds share a message, except on a webhook, which gets
+  the password taken out). Redirects aren't followed. Names are only ever text:
+  escaped and with mentions off for Discord, as plain text for Slack and Telegram. Events within three seconds share a message, except on a webhook, which gets
   each. Busy or unreachable services are tried four times over about three minutes
   (`Retry-After` is followed). What waits is in memory only.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
