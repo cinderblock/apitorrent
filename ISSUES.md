@@ -178,13 +178,3 @@ Again 2026-12-22 12:51 PM PST (20:51Z) in [CI run
 51163223863](https://github.com/cinderblock/apitorrent/actions/runs/51163223863) (first attempt),
 in another test: `two_vpns_share_the_torrents_and_a_backup_waits` never printed its first step,
 while the other two passed. It ran for 42 minutes until the run was cancelled; the re-run passed.
-
-## The plugin email test can fail when a stopped email is sent anyway
-
-Seen 2026-12-22 12:55 PM PST (20:55Z) in [CI run
-51163240403](https://github.com/cinderblock/apitorrent/actions/runs/51163240403) (first attempt),
-Rust (macos-latest). `smtp::tests::a_plugin_sends_one` (`crates/apitorrent-plugins/src/smtp/tests.rs`)
-starts an email, aborts it at once, and expects the server to get 2 messages; it got 3, the aborted
-one among them. The plugin was still told `AbortError`. The re-run passed. To reproduce: run it
-repeatedly, on macOS or a busy machine. Why it matters: a red run that says nothing about the change
-under test, and a plugin that retries after an abort may send an email twice.

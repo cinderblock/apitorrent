@@ -436,6 +436,9 @@ async fn a_bound_interface_that_is_down_sends_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plugin_sends_one() {
     let server = Server::start(Plan::default()).await;
+    // Takes connections and never says a word, so what is sent to it is under way until stopped.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent_address = silent.local_addr().unwrap().to_string();
     let dir = tempfile::tempdir().unwrap();
     let mut config = crate::HostConfig::new(dir.path());
     config.mail_tls = Some(server.trust.clone());
@@ -446,13 +449,16 @@ async fn a_plugin_sends_one() {
         PluginCapabilities {
             routes: vec![probe_route()],
             api: Vec::<PluginApiScope>::new(),
-            smtp_from_settings: vec!["server".into()],
+            smtp_from_settings: vec!["server".into(), "silent".into()],
             ..PluginCapabilities::default()
         },
     );
     plugin.settings = Some(json!({
         "type": "object",
-        "properties": { "server": { "type": "string", "default": server.address() } },
+        "properties": {
+            "server": { "type": "string", "default": server.address() },
+            "silent": { "type": "string", "default": silent_address },
+        },
     }));
     let code = format!(
         r"
@@ -466,10 +472,11 @@ async fn a_plugin_sends_one() {
                 catch (e) {{ return [e.name, e.code ?? null]; }}
             }};
             const stop = new AbortController();
-            const stopped = attempt({{ signal: stop.signal }});
+            const stopped = attempt({{ server: api.settings.get().silent, signal: stop.signal }});
+            const one = await attempt({{}});
             stop.abort();
             return {{
-                one: await attempt({{}}),
+                one,
                 several: await attempt({{ to: ['a@example.org', 'b@example.org'], subject: 'two' }}),
                 wrong: await attempt({{ password: 'no' }}),
                 invalid: await attempt({{ to: [] }}),
@@ -499,6 +506,14 @@ async fn a_plugin_sends_one() {
             "aborted": ["AbortError", 20],
         })
     );
+    // Stopping it hung up, long before the mailer would have given up.
+    let hung_up = async {
+        let (mut tcp, _) = silent.accept().await.unwrap();
+        let _ = tcp.read_to_end(&mut Vec::new()).await;
+    };
+    tokio::time::timeout(Duration::from_secs(10), hung_up)
+        .await
+        .expect("the stopped email's connection to close");
     let seen = server.seen();
     assert_eq!(seen.messages.len(), 2, "{:?}", seen.messages);
     assert!(
