@@ -846,6 +846,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-i2p",
  "apitorrent-log",
  "apitorrent-memory",
  "apitorrent-metainfo",

@@ -23,6 +23,7 @@ const HOST6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, 1);
 /// The peers' ports. The second takes TCP only.
 const PEERS: [u16; 2] = [7001, 7002];
 const SIZE: usize = 1_500_000;
+pub const I2P_TRACKER: &str = "http://tracker.i2p/announce";
 
 /// Torrents that between them use every kind of tracker.
 pub struct Batch {
@@ -37,6 +38,15 @@ pub struct TestTorrent {
 
 impl Batch {
     pub fn new(n: usize) -> Self {
+        Self::with(n, None)
+    }
+
+    /// The same, for torrents that a tracker on I2P has too.
+    pub fn on_i2p(n: usize) -> Self {
+        Self::with(n, Some(I2P_TRACKER))
+    }
+
+    fn with(n: usize, first: Option<&str>) -> Self {
         // A new name each time, so no answer comes from a cache.
         let trackers = [
             ("http", format!("http://tracker-{n}.test:8001/announce")),
@@ -61,9 +71,13 @@ impl Batch {
             })
             .take(SIZE)
             .collect();
-            let file = TorrentBuilder::new(&name, Version::V1)
+            let mut file = TorrentBuilder::new(&name, Version::V1)
                 .piece_length(64 * 1024)
-                .file(FileSource::from_bytes(&[], data.clone()))
+                .file(FileSource::from_bytes(&[], data.clone()));
+            if let Some(first) = first {
+                file = file.tracker_tier(vec![first.to_owned()]);
+            }
+            let file = file
                 .tracker_tier(vec![tracker])
                 .web_seed(format!("http://{seed}:8002/{name}"))
                 .build()
@@ -83,6 +97,14 @@ impl Batch {
 impl TestTorrent {
     pub fn base64(&self) -> String {
         base64::engine::general_purpose::STANDARD.encode(&self.file)
+    }
+
+    pub fn torrent(&self) -> Torrent {
+        Torrent::from_bytes(&self.file).unwrap()
+    }
+
+    pub fn data(&self) -> &[u8] {
+        &self.data
     }
 }
 

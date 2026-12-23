@@ -8,7 +8,8 @@
 //! network: not while the VPN works, not while it is down, without an address, or gone, and not when
 //! the daemon starts without it. With two: both carry torrents, then one is a backup that
 //! carries nothing until the other is gone, and nothing again once it is back. With spaces on
-//! different VPNs: neither sends anything of the other's.
+//! different VPNs: neither sends anything of the other's. With torrents on I2P: nothing about
+//! them is on the ordinary network, whatever the I2P router does.
 //!
 //! It needs root, for the namespaces, and changes nothing outside them:
 //!
@@ -18,6 +19,8 @@
 //! ```
 #![cfg(target_os = "linux")]
 
+#[path = "interface_leak/i2p.rs"]
+mod i2p;
 #[path = "interface_leak/internet.rs"]
 mod internet;
 #[path = "interface_leak/namespace.rs"]
@@ -348,6 +351,10 @@ fn blocklist(n: usize) -> Value {
 
 impl World {
     fn new() -> Self {
+        Self::with((0..6).map(Batch::new).collect())
+    }
+
+    fn with(batches: Vec<Batch>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let home = Namespace::new();
         let clear = Namespace::new();
@@ -365,7 +372,6 @@ impl World {
         clear.ip("address add 2001:db8:1::1/64 dev clear1 nodad");
         clear.ip("link set clear1 up");
 
-        let batches: Vec<Batch> = (0..6).map(Batch::new).collect();
         let internets = [("clear", &clear), ("vpn", &vpn), ("second", &second)]
             .map(|(name, ns)| Internet::start(ns, &dir.path().join(name), &batches));
         let w = Self {
