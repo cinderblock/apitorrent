@@ -531,7 +531,7 @@ pub(crate) enum Command {
     SetGroup(EntryKey, Option<String>),
     SetSpace(EntryKey, Option<String>),
     SetTrackers(EntryKey, Vec<Vec<String>>),
-    AddEntry(EntryParams),
+    AddEntry(Box<EntryParams>),
     RemoveEntry(EntryKey),
     PauseEntry(EntryKey),
     ResumeEntry(EntryKey),
@@ -557,16 +557,11 @@ pub(crate) enum Command {
     HaveFlushed(oneshot::Sender<Bitfield>),
 }
 
+/// To a torrent's task. Its queue has room for [`QUEUE_ROOM`] of them from the start, in every
+/// torrent, so the large ones are boxed.
 pub(crate) enum ActorMsg {
     Command(Command),
-    Incoming {
-        stream: peer::BoxIo,
-        handshake: Handshake,
-        link: peer::Link,
-        addr: SocketAddr,
-        /// The uplink it came in on.
-        way: CameIn,
-    },
+    Incoming(Box<Incoming>),
     /// The check of the files on disk: the pieces that verified, or why it couldn't run.
     Checked(Result<Bitfield, String>),
     /// The pieces started before the last stop, read back.
@@ -586,8 +581,7 @@ pub(crate) enum ActorMsg {
     Announced {
         entry: EntryKey,
         voice: VoiceId,
-        job: Job,
-        result: Heard,
+        answer: Box<(Job, Heard)>,
     },
     /// A batch of placement changes finished.
     Moved {
@@ -620,6 +614,29 @@ pub(crate) enum ActorMsg {
         result: Result<Vec<(u32, Vec<u8>)>, String>,
     },
 }
+
+const _: () = assert!(size_of::<ActorMsg>() <= 96);
+
+/// A connection someone made to us.
+pub(crate) struct Incoming {
+    pub(crate) stream: peer::BoxIo,
+    pub(crate) handshake: Handshake,
+    pub(crate) link: peer::Link,
+    pub(crate) addr: SocketAddr,
+    /// The uplink it came in on.
+    pub(crate) way: CameIn,
+}
+
+/// How many messages a tokio queue has room for from the start.
+const QUEUE_ROOM: usize = 32;
+
+/// What every torrent's task and its queues take, whatever it does.
+const TASK_BYTES: usize = size_of::<TorrentActor>()
+    + QUEUE_ROOM
+        * (size_of::<ActorMsg>()
+            + size_of::<(PeerKey, PeerEvent)>()
+            + size_of::<Box<WebSeedEvent>>()
+            + size_of::<Vec<usize>>());
 
 /// Handle to a running torrent.
 #[derive(Debug, Clone)]
@@ -789,7 +806,7 @@ impl TorrentHandle {
 
     /// Add an entry (see [`EntryParams`]). An entry with a key already present is ignored.
     pub async fn add_entry(&self, entry: EntryParams) {
-        self.command(Command::AddEntry(entry)).await;
+        self.command(Command::AddEntry(Box::new(entry))).await;
     }
 
     /// Remove an entry: its peers are disconnected and its trackers told `stopped`. The
@@ -1436,8 +1453,8 @@ pub(crate) struct TorrentActor {
     webseeds: HashMap<PeerKey, WebSeed>,
     /// Which web seed supplied each piece being verified.
     webseed_pieces: HashMap<u32, PeerKey>,
-    webseed_tx: mpsc::Sender<WebSeedEvent>,
-    webseed_rx: mpsc::Receiver<WebSeedEvent>,
+    webseed_tx: mpsc::Sender<Box<WebSeedEvent>>,
+    webseed_rx: mpsc::Receiver<Box<WebSeedEvent>>,
     /// Whether the download was already finished; finishing sends `completed` once.
     finished: bool,
     /// What peers were last told of our `upload_only` (BEP 21: nothing left we want).
@@ -1706,7 +1723,7 @@ impl TorrentActor {
             None => actor.check_files(None, None),
         }
         let storage = actor.storage.clone();
-        tokio::spawn(actor.run());
+        tokio::spawn(Box::new(actor).run());
         (
             TorrentHandle {
                 info_hashes,
@@ -2580,7 +2597,8 @@ impl TorrentActor {
         self.publish_stats();
     }
 
-    async fn run(mut self) {
+    /// Boxed, because a future keeps room for its argument twice.
+    async fn run(mut self: Box<Self>) {
         // The first tick at once, as an interval's would be.
         let tick = tokio::time::sleep(Duration::ZERO);
         tokio::pin!(tick);
@@ -2638,7 +2656,7 @@ impl TorrentActor {
                     self.handle_peer(key, event);
                 }
                 Some(event) = self.webseed_rx.recv(), if self.stopping.is_none() => {
-                    self.on_webseed(event);
+                    self.on_webseed(*event);
                 }
                 Ok(()) = self.routes.changed(), if self.stopping.is_none() => {
                     self.follow_routes();
@@ -2711,7 +2729,7 @@ impl TorrentActor {
                             .tracker_session
                             .as_ref()
                             .and_then(TrackerSession::take);
-                        let entry = Entry::new(params, &self.torrent, &self.keys, &self.shared);
+                        let entry = Entry::new(*params, &self.torrent, &self.keys, &self.shared);
                         self.entries.push(entry);
                         self.claim();
                         // A magnet link's fetch that finished after another entry had
@@ -2868,13 +2886,16 @@ impl TorrentActor {
                 }
                 Command::Shutdown(_) => unreachable!("handled in run"),
             },
-            ActorMsg::Incoming {
-                stream,
-                handshake,
-                link,
-                addr,
-                way,
-            } => self.accept(stream, handshake, link, addr, &way),
+            ActorMsg::Incoming(incoming) => {
+                let Incoming {
+                    stream,
+                    handshake,
+                    link,
+                    addr,
+                    way,
+                } = *incoming;
+                self.accept(stream, handshake, link, addr, &way);
+            }
             ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
                 self.load_started();
@@ -2902,9 +2923,11 @@ impl TorrentActor {
             ActorMsg::Announced {
                 entry,
                 voice,
-                job,
-                result,
-            } => self.on_announced(entry, voice, &job, result),
+                answer,
+            } => {
+                let (job, result) = *answer;
+                self.on_announced(entry, voice, &job, result);
+            }
             ActorMsg::Moved { files, result } => self.on_moved(&files, result),
             ActorMsg::OfferWritten {
                 piece,
@@ -2958,8 +2981,7 @@ impl TorrentActor {
                 let msg = ActorMsg::Announced {
                     entry: key,
                     voice,
-                    job,
-                    result,
+                    answer: Box::new((job, result)),
                 };
                 if tx.send(msg).await.is_err() {
                     return;
@@ -3063,8 +3085,7 @@ impl TorrentActor {
                     .send(ActorMsg::Announced {
                         entry: key,
                         voice: out.voice,
-                        job: out.job,
-                        result,
+                        answer: Box::new((out.job, result)),
                     })
                     .await;
             }
@@ -5372,7 +5393,8 @@ impl TorrentActor {
             + heap::set(&self.prefilling)
             + heap::map(&self.prefilled)
             + heap::set(&self.no_prefill);
-        let state = self.layout.heap_bytes()
+        let state = TASK_BYTES as u64
+            + self.layout.heap_bytes()
             + self.hashes.heap_bytes(&self.torrent.piece_layers)
             + self.storage.heap_bytes()
             + self.picker.as_ref().map_or(0, Picker::heap_bytes)

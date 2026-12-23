@@ -22,7 +22,7 @@ use crate::online;
 use crate::peer;
 use crate::reachability::ReachabilityReport;
 use crate::route::{Lease, Name, Networks, Route, Routes};
-use crate::torrent::{ActorMsg, AddTorrent, TorrentActor, TorrentHandle};
+use crate::torrent::{ActorMsg, AddTorrent, Incoming, TorrentActor, TorrentHandle};
 use crate::uplink::{Common, Identity, Uplink, web_seed_http};
 
 #[derive(Debug, Clone)]
@@ -1598,13 +1598,13 @@ async fn read_incoming(
     if let Some(torrent) = shared.registered_on(&way.uplink, &handshake.info_hash) {
         let _ = torrent
             .tx
-            .send(ActorMsg::Incoming {
+            .send(ActorMsg::Incoming(Box::new(Incoming {
                 stream,
                 handshake,
                 link,
                 addr,
                 way,
-            })
+            })))
             .await;
     }
 }

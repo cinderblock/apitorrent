@@ -94,14 +94,14 @@ pub(crate) fn spawn(
     key: PeerKey,
     torrent: Arc<WebSeedTorrent>,
     throttle: Arc<Throttle>,
-    events: mpsc::Sender<WebSeedEvent>,
+    events: mpsc::Sender<Box<WebSeedEvent>>,
 ) {
     tokio::spawn(async move {
         let mut backoff = BACKOFF_START;
         loop {
             let (reply, answer) = oneshot::channel();
             if events
-                .send(WebSeedEvent::Want { key, reply })
+                .send(Box::new(WebSeedEvent::Want { key, reply }))
                 .await
                 .is_err()
             {
@@ -119,7 +119,7 @@ pub(crate) fn spawn(
                 // A network interface that is gone is no fault of the web seed's.
                 Err(changed) => {
                     let error = changed.to_string();
-                    let failed = WebSeedEvent::Failed { key, piece, error };
+                    let failed = Box::new(WebSeedEvent::Failed { key, piece, error });
                     if events.send(failed).await.is_err() {
                         return;
                     }
@@ -131,7 +131,7 @@ pub(crate) fn spawn(
                 Ok(data) => {
                     backoff = BACKOFF_START;
                     if events
-                        .send(WebSeedEvent::Piece { key, piece, data })
+                        .send(Box::new(WebSeedEvent::Piece { key, piece, data }))
                         .await
                         .is_err()
                     {
@@ -141,7 +141,7 @@ pub(crate) fn spawn(
                 Err(error) => {
                     tracing::debug!(%url, piece, %error, "web seed request failed");
                     if events
-                        .send(WebSeedEvent::Failed { key, piece, error })
+                        .send(Box::new(WebSeedEvent::Failed { key, piece, error }))
                         .await
                         .is_err()
                     {

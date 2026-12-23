@@ -22,7 +22,7 @@
 //! crash can only lose a slot, never leave a table entry pointing at garbage. Resume
 //! validation then notices the missing slot and drops the piece.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -46,15 +46,15 @@ struct State {
     unopened: bool,
     /// Written since the last flush.
     dirty: bool,
-    /// Slot index + 1 for each piece, 0 for none.
-    table: Vec<u32>,
+    /// The slot of each piece that has one. Few do: only those shared with a skipped file.
+    table: BTreeMap<u32, u32>,
     free: BTreeSet<u32>,
     slot_count: u32,
 }
 
 impl State {
-    fn adopt(&mut self, table: Vec<u32>) {
-        let used: BTreeSet<u32> = table.iter().filter(|&&s| s != 0).map(|s| s - 1).collect();
+    fn adopt(&mut self, table: BTreeMap<u32, u32>) {
+        let used: BTreeSet<u32> = table.values().copied().collect();
         self.slot_count = used.last().map_or(0, |&s| s + 1);
         self.free = (0..self.slot_count).filter(|s| !used.contains(s)).collect();
         self.table = table;
@@ -81,7 +81,7 @@ impl PartFile {
     pub fn heap_bytes(&self) -> u64 {
         use apitorrent_memory::heap;
         let state = self.state.lock().expect("part file lock poisoned");
-        heap::path(&self.path) + heap::vec(&state.table) + heap::btree_set(&state.free)
+        heap::path(&self.path) + heap::btree_map(&state.table) + heap::btree_set(&state.free)
     }
 
     /// Open the part store at `path`, or prepare an empty one. The file is only created on
@@ -94,7 +94,7 @@ impl PartFile {
             ours: false,
             unopened: false,
             dirty: false,
-            table: vec![0; piece_count as usize],
+            table: BTreeMap::new(),
             free: BTreeSet::new(),
             slot_count: 0,
         };
@@ -125,7 +125,7 @@ impl PartFile {
         path: &Path,
         piece_length: u64,
         piece_count: u32,
-    ) -> io::Result<Option<(File, Vec<u32>)>> {
+    ) -> io::Result<Option<(File, BTreeMap<u32, u32>)>> {
         let file = match OpenOptions::new().read(true).write(true).open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -149,11 +149,10 @@ impl PartFile {
         if read_exact_at(&file, &mut raw, HEADER_LEN).is_err() {
             return Ok(None);
         }
-        let table = raw
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|c| u32::from_le_bytes(*c))
+        let entries = raw.as_chunks::<4>().0.iter();
+        let table = (0..)
+            .zip(entries.map(|c| u32::from_le_bytes(*c)))
+            .filter_map(|(piece, entry)| Some((piece, entry.checked_sub(1)?)))
             .collect();
         Ok(Some((file, table)))
     }
@@ -173,29 +172,28 @@ impl PartFile {
 
     /// Whether the piece has a slot.
     pub fn contains(&self, piece: u32) -> bool {
-        self.state.lock().expect("parts lock poisoned").table[piece as usize] != 0
+        let state = self.state.lock().expect("parts lock poisoned");
+        state.table.contains_key(&piece)
     }
 
     /// The pieces that have a slot.
     pub fn pieces(&self) -> Vec<u32> {
         let state = self.state.lock().expect("parts lock poisoned");
-        (0..self.piece_count)
-            .filter(|&p| state.table[p as usize] != 0)
-            .collect()
+        state.table.keys().copied().collect()
     }
 
     /// Read `buf.len()` bytes at `offset` within `piece`.
     pub fn read(&self, piece: u32, offset: u64, buf: &mut [u8]) -> io::Result<()> {
         let (file, slot) = {
             let state = self.state.lock().expect("parts lock poisoned");
-            match state.table[piece as usize] {
-                0 => {
+            match state.table.get(&piece) {
+                None => {
                     return Err(io::Error::new(
                         io::ErrorKind::NotFound,
                         format!("piece {piece} is not in the part store"),
                     ));
                 }
-                s => (self.handle()?, s - 1),
+                Some(&slot) => (self.handle()?, slot),
             }
         };
         read_exact_at(&file, buf, self.slot_offset(slot) + offset)
@@ -208,8 +206,8 @@ impl PartFile {
             let mut state = self.state.lock().expect("parts lock poisoned");
             let file = self.file(&mut state)?;
             state.dirty = true;
-            match state.table[piece as usize] {
-                0 => {
+            match state.table.get(&piece) {
+                None => {
                     let slot = if let Some(s) = state.free.pop_first() {
                         s
                     } else {
@@ -218,10 +216,10 @@ impl PartFile {
                     };
                     // Reserved in memory at once, so a concurrent write to the same piece
                     // uses the same slot. On disk the entry comes after the data.
-                    state.table[piece as usize] = slot + 1;
+                    state.table.insert(piece, slot);
                     (file, slot, true)
                 }
-                s => (file, s - 1, false),
+                Some(&slot) => (file, slot, false),
             }
         };
         let result = write_all_at(&file, data, self.slot_offset(slot) + offset).and_then(|()| {
@@ -237,7 +235,7 @@ impl PartFile {
         });
         if new && result.is_err() {
             let mut state = self.state.lock().expect("parts lock poisoned");
-            state.table[piece as usize] = 0;
+            state.table.remove(&piece);
             state.free.insert(slot);
         }
         result
@@ -246,10 +244,9 @@ impl PartFile {
     /// Drop a piece's slot. The space is reused by later writes.
     pub fn remove(&self, piece: u32) -> io::Result<()> {
         let mut state = self.state.lock().expect("parts lock poisoned");
-        let slot = state.table[piece as usize];
-        if slot == 0 {
+        let Some(&slot) = state.table.get(&piece) else {
             return Ok(());
-        }
+        };
         let file = self.handle()?;
         state.dirty = true;
         write_all_at(
@@ -257,8 +254,8 @@ impl PartFile {
             &0u32.to_le_bytes(),
             HEADER_LEN + u64::from(piece) * 4,
         )?;
-        state.table[piece as usize] = 0;
-        state.free.insert(slot - 1);
+        state.table.remove(&piece);
+        state.free.insert(slot);
         // Shrink when the last slots are free, and delete the file once it's empty.
         while state.slot_count > 0 {
             let last = state.slot_count - 1;
@@ -287,7 +284,7 @@ impl PartFile {
         state.ours = false;
         state.unopened = false;
         state.dirty = false;
-        state.table.fill(0);
+        state.table.clear();
         state.free.clear();
         state.slot_count = 0;
         std::fs::remove_file(&self.path).or_else(ignore_missing)
@@ -356,7 +353,7 @@ impl PartFile {
         let file = Arc::new(file);
         self.pool.insert(self.key, file.clone());
         state.ours = true;
-        state.table.fill(0);
+        state.table.clear();
         state.free.clear();
         state.slot_count = 0;
         Ok(file)

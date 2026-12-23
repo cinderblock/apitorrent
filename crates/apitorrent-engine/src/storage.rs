@@ -243,11 +243,57 @@ pub struct StoragePaths {
 #[derive(Debug, Clone)]
 struct Spot {
     placement: Placement,
-    /// Its path at [`Placement::Save`]: under the save directory, unless it was
-    /// relocated.
-    save: PathBuf,
-    /// Its path at [`Placement::Held`].
-    held: PathBuf,
+    /// Its path at [`Placement::Save`], if it was relocated or renamed. Else it has its own
+    /// name under the save directory.
+    save: Option<Box<Path>>,
+    /// Its path at [`Placement::Held`], if it was renamed.
+    held: Option<Box<Path>>,
+}
+
+/// Every file's path within the torrent, in one string: a torrent can have thousands of
+/// files, and their full paths are mostly the same.
+#[derive(Debug)]
+struct Names {
+    /// The paths one after another, their components separated by `/` (which a sanitised
+    /// component can't contain).
+    text: Box<str>,
+    /// Where each path ends in `text`.
+    ends: Box<[usize]>,
+}
+
+impl Names {
+    fn new(relative: &[Vec<String>]) -> Self {
+        let mut text = String::new();
+        let ends = relative
+            .iter()
+            .map(|components| {
+                for (i, c) in components.iter().enumerate() {
+                    if i > 0 {
+                        text.push('/');
+                    }
+                    text.push_str(c);
+                }
+                text.len()
+            })
+            .collect();
+        Self {
+            text: text.into(),
+            ends,
+        }
+    }
+
+    /// File `file`'s path under `root`.
+    fn under(&self, root: &Path, file: usize) -> PathBuf {
+        let start = file.checked_sub(1).map_or(0, |f| self.ends[f]);
+        let mut p = root.to_path_buf();
+        p.extend(self.text[start..self.ends[file]].split('/'));
+        long_path(&p)
+    }
+
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::slice(self.text.as_bytes()) + heap::slice(&self.ends)
+    }
 }
 
 #[derive(Debug)]
@@ -283,8 +329,10 @@ pub struct FileStorage {
     pool: Arc<FilePool>,
     /// This storage's files in `pool` are `(id, file index)`.
     id: u64,
-    save_root: PathBuf,
-    held_root: PathBuf,
+    /// The save directory and the held area, as given (see [`FileStorage::root_of`]).
+    save_dir: PathBuf,
+    held_dir: PathBuf,
+    names: Names,
     files: Vec<FileSlot>,
     parts: PartFile,
     /// Where another client may have kept its part store for this torrent.
@@ -312,21 +360,14 @@ impl FileStorage {
         placements: Option<&[Placement]>,
         pool: Arc<FilePool>,
     ) -> Self {
-        let join = |root: &Path, components: &[String]| {
-            let mut p = root.to_path_buf();
-            for c in components {
-                p.push(c);
-            }
-            long_path(&p)
-        };
         let files = (0..relative.len())
             .map(|i| FileSlot {
                 placement: RwLock::new(Spot {
                     placement: placements
                         .and_then(|p| p.get(i).copied())
                         .unwrap_or_default(),
-                    save: join(&paths.save, &relative[i]),
-                    held: join(&paths.held, &relative[i]),
+                    save: None,
+                    held: None,
                 }),
                 opening: Mutex::new(()),
                 dirty: AtomicBool::new(false),
@@ -347,8 +388,9 @@ impl FileStorage {
             layout,
             id: pool.next_id(),
             pool,
-            save_root: long_path(&paths.save),
-            held_root: long_path(&paths.held),
+            save_dir: paths.save.clone(),
+            held_dir: paths.held.clone(),
+            names: Names::new(relative),
             files,
             parts,
             foreign_parts: Vec::new(),
@@ -380,26 +422,40 @@ impl FileStorage {
                 slot.placement
                     .write()
                     .expect("placement lock poisoned")
-                    .save = long_path(loc);
+                    .save = Some(long_path(loc).into());
             }
         }
     }
 
-    /// Where a file is at `placement`, with `spot` its current spot (`None` for the part
-    /// store).
-    fn path_at(spot: &Spot, placement: Placement) -> Option<&Path> {
+    /// Where file `file` is at `placement`, with `spot` its current spot (`None` for the
+    /// part store).
+    fn path_at(&self, file: usize, spot: &Spot, placement: Placement) -> Option<PathBuf> {
         match placement {
-            Placement::Save => Some(&spot.save),
-            Placement::Held => Some(&spot.held),
+            Placement::Save => Some(self.save_path(file, spot)),
+            Placement::Held => Some(self.held_path_of(file, spot)),
             Placement::Parts => None,
         }
     }
 
-    fn root_of(&self, placement: Placement) -> &Path {
-        match placement {
-            Placement::Held => &self.held_root,
-            _ => &self.save_root,
+    fn save_path(&self, file: usize, spot: &Spot) -> PathBuf {
+        match &spot.save {
+            Some(p) => p.to_path_buf(),
+            None => self.names.under(&self.save_dir, file),
         }
+    }
+
+    fn held_path_of(&self, file: usize, spot: &Spot) -> PathBuf {
+        match &spot.held {
+            Some(p) => p.to_path_buf(),
+            None => self.names.under(&self.held_dir, file),
+        }
+    }
+
+    fn root_of(&self, placement: Placement) -> PathBuf {
+        long_path(match placement {
+            Placement::Held => &self.held_dir,
+            _ => &self.save_dir,
+        })
     }
 
     /// Mark files as linked to another torrent's copy (see [`FileSlot::linked`]).
@@ -417,7 +473,9 @@ impl FileStorage {
     fn write_linked(&self, file: usize, path: &Path, src: &[u8], at: u64) -> io::Result<()> {
         let slot = &self.files[file];
         let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
-        let f = self.handle(file, path, true)?.expect("created");
+        let f = self
+            .handle(file, || path.to_path_buf(), true)?
+            .expect("created");
         if !slot.linked.load(Ordering::Acquire) {
             // Another write unshared it while we waited.
             return self.write_at(file, &f, src, at);
@@ -444,7 +502,9 @@ impl FileStorage {
             slot.linked.store(false, Ordering::Release);
         }
         tracing::info!(path = %path.display(), "a shared file differs here; it now has its own copy");
-        let f = self.handle(file, path, true)?.expect("created");
+        let f = self
+            .handle(file, || path.to_path_buf(), true)?
+            .expect("created");
         self.write_at(file, &f, src, at)
     }
 
@@ -509,13 +569,13 @@ impl FileStorage {
 
     /// The path of file `file` if it can have its space reserved: it is in the save directory
     /// (or relocated), and it isn't another torrent's file too.
-    fn reservable<'a>(&self, file: usize, spot: &'a Spot) -> Option<&'a Path> {
+    fn reservable(&self, file: usize, spot: &Spot) -> Option<PathBuf> {
         let span = &self.layout.files()[file];
         (spot.placement == Placement::Save
             && !span.pad
             && span.length > 0
             && !self.files[file].linked.load(Ordering::Acquire))
-        .then_some(&*spot.save)
+        .then(|| self.save_path(file, spot))
     }
 
     /// What files `files` still need on each disk, and which of them can be reserved at all.
@@ -533,7 +593,7 @@ impl FileStorage {
             };
             todo.push(i);
             let length = self.layout.files()[i].length;
-            let missing = match File::open(path) {
+            let missing = match File::open(&path) {
                 Ok(f) => {
                     let meta = f.metadata()?;
                     if reserve::is_sparse(&meta) {
@@ -571,6 +631,7 @@ impl FileStorage {
             done.push(Undo::nothing(file));
             return Ok(Outcome::Reserved);
         };
+        let path = &path;
         let _opening = slot.opening.lock().expect("opening lock poisoned");
         let before = match std::fs::metadata(path) {
             Ok(m) => Some(m.len()),
@@ -604,6 +665,7 @@ impl FileStorage {
         let Some(path) = self.reservable(undo.file, &spot) else {
             return;
         };
+        let path = &path;
         self.close(undo.file);
         let written = slot.end.load(Ordering::Acquire);
         let result = if undo.before.is_none() && written == 0 {
@@ -643,16 +705,11 @@ impl FileStorage {
     /// path in the held area to `held`. The caller holds `moving`.
     fn shift(&self, file: usize, to: &Path, held: Option<PathBuf>) -> io::Result<()> {
         let slot = &self.files[file];
-        let from = slot
-            .placement
-            .read()
-            .expect("placement lock poisoned")
-            .save
-            .clone();
+        let from = self.path(file);
         let arrive = |spot: &mut Spot| {
-            spot.save = to.to_path_buf();
+            spot.save = Some(to.into());
             if let Some(held) = held {
-                spot.held = held;
+                spot.held = Some(held.into());
             }
         };
         if from == to {
@@ -677,7 +734,7 @@ impl FileStorage {
         let made = moves::create_parents(to)?;
         let result = self.shift_file(file, &from, to, arrive);
         if result.is_ok() {
-            prune_empty_dirs(&from, &self.save_root);
+            prune_empty_dirs(&from, &self.root_of(Placement::Save));
         } else {
             moves::remove_made(&made);
         }
@@ -763,17 +820,21 @@ impl FileStorage {
 
     /// The path file `file` has in the save directory (or where it was relocated).
     pub fn path(&self, file: usize) -> PathBuf {
-        self.files[file]
+        let spot = self.files[file]
             .placement
             .read()
-            .expect("placement lock poisoned")
-            .save
-            .clone()
+            .expect("placement lock poisoned");
+        self.save_path(file, &spot)
     }
 
-    /// File `file`, at `path`, from the pool or opened now. `None` if it doesn't exist and
+    /// File `file`, from the pool or opened now at `path`. `None` if it doesn't exist and
     /// `create` is false.
-    fn handle(&self, file: usize, path: &Path, create: bool) -> io::Result<Option<Arc<File>>> {
+    fn handle(
+        &self,
+        file: usize,
+        path: impl FnOnce() -> PathBuf,
+        create: bool,
+    ) -> io::Result<Option<Arc<File>>> {
         let key = (self.id, file);
         let slot = &self.files[file];
         let open = || {
@@ -788,6 +849,7 @@ impl FileStorage {
         if let Some(f) = open() {
             return Ok(Some(f));
         }
+        let path = &path();
         let denied = |r: &io::Result<File>| matches!(r, Err(e) if e.kind() == io::ErrorKind::PermissionDenied);
         let mut read_only = false;
         let mut opened = if create {
@@ -836,10 +898,10 @@ impl FileStorage {
             }
             flushing.push(i);
             let spot = slot.placement.read().expect("placement lock poisoned");
-            let Some(path) = Self::path_at(&spot, spot.placement) else {
+            let Some(path) = self.path_at(i, &spot, spot.placement) else {
                 continue;
             };
-            match self.handle(i, path, false) {
+            match self.handle(i, || path, false) {
                 Ok(Some(f)) => handles.push(f),
                 Ok(None) => {}
                 Err(e) => {
@@ -926,14 +988,17 @@ impl Storage for FileStorage {
             .map(|f| {
                 let spot = f.placement.read().expect("placement lock poisoned");
                 let written = f.written.lock().expect("written lock poisoned");
-                heap::path(&spot.save)
-                    + heap::path(&spot.held)
-                    + written.as_ref().map_or(0, heap::vec)
+                let own = |p: &Option<Box<Path>>| {
+                    p.as_ref()
+                        .map_or(0, |p| heap::slice(p.as_os_str().as_encoded_bytes()))
+                };
+                own(&spot.save) + own(&spot.held) + written.as_ref().map_or(0, heap::vec)
             })
             .sum();
-        self.layout.heap_bytes()
-            + heap::path(&self.save_root)
-            + heap::path(&self.held_root)
+        // The layout's files are the torrent's, which counts them.
+        heap::path(&self.save_dir)
+            + heap::path(&self.held_dir)
+            + self.names.heap_bytes()
             + heap::vec(&self.files)
             + files
             + self.parts.heap_bytes()
@@ -963,19 +1028,24 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            match Self::path_at(&spot, spot.placement) {
-                Some(path) => match self.handle(file, path, false)? {
-                    Some(f) => read_exact_at(&f, dst, file_offset)?,
-                    None => {
-                        return Err(io::Error::new(
-                            io::ErrorKind::NotFound,
-                            format!("{} does not exist", path.display()),
-                        ));
-                    }
-                },
-                None => self.per_piece(offset + buf_offset as u64, len, |piece, at, range| {
+            if spot.placement == Placement::Parts {
+                self.per_piece(offset + buf_offset as u64, len, |piece, at, range| {
                     self.parts.read(piece, at, &mut dst[range])
-                })?,
+                })?;
+                continue;
+            }
+            let path = || {
+                self.path_at(file, &spot, spot.placement)
+                    .expect("not in the part store")
+            };
+            match self.handle(file, path, false)? {
+                Some(f) => read_exact_at(&f, dst, file_offset)?,
+                None => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        format!("{} does not exist", path().display()),
+                    ));
+                }
             }
         }
         Ok(())
@@ -991,19 +1061,23 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            match Self::path_at(&spot, spot.placement) {
-                Some(path) if self.files[seg.file].linked.load(Ordering::Acquire) => {
-                    self.write_linked(seg.file, path, src, seg.file_offset)?;
-                }
-                Some(path) => {
-                    let f = self.handle(seg.file, path, true)?.expect("created");
-                    self.write_at(seg.file, &f, src, seg.file_offset)?;
-                }
-                None => self.per_piece(
+            if spot.placement == Placement::Parts {
+                self.per_piece(
                     offset + seg.buf_offset as u64,
                     seg.len,
                     |piece, at, range| self.parts.write(piece, at, &src[range]),
-                )?,
+                )?;
+                continue;
+            }
+            let path = || {
+                self.path_at(seg.file, &spot, spot.placement)
+                    .expect("not in the part store")
+            };
+            if self.files[seg.file].linked.load(Ordering::Acquire) {
+                self.write_linked(seg.file, &path(), src, seg.file_offset)?;
+            } else {
+                let f = self.handle(seg.file, path, true)?.expect("created");
+                self.write_at(seg.file, &f, src, seg.file_offset)?;
             }
         }
         Ok(())
@@ -1016,7 +1090,7 @@ impl Storage for FileStorage {
                     .placement
                     .read()
                     .expect("placement lock poisoned");
-                Self::path_at(&spot, spot.placement)
+                self.path_at(i, &spot, spot.placement)
                     .and_then(|p| std::fs::metadata(p).ok())
                     .map(|m| m.len())
             })
@@ -1054,7 +1128,7 @@ impl Storage for FileStorage {
                     .placement
                     .read()
                     .expect("placement lock poisoned");
-                (spot.placement == Placement::Parts).then(|| spot.save.clone())
+                (spot.placement == Placement::Parts).then(|| self.save_path(seg.file, &spot))
             };
             if let Some(path) = skipped {
                 missing.push((path, seg.file_offset, range));
@@ -1113,15 +1187,18 @@ impl Storage for FileStorage {
             return Ok(());
         }
         self.close(file);
-        match (Self::path_at(&spot, from), Self::path_at(&spot, to)) {
+        match (
+            self.path_at(file, &spot, from),
+            self.path_at(file, &spot, to),
+        ) {
             // Save <-> held: a move.
             (Some(src), Some(dst)) => {
-                self.hold_or_release(src, dst, to)?;
-                prune_empty_dirs(src, self.root_of(from));
+                self.hold_or_release(&src, &dst, to)?;
+                prune_empty_dirs(&src, &self.root_of(from));
             }
             // Into the part store: keep the boundary bytes, then delete the file.
             (Some(src), None) => {
-                if let Ok(f) = File::open(src) {
+                if let Ok(f) = File::open(&src) {
                     for &piece in keep {
                         let Some(seg) = self.file_in_piece(file, piece) else {
                             continue;
@@ -1132,8 +1209,8 @@ impl Storage for FileStorage {
                     }
                     self.parts.sync()?;
                     drop(f);
-                    std::fs::remove_file(src)?;
-                    prune_empty_dirs(src, self.root_of(from));
+                    std::fs::remove_file(&src)?;
+                    prune_empty_dirs(&src, &self.root_of(from));
                 }
             }
             // Out of the part store: write what it holds into the file.
@@ -1145,7 +1222,7 @@ impl Storage for FileStorage {
                     .filter_map(|p| self.file_in_piece(file, p).map(|s| (p, s)))
                     .collect();
                 if !pieces.is_empty() {
-                    let f = self.open_for_writing(file, dst)?;
+                    let f = self.open_for_writing(file, &dst)?;
                     for &(piece, seg) in &pieces {
                         let mut buf = vec![0u8; seg.len];
                         self.parts.read(piece, seg.buf_offset as u64, &mut buf)?;
@@ -1218,13 +1295,14 @@ impl Storage for FileStorage {
             drop(spot);
             return self.shift(file, &save, Some(held));
         }
-        if spot.placement == Placement::Held && spot.held != held && moves::taken(&spot.held) {
+        let old = self.held_path_of(file, &spot);
+        if spot.placement == Placement::Held && old != held && moves::taken(&old) {
             self.close(file);
-            moves::move_new(&spot.held, &held, &|| false)?;
-            prune_empty_dirs(&spot.held, &self.held_root);
+            moves::move_new(&old, &held, &|| false)?;
+            prune_empty_dirs(&old, &self.root_of(Placement::Held));
         }
-        spot.save = save;
-        spot.held = held;
+        spot.save = Some(save.into());
+        spot.held = Some(held.into());
         Ok(())
     }
 
@@ -1235,7 +1313,7 @@ impl Storage for FileStorage {
             .placement
             .read()
             .expect("placement lock poisoned");
-        Some(spot.held.clone())
+        Some(self.held_path_of(file, &spot))
     }
 
     fn stop_moves(&self) {
@@ -1249,7 +1327,7 @@ impl Storage for FileStorage {
             .placement
             .read()
             .expect("placement lock poisoned");
-        Self::path_at(&spot, spot.placement).map(Path::to_path_buf)
+        self.path_at(file, &spot, spot.placement)
     }
 
     fn create_empty_files(&self) -> io::Result<()> {
@@ -1261,11 +1339,11 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            if let Some(path) = Self::path_at(&spot, spot.placement)
-                && spot.placement == Placement::Save
-                && !path.exists()
-            {
-                self.handle(i, path, true)?;
+            if spot.placement == Placement::Save {
+                let path = self.save_path(i, &spot);
+                if !path.exists() {
+                    self.handle(i, || path, true)?;
+                }
             }
         }
         Ok(())
@@ -1384,7 +1462,7 @@ impl Storage for FileStorage {
         }
         let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
         self.close(file);
-        let result = swap(&spot.save);
+        let result = swap(&self.save_path(file, &spot));
         self.close(file);
         self.note_written(file, 0..self.layout.files()[file].length);
         self.note_end(file);
@@ -1409,7 +1487,7 @@ impl Storage for FileStorage {
             .unshare
             .lock()
             .expect("unshare lock poisoned");
-        let path = &spot.save;
+        let path = &self.save_path(file, &spot);
         self.close(file);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -1451,6 +1529,8 @@ impl Storage for FileStorage {
         self.stop_moves();
         let _one_at_a_time = self.moving.lock().expect("moving lock poisoned");
         let mut first_error = None;
+        let save_root = self.root_of(Placement::Save);
+        let held_root = self.root_of(Placement::Held);
         for i in 0..self.files.len() {
             let spot = self.files[i]
                 .placement
@@ -1459,11 +1539,11 @@ impl Storage for FileStorage {
             self.close(i);
             let save = save_files
                 .is_some_and(|keep| !keep.contains(&i))
-                .then_some((&spot.save, &self.save_root));
-            let held = Some((&spot.held, &self.held_root));
+                .then(|| (self.save_path(i, &spot), &save_root));
+            let held = Some((self.held_path_of(i, &spot), &held_root));
             for (path, root) in [save, held].into_iter().flatten() {
-                match std::fs::remove_file(path) {
-                    Ok(()) => prune_empty_dirs(path, root),
+                match std::fs::remove_file(&path) {
+                    Ok(()) => prune_empty_dirs(&path, root),
                     Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                     Err(e) => {
                         first_error.get_or_insert(e);
@@ -1471,7 +1551,7 @@ impl Storage for FileStorage {
                 }
             }
         }
-        let _ = std::fs::remove_dir(&self.held_root);
+        let _ = std::fs::remove_dir(&held_root);
         if let Err(e) = self.parts.delete() {
             first_error.get_or_insert(e);
         }

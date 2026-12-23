@@ -81,6 +81,15 @@ Split the resident memory the OS reports into parts that are each measured, not 
 15. [x] Cap glibc at 4 pools (`limit_pools`, 2fc9f502). On the seedbox since 2026-12-21 3:48 PM PST:
     305-355 MiB from 28 minutes to 2 h 24 after the start, without growing (588 at two hours
     before steps 14 and 15).
+16. [ ] **Now:** slimmer per-torrent state (the user's yes, 2026-12-22). Written, engine tests
+    running; not pushed.
+    - The picker's per-piece tables (`PerPiece`) exist only while pieces differ, so a seed has
+      none.
+    - The part store's slot table lists only the pieces that have a slot.
+    - A torrent's three copies of its file table are one; v1-only torrents have no v2 file
+      table; paths are kept once, relative to the torrent's folder.
+    - Still to do: measure each torrent's task and message queues, which the hover counts under
+      "Everything else".
 
 ## Findings
 
@@ -173,9 +182,15 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 - Spare memory is counted as private minus Rust's live allocations, so V8, SQLite and
   stacks are in it. What a trim leaves becomes the floor, so those don't cause trims.
 
+- The seedbox, 2026-12-22, from a backup of its database: 903 torrents, 36,698 files, 3.07 M
+  pieces, 2.5 MB of relative paths, no v2. Of the 68 MiB of state, the tables of 14 bytes a
+  piece are about 43 MiB (estimate), and per-file data about 18 MiB (estimate: 3 x 24 bytes of
+  layout, 56 of hash table, two full paths and the slot).
+
 ## Open questions
 
-None.
+1. After step 16, keep idle torrents' metadata on disk and read it when a peer connects (71 MiB
+   on the seedbox)? It costs a small disk read when a torrent wakes up. Recommended: yes.
 
 Answered: plugin runtimes stay separate (all of the seedbox's plugins take under 20 MiB).
 

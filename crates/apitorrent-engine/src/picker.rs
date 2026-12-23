@@ -156,16 +156,78 @@ impl PieceMap {
     pub const SKIPPED: u8 = 3 << 6;
 }
 
+/// A value for each piece, which takes room only while pieces differ. Most torrents seed and
+/// have few connections, so for them every piece is the same.
+#[derive(Debug)]
+struct PerPiece<T> {
+    len: usize,
+    /// Every piece's value while `each` is empty.
+    all: T,
+    each: Vec<T>,
+}
+
+impl<T: Copy + PartialEq> PerPiece<T> {
+    fn new(len: u32, all: T) -> Self {
+        Self {
+            len: len as usize,
+            all,
+            each: Vec::new(),
+        }
+    }
+
+    fn get(&self, piece: u32) -> T {
+        if self.each.is_empty() {
+            debug_assert!((piece as usize) < self.len);
+            self.all
+        } else {
+            self.each[piece as usize]
+        }
+    }
+
+    fn set(&mut self, piece: u32, value: T) {
+        if self.each.is_empty() {
+            if value == self.all {
+                return;
+            }
+            self.each = vec![self.all; self.len];
+        }
+        self.each[piece as usize] = value;
+    }
+
+    /// Give every piece the same value, and the room back.
+    fn fill(&mut self, value: T) {
+        self.all = value;
+        self.each = Vec::new();
+    }
+
+    fn set_each(&mut self, values: Vec<T>) {
+        assert_eq!(values.len(), self.len);
+        match values.first() {
+            Some(&first) if values.iter().any(|&v| v != first) => self.each = values,
+            Some(&first) => self.fill(first),
+            None => {}
+        }
+    }
+
+    fn heap_bytes(&self) -> u64 {
+        apitorrent_memory::heap::vec(&self.each)
+    }
+}
+
 #[derive(Debug)]
 pub struct Picker {
     layout: Layout,
     have: Bitfield,
-    priority: Vec<u8>,
-    availability: Vec<u32>,
+    priority: PerPiece<u8>,
+    /// How many connected peers have each piece, seeds aside.
+    availability: PerPiece<u32>,
+    /// The sum of `availability`. At zero, its table is given back.
+    available: u64,
     seeds: u32,
     partial: HashMap<u32, Partial>,
     order: Vec<u32>,
-    pos: Vec<u32>,
+    /// Each piece's place in `order`.
+    pos: PerPiece<u32>,
     /// Where each key's bucket starts in `order`, and its end. Empty while `order` is: the
     /// table is 56 KiB whatever the torrent's size, and a torrent with nothing to fetch (a
     /// seed, say) has no use for it.
@@ -173,7 +235,7 @@ pub struct Picker {
     /// The file order (first first), or `None` for no preference between files.
     file_order: Option<Vec<usize>>,
     /// Each piece's tier (see the module docs).
-    tier: Vec<u8>,
+    tier: PerPiece<u8>,
     /// Per file, how many of its pieces we lack. A file with none missing is complete.
     file_missing: Vec<u32>,
     /// Files that became complete since [`Picker::take_completed_files`] last ran.
@@ -191,7 +253,7 @@ pub struct Picker {
 }
 
 impl Picker {
-    /// Bytes of heap memory it owns.
+    /// Bytes of heap memory it owns. The layout's files are the torrent's, which counts them.
     pub fn heap_bytes(&self) -> u64 {
         use apitorrent_memory::heap;
         let partial: u64 = self
@@ -209,18 +271,17 @@ impl Picker {
                 heap::vec(&p.blocks) + requesters
             })
             .sum();
-        self.layout.heap_bytes()
-            + self.have.heap_bytes()
+        self.have.heap_bytes()
             + self.held.heap_bytes()
-            + heap::vec(&self.priority)
-            + heap::vec(&self.availability)
+            + self.priority.heap_bytes()
+            + self.availability.heap_bytes()
             + heap::map(&self.partial)
             + partial
             + heap::vec(&self.order)
-            + heap::vec(&self.pos)
+            + self.pos.heap_bytes()
             + heap::vec(&self.bucket_start)
             + self.file_order.as_ref().map_or(0, heap::vec)
-            + heap::vec(&self.tier)
+            + self.tier.heap_bytes()
             + heap::vec(&self.file_missing)
             + heap::vec(&self.completed)
             + heap::vec(&self.streams)
@@ -234,15 +295,16 @@ impl Picker {
         let mut p = Self {
             layout,
             have,
-            priority: vec![DEFAULT_PRIORITY; n as usize],
-            availability: vec![0; n as usize],
+            priority: PerPiece::new(n, DEFAULT_PRIORITY),
+            availability: PerPiece::new(n, 0),
+            available: 0,
             seeds: 0,
             partial: HashMap::new(),
             order: Vec::new(),
-            pos: vec![NOT_IN_ORDER; n as usize],
+            pos: PerPiece::new(n, NOT_IN_ORDER),
             bucket_start: Vec::new(),
             file_order: None,
-            tier: vec![0; n as usize],
+            tier: PerPiece::new(n, 0),
             file_missing: Vec::new(),
             completed: Vec::new(),
             streams: Vec::new(),
@@ -406,22 +468,23 @@ impl Picker {
         self.tier.fill(0);
         if let Some(order) = &self.file_order {
             let last = u8::try_from(TIERS - 1).expect("fits");
-            self.tier.fill(last);
+            let mut tiers = vec![last; self.layout.piece_count() as usize];
             let open = order.iter().filter(|&&f| self.file_missing[f] > 0);
             for (place, &f) in open.take(usize::from(last)).enumerate() {
                 let place = u8::try_from(place).expect("fits");
                 for p in self.layout.file_pieces(f) {
-                    let t = &mut self.tier[p as usize];
+                    let t = &mut tiers[p as usize];
                     *t = (*t).min(place);
                 }
             }
+            self.tier.set_each(tiers);
         }
         self.rebuild_order();
     }
 
     /// Whether we still want piece `piece`.
     pub fn is_wanted(&self, piece: u32) -> bool {
-        !self.have.get(piece) && self.priority[piece as usize] > 0
+        !self.have.get(piece) && self.priority.get(piece) > 0
     }
 
     /// Whether every piece with non-zero priority is complete.
@@ -437,7 +500,7 @@ impl Picker {
     fn recount(&mut self) {
         let (mut total, mut have) = (0, 0);
         for p in 0..self.layout.piece_count() {
-            if self.priority[p as usize] > 0 {
+            if self.priority.get(p) > 0 {
                 total += 1;
                 have += u32::from(self.have.get(p));
             }
@@ -451,7 +514,7 @@ impl Picker {
         if !self.have.set(piece) {
             return;
         }
-        if self.priority[piece as usize] > 0 {
+        if self.priority.get(piece) > 0 {
             self.wanted_have += 1;
         }
         let mut retier = false;
@@ -486,21 +549,21 @@ impl Picker {
     }
 
     pub fn availability(&self, piece: u32) -> u32 {
-        self.availability[piece as usize] + self.seeds
+        self.availability.get(piece) + self.seeds
     }
 
     pub fn priority(&self, piece: u32) -> u8 {
-        self.priority[piece as usize]
+        self.priority.get(piece)
     }
 
     pub fn set_priority(&mut self, piece: u32, prio: u8) {
         let prio = prio.min(MAX_PRIORITY);
-        if self.priority[piece as usize] == prio {
+        if self.priority.get(piece) == prio {
             return;
         }
         self.remove_from_order(piece);
-        let was_wanted = self.priority[piece as usize] > 0;
-        self.priority[piece as usize] = prio;
+        let was_wanted = self.priority.get(piece) > 0;
+        self.priority.set(piece, prio);
         let had = u32::from(self.have.get(piece));
         match (was_wanted, prio > 0) {
             (false, true) => {
@@ -518,10 +581,8 @@ impl Picker {
 
     /// Set many priorities at once; cheaper than repeated [`Picker::set_priority`].
     pub fn set_priorities(&mut self, prios: &[u8]) {
-        assert_eq!(prios.len(), self.priority.len());
-        for (p, &v) in self.priority.iter_mut().zip(prios) {
-            *p = v.min(MAX_PRIORITY);
-        }
+        self.priority
+            .set_each(prios.iter().map(|&v| v.min(MAX_PRIORITY)).collect());
         self.rebuild_order();
         self.recount();
     }
@@ -537,21 +598,26 @@ impl Picker {
     }
 
     pub fn peer_has(&mut self, piece: u32) {
-        self.availability[piece as usize] += 1;
-        let avail = self.availability[piece as usize];
-        if self.pos[piece as usize] != NOT_IN_ORDER && avail <= AVAILABILITY_CAP {
+        let avail = self.availability.get(piece) + 1;
+        self.availability.set(piece, avail);
+        self.available += 1;
+        if self.pos.get(piece) != NOT_IN_ORDER && avail <= AVAILABILITY_CAP {
             let key = self.key(piece);
             self.move_up(piece, key - 1);
         }
     }
 
     pub fn peer_lost(&mut self, piece: u32) {
-        let avail = self.availability[piece as usize];
+        let avail = self.availability.get(piece);
         if avail == 0 {
             return;
         }
-        self.availability[piece as usize] -= 1;
-        if self.pos[piece as usize] != NOT_IN_ORDER && avail <= AVAILABILITY_CAP {
+        self.availability.set(piece, avail - 1);
+        self.available -= 1;
+        if self.available == 0 {
+            self.availability.fill(0);
+        }
+        if self.pos.get(piece) != NOT_IN_ORDER && avail <= AVAILABILITY_CAP {
             let key = self.key(piece);
             self.move_down(piece, key + 1);
         }
@@ -628,7 +694,7 @@ impl Picker {
                 }
                 match self.partial.get(&piece) {
                     Some(part) if part.missing() && allowed(part) => {}
-                    None if started < max_new && self.pos[piece as usize] != NOT_IN_ORDER => {
+                    None if started < max_new && self.pos.get(piece) != NOT_IN_ORDER => {
                         self.start_piece(piece);
                         if exclusive {
                             self.partial.get_mut(&piece).expect("just started").owner = Some(peer);
@@ -756,7 +822,7 @@ impl Picker {
         let mut best = self.order.iter().copied().find(|&p| has.get(p));
         if self.first_last
             && let Some(edge) = self.next_edge(has)
-            && best.is_none_or(|b| self.priority[edge as usize] >= self.priority[b as usize])
+            && best.is_none_or(|b| self.priority.get(edge) >= self.priority.get(b))
         {
             best = Some(edge);
         }
@@ -766,7 +832,7 @@ impl Picker {
             .iter()
             .filter_map(|s| {
                 self.stream_order(s)
-                    .find(|&p| self.pos[p as usize] != NOT_IN_ORDER && has.get(p))
+                    .find(|&p| self.pos.get(p) != NOT_IN_ORDER && has.get(p))
             })
             .min_by_key(|&p| class(p));
         match (best, streamed) {
@@ -784,8 +850,8 @@ impl Picker {
                 let pieces = self.layout.file_pieces(f);
                 [pieces.start, pieces.end.saturating_sub(1)]
             })
-            .filter(|&p| self.pos[p as usize] != NOT_IN_ORDER && has.get(p))
-            .max_by_key(|&p| (self.priority[p as usize], std::cmp::Reverse(p)))
+            .filter(|&p| self.pos.get(p) != NOT_IN_ORDER && has.get(p))
+            .max_by_key(|&p| (self.priority.get(p), std::cmp::Reverse(p)))
     }
 
     /// The piece holding byte `byte` of file `file` (clamped to the file).
@@ -916,7 +982,7 @@ impl Picker {
     /// Drop a piece we had (it failed a recheck).
     pub fn mark_missing(&mut self, piece: u32) {
         if self.have.clear(piece) {
-            if self.priority[piece as usize] > 0 {
+            if self.priority.get(piece) > 0 {
                 self.wanted_have -= 1;
             }
             self.insert_into_order(piece);
@@ -949,14 +1015,14 @@ impl Picker {
 
     /// Where every piece stands, for display.
     pub fn piece_map(&self) -> PieceMap {
-        let mut pieces: Vec<u8> = (0..)
-            .zip(self.availability.iter().zip(&self.priority))
-            .map(|(p, (&peers, &priority))| {
+        let mut pieces: Vec<u8> = (0..self.layout.piece_count())
+            .map(|p| {
                 if self.have.get(p) {
                     PieceMap::HERE
-                } else if priority == 0 {
+                } else if self.priority.get(p) == 0 {
                     PieceMap::SKIPPED
                 } else {
+                    let peers = self.availability.get(p);
                     PieceMap::MISSING | u8::try_from(peers.min(63)).expect("at most 63")
                 }
             })
@@ -1021,10 +1087,10 @@ impl Picker {
     }
 
     fn key(&self, piece: u32) -> u32 {
-        let prio = u32::from(self.priority[piece as usize]);
+        let prio = u32::from(self.priority.get(piece));
         debug_assert!(prio > 0);
-        let tier = u32::from(self.tier[piece as usize]);
-        let avail = self.availability[piece as usize].min(AVAILABILITY_CAP);
+        let tier = u32::from(self.tier.get(piece));
+        let avail = self.availability.get(piece).min(AVAILABILITY_CAP);
         (u32::from(MAX_PRIORITY) - prio) * KEYS_PER_PRIORITY + tier * KEYS_PER_TIER + avail
     }
 
@@ -1042,7 +1108,7 @@ impl Picker {
         self.bucket_start = vec![0; KEY_COUNT + 1];
         let mut counts = vec![0u32; KEY_COUNT];
         for (i, &p) in pieces.iter().enumerate() {
-            self.pos[p as usize] = u32::try_from(i).expect("fits");
+            self.pos.set(p, u32::try_from(i).expect("fits"));
             counts[self.key(p) as usize] += 1;
         }
         let mut acc = 0;
@@ -1056,14 +1122,14 @@ impl Picker {
 
     fn place(&mut self, at: u32, piece: u32) {
         self.order[at as usize] = piece;
-        self.pos[piece as usize] = at;
+        self.pos.set(piece, at);
     }
 
     /// `piece` moved from bucket `old` to `old + 1`.
     fn move_up(&mut self, piece: u32, old: u32) {
         let old = old as usize;
         let last = self.bucket_start[old + 1] - 1;
-        let at = self.pos[piece as usize];
+        let at = self.pos.get(piece);
         let other = self.order[last as usize];
         self.place(at, other);
         self.place(last, piece);
@@ -1074,7 +1140,7 @@ impl Picker {
     fn move_down(&mut self, piece: u32, old: u32) {
         let old = old as usize;
         let first = self.bucket_start[old];
-        let at = self.pos[piece as usize];
+        let at = self.pos.get(piece);
         let other = self.order[first as usize];
         self.place(at, other);
         self.place(first, piece);
@@ -1082,7 +1148,7 @@ impl Picker {
     }
 
     fn insert_into_order(&mut self, piece: u32) {
-        if self.pos[piece as usize] != NOT_IN_ORDER || !self.in_order_set(piece) {
+        if self.pos.get(piece) != NOT_IN_ORDER || !self.in_order_set(piece) {
             return;
         }
         let key = self.key(piece) as usize;
@@ -1107,7 +1173,7 @@ impl Picker {
     }
 
     fn remove_from_order(&mut self, piece: u32) {
-        let at = self.pos[piece as usize];
+        let at = self.pos.get(piece);
         if at == NOT_IN_ORDER {
             return;
         }
@@ -1133,9 +1199,10 @@ impl Picker {
         self.bucket_start[KEY_COUNT] -= 1;
         debug_assert_eq!(hole as usize, self.order.len() - 1);
         self.order.pop();
-        self.pos[piece as usize] = NOT_IN_ORDER;
+        self.pos.set(piece, NOT_IN_ORDER);
         if self.order.is_empty() {
-            // Every bucket is empty again: give the table back, and the order's room.
+            // Every bucket is empty again: give the tables back, and the order's room.
+            self.pos.fill(NOT_IN_ORDER);
             self.bucket_start = Vec::new();
             self.order = Vec::new();
         }
@@ -1150,7 +1217,7 @@ impl Picker {
     #[cfg(test)]
     fn check_invariants(&self) {
         for (i, &p) in self.order.iter().enumerate() {
-            assert_eq!(self.pos[p as usize] as usize, i);
+            assert_eq!(self.pos.get(p) as usize, i);
             assert!(self.in_order_set(p), "piece {p} should not be in order");
             let k = self.key(p) as usize;
             assert!(
@@ -1252,6 +1319,33 @@ mod tests {
         p.set_priorities(&[1, 1, 1, 1]);
         assert_eq!(p.bucket_start.len(), KEY_COUNT + 1);
         p.check_invariants();
+    }
+
+    #[test]
+    fn a_seed_holds_no_table_per_piece() {
+        let n = 10_000;
+        let bits = u64::from(n / 8) * 2;
+        let mut p = Picker::new(layout(n, 32 * 1024), Bitfield::full(n), 7);
+        p.set_priorities(&vec![1; n as usize]);
+        p.set_file_order(Some(vec![0]));
+        assert!(p.heap_bytes() < bits + 256, "{}", p.heap_bytes());
+        assert_eq!(p.priority(9_999), 1);
+
+        // A peer with some of it brings the availability table, and takes it along.
+        let some = has(n, &[3, 4]);
+        p.peer_bitfield(&some);
+        p.peer_has(9_999);
+        assert_eq!([3, 5, 9_999].map(|q| p.availability(q)), [1, 0, 1]);
+        assert!(p.heap_bytes() > u64::from(n) * 4);
+        p.peer_lost(9_999);
+        p.peer_bitfield_lost(&some);
+        assert_eq!(p.availability(3), 0);
+        assert!(p.heap_bytes() < bits + 256, "{}", p.heap_bytes());
+
+        // A piece that goes missing is found again, and fetched.
+        p.mark_missing(9_999);
+        p.check_invariants();
+        assert_eq!(p.pick(1, &Bitfield::full(n), 1, usize::MAX)[0].piece, 9_999);
     }
 
     #[test]
@@ -1567,20 +1661,20 @@ mod tests {
     fn completed_files_are_reported_and_later_files_move_up() {
         let mut p = multi_file(10, 1);
         p.set_file_order(Some((0..10).collect()));
-        assert_eq!(p.tier[8], 7);
-        assert_eq!(p.tier[9], 7);
+        assert_eq!(p.tier.get(8), 7);
+        assert_eq!(p.tier.get(9), 7);
         p.mark_have(0);
         assert!(p.file_complete(0));
         assert!(!p.file_complete(1));
         assert_eq!(p.take_completed_files(), [0]);
         assert!(p.take_completed_files().is_empty());
-        assert_eq!(p.tier[1], 0);
-        assert_eq!(p.tier[7], 6);
-        assert_eq!(p.tier[8], 7);
+        assert_eq!(p.tier.get(1), 0);
+        assert_eq!(p.tier.get(7), 6);
+        assert_eq!(p.tier.get(8), 7);
         p.mark_missing(0);
         assert!(!p.file_complete(0));
-        assert_eq!(p.tier[0], 0);
-        assert_eq!(p.tier[7], 7);
+        assert_eq!(p.tier.get(0), 0);
+        assert_eq!(p.tier.get(7), 7);
         p.check_invariants();
     }
 
