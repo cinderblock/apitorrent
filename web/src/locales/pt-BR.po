@@ -88,6 +88,11 @@ msgstr "{0, plural, one {# intervalo de endereços} many {# de intervalos de end
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 msgstr "{0, plural, one {# cópia ({size}) pertence a torrents importados de outro cliente, que talvez ainda os esteja executando, então ela só é mesclada quando você pressiona Desduplicar agora.} many {# de cópias ({size}) pertencem a torrents importados de outro cliente, que talvez ainda os esteja executando, então elas só são mescladas quando você pressiona Desduplicar agora.} other {# cópias ({size}) pertencem a torrents importados de outro cliente, que talvez ainda os esteja executando, então elas só são mescladas quando você pressiona Desduplicar agora.}}"
 
+#. placeholder {0}: s.playing
+#: src/settings/media.ts
+msgid "{0, plural, one {# device is playing.} other {# devices are playing.}}"
+msgstr "{0, plural, one {# dispositivo está reproduzindo.} other {# dispositivos estão reproduzindo.} many {# de dispositivos estão reproduzindo.}}"
+
 #. placeholder {0}: saves.length
 #: src/desktop/SavesStatus.tsx
 msgid "{0, plural, one {# file saved} other {# files saved}}"
@@ -1091,6 +1096,10 @@ msgstr "{number} faltando"
 msgid "{number} not wanted"
 msgstr "{number} não desejados"
 
+#: src/settings/media.ts
+msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
+msgstr "{on} não foi encontrada, está inativa ou não tem endereço IPv4. As TVs poderão encontrar este servidor de novo quando {on} estiver ativa e tiver um endereço IPv4."
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
 msgstr "{otherErrors, plural, one {# erro em outros espaços} many {# de erros em outros espaços} other {# erros em outros espaços}}"
@@ -1672,6 +1681,10 @@ msgstr "+ Adicionar interface"
 msgid "+ Add rule"
 msgstr "+ Adicionar regra"
 
+#: src/settings/MediaCards.tsx
+msgid "+ Add server"
+msgstr "+ Adicionar servidor"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "+ Add watch folder"
 msgstr "+ Adicionar pasta monitorada"
@@ -2176,6 +2189,10 @@ msgstr "Adicionar pausado"
 msgid "Add peers"
 msgstr "Adicionar peers"
 
+#: src/settings/MediaCards.tsx
+msgid "Add server"
+msgstr "Adicionar servidor"
+
 #: src/desktop/ServersPage.tsx
 msgid "Add server…"
 msgstr "Adicionar servidor…"
@@ -2290,6 +2307,7 @@ msgstr "Adicionando…"
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/OtherMachine.tsx
+#: src/settings/MediaCards.tsx
 msgid "Address"
 msgstr "Endereço"
 
@@ -2576,6 +2594,10 @@ msgstr "outra versão está marcada"
 msgid "Another saved filter has this name."
 msgstr "Outro filtro salvo tem este nome."
 
+#: src/auth/AccountPage.tsx
+msgid "Another server (for TVs)"
+msgstr "Outro servidor (para TVs)"
+
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
 msgstr "responder a buscas de torrents e fornecer links para o servidor baixar"
@@ -2600,6 +2622,7 @@ msgstr "qualquer coisa"
 
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
+#: src/settings/MediaCards.tsx
 msgid "API token"
 msgstr "Token de API"
 
@@ -3130,6 +3153,7 @@ msgstr "Não pode ser usado"
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/BackupsCard.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
@@ -3381,6 +3405,14 @@ msgstr "Escolha a pasta em que ele vai ficar."
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "Escolha aqui as interfaces para os torrents deste espaço."
+
+#: src/settings/media.ts
+msgid "Choose the network your TVs are on, under Shared media."
+msgstr "Escolha a rede em que suas TVs estão, em “Mídia compartilhada”."
+
+#: src/settings/MediaCards.tsx
+msgid "Choose the network your TVs are on. Only devices on that network can connect."
+msgstr "Escolha a rede em que suas TVs estão. Só os dispositivos dessa rede podem se conectar."
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -4393,6 +4425,10 @@ msgstr "Nome de exibição <0>opcional</0>"
 msgid "Distribution"
 msgstr "Distribuição"
 
+#: src/settings/MediaCards.tsx
+msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
+msgstr "O DLNA não tem login. Qualquer pessoa na rede escolhida pode ver e reproduzir o que é compartilhado, sem senha."
+
 #: src/settings/networks.ts
 msgid "DNS lookups on {name} go to {servers}."
 msgstr "As consultas DNS em {name} vão para {servers}."
@@ -4924,6 +4960,11 @@ msgstr "Todos os que podem entrar neste servidor"
 msgid "Everything"
 msgstr "Tudo"
 
+#: src/settings/MediaCards.tsx
+msgctxt "what is shared"
+msgid "Everything"
+msgstr "Tudo"
+
 #: src/components/memory.ts
 msgid "Everything else"
 msgstr "Todo o resto"
@@ -5104,6 +5145,10 @@ msgstr "Os arquivos que você remove podem ir para a lixeira deste computador."
 #: src/components/chartMenuModel.tsx
 msgid "Filled area"
 msgstr "Área preenchida"
+
+#: src/settings/MediaCards.tsx
+msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "Filmes, músicas e imagens dos seus torrents, para as TVs, os consoles e os players da sua rede, e para seus outros servidores apitorrent."
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -5328,6 +5373,10 @@ msgstr "Para todos os torrents juntos. Deixe em branco para não ter limite."
 #: src/settings/NetworkCard.tsx
 msgid "For an interface with its own forwarded port, as some VPN providers assign. Leave empty to use the server's peer port."
 msgstr "Para uma interface com porta encaminhada própria, como alguns provedores de VPN atribuem. Deixe em branco para usar a porta de peers do servidor."
+
+#: src/auth/AccountPage.tsx
+msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Network → Shared media, and nothing else."
+msgstr "Para outro servidor apitorrent que mostra a mídia deste servidor em TVs. Ele pode ler o que é compartilhado em Configurações → Rede → Mídia compartilhada, e nada mais."
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -5768,6 +5817,10 @@ msgstr "Inativo"
 msgid "If the files are in another folder, set the path in Options."
 msgstr "Se os arquivos estiverem em outra pasta, defina o caminho em Opções."
 
+#: src/settings/MediaCards.tsx
+msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
+msgstr "Se o servidor tiver um firewall, permita esta porta TCP e a porta UDP 1900 a partir da sua rede."
+
 #: src/settings/RestoreBackup.tsx
 msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
 msgstr "Se seus arquivos foram movidos para outra pasta, digite o novo caminho abaixo e depois escolha “Verificar pastas”."
@@ -6053,6 +6106,10 @@ msgstr "Está vazio."
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
 msgstr "Ele não está vinculado a uma chave do servidor (confia no servidor por meio de uma autoridade certificadora)."
 
+#: src/settings/MediaCards.tsx
+msgid "It must start with https://"
+msgstr "Ele precisa começar com https://"
+
 #: src/components/ArchiveRows.tsx
 msgid "It needs a password."
 msgstr "Precisa de uma senha."
@@ -6088,6 +6145,10 @@ msgstr "A unidade dele tem menos que esta quantidade de GiB livres"
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
 msgstr "Os arquivos dele ficam no disco."
+
+#: src/settings/MediaCards.tsx
+msgid "Its media can't be shown: {problem}"
+msgstr "Não foi possível mostrar a mídia dele: {problem}"
 
 #: src/components/DetailPane.tsx
 msgid "its own"
@@ -6396,6 +6457,7 @@ msgstr "Rótulo: {label}"
 
 #: src/components/ImportWizardOptions.tsx
 #: src/components/Sidebar.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "Labels"
 msgstr "Rótulos"
@@ -6737,6 +6799,7 @@ msgstr "Carregando a lista pela primeira vez."
 #: src/desktop/ServerSwitcher.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Loading…"
 msgstr "Carregando…"
@@ -6931,6 +6994,14 @@ msgstr "Máx. de peers"
 #: src/format.ts
 msgid "Mbps"
 msgstr "Mbps"
+
+#: src/settings/MediaCards.tsx
+msgid "Media from other servers"
+msgstr "Mídia de outros servidores"
+
+#: src/settings/MediaCards.tsx
+msgid "Media server for TVs (DLNA)"
+msgstr "Servidor de mídia para TVs (DLNA)"
 
 #: src/state/chartOptions.ts
 msgctxt "chart height"
@@ -7242,6 +7313,7 @@ msgstr "Deve ficar dentro das raízes de armazenamento de {name}: <0>{storageRoo
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
@@ -7322,6 +7394,7 @@ msgstr "Precisa de atenção"
 msgid "needs fixing"
 msgstr "precisa de correção"
 
+#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "Rede"
@@ -7333,6 +7406,10 @@ msgstr "Acesso pela rede"
 #: src/desktop/ServersPage.tsx
 msgid "Network access failed: {error}"
 msgstr "O acesso pela rede falhou: {error}"
+
+#: src/settings/MediaCards.tsx
+msgid "Network interface for TVs"
+msgstr "Interface de rede para TVs"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Network interface settings won’t be replaced."
@@ -8014,6 +8091,11 @@ msgstr "Nota (para quem é; só administradores a veem)"
 msgid "nothing"
 msgstr "nada"
 
+#: src/settings/MediaCards.tsx
+msgctxt "what is shared"
+msgid "Nothing"
+msgstr "Nada"
+
 #: src/components/TorrentSearch.tsx
 msgid "Nothing found for “{query}”."
 msgstr "Nada encontrado para “{query}”."
@@ -8029,6 +8111,10 @@ msgstr "Nada dentro."
 #: src/components/OtherMachine.tsx
 msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr "Nada é excluído em {host}, e nada é baixado de novo."
+
+#: src/settings/MediaCards.tsx
+msgid "Nothing is shared yet, so TVs see an empty server."
+msgstr "Nada é compartilhado ainda, então as TVs veem um servidor vazio."
 
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
@@ -8141,6 +8227,10 @@ msgstr "Em espera: os torrents só a usam enquanto nenhuma interface principal p
 msgid "On the backup, {name}"
 msgstr "Na reserva, {name}"
 
+#: src/settings/MediaCards.tsx
+msgid "On the other server, open Settings → Network → Shared media, choose what to share, and leave DLNA off. Then create an API token on its Account page, and choose \"Another server (for TVs)\". It can read shared media and nothing else."
+msgstr "No outro servidor, abra Configurações → Rede → Mídia compartilhada, escolha o que compartilhar e deixe o DLNA desligado. Depois, crie um token de API na página Conta dele e escolha “Outro servidor (para TVs)”. Ele pode ler a mídia compartilhada e nada mais."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
 msgstr "No servidor"
@@ -8228,6 +8318,10 @@ msgstr "Só para este navegador ou aplicativo; ao mudar o idioma, a página é r
 #: src/desktop/ProfileEditor.tsx
 msgid "Only if no accounts exist"
 msgstr "Só se não existirem contas"
+
+#: src/settings/MediaCards.tsx
+msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
+msgstr "Só se o outro servidor usar um certificado autoassinado. O código fica lá, em Configurações → HTTPS."
 
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
@@ -8450,6 +8544,7 @@ msgid "pairing code"
 msgstr "código de pareamento"
 
 #: src/components/TlsSection.tsx
+#: src/settings/MediaCards.tsx
 msgid "Pairing code"
 msgstr "Código de pareamento"
 
@@ -8864,6 +8959,7 @@ msgstr "Política"
 
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "Port"
 msgstr "Porta"
@@ -9324,6 +9420,7 @@ msgstr "controle remoto"
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/plugins/SchemaForm.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpacesPage.tsx
@@ -9336,6 +9433,7 @@ msgstr "Remover {displayName}"
 
 #: src/components/AddTorrent.tsx
 #: src/desktop/ServersPage.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
 msgstr "Remover {name}"
@@ -10133,6 +10231,7 @@ msgid "Seed until a ratio or a time, then…"
 msgstr "Semear até um ratio ou um tempo, depois…"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/MediaCards.tsx
 msgid "Seedbox"
 msgstr "Seedbox"
 
@@ -10280,6 +10379,10 @@ msgstr "Separe as tags com vírgulas ou Enter. As tags existentes são mantidas.
 #: src/settings/OtherSections.tsx
 msgid "Separate windows"
 msgstr "Janelas separadas"
+
+#: src/settings/MediaCards.tsx
+msgid "Separated by commas. Each is a folder on the TV."
+msgstr "Separados por vírgulas. Cada um é uma pasta na TV."
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/ImportWizardOptions.tsx
@@ -10490,9 +10593,21 @@ msgstr "Compartilhado por todos os espaços; um administrador do servidor o gere
 msgid "Shared by the group's torrents"
 msgstr "Compartilhados pelos torrents do grupo"
 
+#: src/settings/MediaCards.tsx
+msgid "Shared from {space}"
+msgstr "Compartilhado de {space}"
+
 #: src/settings/model.ts
 msgid "Shared limits for torrents by label"
 msgstr "Limites compartilhados para torrents, por rótulo"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared media"
+msgstr "Mídia compartilhada"
+
+#: src/auth/AccountPage.tsx
+msgid "Shared media (read only)"
+msgstr "Mídia compartilhada (somente leitura)"
 
 #: src/components/AddTorrent.tsx
 msgid "Sharing files that are on the server?"
@@ -10584,6 +10699,10 @@ msgstr "Mostrar ou ocultar atalhos de teclado"
 #: src/settings/PeerCountriesCard.tsx
 msgid "Show peers' countries"
 msgstr "Mostrar os países dos peers"
+
+#: src/settings/MediaCards.tsx
+msgid "Show shared media from your other apitorrent servers, such as a seedbox, each as a folder on your TV. Files play through this server, which keeps no copy. Changes here apply at once."
+msgstr "Mostra a mídia compartilhada dos seus outros servidores apitorrent, como uma seedbox, cada um como uma pasta na TV. Os arquivos são reproduzidos por meio deste servidor, que não guarda nenhuma cópia. As mudanças aqui valem na hora."
 
 #: src/rules/CleanupEditor.tsx
 msgid "Show what matches now"
@@ -10777,6 +10896,10 @@ msgstr "Alguns são privados. Muitos trackers privados só permitem os clientes 
 #: src/settings/RestoreBackup.tsx
 msgid "Some backup folders aren't on this server. If your files moved, enter their new paths below, then choose “Check folders”."
 msgstr "Algumas pastas do backup não estão neste servidor. Se seus arquivos foram movidos, digite os novos caminhos abaixo e depois escolha “Verificar pastas”."
+
+#: src/settings/MediaCards.tsx
+msgid "Some labels"
+msgstr "Alguns rótulos"
 
 #: src/settings/ServerSections.tsx
 msgid "Some networks throttle or block plain BitTorrent traffic."
@@ -11459,6 +11582,10 @@ msgstr "A pasta não está vazia."
 msgid "The folder must be inside one of the space's storage folders: {roots}"
 msgstr "A pasta deve estar dentro de uma das pastas de armazenamento do espaço: {roots}"
 
+#: src/settings/MediaCards.tsx
+msgid "The folder name shown on your TV"
+msgstr "O nome da pasta que aparece na TV"
+
 #: src/components/unpackModel.ts
 msgid "The folder to unpack to must be a full path: {to}"
 msgstr "A pasta para onde extrair deve ser um caminho completo: {to}"
@@ -11480,8 +11607,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "A importação encontra {clients} neste servidor e mantém os arquivos, o progresso e os rótulos de cada torrent."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
-msgstr "A interface que os torrents usam, portas, descoberta de peers, trackers a adicionar, conexões, criptografia, proxy e países dos peers"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, peer countries, and media for TVs"
+msgstr "A interface que os torrents usam, portas, descoberta de peers, trackers a adicionar, conexões, criptografia, proxy, países dos peers e mídia para TVs"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -11634,6 +11761,10 @@ msgstr "O servidor não oferece HTTPS por conta própria. Se você o acessa por 
 #: src/desktop/DesktopProblem.tsx
 msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
 msgstr "O servidor ainda não tem contas. Abra Servidores para se registrar com o token de inicialização dele, ou abra antes em um navegador o link de configuração que ele mostrou."
+
+#: src/settings/MediaCards.tsx
+msgid "The server has no network interface with an IPv4 address."
+msgstr "O servidor não tem nenhuma interface de rede com endereço IPv4."
 
 #: src/desktop/DesktopProblem.tsx
 msgid "The server is asking for a password, which the desktop app doesn't use. Open Servers, edit this server, and sign in as a device."
@@ -11906,6 +12037,10 @@ msgstr "Este convite dá a função de administrador do servidor, por isso só p
 #: src/components/AddPeers.tsx
 msgid "This is a private torrent. Its peers come only from its trackers, so you can't add peers manually."
 msgstr "Este é um torrent privado. Os peers dele vêm apenas dos seus trackers, então não é possível adicionar peers manualmente."
+
+#: src/settings/media.ts
+msgid "This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers."
+msgstr "Este é um endereço público da internet. Só os dispositivos dessa rede podem se conectar, mas em um data center eles podem ser servidores de outras pessoas."
 
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
@@ -12299,8 +12434,8 @@ msgid "Tracker passkeys"
 msgstr "Passkeys de trackers"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
-msgstr "tracker trackers anúncio announce lista adicionar padrão novos torrents nível tier interface vincular bind adaptador wireguard openvpn tun kill switch dns porta de peers port dht udp tcp utp lsd descoberta de peers locais upnp nat-pmp natpmp encaminhamento de portas port forwarding roteador router conexões semiabertas half open criptografia encryption mse ofuscação proxy socks socks4 socks5 http vpn anônimo forçar país países geoip geolocalização bandeira banco de dados"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database dlna upnp av tv tvs television console media server share shared films movies music pictures stream play other servers"
+msgstr "tracker trackers anúncio announce lista adicionar padrão novos torrents nível tier interface vincular bind adaptador wireguard openvpn tun kill switch dns porta de peers port dht udp tcp utp lsd descoberta de peers locais upnp nat-pmp natpmp encaminhamento de portas port forwarding roteador router conexões semiabertas half open criptografia encryption mse ofuscação proxy socks socks4 socks5 http vpn anônimo forçar país países geoip geolocalização bandeira banco de dados dlna upnp av tv tvs televisão televisor console servidor mídia media server compartilhar compartilhado filmes músicas imagens reproduzir outros servidores"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12452,6 +12587,26 @@ msgstr "ativar e desativar os limites de velocidade alternativos de todo o servi
 #: src/components/StatusTips.tsx
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "Desativado enquanto o proxy forçado está ativo. Volta ao reiniciar, depois que o proxy forçado for desativado."
+
+#: src/settings/media.ts
+msgid "TVs can find this server now. Its address is {address}."
+msgstr "As TVs já podem encontrar este servidor. O endereço dele é {address}."
+
+#: src/settings/media.ts
+msgid "TVs can't find this server: {why}. apitorrent keeps trying."
+msgstr "As TVs não conseguem encontrar este servidor: {why}. O apitorrent continua tentando."
+
+#: src/settings/MediaCards.tsx
+msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
+msgstr "As TVs ainda não veem estes servidores: “Servidor de mídia para TVs (DLNA)”, acima, está desligado."
+
+#: src/settings/MediaCards.tsx
+msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
+msgstr "As TVs não verão mais a mídia dele aqui. O token continua funcionando até você revogá-lo naquele servidor."
+
+#: src/settings/MediaCards.tsx
+msgid "TVs, consoles, and players such as VLC find this server automatically. Files are sent as they are, so a TV plays only the formats it supports."
+msgstr "TVs, consoles e players como o VLC encontram este servidor automaticamente. Os arquivos são enviados como são, então uma TV só reproduz os formatos que aceita."
 
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
@@ -13104,6 +13259,10 @@ msgstr "O que é “Que agora é”?"
 msgid "What is a leftover .torrent file?"
 msgstr "O que é uma sobra de arquivo .torrent?"
 
+#: src/settings/MediaCards.tsx
+msgid "What is shared"
+msgstr "O que é compartilhado"
+
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
 msgstr "O que ela fez"
@@ -13119,6 +13278,10 @@ msgstr "O que fazer com eles"
 #: src/components/CreateTorrent.tsx
 msgid "What to share"
 msgstr "O que compartilhar"
+
+#: src/settings/MediaCards.tsx
+msgid "What TVs call this server"
+msgstr "Como as TVs chamam este servidor"
 
 #: src/components/OtherMachine.tsx
 msgid "What was copied is kept. Sign in again to continue."

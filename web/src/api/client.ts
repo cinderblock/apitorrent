@@ -21,6 +21,9 @@ import type { TorrentSettings } from "./generated/TorrentSettings";
 import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
+import type { AddMediaServerRequest } from "./generated/AddMediaServerRequest";
+import type { MediaServer } from "./generated/MediaServer";
+import type { MediaStatus } from "./generated/MediaStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SearchSources } from "./generated/SearchSources";
 import type { SearchState } from "./generated/SearchState";
@@ -422,6 +425,15 @@ export const api = {
   /** Delete held copies of deselected files; all of them when `files` is omitted. */
   releaseHeld: (id: string, files?: number[]) =>
     request<void>("POST", `/torrents/${enc(id)}/held/release`, { files: files ?? null }),
+};
+
+/** `/api/v1/media`: the media server for TVs, and the other servers whose media it shows
+    (server admins only). */
+export const mediaApi = {
+  status: () => request<MediaStatus>("GET", "/media/status"),
+  /** The server is asked first, so a wrong address or token is refused. */
+  addServer: (req: AddMediaServerRequest) => request<MediaServer>("POST", "/media/servers", req),
+  removeServer: (id: string) => request<void>("DELETE", `/media/servers/${enc(id)}`),
 };
 
 /** `/api/v1/library`: dedupe and library folders (server admins only). */
