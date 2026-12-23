@@ -564,6 +564,7 @@ pub(crate) enum Command {
     SetSpace(EntryKey, Option<String>),
     SetCertificate(EntryKey, Option<Box<PeerCertificate>>),
     SetVia(EntryKey, Via),
+    SetApart(EntryKey),
     SetTrackers(EntryKey, Vec<Vec<String>>),
     AddEntry(Box<EntryParams>),
     RemoveEntry(EntryKey),
@@ -1014,6 +1015,12 @@ impl TorrentHandle {
     /// Move an entry to other networks. What it has open on those it leaves is closed.
     pub async fn set_via(&self, entry: EntryKey, via: Via) {
         self.command(Command::SetVia(entry, via)).await;
+    }
+
+    /// The torrent is on the ordinary network somewhere else: if the entry is
+    /// [`Via::I2p`], make it [`Via::I2pApart`].
+    pub async fn set_apart(&self, entry: EntryKey) {
+        self.command(Command::SetApart(entry)).await;
     }
 
     /// Replace one entry's announce tiers. Trackers it keeps carry on where they were (no
@@ -2799,7 +2806,11 @@ impl TorrentActor {
                             .tracker_session
                             .as_ref()
                             .and_then(TrackerSession::take);
-                        let entry = Entry::new(*params, &self.torrent, &self.keys, &self.shared);
+                        let mut entry =
+                            Entry::new(*params, &self.torrent, &self.keys, &self.shared);
+                        if let Some(carried) = &carried {
+                            entry.tenant = carried.tenant(&entry.tenant);
+                        }
                         self.entries.push(entry);
                         self.claim();
                         // A magnet link's fetch that finished after another entry had
@@ -2911,6 +2922,14 @@ impl TorrentActor {
                 Command::SetCertificate(key, certificate) => {
                     self.set_certificate(key, certificate.as_deref());
                     self.publish_stats();
+                }
+                Command::SetApart(key) => {
+                    let there = |e: &&Entry| e.tenant.via() == Via::I2p;
+                    if let Some(e) = self.entry(key).filter(there) {
+                        e.tenant.set_via(Via::I2pApart);
+                        self.claim();
+                        self.entries_moved();
+                    }
                 }
                 Command::SetVia(key, via) => {
                     if let Some(e) = self.entry_mut(key) {
@@ -3043,6 +3062,7 @@ impl TorrentActor {
         let Some(e) = self.entries.iter_mut().find(|e| e.key == key) else {
             return; // dropped: the trackers are told `stopped`
         };
+        e.tenant = carried.tenant(&e.tenant);
         let (voices, mut answers) = carried.adopt();
         let totals = e.totals();
         let stops = e.voices.carry_on(voices, &e.route, Instant::now(), totals);
@@ -3050,6 +3070,7 @@ impl TorrentActor {
         for out in stops {
             self.spawn_announce(key, out, false);
         }
+        self.claim();
         let tx = self.tx.clone();
         tokio::spawn(async move {
             while let Some((voice, job, result)) = answers.recv().await {
@@ -3241,7 +3262,7 @@ impl TorrentActor {
         let mut on_i2p = None;
         for addr in peers {
             if addr.socket().is_none() {
-                let known = on_i2p.get_or_insert_with(|| self.known_on_i2p());
+                let known = on_i2p.get_or_insert_with(|| self.known_on_i2p(MOST_ON_I2P));
                 if *known >= MOST_ON_I2P {
                     continue;
                 }
@@ -3253,8 +3274,23 @@ impl TorrentActor {
         }
     }
 
-    fn known_on_i2p(&self) -> usize {
-        self.known.iter().filter(|a| a.socket().is_none()).count()
+    /// How many peers on I2P it keeps track of. From `full` on, it first forgets the ones that
+    /// can't be reached, or have left. Those who are still there are named again.
+    fn known_on_i2p(&mut self, full: usize) -> usize {
+        let on_i2p = |a: &&PeerAddr| a.socket().is_none();
+        let known = self.known.iter().filter(on_i2p).count();
+        if known < full {
+            return known;
+        }
+        let (retry_at, known) = (&mut self.retry_at, &mut self.known);
+        self.candidates.retain(|(a, _)| {
+            let gone = a.socket().is_none() && retry_at.remove(a).is_some();
+            if gone {
+                known.remove(a);
+            }
+            !gone
+        });
+        self.known.iter().filter(on_i2p).count()
     }
 
     fn add_by_hand(&mut self, entry: EntryKey, peers: &[PeerAddr]) -> Vec<ByHand> {
@@ -3545,7 +3581,7 @@ impl TorrentActor {
             let half_open = if ordinary {
                 &self.shared.half_open
             } else {
-                &self.shared.i2p().half_open
+                self.shared.i2p().half_open(&uplink)
             };
             let Some(half_open) = half_open.try_acquire() else {
                 if ordinary {
@@ -4199,7 +4235,7 @@ impl TorrentActor {
             } => {
                 let from_there = peer.addr.socket().is_none();
                 let room = if from_there && !self.torrent.info.private {
-                    MOST_BY_I2P_PEX.saturating_sub(self.known_on_i2p())
+                    MOST_BY_I2P_PEX.saturating_sub(self.known_on_i2p(MOST_BY_I2P_PEX))
                 } else {
                     0
                 };

@@ -613,15 +613,78 @@ async fn moved_to_i2p_it_drops_what_it_was_asking_for() {
     let slow = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/announce", slow.local_addr().unwrap());
     let t = sample(&world, "open.bin", &[&url]).fetch(&s, Via::Internet);
-    let (mut asked, _) = slow.accept().await.unwrap();
-    let mut request = [0; 4096];
-    assert_ne!(asked.read(&mut request).await.unwrap(), 0);
+    let request = asked(&slow).await;
     t.set_via(0, Via::I2p).await;
-    let closed = tokio::time::timeout(QUIET, asked.read(&mut request)).await;
+    hung_up(request).await;
+}
+
+/// The next request to a tracker that never answers. Goodbyes are still sent after a move, so
+/// they don't count.
+async fn asked(tracker: &TcpListener) -> TcpStream {
+    loop {
+        let (mut request, _) = tokio::time::timeout(PATIENCE, tracker.accept())
+            .await
+            .expect("a request")
+            .unwrap();
+        let mut said = [0; 4096];
+        let n = request.read(&mut said).await.unwrap();
+        assert_ne!(n, 0);
+        if !String::from_utf8_lossy(&said[..n]).contains("event=stopped") {
+            return request;
+        }
+    }
+}
+
+async fn hung_up(mut request: TcpStream) {
+    let closed = tokio::time::timeout(QUIET, request.read(&mut [0; 4096])).await;
     assert!(
         matches!(closed.expect("it is still waiting"), Ok(0) | Err(_)),
         "it said more"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_moved_magnet_link_drops_what_it_was_asking_for() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let (a, b) = (
+        session(&world, &router).await,
+        session(&world, &router).await,
+    );
+    let slow = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let open = sample(&world, "open.bin", &[]);
+    let link = |more: &str| {
+        let (hash, tracker) = (hash_of(&open), slow.local_addr().unwrap());
+        let uri = format!("magnet:?xt=urn:btih:{hash}&tr=http://{tracker}/announce{more}");
+        Magnet::parse(&uri).unwrap()
+    };
+
+    // While it is being fetched.
+    let fetch = b.fetch_metadata(&link(""), None, Via::Internet);
+    let request = asked(&slow).await;
+    let announce = fetch.announce_handle();
+    drop(fetch);
+    announce.moved(Via::I2pApart);
+    hung_up(request).await;
+
+    // Once it is a torrent, which carries on with the request.
+    open.seed(&a, Via::Internet).await;
+    let peer = format!("&x.pe={}", a.listen_addr());
+    let mut fetch = b.fetch_metadata(&link(&peer), None, Via::Internet);
+    let request = asked(&slow).await;
+    let fetched = tokio::time::timeout(PATIENCE, fetch.wait())
+        .await
+        .expect("the metadata arrives")
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap().keep();
+    let t = b
+        .add_torrent(AddTorrent {
+            tracker_session: Some(fetched.trackers),
+            ..AddTorrent::new(open.torrent.clone(), dir)
+        })
+        .unwrap();
+    t.set_via(0, Via::I2p).await;
+    hung_up(request).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -654,10 +717,7 @@ async fn made_up_peers_on_i2p_hold_up_nobody_else() {
     let (mut stream, _, ext) = liar.meet(hash_of(&one)).await;
     let pex = ext.id_of(names::I2P_PEX).unwrap();
     router.keep_waiting();
-    let tried = || {
-        let connects = |l: &&String| l.starts_with("STREAM CONNECT");
-        router.log().iter().filter(connects).count()
-    };
+    let tried = || connects(&router);
     let before = tried();
     for n in 0..20 {
         let lies = I2pPexMessage {
@@ -676,6 +736,58 @@ async fn made_up_peers_on_i2p_hold_up_nobody_else() {
     tokio::time::timeout(PATIENCE, honest.meet(hash_of(&two)))
         .await
         .expect("another torrent connects");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_one_address_waits_for_does_not_show_at_the_other() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = session(&world, &router).await;
+    router.keep_waiting();
+    // The third torrent finds no room, and the one at the other address does.
+    for (n, via, expected) in [
+        (0, Via::I2p, 16),
+        (1, Via::I2p, 32),
+        (2, Via::I2p, 32),
+        (3, Via::Both, 48),
+    ] {
+        let t = sample(&world, &format!("{n}.bin"), &[]).fetch(&s, via);
+        t.add_peers((0..20).map(|m| nobody([n, m]))).await;
+        eventually("it tries them", || connects(&router) == expected).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(connects(&router), expected, "torrent {n}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn peers_on_i2p_that_are_gone_make_room_for_others() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = session(&world, &router).await;
+    s.set_connection_limits(0, 0, 0);
+    let one = sample(&world, "one.bin", &[]);
+    let honest = Puppet::new(&router).await;
+    let t = one.fetch(&s, Via::I2p);
+    t.add_peers((0..1000u16).map(|n| nobody(n.to_be_bytes())))
+        .await;
+    eventually("it tries them all", || connects(&router) >= 1000).await;
+    // The last of them may still be on their way.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    t.add_peers([honest.address()]).await;
+    tokio::time::timeout(PATIENCE, honest.meet(hash_of(&one)))
+        .await
+        .expect("it connects to one that is there");
+}
+
+/// A made-up peer on I2P.
+fn nobody(n: [u8; 2]) -> PeerAddr {
+    DestHash([n; 16].concat().try_into().unwrap()).into()
+}
+
+/// How many connections the router was asked for.
+fn connects(router: &TestRouter) -> usize {
+    let connects = |l: &&String| l.starts_with("STREAM CONNECT");
+    router.log().iter().filter(connects).count()
 }
 
 /// A peer on I2P that is played by hand.

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use apitorrent_engine as engine;
 use apitorrent_engine::{I2pAddress, I2pConfig, I2pKeys, I2pReport, I2pRouter, I2pTunnels, Via};
 use apitorrent_i2p::{is_i2p_host, is_i2p_url};
-use apitorrent_metainfo::Magnet;
+use apitorrent_metainfo::{InfoHashes, Magnet, Sha1Hash};
 use apitorrent_types::Settings;
 use apitorrent_types::i2p::{I2pSettings, I2pState, I2pStatus, TorrentNetwork};
 
@@ -166,32 +166,43 @@ impl I2pKeys for StoredKeys {
     }
 }
 
-/// The torrents we have been on the ordinary network with, by id: those stored that way, and
-/// every one since the start. Whoever saw one there can link our I2P address for it to us.
+/// The torrents we have been on the ordinary network with: those stored that way, and every one
+/// since the start. Whoever saw one there can link our I2P address for it to us. By each hash it
+/// goes by there, since a hybrid torrent has two, and a magnet link may have either.
 #[derive(Debug)]
-pub(crate) struct SeenOnInternet(Mutex<HashSet<String>>);
+pub(crate) struct SeenOnInternet(Mutex<HashSet<Sha1Hash>>);
 
 impl SeenOnInternet {
-    pub(crate) fn new(ids: HashSet<String>) -> Self {
-        Self(Mutex::new(ids))
+    pub(crate) fn new(torrents: impl IntoIterator<Item = InfoHashes>) -> Self {
+        Self(Mutex::new(torrents.into_iter().flat_map(names).collect()))
     }
 
-    fn add(&self, id: &str) -> bool {
-        let mut ids = self.0.lock().expect("lock poisoned");
-        !ids.contains(id) && ids.insert(id.to_owned())
+    /// Whether some of it is new.
+    fn add(&self, torrent: InfoHashes) -> bool {
+        let mut seen = self.0.lock().expect("lock poisoned");
+        let before = seen.len();
+        seen.extend(names(torrent));
+        seen.len() > before
     }
 
-    fn has(&self, id: &str) -> bool {
-        self.0.lock().expect("lock poisoned").contains(id)
+    fn has(&self, torrent: InfoHashes) -> bool {
+        let seen = self.0.lock().expect("lock poisoned");
+        names(torrent).any(|h| seen.contains(&h))
     }
+}
+
+/// What a torrent goes by among peers and trackers.
+fn names(torrent: InfoHashes) -> impl Iterator<Item = Sha1Hash> {
+    let v2 = torrent.get_v2().map(|h| h.truncated());
+    torrent.get_v1().into_iter().chain(v2)
 }
 
 impl Core {
     /// How a torrent that is on `network` gets there.
-    pub(crate) fn via(&self, id: &str, network: TorrentNetwork) -> Via {
+    pub(crate) fn via(&self, torrent: InfoHashes, network: TorrentNetwork) -> Via {
         match network {
             TorrentNetwork::Internet => Via::Internet,
-            TorrentNetwork::I2p if self.inner.seen_on_internet.has(id) => Via::I2pApart,
+            TorrentNetwork::I2p if self.inner.seen_on_internet.has(torrent) => Via::I2pApart,
             TorrentNetwork::I2p => Via::I2p,
             TorrentNetwork::Both => Via::Both,
         }
@@ -199,12 +210,15 @@ impl Core {
 
     /// The same, for one that is about to go there. The first time on the ordinary network,
     /// other spaces' entries of it that are only on I2P leave the address we have for those.
-    pub(crate) fn enter(&self, id: &str, network: TorrentNetwork) -> Via {
-        if network != TorrentNetwork::I2p && self.inner.seen_on_internet.add(id) {
+    /// One that starts meanwhile asks [`Self::via`] again once it can be found here.
+    pub(crate) fn enter(&self, torrent: InfoHashes, network: TorrentNetwork) -> Via {
+        if network != TorrentNetwork::I2p && self.inner.seen_on_internet.add(torrent) {
             let fetching: Vec<Key> = {
                 let pending = self.inner.pending.read().expect("pending lock poisoned");
-                let there = pending.iter().filter(|(k, p)| {
-                    k.id == id && p.network == TorrentNetwork::I2p && p.fetch.is_some()
+                let there = pending.iter().filter(|(_, p)| {
+                    p.network == TorrentNetwork::I2p
+                        && p.fetch.is_some()
+                        && p.magnet.info_hashes.matches(&torrent)
                 });
                 there.map(|(k, _)| k.clone()).collect()
             };
@@ -213,16 +227,23 @@ impl Core {
             }
             let running: Vec<_> = {
                 let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-                let there = (torrents.iter())
-                    .filter(|(k, e)| k.id == id && e.network == TorrentNetwork::I2p);
+                let there = torrents.iter().filter(|(_, e)| {
+                    e.network == TorrentNetwork::I2p && e.torrent.info_hashes().matches(&torrent)
+                });
                 there.map(|(k, e)| (k.engine(), e.handle.clone())).collect()
             };
             // The engine does this itself when both are in one swarm.
             for (key, handle) in running {
-                tokio::spawn(async move { handle.set_via(key, Via::I2pApart).await });
+                tokio::spawn(async move { handle.set_apart(key).await });
             }
         }
-        self.via(id, network)
+        self.via(torrent, network)
+    }
+
+    /// The networks a magnet link suggests, if it says anything about them.
+    pub(crate) fn network_of_link(&self, magnet: &Magnet) -> Option<TorrentNetwork> {
+        let says = places(magnet).next().is_some();
+        says.then(|| self.network_for_new(None, places(magnet)))
     }
 
     /// The networks of a new torrent: what its user chose, or what its trackers suggest.
@@ -251,7 +272,9 @@ impl Core {
                 if changed {
                     // It would go on over the network it was started on.
                     p.fetch = None;
-                    p.announce = None;
+                    if let Some(old) = p.announce.take() {
+                        old.moved(self.via(p.magnet.info_hashes, network));
+                    }
                 }
                 changed && !p.paused
             })
@@ -277,13 +300,13 @@ impl Core {
         key: &Key,
         network: TorrentNetwork,
     ) -> Result<(), CoreError> {
-        let handle = {
+        let (handle, hashes) = {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
             let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
             e.network = network;
-            e.handle.clone()
+            (e.handle.clone(), e.torrent.info_hashes())
         };
-        let via = self.enter(&key.id, network);
+        let via = self.enter(hashes, network);
         handle.set_via(key.engine(), via).await;
         Ok(())
     }
@@ -322,6 +345,18 @@ mod tests {
             let magnet = Magnet::parse(&link).unwrap();
             assert_eq!(guess(places(&magnet), true), network, "{rest}");
         }
+    }
+
+    #[test]
+    fn a_hybrid_torrent_is_known_by_either_hash() {
+        let (v1, v2) = (Sha1Hash([1; 20]), apitorrent_metainfo::Sha256Hash([2; 32]));
+        let hybrid = InfoHashes::hybrid(v1, v2);
+        let seen = SeenOnInternet::new([InfoHashes::v1(v1)]);
+        assert!(seen.has(hybrid));
+        assert!(!seen.has(InfoHashes::v2(v2)));
+        assert!(seen.add(hybrid), "the other hash is new");
+        assert!(!seen.add(hybrid));
+        assert!(seen.has(InfoHashes::v2(v2)));
     }
 
     #[test]

@@ -101,8 +101,8 @@ impl Connection {
         self.get().set_nodelay(yes)
     }
 
-    /// Notice when the other end is gone without a word, though nothing is sent: in about a
-    /// minute, or two on Windows, which decides itself how often to ask.
+    /// Notice when the other end is gone without a word, though nothing is sent: in about two
+    /// minutes. The system decides how many times it asks.
     pub fn keep_alive(&self) -> io::Result<()> {
         let every = TcpKeepalive::new()
             .with_time(Duration::from_secs(30))

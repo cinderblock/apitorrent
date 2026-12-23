@@ -6,6 +6,7 @@ use std::path::Path;
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use apitorrent_metainfo::InfoHashes;
 use apitorrent_types::filters::{SavedFilter, TorrentFilters};
 use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
@@ -441,6 +442,8 @@ const MIGRATIONS: &[&str] = &[
     // ordinary network, whatever trackers they have.
     "
     ALTER TABLE torrents ADD COLUMN network INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX torrents_by_v1 ON torrents(info_hash_v1);
+    CREATE INDEX torrents_by_v2 ON torrents(info_hash_v2);
     ",
 ];
 
@@ -1269,22 +1272,40 @@ impl Database {
         self.mark_seen_on_internet(&key.id)
     }
 
-    /// Mark a torrent's entries that are only on I2P, if another one isn't.
+    /// Mark a torrent's entries that are only on I2P, if another one isn't. A hybrid torrent and
+    /// a magnet link for it can have different ids, and share one hash.
     fn mark_seen_on_internet(&self, id: &str) -> rusqlite::Result<()> {
-        self.conn.execute(
-            "UPDATE torrents SET network = 3 WHERE id = ?1 AND network = 1
-             AND EXISTS (SELECT 1 FROM torrents WHERE id = ?1 AND network <> 1)",
-            [id],
-        )?;
+        let hashes: Vec<(Option<String>, Option<String>)> = self
+            .conn
+            .prepare("SELECT DISTINCT info_hash_v1, info_hash_v2 FROM torrents WHERE id = ?1")?
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (v1, v2) in hashes {
+            self.conn.execute(
+                "UPDATE torrents SET network = 3
+                 WHERE network = 1 AND (info_hash_v1 = ?1 OR info_hash_v2 = ?2)
+                 AND EXISTS (SELECT 1 FROM torrents
+                             WHERE network <> 1 AND (info_hash_v1 = ?1 OR info_hash_v2 = ?2))",
+                params![v1, v2],
+            )?;
+        }
         Ok(())
     }
 
     /// The torrents that are, or have been, on the ordinary network.
-    pub fn seen_on_internet(&self) -> rusqlite::Result<HashSet<String>> {
-        self.conn
-            .prepare("SELECT DISTINCT id FROM torrents WHERE network <> 1")?
-            .query_map([], |r| r.get(0))?
-            .collect()
+    pub fn seen_on_internet(&self) -> rusqlite::Result<Vec<InfoHashes>> {
+        let hashes = self
+            .conn
+            .prepare("SELECT info_hash_v1, info_hash_v2 FROM torrents WHERE network <> 1")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(Option<String>, Option<String>)>>>()?;
+        let read = |(v1, v2): (Option<String>, Option<String>)| {
+            InfoHashes::new(
+                v1.and_then(|h| h.parse().ok()),
+                v2.and_then(|h| h.parse().ok()),
+            )
+        };
+        Ok(hashes.into_iter().filter_map(read).collect())
     }
 
     pub fn set_label(&self, key: &Key, label: Option<&str>) -> rusqlite::Result<()> {
@@ -2271,17 +2292,22 @@ mod tests {
         db.conn
             .execute_batch("INSERT INTO spaces (slug, name, created_at) VALUES ('tv', 'TV', 1);")
             .unwrap();
+        let hash = |id: &str| id.repeat(40);
         let add = |space, id: &str, network| {
             db.insert_torrent(&TorrentRow {
                 space,
                 network,
+                info_hash_v1: Some(hash(id)),
                 ..row(id)
             })
             .unwrap();
             Key::new(space, id)
         };
         let seen = || {
-            let mut ids: Vec<_> = db.seen_on_internet().unwrap().into_iter().collect();
+            let seen = db.seen_on_internet().unwrap().into_iter();
+            let mut ids: Vec<_> = seen
+                .map(|h| h.get_v1().unwrap().to_hex()[..1].to_owned())
+                .collect();
             ids.sort();
             ids
         };
@@ -2297,6 +2323,17 @@ mod tests {
         let other = add(2, "a", Internet);
         db.remove_torrent(&other).unwrap();
         assert_eq!(seen(), ["a", "b"]);
+        // A hybrid torrent, and a link that names one of its hashes.
+        db.insert_torrent(&TorrentRow {
+            network: I2p,
+            info_hash_v1: Some(hash("c")),
+            info_hash_v2: Some("d".repeat(64)),
+            ..row("d")
+        })
+        .unwrap();
+        assert_eq!(seen(), ["a", "b"]);
+        add(2, "c", Internet);
+        assert_eq!(seen(), ["a", "b", "c", "c"]);
     }
 
     #[test]
