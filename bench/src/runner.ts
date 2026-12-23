@@ -507,7 +507,7 @@ class Run {
     rmSync(this.runDir, { recursive: true, force: true });
   }
 
-  /** `hostToT`: how long the rest of the host has to stay quiet, when that is past the timed part (an idle window). */
+  /** `hostToT`: how long the rest of the host has to stay quiet, when that is past the timed part (an idle window, a stop). */
   taint(samples: Sample[], fromT: number, toT: number, hostToT = toT): void {
     const s = samples.filter(x => x.cg && x.t >= fromT && x.t <= toT);
     const outside = mean(s.map(x => x.outsideCutPct ?? 0));
@@ -968,7 +968,6 @@ async function loaded(r: Run): Promise<void> {
   }
   rec.latencyMs = ms;
   const measuredEnd = mono() - sampler.t0;
-  let idleEnd = measuredEnd;
 
   if (cell.idleS && rec.round >= 1 && rec.round <= 5) {
     await sleep(10_000);
@@ -979,7 +978,6 @@ async function loaded(r: Run): Promise<void> {
       '--', 'sleep', String(cell.idleS),
     ]);
     const cg1 = readCgroup(cut.container.cgroup);
-    idleEnd = mono() - sampler.t0;
     rec.idle = {
       seconds: cell.idleS,
       cpuUsec: cg1.cpuUsec - cg0.cpuUsec,
@@ -1000,8 +998,9 @@ async function loaded(r: Run): Promise<void> {
   rec.samples = samples;
   rec.cgroup = { start: cgStart, end: cgEnd, final };
   // The client's cores and the peers: timed part only, since the idle window measures the
-  // client's own cgroup. The rest of the host: the idle window too, since it shares the memory bus.
-  r.taint(samples, rec.sampleT0, measuredEnd, idleEnd);
+  // client's own cgroup. The rest of the host: the idle window and the stop too, since it shares
+  // the memory bus and the disk.
+  r.taint(samples, rec.sampleT0, measuredEnd, Infinity);
 }
 
 const KINDS = { download, seed, recheck, loaded } as const;
