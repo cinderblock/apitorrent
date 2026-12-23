@@ -1,7 +1,8 @@
 # WebTorrent peers
 
 Step 22 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/webtorrent`, from `gaps/ssl-torrents`
-(`f8c9ec0d`), and joined with `gaps/i2p` (`907e6651`, which has `batch/full-coverage` as of `1437d601`), so it merges after both.
+(`f8c9ec0d`), and joined with `gaps/i2p` (`907e6651`, which has `batch/full-coverage` as of
+`1437d601`), so it merges after both.
 
 ## Goal
 
@@ -107,6 +108,8 @@ without WebSocket trackers has none.
 - [x] Binary size and idle memory, measured
 - [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`).
       A second one of the fixes: 6 more, all fixed
+- [x] Full CI on the joined branch (`e6219e0b`), with the leak tests seeing WebRTC:
+      [51339344971](https://github.com/cinderblock/apitorrent/actions/runs/51339344971)
 
 ## Checked with a real browser
 
