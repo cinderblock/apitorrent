@@ -99,7 +99,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 6. [x] Web, translations, qBittorrent-compatible API
 7. [x] Docs, `features.json`, OpenAPI, README, text review
 8. [x] A real transfer through i2pd in a container on the build host (2026-12-23 2:15 AM PST)
-9. [ ] Clean up, report
+9. [x] Clean up, report; merged into `batch/full-coverage` (`a683d9da`)
 
 ## Findings
 
