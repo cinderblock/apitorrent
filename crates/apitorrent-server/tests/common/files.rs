@@ -228,7 +228,7 @@ pub async fn downloading(
     let id = s.add(&torrent(&files), &s.token).await;
     wait_for(&s.core, &key(&id), TorrentState::Downloading).await;
     let seeder = seeder(&files, 4 * 1024 * 1024).await;
-    let us = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
+    let us: std::net::SocketAddr = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
     seeder.1.add_peers(vec![us]).await;
     (id, seeder)
 }

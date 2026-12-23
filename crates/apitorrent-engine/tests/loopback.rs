@@ -8,7 +8,8 @@ use std::time::Duration;
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::netif::{Binding, Net};
 use apitorrent_engine::{
-    AddTorrent, NetworkMember, NetworkSet, Networks, Session, SessionConfig, TorrentState,
+    AddTorrent, NetworkMember, NetworkSet, Networks, PeerAddr, Session, SessionConfig,
+    TorrentState, Transport,
 };
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 
@@ -122,7 +123,7 @@ async fn transfer(version: Version) {
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
             paused: false,
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             file_priorities: None,
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
@@ -188,13 +189,13 @@ async fn small_swarm() {
     let addrs: Vec<_> = sessions.iter().map(Session::listen_addr).collect();
     let mut handles = Vec::new();
     for (i, s) in sessions.iter().enumerate() {
-        let mut peers = vec![seeder.listen_addr()];
+        let mut peers = vec![PeerAddr::from(seeder.listen_addr())];
         peers.extend(
             addrs
                 .iter()
                 .enumerate()
                 .filter(|(j, _)| *j != i)
-                .map(|(_, a)| *a),
+                .map(|(_, a)| PeerAddr::from(*a)),
         );
         handles.push(
             s.add_torrent(AddTorrent {
@@ -255,13 +256,13 @@ async fn super_seeding_swarm() {
     let addrs: Vec<_> = sessions.iter().map(Session::listen_addr).collect();
     let mut handles = Vec::new();
     for (i, s) in sessions.iter().enumerate() {
-        let mut peers = vec![seeder.listen_addr()];
+        let mut peers = vec![PeerAddr::from(seeder.listen_addr())];
         peers.extend(
             addrs
                 .iter()
                 .enumerate()
                 .filter(|(j, _)| *j != i)
-                .map(|(_, a)| *a),
+                .map(|(_, a)| PeerAddr::from(*a)),
         );
         handles.push(
             s.add_torrent(AddTorrent {
@@ -309,7 +310,7 @@ async fn held_downloads_still_upload() {
     let part_session = Session::start(local_config()).await.unwrap();
     let part = part_session
         .add_torrent(AddTorrent {
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             hold_downloads: true,
             ..AddTorrent::new(fx.torrent.clone(), part_dir.path().to_path_buf())
         })
@@ -328,7 +329,7 @@ async fn held_downloads_still_upload() {
     let leech_session = Session::start(local_config()).await.unwrap();
     let leech = leech_session
         .add_torrent(AddTorrent {
-            peers: vec![part_session.listen_addr()],
+            peers: vec![part_session.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -387,7 +388,7 @@ async fn skipped_files_are_not_downloaded() {
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
             paused: false,
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             file_priorities: Some(prios),
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
@@ -435,7 +436,7 @@ async fn disk_error_stops_the_torrent() {
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
             paused: false,
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             file_priorities: None,
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
@@ -522,7 +523,7 @@ async fn skipped_file_bytes_go_to_the_part_store() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             file_priorities: Some(skipping(&fx, &["small.txt"])),
             parts_path: Some(parts.clone()),
             held_path: Some(state.path().join("held")),
@@ -702,7 +703,7 @@ async fn deselecting_a_file_holds_or_deletes_it() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             parts_path: Some(state.path().join("t.parts")),
             held_path: Some(held.clone()),
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
@@ -830,7 +831,7 @@ async fn delete_data_removes_everything() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             file_priorities: Some(skipping(&fx, &["small.txt"])),
             parts_path: Some(parts.clone()),
             held_path: Some(held.clone()),
@@ -869,7 +870,7 @@ async fn resume_reconnects_to_known_peers() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             paused: true,
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
@@ -907,7 +908,7 @@ async fn memory_budget_is_respected() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -995,27 +996,27 @@ async fn a_peer_sending_bad_data_is_banned() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![liar.listen_addr()],
+            peers: vec![liar.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
     // Alone, the liar sends whole pieces, which fail: proof enough for a ban. Only then
     // does the honest seeder join, so the test doesn't depend on who answers first.
-    let liar_ip: std::net::IpAddr = "127.0.0.2".parse().unwrap();
-    let honest_ip: std::net::IpAddr = "127.0.0.1".parse().unwrap();
-    wait_for("the liar to be banned", || leecher.is_blocked(liar_ip)).await;
+    let liar_host: apitorrent_engine::PeerHost = "127.0.0.2".parse().unwrap();
+    let honest_host: apitorrent_engine::PeerHost = "127.0.0.1".parse().unwrap();
+    wait_for("the liar to be banned", || leecher.is_blocked(&liar_host)).await;
     leech.add_peers(vec![good.listen_addr()]).await;
     tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
         .await
         .unwrap_or_else(|_| panic!("download timed out: {:?}", leech.stats()));
     assert_files(leech_dir.path(), &fx);
     assert!(
-        leecher.is_blocked(liar_ip),
+        leecher.is_blocked(&liar_host),
         "the liar is banned: {:?}",
         leecher.bans()
     );
     assert!(
-        !leecher.is_blocked(honest_ip),
+        !leecher.is_blocked(&honest_host),
         "the honest seeder is not: {:?}",
         leecher.bans()
     );
@@ -1056,7 +1057,7 @@ async fn blocklisted_peers_are_refused() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![blocked.listen_addr(), good.listen_addr()],
+            peers: vec![blocked.listen_addr().into(), good.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1085,7 +1086,7 @@ async fn download_rate_limit_holds() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             limits: apitorrent_engine::limits::TorrentLimits {
                 download_rate: rate,
                 ..Default::default()
@@ -1135,7 +1136,7 @@ async fn upload_rate_limit_holds() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1203,7 +1204,7 @@ async fn stops_and_resumes_with_its_interface(utp: bool) {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             limits: apitorrent_engine::limits::TorrentLimits {
                 download_rate: 500_000,
                 ..Default::default()
@@ -1280,7 +1281,7 @@ async fn a_backup_interface_takes_over() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1350,7 +1351,7 @@ async fn a_space_has_its_own_interface() {
             .unwrap();
             let leech = leecher
                 .add_torrent(AddTorrent {
-                    peers: vec![([127, 0, 0, 1], port).into()],
+                    peers: vec![std::net::SocketAddr::from(([127, 0, 0, 1], port)).into()],
                     ..AddTorrent::new(fx.torrent.clone(), dir.path().to_path_buf())
                 })
                 .unwrap();
@@ -1432,7 +1433,10 @@ async fn only_finished_handshakes_count_as_connections() {
     .unwrap();
     let _leech = leecher
         .add_torrent(AddTorrent {
-            peers: vec![silent.local_addr().unwrap(), seeder.listen_addr()],
+            peers: vec![
+                silent.local_addr().unwrap().into(),
+                seeder.listen_addr().into(),
+            ],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1466,7 +1470,7 @@ async fn connection_limit_holds() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![a.listen_addr(), b.listen_addr()],
+            peers: vec![a.listen_addr().into(), b.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1516,7 +1520,7 @@ async fn magnet_then_download(version: Version) {
         .unwrap_or_else(|_| panic!("metadata fetch timed out: {:?}", fetch.status()))
         .expect("fetch finished");
     assert_eq!(&fetched.info[..], fx.torrent.info.raw(), "{version:?}");
-    assert!(fetched.peers.contains(&seeder.listen_addr()));
+    assert!(fetched.peers.contains(&seeder.listen_addr().into()));
 
     let bytes = apitorrent_engine::metadata::torrent_file(&fetched.info, &[], &[]);
     let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
@@ -1594,7 +1598,7 @@ async fn pex_spreads_peers() {
     let a = a_session
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             limits: apitorrent_engine::limits::TorrentLimits {
                 download_rate: 100_000,
                 ..Default::default()
@@ -1607,7 +1611,7 @@ async fn pex_spreads_peers() {
     let b = b_session
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![a_session.listen_addr()],
+            peers: vec![a_session.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), b_dir.path().to_path_buf())
         })
         .unwrap();
@@ -2008,7 +2012,7 @@ async fn magnet_found_through_the_dht() {
         .unwrap_or_else(|_| panic!("no metadata via the DHT: {:?}", fetch.status()))
         .expect("fetch finished");
     assert_eq!(&fetched.info[..], fx.torrent.info.raw());
-    assert!(fetched.peers.contains(&seeder.listen_addr()));
+    assert!(fetched.peers.contains(&seeder.listen_addr().into()));
     assert!(leecher.uplinks(None)[0].dht.is_some());
     assert!(leecher.dht_state().await.is_some_and(|s| !s.is_empty()));
 }
@@ -2060,7 +2064,7 @@ async fn link_via(
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seed_addr(&seeder)],
+            peers: vec![seed_addr(&seeder).into()],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -2070,7 +2074,8 @@ async fn link_via(
             let ours = leech.peers().await;
             let theirs = seed.peers().await;
             if let (Some(a), Some(b)) = (ours.first(), theirs.first()) {
-                return ((a.utp, a.encrypted), (b.utp, b.encrypted));
+                let utp = |p: &apitorrent_engine::PeerInfo| p.transport == Transport::Utp;
+                return ((utp(a), a.encrypted), (utp(b), b.encrypted));
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -2230,7 +2235,7 @@ async fn encryption_can_change_while_running() {
     let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
     let add = |dir: &Path| AddTorrent {
         have: Some(Bitfield::new(pieces)),
-        peers: vec![seeder.listen_addr()],
+        peers: vec![seeder.listen_addr().into()],
         ..AddTorrent::new(fx.torrent.clone(), dir.to_path_buf())
     };
     let leech = leecher.add_torrent(add(leech_dir.path())).unwrap();
@@ -2308,7 +2313,7 @@ async fn files_complete_in_order_and_move_while_seeding() {
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seeder.listen_addr().into()],
             // tail.bin, then small.txt, then big.bin.
             file_order: Some(vec![3, 1, 0]),
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
@@ -2355,7 +2360,7 @@ async fn files_complete_in_order_and_move_while_seeding() {
     let other = second
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![leecher.listen_addr()],
+            peers: vec![leecher.listen_addr().into()],
             ..AddTorrent::new(fx.torrent.clone(), second_dir.path().to_path_buf())
         })
         .unwrap();
@@ -2492,7 +2497,7 @@ async fn a_stop_keeps_the_blocks_of_a_piece_in_progress() {
     let leech_dir = tempfile::tempdir().unwrap();
     let add = || AddTorrent {
         have: Some(Bitfield::new(1)),
-        peers: vec![seeder.listen_addr()],
+        peers: vec![seeder.listen_addr().into()],
         ..AddTorrent::new(torrent.clone(), leech_dir.path().to_path_buf())
     };
     let first = Session::start(local_config()).await.unwrap();
@@ -2565,7 +2570,7 @@ async fn peers_added_by_hand_say_what_stops_them() {
     .unwrap();
     let (list, _) = apitorrent_engine::ban::Blocklist::parse("test:192.0.2.0-192.0.2.9");
     leecher.set_blocklist(apitorrent_engine::ban::BlocklistSource::Settings, list);
-    leecher.ban("192.0.2.50".parse().unwrap());
+    leecher.ban(&"192.0.2.50".parse().unwrap());
     let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
     let leech = leecher
         .add_torrent(AddTorrent {

@@ -238,7 +238,7 @@ async fn an_archive_opens_while_it_downloads() {
 
     // All of it takes more than ten seconds, and what is asked for here a few.
     let seeder = seeder(&files, 1024 * 1024).await;
-    let us = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
+    let us: std::net::SocketAddr = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
     seeder.1.add_peers(vec![us]).await;
     let c = s.all_contents(&id, 0).await;
     assert_eq!(c.state, ContentsState::Complete, "{c:?}");
@@ -438,7 +438,7 @@ async fn only_some_files_of_an_archive_are_downloaded() {
     wait_for(&s.core, &key(&id), TorrentState::Downloading).await;
     // Slow, so that the choice is made in time.
     let seeder = seeder(&files, 1024 * 1024).await;
-    let us = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
+    let us: std::net::SocketAddr = format!("127.0.0.1:{}", s.core.peer_port()).parse().unwrap();
     seeder.1.add_peers(vec![us]).await;
     let c = s.all_contents(&id, 0).await;
     assert_eq!(c.state, ContentsState::Complete, "{c:?}");

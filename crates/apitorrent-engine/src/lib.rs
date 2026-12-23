@@ -4,6 +4,7 @@
 //! no I/O. The session layer drives them from tokio tasks: one actor per torrent, one task
 //! per peer connection.
 
+mod address;
 mod announce;
 pub mod ban;
 pub mod bitfield;
@@ -36,6 +37,7 @@ pub mod verify;
 mod voices;
 mod webseed;
 
+pub use address::{PeerAddr, PeerHost, Transport};
 pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
 pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};

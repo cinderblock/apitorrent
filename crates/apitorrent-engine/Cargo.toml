@@ -12,6 +12,7 @@ repository.workspace = true
 reflink-copy.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-dht.workspace = true
+apitorrent-i2p.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-portmap.workspace = true
 apitorrent-mse.workspace = true

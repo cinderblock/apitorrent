@@ -16,6 +16,7 @@ use apitorrent_proxy::Proxy;
 use apitorrent_tracker::{Http, Strict, TrackerClient, TrackerConfig};
 use apitorrent_wire::PeerId;
 
+use crate::address::PeerAddr;
 use crate::online::Online;
 use crate::peer::Dialer;
 use crate::reachability::Reachability;
@@ -103,6 +104,7 @@ impl Uplink {
             reach: reach.clone(),
             proxy: common.peer_proxy.clone(),
             ours: common.ours.clone(),
+            overlay: None,
         });
         Ok(Self {
             id,
@@ -174,12 +176,21 @@ impl Uplink {
         *self.http.write().unwrap_or_else(PoisonError::into_inner) = http;
     }
 
-    /// Whether connections to one family can go this way now.
-    pub(crate) fn reaches(&self, v6: bool) -> bool {
-        self.net
-            .state()
-            .link()
-            .is_ok_and(|l| l.is_none_or(|l| l.source(v6).is_some()))
+    /// Whether a peer can be reached this way now, going by its kind of address.
+    pub(crate) fn reaches(&self, peer: &PeerAddr) -> bool {
+        let state = self.net.state();
+        let Ok(link) = state.link() else {
+            return false;
+        };
+        match (peer, &self.dialer.overlay) {
+            (PeerAddr::Ip(addr), None) => {
+                link.is_none_or(|l| l.source(addr.is_ipv6()).is_some())
+                    // The proxy reaches both families.
+                    || self.dialer.proxy().is_some()
+            }
+            (PeerAddr::I2p(_), Some(_)) => true,
+            _ => false,
+        }
     }
 }
 

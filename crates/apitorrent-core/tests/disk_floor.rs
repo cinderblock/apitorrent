@@ -234,7 +234,7 @@ async fn downloads_wait_for_room_and_seeding_goes_on() {
     let dir = tempfile::tempdir().unwrap();
     let got = other
         .add_torrent(AddTorrent {
-            peers: vec![([127, 0, 0, 1], core.peer_port()).into()],
+            peers: vec![std::net::SocketAddr::from(([127, 0, 0, 1], core.peer_port())).into()],
             ..AddTorrent::new(
                 Arc::new(Torrent::from_bytes(&mine).unwrap()),
                 dir.path().to_path_buf(),

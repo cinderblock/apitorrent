@@ -28,6 +28,7 @@ use apitorrent_metainfo::{InfoHashes, Sha1Hash, Sha256Hash};
 use apitorrent_wire::Message;
 use apitorrent_wire::extended::{ExtensionHandshake, METADATA_PIECE_LEN, MetadataMessage, names};
 
+use crate::address::PeerAddr;
 use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, credits_accounts};
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
@@ -149,14 +150,14 @@ pub struct Fetched {
     /// The raw bencoded info dictionary, verified against the info-hash.
     pub info: Bytes,
     /// Peers seen during the fetch, to start the torrent with.
-    pub peers: Vec<SocketAddr>,
+    pub peers: Vec<PeerAddr>,
     /// The fetch's tracker sessions, for the torrent to carry on: pass them in
     /// [`crate::AddTorrent::tracker_session`].
     pub trackers: TrackerSession,
 }
 
 enum Cmd {
-    AddPeers(Vec<SocketAddr>),
+    AddPeers(Vec<PeerAddr>),
     AnnounceNow(oneshot::Sender<AnnounceNow>),
 }
 
@@ -170,7 +171,8 @@ pub struct FetchAnnounce {
 
 impl FetchAnnounce {
     /// Try these peers too. `false` when the fetch is over.
-    pub fn add_peers(&self, peers: Vec<SocketAddr>) -> bool {
+    pub fn add_peers(&self, peers: impl IntoIterator<Item = impl Into<PeerAddr>>) -> bool {
+        let peers = peers.into_iter().map(Into::into).collect();
         self.cmd
             .upgrade()
             .is_some_and(|cmd| cmd.send(Cmd::AddPeers(peers)).is_ok())
@@ -212,7 +214,8 @@ impl MetadataFetch {
         self.status.clone()
     }
 
-    pub fn add_peers(&self, peers: Vec<SocketAddr>) {
+    pub fn add_peers(&self, peers: impl IntoIterator<Item = impl Into<PeerAddr>>) {
+        let peers = peers.into_iter().map(Into::into).collect();
         let _ = self.cmd.send(Cmd::AddPeers(peers));
     }
 
@@ -234,9 +237,9 @@ impl MetadataFetch {
 }
 
 struct FetchPeer {
-    addr: SocketAddr,
-    /// Our peer port on the uplink it is on.
-    listen_port: u16,
+    addr: PeerAddr,
+    /// Our peer port on the uplink it is on, where there are ports.
+    listen_port: Option<u16>,
     tx: Option<mpsc::UnboundedSender<PeerCmd>>,
     /// Their extension id for `ut_metadata`, once known.
     ut_metadata: Option<u8>,
@@ -259,11 +262,11 @@ struct Fetcher {
     cmd: mpsc::UnboundedReceiver<Cmd>,
     status: watch::Sender<FetchStatus>,
     peers: HashMap<PeerKey, FetchPeer>,
-    candidates: VecDeque<SocketAddr>,
-    known: HashSet<SocketAddr>,
-    failed: HashSet<SocketAddr>,
+    candidates: VecDeque<PeerAddr>,
+    known: HashSet<PeerAddr>,
+    failed: HashSet<PeerAddr>,
     size: Option<u64>,
-    pieces: Vec<Option<(Bytes, SocketAddr)>>,
+    pieces: Vec<Option<(Bytes, PeerAddr)>>,
     last_dht: Option<Instant>,
     last_error: Option<String>,
     /// Whose network interfaces it uses.
@@ -282,7 +285,7 @@ pub(crate) fn start(
     space: Option<&str>,
     hashes: InfoHashes,
     trackers: &[String],
-    peers: Vec<SocketAddr>,
+    peers: Vec<PeerAddr>,
 ) -> MetadataFetch {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (status_tx, status_rx) = watch::channel(FetchStatus::default());
@@ -354,9 +357,9 @@ impl Fetcher {
         self.hashes.primary_short()
     }
 
-    fn add(&mut self, peers: Vec<SocketAddr>) {
-        for p in peers {
-            if self.known.insert(p) {
+    fn add(&mut self, peers: impl IntoIterator<Item = impl Into<PeerAddr>>) {
+        for p in peers.into_iter().map(Into::into) {
+            if self.known.insert(p.clone()) {
                 self.candidates.push_back(p);
             }
         }
@@ -370,7 +373,7 @@ impl Fetcher {
             return;
         }
         self.failed.clear();
-        self.candidates = self.known.iter().copied().collect();
+        self.candidates = self.known.iter().cloned().collect();
         self.last_dht = None;
         // The voices ask to announce again themselves.
         let goodbyes = self
@@ -437,8 +440,9 @@ impl Fetcher {
         let peers = self
             .peers
             .values()
-            .map(|p| p.addr)
-            .chain(self.candidates.iter().copied())
+            .map(|p| &p.addr)
+            .chain(&self.candidates)
+            .cloned()
             .collect();
         self.close_all();
         // Cancelled: dropping the session tells the trackers `stopped`.
@@ -532,7 +536,7 @@ impl Fetcher {
                 break;
             };
             if self.failed.contains(&addr)
-                || self.shared.filter.is_blocked(addr.ip())
+                || self.shared.filter.is_blocked(&addr.host())
                 || self.peers.values().any(|p| p.addr == addr)
             {
                 continue;
@@ -540,18 +544,21 @@ impl Fetcher {
             // Each in turn, of those that can reach it.
             self.turn = self.turn.wrapping_add(1);
             let n = uplinks.len();
-            let uplink = (0..n)
+            let Some(uplink) = (0..n)
                 .map(|i| &uplinks[(self.turn + i) % n])
-                .find(|u| u.reaches(addr.is_ipv6()))
-                .unwrap_or(&uplinks[0]);
+                .find(|u| u.reaches(&addr))
+            else {
+                self.failed.insert(addr);
+                continue;
+            };
             let identity = self.route.identity_on(uplink, self.private);
             let lease = self.shared.lease(uplink, self.space.clone(), self.private);
             let key = self.shared.next_key();
             self.peers.insert(
                 key,
                 FetchPeer {
-                    listen_port: uplink.port(),
-                    addr,
+                    listen_port: addr.socket().map(|_| uplink.port()),
+                    addr: addr.clone(),
                     tx: None,
                     ut_metadata: None,
                     asked: None,
@@ -597,7 +604,7 @@ impl Fetcher {
                 }
                 let mut ext = ExtensionHandshake {
                     client: Some(self.shared.config.client_name.clone()),
-                    listen_port: Some(p.listen_port),
+                    listen_port: p.listen_port,
                     ..Default::default()
                 };
                 ext.extensions
@@ -671,7 +678,7 @@ impl Fetcher {
             self.drop_peer(key, true);
             return None;
         };
-        let addr = self.peers.get(&key).map(|p| p.addr)?;
+        let addr = self.peers.get(&key).map(|p| p.addr.clone())?;
         match msg {
             MetadataMessage::Request { piece } => {
                 // We have nothing to give yet.
@@ -727,7 +734,9 @@ impl Fetcher {
         if ok {
             return Some(Bytes::from(info));
         }
-        let senders: HashSet<SocketAddr> = self.pieces.iter().flatten().map(|(_, a)| *a).collect();
+        let senders: HashSet<PeerAddr> = (self.pieces.iter().flatten())
+            .map(|(_, a)| a.clone())
+            .collect();
         tracing::warn!(
             senders = senders.len(),
             "fetched metadata didn't match the info-hash"

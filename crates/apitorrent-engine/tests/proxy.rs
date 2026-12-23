@@ -273,7 +273,7 @@ async fn a_dead_proxy_is_never_bypassed() {
             have: Some(Bitfield::new(pieces)),
             paused: false,
             // Even a peer handed over directly is only dialled through the proxy.
-            peers: vec![swarm.seeder.listen_addr()],
+            peers: vec![swarm.seeder.listen_addr().into()],
             ..AddTorrent::new(swarm.torrent.clone(), dir.path().to_path_buf())
         })
         .unwrap();

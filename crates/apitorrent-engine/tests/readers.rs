@@ -90,7 +90,7 @@ async fn pair(version: Version, rate: u64, change: impl FnOnce(&mut AddTorrent))
     let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
     let mut add = AddTorrent {
         have: Some(Bitfield::new(pieces)),
-        peers: vec![seeder.listen_addr()],
+        peers: vec![seeder.listen_addr().into()],
         ..AddTorrent::new(fx.torrent.clone(), dir.path())
     };
     change(&mut add);

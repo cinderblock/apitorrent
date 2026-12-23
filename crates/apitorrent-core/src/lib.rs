@@ -70,7 +70,6 @@ pub use jobs::Progress;
 pub use memory::process_memory;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -85,7 +84,7 @@ use apitorrent_engine::netif::Net;
 use apitorrent_engine::port_check::PortChecker;
 use apitorrent_engine::storage::Placement;
 use apitorrent_engine::{
-    AddTorrent, EntryKey, EntryParams, EntryStats, Session, SessionConfig, SpaceState,
+    AddTorrent, EntryKey, EntryParams, EntryStats, PeerAddr, Session, SessionConfig, SpaceState,
     TorrentHandle, TorrentState as EngineState, UnwantedPolicy as EnginePolicy,
 };
 use apitorrent_metainfo::sanitize::Naming;
@@ -430,7 +429,7 @@ struct Swarm {
 struct Spawn {
     key: Key,
     /// Peers to try straight away (found while fetching a magnet's metadata).
-    peers: Vec<SocketAddr>,
+    peers: Vec<PeerAddr>,
     torrent: Arc<Torrent>,
     /// The entry's announce list (from its own `.torrent`).
     trackers: Vec<Vec<String>>,
@@ -2721,7 +2720,7 @@ impl Core {
             .bans()
             .into_iter()
             .map(|b| apitorrent_types::Ban {
-                ip: b.ip.to_string(),
+                ip: b.host.to_string(),
                 reason: match b.reason {
                     R::BadData => apitorrent_types::BanReason::BadData,
                     R::Untrusted => apitorrent_types::BanReason::Untrusted,
@@ -2740,7 +2739,7 @@ impl Core {
         let ip = ip
             .parse()
             .map_err(|_| CoreError::InvalidRequest(format!("not an IP address: {ip}")))?;
-        self.inner.session.ban(ip);
+        self.inner.session.ban(&ip);
         Ok(())
     }
 
@@ -2748,7 +2747,7 @@ impl Core {
         let ip = ip
             .parse()
             .map_err(|_| CoreError::InvalidRequest(format!("not an IP address: {ip}")))?;
-        if self.inner.session.unban(ip) {
+        if self.inner.session.unban(&ip) {
             Ok(())
         } else {
             Err(CoreError::NotFound)
@@ -6733,6 +6732,7 @@ fn peer_info(
     p: apitorrent_engine::PeerInfo,
     countries: Option<&countries::Countries>,
 ) -> apitorrent_types::PeerInfo {
+    use apitorrent_engine::Transport;
     let mut flags = String::new();
     for (on, c) in [
         (p.outbound, 'O'),
@@ -6741,7 +6741,7 @@ fn peer_info(
         (p.peer_choking, 'c'),
         (p.peer_interested, 'i'),
         (p.on_parole, 'P'),
-        (p.utp, 'U'),
+        (p.transport == Transport::Utp, 'U'),
         (p.encrypted, 'E'),
     ] {
         if on {
@@ -6757,7 +6757,7 @@ fn peer_info(
         downloaded: p.downloaded,
         uploaded: p.uploaded,
         flags,
-        country: countries.and_then(|c| c.of(p.addr.ip())),
+        country: countries.zip(p.addr.ip()).and_then(|(c, ip)| c.of(ip)),
     }
 }
 

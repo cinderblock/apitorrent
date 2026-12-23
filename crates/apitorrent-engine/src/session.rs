@@ -14,6 +14,7 @@ use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
 use apitorrent_wire::PeerId;
 
+use crate::address::{PeerAddr, PeerHost, Transport};
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
 use crate::limits::{Bucket, Counter, Group, GroupLimits, SpaceConnections};
@@ -456,6 +457,7 @@ impl Shared {
         peers: Vec<SocketAddr>,
     ) {
         if let Some(t) = self.registered_on(uplink, hash).filter(|t| !t.private) {
+            let peers = peers.into_iter().map(PeerAddr::from).collect();
             let _ =
                 t.tx.send(ActorMsg::Command(crate::torrent::Command::AddPeers(peers)))
                     .await;
@@ -790,12 +792,12 @@ impl Session {
     }
 
     /// Ban an address by hand. Its connections close within a second.
-    pub fn ban(&self, ip: std::net::IpAddr) -> std::time::Duration {
-        self.shared.filter.ban(ip, BanReason::Manual)
+    pub fn ban(&self, host: &PeerHost) -> std::time::Duration {
+        self.shared.filter.ban(host, BanReason::Manual)
     }
 
-    pub fn unban(&self, ip: std::net::IpAddr) -> bool {
-        self.shared.filter.unban(ip)
+    pub fn unban(&self, host: &PeerHost) -> bool {
+        self.shared.filter.unban(host)
     }
 
     /// Addresses banned right now.
@@ -1081,7 +1083,7 @@ impl Session {
         let peers = magnet
             .peers
             .iter()
-            .filter_map(|p| p.parse::<SocketAddr>().ok())
+            .filter_map(|p| p.parse::<PeerAddr>().ok())
             .collect();
         crate::metadata::start(
             self.shared.clone(),
@@ -1114,14 +1116,14 @@ impl Session {
         self.shared.config.dht.is_some()
     }
 
-    /// Whether connections to and from `ip` are refused.
-    pub fn is_blocked(&self, ip: std::net::IpAddr) -> bool {
-        self.shared.filter.is_blocked(ip)
+    /// Whether connections to and from `host` are refused.
+    pub fn is_blocked(&self, host: &PeerHost) -> bool {
+        self.shared.filter.is_blocked(host)
     }
 
     /// The same, with why.
-    pub fn blocked(&self, ip: std::net::IpAddr) -> Option<crate::ban::Blocked> {
-        self.shared.filter.blocked(ip)
+    pub fn blocked(&self, host: &PeerHost) -> Option<crate::ban::Blocked> {
+        self.shared.filter.blocked(host)
     }
 
     pub fn add_torrent(&self, params: AddTorrent) -> Result<TorrentHandle, AddError> {
@@ -1209,7 +1211,7 @@ pub(crate) async fn accept_loop(listener: TcpListener, way: CameIn, shared: Arc<
         };
         match accepted {
             Ok((stream, addr)) => {
-                if shared.filter.is_blocked(addr.ip()) {
+                if shared.filter.is_blocked(&addr.ip().into()) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
@@ -1223,11 +1225,13 @@ pub(crate) async fn accept_loop(listener: TcpListener, way: CameIn, shared: Arc<
                 let from_self = stream.local_addr().is_ok_and(|l| l.ip() == addr.ip());
                 let stream = apitorrent_netif::Connection::new(&net, stream);
                 tokio::spawn(route_incoming(
-                    Box::new(stream),
-                    false,
-                    from_self,
-                    addr,
-                    way.clone(),
+                    Arrival {
+                        stream: Box::new(stream),
+                        transport: Transport::Tcp,
+                        addr: addr.into(),
+                        from_self,
+                        way: way.clone(),
+                    },
                     shared.clone(),
                 ));
             }
@@ -1477,7 +1481,7 @@ pub(crate) async fn utp_accept_loop(
     loop {
         match socket.accept().await {
             Ok((stream, addr)) => {
-                if shared.filter.is_blocked(addr.ip()) {
+                if shared.filter.is_blocked(&addr.ip().into()) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
@@ -1488,11 +1492,13 @@ pub(crate) async fn utp_accept_loop(
                     continue;
                 }
                 tokio::spawn(route_incoming(
-                    Box::new(stream),
-                    true,
-                    false,
-                    addr,
-                    way.clone(),
+                    Arrival {
+                        stream: Box::new(stream),
+                        transport: Transport::Utp,
+                        addr: addr.into(),
+                        from_self: false,
+                        way: way.clone(),
+                    },
                     shared.clone(),
                 ));
             }
@@ -1520,35 +1526,39 @@ impl apitorrent_mse::SkeyLookup for SkeyIndex {
     }
 }
 
+/// A connection a peer opened to us.
+pub(crate) struct Arrival {
+    pub stream: peer::BoxIo,
+    pub transport: Transport,
+    pub addr: PeerAddr,
+    /// It comes from one of this machine's own addresses.
+    pub from_self: bool,
+    /// The network it came over.
+    pub way: CameIn,
+}
+
 /// Run the encryption handshake if the peer starts one, read its BitTorrent handshake,
-/// and hand the connection to the torrent it names. `from_self`: the connection comes from
-/// one of this machine's own addresses. `way`: the network it came over.
-async fn route_incoming(
-    stream: peer::BoxIo,
-    utp: bool,
-    from_self: bool,
-    addr: SocketAddr,
-    way: CameIn,
-    shared: Arc<Shared>,
-) {
-    let (net, generation) = (way.uplink.net.clone(), way.generation);
-    let route = async move { read_incoming(stream, utp, from_self, addr, way, shared).await };
+/// and hand the connection to the torrent it names.
+pub(crate) async fn route_incoming(arrival: Arrival, shared: Arc<Shared>) {
+    let (net, generation) = (arrival.way.uplink.net.clone(), arrival.way.generation);
+    let addr = arrival.addr.clone();
+    let route = read_incoming(arrival, shared);
     if net.hold_from(generation, route).await.is_err() {
         tracing::debug!(%addr, "incoming connection dropped: the network changed");
     }
 }
 
-async fn read_incoming(
-    stream: peer::BoxIo,
-    utp: bool,
-    from_self: bool,
-    addr: SocketAddr,
-    way: CameIn,
-    shared: Arc<Shared>,
-) {
+async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
+    let Arrival {
+        stream,
+        transport,
+        addr,
+        from_self,
+        way,
+    } = arrival;
     let policy = way.uplink.dialer.encryption();
     let (mut stream, link, named): (peer::BoxIo, peer::Link, Option<Sha1Hash>) =
-        if policy.accepts_mse() {
+        if policy.accepts_mse() && !transport.encrypts() {
             let config = apitorrent_mse::MseConfig::new(policy);
             match apitorrent_mse::MseStream::accept(
                 stream,
@@ -1559,7 +1569,7 @@ async fn read_incoming(
             {
                 Ok(s) => {
                     let link = peer::Link {
-                        utp,
+                        transport,
                         encrypted: s.encryption().is_rc4(),
                     };
                     let named = s.info_hash();
@@ -1572,12 +1582,12 @@ async fn read_incoming(
             }
         } else {
             let link = peer::Link {
-                utp,
-                encrypted: false,
+                transport,
+                encrypted: transport.encrypts(),
             };
             (stream, link, None)
         };
-    let handshake = match peer::read_handshake(&mut stream).await {
+    let handshake = match peer::read_handshake(&mut stream, transport.handshake_timeout()).await {
         Ok(h) => h,
         Err(reason) => {
             tracing::debug!(%addr, %reason, "incoming connection rejected");
@@ -1585,7 +1595,8 @@ async fn read_incoming(
         }
     };
     // A peer got all the way here on its own, whichever torrent it asks for.
-    if !from_self {
+    if let (false, Some(addr)) = (from_self, addr.socket()) {
+        let utp = transport == Transport::Utp;
         way.uplink
             .reach
             .incoming(utp, addr, std::time::Instant::now());
