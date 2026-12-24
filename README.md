@@ -243,7 +243,8 @@ Most of this is built.
   or has an error. The server can also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
   cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
-  tokens. Another plugin does the same with **SABnzbd's API** for their Usenet downloads.
+  tokens. Another plugin speaks **SABnzbd's API**, for Usenet downloads from
+  Sonarr, Radarr, and Prowlarr.
 
 ## Installing
 
@@ -489,15 +490,15 @@ Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugin
 
 ### Torrent and Usenet search
 
-The dialog for adding torrents can search your own indexers: torrent indexers through Torznab, which
-Prowlarr and Jackett offer, and Usenet indexers through Newznab, which they speak themselves.
+The Add dialog can search your own indexers: torrent indexers through Torznab, which Prowlarr and
+Jackett offer, and Usenet indexers directly, through Newznab.
 Approve and enable `torznab` on the Plugins page, and add an endpoint for each indexer there, with
 its URL and API key. Endpoints can be on your own network. Each space has its own endpoints, and
 only a server admin can change them.
 
-A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
-or several, and add them with the usual options. The server downloads the .torrent and NZB files, so
-API keys never reach the browser.
+A search asks all your indexers at once and shows results as they arrive. Sort and filter them, pick one
+or several, and add them with the usual options. The server downloads the `.torrent` and NZB
+files, so API keys never reach the browser.
 
 ### Cross-seeding
 
@@ -573,24 +574,24 @@ those are handled on apitorrent's own pages, not in this API.
 ### Usenet downloads from Sonarr, Radarr, and Prowlarr
 
 Set up a [Usenet server](#usenet), approve and enable `sabnzbd-api` on the Plugins page, then add
-apitorrent to the client as a SABnzbd download client:
+apitorrent in Sonarr, Radarr, or Prowlarr as a SABnzbd download client:
 
 - **Host and port**: apitorrent's, and **URL base** `/api/v1/plugins/sabnzbd-api` (for another
-  space, `/s/<slug>/api/v1/plugins/sabnzbd-api`, and a token made in that space). A client that
-  can't take a URL base gets a port of its own, as above:
+  space, `/s/<slug>/api/v1/plugins/sabnzbd-api`, and a token made in that space). For a client
+  that expects SABnzbd at the root path, give the plugin a port of its own, as above:
   `--plugin-listen sabnzbd-api=127.0.0.1:8081`.
 - **API key**: an apitorrent API token (Account page, API tokens). Leave the username and password
   empty.
-- **Category**: a label. Clients only accept categories they are offered: those in the plugin's
-  settings (`tv`, `movies`, `music`, `books`, and `prowlarr` to start with), and the labels your
-  Usenet downloads already have. The space's folder rules decide where each label's downloads go.
-- **NZB links**: adding by URL works for the hosts listed in the plugin's settings. Uploaded files
-  always work.
+- **Category**: a label. Clients choose from the categories in the plugin's settings (`tv`,
+  `movies`, `music`, `books`, and `prowlarr` to start with), and the labels your Usenet downloads
+  already have. The space's folder rules decide where each label's downloads go.
+- **NZB links**: adding by URL works for the hosts listed in the plugin's settings, such as your
+  Prowlarr's. Uploaded NZB files always work.
 
 Clients see only Usenet downloads. They can add, pause, resume, prioritize, and remove them, change
 their categories, and give the password for an archive. Removing a finished download keeps its
-files, whatever the client asks for: Sonarr and Radarr delete what they have imported themselves.
-It reports itself as SABnzbd 4.5.5.
+files, even if the client asks to delete them: Sonarr and Radarr delete imported files on their own.
+The plugin reports itself as SABnzbd 4.5.5.
 
 ### Adding from a link (`remote-add`)
 

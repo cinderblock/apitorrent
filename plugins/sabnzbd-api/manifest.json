@@ -20,14 +20,16 @@
     "properties": {
       "categories": {
         "type": "array",
-        "title": "Categories clients can choose. Labels your Usenet downloads already have are always listed.",
+        "title": "Categories",
+        "description": "The categories clients can choose. Labels your Usenet downloads already have are always listed.",
         "default": ["tv", "movies", "music", "books", "prowlarr"],
         "maxItems": 100,
         "items": { "type": "string" }
       },
       "downloadHosts": {
         "type": "array",
-        "title": "Hosts NZB links may be fetched from, when a client adds by URL (URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696)",
+        "title": "Allowed NZB hosts",
+        "description": "Where NZB files may be fetched from when a client adds by URL. Enter a URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696.",
         "default": [],
         "maxItems": 50,
         "items": { "type": "string" }

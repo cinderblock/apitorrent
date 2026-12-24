@@ -209,7 +209,10 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_sabnzbd() {
 
     // A token that may only read watches.
     let refused = server.add(&read, "Show.S01E02.nzb", &post.xml).await;
-    assert_eq!(refused["error"], "This API token may only read");
+    assert_eq!(
+        refused["error"],
+        "This apitorrent API token is read-only. Use one that can manage downloads"
+    );
     let queue = server.ask(&read, "mode=queue&start=0&limit=0").await;
     assert_eq!(queue["queue"]["slots"], json!([]));
     assert!(queue["queue"]["diskspace1"].as_str() > Some("0.00"));

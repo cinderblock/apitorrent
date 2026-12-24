@@ -133,7 +133,7 @@ describe("signing in", () => {
       "mode=history&name=delete&value=all",
       "mode=addurl&name=http://x.example/a.nzb",
     ]) {
-      expect(await ask(q, { token: READ_TOKEN }), q).toEqual({ status: false, error: "This API token may only read" });
+      expect(await ask(q, { token: READ_TOKEN }), q).toEqual({ status: false, error: "This apitorrent API token is read-only. Use one that can manage downloads" });
     }
     expect(host.removedDownloads).toEqual([]);
     expect(host.downloadControls).toEqual([]);

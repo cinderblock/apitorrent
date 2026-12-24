@@ -157,7 +157,7 @@ user didn't ask for them.
      `docs/features.json`, fuzz targets
    - [x] full checks, a look at the UI in a browser, and landing on master
    - [ ] a real test with a provider's account (see the open question)
-5. [ ] **Usenet: repair, unpack, tidy up**
+5. [x] **Usenet: repair, unpack, tidy up**
    - Everything happens in the unfinished folder, before the download counts as complete. PAR2
      repair goes to a folder in it: files that are whole are moved there under their real names,
      the others are rebuilt. So a crash in the middle only means doing the rest again.
@@ -172,7 +172,7 @@ user didn't ask for them.
      six languages, docs
    - The CLI and MCP show the steps. Neither takes an archive password yet: the web UI, the
      settings, and the API do.
-6. [ ] **Usenet for \*arr apps, and Newznab search**
+6. [x] **Usenet for \*arr apps, and Newznab search**
    - [x] `downloads:*` scopes and `api.downloads` for plugins, and `plugins/sabnzbd-api`
    - [x] Newznab results in the search, beside Torznab's
 7. [x] Say what apitorrent is now: the README and the architecture call it a BitTorrent client.
@@ -209,6 +209,15 @@ Each step lands on master alone, works by itself, and follows the rules in
   ask for. A new query parameter has to go there as well as in `web/src/api/sync.ts`.
 - A new plugin event has to be named in `04_api.js`, too: a plugin that listens for one it doesn't
   know fails to start.
+
+- The SABnzbd plugin has no folder setting: a category becomes a label, and the space's folder
+  rules for labels decide where files go.
+- SABnzbd's API makes changes by GET. The plugin wants its key in each request that changes
+  something: being signed in isn't enough, or any web page could send one.
+- The key is in the query, so the server's log leaves out the query of plugin routes.
+- A Usenet result never merges with a torrent of the same name in the search.
+- Gaps: when a post holds several PAR2 sets, recovery volumes aren't matched to their set.
+  "Pause all" through the SABnzbd API doesn't hold downloads that are added later.
 
 ## Things not to do
 

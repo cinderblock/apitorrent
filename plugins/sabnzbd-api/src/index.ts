@@ -221,7 +221,7 @@ async function addUrl(c: Call) {
   try {
     url = new URL(link);
   } catch {
-    throw new Refused("This isn't a link");
+    throw new Refused("This isn't a valid URL");
   }
   let response: Response;
   try {
@@ -229,7 +229,7 @@ async function addUrl(c: Call) {
   } catch (e) {
     // The link itself may hold the indexer's key, so only its host is named.
     if (isNotCapable(e)) {
-      throw new Refused(`To fetch NZB files from ${url.host}, add it to the hosts in the settings of apitorrent's SABnzbd API plugin`);
+      throw new Refused(`apitorrent may not fetch NZB files from ${url.host} yet. Add it to Allowed NZB hosts in the settings of its SABnzbd API plugin`);
     }
     console.warn(`could not fetch an NZB file from ${url.host}`);
     throw new Refused(`Could not reach ${url.host}`);
@@ -272,7 +272,7 @@ const QUEUE_ACTIONS: Record<string, Handler> = {
   /** SABnzbd's way to give a password to one that waits for it: a new name, and with it the password. */
   rename: async ({ api, params }) => {
     const password = params.get("value3") || nameAndPassword(params.get("value2") ?? "").password;
-    if (!password) throw new Refused("A download can't be renamed here, but it takes a password");
+    if (!password) throw new Refused("Downloads can't be renamed through this API. Only an archive password can be set");
     return await each(await named(api, params.get("value")), (d) => api.downloads.setPassword(d.id, password));
   },
 };
@@ -407,7 +407,7 @@ async function handle(api: Api_, sessions: Sessions, request: Request, signedIn:
   const handler = Object.hasOwn(MODES, mode) ? MODES[mode] : undefined;
   if (!handler) return failed("not implemented");
   const mayChange = () => {
-    if (!caller.mayWrite) throw new Refused("This API token may only read");
+    if (!caller.mayWrite) throw new Refused("This apitorrent API token is read-only. Use one that can manage downloads");
     if (!token && request.method === "GET") throw new Refused("API Key Required");
   };
   try {
