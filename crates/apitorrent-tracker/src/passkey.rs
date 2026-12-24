@@ -116,6 +116,62 @@ pub fn find(url: &str) -> Option<Found<'_>> {
     None
 }
 
+/// `url` without anything that could be a secret: every passkey in it becomes what `instead`
+/// gives for it, and a user name and password are removed. Takes more for a passkey than
+/// [`find`] does, as leaving one in is worse than taking something else out. `None` when
+/// nothing changed.
+#[must_use]
+pub fn without_secrets(url: &str, mut instead: impl FnMut(&str) -> String) -> Option<String> {
+    /// Letters and digits, or long.
+    fn secret(s: &str) -> bool {
+        let digit = s.chars().any(|c| c.is_ascii_digit());
+        let letter = s.chars().any(|c| c.is_ascii_alphabetic());
+        s.chars().all(token_char) && ((s.len() >= 8 && digit && letter) || s.len() >= 20)
+    }
+    let scheme_end = url.find("://")? + 3;
+    let rest = &url[scheme_end..];
+    let (authority, after) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (path, query) = after.split_at(after.find(['?', '#']).unwrap_or(after.len()));
+    let mut out = url[..scheme_end].to_owned();
+    out.push_str(authority.rsplit_once('@').map_or(authority, |(_, h)| h));
+    for (i, segment) in path.split('/').enumerate() {
+        if i > 0 {
+            out.push('/');
+        }
+        if secret(segment) {
+            out.push_str(&instead(segment));
+        } else {
+            out.push_str(segment);
+        }
+    }
+    let mut rest = query;
+    while !rest.is_empty() {
+        // It starts with one of `?`, `&`, and `#`.
+        let end = rest[1..]
+            .find(['&', '#', '?'])
+            .map_or(rest.len(), |i| i + 1);
+        let (pair, next) = rest.split_at(end);
+        rest = next;
+        let (mark, pair) = pair.split_at(1);
+        out.push_str(mark);
+        let (name, value) = match pair.split_once('=') {
+            Some((name, value)) => {
+                out.push_str(name);
+                out.push('=');
+                (name, value)
+            }
+            None => ("", pair),
+        };
+        let named = QUERY_KEYS.iter().any(|k| k.eq_ignore_ascii_case(name));
+        if !value.is_empty() && (named || secret(value)) {
+            out.push_str(&instead(value));
+        } else {
+            out.push_str(value);
+        }
+    }
+    (out != url).then_some(out)
+}
+
 /// Whether `key` may stand in for a passkey: what [`find`] would recognise, so the new
 /// URL is found again by the next search.
 #[must_use]
@@ -233,6 +289,43 @@ mod tests {
         assert!(acceptable(&url, new));
         assert!(!acceptable(&url, "short"));
         assert!(acceptable("http://t/a?passkey=12345678", "abcdefgh"));
+    }
+
+    #[test]
+    fn leaves_out_every_secret() {
+        let of = |url: &str| without_secrets(url, |_| "X".into());
+        for (url, want) in [
+            (
+                format!("https://t.example.org/{HEX}/announce"),
+                "https://t.example.org/X/announce",
+            ),
+            (
+                "https://me:secret@t.example.org:443/announce/ab12cd34".into(),
+                "https://t.example.org:443/announce/X",
+            ),
+            (
+                format!("http://t.example.org/a.php?uid=5&PassKey=short&authkey={HEX}#{HEX}"),
+                "http://t.example.org/a.php?uid=5&PassKey=X&authkey=X#X",
+            ),
+            (
+                "https://t.example.org/abcdef-ghijkl-mnopqr-stu/announce?other=ab12cd34ef".into(),
+                "https://t.example.org/X/announce?other=X",
+            ),
+            (
+                format!("https://t.example.org?{HEX}"),
+                "https://t.example.org?X",
+            ),
+        ] {
+            assert_eq!(of(&url).as_deref(), Some(want), "{url}");
+        }
+        for url in [
+            "udp://tracker.opentrackr.org:1337/announce",
+            "https://t.example.org/announce.php?info=5&",
+            "https://t.example.org/a?b#c",
+            "not a url",
+        ] {
+            assert_eq!(of(url), None, "{url}");
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
 import type { AddSource } from "../api/generated/AddSource";
+import type { InspectLinkRequest } from "../api/generated/InspectLinkRequest";
 import type { LinkPreview } from "../api/generated/LinkPreview";
 import type { ServerLogin } from "../api/generated/ServerLogin";
 import type { SpaceContext } from "../api/generated/SpaceContext";
@@ -348,15 +349,19 @@ export function AddTorrent({
   );
 
   /** Ask the server where a link or search result leads, with `login` for the server it is on. */
-  const look = useCallback(async ({ key, kind, source: asked }: Wanted, login: ServerLogin | null = null): Promise<Found> => {
+  const look = useCallback(async ({ key, usenet, source: asked }: Wanted, login: ServerLogin | null = null): Promise<Found> => {
     const setLookup = (state: Partial<Lookup>) => {
       if (open.current) setLookups((prev) => new Map(prev).set(key, { ...NOT_LOOKED_AT, ...state }));
     };
     setLookup({ inspecting: true });
     let found = asked;
     try {
-      if (kind === "url" && asked.kind === "url") {
-        const link = await api.inspectLink({ url: asked.url, ...(login ? { login } : {}) }).catch((err: unknown) => {
+      const ask: InspectLinkRequest | null =
+        asked.kind === "url" ? { url: asked.url, ...(login ? { login } : {}) }
+        : asked.kind === "search" && usenet ? { result: { search: asked.search, result: asked.result } }
+        : null;
+      if (ask) {
+        const link = await api.inspectLink(ask).catch((err: unknown) => {
           // An older server takes only torrents.
           if (isMissing(err)) return null;
           throw err;
@@ -1106,7 +1111,7 @@ export function AddTorrent({
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span>{kind === "magnet" ? <Trans>Inspecting…</Trans> : kind === "url" ? <Trans>Checking the link…</Trans> : <Trans>The server is downloading the .torrent file…</Trans>}</span>}
+                            {inspect?.inspecting && <span>{kind === "magnet" ? <Trans>Inspecting…</Trans> : kind === "url" ? <Trans>Checking the link…</Trans> : w.usenet ? <Trans>The server is downloading the NZB file…</Trans> : <Trans>The server is downloading the .torrent file…</Trans>}</span>}
                             {inspect?.needsLogin ? (
                               login.sent ? <span className="error-text"><Trans>The server didn&apos;t accept these credentials.</Trans></span> : <span><Trans>The server for this link needs credentials.</Trans></span>
                             ) : (

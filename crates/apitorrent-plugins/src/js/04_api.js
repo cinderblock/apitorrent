@@ -17,6 +17,10 @@ import {
   op_at_blocklist_clear,
   op_at_blocklist_set,
   op_at_certificate,
+  op_at_download_add,
+  op_at_download_control,
+  op_at_download_remove,
+  op_at_downloads_list,
   op_at_email_send,
   op_at_events,
   op_at_info,
@@ -115,6 +119,10 @@ function routeMatches(declared, path) {
 
 async function control(id, action) {
   unwrap(await op_at_torrent_control(String(id), JSON.stringify(action)));
+}
+
+async function controlDownload(id, action) {
+  unwrap(await op_at_download_control(String(id), JSON.stringify(action)));
 }
 
 const QUEUE_MOVES = new Set(["top", "up", "down", "bottom"]);
@@ -304,6 +312,35 @@ export const api = Object.freeze({
       unwrap(await op_at_set_certificate(String(id), JSON.stringify(files == null ? null : certificateFiles(files)))),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
+    },
+  }),
+
+  downloads: Object.freeze({
+    list: async () => JSON.parse(op_at_downloads_list()),
+    async add(options) {
+      if (!options || options.nzb === undefined) throw new TypeError("add needs `nzb` (the bytes of an NZB file)");
+      const req = {
+        nzb: bytesToBase64(viewBytes(options.nzb, "nzb")),
+        tags: Array.from(options.tags ?? [], String),
+        paused: Boolean(options.paused),
+      };
+      for (const field of ["name", "savePath", "label", "password"]) {
+        if (options[field] != null) req[field] = String(options[field]);
+      }
+      return unwrap(await op_at_download_add(JSON.stringify(req)));
+    },
+    pause: (id) => controlDownload(id, { action: "pause" }),
+    resume: (id, { force = false } = {}) => controlDownload(id, { action: "resume", force: Boolean(force) }),
+    setLabel: (id, label) => controlDownload(id, { action: "setLabel", label: label ?? null }),
+    editTags: (id, edit) => controlDownload(id, { action: "editTags", edit: edit ?? {} }),
+    setRateLimit: (id, limit) => controlDownload(id, { action: "setRateLimit", rate: rate(limit, "limit") }),
+    setPassword: (id, password) => controlDownload(id, { action: "setPassword", password: String(password) }),
+    queue(id, to) {
+      if (!QUEUE_MOVES.has(to)) throw new TypeError("queue() moves to top, up, down or bottom");
+      return controlDownload(id, { action: "queue", to });
+    },
+    async remove(id, { deleteFiles = false } = {}) {
+      unwrap(await op_at_download_remove(String(id), Boolean(deleteFiles)));
     },
   }),
 

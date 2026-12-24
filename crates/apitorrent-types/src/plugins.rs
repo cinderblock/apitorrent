@@ -122,6 +122,19 @@ pub enum PluginApiScope {
     /// Remove torrents, optionally with their data.
     #[serde(rename = "torrents:remove")]
     TorrentsRemove,
+    /// List downloads that aren't torrents: files from links, and Usenet posts.
+    #[serde(rename = "downloads:read")]
+    DownloadsRead,
+    /// Download Usenet posts from NZB files.
+    #[serde(rename = "downloads:add")]
+    DownloadsAdd,
+    /// Start and pause those downloads, move them in the queue, and change their labels, tags,
+    /// limits, and archive passwords.
+    #[serde(rename = "downloads:control")]
+    DownloadsControl,
+    /// Remove those downloads, optionally with their files.
+    #[serde(rename = "downloads:remove")]
+    DownloadsRemove,
     /// Receive torrent events (added, removed, state changes, finished).
     #[serde(rename = "events:read")]
     EventsRead,

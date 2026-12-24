@@ -1,0 +1,39 @@
+{
+  "id": "sabnzbd-api",
+  "name": "SABnzbd API",
+  "version": "1.0.0",
+  "description": "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.",
+  "author": "apitorrent",
+  "apiVersion": 1,
+  "spaceAware": true,
+  "capabilities": {
+    "networkFromSettings": ["downloadHosts[]"],
+    "api": ["downloads:read", "downloads:add", "downloads:control", "downloads:remove", "tokens:verify"],
+    "routes": [
+      { "path": "/api", "methods": ["GET", "POST"], "auth": "plugin" },
+      { "path": "/sabnzbd/api", "methods": ["GET", "POST"], "auth": "plugin" }
+    ],
+    "roles": ["api-compat"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "categories": {
+        "type": "array",
+        "title": "Categories",
+        "description": "The categories clients can choose. Labels your Usenet downloads already have are always listed.",
+        "default": ["tv", "movies", "music", "books", "prowlarr"],
+        "maxItems": 100,
+        "items": { "type": "string" }
+      },
+      "downloadHosts": {
+        "type": "array",
+        "title": "Allowed NZB hosts",
+        "description": "Where NZB files may be fetched from when a client adds by URL. Enter a URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696.",
+        "default": [],
+        "maxItems": 50,
+        "items": { "type": "string" }
+      }
+    }
+  }
+}

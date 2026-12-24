@@ -115,6 +115,8 @@ pub(crate) fn keep_unsaid(new: &mut Settings, now: &Settings) {
     };
     password(&mut new.proxy.password, now.proxy.password.as_ref());
     new.proxy.password_set = false;
+    password(&mut new.backup.passphrase, now.backup.passphrase.as_ref());
+    new.backup.passphrase_set = false;
     if new.proxy.way.is_none() {
         new.proxy.way.clone_from(&now.proxy.way);
     }

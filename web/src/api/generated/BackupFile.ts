@@ -8,4 +8,12 @@ createdAt: number, bytes: number,
 /**
  * Made on schedule, not by a person.
  */
-automatic: boolean, };
+automatic: boolean, 
+/**
+ * Opening it needs a passphrase.
+ */
+encrypted: boolean, 
+/**
+ * It was made without passwords and passkeys.
+ */
+withoutSecrets: boolean, };

@@ -19,9 +19,12 @@ use tokio::sync::broadcast;
 
 use apitorrent_plugin_api::{
     AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, AppStats, BoxFuture,
-    ExportedTorrent, PieceStanding, TorrentControl,
+    DownloadControl, ExportedTorrent, PieceStanding, TorrentControl,
 };
 use apitorrent_types::blocklist::PluginBlocklist;
+use apitorrent_types::downloads::{
+    AddDownloadRequest, AddDownloadResponse, DownloadSummary, EditDownloadRequest,
+};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::ssl::{CertificateFiles, SslStatus, StoredCertificate};
 use apitorrent_types::{
@@ -200,6 +203,85 @@ impl AppApi for CorePluginApi {
     fn remove(&self, id: TorrentId, delete_files: bool) -> BoxFuture<Result<(), AppError>> {
         let (core, key) = (self.core.clone(), self.key(id));
         Box::pin(async move { Ok(core.remove(&key, delete_files).await?) })
+    }
+
+    fn downloads(&self) -> Vec<DownloadSummary> {
+        self.core.downloads(Some(self.space))
+    }
+
+    fn add_download(&self, mut req: AddDownloadRequest) -> BoxFuture<Result<String, AppError>> {
+        let (core, space) = (self.core.clone(), self.space);
+        Box::pin(async move {
+            if let Some(p) = &req.save_path {
+                req.save_path = Some(plugin_save_path(&core.download_dir(space), p)?);
+            }
+            match core.add_download(space, req).await? {
+                AddDownloadResponse::Download { id } | AddDownloadResponse::Torrent { id } => {
+                    Ok(id)
+                }
+            }
+        })
+    }
+
+    fn control_download(
+        &self,
+        id: String,
+        action: DownloadControl,
+    ) -> BoxFuture<Result<(), AppError>> {
+        let (core, space) = (self.core.clone(), self.space);
+        Box::pin(async move {
+            let edit = |edit| core.edit_download(space, &id, edit);
+            match action {
+                DownloadControl::Pause => core.pause_download(space, &id).await?,
+                DownloadControl::Resume { force } => {
+                    core.resume_download(space, &id, force).await?;
+                }
+                DownloadControl::SetLabel(label) => {
+                    edit(EditDownloadRequest {
+                        label: Some(label.unwrap_or_default()),
+                        ..EditDownloadRequest::default()
+                    })
+                    .await?;
+                }
+                DownloadControl::EditTags(tags) => {
+                    edit(EditDownloadRequest {
+                        tags: Some(tags),
+                        ..EditDownloadRequest::default()
+                    })
+                    .await?;
+                }
+                DownloadControl::SetRateLimit(rate) => {
+                    edit(EditDownloadRequest {
+                        rate_limit: Some(rate),
+                        ..EditDownloadRequest::default()
+                    })
+                    .await?;
+                }
+                DownloadControl::SetPassword(password) => {
+                    core.set_download_password(space, &id, password).await?;
+                }
+                DownloadControl::Queue(to) => {
+                    // The queue has torrents in it, too, which this may not move.
+                    if !core.downloads(Some(space)).iter().any(|d| d.id == id) {
+                        return Err(CoreError::NotFound.into());
+                    }
+                    core.queue_move(&Key::new(space, id), to).await?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn remove_download(&self, id: String, delete_files: bool) -> BoxFuture<Result<(), AppError>> {
+        let (core, space) = (self.core.clone(), self.space);
+        Box::pin(async move {
+            let files = if delete_files {
+                core.default_removal()
+            } else {
+                crate::trash::RemovedFiles::Keep
+            };
+            Ok(core.remove_download(space, &id, files).await?)
+        })
     }
 
     fn set_alt_speeds(&self, on: bool) -> BoxFuture<Result<(), AppError>> {

@@ -141,7 +141,7 @@ pub fn joinable(rec: &EnrollmentRecord) -> bool {
     rec.kind == EnrollmentKind::Invitation && rec.role != Some(Role::Admin)
 }
 
-fn is_constraint(e: &rusqlite::Error) -> bool {
+pub(crate) fn is_constraint(e: &rusqlite::Error) -> bool {
     matches!(e, rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation)
 }
 

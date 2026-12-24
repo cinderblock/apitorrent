@@ -15,6 +15,7 @@
 //! Everything lives in its own SQLite file, `auth.db`. The crate is synchronous: password
 //! hashing takes a moment, so async callers should run those calls on a blocking thread.
 
+pub mod backup;
 mod clock;
 mod db;
 mod devices;

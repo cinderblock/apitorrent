@@ -34,13 +34,13 @@ mod tracker;
 
 pub use apitorrent_types::plugins::*;
 pub use app::{
-    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, AppStats, ExportedTorrent,
-    PieceStanding, TorrentControl,
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, AppStats, DownloadControl,
+    ExportedTorrent, PieceStanding, TorrentControl,
 };
 pub use credentials::{Credentials, VerifiedToken};
 pub use search::{SearchFetch, SearchHit, SearchQuery, TorrentSearch};
 pub use service::{
-    InstanceMemory, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
+    InstanceMemory, PluginBackup, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
 };
 pub use sources::SourceFetcher;
 pub use tracker::{

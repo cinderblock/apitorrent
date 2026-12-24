@@ -911,7 +911,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, all searched at once from the dialog for adding torrents."
+          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, and Newznab ones for Usenet, all searched at once from the dialog for adding torrents."
         },
         {
           "name": "Create torrents",
@@ -1251,7 +1251,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Through the qBittorrent-compatible API."
+          "notes": "Through the qBittorrent-compatible API, and a SABnzbd-compatible one for Usenet."
         },
         {
           "name": "Phone apps",
@@ -1345,7 +1345,7 @@
             "qui": "yes",
             "biglybt": "yes"
           },
-          "notes": "Torrents, spaces, and settings in one file, by hand or on a schedule. Shows what a restore would do first."
+          "notes": "Torrents, spaces, settings, users, and automation rules in one file, by hand or on a schedule. It can be encrypted, or made without passwords and tracker passkeys. Shows what a restore would do first."
         }
       ]
     },

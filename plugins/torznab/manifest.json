@@ -1,8 +1,8 @@
 {
   "id": "torznab",
-  "name": "Torznab search",
-  "version": "1.0.0",
-  "description": "Searches the Torznab endpoints you add, such as those from Prowlarr and Jackett, when you search in the dialog for adding torrents. It asks them all at once, and the server downloads the .torrent files for the results you pick, so API keys never reach the browser.",
+  "name": "Torznab and Newznab search",
+  "version": "1.1.0",
+  "description": "Searches your indexers from the Add dialog: Torznab endpoints for torrents, such as those from Prowlarr and Jackett, and Newznab endpoints for Usenet. It asks them all at once. The server downloads the .torrent and NZB files you pick, so API keys never reach the browser.",
   "author": "apitorrent",
   "apiVersion": 1,
   "spaceAware": true,
@@ -15,8 +15,8 @@
     "properties": {
       "endpoints": {
         "type": "array",
-        "title": "Torznab endpoints",
-        "description": "One for each indexer. In Prowlarr and Jackett, each indexer has its own Torznab URL, and one API key works for all of them. Endpoints can be on your own network.",
+        "title": "Torznab and Newznab endpoints",
+        "description": "One for each indexer. In Prowlarr and Jackett, each indexer has its own URL, and one API key works for all of them. For a Usenet indexer, enter the address of its website or its API, and the key from your account there. Endpoints can be on your own network.",
         "default": [],
         "maxItems": 100,
         "items": {

@@ -18,6 +18,7 @@ files: number,
  */
 size: number, 
 /**
- * The NZB file that a link led to, in base64. `null` for one that was sent.
+ * The NZB file that a link or a search result led to, in base64. `null` for one that was
+ * sent.
  */
 nzb: string | null, };

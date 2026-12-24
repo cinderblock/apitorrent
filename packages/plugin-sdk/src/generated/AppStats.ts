@@ -2,8 +2,8 @@
 
 /**
  * How the server is doing, for software that shows it beside the torrents. Needs
- * `torrents:read`. What was transferred, the connections, and the free space are the
- * plugin's space's.
+ * `torrents:read` or `downloads:read`. What was transferred, the connections, and the free
+ * space are the plugin's space's.
  */
 export type AppStats = { 
 /**

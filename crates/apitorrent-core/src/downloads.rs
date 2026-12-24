@@ -600,6 +600,14 @@ impl Core {
         space: SpaceId,
         req: InspectLinkRequest,
     ) -> Result<LinkPreview, CoreError> {
+        if let Some(pick) = &req.result {
+            if !req.url.is_empty() || req.nzb.is_some() {
+                return Err(CoreError::InvalidRequest(
+                    "give only one of `url`, `nzb`, and `result`".into(),
+                ));
+            }
+            return self.inspect_result(space, pick).await;
+        }
         if let Some(nzb) = &req.nzb {
             if !req.url.is_empty() {
                 return Err(url_and_nzb());
@@ -634,6 +642,28 @@ impl Core {
             first,
         });
         Ok(preview)
+    }
+
+    /// What an NZB file that a search found lists, with the file itself.
+    pub(crate) async fn preview_nzb(
+        &self,
+        bytes: Vec<u8>,
+        title: &str,
+    ) -> Result<LinkPreview, CoreError> {
+        let (raw, nzb) = read_nzb(bytes).await?;
+        let raw = base64::engine::general_purpose::STANDARD.encode(raw);
+        Ok(preview_post(&nzb, Some(title), Some(raw)))
+    }
+
+    /// The NZB file at a link.
+    pub(crate) async fn nzb_at(&self, space: SpaceId, url: &str) -> Result<Vec<u8>, CoreError> {
+        let (url, _) = parse_link(url, None)?;
+        match self.follow_link(space, &url, None).await? {
+            Led::Post(post) => Ok(post.raw),
+            Led::Torrent(_) | Led::File(_) => {
+                Err(CoreError::Fetch("it doesn't lead to an NZB file".into()))
+            }
+        }
     }
 
     fn parked(&self) -> MutexGuard<'_, Vec<Parked>> {

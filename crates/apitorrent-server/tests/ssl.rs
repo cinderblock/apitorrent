@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use apitorrent_core::Core;
 use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 use apitorrent_types::TorrentState;
-use apitorrent_types::backup::RestoreRequest;
+use apitorrent_types::backup::{MakeBackupRequest, RestoreRequest};
 
 use common::files::{Server, add, data, key, start, torrent, wait_for, write};
 use common::{Req, Resp, send};
@@ -259,7 +259,11 @@ async fn a_certificate_lasts() {
         .to_owned();
     wait_for(&s.core, &key(&id), TorrentState::Seeding).await;
 
-    let made = s.core.make_backup(false).await.unwrap();
+    let made = s
+        .core
+        .make_backup(false, MakeBackupRequest::default())
+        .await
+        .unwrap();
     let backup = s.core.open_backup(&made.name).await.unwrap();
     s.core.shutdown().await.unwrap();
     let Server {
@@ -272,13 +276,16 @@ async fn a_certificate_lasts() {
 
     let elsewhere = tempfile::tempdir().unwrap();
     let new = start(elsewhere.path()).await;
-    let preview = new.read_backup(backup).await.unwrap();
+    let preview = new.read_backup(backup).await.unwrap().preview.unwrap();
     let request = RestoreRequest {
         token: preview.token.clone(),
         folders: Vec::new(),
         torrents: true,
         paused: false,
         settings: false,
+        rules: false,
+        users: false,
+        plugin_settings: false,
     };
     new.restore_backup(request).unwrap();
     let until = tokio::time::Instant::now() + Duration::from_secs(30);

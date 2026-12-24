@@ -86,6 +86,21 @@ pub(crate) fn verify_dummy(password: &str, cost: PasswordCost) {
     let _ = verify(password, phc);
 }
 
+/// The most memory a hash from elsewhere may take to check, in KiB, and the most passes and
+/// lanes. Far more than anyone would choose for their own.
+const MAX_COST: (u32, u32, u32) = (1024 * 1024, 32, 16);
+
+/// Whether a hash from elsewhere can be checked here, at a price that is fine.
+pub(crate) fn acceptable(phc: &str) -> bool {
+    PasswordHash::new(phc).is_ok_and(|h| {
+        h.algorithm.as_str() == "argon2id"
+            && h.hash.is_some()
+            && Params::try_from(&h).is_ok_and(|p| {
+                p.m_cost() <= MAX_COST.0 && p.t_cost() <= MAX_COST.1 && p.p_cost() <= MAX_COST.2
+            })
+    })
+}
+
 pub(crate) fn needs_rehash(phc: &str, cost: PasswordCost) -> bool {
     let Ok(parsed) = PasswordHash::new(phc) else {
         return true;

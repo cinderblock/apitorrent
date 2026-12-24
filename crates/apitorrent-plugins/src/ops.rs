@@ -22,9 +22,10 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use apitorrent_plugin_api::{
-    AppApi, AppError, PluginApiScope, PluginCaller, PluginCapabilities, PluginError,
-    PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
+    AppApi, AppError, DownloadControl, PluginApiScope, PluginCaller, PluginCapabilities,
+    PluginError, PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
 };
+use apitorrent_types::downloads::AddDownloadRequest;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{AddSource, AddTorrentRequest, FilePriority, QueueMove, SeedLimits};
 
@@ -187,6 +188,10 @@ deno_core::extension!(
         op_at_torrent_add,
         op_at_torrent_control,
         op_at_torrent_remove,
+        op_at_downloads_list,
+        op_at_download_add,
+        op_at_download_control,
+        op_at_download_remove,
         op_at_candidates_submit,
         op_at_blocklist_set,
         op_at_blocklist_clear,
@@ -254,6 +259,14 @@ fn require(c: &PluginCtx, scope: PluginApiScope) -> Result<(), JsErrorBox> {
             scope_name(scope)
         )))
     }
+}
+
+/// What a plugin may know about the server, whichever kind of download it works with.
+fn require_any_read(c: &PluginCtx) -> Result<(), JsErrorBox> {
+    if c.caps.api.contains(&PluginApiScope::DownloadsRead) {
+        return Ok(());
+    }
+    require(c, PluginApiScope::TorrentsRead)
 }
 
 fn to_json<T: Serialize>(v: &T) -> Result<String, JsErrorBox> {
@@ -770,7 +783,7 @@ fn op_at_role(
 #[string]
 fn op_at_app_info(state: &OpState) -> Result<String, JsErrorBox> {
     let c = ctx(state);
-    require(&c, PluginApiScope::TorrentsRead)?;
+    require_any_read(&c)?;
     to_json(&c.app.info())
 }
 
@@ -853,7 +866,7 @@ async fn op_at_set_certificate(
 #[string]
 async fn op_at_app_stats(state: Rc<RefCell<OpState>>) -> Result<String, JsErrorBox> {
     let c = ctx(&state.borrow());
-    require(&c, PluginApiScope::TorrentsRead)?;
+    require_any_read(&c)?;
     on_main(&c.main, c.app.stats()).await
 }
 
@@ -1196,6 +1209,80 @@ async fn op_at_torrent_remove(
     let c = ctx(&state.borrow());
     require(&c, PluginApiScope::TorrentsRemove)?;
     on_main(&c.main, c.app.remove(id, delete_files)).await
+}
+
+#[op2]
+#[string]
+fn op_at_downloads_list(state: &OpState) -> Result<String, JsErrorBox> {
+    let c = ctx(state);
+    require(&c, PluginApiScope::DownloadsRead)?;
+    to_json(&c.app.downloads())
+}
+
+#[op2]
+#[string]
+async fn op_at_download_add(
+    state: Rc<RefCell<OpState>>,
+    #[string] req: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::DownloadsAdd)?;
+    let req: AddDownloadRequest = from_json(&req, "download")?;
+    if req.nzb.is_none() || !req.url.is_empty() {
+        // It would reach hosts nobody granted the plugin.
+        return Err(not_capable(
+            "a plugin can't have the server download a URL: fetch it, and add the file".to_owned(),
+        ));
+    }
+    if let Some(p) = &req.save_path {
+        check_save_path(p)?;
+    }
+    on_main(&c.main, c.app.add_download(req)).await
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+enum DownloadControlArg {
+    Pause,
+    Resume { force: bool },
+    SetLabel { label: Option<String> },
+    EditTags { edit: TagEdit },
+    SetRateLimit { rate: u64 },
+    SetPassword { password: String },
+    Queue { to: QueueMove },
+}
+
+#[op2]
+#[string]
+async fn op_at_download_control(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+    #[string] action: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::DownloadsControl)?;
+    let action = match from_json::<DownloadControlArg>(&action, "action")? {
+        DownloadControlArg::Pause => DownloadControl::Pause,
+        DownloadControlArg::Resume { force } => DownloadControl::Resume { force },
+        DownloadControlArg::SetLabel { label } => DownloadControl::SetLabel(label),
+        DownloadControlArg::EditTags { edit } => DownloadControl::EditTags(edit),
+        DownloadControlArg::SetRateLimit { rate } => DownloadControl::SetRateLimit(rate),
+        DownloadControlArg::SetPassword { password } => DownloadControl::SetPassword(password),
+        DownloadControlArg::Queue { to } => DownloadControl::Queue(to),
+    };
+    on_main(&c.main, c.app.control_download(id, action)).await
+}
+
+#[op2]
+#[string]
+async fn op_at_download_remove(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+    delete_files: bool,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::DownloadsRemove)?;
+    on_main(&c.main, c.app.remove_download(id, delete_files)).await
 }
 
 // --- Release candidates ----------------------------------------------------------------

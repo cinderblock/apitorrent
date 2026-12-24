@@ -21,12 +21,14 @@
  */
 
 import type {
+  AddDownloadOptions,
   AddOptions,
   AddOutcome,
   Api,
   AppEvent,
   AppInfo,
   AppStats,
+  DownloadSummary,
   Email,
   EventType,
   HttpMethod,
@@ -53,12 +55,25 @@ import type {
 import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
 
+/** What a plugin did to a download that isn't a torrent. */
+export type DownloadControl = { id: string } & (
+  | { action: "pause" }
+  | { action: "resume"; force: boolean }
+  | { action: "setLabel"; label: string | null }
+  | { action: "editTags"; edit: TagEdit }
+  | { action: "setRateLimit"; rate: number }
+  | { action: "setPassword"; password: string }
+  | { action: "queue"; to: QueueMove }
+);
+
 export interface TestHostOptions<S> {
   manifest: PluginManifest;
   /** Settings as an admin saved them; the schema's defaults are filled in. */
   settings?: Partial<S> | Record<string, unknown>;
   /** What `api.torrents.list()` returns. The host keeps this array: change it between calls. */
   torrents?: TorrentSummary[];
+  /** What `api.downloads.list()` returns. The host keeps this array, and adds to it. */
+  downloads?: DownloadSummary[];
   /** What `api.torrents.get(id)` returns, by id. */
   details?: Record<string, TorrentDetail>;
   /** What `api.app.info()` returns, over defaults. */
@@ -168,6 +183,10 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const added: AddedTorrent[] = [];
   const controls: Control[] = [];
   const torrents: TorrentSummary[] = options.torrents ?? [];
+  const downloads: DownloadSummary[] = options.downloads ?? [];
+  const addedDownloads: (AddDownloadOptions & { id: string })[] = [];
+  const downloadControls: DownloadControl[] = [];
+  const removedDownloads: { id: string; deleteFiles: boolean }[] = [];
   const tokens = new Map(Object.entries(options.tokens ?? {}));
   const sessions = new Map<string, string>();
   const removed: { id: string; deleteFiles: boolean }[] = [];
@@ -204,6 +223,23 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     controls.push(c);
   };
 
+  /** What it may know about the server, whichever downloads it works with. */
+  const aboutTheApp = () => {
+    if (!(caps.api as string[]).includes("downloads:read")) scope("torrents:read");
+  };
+
+  /** The download an action is for. */
+  const download = (id: string) => {
+    const d = downloads.find((x) => x.id === id);
+    if (!d) throw new ApitorrentError("not_found", "no such download");
+    return d;
+  };
+  const controlDownload = async (c: DownloadControl) => {
+    scope("downloads:control");
+    download(c.id);
+    downloadControls.push(c);
+  };
+
   const grants = () => [
     ...caps.network.map(parseGrant),
     ...caps.networkFromSettings.flatMap((p) => stringsAt(settings, p)).map(grantFromSetting),
@@ -226,7 +262,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     plugin: { id: manifest.id, version: manifest.version },
     app: {
       async info() {
-        scope("torrents:read");
+        aboutTheApp();
         return {
           version: "0.1.0",
           downloadDir: "/downloads",
@@ -278,7 +314,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         bans.push(ip);
       },
       async stats() {
-        scope("torrents:read");
+        aboutTheApp();
         return {
           sessionDownloaded: 0,
           sessionUploaded: 0,
@@ -422,6 +458,59 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         removed.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
       },
     },
+    downloads: {
+      async list() {
+        scope("downloads:read");
+        return structuredClone(downloads);
+      },
+      async add(o: AddDownloadOptions) {
+        scope("downloads:add");
+        if (o.savePath !== undefined) checkSavePath(o.savePath);
+        const bytes = new Uint8Array(o.nzb as ArrayBuffer);
+        if (!new TextDecoder().decode(bytes).includes("<nzb")) {
+          throw new ApitorrentError("invalid_request", "this isn't an NZB file");
+        }
+        const dir = options.app?.downloadDir ?? "/downloads";
+        const id = (addedDownloads.length + 1).toString(16).padStart(16, "0");
+        addedDownloads.push({ ...o, id });
+        downloads.push({
+          id,
+          space: 1,
+          kind: "usenet",
+          name: o.name ?? "A post",
+          host: "",
+          state: o.paused ? "paused" : "queued",
+          problem: null,
+          message: null,
+          size: bytes.length,
+          done: 0,
+          stepDone: null,
+          downloadRate: 0,
+          savePath: o.savePath ? `${dir}/${o.savePath}` : dir,
+          label: o.label ?? null,
+          tags: o.tags ?? [],
+          queuePosition: downloads.length,
+          forced: false,
+          rateLimit: 0,
+          addedAt: Date.now(),
+          completedAt: null,
+        });
+        return id;
+      },
+      pause: (id: string) => controlDownload({ id, action: "pause" }),
+      resume: (id: string, o?: { force?: boolean }) =>
+        controlDownload({ id, action: "resume", force: Boolean(o?.force) }),
+      setLabel: (id: string, label: string | null) => controlDownload({ id, action: "setLabel", label }),
+      editTags: (id: string, edit: TagEdit) => controlDownload({ id, action: "editTags", edit }),
+      setRateLimit: (id: string, rate: number) => controlDownload({ id, action: "setRateLimit", rate }),
+      setPassword: (id: string, password: string) => controlDownload({ id, action: "setPassword", password }),
+      queue: (id: string, to: QueueMove) => controlDownload({ id, action: "queue", to }),
+      async remove(id: string, o?: { deleteFiles?: boolean }) {
+        scope("downloads:remove");
+        downloads.splice(downloads.indexOf(download(id)), 1);
+        removedDownloads.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
+      },
+    },
     candidates: {
       async submit(list: ReleaseCandidate[]) {
         need((caps.roles as string[]).includes("source"), "the `source` role");
@@ -559,6 +648,12 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     removed,
     /** The torrents `api.torrents.list()` returns; change them between calls. */
     torrents,
+    /** The downloads `api.downloads.list()` returns; change them between calls. */
+    downloads,
+    /** Usenet posts the plugin added, in order. */
+    addedDownloads,
+    downloadControls,
+    removedDownloads,
     /** Revoke a token: sessions made from it end, as they do in apitorrent. */
     revokeToken(token: string) {
       tokens.delete(token);

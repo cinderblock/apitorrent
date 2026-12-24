@@ -1,7 +1,9 @@
-//! Backups of the server's torrents, spaces, and settings: making, downloading, and restoring
-//! them. Server admins only: a backup holds every space's tracker passkeys.
+//! Backups of the server: making, downloading, and restoring them. Server admins only: a backup
+//! holds every space's tracker passkeys, and everyone's password hashes.
 
+use std::collections::HashMap;
 use std::io::Write as _;
+use std::sync::Arc;
 
 use axum::Json;
 use axum::body::Body;
@@ -10,18 +12,79 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt as _;
 
+use apitorrent_auth::Auth;
+use apitorrent_auth::backup::SavedUser;
 use apitorrent_core::CoreError;
-use apitorrent_types::backup::{PreviewRestoreRequest, RestoreRequest};
+use apitorrent_core::backup::{BackupSources, BackupUsers};
+use apitorrent_types::backup::{
+    MakeBackupRequest, PreviewRestoreRequest, RestoreRequest, RestoreUser, UnlockBackupRequest,
+};
+use apitorrent_types::spaces::SpaceId;
+use serde_json::Value;
 
-use crate::AppState;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
 use crate::openapi::Binary;
 use crate::routes::{Failure, error};
 use crate::space::server_admin;
+use crate::{AppState, AuthMode, ServerConfig};
 
 /// Written to the disk at a time.
 const CHUNK: usize = 1024 * 1024;
+
+struct Users(Auth);
+
+/// A user as the backup has them. `Err` for one this version can't read.
+fn saved(user: &Value) -> Result<SavedUser, String> {
+    serde_json::from_value(user.clone()).map_err(|e| format!("this version can't read them: {e}"))
+}
+
+impl BackupUsers for Users {
+    fn export(&self) -> Result<Vec<Value>, String> {
+        let users = self.0.users_to_save().map_err(|e| e.to_string())?;
+        Ok(users
+            .into_iter()
+            .map(|u| serde_json::to_value(u).expect("a user serializes"))
+            .collect())
+    }
+
+    fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, String> {
+        users
+            .iter()
+            .map(|u| match saved(u) {
+                Ok(u) => self.0.preview_saved_user(&u).map_err(|e| e.to_string()),
+                Err(problem) => {
+                    let text = |k: &str| u[k].as_str().unwrap_or_default().to_owned();
+                    Ok(RestoreUser {
+                        name: text("name"),
+                        display_name: text("displayName"),
+                        server_admin: u["role"] == "admin",
+                        disabled: u["disabled"] == true,
+                        here: false,
+                        problem: Some(problem),
+                    })
+                }
+            })
+            .collect()
+    }
+
+    fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, String> {
+        self.0
+            .add_saved_user(&saved(user)?, spaces)
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Where backups of this server get its users and plugins.
+pub(crate) fn sources(config: &ServerConfig) -> BackupSources {
+    BackupSources {
+        users: match &config.auth {
+            AuthMode::Enabled(auth) => Some(Arc::new(Users(auth.clone()))),
+            AuthMode::DisabledOnLoopback => None,
+        },
+        plugins: config.plugins.as_ref().map(Arc::downgrade),
+    }
+}
 
 /// The backups on the server, and how far a restore is.
 ///
@@ -51,28 +114,36 @@ pub(crate) async fn list(
     path = "/backups",
     operation_id = "makeBackup",
     tag = "Trash and backups",
+    request_body(content = Option<MakeBackupRequest>),
     responses((status = 202))
 )]
 pub(crate) async fn make(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
+    req: Option<Json<MakeBackupRequest>>,
 ) -> Response {
     if let Err(e) = server_admin(&ctx) {
         return e.into_response();
     }
-    s.core.start_backup();
-    StatusCode::ACCEPTED.into_response()
+    match s.core.start_backup(req.unwrap_or_default().0) {
+        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
 }
 
 /// A backup's file.
 ///
 /// Server admins only, and not with a credential that may only read: a backup holds secrets.
+/// An encrypted one, `.zip.age`, is a file of the `age` program.
 #[utoipa::path(
     get,
     path = "/backups/{name}",
     operation_id = "downloadBackup",
     tag = "Trash and backups",
-    responses((status = 200, body = Binary, content_type = "application/zip"))
+    responses((status = 200, content(
+        (Binary = "application/zip"),
+        (Binary = "application/octet-stream"),
+    )))
 )]
 pub(crate) async fn download(
     State(s): State<AppState>,
@@ -92,7 +163,17 @@ pub(crate) async fn download(
         Err(e) => return e.into_response(),
     }
     match s.core.open_backup(&name).await {
-        Ok(file) => save_as(&name, "application/zip", file_body(file)),
+        Ok(file) => {
+            let zip = std::path::Path::new(&name)
+                .extension()
+                .is_some_and(|e| e == "zip");
+            let kind = if zip {
+                "application/zip"
+            } else {
+                "application/octet-stream"
+            };
+            save_as(&name, kind, file_body(file))
+        }
         Err(e) => Failure::from(e).into_response(),
     }
 }
@@ -123,13 +204,14 @@ pub(crate) async fn delete(
 
 /// Open a backup on the server, and see what restoring it would do.
 ///
-/// Server admins only. Nothing changes yet.
+/// Server admins only. Nothing changes yet. An encrypted one that the saved passphrase doesn't
+/// open has to be unlocked first.
 #[utoipa::path(
     post,
     path = "/backups/{name}/open",
     operation_id = "openBackup",
     tag = "Trash and backups",
-    responses((status = 200, body = apitorrent_types::backup::RestorePreview))
+    responses((status = 200, body = apitorrent_types::backup::OpenedBackup))
 )]
 pub(crate) async fn open(
     State(s): State<AppState>,
@@ -141,21 +223,22 @@ pub(crate) async fn open(
     }
     let read = async { s.core.read_backup(s.core.open_backup(&name).await?).await };
     match read.await {
-        Ok(preview) => Json(preview).into_response(),
+        Ok(opened) => Json(opened).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }
 
 /// Send a backup, and see what restoring it would do.
 ///
-/// Server admins only. Nothing changes yet.
+/// Server admins only. Nothing changes yet. An encrypted one that the saved passphrase doesn't
+/// open has to be unlocked first.
 #[utoipa::path(
     post,
     path = "/backups/upload",
     operation_id = "uploadBackup",
     tag = "Trash and backups",
     request_body(content = Binary, content_type = "application/zip"),
-    responses((status = 200, body = apitorrent_types::backup::RestorePreview))
+    responses((status = 200, body = apitorrent_types::backup::OpenedBackup))
 )]
 pub(crate) async fn upload(
     State(s): State<AppState>,
@@ -170,7 +253,31 @@ pub(crate) async fn upload(
         Err(e) => return Failure::from(e).into_response(),
     };
     match s.core.read_backup(file).await {
-        Ok(preview) => Json(preview).into_response(),
+        Ok(opened) => Json(opened).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// Decrypt the opened backup, and see what restoring it would do.
+///
+/// Server admins only. Nothing changes yet.
+#[utoipa::path(
+    post,
+    path = "/backups/unlock",
+    operation_id = "unlockBackup",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::backup::OpenedBackup))
+)]
+pub(crate) async fn unlock(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Json(req): Json<UnlockBackupRequest>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    match s.core.unlock_backup(req).await {
+        Ok(opened) => Json(opened).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }
@@ -234,7 +341,8 @@ pub(crate) async fn preview(
 
 /// Restore the opened backup, in the background.
 ///
-/// Server admins only.
+/// Server admins only. With `users`, only from a browser or the desktop app, and soon after
+/// signing in: it lets people in.
 #[utoipa::path(
     post,
     path = "/backups/restore",
@@ -247,11 +355,25 @@ pub(crate) async fn restore(
     Extension(ctx): Extension<RequestCtx>,
     Json(req): Json<RestoreRequest>,
 ) -> Response {
-    if let Err(e) = server_admin(&ctx) {
-        return e.into_response();
+    let p = match server_admin(&ctx) {
+        Ok(p) => p,
+        Err(e) => return e.into_response(),
+    };
+    let users = req.users;
+    if users
+        && let AuthMode::Enabled(auth) = &s.auth
+        && let Err(e) = auth.require_recent(p)
+    {
+        return crate::auth_routes::Failure(e).into_response();
     }
     match s.core.restore_backup(req) {
-        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        Ok(()) => {
+            if let AuthMode::Enabled(auth) = &s.auth {
+                let detail = if users { "with users" } else { "" };
+                auth.audit("backup_restored", p, &ctx.meta, detail);
+            }
+            StatusCode::ACCEPTED.into_response()
+        }
         Err(e) => Failure::from(e).into_response(),
     }
 }

@@ -51,12 +51,13 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
 
 ### Backups
 
-- In: torrents (`.torrent` data, resume state, labels, tags, limits, trackers), spaces, and
-  settings. Tracker passkeys and the proxy's password are part of those, and the page says so.
-- Not in: users, passwords, passkeys, sessions, API tokens, TLS keys, and plugins. A restored
-  backup must not bring back a user or a token that was taken away.
-- Automation rules aren't in either. They are a database of their own, and rules that start by
-  themselves on another server are a decision of their own. Worth adding if someone asks.
+- In: torrents (`.torrent` data, resume state, labels, tags, limits, trackers), spaces, settings,
+  users with their password hashes and passkeys, automation rules, and the list of plugins with
+  their settings. Tracker passkeys and the proxy's password are part of those, and the page says
+  so.
+- Not in: sessions, API tokens, paired devices, invitations, TLS keys, and the plugins' code. A
+  restored backup must not bring back a token that was taken away.
+- Not in yet either: Usenet servers, saved filters, channels, and subscriptions.
 - Server admins only, and a read-only token can't download one.
 - Restoring adds: torrents and spaces that aren't here. Those that are stay as they are.
   Settings are replaced only if asked. The network interfaces stay this server's, and those of
@@ -68,6 +69,31 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
 - The schedule is off by default. Automatic backups replace the oldest of their own kind;
   backups made by hand stay.
 - Backups open only on servers of the same version or newer.
+
+### Backups: encryption, secrets, users, rules, and plugins
+
+The user asked for these five on 2026-12-23 ("build them").
+
+- **Encryption is optional.** The whole zip goes into a standard age file with a passphrase
+  (scrypt), so `age -d` opens it too. Automatic backups use a passphrase saved on the server. If
+  encryption is on and there is no passphrase, the backup fails; it is never made unencrypted
+  instead. A lost passphrase can't be recovered.
+- The saved passphrase is in no backup, encrypted or not, and the API never sends it back.
+- **Users** are added only if "Add users" is ticked, after a recent sign-in. The page names each
+  one, and who is a server admin. Users who are here stay as they are. Someone who was disabled
+  stays disabled. An API token can't restore users.
+- **Automation rules** come back turned off, with their history left behind.
+- **Plugins:** the page names those that aren't installed; their settings can be restored once
+  they are. Settings of installed ones are replaced only if asked.
+- **"Leave out passwords and tracker passkeys"** is off at first. Passkeys in tracker addresses become a
+  placeholder, and those torrents come back paused until "Tracker passkeys" has the real one.
+  Users and plugin settings are left out whole, since any plugin setting may be a secret, and so
+  are SSL torrents' certificates. Restoring settings from such a backup keeps the passwords that
+  are saved here. An automatic backup is never made this way, and one made this way by hand
+  doesn't count for the schedule.
+- A full backup has password hashes, so an admin's API token with full access can download them.
+  The page says what is in a backup and suggests encrypting it.
+- The format is version 2. Backups of version 1 still open.
 
 ### Sharing a format with "Import from another machine"
 
@@ -97,6 +123,11 @@ stay a way back for one server.
    restored; errors show in the restore card instead of above it, off screen; a missing folder
    is a warning, not an error; no "Added 0 torrents." after a settings-only restore. Kept
    lower-case error fragments, which is how every `CoreError` message in the codebase reads.
+8. [x] Encryption, backups without secrets, users, automation rules, and plugins (2026-12-23). A
+   Gemini review of the text and the flow was applied: every secret in a backup is named, "tracker
+   passkeys" and passkeys for signing in are told apart, "Back up now…" waits while encryption
+   changes are unsaved, and plugins without settings aren't asked for. Instead of a second box for
+   a new passphrase, it shows as it is typed.
 
 ## Findings
 

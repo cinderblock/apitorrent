@@ -16,4 +16,18 @@ keep: number,
 /**
  * A folder on the server, as a full path. Empty for the one in the data directory.
  */
-folder: string, };
+folder: string, 
+/**
+ * Encrypt automatic backups with the saved passphrase. Without one, they fail.
+ */
+encrypt: boolean, 
+/**
+ * Write-only: the API never sends it back (see `passphrase_set`). A settings update
+ * without it keeps the saved passphrase; an empty string removes it. It is never part of a
+ * backup.
+ */
+passphrase?: string, 
+/**
+ * Read-only: whether a passphrase is saved. Ignored in updates.
+ */
+passphraseSet: boolean, };

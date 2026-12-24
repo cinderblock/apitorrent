@@ -797,7 +797,7 @@ fn backup_name(path: &str) -> Option<&str> {
     (apitorrent_client::is_api_path(path)
         && plain
         && name.starts_with("apitorrent-")
-        && std::path::Path::new(name)
+        && std::path::Path::new(name.strip_suffix(".age").unwrap_or(name))
             .extension()
             .is_some_and(|e| e == "zip"))
     .then_some(name)
@@ -842,7 +842,12 @@ pub async fn save_backup<R: Runtime>(
 ) -> CmdResult<bool> {
     let name = backup_name(&path).ok_or_else(|| format!("not a backup's path: {path}"))?;
     let backend = state.backend().await?;
-    let Some(to) = ask_where(&window, name, "Zip", "zip").await? else {
+    let (kind, extension) = if name.ends_with(".age") {
+        ("age", "age")
+    } else {
+        ("Zip", "zip")
+    };
+    let Some(to) = ask_where(&window, name, kind, extension).await? else {
         return Ok(false);
     };
     let failed = |e: std::io::Error| format!("can't write {}: {e}", to.display());
@@ -858,13 +863,13 @@ pub async fn save_backup<R: Runtime>(
 }
 
 /// Ask for a backup file with the OS's own dialog, and have the server read it: what
-/// restoring it would do. `None` when the user cancels.
+/// restoring it would do, or that it needs its passphrase first. `None` when the user cancels.
 #[tauri::command]
 pub async fn open_backup<R: Runtime>(
     window: tauri::WebviewWindow<R>,
     state: State<'_, AppState>,
     path: String,
-) -> CmdResult<Option<apitorrent_types::backup::RestorePreview>> {
+) -> CmdResult<Option<apitorrent_types::backup::OpenedBackup>> {
     use tauri_plugin_dialog::DialogExt as _;
     if !is_backup_upload(&path) {
         return Err(format!("not where backups are read: {path}"));
@@ -875,7 +880,7 @@ pub async fn open_backup<R: Runtime>(
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Zip", &["zip"])
+        .add_filter("Zip, age", &["zip", "age"])
         .pick_file(move |picked| {
             let _ = tx.send(picked);
         });
@@ -995,9 +1000,13 @@ mod tests {
         let own = format!("/api/v1/backups/{name}");
         assert_eq!(backup_name(&own), Some(name));
         assert_eq!(backup_name(&format!("/s/tv{own}")), Some(name));
+        let locked = "apitorrent-backup-without-secrets-20261220T081530Z.zip.age";
+        let at = format!("/api/v1/backups/{locked}");
+        assert_eq!(backup_name(&at), Some(locked));
         for other in [
             "/api/v1/backups/upload",
             "/api/v1/backups/apitorrent-x",
+            "/api/v1/backups/apitorrent-x.age",
             "/api/v1/backups/../settings.zip",
             "/api/v1/backups/apitorrent-x/open.zip",
             "/api/v1/backups/apitorrent-x%2f..zip",

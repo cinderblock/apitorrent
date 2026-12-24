@@ -93,6 +93,14 @@ Split the resident memory the OS reports into parts that are each measured, not 
       not under "Everything else".
 17. [x] Idle torrents leave their piece hashes in the database (`shelf.rs`; the user's yes,
     2026-12-23; 3b75bca6). On the seedbox since 2026-12-23 2:58 PM PST: metadata 71.5 -> 13.4 MiB.
+18. [ ] Memory while downloading, then while idle with no torrents (the user, 2026-12-23: "we want all
+    our performance to be the BEST").
+    - [ ] Rerun S2, S1 over TCP, S5-0 and S5-10k on master: the published numbers predate steps
+      15 to 17.
+    - [ ] Say where the S2 peak goes: pieces in progress, finished pieces waiting to be hashed and
+      written, messages waiting for the torrent's task, uTP buffers, or kept by the allocator.
+    - [ ] Fix the largest first, and rerun after each. Speed must not drop.
+    - [ ] The 8 MiB that every state gained by 2026-12-21 (ISSUES.md).
 
 ## Findings
 
@@ -206,6 +214,18 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   - The breakdown at 5:30 PM PST, 182.1 MiB in all: metadata 13.4, state 24.1, connections 0.6,
     plugins 14.3, everything else 27.9, kept by the allocator 60.1, program 37.4, database 2.6,
     DHT 1.0, uTP 0.8.
+
+- Downloading, from the code and the published benchmarks (2026-12-23; nothing measured yet):
+  - Published peaks: 177 MiB with four seeders (S2; Transmission 10.2, Deluge 42.5), 33 to 43 with
+    one seeder.
+  - A piece stays in memory until every block has arrived, then is hashed and written whole
+    (`on_piece`, `verify_and_write` in `torrent.rs`). The only cap is the session's budget for
+    pieces in progress, 256 MiB. Finished pieces wait for tokio's blocking pool with no limit
+    of their own.
+  - Other places that can hold data: 4096 messages from peers per torrent (up to 64 MiB of
+    blocks), 500 requests per peer (8 MiB), and uTP's reorder buffers (4 MiB window).
+  - Writing blocks to disk as they arrive would need the least memory, but unverified data
+    would then be in the user's files. Try tighter limits first.
 
 ## Open questions
 

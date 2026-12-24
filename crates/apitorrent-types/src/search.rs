@@ -83,14 +83,38 @@ pub struct SearchState {
     pub results: Vec<SearchResult>,
 }
 
-/// A torrent that was found, by one source or several. To add it, give its id and the search's
-/// as an `AddSource` of kind `search`: links to the torrent stay on the server, as they often
-/// hold a key.
+/// What a search result is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SearchKind {
+    #[default]
+    Torrent,
+    /// A post on Usenet, which an NZB file lists.
+    Usenet,
+}
+
+/// One result of a search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SearchPick {
+    /// The search's id.
+    pub search: String,
+    /// The result's id.
+    pub result: String,
+}
+
+/// What was found, by one source or several. To add a torrent, give its id and the search's as an
+/// `AddSource` of kind `search`. For either kind, `POST /downloads/inspect` with them gives what to
+/// add. Links stay on the server, as they often hold a key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SearchResult {
     pub id: String,
+    #[serde(default)]
+    pub kind: SearchKind,
     pub title: String,
     /// In bytes.
     #[ts(type = "number | null")]

@@ -9,7 +9,7 @@ use bytes::Bytes;
 
 use apitorrent_client::{RawResponse, Remote, SyncOptions, SyncSocket};
 use apitorrent_server::EmbeddedStream;
-use apitorrent_types::backup::RestorePreview;
+use apitorrent_types::backup::OpenedBackup;
 use apitorrent_types::{ApiError, StorageRoot};
 
 use crate::local::LocalNode;
@@ -209,12 +209,13 @@ impl Backend {
         }
     }
 
-    /// Have the server read a backup: what restoring it would do.
+    /// Have the server read a backup: what restoring it would do, or that it needs its
+    /// passphrase first.
     pub async fn open_backup(
         &self,
         path: &str,
         file: std::fs::File,
-    ) -> Result<RestorePreview, String> {
+    ) -> Result<OpenedBackup, String> {
         match self {
             Self::Remote(r) => {
                 let answer = r

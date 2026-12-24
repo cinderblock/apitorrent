@@ -146,6 +146,16 @@ assert_is_empty = "allow"
 [profile.dev.package.argon2]
 opt-level = 3
 
+# A backup's passphrase, too (age).
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
 [profile.dev.package.blake2]
 opt-level = 3
 

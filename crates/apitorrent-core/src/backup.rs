@@ -1,21 +1,26 @@
 //! Backups: one file that brings a server's torrents, spaces, and settings back.
 //!
 //! - A backup is a zip with a [`Manifest`] and a copy of the database, taken while the server
-//!   runs, that holds only what is listed in `db::backup`. Users, passwords, API tokens, keys,
-//!   automation rules, and plugins are in other files, and never in it. It does hold secrets:
-//!   tracker passkeys are part of `.torrent` files, the proxy's password is a setting, and the
-//!   certificates of SSL torrents come with their private keys. So its file is readable by the server's user only, and by server admins over the API.
+//!   runs, that holds only what is listed in `db::backup`. Beside it are automation rules,
+//!   users, and which plugins there were with their settings ([`parts`]). Sessions, API tokens,
+//!   paired devices, and TLS keys are never in it: a restored backup must not bring back an
+//!   access that was taken away.
+//! - It does hold secrets: tracker passkeys are part of `.torrent` files, the proxy's password
+//!   is a setting, users have password hashes, and the certificates of SSL torrents come with
+//!   their private keys. So its file is readable by the server's user only, and by server admins
+//!   over the API. It can be encrypted ([`crypt`]), or made without them ([`secrets`]).
 //! - Only files with a name this module gives ([`Name`]) are listed, sent, or deleted.
 //! - [`restore`] reads one back.
 
 use std::fs::File;
-use std::io::{self, Write as _};
+use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use age::secrecy::SecretString;
 use apitorrent_types::backup::{
-    BackupFile, BackupSettings, Backups, MAX_EVERY_DAYS, MAX_KEEP, RestoreStatus,
+    BackupFile, BackupSettings, Backups, MAX_EVERY_DAYS, MAX_KEEP, MakeBackupRequest, RestoreStatus,
 };
 use serde::{Deserialize, Serialize};
 use zip::ZipWriter;
@@ -23,8 +28,15 @@ use zip::write::SimpleFileOptions;
 
 use crate::{Core, CoreError, SETTINGS_KEY, db, now_ms};
 
+mod crypt;
+mod parts;
 mod plan;
 pub mod restore;
+pub(crate) mod secrets;
+
+pub use parts::{BackupSources, BackupUsers};
+use parts::{Parts, SavedRule};
+use secrets::Stripper;
 
 /// How often it looks whether an automatic backup is due.
 const LOOK_EVERY: Duration = Duration::from_mins(10);
@@ -35,7 +47,8 @@ const READ_FOR: Duration = Duration::from_hours(2);
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The version of the file's layout. The database in it has its own.
-const FORMAT: u32 = 1;
+/// 2 has more than the database, and may lack secrets.
+const FORMAT: u32 = 2;
 const MANIFEST: &str = "manifest.json";
 const DATABASE: &str = "apitorrent.db";
 /// Where backups are put together and read, in the data directory. Emptied at every start.
@@ -53,6 +66,13 @@ struct Manifest {
     created_at: i64,
     torrents: u32,
     database_bytes: u64,
+    /// Passwords and passkeys are in it.
+    #[serde(default = "yes")]
+    secrets: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Default)]
@@ -62,6 +82,12 @@ pub(crate) struct BackupState {
     now: Mutex<Now>,
     /// The backup that was read last, for restoring.
     staged: Mutex<Option<Arc<restore::Staged>>>,
+    /// The one that was opened last, while it waits for its passphrase.
+    locked: Mutex<Option<Arc<restore::Locked>>>,
+    /// Held while a passphrase is tried: that takes a lot of memory.
+    trying: tokio::sync::Mutex<()>,
+    /// Unset until the server runs. No automatic backup is made before, as it would lack users.
+    sources: std::sync::RwLock<Option<BackupSources>>,
     /// Looks at the schedule again.
     wake: tokio::sync::Notify,
 }
@@ -91,50 +117,85 @@ pub(crate) fn validate(s: &BackupSettings) -> Result<(), String> {
             "the backup folder must be a full path without `..`, and not in the trash: {folder:?}"
         ));
     }
-    Ok(())
+    s.passphrase.as_deref().map_or(Ok(()), crypt::check)
 }
 
-/// A backup's file name: who made it, and when, in UTC.
+/// How a backup is made.
+#[derive(Debug, Clone)]
+struct Choice {
+    automatic: bool,
+    /// Encrypt it with this.
+    passphrase: Option<SecretString>,
+    without_secrets: bool,
+}
+
+/// A backup's file name: who made it, what kind it is, and when, in UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Name {
     automatic: bool,
+    without_secrets: bool,
+    encrypted: bool,
     /// In whole seconds.
     created_at: i64,
 }
 
 const BY_HAND: &str = "apitorrent-backup-";
+const WITHOUT_SECRETS: &str = "apitorrent-backup-without-secrets-";
 const AUTOMATIC: &str = "apitorrent-auto-backup-";
 const WHEN: &str = "%Y%m%dT%H%M%S";
 
 impl Name {
-    fn new(automatic: bool, created_at: i64) -> Self {
+    fn new(automatic: bool, without_secrets: bool, encrypted: bool, created_at: i64) -> Self {
         Self {
             automatic,
+            without_secrets,
+            encrypted,
             created_at: created_at.div_euclid(1000) * 1000,
         }
     }
 
     /// `None` for any name but one of ours, exactly.
     fn parse(name: &str) -> Option<Self> {
-        let rest = name.strip_suffix("Z.zip")?;
-        let (automatic, when) = match rest.strip_prefix(AUTOMATIC) {
-            Some(when) => (true, when),
-            None => (false, rest.strip_prefix(BY_HAND)?),
+        let plain = name.strip_suffix(".age");
+        let rest = plain.unwrap_or(name).strip_suffix("Z.zip")?;
+        let (automatic, without_secrets, when) = if let Some(when) = rest.strip_prefix(AUTOMATIC) {
+            (true, false, when)
+        } else if let Some(when) = rest.strip_prefix(WITHOUT_SECRETS) {
+            (false, true, when)
+        } else {
+            (false, false, rest.strip_prefix(BY_HAND)?)
         };
         let at = jiff::civil::DateTime::strptime(WHEN, when)
             .ok()?
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .ok()?;
-        let found = Self::new(automatic, at.timestamp().as_millisecond());
+        let at = at.timestamp().as_millisecond();
+        let found = Self::new(automatic, without_secrets, plain.is_some(), at);
         (found.to_string() == name).then_some(found)
+    }
+
+    fn file(self, bytes: u64) -> BackupFile {
+        BackupFile {
+            name: self.to_string(),
+            created_at: self.created_at,
+            bytes,
+            automatic: self.automatic,
+            encrypted: self.encrypted,
+            without_secrets: self.without_secrets,
+        }
     }
 }
 
 impl std::fmt::Display for Name {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let at = jiff::Timestamp::from_millisecond(self.created_at).unwrap_or_default();
-        let who = if self.automatic { AUTOMATIC } else { BY_HAND };
-        write!(f, "{who}{}Z.zip", at.strftime(WHEN))
+        let what = match (self.automatic, self.without_secrets) {
+            (true, _) => AUTOMATIC,
+            (false, true) => WITHOUT_SECRETS,
+            (false, false) => BY_HAND,
+        };
+        let ending = if self.encrypted { ".age" } else { "" };
+        write!(f, "{what}{}Z.zip{ending}", at.strftime(WHEN))
     }
 }
 
@@ -147,6 +208,37 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 impl Core {
     fn backups_state(&self) -> &BackupState {
         &self.inner.backup
+    }
+
+    /// Say where backups get users and plugins. Automatic ones wait for this.
+    pub fn set_backup_sources(&self, sources: BackupSources) {
+        *self
+            .backups_state()
+            .sources
+            .write()
+            .expect("backup lock poisoned") = Some(sources);
+        self.backup_settings_changed();
+    }
+
+    fn backup_sources(&self) -> Option<BackupSources> {
+        self.backups_state()
+            .sources
+            .read()
+            .expect("backup lock poisoned")
+            .clone()
+    }
+
+    /// The plugins, when they are on.
+    fn backup_plugins(
+        &self,
+    ) -> Result<Option<Arc<dyn apitorrent_plugin_api::PluginService>>, CoreError> {
+        self.backup_sources()
+            .and_then(|s| s.plugins)
+            .map(|p| {
+                p.upgrade()
+                    .ok_or_else(|| CoreError::Busy("the server is stopping".into()))
+            })
+            .transpose()
     }
 
     /// The folder backups are in.
@@ -206,13 +298,41 @@ impl Core {
     }
 
     /// Make a backup in the background.
-    pub fn start_backup(&self) {
+    pub fn start_backup(&self, req: MakeBackupRequest) -> Result<(), CoreError> {
+        self.backup_choice(false, &req)?;
         let core = self.clone();
-        tokio::spawn(async move { core.make_backup(false).await });
+        tokio::spawn(async move { core.make_backup(false, req).await });
+        Ok(())
+    }
+
+    fn backup_choice(&self, automatic: bool, req: &MakeBackupRequest) -> Result<Choice, CoreError> {
+        let given = |p: &Option<String>| p.clone().filter(|p| !p.is_empty());
+        let (own, saved) = (given(&req.passphrase), self.settings().backup);
+        let encrypt = req.encrypt.unwrap_or(saved.encrypt || own.is_some());
+        let passphrase = if encrypt {
+            let p = own.or_else(|| given(&saved.passphrase)).ok_or_else(|| {
+                CoreError::InvalidRequest(
+                    "encrypted backups need a passphrase, and none is saved".into(),
+                )
+            })?;
+            crypt::check(&p).map_err(CoreError::InvalidRequest)?;
+            Some(SecretString::from(p))
+        } else {
+            None
+        };
+        Ok(Choice {
+            automatic,
+            passphrase,
+            without_secrets: req.without_secrets,
+        })
     }
 
     /// Make a backup now. One at a time.
-    pub async fn make_backup(&self, automatic: bool) -> Result<BackupFile, CoreError> {
+    pub async fn make_backup(
+        &self,
+        automatic: bool,
+        req: MakeBackupRequest,
+    ) -> Result<BackupFile, CoreError> {
         let state = self.backups_state();
         let Ok(_making) = state.making.try_lock() else {
             return Err(CoreError::Busy("a backup is already being made".into()));
@@ -222,7 +342,10 @@ impl Core {
             (now.making, now.error) = (making, error);
         };
         set(true, None);
-        let made = Box::pin(self.write_backup(automatic)).await;
+        let made = match self.backup_choice(automatic, &req) {
+            Ok(choice) => Box::pin(self.write_backup(choice)).await,
+            Err(e) => Err(e),
+        };
         match &made {
             Ok(f) => tracing::info!(name = f.name, bytes = f.bytes, "backup made"),
             Err(e) => tracing::error!(error = %e, "couldn't make a backup"),
@@ -231,21 +354,63 @@ impl Core {
             false,
             made.as_ref()
                 .err()
-                .map(|e| format!("The last backup failed: {e}")),
+                .map(|e| format!("The last backup failed: {}", why(e))),
         );
         made
     }
 
-    async fn write_backup(&self, automatic: bool) -> Result<BackupFile, CoreError> {
+    async fn write_backup(&self, choice: Choice) -> Result<BackupFile, CoreError> {
         // What torrents have right now, rather than at the last save.
         self.save_resume(None).await?;
+        let mut without = choice.without_secrets.then(Stripper::default);
+        let parts = self.backup_parts(without.as_mut()).await?;
         let (live, work, folder) = (
             self.inner.config.data_dir.join(DATABASE),
             self.backup_work(),
             self.backup_folder(),
         );
-        let settings = serde_json::to_string(&self.settings()).expect("settings serialize");
-        blocking(move || write(&live, &work, &folder, &settings, automatic)).await
+        let mut settings = self.settings();
+        // Not in the file it opens, and not in one that anyone can open.
+        settings.backup.passphrase = None;
+        if let Some(without) = &mut without {
+            settings = without.settings(&settings);
+        }
+        let settings = serde_json::to_string(&settings).expect("settings serialize");
+        blocking(move || write(&live, &work, &folder, &settings, &parts, without, &choice)).await
+    }
+
+    /// What a backup has beside the database.
+    async fn backup_parts(&self, mut without: Option<&mut Stripper>) -> Result<Parts, CoreError> {
+        let rules = self
+            .rules_to_save()
+            .await?
+            .into_iter()
+            .map(|(rule, items)| SavedRule::new(&rule, items, without.as_deref_mut()))
+            .collect();
+        let users = match self.backup_sources().and_then(|s| s.users) {
+            Some(users) if without.is_none() => blocking(move || users.export())
+                .await
+                .map_err(|e| CoreError::Io(io::Error::other(format!("the users: {e}"))))?,
+            _ => Vec::new(),
+        };
+        let mut plugins = match self.backup_plugins()? {
+            Some(plugins) => blocking(move || plugins.backup())
+                .await
+                .map_err(|e| CoreError::Io(io::Error::other(format!("the plugins: {e}"))))?,
+            None => Vec::new(),
+        };
+        if without.is_some() {
+            // Only a plugin knows which of its settings are secrets.
+            for p in &mut plugins {
+                p.settings = serde_json::Value::Null;
+                p.spaces.clear();
+            }
+        }
+        Ok(Parts {
+            rules,
+            users,
+            plugins,
+        })
     }
 
     /// Open a backup in the folder, for sending it.
@@ -292,7 +457,8 @@ impl Core {
                 return;
             }
             self.forget_staged(Some(READ_FOR));
-            if failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
+            let ready = self.backup_sources().is_some();
+            if !ready || failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
                 continue;
             }
             failed = match self.back_up_when_due(now_ms()).await {
@@ -319,13 +485,26 @@ impl Core {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e.into()),
         };
-        let last = files.iter().map(|f| f.created_at).max();
+        // One without passkeys doesn't bring everything back.
+        let last = files
+            .iter()
+            .filter(|f| !f.without_secrets)
+            .map(|f| f.created_at)
+            .max();
         if last.is_some_and(|at| at.saturating_add(i64::from(s.every_days) * DAY_MS) > now) {
             return Ok(false);
         }
-        self.make_backup(true).await?;
+        self.make_backup(true, MakeBackupRequest::default()).await?;
         blocking(move || prune(&folder, s.keep as usize)).await?;
         Ok(true)
+    }
+}
+
+/// An error for people, without what kind it is.
+fn why(e: &CoreError) -> String {
+    match e {
+        CoreError::InvalidRequest(why) => why.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -344,21 +523,12 @@ fn list(folder: &Path) -> io::Result<Vec<BackupFile>> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(folder)? {
         let e = e?;
-        let Some((name, parsed)) = e
-            .file_name()
-            .into_string()
-            .ok()
-            .and_then(|n| Name::parse(&n).map(|p| (n, p)))
-        else {
+        let name = e.file_name().into_string().ok();
+        let Some(name) = name.and_then(|n| Name::parse(&n)) else {
             continue;
         };
         let Ok(m) = regular(&e.path()) else { continue };
-        out.push(BackupFile {
-            name,
-            created_at: parsed.created_at,
-            bytes: m.len(),
-            automatic: parsed.automatic,
-        });
+        out.push(name.file(m.len()));
     }
     out.sort_by(|a, b| (b.created_at, &b.name).cmp(&(a.created_at, &a.name)));
     Ok(out)
@@ -377,14 +547,16 @@ fn prune(folder: &Path, keep: usize) -> io::Result<()> {
     Ok(())
 }
 
-/// Write a backup of the database at `live` to `folder`, with `settings` in case it has none.
-/// It gets its name once it is whole.
+/// Write a backup of the database at `live` to `folder`, with `settings`, `parts`, and without
+/// secrets if told so. It gets its name once it is whole.
 fn write(
     live: &Path,
     work: &Path,
     folder: &Path,
     settings: &str,
-    automatic: bool,
+    parts: &Parts,
+    without: Option<Stripper>,
+    choice: &Choice,
 ) -> Result<BackupFile, CoreError> {
     std::fs::create_dir_all(work)?;
     std::fs::create_dir_all(folder)?;
@@ -392,7 +564,8 @@ fn write(
     let copied = dir.path().join(DATABASE);
     // Before the copy: what a torrent wrote after this may not be in it.
     let created_at = now_ms();
-    let torrents = db::backup::copy(live, &copied, SETTINGS_KEY, settings)?;
+    let secrets = without.is_none();
+    let torrents = db::backup::copy(live, &copied, SETTINGS_KEY, settings, without)?;
     let manifest = Manifest {
         format: FORMAT,
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -400,13 +573,19 @@ fn write(
         created_at,
         torrents,
         database_bytes: std::fs::metadata(&copied)?.len(),
+        secrets,
     };
     // Readable by the server's user only, as `tempfile` makes them.
     let mut out = tempfile::Builder::new()
         .prefix(".apitorrent-backup-")
         .suffix(".tmp")
         .tempfile_in(folder)?;
-    let mut zip = ZipWriter::new(out.as_file_mut());
+    // What is to be encrypted never gets to that folder as it is.
+    let mut plain = match &choice.passphrase {
+        Some(_) => Some(tempfile::tempfile_in(dir.path())?),
+        None => None,
+    };
+    let mut zip = ZipWriter::new(plain.as_mut().unwrap_or(out.as_file_mut()));
     let options = SimpleFileOptions::default()
         .unix_permissions(0o600)
         .large_file(true);
@@ -414,22 +593,30 @@ fn write(
     zip.write_all(&serde_json::to_vec_pretty(&manifest).expect("a manifest serializes"))?;
     zip.start_file(DATABASE, options).map_err(io::Error::from)?;
     io::copy(&mut File::open(&copied)?, &mut zip)?;
+    for (name, json) in parts.files() {
+        zip.start_file(name, options).map_err(io::Error::from)?;
+        zip.write_all(&json)?;
+    }
     zip.finish().map_err(io::Error::from)?;
+    if let (Some(plain), Some(passphrase)) = (&mut plain, &choice.passphrase) {
+        plain.rewind()?;
+        crypt::encrypt(plain, out.as_file_mut(), passphrase)?;
+    }
     out.as_file().sync_all()?;
     let bytes = out.as_file().metadata()?.len();
-    let mut name = Name::new(automatic, created_at);
+    let mut name = Name::new(
+        choice.automatic,
+        choice.without_secrets,
+        choice.passphrase.is_some(),
+        created_at,
+    );
     // Two in one second: the later one is called a second later.
     while regular(&folder.join(name.to_string())).is_ok() {
         name.created_at += 1000;
     }
     out.persist_noclobber(folder.join(name.to_string()))
         .map_err(|e| e.error)?;
-    Ok(BackupFile {
-        name: name.to_string(),
-        created_at: name.created_at,
-        bytes,
-        automatic,
-    })
+    Ok(name.file(bytes))
 }
 
 #[cfg(test)]
@@ -438,16 +625,31 @@ mod tests {
 
     #[test]
     fn names() {
-        let n = Name::new(false, 1_797_754_530_123);
-        assert_eq!(n.to_string(), "apitorrent-backup-20261220T081530Z.zip");
-        assert_eq!(Name::parse(&n.to_string()), Some(n));
-        let auto = Name::new(true, 1_797_754_530_123);
-        assert_eq!(Name::parse(&auto.to_string()), Some(auto));
+        const AT: i64 = 1_797_754_530_123;
+        for (automatic, without, encrypted, name) in [
+            (false, false, false, "backup-20261220T081530Z.zip"),
+            (false, false, true, "backup-20261220T081530Z.zip.age"),
+            (
+                false,
+                true,
+                false,
+                "backup-without-secrets-20261220T081530Z.zip",
+            ),
+            (true, false, false, "auto-backup-20261220T081530Z.zip"),
+            (true, false, true, "auto-backup-20261220T081530Z.zip.age"),
+        ] {
+            let n = Name::new(automatic, without, encrypted, AT);
+            assert_eq!(n.to_string(), format!("apitorrent-{name}"));
+            assert_eq!(Name::parse(&n.to_string()), Some(n));
+        }
         for other in [
             "",
             "Z.zip",
             "apitorrent-backup-.zip",
             "apitorrent-backup-20261220T081530Z.zip.tmp",
+            "apitorrent-backup-20261220T081530Z.age",
+            "apitorrent-backup-20261220T081530Z.zip.age.age",
+            "apitorrent-auto-backup-without-secrets-20261220T081530Z.zip",
             "apitorrent-backup-20261320T081530Z.zip",
             "apitorrent-backup-2026122T081530Z.zip",
             "../apitorrent-backup-20261220T081530Z.zip",
@@ -462,7 +664,8 @@ mod tests {
     fn only_old_automatic_backups_go() {
         let dir = tempfile::tempdir().unwrap();
         let path = |n: Name| dir.path().join(n.to_string());
-        let day = |automatic, d: i64| Name::new(automatic, d * DAY_MS);
+        // Encrypted or not, they are of one kind.
+        let day = |automatic, d: i64| Name::new(automatic, false, d % 2 == 0, d * DAY_MS);
         for d in 1..=4 {
             std::fs::write(path(day(true, d)), b"x").unwrap();
         }
@@ -493,7 +696,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("precious");
         std::fs::write(&target, b"x").unwrap();
-        let link = dir.path().join(Name::new(true, DAY_MS).to_string());
+        let link = dir
+            .path()
+            .join(Name::new(true, false, false, DAY_MS).to_string());
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(list(dir.path()).unwrap().is_empty());
         assert!(regular(&link).is_err());

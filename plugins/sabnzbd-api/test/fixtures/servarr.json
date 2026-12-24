@@ -1,0 +1,69 @@
+{
+  "client": "Sonarr v4 (also Radarr, Lidarr, and Readarr, which share its SABnzbd client)",
+  "source": "Written from Sonarr's SabnzbdProxy.cs and Sabnzbd.cs (develop, 2025): the requests it makes, and the response fields its SabnzbdConfig, SabnzbdQueueItem, and SabnzbdHistoryItem models read. The multipart body is laid out the way its HttpFormData writes it.",
+  "steps": [
+    { "name": "test: the version, asked with the key", "query": "mode=version&apikey=$TOKEN&output=json", "at": { "version": "^4\\.\\d+\\.\\d+$" } },
+    { "name": "test: a wrong key", "query": "mode=get_config&apikey=wrong&output=json", "at": { "status": false, "error": "API Key Incorrect" } },
+    { "name": "test: no key", "query": "mode=get_config&ma_username=&ma_password=&output=json", "at": { "status": false, "error": "API Key Required" } },
+    {
+      "name": "test and status: the category is there, nothing is sorted, and finished downloads stay listed",
+      "query": "mode=get_config&apikey=$TOKEN&output=json",
+      "at": {
+        "config.misc.complete_dir": "$DOWNLOADS",
+        "config.misc.enable_tv_sorting": false,
+        "config.misc.enable_movie_sorting": false,
+        "config.misc.enable_date_sorting": false,
+        "config.misc.pre_check": false,
+        "config.misc.history_retention_option": "all",
+        "config.categories.0.name": "*",
+        "config.categories.1.name": "tv",
+        "config.categories.1.dir": "",
+        "config.sorters.length": 0
+      }
+    },
+    { "name": "status: where finished downloads go", "query": "mode=fullstatus&skip_dashboard=1&apikey=$TOKEN&output=json", "at": { "status.completedir": "$DOWNLOADS" } },
+    { "name": "nothing yet", "query": "mode=queue&start=0&limit=0&category=tv&apikey=$TOKEN&output=json", "at": { "queue.paused": false, "queue.slots.length": 0 } },
+    {
+      "name": "add a release",
+      "method": "POST",
+      "query": "mode=addfile&cat=tv&priority=-100&apikey=$TOKEN&output=json",
+      "upload": { "name": "name", "filename": "Show.S01E02.1080p.nzb" },
+      "at": { "status": true, "nzo_ids.0": "$ID" }
+    },
+    {
+      "name": "it is in the queue",
+      "query": "mode=queue&start=0&limit=0&category=tv&apikey=$TOKEN&output=json",
+      "at": {
+        "queue.slots.length": 1,
+        "queue.slots.0.nzo_id": "$ID",
+        "queue.slots.0.filename": "Show.S01E02.1080p",
+        "queue.slots.0.cat": "tv",
+        "queue.slots.0.status": "Queued",
+        "queue.slots.0.priority": "Normal",
+        "queue.slots.0.timeleft": "^\\d+:\\d\\d:\\d\\d$",
+        "queue.slots.0.mb": "^\\d+\\.\\d\\d$",
+        "queue.slots.0.mbleft": "^\\d+\\.\\d\\d$",
+        "queue.slots.0.percentage": "^\\d+$"
+      }
+    },
+    { "name": "and not in the history", "query": "mode=history&start=0&limit=60&category=tv&apikey=$TOKEN&output=json", "at": { "history.slots.length": 0 } },
+    { "name": "it finishes", "becomes": { "state": "complete", "done": 1048576, "size": 1048576, "completedAt": 1766000000000 } },
+    { "name": "it left the queue", "query": "mode=queue&start=0&limit=0&category=tv&apikey=$TOKEN&output=json", "at": { "queue.slots.length": 0 } },
+    {
+      "name": "import it",
+      "query": "mode=history&start=0&limit=60&category=tv&apikey=$TOKEN&output=json",
+      "at": {
+        "history.slots.0.nzo_id": "$ID",
+        "history.slots.0.status": "Completed",
+        "history.slots.0.category": "tv",
+        "history.slots.0.name": "Show.S01E02.1080p",
+        "history.slots.0.nzb_name": "Show.S01E02.1080p.nzb",
+        "history.slots.0.storage": "$DOWNLOADS/Show.S01E02.1080p",
+        "history.slots.0.bytes": 1048576,
+        "history.slots.0.fail_message": ""
+      }
+    },
+    { "name": "forget it once it is imported", "query": "mode=history&name=delete&del_files=1&value=$ID&archive=1&apikey=$TOKEN&output=json", "at": { "status": true } },
+    { "name": "gone", "query": "mode=history&start=0&limit=60&category=tv&apikey=$TOKEN&output=json", "at": { "history.slots.length": 0 } }
+  ]
+}

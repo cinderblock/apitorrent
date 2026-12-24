@@ -7,6 +7,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension as _, params};
 
 use super::{Database, ImportedRow, MIGRATIONS};
 use crate::Key;
+use crate::backup::secrets::Stripper;
 use crate::seeding::SeedState;
 
 /// What a backup holds; every other table is emptied. New tables stay out until someone puts
@@ -27,8 +28,14 @@ pub(crate) const SCHEMA: usize = MIGRATIONS.len();
 
 /// Copy what a backup holds from the database at `from`, which may be in use, to a new file:
 /// all of it as it is at one moment. Of `meta` it has only the key `settings`, with the value
-/// `unsaved` if nobody had ever saved any. Returns how many torrents it has.
-pub(crate) fn copy(from: &Path, to: &Path, settings: &str, unsaved: &str) -> rusqlite::Result<u32> {
+/// `now`. `without` leaves out secrets. Returns how many torrents it has.
+pub(crate) fn copy(
+    from: &Path,
+    to: &Path,
+    settings: &str,
+    now: &str,
+    without: Option<Stripper>,
+) -> rusqlite::Result<u32> {
     // Its own connection: the server goes on writing meanwhile.
     let live = Connection::open_with_flags(
         from,
@@ -49,16 +56,74 @@ pub(crate) fn copy(from: &Path, to: &Path, settings: &str, unsaved: &str) -> rus
             copy.execute(&format!("DELETE FROM \"{t}\""), [])?;
         }
     }
-    copy.execute("DELETE FROM meta WHERE key <> ?1", [settings])?;
+    copy.execute("DELETE FROM meta", [])?;
     copy.execute(
-        "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
-        [settings, unsaved],
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+        [settings, now],
     )?;
+    if let Some(mut without) = without {
+        strip(&copy, &mut without)?;
+    }
     // What was deleted isn't in the file any more.
     copy.execute_batch("VACUUM")?;
     let torrents = copy.query_row("SELECT COUNT(*) FROM torrents", [], |r| r.get(0))?;
     copy.close().map_err(|(_, e)| e)?;
     Ok(torrents)
+}
+
+/// Take passwords, passkeys, and private keys out of a copy.
+fn strip(copy: &Connection, without: &mut Stripper) -> rusqlite::Result<()> {
+    let tx = copy.unchecked_transaction()?;
+    tx.execute("DELETE FROM certificates", [])?;
+    let spaces: Vec<(i64, String)> = tx
+        .prepare("SELECT id, settings FROM spaces")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, settings) in spaces {
+        // Settings that aren't JSON aren't read either.
+        let settings = without.json_text(&settings).unwrap_or_else(|| "{}".into());
+        tx.execute(
+            "UPDATE spaces SET settings = ?2 WHERE id = ?1",
+            params![id, settings],
+        )?;
+    }
+    let rows: Vec<i64> = tx
+        .prepare("SELECT rowid FROM torrents")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut read = tx
+        .prepare("SELECT torrent, trackers, magnet, file_options FROM torrents WHERE rowid = ?1")?;
+    let mut write = tx.prepare(
+        "UPDATE torrents SET torrent = ?2, trackers = ?3, magnet = ?4, file_options = ?5
+         WHERE rowid = ?1",
+    )?;
+    for row in rows {
+        let (torrent, trackers, magnet, options) = read.query_row([row], |r| {
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        })?;
+        // One that can't be read couldn't be restored either.
+        let torrent = if torrent.is_empty() {
+            torrent
+        } else {
+            without.torrent(&torrent).unwrap_or_default()
+        };
+        let trackers = trackers.and_then(|t| without.json_text(&t));
+        let magnet = magnet.map(|m| without.magnet(&m));
+        let options = options.and_then(|o| {
+            let mut o: serde_json::Value = serde_json::from_str(&o).ok()?;
+            o.as_object_mut()?.remove("archivePassword");
+            without.json(&mut o);
+            Some(o.to_string())
+        });
+        write.execute(params![row, torrent, trackers, magnet, options])?;
+    }
+    drop((read, write));
+    tx.commit()
 }
 
 /// What is stored about a torrent beside its row.

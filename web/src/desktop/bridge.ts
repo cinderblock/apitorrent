@@ -5,7 +5,7 @@
 import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import type { RestorePreview } from "../api/generated/RestorePreview";
+import type { OpenedBackup } from "../api/generated/OpenedBackup";
 import type { DeviceRegistration } from "../api/generated/DeviceRegistration";
 import type { ThemePreference } from "../theme";
 
@@ -285,9 +285,10 @@ export const desktop = {
   saveLog: (path: string) => call<boolean>("save_log", { path }),
   /**
    * Ask for a backup file with the OS's own dialog, and send it to an API path
-   * (`…/backups/upload`) to be read: what restoring it would do. null when cancelled.
+   * (`…/backups/upload`) to be read: what restoring it would do, or that
+   * it needs its passphrase first. null when cancelled.
    */
-  openBackup: (path: string) => call<RestorePreview | null>("open_backup", { path }),
+  openBackup: (path: string) => call<OpenedBackup | null>("open_backup", { path }),
   /**
    * Open an app page (a space-prefixed path such as `/torrent/<id>`) in a window of its
    * own, or bring that page's window forward if it's open already.

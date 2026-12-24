@@ -1,7 +1,7 @@
 /**
- * Request parameters as qBittorrent reads them: the query string, then the body, which is
- * `application/x-www-form-urlencoded` or `multipart/form-data`. Files (the `torrents`
- * parts of an add) come back as bytes.
+ * What a client sent, for plugins that answer as other software does: the query string, then the
+ * body, which is `application/x-www-form-urlencoded` or `multipart/form-data`. Files come back as
+ * bytes.
  */
 
 export interface FilePart {
@@ -59,7 +59,7 @@ function headerParam(header: string, key: string): string | undefined {
 }
 
 /** Parse a multipart body (RFC 7578) into `set`. */
-export function parseMultipart(body: Uint8Array, boundary: string, set: ParamSet) {
+function parseMultipart(body: Uint8Array, boundary: string, set: ParamSet) {
   const enc = new TextEncoder();
   const delimiter = enc.encode(`--${boundary}`);
   let at = indexOf(body, delimiter, 0);
@@ -110,7 +110,7 @@ export async function readParams(request: Request): Promise<Params> {
     const boundary = headerParam(type.slice(type.indexOf(";") + 1), "boundary");
     if (boundary) parseMultipart(body, boundary, set);
   } else {
-    // qBittorrent reads a body without a content type as a form too.
+    // One without a content type is read as a form too.
     for (const [k, v] of new URLSearchParams(utf8.decode(body))) set.fields.push([k, v]);
   }
   return set;
@@ -125,7 +125,7 @@ export function cookie(request: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** qBittorrent's booleans: `true`/`false`, any case. */
+/** A boolean written as `true` or `false`, in any case. */
 export function bool(v: string | undefined, fallback = false): boolean {
   if (v === undefined || v === "") return fallback;
   return v.toLowerCase() === "true";

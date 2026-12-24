@@ -9,6 +9,8 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+# Encrypted backups, in a standard format, so that they open without apitorrent too.
+age = { version = "0.13", default-features = false }
 reflink-copy.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-client.workspace = true

@@ -47,6 +47,8 @@ pub(super) struct Planned {
     pub have: Option<Bitfield>,
     /// Files the backup had aren't there, or have changed: it is paused.
     pub without_files: bool,
+    /// Its passkey was left out of the backup: it is paused.
+    pub without_passkey: bool,
 }
 
 /// `path` with the mappings applied, as a path of this system.
@@ -172,6 +174,7 @@ impl Target {
             check_missing: false,
             have,
             without_files: false,
+            without_passkey: false,
         };
         planned.look(made_at)?;
         Ok(planned)
@@ -233,6 +236,7 @@ fn waiting(mut row: TorrentRow, mut files: FileOptions, extras: Extras) -> Resul
         check_missing: false,
         have: None,
         without_files: false,
+        without_passkey: false,
     })
 }
 

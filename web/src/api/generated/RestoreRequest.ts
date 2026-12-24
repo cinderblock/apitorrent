@@ -16,4 +16,16 @@ paused: boolean,
 /**
  * Replace the settings, and those of spaces that are here, with the backup's.
  */
-settings: boolean, };
+settings: boolean, 
+/**
+ * Add the automation rules that aren't here, switched off.
+ */
+rules: boolean, 
+/**
+ * Add the users who aren't here. Needs a recent sign-in.
+ */
+users: boolean, 
+/**
+ * Replace the settings of plugins that are installed here with the backup's.
+ */
+pluginSettings: boolean, };

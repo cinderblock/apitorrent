@@ -22,9 +22,11 @@ use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_plugin_api::{PluginService, PluginStatus};
 use apitorrent_plugins::search::PluginSearch;
 use apitorrent_plugins::{HostConfig, PluginHost};
-use apitorrent_types::search::{SearchState, SearchStatus};
+use apitorrent_types::downloads::{InspectLinkRequest, LinkPreview};
+use apitorrent_types::search::{SearchKind, SearchPick, SearchState, SearchStatus};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use apitorrent_types::{AddSource, AddTorrentRequest};
+use apitorrent_usenet::fake;
 use common::build_plugin;
 
 const KEY: &str = "k3y/with+odd chars";
@@ -45,6 +47,14 @@ fn item(title: &str, size: u32, seeders: u32, link: &str, attrs: &str) -> String
     format!(
         r#"<item><title>{title}</title><size>{size}</size><link>{link}</link>
         <torznab:attr name="seeders" value="{seeders}"/>{attrs}</item>"#
+    )
+}
+
+fn post(title: &str, link: &str) -> String {
+    format!(
+        r#"<item><title>{title}</title><size>40000</size>
+        <enclosure url="{link}" length="40000" type="application/x-nzb"/>
+        <newznab:attr name="usenetdate" value="Sun, 06 Dec 2026 08:00:00 GMT"/></item>"#
     )
 }
 
@@ -75,6 +85,8 @@ async fn torznab(
             item("Gone", 7, 1, &dl("gone"), ""),
             item("Elsewhere", 8, 1, &dl("elsewhere"), ""),
             item("Not here", 9, 1, &format!("http://{}/x", e.other), ""),
+            post("Some.Release", &dl("nzb")),
+            post("No post", &dl("page")),
         ]
         .concat(),
         "slow" => {
@@ -108,6 +120,9 @@ async fn download(State(e): State<Endpoints>, Path(what): Path<String>) -> Respo
             (StatusCode::FOUND, [("location", to)]).into_response()
         }
         "page" => "<html>Sign in</html>".into_response(),
+        "nzb" => fake::post(&[("film.bin", &[7; 5000])], 1000)
+            .xml
+            .into_response(),
         "elsewhere" => Redirect::temporary(&format!("http://{}/secret", e.other)).into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
@@ -255,7 +270,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
         (p.status, p.error.clone().unwrap_or_default(), p.found)
     };
     assert_eq!(status(&s, "Slow").0, SearchStatus::Searching);
-    assert_eq!(status(&s, "Fast"), (SearchStatus::Done, String::new(), 6));
+    assert_eq!(status(&s, "Fast"), (SearchStatus::Done, String::new(), 8));
     for (name, why) in [
         ("Wrong key", "didn't accept the API key"),
         ("Rude", "it says: bad request"),
@@ -265,7 +280,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
         assert_eq!(status, SearchStatus::Failed);
         assert!(error.contains(why), "{name}: {error}");
     }
-    assert_eq!(s.results.len(), 6);
+    assert_eq!(s.results.len(), 8);
     let id = |s: &SearchState, title: &str| {
         s.results
             .iter()
@@ -282,7 +297,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
         s = wait(&s).await;
     }
     assert!(started.elapsed() >= SLOW);
-    assert_eq!(s.results.len(), 6);
+    assert_eq!(s.results.len(), 8);
     let r = &s.results[0];
     assert_eq!((r.id.as_str(), r.seeders), (first.as_str(), Some(30)));
     assert_eq!(r.indexers, ["Fast", "Slow site"]);
@@ -346,6 +361,45 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
         .await
         .unwrap_err();
     assert!(e.to_string().contains("search again"), "{e}");
+
+    // The post of the same name is a result of its own, and what it lists is fetched.
+    let posts: Vec<_> = s
+        .results
+        .iter()
+        .filter(|r| r.kind == SearchKind::Usenet)
+        .collect();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[0].title, "Some.Release");
+    let look = |result: &str| InspectLinkRequest {
+        result: Some(SearchPick {
+            search: s.id.clone(),
+            result: result.to_owned(),
+        }),
+        ..InspectLinkRequest::default()
+    };
+    let led = core.inspect_link(DEFAULT_SPACE, look(&posts[0].id)).await;
+    let LinkPreview::Usenet {
+        name, files, nzb, ..
+    } = led.unwrap()
+    else {
+        panic!("it is a post");
+    };
+    assert_eq!((name.as_str(), files), ("Some.Release", 1));
+    assert!(nzb.is_some());
+    let e = core
+        .inspect_link(DEFAULT_SPACE, look(&posts[1].id))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CoreError::InvalidRequest(_)), "{e}");
+    let e = core
+        .inspect(&source(&posts[0].id), &spaces, &spaces)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("Usenet post"), "{e}");
+    // A torrent can be asked for the same way, and another space's search can't.
+    let led = core.inspect_link(DEFAULT_SPACE, look(&first)).await;
+    assert!(matches!(led.unwrap(), LinkPreview::Torrent { .. }));
+    assert!(core.inspect_link(2, look(&first)).await.is_err());
 
     // Added, and then the search knows the space has it.
     let request = AddTorrentRequest {

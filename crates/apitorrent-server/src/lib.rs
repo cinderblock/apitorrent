@@ -266,6 +266,7 @@ pub(crate) fn build_router(
 ) -> Router {
     let guard = guard::Guard::new(&config.public_hosts);
     let https = tls.is_some();
+    core.set_backup_sources(backup_routes::sources(config));
     let state = AppState {
         core,
         auth: config.auth.clone(),
@@ -337,7 +338,15 @@ pub(crate) fn build_router(
                 |req: &axum::extract::Request| {
                     // As the default one, but for the secret in a link.
                     let path = link_routes::shown_path(req.uri().path());
-                    let query = req.uri().query().map(|q| format!("?{q}"));
+                    // A plugin's clients may send their token in it, as SABnzbd's do.
+                    let hidden = path.contains("/api/v1/plugins/");
+                    let query = req.uri().query().map(|q| {
+                        if hidden {
+                            "?…".to_owned()
+                        } else {
+                            format!("?{q}")
+                        }
+                    });
                     tracing::debug_span!(
                         "request",
                         method = %req.method(),
@@ -457,6 +466,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
             // As large as it is: it goes to the disk as it comes, and only a server admin's.
             routes!(backup_routes::upload).layer(DefaultBodyLimit::disable()),
         )
+        .routes(routes!(backup_routes::unlock))
         .routes(routes!(backup_routes::preview))
         .routes(routes!(backup_routes::restore))
         .routes(routes!(backup_routes::download, backup_routes::delete))

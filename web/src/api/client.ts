@@ -95,6 +95,9 @@ import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
 import type { Leftovers } from "./generated/Leftovers";
 import type { PreviewRestoreRequest } from "./generated/PreviewRestoreRequest";
+import type { MakeBackupRequest } from "./generated/MakeBackupRequest";
+import type { OpenedBackup } from "./generated/OpenedBackup";
+import type { UnlockBackupRequest } from "./generated/UnlockBackupRequest";
 import type { RestorePreview } from "./generated/RestorePreview";
 import type { RestoreRequest } from "./generated/RestoreRequest";
 import type { TrashReport } from "./generated/TrashReport";
@@ -554,12 +557,15 @@ export function backupUploadPath(): string {
 export const backupApi = {
   status: () => request<Backups>("GET", "/backups"),
   /** Start making one; `status` says when it is done. */
-  make: async () => void (await send(`${base()}/backups`, "POST")),
+  make: async (req: MakeBackupRequest) => void (await send(`${base()}/backups`, "POST", req)),
   remove: (name: string) => request<void>("DELETE", `/backups/${enc(name)}`),
-  /** Read one that is on the server, and say what restoring it would do. Nothing changes yet. */
-  open: (name: string) => request<RestorePreview>("POST", `/backups/${enc(name)}/open`),
+  /** Read one that is on the server, and say what restoring it would do, or that it needs its
+      passphrase. Nothing changes yet. */
+  open: (name: string) => request<OpenedBackup>("POST", `/backups/${enc(name)}/open`),
   /** The same for a file from this device. */
-  upload: (file: Blob) => request<RestorePreview>("POST", "/backups/upload", file),
+  upload: (file: Blob) => request<OpenedBackup>("POST", "/backups/upload", file),
+  /** Decrypt the one opened last. */
+  unlock: (req: UnlockBackupRequest) => request<OpenedBackup>("POST", "/backups/unlock", req),
   /** The same again for the one read last, with folders at other places. */
   preview: (req: PreviewRestoreRequest) => request<RestorePreview>("POST", "/backups/preview", req),
   /** Start restoring it; `status` says how far it is. */

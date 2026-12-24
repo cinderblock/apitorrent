@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "../../test/render";
 
 import type { SearchState } from "../api/generated/SearchState";
 import { SearchResults } from "./TorrentSearch";
+import { wantedResult } from "./addTorrentModel";
 
 const source = (id: string) => ({ plugin: "torznab", id, name: `Source ${id}` });
 
@@ -19,6 +20,7 @@ const state: SearchState = {
   results: [
     {
       id: "1",
+      kind: "torrent",
       title: "Linux one",
       size: 1024,
       seeders: 3,
@@ -30,6 +32,7 @@ const state: SearchState = {
     },
     {
       id: "2",
+      kind: "torrent",
       title: "Linux two",
       size: null,
       seeders: 30,
@@ -46,7 +49,7 @@ const render = (found: SearchState, picked: string[] = []) =>
 
 test("results show while others are still asked, with what failed", () => {
   const html = render(state, ["s1/2"]);
-  expect(html).toContain("2 torrents found");
+  expect(html).toContain("2 results");
   expect(html).toContain("waiting for Source c");
   expect(html).toContain("Source b: it says the API key is wrong");
   expect(html.indexOf("Linux two")).toBeLessThan(html.indexOf("Linux one"));
@@ -59,5 +62,13 @@ test("results show while others are still asked, with what failed", () => {
 test("nothing found is said once everyone answered", () => {
   const done = { ...state, results: [], done: true, sources: [state.sources[0]!] };
   expect(render(done)).toContain("Nothing found for “linux”.");
-  expect(render({ ...state, results: [] })).toContain("0 torrents found");
+  expect(render({ ...state, results: [] })).toContain("0 results");
+});
+
+test("a Usenet post is marked as one, and is asked for as one", () => {
+  const usenet = { ...state.results[1]!, kind: "usenet" as const, seeders: null };
+  expect(render(state)).not.toContain("Usenet");
+  expect(render({ ...state, results: [usenet] })).toContain(">Usenet<");
+  expect(wantedResult("s1", usenet)).toMatchObject({ key: "s1/2", kind: "result", usenet: true });
+  expect(wantedResult("s1", state.results[0]!).usenet).toBe(false);
 });

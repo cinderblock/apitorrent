@@ -93,12 +93,39 @@ pub struct InstanceMemory {
     pub rust: u64,
 }
 
+/// What a backup has of a plugin: not its code, and not the data it keeps.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginBackup {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub enabled: bool,
+    /// The settings as they are stored, with secrets. Null: left out.
+    #[serde(default)]
+    pub settings: serde_json::Value,
+    /// Those of a space-aware plugin's instances in other spaces than the default one.
+    #[serde(default)]
+    pub spaces: Vec<(SpaceId, serde_json::Value)>,
+}
+
+impl std::fmt::Debug for PluginBackup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginBackup")
+            .field("id", &self.id)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Plugin management and routing, as the HTTP server uses it.
 pub trait PluginService: Send + Sync + 'static {
     fn list(&self) -> Vec<PluginInfo>;
     /// What each running instance holds in memory.
     fn memory(&self) -> Vec<InstanceMemory>;
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError>;
+    /// The approved plugins with their settings, for a backup.
+    fn backup(&self) -> Result<Vec<PluginBackup>, PluginError>;
     /// Install a new plugin, or a new version of an installed one. A new plugin, or a
     /// version that asks for more than was granted, waits for [`Self::approve`].
     fn install(

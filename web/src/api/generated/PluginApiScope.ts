@@ -3,4 +3,4 @@
 /**
  * A call into apitorrent a plugin may make.
  */
-export type PluginApiScope = "torrents:read" | "torrents:add" | "torrents:control" | "torrents:files" | "torrents:trackers" | "torrents:remove" | "events:read" | "speeds:control" | "speeds:limits" | "peers:ban" | "tokens:verify" | "blocklist:write";
+export type PluginApiScope = "torrents:read" | "torrents:add" | "torrents:control" | "torrents:files" | "torrents:trackers" | "torrents:remove" | "downloads:read" | "downloads:add" | "downloads:control" | "downloads:remove" | "events:read" | "speeds:control" | "speeds:limits" | "peers:ban" | "tokens:verify" | "blocklist:write";

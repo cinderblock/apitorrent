@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
 use apitorrent_types::blocklist::PluginBlocklist;
-use apitorrent_types::downloads::DownloadSummary;
+use apitorrent_types::downloads::{AddDownloadRequest, DownloadSummary};
 use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
@@ -94,9 +94,42 @@ pub enum TorrentControl {
     SetTrackers(Vec<Vec<String>>),
 }
 
+/// A change to a download that isn't a torrent.
+#[derive(Clone, PartialEq, Eq)]
+pub enum DownloadControl {
+    Pause,
+    /// Let it run in its turn, or at once by force. One that stopped tries again.
+    Resume {
+        force: bool,
+    },
+    SetLabel(Option<String>),
+    EditTags(TagEdit),
+    /// Its own limit in bytes per second (0: none of its own).
+    SetRateLimit(u64),
+    /// The password of the archives in a Usenet post. One that stopped for it goes on.
+    SetPassword(String),
+    /// Move it in the queue, which it shares with torrents.
+    Queue(QueueMove),
+}
+
+/// The password stays out of logs.
+impl std::fmt::Debug for DownloadControl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pause => f.write_str("Pause"),
+            Self::Resume { force } => write!(f, "Resume {{ force: {force} }}"),
+            Self::SetLabel(label) => f.debug_tuple("SetLabel").field(label).finish(),
+            Self::EditTags(edit) => f.debug_tuple("EditTags").field(edit).finish(),
+            Self::SetRateLimit(rate) => f.debug_tuple("SetRateLimit").field(rate).finish(),
+            Self::SetPassword(_) => f.write_str("SetPassword(…)"),
+            Self::Queue(to) => f.debug_tuple("Queue").field(to).finish(),
+        }
+    }
+}
+
 /// How the server is doing, for software that shows it beside the torrents. Needs
-/// `torrents:read`. What was transferred, the connections, and the free space are the
-/// plugin's space's.
+/// `torrents:read` or `downloads:read`. What was transferred, the connections, and the free
+/// space are the plugin's space's.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AppStats {
@@ -174,7 +207,7 @@ pub struct AppSpeeds {
 }
 
 /// About this apitorrent instance, for plugins that describe it to other software (a
-/// compatibility layer's "preferences", say). Needs `torrents:read`.
+/// compatibility layer's "preferences", say). Needs `torrents:read` or `downloads:read`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
@@ -243,6 +276,36 @@ pub trait AppApi: Send + Sync + 'static {
     fn add_torrent(&self, req: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>>;
     fn control(&self, id: TorrentId, action: TorrentControl) -> BoxFuture<Result<(), AppError>>;
     fn remove(&self, id: TorrentId, delete_files: bool) -> BoxFuture<Result<(), AppError>>;
+
+    /// The downloads that aren't torrents.
+    fn downloads(&self) -> Vec<DownloadSummary> {
+        Vec::new()
+    }
+
+    /// Download what an NZB file lists. Gives the download's id.
+    fn add_download(&self, req: AddDownloadRequest) -> BoxFuture<Result<String, AppError>> {
+        let _ = req;
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server doesn't download from Usenet",
+            ))
+        })
+    }
+
+    fn control_download(
+        &self,
+        id: String,
+        action: DownloadControl,
+    ) -> BoxFuture<Result<(), AppError>> {
+        let _ = action;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no download {id}"))) })
+    }
+
+    fn remove_download(&self, id: String, delete_files: bool) -> BoxFuture<Result<(), AppError>> {
+        let _ = delete_files;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no download {id}"))) })
+    }
 
     /// Turn the alternative speed limits on or off, for the whole server.
     fn set_alt_speeds(&self, _on: bool) -> BoxFuture<Result<(), AppError>> {

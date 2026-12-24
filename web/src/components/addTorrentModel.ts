@@ -130,6 +130,8 @@ export interface Wanted {
   key: string;
   kind: "magnet" | "url" | "result";
   source: AddSource;
+  /** A search result that is a Usenet post. */
+  usenet?: boolean;
   /** What is known before the server has looked at it. */
   name: string;
   trackers: string[];
@@ -143,8 +145,16 @@ export function wantedLink(link: string): Wanted {
 }
 
 /** A result of the search with id `search`. */
-export function wantedResult(search: string, { id, title, size }: SearchResult): Wanted {
-  return { key: `${search}/${id}`, kind: "result", source: { kind: "search", search, result: id }, name: title, trackers: [], totalSize: size };
+export function wantedResult(search: string, { id, kind, title, size }: SearchResult): Wanted {
+  return {
+    key: `${search}/${id}`,
+    kind: "result",
+    source: { kind: "search", search, result: id },
+    usenet: kind === "usenet",
+    name: title,
+    trackers: [],
+    totalSize: size,
+  };
 }
 
 /** Extract a lowercase hostname from a tracker URL or bare domain. */

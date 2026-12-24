@@ -1,12 +1,13 @@
 /**
- * Torrent search through Torznab, the protocol of Prowlarr, Jackett, and others. It ships
- * without endpoints: people add their own in the settings.
+ * Search through Torznab, the protocol of Prowlarr, Jackett, and others for torrents, and through
+ * Newznab, which Usenet indexers speak and Torznab comes from. It ships without endpoints: people
+ * add their own in the settings.
  *
  * - apitorrent asks for one endpoint at a time, all of them at once, so each request here is
  *   on its own.
  * - An endpoint may be on the local network. Exactly the server of its URL is granted, through
  *   `localNetworkFromSettings`.
- * - API keys are secrets in the settings. Links to torrents, which often hold the key, go only
+ * - API keys are secrets in the settings. Links to files, which often hold the key, go only
  *   to apitorrent's server, which downloads the ones people pick.
  */
 
@@ -68,7 +69,7 @@ function refused(status: number): string {
     case 403:
       return "it didn't accept the API key";
     case 404:
-      return "it has nothing at this URL: check that it is an indexer's Torznab URL";
+      return "it has nothing at this URL: check that it is an indexer's Torznab or Newznab URL";
     case 429:
       return "it had too many requests: try again later";
     default:

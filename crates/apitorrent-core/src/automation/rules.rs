@@ -192,6 +192,64 @@ impl Core {
         self.rule(space, &id).await
     }
 
+    /// Every rule of every space, with what it took, for a backup.
+    pub(crate) async fn rules_to_save(&self) -> Result<Vec<(RuleRow, Vec<ItemRow>)>, CoreError> {
+        self.auto_db(|db| {
+            db.rules()?
+                .into_iter()
+                .map(|r| {
+                    let items = db.items(&r.id)?;
+                    Ok((r, items))
+                })
+                .collect()
+        })
+        .await
+    }
+
+    /// The ids of the rules of every space.
+    pub(crate) async fn rule_ids(&self) -> Result<HashSet<String>, CoreError> {
+        self.auto_db(|db| Ok(db.rules()?.into_iter().map(|r| r.id).collect()))
+            .await
+    }
+
+    /// Check a rule from a backup, for `space`.
+    pub(crate) async fn check_saved_rule(
+        &self,
+        space: SpaceId,
+        spec: &mut RuleSpec,
+    ) -> Result<(), CoreError> {
+        self.space(space)?;
+        self.check_rule(space, spec, None).await
+    }
+
+    /// Add a rule from a backup, switched off, with what it took. It keeps its id, so it is
+    /// known as the same one. Its alias takes over no file that is there.
+    pub(crate) async fn add_saved_rule(
+        &self,
+        space: SpaceId,
+        id: String,
+        mut spec: RuleSpec,
+        created_at: i64,
+        items: Vec<ItemRow>,
+    ) -> Result<(), CoreError> {
+        self.check_saved_rule(space, &mut spec).await?;
+        spec.enabled = false;
+        let alias = self.alias_path(space, &spec).map(|path| AliasRow {
+            path,
+            ..AliasRow::default()
+        });
+        self.auto_db(move |db| {
+            if db.rules()?.len() >= MAX_RULES {
+                return Ok(false);
+            }
+            db.insert_saved_rule(space, &id, &spec, created_at, alias.as_ref(), &items)?;
+            Ok(true)
+        })
+        .await?
+        .then_some(())
+        .ok_or_else(|| invalid(format!("at most {MAX_RULES} rules")))
+    }
+
     fn alias_path(&self, space: SpaceId, spec: &RuleSpec) -> Option<String> {
         let a = spec.alias.as_ref()?;
         alias::resolve(&self.download_dir(space), &a.path)

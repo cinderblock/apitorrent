@@ -163,15 +163,20 @@ Most of this is built.
   number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
   used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
   so you can choose which ones go to the trash.
-- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces, and
-  settings. Make one in Settings, or have the server make one every few days and choose how
+- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces,
+  settings, users, automation rules, and plugin settings. Make one in Settings, or have the server make one every few days and choose how
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
   are in other folders now, say where, and torrents go on seeding from there. Torrents whose
   files are missing or changed come back paused. Restoring never removes a torrent, and never
-  touches your downloaded files; settings are replaced only if you choose to. The file also has
-  your tracker passkeys, proxy password, archive passwords, and SSL torrents' private keys in it,
-  so store it as safely as a password. Downloaded files, users and their passwords, API tokens, HTTPS
-  certificates, the keys of your I2P addresses, automation rules, and plugins aren't in it.
+  touches your downloaded files. Users are added and settings are replaced only if you choose to,
+  and automation rules come back turned off. Plugins themselves aren't in the file, so the page
+  names the ones to install again. Downloaded files, API tokens, HTTPS certificates, and the keys
+  of your I2P addresses aren't in it either.
+- **Encrypted backups.** A backup has your tracker passkeys, proxy password, archive passwords,
+  SSL torrents' private keys, plugin settings, and hashes of your users' passwords in it. Encrypt it
+  with a passphrase, or leave the secrets and the users out. Encrypted backups are standard
+  [age](https://age-encryption.org) files, so `age -d` opens them without apitorrent too. Nobody can
+  open one without its passphrase, so keep a copy of it somewhere other than the server.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
@@ -243,7 +248,8 @@ Most of this is built.
   or has an error. The server can also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
   cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
-  tokens.
+  tokens. Another plugin speaks **SABnzbd's API**, for Usenet downloads from
+  Sonarr, Radarr, and Prowlarr.
 
 ## Installing
 
@@ -469,11 +475,12 @@ current version keeps running.
 - `plugins/ubuntu-releases`: new Ubuntu release torrents as they come out, offered to rules
   (or added directly, if you ask).
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
+- `plugins/sabnzbd-api`: SABnzbd's API, for Usenet downloads (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
 - `plugins/notifications`: messages through ntfy, email, Telegram, Slack, Pushover, Gotify,
   Discord, or a webhook (see below).
-- `plugins/torznab`: torrent search through Torznab endpoints (see below).
+- `plugins/torznab`: torrent and Usenet search through Torznab and Newznab endpoints (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -486,20 +493,21 @@ cd plugins/rss && bun test && bun run build   # then install dist/rss-1.1.0.plug
 Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugins" in
 [`docs/architecture.md`](docs/architecture.md) for the design and the full API.
 
-### Torrent search
+### Torrent and Usenet search
 
-The dialog for adding torrents can search your own indexers through Torznab, which Prowlarr and
-Jackett offer. Approve and enable `torznab` on the Plugins page, and add an endpoint for each
-indexer there, with its URL and API key. Endpoints can be on your own network. Each space has its
-own endpoints, and only a server admin can change them.
+The Add dialog can search your own indexers: torrent indexers through Torznab, which Prowlarr and
+Jackett offer, and Usenet indexers directly, through Newznab.
+Approve and enable `torznab` on the Plugins page, and add an endpoint for each indexer there, with
+its URL and API key. Endpoints can be on your own network. Each space has its own endpoints, and
+only a server admin can change them.
 
-A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
-or several, and add them with the usual options. The server downloads the .torrent files, so API keys
-never reach the browser.
+A search asks all your indexers at once and shows results as they arrive. Sort and filter them, pick one
+or several, and add them with the usual options. The server downloads the `.torrent` and NZB
+files, so API keys never reach the browser.
 
 ### Cross-seeding
 
-The indexers you set up for [torrent search](#torrent-search) can also find other torrents with
+The indexers you set up for [search](#torrent-and-usenet-search) can also find other torrents with
 the files you already have, so you can seed those too:
 
 - **One torrent**: choose **Cross-seed…** in the menu of a finished torrent.
@@ -567,6 +575,28 @@ version was also tried with apitorrent; none of the apps has been tested on a ph
 qRemote, enter the host with the URL base after it, choose API Key, and paste the token. The apps'
 pages for RSS, search, the log, and qBittorrent's preferences stay empty or show an error, because
 those are handled on apitorrent's own pages, not in this API.
+
+### Usenet downloads from Sonarr, Radarr, and Prowlarr
+
+Set up a [Usenet server](#usenet), approve and enable `sabnzbd-api` on the Plugins page, then add
+apitorrent in Sonarr, Radarr, or Prowlarr as a SABnzbd download client:
+
+- **Host and port**: apitorrent's, and **URL base** `/api/v1/plugins/sabnzbd-api` (for another
+  space, `/s/<slug>/api/v1/plugins/sabnzbd-api`, and a token made in that space). For a client
+  that expects SABnzbd at the root path, give the plugin a port of its own, as above:
+  `--plugin-listen sabnzbd-api=127.0.0.1:8081`.
+- **API key**: an apitorrent API token (Account page, API tokens). Leave the username and password
+  empty.
+- **Category**: a label. Clients choose from the categories in the plugin's settings (`tv`,
+  `movies`, `music`, `books`, and `prowlarr` to start with), and the labels your Usenet downloads
+  already have. The space's folder rules decide where each label's downloads go.
+- **NZB links**: adding by URL works for the hosts listed in the plugin's settings, such as your
+  Prowlarr's. Uploaded NZB files always work.
+
+Clients see only Usenet downloads. They can add, pause, resume, prioritize, and remove them, change
+their categories, and give the password for an archive. Removing a finished download keeps its
+files, even if the client asks to delete them: Sonarr and Radarr delete imported files on their own.
+The plugin reports itself as SABnzbd 4.5.5.
 
 ### Adding from a link (`remote-add`)
 
