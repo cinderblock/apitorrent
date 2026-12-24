@@ -34,6 +34,10 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(150);
 /// We send a keep-alive after this long without sending anything.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(60);
 
+/// Between a peer's acknowledging that our old connection closed and our handshake on a new one:
+/// time for its torrent to hear of the close, or it refuses the new one as a second.
+const SETTLE: Duration = Duration::from_millis(100);
+
 /// From a connection to its torrent.
 #[derive(Debug)]
 pub(crate) enum PeerEvent {
@@ -240,7 +244,7 @@ impl Dialer {
     }
 
     /// Open the transport alone. A uTP connection comes with a handle to its state.
-    async fn open(
+    pub(crate) async fn open(
         &self,
         addr: &PeerAddr,
         over: Transport,
@@ -288,17 +292,22 @@ impl Dialer {
 
     /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
     /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
-    /// a connection they can't read). With `tls`, through that and nothing else.
+    /// a connection they can't read). With `tls`, through that and nothing else. `opened` is a
+    /// connection to use rather than open one.
     async fn handshake_over(
         &self,
         addr: &PeerAddr,
         ours: &Handshake,
         transport: Transport,
         tls: Option<&Arc<Tls>>,
+        opened: Option<BoxIo>,
     ) -> Result<(BoxIo, Handshake, Link), String> {
         let policy = self.encryption();
         let patience = transport.handshake_timeout();
-        let (mut io, mut utp) = self.open(addr, transport).await?;
+        let (mut io, mut utp) = match opened {
+            Some(io) => (io, None),
+            None => self.open(addr, transport).await?,
+        };
         if let Some(tls) = tls {
             io = ssl::connect(io, patience, tls.client.clone(), ours.info_hash).await?;
         } else if policy.initiates_mse() && !transport.encrypts() {
@@ -356,7 +365,7 @@ impl Dialer {
         }
         let mut errors = Vec::new();
         for &transport in order {
-            match self.handshake_over(addr, ours, transport, tls).await {
+            match self.handshake_over(addr, ours, transport, tls, None).await {
                 Ok(done) => return Ok(done),
                 Err(e) => {
                     tracing::debug!(%addr, %transport, error = %e, "dial attempt failed");
@@ -411,10 +420,12 @@ pub(crate) fn check_answer(
 
 /// Connect to `addr`, handshake, and run the connection until it closes. `upgrade` is the
 /// truncated v2 hash of a hybrid torrent, which the peer may answer under (see
-/// [`check_answer`]). An SSL torrent's peers are met with `tls`.
+/// [`check_answer`]). An SSL torrent's peers are met with `tls`. `opened` is a TCP connection to
+/// the peer to try first, on which nothing was said yet.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_outbound(
     addr: PeerAddr,
+    opened: Option<BoxIo>,
     hint: UtpHint,
     ours: Handshake,
     upgrade: Option<Sha1Hash>,
@@ -427,7 +438,20 @@ pub(crate) async fn run_outbound(
 ) {
     let dialer = &lease.uplink.dialer;
     let dial = async {
-        let (stream, theirs, link) = dialer.dial(&addr, &ours, hint, tls.as_ref()).await?;
+        let mut answer = None;
+        if let Some(tcp) = opened {
+            tokio::time::sleep(SETTLE).await;
+            let over = Transport::Tcp;
+            let tried = dialer.handshake_over(&addr, &ours, over, tls.as_ref(), Some(tcp));
+            match tried.await {
+                Ok(done) => answer = Some(done),
+                Err(e) => tracing::debug!(%addr, error = %e, "the open TCP connection failed"),
+            }
+        }
+        let (stream, theirs, link) = match answer {
+            Some(done) => done,
+            None => dialer.dial(&addr, &ours, hint, tls.as_ref()).await?,
+        };
         check_answer(&ours, &theirs, upgrade)?;
         if dialer.is_ours(&theirs.peer_id) {
             return Err("connected to ourselves".to_owned());

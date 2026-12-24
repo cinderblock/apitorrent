@@ -85,6 +85,9 @@ pub struct SessionConfig {
     /// uTP backs off when it sees queues building, so it keeps torrent traffic from
     /// slowing the rest of the network.
     pub prefer_utp: bool,
+    /// Move a download from uTP to TCP when a window seems to hold it back while the link has
+    /// room. Off: it hasn't been measured with other clients yet.
+    pub utp_to_tcp: bool,
     /// How long an outgoing uTP connection keeps retrying its SYN before the dialer falls
     /// back to TCP. The default, 5 s, is three tries with uTP's 1 s initial timeout
     /// doubling.
@@ -133,6 +136,7 @@ impl Default for SessionConfig {
             dht: None,
             utp: true,
             prefer_utp: true,
+            utp_to_tcp: false,
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,

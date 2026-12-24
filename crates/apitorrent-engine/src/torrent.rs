@@ -2,6 +2,7 @@
 //! every protocol decision for one torrent.
 
 mod readers;
+mod to_tcp;
 
 pub use readers::{CantRead, FileReader};
 
@@ -543,6 +544,8 @@ impl AddTorrent {
 }
 
 pub(crate) enum Command {
+    #[cfg(test)]
+    Test(Box<dyn FnOnce(&mut TorrentActor) + Send>),
     AddPeers(Vec<PeerAddr>),
     AddByHand {
         entry: EntryKey,
@@ -613,6 +616,11 @@ pub(crate) enum ActorMsg {
         entry: EntryKey,
         peer: PeerId,
         reply: oneshot::Sender<bool>,
+    },
+    /// The TCP connection to move a peer to is open, or why not.
+    TcpOpened {
+        peer: PeerKey,
+        result: Result<Box<to_tcp::OpenTcp>, String>,
     },
     /// The check of the files on disk: the pieces that verified, or why it couldn't run.
     Checked(Result<Bitfield, String>),
@@ -1191,6 +1199,8 @@ struct Peer {
     outbound: bool,
     /// Dialed for a holepunch, which only uTP gets through.
     holepunched: bool,
+    /// Moved here from uTP, or tried to: it isn't moved again.
+    moved: bool,
     /// The entry this connection belongs to.
     entry: EntryKey,
     on: On,
@@ -1247,7 +1257,7 @@ struct Peer {
     /// Super-seeding: every piece this peer was ever shown, so none is shown twice.
     shown: HashSet<u32>,
     /// Units of the session's and group's connection counters, held while connected.
-    _slots: Vec<Slot>,
+    slots: Vec<Slot>,
     /// A half-open unit, held until the handshake completes.
     half_open: Option<Slot>,
     /// The connection task's buffers, once connected.
@@ -1269,6 +1279,7 @@ impl Peer {
             addr,
             outbound,
             holepunched: false,
+            moved: false,
             entry,
             on,
             task: None,
@@ -1304,7 +1315,7 @@ impl Peer {
             optimistic: false,
             offered: Vec::new(),
             shown: HashSet::new(),
-            _slots: slots,
+            slots,
             half_open: None,
             buffers: None,
             established: Vec::new(),
@@ -1490,6 +1501,8 @@ pub(crate) struct TorrentActor {
     candidates: VecDeque<(PeerAddr, Option<EntryKey>)>,
     /// Who wants to know how dialing a peer added by hand ends.
     by_hand: HashMap<PeerAddr, oneshot::Sender<Result<(), String>>>,
+    /// The peer that moves from uTP to TCP now.
+    to_tcp: Option<to_tcp::Move>,
     /// What PEX said about candidates' uTP support, until they are dialed.
     utp_hints: HashMap<SocketAddr, peer::UtpHint>,
     /// Candidates to dial on one uplink, by its id: a holepunch works only from the address the
@@ -1748,6 +1761,7 @@ impl TorrentActor {
             buffers: HashMap::new(),
             candidates: VecDeque::new(),
             by_hand: HashMap::new(),
+            to_tcp: None,
             utp_hints: HashMap::new(),
             dial_on: HashMap::new(),
             introducers: HashMap::new(),
@@ -2945,6 +2959,8 @@ impl TorrentActor {
                     }
                     self.fill_all();
                 }
+                #[cfg(test)]
+                Command::Test(run) => run(self),
                 Command::SuperSeed(on) => self.set_super_seed(on),
                 Command::HoldDownloads(on) => self.set_holding(on),
                 Command::SetUnwantedPolicy(policy) => self.unwanted = policy,
@@ -3081,6 +3097,7 @@ impl TorrentActor {
                 self.on_announced(entry, voice, &job, result);
             }
             ActorMsg::Moved { files, result } => self.on_moved(&files, result),
+            ActorMsg::TcpOpened { peer, result } => self.on_tcp_opened(peer, result),
             ActorMsg::OfferWritten {
                 piece,
                 result,
@@ -3742,6 +3759,7 @@ impl TorrentActor {
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
             let task = tokio::spawn(peer::run_outbound(
                 addr,
+                None,
                 hint,
                 ours,
                 upgrade,
@@ -3992,6 +4010,7 @@ impl TorrentActor {
         let Some(peer) = self.peers.remove(&key) else {
             return;
         };
+        self.to_tcp.take_if(|m| m.key() == key);
         if let Some(picker) = self.picker.as_mut() {
             picker.peer_gone(key);
             if peer.is_seed {
@@ -4015,8 +4034,10 @@ impl TorrentActor {
             } => {
                 if let Some(p) = self.peers.get_mut(&key) {
                     // An SSL torrent's peers and those behind a NAT stay on what they have.
-                    let could_move = link.utp.is_some()
+                    let could_move = self.shared.config.utp_to_tcp
+                        && link.utp.is_some()
                         && !p.holepunched
+                        && !p.moved
                         && self.torrent.info.ssl_cert.is_none();
                     p.watch = could_move.then(Box::default);
                     p.link = link;
@@ -4035,6 +4056,7 @@ impl TorrentActor {
                     }
                     self.drop_peer(key);
                 }
+                self.continue_move();
             }
             PeerEvent::Sent { bytes } => {
                 if let Some(p) = self.peers.get_mut(&key) {
@@ -4043,6 +4065,9 @@ impl TorrentActor {
                 }
             }
             PeerEvent::Closed { reason } => {
+                if self.finish_move(key) {
+                    return;
+                }
                 if let Some(p) = self.peers.get(&key) {
                     tracing::debug!(key, addr = %p.addr, %reason, "peer closed");
                     if p.outbound && p.addr.dialable() {
@@ -4863,7 +4888,7 @@ impl TorrentActor {
     }
 
     fn fill_requests(&mut self, key: PeerKey) {
-        if self.asks_for_nothing() {
+        if self.asks_for_nothing() || self.to_tcp.as_ref().is_some_and(|m| m.holds(key)) {
             return;
         }
         let memory_limit = self.memory_limit();
@@ -5823,6 +5848,7 @@ impl TorrentActor {
             peer.last_down = peer.downloaded;
             peer.last_up = peer.uploaded;
         }
+        self.continue_move();
         self.watch_utp();
         if self.ticks.is_multiple_of(CHOKE_EVERY) {
             self.run_choker();
@@ -5854,8 +5880,9 @@ impl TorrentActor {
         self.sync_heap();
     }
 
-    /// Look for a uTP download that a window holds back, and that TCP might speed up. For now
-    /// it only logs the peer it would move.
+    /// Look for a uTP download that a window holds back, and that TCP might speed up, and move
+    /// it there. Not one that may want something from us: uploads stay on uTP, which gives way
+    /// to the rest of the user's traffic.
     fn watch_utp(&mut self) {
         if self.finished || self.asks_for_nothing() {
             return;
@@ -5870,6 +5897,9 @@ impl TorrentActor {
             let (Some(watch), Some(utp)) = (&mut peer.watch, &peer.link.utp) else {
                 continue;
             };
+            if !(peer.is_seed || peer.upload_only) {
+                continue;
+            }
             let unchoked = !peer.peer_choking;
             let stats = if unchoked { utp.stats() } else { None };
             let limited_here = disk_behind
@@ -5894,6 +5924,7 @@ impl TorrentActor {
         // One peer at a time, and only while there is time to gain.
         if let Some((key, held)) = best
             && held_back::worth_moving(self.bytes_left(), rate)
+            && self.move_to_tcp(key)
             && let Some(peer) = self.peers.get_mut(&key)
         {
             peer.watch = None;
@@ -5901,7 +5932,7 @@ impl TorrentActor {
                 addr = %peer.addr,
                 rate = held.rate,
                 per_round_trip = held.per_round_trip,
-                "a window seems to hold this uTP download back; TCP may be faster"
+                "a window seems to hold this uTP download back; trying TCP"
             );
         }
     }

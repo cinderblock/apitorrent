@@ -685,6 +685,7 @@ impl Fetcher {
             );
             tokio::spawn(peer::run_outbound(
                 addr,
+                None,
                 peer::UtpHint::Unknown,
                 ours,
                 self.hashes.get_v2().map(|v2| v2.truncated()),

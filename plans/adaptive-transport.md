@@ -110,9 +110,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests.
 - [x] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
 - [x] 4. The decision as a pure function, with tests. It only logs what it would do.
-- [ ] 5a. The switch, behind a setting that is off, with loopback tests that it succeeds and that
-      a refused TCP connection changes nothing. **Next.**
-- [ ] 5b. The outcome remembered per address, and the other loopback tests of the switch.
+- [x] 5a. The switch, behind a setting that is off, with loopback tests that it succeeds and that
+      a refused TCP connection changes nothing.
+- [ ] 5b. The outcome remembered per address, and the other loopback tests of the switch. **Next.**
 - [ ] 6. Real clients in a build server slot. Go or stop.
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
 - [ ] 8. Idea 2: profile the current build. Go or stop.
@@ -147,6 +147,17 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
   current rate. That is simple and safe, but people who set a limit never get the faster path.
 - An answer comes again every 5 s while the signs hold. After it is acted on (now: logged), the
   peer's `Watch` is dropped, so each connection gets one try. Step 5 must remember it per address.
+- Step 5a is `torrent/to_tcp.rs`, behind `SessionConfig::utp_to_tcp` (off, and in no UI, API, or
+  command line yet; step 6 needs a way to turn it on). With it off, no peer has a `Watch`.
+  - Only peers that download nothing from us (seeds and `upload_only`) move, so that uploads stay
+    on uTP.
+  - The next peer waits until the last one that moved is unchoked again or gone.
+  - The moved peer keeps its connection slot and its totals. It isn't moved again
+    (`Peer.moved`), but a later connection to the same address may be, until step 5b.
+  - After the peer acknowledges the close, we wait 100 ms more before the handshake. Its uTP layer
+    acknowledges before its torrent has dropped the old connection.
+- **For step 5b:** a peer that refuses us as a duplicate answers our handshake and then closes. That
+  isn't a failed handshake, so it takes the usual 10 s wait today. It should go back to uTP at once.
 - libtorrent 2.0.11 looks for duplicates by IP address in `new_connection`. An open TCP connection
   with no handshake shouldn't count as one, because the peer doesn't know its torrent yet.
 - Transmission makes a new peer record for each inbound connection when its handshake ends. It
