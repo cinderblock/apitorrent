@@ -671,6 +671,35 @@ async fn dropping_streams_closes_them_gracefully() {
     assert_eq!(digest(&got), digest(&data(300_000, 9)));
 }
 
+#[tokio::test]
+async fn a_stats_handle_outlives_the_stream_but_not_the_connection() {
+    let a = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let b = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let (x, mut y) = pair(&a, &b, b.local_addr()).await;
+    let handle = x.stats_handle();
+    let mut x: Box<dyn tokio::io::AsyncWrite + Send + Unpin> = Box::new(x);
+    x.write_all(&data(100_000, 10)).await.unwrap();
+    let mut got = vec![0; 100_000];
+    y.read_exact(&mut got).await.unwrap();
+    assert!(handle.stats().unwrap().packets_sent > 50);
+    drop(x);
+    // The peer sees the close while the handle is still held, and then it reads nothing.
+    let gone = async {
+        assert_eq!(y.read(&mut got).await.unwrap(), 0);
+        drop(y);
+        while handle.stats().is_some() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), gone)
+        .await
+        .expect("the connection stayed");
+}
+
 /// A relay that forwards everything, except that once armed it drops the server's ACKs
 /// (`State` packets) until the client retransmits a data or FIN packet.
 struct AckHoldingProxy {

@@ -873,6 +873,14 @@ impl UtpStream {
         lock(&self.inner.shared).conn.stats()
     }
 
+    /// A handle that reads [`stats`](Self::stats) after the stream has been given away. It
+    /// doesn't keep the connection open.
+    pub fn stats_handle(&self) -> StatsHandle {
+        StatsHandle {
+            shared: Arc::downgrade(&self.inner.shared),
+        }
+    }
+
     /// Split into halves that can be used from different tasks. The connection closes
     /// once both are dropped.
     pub fn into_split(self) -> (UtpReadHalf, UtpWriteHalf) {
@@ -882,6 +890,27 @@ impl UtpStream {
             },
             UtpWriteHalf { inner: self.inner },
         )
+    }
+}
+
+/// Reads a connection's [`Stats`] from outside its stream. See [`UtpStream::stats_handle`].
+#[derive(Clone)]
+pub struct StatsHandle {
+    shared: Weak<Mutex<Shared>>,
+}
+
+impl fmt::Debug for StatsHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StatsHandle").finish_non_exhaustive()
+    }
+}
+
+impl StatsHandle {
+    /// The transport's current state, or `None` once the connection is gone.
+    pub fn stats(&self) -> Option<Stats> {
+        let shared = self.shared.upgrade()?;
+        let stats = lock(&shared).conn.stats();
+        Some(stats)
     }
 }
 

@@ -1791,6 +1791,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
                 let link = peer::Link {
                     transport,
                     encrypted: true,
+                    utp: None,
                 };
                 (stream, link, Some(named))
             }
@@ -1812,6 +1813,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
                 let link = peer::Link {
                     transport,
                     encrypted: s.encryption().is_rc4(),
+                    utp: None,
                 };
                 let named = s.info_hash();
                 (Box::new(s), link, named)
@@ -1825,6 +1827,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
         let link = peer::Link {
             transport,
             encrypted: transport.encrypts(),
+            utp: None,
         };
         (stream, link, None)
     };

@@ -54,4 +54,4 @@ pub use config::Config;
 pub use congestion::{Ledbat, Rtt};
 pub use conn::{ConnError, Connection, State, Stats};
 pub use packet::looks_like_utp;
-pub use socket::{Transport, UtpReadHalf, UtpSocket, UtpStream, UtpWriteHalf};
+pub use socket::{StatsHandle, Transport, UtpReadHalf, UtpSocket, UtpStream, UtpWriteHalf};

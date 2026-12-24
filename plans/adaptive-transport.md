@@ -108,8 +108,8 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 
 - [x] 1. This plan.
 - [x] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests.
-- [ ] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them. **Next.**
-- [ ] 4. The decision as a pure function, with tests. It only logs what it would do.
+- [x] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
+- [ ] 4. The decision as a pure function, with tests. It only logs what it would do. **Next.**
 - [ ] 5. The switch, behind a setting that is off, with loopback tests.
 - [ ] 6. Real clients in a build server slot. Go or stop.
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
@@ -121,7 +121,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 From reading code on 2026-12-23. None of it has been tested against a running client.
 
 - `run_outbound` gets a boxed stream (`BoxIo`), so `UtpStream::stats()` is out of reach afterwards.
-  Step 3 keeps a stats handle beside it.
+  Step 3 added `UtpStream::stats_handle()`, and `Link.utp` carries it to the torrent's `Peer` for
+  uTP connections we opened. It reads `None` once the connection is gone, and doesn't keep it open.
+  `Link.utp` has an `expect(dead_code)` that step 4 must remove.
 - `Stats.queuing_delay` is about packets we send. For downloads we need the delay of packets
   coming in. Step 2 added it as `Stats.receive_queuing_delay`.
 - Clock drift looks like a slowly growing queue: 100 parts per million add 60 ms in ten minutes.
