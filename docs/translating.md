@@ -1,8 +1,9 @@
 # Translations
 
-apitorrent's web interface and desktop app come in English, German, Spanish, French, Brazilian Portuguese, and
-Simplified Chinese. By default, they match your browser's or device's language. To pick another, open **Settings →
-Appearance → Language**, or use the language menu on the sign-in page. Each browser or app keeps its own choice.
+apitorrent's web interface and desktop app come in English, German, Spanish, French, Brazilian Portuguese, Russian,
+Arabic, and Simplified Chinese. By default, they match your browser's or device's language. To pick another, open
+**Settings → Appearance → Language**, or use the language menu on the sign-in page. Each browser or app keeps its own
+choice.
 
 **The translations are machine-made.** If you speak the language, you will likely spot awkward wording, and every
 correction is welcome.
@@ -13,7 +14,8 @@ correction is welcome.
   with the language, what the text says now, what it should say, and where you saw it.
 - **As a pull request:** open your language's file: [German](../web/src/locales/de.po),
   [Spanish](../web/src/locales/es.po), [French](../web/src/locales/fr.po),
-  [Brazilian Portuguese](../web/src/locales/pt-BR.po), or [Simplified Chinese](../web/src/locales/zh-Hans.po). Click the
+  [Brazilian Portuguese](../web/src/locales/pt-BR.po), [Russian](../web/src/locales/ru.po),
+  [Arabic](../web/src/locales/ar.po), or [Simplified Chinese](../web/src/locales/zh-Hans.po). Click the
   pencil icon on GitHub to edit it in your browser, or use a program such as Poedit. Leave each `msgid` (the English text)
   as it is, change the `msgstr` below it, and propose your changes.
 
@@ -32,8 +34,8 @@ are in each language's [glossary](#glossaries), and we update every use together
 
 Each language has a glossary, so that torrent terms stay the same across the interface. They follow what people already
 know from other torrent clients in that language: [German](glossaries/de.md), [Spanish](glossaries/es.md),
-[French](glossaries/fr.md), [Brazilian Portuguese](glossaries/pt-BR.md), and
-[Simplified Chinese](glossaries/zh-Hans.md).
+[French](glossaries/fr.md), [Brazilian Portuguese](glossaries/pt-BR.md), [Russian](glossaries/ru.md),
+[Arabic](glossaries/ar.md), and [Simplified Chinese](glossaries/zh-Hans.md).
 
 ## For developers
 
@@ -49,6 +51,24 @@ bun run i18n:fill de done.json     # check { "<id>": "<translation>" } and put i
 
 Changing an English text makes it new in every language. Follow the glossaries. When one English word has two meanings,
 give each its own `context` in the source, so that they can be translated separately.
+
+### Right to left
+
+In Arabic the whole interface is mirrored, and in every language a name in Arabic or Hebrew runs its own way without
+reordering the text around it. To keep that working ([`web/src/i18n/direction.ts`](../web/src/i18n/direction.ts)):
+
+- In CSS, say `start` and `end`, not `left` and `right`: `margin-inline-start`, `inset-inline-end`, `text-align: end`.
+  Multiply a sideways `translateX`, shadow, or gradient angle by `var(--dir)`.
+- Give an element that shows a name `dir="auto"`, or put the name in `<bdi>` when other text is beside it. Paths,
+  addresses, and hashes get `dir="ltr"`; `<code>` has it already.
+- Values in a translated message are taken care of, and so are terms such as `.torrent`, `--flag`, and `/srv/media` in an
+  Arabic one: translators type no direction marks. In text joined without one, use `isolate(name)`.
+- Use `forwardArrow()` and `backArrow()` for arrows between things, and the `mirrored` class for an icon that points
+  sideways.
+- Charts and the piece map run from left to right in every language.
+
+Then look at the page in Arabic. A test (`bun test`) fails on `left` and `right` in a stylesheet, unless the line says
+`/* physical */`.
 
 To add a language, add it to [`web/src/i18n/languages.ts`](../web/src/i18n/languages.ts), write its glossary, and run
 `i18n:extract` and `i18n:fill`. [plans/ui-translation.md](../plans/ui-translation.md) says how to mark text in the source.

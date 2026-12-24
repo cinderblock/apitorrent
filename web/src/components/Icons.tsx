@@ -273,9 +273,10 @@ export function IconCheck(props: IconProps) {
   );
 }
 
+/** Points the way one reads. */
 export function IconChevronRight(props: IconProps) {
   return (
-    <Icon {...props}>
+    <Icon className="mirrored" {...props}>
       <path d="M6.25 4.25 10 8l-3.75 3.75" />
     </Icon>
   );

@@ -99,7 +99,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
               {channels.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <strong>{c.channel.name}</strong> <span className="muted">{c.id}</span>
+                    <strong dir="auto">{c.channel.name}</strong> <span className="muted">{c.id}</span>
                     {!c.channel.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     {c.channel.description && <div className="muted">{c.channel.description}</div>}
                   </td>
@@ -165,7 +165,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
               {subs.map((s) => (
                 <tr key={s.id}>
                   <td>
-                    <strong>{s.name}</strong> <span className="muted">channel:{s.id}</span>
+                    <strong dir="auto">{s.name}</strong> <span className="muted">channel:{s.id}</span>
                     {!s.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     <div className="muted">
                       <Trans>{ph({ channel: s.channel })} at {ph({ url: s.url })}</Trans>

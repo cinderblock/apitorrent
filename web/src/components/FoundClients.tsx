@@ -7,6 +7,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { isolate } from "../i18n/direction";
 import { ApiRequestError, api } from "../api/client";
 import type { ClientInstall } from "../api/generated/ClientInstall";
 import type { ImportPreview } from "../api/generated/ImportPreview";
@@ -286,7 +287,7 @@ function Left({ left, count, filesMissing }: { left: { reason: string; names: st
       <ul className="outcomes">
         {left.slice(0, REASONS).map(({ reason, names }) => (
           <li key={reason}>
-            {names.slice(0, NAMES).join(", ")}
+            {names.slice(0, NAMES).map(isolate).join(", ")}
             {names.length > NAMES && <> <Trans>and {ph({ count: names.length - NAMES })} more</Trans></>}: <span className="muted">{reason}</span>
           </li>
         ))}

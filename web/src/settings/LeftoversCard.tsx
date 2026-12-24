@@ -188,7 +188,7 @@ function Group({
       <label className="check s-list-main">
         <input ref={box} type="checkbox" checked={all} disabled={disabled} onChange={() => onPick(group.files, !all)} />
         <span>
-          {group.name}{" "}
+          <bdi>{group.name}</bdi>{" "}
           <span className="muted">
             {one ? formatBytes(group.bytes) : plural(group.files.length, { one: `# file, ${{ size: formatBytes(group.bytes) }}`, other: `# files, ${{ size: formatBytes(group.bytes) }}` })}
           </span>

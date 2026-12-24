@@ -49,7 +49,7 @@ export function RenameTorrentDialog({ id, name, onClose }: Props) {
         <h2 id="rename-title"><Trans>Rename torrent</Trans></h2>
         <label className="field">
           <span><Trans>Name (leave blank for the original)</Trans></span>
-          <input ref={input} type="text" value={value} spellCheck={false} autoComplete="off" onChange={(e) => setValue(e.target.value)} />
+          <input ref={input} type="text" dir="auto" value={value} spellCheck={false} autoComplete="off" onChange={(e) => setValue(e.target.value)} />
         </label>
         <p className="hint muted">
           <Trans>This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab.</Trans>

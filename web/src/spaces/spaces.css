@@ -65,7 +65,7 @@
 }
 
 .space-head .badge {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .space-members {
@@ -152,7 +152,7 @@
   .server-card,
   .space-editor,
   .server-editor {
-    margin-left: 12px;
-    margin-right: 12px;
+    margin-inline-start: 12px;
+    margin-inline-end: 12px;
   }
 }

@@ -523,7 +523,7 @@ export function ProfileEditor({ initial, connected, autoConnect, onSaved, onCanc
                 <label className="field">
                   <span><Trans>Registration token</Trans></span>
                   <input
-                    className="mono"
+                    className="mono" dir="ltr"
                     value={regToken}
                     placeholder={tr`Paste token from the server`}
                     autoComplete="off"
@@ -577,7 +577,7 @@ export function ProfileEditor({ initial, connected, autoConnect, onSaved, onCanc
                   <span>{initial.hasToken && !remote?.device ? tr`Replace saved API token` : tr`API token`}</span>
                   <input
                     type="password"
-                    className="mono"
+                    className="mono" dir="ltr"
                     autoComplete="off"
                     spellCheck={false}
                     value={token}

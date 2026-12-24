@@ -87,7 +87,7 @@ export function CleanupLog({ log }: { log: CleanupLogEntry[] }) {
         <tbody>
           {shown.map((e) => (
             <tr key={`${e.at}\n${e.torrentId}`}>
-              <td>{e.name}</td>
+              <td dir="auto">{e.name}</td>
               <td>{capitalized(listAnd(e.reasons.map(describeReason)))}</td>
               <td>
                 {e.error === null ? (

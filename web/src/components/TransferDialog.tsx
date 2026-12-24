@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
+import { isRtl } from "../i18n/direction";
 import { api } from "../api/client";
 import type { HistoryRange } from "../api/generated/HistoryRange";
 import type { TransferHistory } from "../api/generated/TransferHistory";
@@ -261,6 +262,7 @@ function Chart({ all, history, range }: { all: readonly Stretch[]; history: Tran
     <div
       ref={box}
       className="transfer-chart"
+      dir="ltr"
       role="group"
       aria-label={t`Speeds over time. The arrow keys go through it.`}
       tabIndex={0}
@@ -304,13 +306,14 @@ function Chart({ all, history, range }: { all: readonly Stretch[]; history: Tran
         </svg>
       )}
       {all.length === 0 && width > 0 && (
-        <p className="transfer-empty muted">
+        <p className="transfer-empty muted" dir={isRtl() ? "rtl" : undefined}>
           <Trans>Counting has only just begun.</Trans>
         </p>
       )}
       {picked && (
         <div
           className="transfer-tip"
+          dir={isRtl() ? "rtl" : undefined}
           role="status"
           style={tipPlace(middle, width)}
         >

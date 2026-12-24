@@ -6,6 +6,8 @@ export interface Language {
   tag: string;
   /** The language's name in itself, for a picker. */
   name: string;
+  /** Written from right to left. */
+  rtl?: true;
 }
 
 /** The language the source code is written in. */
@@ -18,6 +20,8 @@ export const LANGUAGES: readonly Language[] = [
   { tag: "es", name: "Español" },
   { tag: "fr", name: "Français" },
   { tag: "pt-BR", name: "Português (Brasil)" },
+  { tag: "ru", name: "Русский" },
+  { tag: "ar", name: "العربية", rtl: true },
   { tag: "zh-Hans", name: "简体中文" },
 ];
 /* oxlint-enable lingui/no-unlocalized-strings */

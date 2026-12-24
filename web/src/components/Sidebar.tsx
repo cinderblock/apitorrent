@@ -57,7 +57,7 @@ function CategorySection({ title, kind, values, included, excluded, onPick, onAl
       <ul>
         <li>
           <button type="button" className={`filter ${any ? "active" : ""}`} aria-pressed={any} onClick={() => onPick(null)}>
-            <span className="filter-name"><Trans>Any</Trans></span>
+            <span className="filter-name" dir="auto"><Trans>Any</Trans></span>
           </button>
         </li>
         {values.map(([name, n]) => {
@@ -96,7 +96,7 @@ function CategorySection({ title, kind, values, included, excluded, onPick, onAl
               >
                 <span className="filter-label">
                   {isExcluded && <IconBan size={12} className="filter-exclude-icon" />}
-                  <span className="filter-name">{name}</span>
+                  <span className="filter-name" dir="auto">{name}</span>
                 </span>
                 <span className="count">{n}</span>
               </button>
@@ -303,7 +303,7 @@ export function Sidebar({
                   >
                     <span className="filter-label">
                       {isExcluded && <IconBan size={12} className="filter-exclude-icon" />}
-                      <span className="filter-name">{name}</span>
+                      <span className="filter-name" dir="auto">{name}</span>
                     </span>
                     <span className="count">{count}</span>
                   </button>
@@ -329,7 +329,7 @@ export function Sidebar({
                         onSavedContextMenu({ x: e.clientX, y: e.clientY }, s.id);
                       }}
                     >
-                      <span className="filter-name">{s.name}</span>
+                      <span className="filter-name" dir="auto">{s.name}</span>
                       <span className="count">{s.count}</span>
                     </button>
                   </li>
@@ -397,7 +397,7 @@ export function Sidebar({
                       >
                         <span className="sidebar-plugin-label">
                           <span className={`plugin-dot plugin-dot-${p.status}`} aria-hidden="true" />
-                          <span className="filter-name">{title}</span>
+                          <span className="filter-name" dir="auto">{title}</span>
                         </span>
                       </button>
                     </li>

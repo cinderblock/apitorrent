@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 
+import { forwardArrow, isolate } from "../i18n/direction";
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
 import type { AddSource } from "../api/generated/AddSource";
 import type { InspectLinkRequest } from "../api/generated/InspectLinkRequest";
@@ -884,7 +885,7 @@ export function AddTorrent({
                           <div className="add-item-title-row">
                             <span className="add-item-kind">{entry.kind === "usenet" ? <Trans>Usenet</Trans> : <Trans>Torrent</Trans>}</span>
                             <span
-                              className="add-item-name"
+                              className="add-item-name" dir="auto"
                               title={nameOf(entry)}
                             >
                               {nameOf(entry)}
@@ -930,7 +931,7 @@ export function AddTorrent({
                             )}
                             {!inSelected && otherSpaces.length > 0 && (
                               <span className="add-pill add-pill-info">
-                                <Trans>Also in {ph({ otherSpaces: otherSpaces.join(", ") })} · shares swarm</Trans>
+                                <Trans>Also in {ph({ otherSpaces: otherSpaces.map(isolate).join(", ") })} · shares swarm</Trans>
                               </span>
                             )}
                           </div>
@@ -1045,7 +1046,7 @@ export function AddTorrent({
                                     }
                                   />
                                   <span className="add-file-name">
-                                    <span className="add-file-path" title={f.path}>
+                                    <span className="add-file-path" dir="ltr" title={f.path}>
                                       {f.path}
                                     </span>
                                     {skipped && advanced.skipFiles && f.skippedBy && (
@@ -1106,7 +1107,7 @@ export function AddTorrent({
                             <span className="add-item-kind">
                               {linked ? <Trans>File</Trans> : kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Search</Trans>}
                             </span>
-                            <span className="add-item-name" title={displayName}>
+                            <span className="add-item-name" dir="auto" title={displayName}>
                               {displayName}
                             </span>
                           </div>
@@ -1138,7 +1139,7 @@ export function AddTorrent({
                             )}
                             {!inSelected && otherSpaces.length > 0 && (
                               <span className="add-pill add-pill-info">
-                                <Trans>Also in {ph({ otherSpaces: otherSpaces.join(", ") })} · shares swarm</Trans>
+                                <Trans>Also in {ph({ otherSpaces: otherSpaces.map(isolate).join(", ") })} · shares swarm</Trans>
                               </span>
                             )}
                           </div>
@@ -1235,7 +1236,7 @@ export function AddTorrent({
                     >
                       {writableSpaces.map((s) => (
                         <option key={s.id} value={s.slug}>
-                          {s.name} ({s.slug})
+                          {isolate(s.name)} ({s.slug})
                           {s.slug === spaceCtx?.current.slug ? ` — ${tr`current`}` : ""}
                         </option>
                       ))}
@@ -1361,7 +1362,7 @@ export function AddTorrent({
                   <p className="error-text add-hint" role="alert">
                     <Trans>
                       Must be inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
-                      {ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}
+                      {ph({ storageRoots: selectedSpace.storageRoots.map(isolate).join(", ") })}
                     </Trans>
                   </p>
                 )}
@@ -1442,7 +1443,7 @@ export function AddTorrent({
                 selectedSpace && selectedSpace.storageRoots.length > 0 ? (
                   <Trans>
                     Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
-                    <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
+                    <code>{ph({ storageRoots: selectedSpace.storageRoots.map(isolate).join(", ") })}</code>.
                   </Trans>
                 ) : undefined
               }
@@ -1453,7 +1454,7 @@ export function AddTorrent({
             <ul className="outcomes" role="alert" ref={outcomeList}>
               {outcomes.map((o, i) => (
                 <li key={i} className={o.error ? "error-text" : "ok-text"}>
-                  {o.name}: {o.error ?? tr`added`}
+                  <bdi>{o.name}</bdi>: {o.error ?? tr`added`}
                 </li>
               ))}
             </ul>
@@ -1466,7 +1467,7 @@ export function AddTorrent({
               <>
                 {plural(totalItemCount, { one: "# download", other: "# downloads" })}
                 {totalSelectedBytes !== null ? ` · ${formatBytes(totalSelectedBytes)}` : ""}
-                {selectedSpace ? ` → ${selectedSpace.name}` : ""}
+                {selectedSpace ? ` ${forwardArrow()} ${isolate(selectedSpace.name)}` : ""}
               </>
             ) : (
               tr`Drop files or paste links`

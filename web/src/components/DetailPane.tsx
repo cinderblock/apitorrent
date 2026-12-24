@@ -934,7 +934,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                         <IconCopy size={12} /> <Trans>Copy</Trans>
                       </button>
                     </div>
-                    <div className="tracker-raw-url" title={t.url}>
+                    <div className="tracker-raw-url" dir="ltr" title={t.url}>
                       <CopyableValue value={t.url} what={tr`tracker URL`} copyable={false} />
                     </div>
                   </td>
@@ -1151,7 +1151,7 @@ export function DetailPane({
           <button type="button" onClick={onClose}>
             <Trans>← Back</Trans>
           </button>
-          <span className="sheet-title">{summary.name}</span>
+          <span className="sheet-title" dir="auto">{summary.name}</span>
         </div>
       )}
       <div className="tabs" role="tablist">
@@ -1190,8 +1190,8 @@ export function DetailPane({
         )}
         {tab === "general" && (
           <dl className="facts">
-            <Row label={tr`Name`} value={summary.name} />
-            {detail?.originalName && <Row label={tr`Original name`} value={detail.originalName} />}
+            <Row label={tr`Name`} value={<bdi>{summary.name}</bdi>} />
+            {detail?.originalName && <Row label={tr`Original name`} value={<bdi>{detail.originalName}</bdi>} />}
             <Row
               label={tr`Status`}
               value={

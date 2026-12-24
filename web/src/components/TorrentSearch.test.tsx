@@ -51,7 +51,7 @@ test("results show while others are still asked, with what failed", () => {
   const html = render(state, ["s1/2"]);
   expect(html).toContain("2 results");
   expect(html).toContain("waiting for Source c");
-  expect(html).toContain("Source b: it says the API key is wrong");
+  expect(html).toContain("<bdi>Source b</bdi>: it says the API key is wrong");
   expect(html.indexOf("Linux two")).toBeLessThan(html.indexOf("Linux one"));
   expect(html).toContain("Already in this space");
   expect(html).toContain("Other, Source a");

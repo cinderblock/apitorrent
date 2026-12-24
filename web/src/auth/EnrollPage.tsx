@@ -302,7 +302,7 @@ function Summary({ info }: { info: EnrollInfo }) {
         <ul className="enroll-spaces">
           {info.spaces.map((s) => (
             <li key={s.name}>
-              {s.name}: {SPACE_ROLE_WORD[s.role]}
+              <bdi>{s.name}</bdi>: {SPACE_ROLE_WORD[s.role]}
             </li>
           ))}
         </ul>

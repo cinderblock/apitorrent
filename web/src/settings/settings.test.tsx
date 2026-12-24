@@ -415,7 +415,7 @@ describe("settings sections render", () => {
       );
     const folded = view({});
     expect(folded).toContain('<span class="chip">tv</span>');
-    expect(folded).toContain("→ Films");
+    expect(folded).toContain("→ <bdi>Films</bdi>");
     expect(folded).toContain("b.torrent");
     expect(folded).toContain("not bencoded");
     expect(folded).not.toContain("a.torrent");

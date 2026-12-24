@@ -34,6 +34,12 @@ test("numbers and dates follow the browser's variant of the language shown", () 
   expect(chooseFormat("fr", ["en-GB"])).toBe("fr");
 });
 
+test("numbers are in the digits 0 to 9 in every language", () => {
+  const format = chooseFormat("ar", ["ar-EG"]);
+  expect(new Intl.Locale(format).region).toBe("EG");
+  expect(new Intl.NumberFormat(format).format(12)).toBe("12");
+});
+
 test("a regional translation isn't offered to another region", () => {
   expect(chooseLocale(null, ["pt-PT"], available)).toBe("en");
 });

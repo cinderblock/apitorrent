@@ -174,7 +174,7 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
         <header className="plugins-header">
           <div className="plugins-title-row">
             <h2><Trans>Plugins</Trans></h2>
-            {spaceName && <span className="plugin-space-pill">{spaceName}</span>}
+            {spaceName && <span className="plugin-space-pill" dir="auto">{spaceName}</span>}
           </div>
           {serverAdmin ? (
             <div className="plugins-intro">
@@ -348,7 +348,7 @@ function When({ ms }: { ms: number }) {
 function ManifestSummary({ m }: { m: PluginManifest }) {
   return (
     <>
-      <strong>{m.name}</strong> <span className="muted">v{m.version}</span>
+      <strong dir="auto">{m.name}</strong> <span className="muted">v{m.version}</span>
       {m.author && <span className="muted"> <Trans>by {ph({ author: m.author })}</Trans></span>}
       {m.description && <p className="plugin-description">{m.description}</p>}
     </>
@@ -390,7 +390,7 @@ function PluginCard({
         <div className="plugin-card-head">
           <div className="plugin-identity">
             <div className="plugin-title-row">
-              <h3 className="plugin-name">{displayName}</h3>
+              <h3 className="plugin-name" dir="auto">{displayName}</h3>
               {manifest && <span className="plugin-version">v{manifest.version}</span>}
               {manifest?.author && <span className="plugin-author"><Trans>by {ph({ author: manifest.author })}</Trans></span>}
               <span className="plugin-scope">{perSpace ? t`Per space` : t`Shared`}</span>

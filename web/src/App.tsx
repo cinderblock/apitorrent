@@ -1401,7 +1401,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "category" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel={tr`Actions for ${{ category: menu.category }} ${{ value: menu.value }}`}
+          ariaLabel={tr`Actions for ${{ category: CATEGORY_NAME[menu.category] }} ${{ value: menu.value }}`}
           header={{
             title: menu.value,
             subtitle: CATEGORY_NAME[menu.category],

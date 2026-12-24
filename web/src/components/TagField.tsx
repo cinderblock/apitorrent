@@ -43,7 +43,7 @@ export function TagField({ what, tags, suggestions = [], onAdd, onRemove, inputR
     <span className="tag-field">
       {tags.map((tag) => (
         <span key={tag} className="tag-chip">
-          <span className="tag-chip-name">{tag}</span>
+          <span className="tag-chip-name" dir="auto">{tag}</span>
           <button type="button" aria-label={say.remove(tag)} onClick={() => onRemove(tag)}>
             <IconX size={11} />
           </button>
@@ -90,7 +90,7 @@ export function TagList({ tags }: { tags: readonly string[] }) {
     <span className="tag-list">
       {tags.map((tag) => (
         <span key={tag} className="tag-chip">
-          <span className="tag-chip-name">{tag}</span>
+          <span className="tag-chip-name" dir="auto">{tag}</span>
         </span>
       ))}
     </span>

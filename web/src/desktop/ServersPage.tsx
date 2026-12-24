@@ -185,7 +185,7 @@ export function ServersPageView({
                 </span>
                 <div className="entity-head-body">
                   <div className="entity-title-row">
-                    <strong>{p.name}</strong>
+                    <strong dir="auto">{p.name}</strong>
                     {host ? (
                       <code className="muted">{host}</code>
                     ) : (

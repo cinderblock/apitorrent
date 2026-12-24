@@ -70,7 +70,7 @@ export function SetupPage({ status, onSignedIn }: Props) {
         <label className="field">
           <span><Trans>Setup token</Trans></span>
           <input
-            className="mono"
+            className="mono" dir="ltr"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             autoComplete="off"

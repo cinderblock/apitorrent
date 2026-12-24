@@ -35,7 +35,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   animation: tooltip-in-bottom 90ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -88,9 +88,9 @@
   position: absolute;
   width: 7px;
   height: 7px;
-  margin-left: -3.5px;
+  margin-left: -3.5px; /* physical */
   background: light-dark(#ffffff, #222730);
-  border-left: 1px solid light-dark(#cfd5de, #37404c);
+  border-left: 1px solid light-dark(#cfd5de, #37404c); /* physical */
   border-top: 1px solid light-dark(#cfd5de, #37404c);
   transform: rotate(45deg);
 }

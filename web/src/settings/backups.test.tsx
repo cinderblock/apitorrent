@@ -144,7 +144,7 @@ describe("what restoring would do", () => {
       "3 torrents will be added paused because",
       "This folder doesn&#x27;t exist.",
       "1 torrent can&#x27;t be added",
-      "Broken: its magnet link in the backup is broken",
+      "<bdi>Broken</bdi>: its magnet link in the backup is broken",
       "Settings in Transfers will be replaced.",
       "settings of the space Films will be replaced. Network interface settings won’t be replaced.",
     ]) {
@@ -192,7 +192,7 @@ describe("what restoring would do", () => {
     for (const said of [
       "Add 1 automation rule, turned off",
       "1 automation rule can&#x27;t be added",
-      "Odd: its folder is outside the space",
+      "<bdi>Odd</bdi>: its folder is outside the space",
       "Add 2 users",
       "ana (server admin) and bo (disabled). They can sign in right away with their existing passwords.",
       "1 is already on this server and stays as it is.",
@@ -310,7 +310,7 @@ describe("what restoring would do", () => {
     expect(settingsOnly).not.toContain("Added 0");
     expect(settingsOnly).toContain("The settings were replaced");
     const others = say({ ...st, running: false, added: 0, rulesAdded: 2, usersAdded: 1, pluginsRestored: 1, pluginsInstalled: 2, more: [{ kind: "downloads", added: 3 }, { kind: "channels", added: 0 }], withoutPasskeys: 1, problems: [{ name: "Odd", reason: "no such space" }] });
-    for (const said of ["Added 2 automation rules, turned off.", "Added 1 user.", "Installed 2 plugins.", "Restored the settings or data of 1 plugin.", "Also restored: 3 downloads.", "1 torrent is paused because its tracker passkey", "1 item needs your attention", "Odd: no such space"]) {
+    for (const said of ["Added 2 automation rules, turned off.", "Added 1 user.", "Installed 2 plugins.", "Restored the settings or data of 1 plugin.", "Also restored: 3 downloads.", "1 torrent is paused because its tracker passkey", "1 item needs your attention", "<bdi>Odd</bdi>: no such space"]) {
       expect(others).toContain(said);
     }
     expect(others).not.toContain("Added 0");

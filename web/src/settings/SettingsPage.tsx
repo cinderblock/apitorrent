@@ -275,7 +275,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
             )}
             <header className="s-head">
               <p className="s-scope">{scopeText(current.group, space?.current.name)}</p>
-              <h2 id="s-title">{current.title}</h2>
+              <h2 id="s-title" dir="auto">{current.title}</h2>
               <p className="muted">{current.summary}.</p>
             </header>
             {current.group === "server" && !serverAdmin && (
@@ -387,7 +387,7 @@ function NavGroups({
                       aria-current={s.id === current ? "page" : undefined}
                       onClick={(e) => onAppLink(e, () => navigate(settingsPath(s.id)))}
                     >
-                      <span className="s-nav-label">{s.title}</span>
+                      <span className="s-nav-label" dir="auto">{s.title}</span>
                       {(bad || changed) && (
                         <span className={`s-dot${bad ? " bad" : ""}`}>
                           <span className="visually-hidden">{` (${bad ? tr`needs fixing` : tr`unsaved changes`})`}</span>

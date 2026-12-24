@@ -4,6 +4,55 @@
   box-sizing: border-box;
 }
 
+/* Which way the interface runs (i18n/direction.ts). Styles say start and end instead of left and
+   right; what has no such word, such as a transform or a shadow, multiplies by this. */
+:root {
+  --dir: 1;
+}
+
+:root[dir="rtl"] {
+  --dir: -1;
+}
+
+/* A name runs its own way, but stays on the side the text around it starts from. */
+[dir="auto"]:not(input, textarea),
+[dir="ltr"]:not(:root, input, textarea) {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
+/* Read from the left in every language: paths, addresses, commands, keys, and drawings. */
+code,
+kbd,
+pre,
+svg {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* What's typed runs the way it reads. Fields for paths, addresses, and patterns aren't
+   spell-checked, and run from the left. */
+input,
+textarea {
+  unicode-bidi: plaintext;
+}
+
+input:is([spellcheck="false"], [type="url"], [type="number"]):not([dir]),
+textarea[spellcheck="false"]:not([dir]) {
+  direction: ltr;
+  unicode-bidi: normal;
+}
+
+/* Their placeholders may be sentences. */
+input::placeholder,
+textarea::placeholder {
+  unicode-bidi: plaintext;
+}
+
+:root[dir="rtl"] .mirrored {
+  transform: scaleX(-1);
+}
+
 html,
 body,
 #root {
@@ -115,7 +164,7 @@ code {
 /* The daemon's checks of a storage root's web addresses (Settings → Files). */
 .locator-checks {
   margin: 6px 0 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -178,7 +227,7 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-right: 4px;
+  margin-inline-end: 4px;
 }
 
 .brand {
@@ -298,7 +347,7 @@ code {
   flex-direction: column;
   min-height: 0;
   background: var(--surface);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
 }
 
 .sidebar-scroll {
@@ -335,7 +384,7 @@ code {
   border: none;
   background: none;
   padding: 4px 8px;
-  text-align: left;
+  text-align: start;
 }
 
 .filter-name {
@@ -549,7 +598,7 @@ code {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  text-align: right;
+  text-align: end;
 }
 
 .cell-speed > span {
@@ -577,7 +626,7 @@ code {
   border: none;
   background: none;
   padding: 5px 8px;
-  text-align: left;
+  text-align: start;
   color: var(--text);
 }
 
@@ -591,7 +640,7 @@ code {
   height: 6px;
   border-radius: 50%;
   background: var(--warn);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .main {
@@ -618,7 +667,7 @@ code {
   overflow: auto;
   scrollbar-gutter: stable;
   /* A header reached with the keyboard stops short of the column button. */
-  scroll-padding-right: 48px;
+  scroll-padding-inline-end: 48px;
   min-width: 0;
   min-height: 0;
 }
@@ -649,7 +698,7 @@ code {
    they pass under it. */
 .th.th-columns {
   position: sticky;
-  right: 0;
+  inset-inline-end: 0;
   justify-self: end;
   width: 28px;
   text-align: center;
@@ -662,10 +711,10 @@ code {
   content: "";
   position: absolute;
   top: 0;
-  right: 100%;
+  inset-inline-end: 100%;
   bottom: 0;
   width: 20px;
-  background: linear-gradient(to right, transparent, var(--surface-2));
+  background: linear-gradient(calc(90deg * var(--dir)), transparent, var(--surface-2));
   pointer-events: none;
 }
 
@@ -673,7 +722,7 @@ code {
    nothing. */
 .table-head,
 .tr {
-  padding-right: 48px;
+  padding-inline-end: 48px;
 }
 
 /* Moving a column by dragging its header: the line shows where it will land. */
@@ -682,11 +731,11 @@ code {
 }
 
 .th-cell.drop-before {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset calc(2px * var(--dir)) 0 0 var(--accent);
 }
 
 .th-cell.drop-after {
-  box-shadow: inset -2px 0 0 var(--accent);
+  box-shadow: inset calc(-2px * var(--dir)) 0 0 var(--accent);
 }
 
 .table-resizing {
@@ -723,7 +772,7 @@ code {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  right: -6px;
+  inset-inline-end: -6px;
   width: 9px;
   cursor: col-resize;
   z-index: 1;
@@ -734,7 +783,7 @@ code {
   position: absolute;
   top: 2px;
   bottom: 2px;
-  left: 4px;
+  inset-inline-start: 4px;
   width: 1px;
   background: transparent;
   transition: background 0.12s;
@@ -763,7 +812,7 @@ code {
 .column-chooser {
   position: absolute;
   top: 2.1rem;
-  right: 8px;
+  inset-inline-end: 8px;
   z-index: 5;
   width: min(22rem, calc(100% - 16px));
   max-height: calc(100% - 2.5rem);
@@ -823,7 +872,7 @@ code {
   display: grid;
   align-items: center;
   column-gap: 8px;
-  padding-left: 12px;
+  padding-inline-start: 12px;
 }
 
 .table-body {
@@ -834,7 +883,7 @@ code {
 /* Stays in view while the header scrolls sideways. */
 .table-body > .empty {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   width: 100cqi;
 }
 
@@ -847,7 +896,7 @@ code {
   background: none;
   border-radius: 0;
   padding: 6px 0;
-  text-align: left;
+  text-align: start;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -855,19 +904,19 @@ code {
 
 .th.end,
 .td.end {
-  text-align: right;
+  text-align: end;
 }
 
 .sort-arrow {
-  margin-left: 4px;
+  margin-inline-start: 4px;
   flex-shrink: 0;
 }
 
 .tr {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   cursor: default;
   user-select: none;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
@@ -882,7 +931,7 @@ code {
 }
 
 .tr.focused {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset calc(2px * var(--dir)) 0 0 var(--accent);
 }
 
 .td {
@@ -892,7 +941,10 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-.cell-name {
+/* A name or path that runs the other way than its cell is cut off at its own end, not the cell's. */
+.cell-name,
+.td > .cell-path {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -992,7 +1044,7 @@ code {
   display: inline-flex;
   flex: none;
   width: auto;
-  margin-right: -3px;
+  margin-inline-end: -3px;
   padding: 0;
   color: var(--accent);
 }
@@ -1121,7 +1173,7 @@ code {
 
 /* Pop-out and close, at the tab bar's right end. */
 .tabs-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1187,7 +1239,7 @@ code {
 }
 
 .files th {
-  text-align: left;
+  text-align: start;
   color: var(--muted);
   font-weight: 600;
   padding: 4px 6px;
@@ -1205,7 +1257,7 @@ code {
 }
 
 .files .end {
-  text-align: right;
+  text-align: end;
 }
 
 .files th:nth-child(4) {
@@ -1218,7 +1270,7 @@ code {
 
 /* A file's or folder's link on the web server serving its storage root. */
 .web-link {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   font-family: var(--font);
   font-size: 13px;
   white-space: nowrap;
@@ -1281,7 +1333,7 @@ code {
   font-weight: normal;
   line-height: 1.45;
   white-space: normal;
-  text-align: left;
+  text-align: start;
   cursor: auto;
   animation: tip-in 90ms ease-out;
 }
@@ -1331,7 +1383,8 @@ code {
 }
 
 .reach-th {
-  padding: 0 12px 5px 0;
+  padding-block: 0 5px;
+  padding-inline: 0 12px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
   font-size: 11px;
@@ -1342,11 +1395,11 @@ code {
 }
 
 .reach-th:last-child {
-  padding-right: 0;
+  padding-inline-end: 0;
 }
 
 .reach-th-num {
-  text-align: right;
+  text-align: end;
 }
 
 .reach-family {
@@ -1396,7 +1449,8 @@ code {
 .reach-port,
 .reach-status,
 .reach-detail {
-  padding: 4px 12px 4px 0;
+  padding-block: 4px;
+  padding-inline: 0 12px;
   border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
 }
 
@@ -1413,7 +1467,7 @@ code {
 .reach-port {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -1427,7 +1481,7 @@ code {
 }
 
 .reach-detail {
-  padding-right: 0;
+  padding-inline-end: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -1534,7 +1588,7 @@ code {
 
 .tiers {
   margin: 0;
-  padding-left: 0;
+  padding-inline-start: 0;
   list-style: none;
 }
 
@@ -1548,7 +1602,7 @@ code {
 
 .button-group button {
   border-radius: 0;
-  margin-left: -1px;
+  margin-inline-start: -1px;
   min-width: 2rem;
   padding-inline: 8px;
 }
@@ -1561,13 +1615,19 @@ code {
 
 .button-group > button:first-child,
 .button-group > .tooltip-anchor:first-child > button {
-  border-radius: 6px 0 0 6px;
-  margin-left: 0;
+  border-start-start-radius: 6px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  border-end-start-radius: 6px;
+  margin-inline-start: 0;
 }
 
 .button-group > button:last-child,
 .button-group > .tooltip-anchor:last-child > button {
-  border-radius: 0 6px 6px 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+  border-end-start-radius: 0;
 }
 
 .button-group > button:only-child,
@@ -1580,13 +1640,13 @@ code {
 }
 
 .button-group > .tooltip-anchor > button {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .button-group > .tooltip-anchor + .tooltip-anchor,
 .button-group > button + .tooltip-anchor,
 .button-group > .tooltip-anchor + button {
-  margin-left: -1px;
+  margin-inline-start: -1px;
 }
 
 .button-group button:hover:not(:disabled),
@@ -1750,7 +1810,7 @@ code {
 .chosen,
 .outcomes {
   margin: 0 0 10px;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 
 .actions {
@@ -1766,7 +1826,7 @@ code {
 }
 
 .actions-start {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .dialog.wide {
@@ -1840,7 +1900,7 @@ code {
 
 /* The language on the pages before sign-in, opposite the name. */
 .language-menu {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 13px;
   font-weight: 400;
   letter-spacing: normal;
@@ -1853,8 +1913,8 @@ code {
 }
 
 .language-menu .toolbar-more-menu {
-  left: auto;
-  right: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 .brand-mark {
@@ -1933,7 +1993,7 @@ input.mono {
 
 /* "optional" beside a field's label, quieter than the label itself. */
 .optional {
-  margin-left: 4px;
+  margin-inline-start: 4px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
@@ -1964,7 +2024,7 @@ button.auth-secondary {
 }
 
 .auth-alt > legend {
-  float: left;
+  float: inline-start;
   width: 100%;
   display: flex;
   align-items: center;
@@ -2084,7 +2144,7 @@ button.auth-secondary {
 }
 
 .update-notes :is(ul, ol) {
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .update-notes pre {
@@ -2109,7 +2169,7 @@ button.auth-secondary {
 .toolbar-more-menu {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -2123,14 +2183,14 @@ button.auth-secondary {
 }
 
 .toolbar-more-menu > button {
-  text-align: left;
+  text-align: start;
 }
 
 .toolbar-more-menu.menu-up {
   top: auto;
   bottom: calc(100% + 4px);
-  left: auto;
-  right: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 .toolbar-more-theme {
@@ -2142,7 +2202,7 @@ button.auth-secondary {
 }
 
 .account-button {
-  margin-left: 4px;
+  margin-inline-start: 4px;
   max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2199,7 +2259,7 @@ button.auth-secondary {
 }
 
 .list th {
-  text-align: left;
+  text-align: start;
   font-weight: 600;
   color: var(--muted);
   font-size: 12px;
@@ -2214,7 +2274,7 @@ button.auth-secondary {
 }
 
 .list td.end {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -2293,8 +2353,8 @@ button.link.danger-text {
 .card {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2329,7 +2389,7 @@ button.link.danger-text {
   border: none;
   background: none;
   padding: 0;
-  text-align: left;
+  text-align: start;
   color: inherit;
   font: inherit;
 }
@@ -2354,8 +2414,8 @@ button.link.danger-text {
 
 .selection-bar {
   position: fixed;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   z-index: 15;
   display: flex;
@@ -2412,7 +2472,7 @@ button.link.danger-text {
   }
 
   .brand {
-    margin-right: auto;
+    margin-inline-end: auto;
   }
 
   /* Search on a row of its own, then rates and status; the account button stays up top. */
@@ -2426,7 +2486,7 @@ button.link.danger-text {
     flex: 1 1 100%;
     max-width: none;
     width: auto;
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .rates {
@@ -2447,16 +2507,16 @@ button.link.danger-text {
     white-space: nowrap;
   }
 
-  /* The filters become a drawer from the left. */
+  /* The filters become a drawer from the side they're on. */
   .sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 20;
     width: min(18rem, 85vw);
     padding: 0;
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% * var(--dir)));
     /* Hidden when closed, so its buttons can't take focus; visible at once when opening,
        and only after sliding out when closing. */
     visibility: hidden;
@@ -2472,7 +2532,7 @@ button.link.danger-text {
   .sidebar.open {
     transform: none;
     visibility: visible;
-    box-shadow: 4px 0 24px var(--shadow);
+    box-shadow: calc(4px * var(--dir)) 0 24px var(--shadow);
     transition:
       transform 0.18s ease-out,
       visibility 0s;
@@ -2588,7 +2648,7 @@ button.link.danger-text {
 
 .move-problems {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 
 .move-editor {
@@ -2852,7 +2912,8 @@ button.link.danger-text {
 }
 .carry-labels td,
 .carry-labels th {
-  padding: 2px 8px 2px 0;
+  padding-block: 2px;
+  padding-inline: 0 8px;
   text-align: start;
 }
 .carry-labels input {
@@ -2913,10 +2974,10 @@ button.link.danger-text {
 
 @keyframes progress-sweep {
   from {
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% * var(--dir)));
   }
   to {
-    transform: translateX(340%);
+    transform: translateX(calc(340% * var(--dir)));
   }
 }
 
@@ -2930,7 +2991,7 @@ button.link.danger-text {
 
 .jobs-tray {
   position: fixed;
-  right: 16px;
+  inset-inline-end: 16px;
   bottom: 40px;
   z-index: 20;
   display: grid;
@@ -3005,7 +3066,7 @@ button.link.danger-text {
 .bulk-row > .link {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   padding: 0;
   font-size: 12px;
   line-height: 1.4;

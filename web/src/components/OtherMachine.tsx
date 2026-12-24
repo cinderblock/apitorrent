@@ -362,7 +362,7 @@ function ThereCard({ slug, install: f, connection, busy: moving, onStart }: { sl
                 {listed.map((x) => (
                   <li key={x.id}>
                     <label>
-                      <input type="checkbox" checked={!left.has(x.id)} onChange={(e) => tick([x.id], e.target.checked)} /> <span>{x.name}</span> <span className="muted">{[formatBytes(bytesToCopy([x])), x.paused && t`stopped`].filter(Boolean).join(" · ")}</span>
+                      <input type="checkbox" checked={!left.has(x.id)} onChange={(e) => tick([x.id], e.target.checked)} /> <span dir="auto">{x.name}</span> <span className="muted">{[formatBytes(bytesToCopy([x])), x.paused && t`stopped`].filter(Boolean).join(" · ")}</span>
                     </label>
                   </li>
                 ))}
@@ -471,7 +471,7 @@ export function MoveCard({ slug, move: m, onChange, onConnected }: { slug: strin
         <ul className="move-list">
           {m.torrents.map((x, i) => (
             <li key={`${i}:${x.id}`}>
-              <span>{x.name}</span> <span className="muted">{whereIs(x, host, x === now)}</span>
+              <span dir="auto">{x.name}</span> <span className="muted">{whereIs(x, host, x === now)}</span>
             </li>
           ))}
         </ul>

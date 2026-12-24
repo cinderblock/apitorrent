@@ -178,7 +178,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                     const removing = form.removeTags.has(tag);
                     return (
                       <li key={tag} className={removing ? "bulk-removed" : ""}>
-                        <span className="bulk-tracker-url">{tag}</span>
+                        <span className="bulk-tracker-url" dir="ltr">{tag}</span>
                         <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
                         <button
                           type="button"
@@ -269,7 +269,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                     const replacing = form.replace.has(url);
                     return (
                       <li key={url} className={removing ? "bulk-removed" : ""}>
-                        <span className="bulk-tracker-url">{url}</span>
+                        <span className="bulk-tracker-url" dir="ltr">{url}</span>
                         <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
                         {!removing && !replacing && (
                           <button type="button" className="link" onClick={() => set({ replace: new Map(form.replace).set(url, url) })}>
@@ -405,7 +405,7 @@ export function BulkResult({
       <ul className="outcomes">
         {report.failed.map((f) => (
           <li key={f.id}>
-            <strong>{names.get(f.id) ?? f.id}</strong>: {f.message}
+            <strong dir="auto">{names.get(f.id) ?? f.id}</strong>: {f.message}
           </li>
         ))}
       </ul>

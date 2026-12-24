@@ -74,7 +74,7 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
                     {activity !== "idle" && <span className={`space-activity-dot space-activity-${activity}`} />}
                   </span>
                   <div className="entity-head-body">
-                    <strong>{p.name}</strong>
+                    <strong dir="auto">{p.name}</strong>
                     <div className="muted">
                       {p.mode === "remote" ? (
                         <>

@@ -23,7 +23,7 @@ export function UnpackFolder({ value, onChange, id, note }: { value: Unpack; onC
         <span><Trans>Unpack to</Trans></span>
         <input
           id={id}
-          className="mono"
+          className="mono" dir="ltr"
           value={value.to}
           placeholder={t`Next to each archive`}
           spellCheck={false}
@@ -154,14 +154,14 @@ function Archives({ archives }: { archives: readonly TorrentArchive[] }) {
     <ul className="archives">
       {archives.map((a) => (
         <li key={a.path}>
-          <span className="mono">{a.path}</span>
+          <span className="mono" dir="ltr">{a.path}</span>
           {a.parts.length > 1 && <span className="muted"> {plural(a.parts.length, { one: "(# part)", other: "(# parts)" })}</span>}
           <div className={`file-note ${a.state === "failed" ? "error-text" : "muted"}`}>
             {stateWords(a)}
             {a.folder && (
               <>
                 {" "}
-                <span className="mono">{a.folder}</span>
+                <span className="mono" dir="ltr">{a.folder}</span>
               </>
             )}
           </div>

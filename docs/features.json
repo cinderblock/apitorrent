@@ -1607,7 +1607,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "English, German, Spanish, French, Brazilian Portuguese, and Simplified Chinese. The [translations are machine-made](https://github.com/cinderblock/apitorrent/blob/master/docs/translating.md)."
+          "notes": "English, German, Spanish, French, Brazilian Portuguese, Russian, Arabic (right to left), and Simplified Chinese. The [translations are machine-made](https://github.com/cinderblock/apitorrent/blob/master/docs/translating.md)."
         },
         {
           "name": "Linux distro, Homebrew, or NAS packages",

@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { isolate } from "../i18n/direction";
 import { ApiRequestError, api } from "../api/client";
 import type { ImportOptions } from "../api/generated/ImportOptions";
 import type { ClientInstall } from "../api/generated/ClientInstall";
@@ -356,7 +357,7 @@ export function ImportWizard({
                     disabled={f.problem !== null}
                     onClick={() => choose(f)}
                   >
-                    <strong>{f.name}</strong>
+                    <strong dir="auto">{f.name}</strong>
                     <span className="muted">
                       {clientName(f.client)} ·{" "}
                       {f.torrents === null ? "" : `${plural({ torrents: f.torrents }, { one: "# torrent", other: "# torrents" })} · `}
@@ -434,7 +435,7 @@ export function ImportWizard({
               >
                 {spaces.map((s) => (
                   <option key={s.slug} value={s.slug}>
-                    {s.name} ({s.slug})
+                    {isolate(s.name)} ({s.slug})
                   </option>
                 ))}
                 {canCreate && <option value=""><Trans>A new space…</Trans></option>}
@@ -548,7 +549,7 @@ export function ImportWizard({
                       </td>
                       <td>
                         <div className="import-name-row">
-                          <span className="import-name">{t.name}</span>
+                          <span className="import-name" dir="auto">{t.name}</span>
                           <Tip label={tr`Where ${{ name: t.name }} is`}>
                             <code>{t.savePath}</code>
                             {t.trackers.length > 0 && <> · {t.trackers.join(", ")}</>}
@@ -571,7 +572,7 @@ export function ImportWizard({
                         )}
                       </td>
                       <td>{t.label ?? ""}</td>
-                      {anyTags && <td>{t.tags.join(", ")}</td>}
+                      {anyTags && <td>{t.tags.map(isolate).join(", ")}</td>}
                       <td>{formatBytes(t.size)}</td>
                       <td>
                         {t.progress === null ? "?" : formatPercent(t.progress)}

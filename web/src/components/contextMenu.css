@@ -90,7 +90,7 @@
   border-radius: 6px;
   background: none;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 70ms ease, color 70ms ease;
@@ -157,12 +157,12 @@
   flex-shrink: 0;
   font-size: 11px;
   color: var(--muted);
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 
 .ctx-shortcut {
   flex-shrink: 0;
-  margin-left: 10px;
+  margin-inline-start: 10px;
   font-family: var(--mono);
   font-size: 10.5px;
   color: var(--muted);
@@ -174,7 +174,7 @@
 
 .ctx-chevron {
   flex-shrink: 0;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   color: var(--muted);
   display: inline-flex;
   align-items: center;

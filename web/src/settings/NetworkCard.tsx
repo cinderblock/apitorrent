@@ -233,7 +233,7 @@ function InterfaceEditor({
                     onChange({ interface: i.name });
                   }}
                 >
-                  <strong>{i.name}</strong> <span className="muted">{i.addresses.join(", ")}</span>
+                  <strong dir="auto">{i.name}</strong> <span className="muted">{i.addresses.join(", ")}</span>
                 </button>
               ))}
             </div>
@@ -280,7 +280,7 @@ function InterfaceEditor({
           <span className="s-chevron" aria-hidden="true">
             ›
           </span>
-          <span className="s-group-name">{name}</span>
+          <span className="s-group-name" dir="auto">{name}</span>
           {state && <span className={state.problem ? "error-text" : "muted"}>{state.text}</span>}
         </button>
         <div className="s-net-actions">

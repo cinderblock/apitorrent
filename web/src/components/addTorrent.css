@@ -496,7 +496,7 @@
   border: none;
   border-radius: 0;
   background: var(--surface);
-  text-align: left;
+  text-align: start;
   font-weight: 500;
 }
 

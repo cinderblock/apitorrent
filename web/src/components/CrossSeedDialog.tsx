@@ -73,7 +73,7 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
       <h2 id="cross-seed-title">
         <Trans>Cross-seed</Trans>
       </h2>
-      <p>{name}</p>
+      <p dir="auto">{name}</p>
       <p className="hint muted">
         <Trans>
           Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never

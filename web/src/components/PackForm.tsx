@@ -109,7 +109,7 @@ export function PackForm({
         <span>
           <Trans>Name of the pack and its folder</Trans>
         </span>
-        <input required spellCheck={false} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+        <input required dir="auto" spellCheck={false} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
       </label>
       <div className="field">
         <label htmlFor={`${id}-folder`}>
@@ -217,7 +217,7 @@ function PackRow({
     <label className="check">
       <input type="checkbox" checked={checked} disabled={!torrent.complete} onChange={onToggle} />
       {label !== "" && <span className="pack-episode">{label}</span>}
-      <span className="pack-name">{torrent.name}</span>
+      <span className="pack-name" dir="auto">{torrent.name}</span>
       <span className="muted">{note}</span>
     </label>
   );

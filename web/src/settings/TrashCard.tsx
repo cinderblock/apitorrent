@@ -112,7 +112,7 @@ export function TrashItems({
         {items.map((i) => (
           <li key={i.id}>
             <div className="s-list-main">
-              <span>{i.name}</span>
+              <span dir="auto">{i.name}</span>
               <span className="muted">
                 {plural(i.files, { one: "# file", other: "# files" })}, {formatBytes(i.bytes)} <code>{i.from}</code>
               </span>

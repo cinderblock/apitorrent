@@ -141,7 +141,7 @@ export function TrackerPasskeysSection() {
         <ul className="outcomes">
           {report.skipped.map((s) => (
             <li key={s.name}>
-              {s.name}: <span className="muted">{s.reason}</span>
+              <bdi>{s.name}</bdi>: <span className="muted">{s.reason}</span>
             </li>
           ))}
         </ul>

@@ -716,7 +716,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         }}
       >
         <td className="cell-path">
-          <div className={inTree || expanded !== undefined ? "tree-cell" : undefined} style={inTree ? { paddingLeft: `${node.depth * 18}px` } : undefined}>
+          <div className={inTree || expanded !== undefined ? "tree-cell" : undefined} style={inTree ? { paddingInlineStart: `${node.depth * 18}px` } : undefined}>
             {node.archive && expanded !== undefined && looksInside && (
               <Toggle name={displayPath} expanded={expanded} onToggle={() => toggle(node.archive!.id, expanded)} />
             )}
@@ -740,7 +740,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     }}
                   />
                 ) : (
-                  <span className="tree-name" title={node.fullPath}>
+                  <span className="tree-name" dir={inTree ? "auto" : "ltr"} title={node.fullPath}>
                     {displayPath}
                   </span>
                 )}
@@ -753,7 +753,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                   </span>
                 )}
                 {multi && sharedCount === 1 && (
-                  <span className="tree-torrent-tag" title={primary.torrentName}>
+                  <span className="tree-torrent-tag" dir="auto" title={primary.torrentName}>
                     {primary.torrentName}
                   </span>
                 )}
@@ -906,7 +906,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         }}
       >
         <td className="cell-path">
-          <div className="tree-cell" style={{ paddingLeft: `${folder.depth * 18}px` }}>
+          <div className="tree-cell" style={{ paddingInlineStart: `${folder.depth * 18}px` }}>
             <Toggle name={folder.name} expanded={expanded} onToggle={flip} />
             <span className="tree-folder-icon" aria-hidden="true">
               {archive ? <IconFiles size={13} /> : <IconFolder size={13} />}
@@ -929,6 +929,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                   <button
                     type="button"
                     className="tree-folder-btn"
+                    dir="auto"
                     title={folder.fullPath}
                     onClick={flip}
                   >
@@ -1055,7 +1056,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         return (
           <tr key={r.id} className="tree-row archived-row">
             <td className="cell-path" colSpan={5}>
-              <div className="tree-cell" style={{ paddingLeft: `${r.depth * 18}px` }}>
+              <div className="tree-cell" style={{ paddingInlineStart: `${r.depth * 18}px` }}>
                 <Toggle name={tr`the parts of ${{ name: r.node.name }}`} expanded={r.expanded} onToggle={() => toggle(r.id, r.expanded)} />
                 <button type="button" className="link" onClick={() => toggle(r.id, r.expanded)}>
                   {plural({ parts: r.node.fileCount }, { one: "The archive's # part", other: "The archive's # parts" })}

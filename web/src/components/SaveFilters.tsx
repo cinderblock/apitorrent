@@ -121,7 +121,7 @@ function SavedAs({
         <>
           <span>
             <Trans>
-              Delete <b>{name}</b>? The torrents stay.
+              Delete <b dir="auto">{name}</b>? The torrents stay.
             </Trans>
           </span>
           <button type="button" className="link" onClick={() => onForm(null)}>
@@ -135,7 +135,7 @@ function SavedAs({
         <>
           <span>
             <Trans>
-              Saved as <b>{name}</b>
+              Saved as <b dir="auto">{name}</b>
             </Trans>
           </span>
           <button type="button" className="link" onClick={() => onForm("rename")}>

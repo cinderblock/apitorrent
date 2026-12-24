@@ -177,7 +177,7 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
           {devices.map((d) => (
             <tr key={d.id}>
               <td>
-                {d.name} <small className="muted">{d.platform}</small>
+                <bdi>{d.name}</bdi> <small className="muted">{d.platform}</small>
               </td>
               {spaces && <td>{d.space === null ? <span className="muted"><Trans>all its spaces</Trans></span> : spaceName(d.space)}</td>}
               <td>

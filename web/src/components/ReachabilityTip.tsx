@@ -29,7 +29,7 @@ export function ReachabilityTip({
 
   return (
     <span className="reach-tip-body">
-      {name && <strong>{name}</strong>}
+      {name && <strong dir="auto">{name}</strong>}
       {sections.length > 0 && (
         <span className="reach-grid" role={hasRows ? "table" : undefined} aria-label={hasRows ? t`Peer port reachability` : undefined}>
           {hasRows && (

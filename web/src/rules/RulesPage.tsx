@@ -6,6 +6,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { forwardArrow } from "../i18n/direction";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { DryRun } from "../api/generated/DryRun";
 import type { RuleInfo } from "../api/generated/RuleInfo";
@@ -202,7 +203,7 @@ function RuleCard({
     <section className="account-section rule-card">
       <div className="rule-head">
         <div>
-          <strong>{r.rule.name}</strong> {!r.rule.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
+          <strong dir="auto">{r.rule.name}</strong> {!r.rule.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
           <p className="muted rule-summary">{cleanup ? describeCleanup(cleanup) : describeRule(r.rule)}</p>
         </div>
         {mayWrite && (
@@ -275,7 +276,7 @@ function RuleCard({
           <Trans>Latest: <code>{ph({ path: r.alias.path })}</code></Trans>{" "}
           {r.alias.file ? (
             <>
-              → {r.alias.file}{" "}
+              {forwardArrow()} <bdi>{r.alias.file}</bdi>{" "}
               <span className="muted">
                 ({r.alias.method === "hardLink" ? t`hard link` : t`copy`}
                 {r.alias.updatedAt !== null && (

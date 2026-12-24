@@ -83,7 +83,7 @@ export function SpaceQuickEditDialog({ space, initialFocus = "name", onSave, onC
             {spaceInitials(shownName, space.slug, icon)}
           </span>
           <div className="space-quick-edit-title-wrap">
-            <h2 id={titleId}>{shownName}</h2>
+            <h2 id={titleId} dir="auto">{shownName}</h2>
             <code className="space-option-slug">/s/{space.slug}/</code>
           </div>
         </div>

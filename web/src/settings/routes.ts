@@ -3,6 +3,7 @@
 
 import { t } from "@lingui/core/macro";
 
+import { forwardArrow } from "../i18n/direction";
 import type { NetworkOverview } from "../api/generated/NetworkOverview";
 import type { NetworkRoutes } from "../api/generated/NetworkRoutes";
 import type { NetworkState } from "../api/generated/NetworkState";
@@ -379,7 +380,7 @@ export function wayWords(routes: NetworkRoutes, k: Traffic): string {
   const off = offWords(routes, k);
   if (off) return `${trafficTitle(k)}: ${off}`;
   const ways = waysOf(routes, k).map(({ stops }) => {
-    const names = stops.map((s) => stopTitle(s.stop)).join(" → ");
+    const names = stops.map((s) => stopTitle(s.stop)).join(` ${forwardArrow()} `);
     return stops.some((s) => s.kind === "broken") ? `${names} (${kindWords("broken")})` : names;
   });
   return `${trafficTitle(k)}: ${ways.join("; ")}`;

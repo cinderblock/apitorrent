@@ -9,7 +9,7 @@ language takes one file. Asked 2026-12-19.
 
 - **Core layer, not a plugin** (approved 2026-12-19). Sign-in, enrollment and the desktop
   connection screens need text before any plugin is available, and a language is data, not
-  code. Plugins come in on top, in step 4.
+  code. Plugins come in on top, in step 5.
 - **Lingui.** English stays in the source; messages are extracted to `.po` catalogs in
   `web/src/locales`, with ICU plurals. Catalogs compile in Vite, so nothing compiled is
   committed.
@@ -28,9 +28,11 @@ language takes one file. Asked 2026-12-19.
 2. The rest of the UI: about 1,970 messages, with the lint rule on all of `src`. ✅
 3. German, Spanish, French, Brazilian Portuguese, and Simplified Chinese, with the language choice in Settings →
    Appearance, on the sign-in page, and "Automatic" for the browser's. Numbers, dates, and sizes follow it. ✅
-4. Plugins: translations of a plugin's own name, description and settings form in its
+4. Russian and Arabic, with the interface mirrored in Arabic, and names in either direction safe in every language
+   (asked 2026-12-24). ✅
+5. Plugins: translations of a plugin's own name, description and settings form in its
    manifest, then a data-only "language pack" plugin type.
-5. Finer error codes where the server's messages still show through.
+6. Finer error codes where the server's messages still show through.
 
 ## How to mark text
 
@@ -72,6 +74,14 @@ language takes one file. Asked 2026-12-19.
   language is the one shown.
 - Checked on 2026-12-21 with a headless Chromium: 36 views at 1280 px, and most of them at 390 px, in each language. A
   script compared what overflows with English. Column headings and states are the tight spots: keep them short.
+- Right to left (`docs/translating.md`, "Right to left"): the direction of a cut-off name has to be on the element that
+  cuts it (`dir="auto"`), with `text-align: match-parent`. With a `<bdi>` inside instead, an English name in the Arabic
+  list loses its start, not its end.
+- "1.5 GiB" turns into "GiB 1.5" in Arabic text: the space after a number takes the direction of the paragraph. So the
+  functions in `format.ts` return amounts isolated (`ltr`).
+- Arabic uses the digits 0 to 9 (`chooseFormat`): some variants would mix two kinds with ports and versions.
+- Texts used in several places that Arabic or Russian would inflect differently, and that need a `context` each if a
+  speaker finds them wrong: "# torrents" and "# trackers" (alone, and in a sentence), "Default", "none", and "# sets".
 - Merging a branch from before the conversion: keep the branch's change, mark its text, then let
   `bun run lint` and the extraction find what's left.
 

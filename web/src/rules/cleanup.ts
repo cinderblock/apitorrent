@@ -3,6 +3,7 @@
 
 import { plural, t } from "@lingui/core/macro";
 
+import { isolate } from "../i18n/direction";
 import type { CleanupAction } from "../api/generated/CleanupAction";
 import type { CleanupHold } from "../api/generated/CleanupHold";
 import type { CleanupOrder } from "../api/generated/CleanupOrder";
@@ -96,7 +97,7 @@ export function describeAction(a: CleanupAction): string {
     case "label":
       return a.label ? t`set the label ${{ label: a.label }}` : t`take the label off`;
     case "tag":
-      return plural({ count: a.tags.length }, { one: `add the tag ${{ tags: a.tags.join(", ") }}`, other: `add the tags ${{ tags: a.tags.join(", ") }}` });
+      return plural({ count: a.tags.length }, { one: `add the tag ${{ tags: a.tags.map(isolate).join(", ") }}`, other: `add the tags ${{ tags: a.tags.map(isolate).join(", ") }}` });
     case "remove":
       return t`remove and keep the files`;
     case "removeWithFiles":
@@ -112,7 +113,7 @@ export function describeDone(a: CleanupAction): string {
     case "label":
       return a.label ? t`Label set to ${{ label: a.label }}` : t`Label taken off`;
     case "tag":
-      return t`Tagged ${{ tags: a.tags.join(", ") }}`;
+      return t`Tagged ${{ tags: a.tags.map(isolate).join(", ") }}`;
     case "remove":
       return t`Removed, files kept`;
     case "removeWithFiles":

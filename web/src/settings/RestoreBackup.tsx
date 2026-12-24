@@ -496,7 +496,7 @@ function Skipped({ summary, list, total, open }: { summary: string; list: readon
       <ul className="muted s-notes">
         {list.map((s, i) => (
           <li key={i}>
-            {s.name}: {s.reason}
+            <bdi>{s.name}</bdi>: {s.reason}
           </li>
         ))}
         {more > 0 && <li>{plural(more, { one: "…and # more", other: "…and # more" })}</li>}

@@ -244,7 +244,7 @@ export function ServerSwitcherControl({
             {isLocal ? <IconComputer size={12} /> : <IconServer size={12} />}
             {triggerDot && <span className={`space-activity-dot space-activity-dot-sm space-activity-${triggerDot}`} />}
           </span>
-          <span className="space-switcher-name">{label}</span>
+          <span className="space-switcher-name" dir="auto">{label}</span>
           <IconChevronDown size={14} className="space-switcher-chevron" />
         </button>
       </Tooltip>
@@ -324,7 +324,7 @@ export function ServerSwitcherControl({
 
                     <span className="space-option-body">
                       <span className="space-option-top">
-                        <span className="space-option-name">{p.name}</span>
+                        <span className="space-option-name" dir="auto">{p.name}</span>
                         {host ? (
                           <code className="space-option-slug">{host}</code>
                         ) : (

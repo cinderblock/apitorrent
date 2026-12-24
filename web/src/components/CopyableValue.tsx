@@ -130,7 +130,7 @@ export function CopyableValue({
 
   return (
     <span className={wrapClass}>
-      <span ref={textRef} className={textClass} onMouseDown={onMouseDown} onClick={onTextClick}>
+      <span ref={textRef} dir="ltr" className={textClass} onMouseDown={onMouseDown} onClick={onTextClick}>
         {value}
       </span>
       {hasActions && (

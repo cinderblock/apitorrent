@@ -93,7 +93,7 @@
 
 /* Beside a file's or folder's name, like the links there. */
 .file-action {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   font-family: var(--font);
   font-size: 13px;
   white-space: nowrap;

@@ -87,7 +87,7 @@ export function SavesPanel({ saves, atOnce, actions }: { saves: readonly Save[];
       <ul className="saves-list">
         {saves.map((s) => (
           <li key={s.id} className={`saves-item saves-${s.state}`}>
-            <span className="saves-name">{s.name}</span>
+            <span className="saves-name" dir="auto">{s.name}</span>
             <span className="saves-actions">
               {s.state === "failed" && (
                 <button type="button" className="link" aria-label={t`Try again: ${{ name: s.name }}`} onClick={() => actions.retry(s.id)}>

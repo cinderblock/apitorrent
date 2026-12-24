@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
+import { forwardArrow } from "../i18n/direction";
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
 import type { InvitationInfo } from "../api/generated/InvitationInfo";
 import type { Role } from "../api/generated/Role";
@@ -98,7 +99,7 @@ export function InviteForm({
               <div key={s.slug} className="invite-space">
                 <label className="check grow">
                   <input type="checkbox" checked={s.slug in picked} onChange={(e) => toggle(s.slug, e.target.checked)} />
-                  <span>{s.name}</span>
+                  <span dir="auto">{s.name}</span>
                 </label>
                 {s.slug in picked && (
                   <select
@@ -216,7 +217,7 @@ export function InvitationList({
                 <>
                   {inv.role && inv.role !== "user" && <strong>{ROLE_TEXT[inv.role]}, </strong>}
                   {showSpaces ? describeGrants(inv) : SPACE_ROLE_TEXT[inv.spaces[0]?.role ?? "user"]}
-                  {inv.userName && <> → {inv.userName}</>}
+                  {inv.userName && <> {forwardArrow()} <bdi>{inv.userName}</bdi></>}
                 </>
               )}
             </div>

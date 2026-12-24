@@ -229,7 +229,7 @@ export function SearchResults({ found, ...picking }: Picking & { found: SearchSt
         <ul className="search-failed">
           {failed.map((s) => (
             <li key={`${s.source.plugin}/${s.source.id}`} className="error-text">
-              {s.source.name}: {s.error}
+              <bdi>{s.source.name}</bdi>: {s.error}
             </li>
           ))}
         </ul>
@@ -334,7 +334,7 @@ function ResultRow({
         <input id={id} type="checkbox" checked={on} onChange={() => (on ? onUnpick(wanted.key) : onPick(wanted))} />
       </td>
       <td className="search-title">
-        <label htmlFor={id}>{r.title}</label>{" "}
+        <label htmlFor={id} dir="auto">{r.title}</label>{" "}
         {r.torrent !== null && (
           <span className="add-pill add-pill-warn">
             <Trans>Already in this space</Trans>

@@ -142,9 +142,9 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       </AccountHeader>
       <InsecureBanner status={status} />
       <section className="account-section">
-        <h2>{user.displayName}</h2>
+        <h2 dir="auto">{user.displayName}</h2>
         <p className="muted">
-          <strong>{user.name}</strong> ({ROLE_TEXT[user.role]}).
+          <strong dir="auto">{user.name}</strong> ({ROLE_TEXT[user.role]}).
           {session && (
             <>
               {" "}
@@ -468,7 +468,7 @@ function TokensSection({
         <tbody>
           {tokens.map((t) => (
             <tr key={t.id}>
-              <td>{t.name}</td>
+              <td dir="auto">{t.name}</td>
               {spaces && <td>{spaceName(t.space)}</td>}
               <td>{tokenAccess(t)}</td>
               <td>
@@ -569,7 +569,7 @@ function LinksSection({ links, busy, change }: { links: FileLink[]; busy: boolea
         <tbody>
           {links.map((l) => (
             <tr key={l.id}>
-              <td className="cell-path">
+              <td className="cell-path" dir="ltr">
                 {l.name}
                 {l.folder !== null && "/"}
               </td>

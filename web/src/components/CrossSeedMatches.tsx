@@ -37,7 +37,7 @@ export function CrossSeedMatches({
         return (
           <li key={`${torrent}/${m.id}`}>
             <div className="cross-seed-main">
-              <span className="cross-seed-name">{m.name}</span>
+              <span className="cross-seed-name" dir="auto">{m.name}</span>
               <span className="muted">
                 {m.indexer} · {formatBytes(m.size)}
                 {m.private && (
@@ -65,7 +65,7 @@ export function CrossSeedMatches({
               {!m.added && m.missing.length > 0 && (
                 <ul className="muted cross-seed-missing">
                   {missingFiles(m).map((name, i) => (
-                    <li key={i}>{name}</li>
+                    <li key={i} dir="auto">{name}</li>
                   ))}
                 </ul>
               )}

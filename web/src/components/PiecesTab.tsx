@@ -6,6 +6,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { isRtl } from "../i18n/direction";
 import { api } from "../api/client";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes } from "../format";
@@ -216,6 +217,7 @@ function Grid({ squares, columns, label }: { squares: readonly Cell[]; columns: 
   return (
     <div
       className="pieces-grid"
+      dir="ltr"
       role="group"
       aria-label={label}
       tabIndex={0}
@@ -231,6 +233,7 @@ function Grid({ squares, columns, label }: { squares: readonly Cell[]; columns: 
       {cell && (
         <div
           className="pieces-tip"
+          dir={isRtl() ? "rtl" : undefined}
           role="status"
           // As far left of the square as the square is along the row, so it always fits.
           style={{ top: y + STEP + 4, left: `${along}%`, transform: `translateX(-${along}%)` }}

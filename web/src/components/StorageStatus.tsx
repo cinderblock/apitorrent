@@ -88,7 +88,7 @@ export function StorageStatus() {
                 <span className="storage-meter" aria-hidden="true">
                   <span style={{ width: `${usedFraction(v) * 100}%` }} />
                 </span>
-                <span className="storage-name">{labels[i] ?? v.mountPoint}</span>
+                <span className="storage-name" dir="ltr">{labels[i] ?? v.mountPoint}</span>
                 <span>{text}</span>
               </>
             }
