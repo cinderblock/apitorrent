@@ -50,6 +50,8 @@ impl FinishWatcher {
                 self.snapshot_part(torrents)
             }
             SyncMessage::SnapshotPart { torrents } => self.snapshot_part(torrents),
+            // Not asked for: this socket is about torrents.
+            SyncMessage::Downloads { .. } => Vec::new(),
             SyncMessage::Patch {
                 upserted, removed, ..
             } => {

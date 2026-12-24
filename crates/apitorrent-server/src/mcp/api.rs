@@ -125,6 +125,17 @@ impl Caller {
         parse(path, &self.send(method, path, Some(body)).await?)
     }
 
+    /// Send `body` where there is nothing to answer.
+    pub(super) async fn tell(
+        &self,
+        method: Method,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<(), Refused> {
+        let body = serde_json::to_vec(body).map_err(|e| Refused::arguments(e.to_string()))?;
+        self.send(method, path, Some(body)).await.map(drop)
+    }
+
     /// A request without a body or an answer.
     pub(super) async fn call(&self, method: Method, path: &str) -> Result<(), Refused> {
         self.send(method, path, None).await.map(drop)

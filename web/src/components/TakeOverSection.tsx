@@ -108,7 +108,9 @@ export function TakeOverList({ slug, empty = null, hint = null }: { slug: string
       {outcome?.kind === "failed" && <p className="error-text">{outcome.message}</p>}
       {report && (
         <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-          {plural({ count: report.takenOver + report.leftStopped }, { one: "Took over # torrent.", other: "Took over # torrents." })}
+          {report.takenOver + report.leftStopped > 0 &&
+            plural({ count: report.takenOver + report.leftStopped }, { one: "Took over # torrent.", other: "Took over # torrents." })}
+          {report.takenOver + report.leftStopped + report.skipped.length === 0 && t`Nothing was left to take over.`}
           {report.leftStopped > 0 && ` ${leftStopped(report.leftStopped)}`}
           {report.skipped.length > 0 && ` ${t`${{ count: report.skipped.length }} couldn't be taken over, and stayed paused:`}`}
         </p>

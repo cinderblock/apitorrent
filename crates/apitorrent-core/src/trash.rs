@@ -570,7 +570,8 @@ impl Core {
         Ok(files)
     }
 
-    /// Which of `mine`, the files of `key`, another torrent uses, in any space. Two torrents
+    /// Which of `mine`, the files of `key`, another torrent or download uses, in any space.
+    /// `key` can be a download's, too. Two torrents
     /// can share a folder: the same release from two trackers, or a release and its update.
     pub(crate) async fn used_elsewhere(&self, key: &Key, mine: &[PathBuf]) -> HashSet<usize> {
         // By name first, whatever the case: the disk is asked only about those that agree.
@@ -584,6 +585,7 @@ impl Core {
                 .iter()
                 .filter(|(k, _)| *k != key)
                 .flat_map(|(_, e)| Self::entry_paths(e))
+                .chain(self.download_files(Some(&key.id)))
                 .filter_map(|p| {
                     let same = by_name.get(&file_name(&p))?.clone();
                     Some((p, same))

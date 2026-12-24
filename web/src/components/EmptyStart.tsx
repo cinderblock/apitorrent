@@ -8,16 +8,16 @@ import { formatNumber, formatPercentage } from "../i18n/format";
 
 /** The torrent list of a space with no torrents yet: the ways to add some. */
 export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { mayWrite: boolean; mayImport: boolean; narrow: boolean; onAdd: () => void; onImport: () => void }) {
-  if (!mayWrite) return <><Trans>No torrents in this space yet.</Trans></>;
+  if (!mayWrite) return <><Trans>No downloads in this space yet.</Trans></>;
   return (
     <div className="empty-start">
-      <p><Trans>No torrents here yet.</Trans></p>
+      <p><Trans>No downloads here yet.</Trans></p>
       <p>
-        {narrow ? t`Use Add for a .torrent file or a magnet link.` : t`Drop a .torrent file anywhere, paste a magnet link with Add, or open one from your browser.`}
+        {narrow ? t`Use Add for a .torrent file, a magnet link, or a link to any file.` : t`Drop a .torrent file anywhere, use Add for a magnet link or a link to any file, or open a magnet link from your browser.`}
       </p>
       <div className="actions">
         <button type="button" className="primary" onClick={onAdd}>
-          <Trans>Add a torrent…</Trans>
+          <Trans>Add download…</Trans>
         </button>
         {mayImport && (
           <button type="button" onClick={onImport}>

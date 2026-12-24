@@ -1,9 +1,10 @@
 # apitorrent
 
-A new BitTorrent client that takes the best ideas from the clients people already love
-(Deluge, qBittorrent, Transmission and others) and builds on them, with features of its own
+A download client for your seedbox or home server: BitTorrent and files from links, in one
+list and one queue. It takes the best ideas from the BitTorrent clients people already love
+(Deluge, qBittorrent, Transmission, and others) and builds on them, with features of its own
 for the communities that use them. It has its own Rust engine, a native desktop app, a full
-web UI with passkey login, and sandboxed TypeScript plugins.
+web UI with passkey sign-in, and sandboxed TypeScript plugins.
 
 > **Status: early development.** The engine downloads and seeds v1, v2 and hybrid
 > torrents from `.torrent` files and magnet links, finds peers through HTTP, HTTPS, UDP, and
@@ -55,7 +56,7 @@ Most of this is built.
   `/api/v1/openapi.json` on your own server. The desktop app embeds the engine, or acts as a
   thin client to a headless daemon. Path mappings open remote download folders in your file
   manager.
-- **From the command line too.** `apitorrent` lists, adds, and controls torrents on a server
+- **From the command line too.** `apitorrent` lists, adds, and controls downloads on a server
   here or elsewhere, with tables for people and JSON for scripts. See
   [From the command line](#from-the-command-line).
 - **Secure by default.**
@@ -89,11 +90,18 @@ Most of this is built.
   group, or one torrent), then pauses or removes the torrent. A torrent can have its own
   number of upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers
   see a piece or two at a time, so the first full copy gets out with less upload.
-- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs
-  for the server to download. Watch folders on the server, network drives included, add the
+- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and links to torrents or
+  files. Watch folders on the server, network drives included, add the
   `.torrent` and `.magnet` files put in them, each with its own label, tags, download
   folder, and other options. You can also add a list of trackers to every new torrent;
   private torrents never get it.
+- **Download files from links.** Paste an HTTP or HTTPS link to any file. It shares the queue
+  and speed limits with your torrents, or uses separate limits for files from links. After a lost
+  connection or a restart, the download resumes where it stopped if the server supports it, and
+  starts over if the file has changed. For servers that need you to sign in, provide a username
+  and password, a bearer token, a header, or cookies. You can save those credentials for later
+  downloads from the same server, and they are sent only to that server. See
+  [Files from links](#files-from-links).
 - **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
   magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
   background. Then seed the files from where they are, without copying them. You can save the
@@ -615,6 +623,42 @@ shown again once saved, and never logged. Events a few seconds apart share one
 message, except on a webhook. A message that can't be delivered is tried again for a few
 minutes. Torrents imported from another client don't count as added.
 
+## Files from links
+
+Paste an HTTP or HTTPS link in the web UI, run `apitorrent add <link>`, or send it to the API:
+
+```sh
+curl https://torrents.example.com/api/v1/downloads \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://files.example.com/disc.iso", "label": "iso"}'
+```
+
+apitorrent opens the link to see what it is. A torrent is added like any other; everything else is
+downloaded as a file.
+
+- **Queue and limits.** Files and torrents share the download queue, the speed limits, and the
+  minimum free space. In Settings → Transfers, you can give files a queue and a speed limit of
+  their own. Each file can have its own limit too.
+- **Resuming.** Pausing, a lost connection, and a restart all continue from the same byte, if the
+  file's server supports it. If the file has changed since, the download starts over. When a server
+  is busy or down, apitorrent tries again after a while, and waits longer each time.
+- **Signing in.** When a server wants credentials, the web UI asks for them: a username and
+  password, a bearer token, any other header, or cookies. You can also put `"login"` in the API
+  request, such as `{"kind": "bearer", "token": "…"}`, and add `"saveLogin": true` to keep it.
+  Saved credentials belong to a space and to one exact server (scheme, host, and port). They are
+  never shown again, and are never sent to another server, even after a redirect. Manage them in
+  Settings → Transfers.
+- **Web pages.** A link to a web page is refused, because servers often send a sign-in page instead
+  of the file. To download it anyway, use `--web-page` on the command line, `"webPage": true` in the
+  API, or the checkbox in the web UI.
+- **Checksums.** Give `"checksum"` in the API request: a SHA-1, SHA-256, or SHA-512 in hex, with or
+  without a prefix such as `sha256:`. Unfinished downloads are `.part` files, and are checked before
+  they get their final name. Existing files are never overwritten.
+- **Network and safety.** Downloads use the space's network interfaces, and the proxy when it is
+  on for trackers or forced. Links to private networks are refused, redirects included, so people
+  who can add downloads can't use the server to reach the rest of your network. HTTPS links never
+  downgrade to HTTP.
+
 ## Running a program when a torrent is added or finishes
 
 Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
@@ -759,7 +803,7 @@ The clients, and what `--config` takes for each:
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
 the storage root it falls in, labels, tags, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
-FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
+FROM=TO` rewrites save paths, `--settings` takes the client's own settings, `--paused` adds
 everything paused. Running it again skips what the space already has.
 
 To take only some torrents, filter them (each flag repeats; a torrent must match every
@@ -776,7 +820,7 @@ Everything about each torrent comes over unless you leave it out: `--no-labels`,
 `--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
 `--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
-`--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
+`--no-limits` (rates, connections, and upload slots), `--no-seed-limits`,
 `--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. The report
 lists private tracker hosts: they will see apitorrent. `--settings` takes all of
 the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
@@ -845,7 +889,8 @@ reason. The import does this for the torrents it starts; ones imported paused wa
 resuming one takes it over then. Settings → Import → "Take over all" takes over everything
 still waiting at once. Every later start asks the other client again, in case the torrent
 was resumed there since, and pauses it there first the same way; after a restart, those
-torrents wait until the client has been asked. The asking stops once that client no longer
+torrents wait until the client has been asked. For µTorrent and BitTorrent, it checks that the
+program is closed instead. The asking stops once that client no longer
 has the torrent, or its config folder is gone.
 
 ### Moving from another machine
@@ -1342,6 +1387,7 @@ macOS, make it executable.
 apitorrent login https://torrents.example.com   # approve this computer in your browser
 apitorrent list --state downloading
 apitorrent add some.torrent --to /srv/films --label films --tag new
+apitorrent add https://files.example.com/disc.iso   # any other file works too
 apitorrent show 3fa9                            # the first 4 characters of its id, or more
 apitorrent link 3fa9 --file episode.02          # a link to one file, for a player
 apitorrent limits 3fa9 --down 2M --up none
@@ -1371,8 +1417,8 @@ apitorrent remove 3fa9 --trash
 
   A script that never signed in takes an API token from a file: `--token-file FILE` (or
   `APITORRENT_TOKEN_FILE`), with the address in `--server` (or `APITORRENT_SERVER`).
-- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent or several that
-  match, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
+- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no match or several
+  matches, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
   trusted.
 - **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
   says where each shell's goes.

@@ -226,7 +226,7 @@ export function ImportWizardOptions({
       />
 
       <Row
-        title={t`Speed, connection and upload slot limits`}
+        title={t`Speed, connection, and upload slot limits`}
         on={o.torrentLimits}
         set={set("torrentLimits")}
         detail={
@@ -334,7 +334,7 @@ export function ImportWizardOptions({
             : c.running === 0
               ? t`None of the ticked torrents run in ${client}: they come over paused.`
               : closeFirst
-                ? plural({ torrents: c.running }, { one: `# torrent running in ${client} starts here, once ${client} is closed. The rest come over paused.`, other: `# torrents running in ${client} start here, once ${client} is closed. The rest come over paused.` })
+                ? plural({ torrents: c.running }, { one: `Close ${client} first, so that the # torrent running there can start here. The rest come over paused.`, other: `Close ${client} first, so that the # torrents running there can start here. The rest come over paused.` })
                 : plural({ torrents: c.running }, { one: `# torrent running in ${client} is paused there, then started here. The rest come over paused.`, other: `# torrents running in ${client} are paused there, then started here. The rest come over paused.` })
         }
       />

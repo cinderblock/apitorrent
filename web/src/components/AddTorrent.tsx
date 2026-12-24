@@ -1,9 +1,11 @@
 import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
 import type { AddSource } from "../api/generated/AddSource";
+import type { LinkPreview } from "../api/generated/LinkPreview";
+import type { ServerLogin } from "../api/generated/ServerLogin";
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
@@ -39,6 +41,7 @@ import { showCreateTorrent } from "./createTorrentDialog";
 import { isFullPath, moveProblems } from "./fileSettings";
 import { withTags } from "../state/tags";
 import { IconX } from "./Icons";
+import { NO_SERVER_LOGIN, ServerLoginFields, serverLoginOf, type ServerLoginDraft } from "./ServerLoginFields";
 import { TagField } from "./TagField";
 import { showToast } from "./Toast";
 import { TorrentSearch } from "./TorrentSearch";
@@ -92,7 +95,31 @@ interface Lookup {
   source: AddSource | null;
   inspecting: boolean;
   error: string | null;
+  /** The file it leads to, when that isn't a torrent. */
+  file: LinkedFile | null;
+  /** The server it is on wants credentials, or other ones. */
+  needsLogin: boolean;
 }
+
+type LinkedFile = Extract<LinkPreview, { kind: "file" }>;
+
+/** What a link or search result led to. A URL that couldn't be looked at has `failed`. */
+type Found = { kind: "torrent"; source: AddSource } | { kind: "file" } | { kind: "failed"; error: unknown };
+
+/** Credentials typed for a link. */
+interface LinkLogin {
+  draft: ServerLoginDraft;
+  save: boolean;
+  /** Those the server last accepted or refused: what is sent with the download. */
+  sent: ServerLogin | null;
+}
+
+const NO_LINK_LOGIN: LinkLogin = { draft: NO_SERVER_LOGIN, save: true, sent: null };
+
+const NOT_LOOKED_AT: Lookup = { preview: null, source: null, inspecting: false, error: null, file: null, needsLogin: false };
+
+/** An older server without the route that was asked. */
+const isMissing = (err: unknown) => err instanceof ApiRequestError && err.status === 404;
 
 /** How long what is wanted must stay unchanged before it is looked at. A URL is asked for
  * over the network, so not while someone types it. */
@@ -184,6 +211,9 @@ export function AddTorrent({
   /** The search results that were picked. */
   const [picked, setPicked] = useState<Wanted[]>([]);
   const [lookups, setLookups] = useState<Map<string, Lookup>>(() => new Map());
+  const [logins, setLogins] = useState<Map<string, LinkLogin>>(() => new Map());
+  /** Links to web pages that are to be downloaded all the same. */
+  const [pages, setPages] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
 
   const [spaceSlug, setSpaceSlug] = useState<string | null>(defaultSpaceSlug);
@@ -204,7 +234,7 @@ export function AddTorrent({
   // Track which files, links, and search results have already kicked off inspection so we
   // don't duplicate requests. A promise gives what to add for a link or result.
   const inspectedFilesRef = useRef<Set<string>>(new Set());
-  const lookupsRef = useRef<Map<string, Promise<AddSource>>>(new Map());
+  const lookupsRef = useRef<Map<string, Promise<Found>>>(new Map());
   // Answers that come once the dialog is gone are dropped; those that come after another file
   // or link was added are not.
   const open = useRef(true);
@@ -293,50 +323,80 @@ export function AddTorrent({
     [fileEntries, wanted],
   );
 
+  /** Ask the server where a link or search result leads, with `login` for the server it is on. */
+  const look = useCallback(async ({ key, kind, source: asked }: Wanted, login: ServerLogin | null = null): Promise<Found> => {
+    const setLookup = (state: Partial<Lookup>) => {
+      if (open.current) setLookups((prev) => new Map(prev).set(key, { ...NOT_LOOKED_AT, ...state }));
+    };
+    setLookup({ inspecting: true });
+    let found = asked;
+    try {
+      if (kind === "url" && asked.kind === "url") {
+        const link = await api.inspectLink({ url: asked.url, ...(login ? { login } : {}) }).catch((err: unknown) => {
+          // An older server takes only torrents.
+          if (isMissing(err)) return null;
+          throw err;
+        });
+        if (link?.kind === "file") {
+          setLookup({ file: link });
+          return { kind: "file" };
+        }
+        if (link) found = link.source;
+      }
+    } catch (err) {
+      const needsLogin = err instanceof ApiRequestError && err.code === "needs_login";
+      setLookup({ error: describeError(err), needsLogin });
+      return { kind: "failed", error: err };
+    }
+    try {
+      const preview = await api.inspect(found);
+      const source = preview.source ?? (found === asked ? null : found);
+      if (source?.kind === "torrentFile" && open.current) {
+        const entry: FileEntry = {
+          key: `f-${nextFileKey++}`,
+          name: preview.name,
+          file: null,
+          wanted: key,
+          base64: source.data,
+          preview,
+          inspecting: false,
+          inspectError: null,
+          priorities: new Map(),
+          filesOpen: false,
+          fileFilter: "",
+          certificate: NO_PEM,
+        };
+        setFileEntries((prev) => [...prev, entry]);
+      }
+      setLookup({ preview, source });
+      return { kind: "torrent", source: source ?? asked };
+    } catch (err) {
+      // Older daemon without /torrents/inspect: stay usable without preview.
+      setLookup({ error: isMissing(err) ? null : describeError(err) });
+      return { kind: "torrent", source: found };
+    }
+  }, []);
+
   // Look at links once the user has stopped typing or has pasted them, and at search results
   // once they are picked.
   useEffect(() => {
     const fresh = wanted.filter((w) => !lookupsRef.current.has(w.key));
     if (fresh.length === 0) return;
-    const setLookup = (key: string, state: Lookup) => {
-      if (open.current) setLookups((prev) => new Map(prev).set(key, state));
-    };
-    const look = async ({ key, source: asked }: Wanted): Promise<AddSource> => {
-      setLookup(key, { preview: null, source: null, inspecting: true, error: null });
-      try {
-        const preview = await api.inspect(asked);
-        const source = preview.source ?? null;
-        if (source?.kind === "torrentFile" && open.current) {
-          const entry: FileEntry = {
-            key: `f-${nextFileKey++}`,
-            name: preview.name,
-            file: null,
-            wanted: key,
-            base64: source.data,
-            preview,
-            inspecting: false,
-            inspectError: null,
-            priorities: new Map(),
-            filesOpen: false,
-            fileFilter: "",
-            certificate: NO_PEM,
-          };
-          setFileEntries((prev) => [...prev, entry]);
-        }
-        setLookup(key, { preview, source, inspecting: false, error: null });
-        return source ?? asked;
-      } catch (err) {
-        // Older daemon without /torrents/inspect: stay usable without preview.
-        const unsupported = err instanceof ApiRequestError && err.status === 404;
-        setLookup(key, { preview: null, source: null, inspecting: false, error: unsupported ? null : describeError(err) });
-        return asked;
-      }
-    };
     const timers = fresh.map((w) =>
       setTimeout(() => lookupsRef.current.set(w.key, look(w)), LOOKUP_PAUSE_MS[w.kind]),
     );
     return () => timers.forEach(clearTimeout);
-  }, [wanted]);
+  }, [wanted, look]);
+
+  const setLogin = (key: string, change: Partial<LinkLogin>) =>
+    setLogins((prev) => new Map(prev).set(key, { ...(prev.get(key) ?? NO_LINK_LOGIN), ...change }));
+
+  function signIn(w: Wanted) {
+    const login = serverLoginOf((logins.get(w.key) ?? NO_LINK_LOGIN).draft);
+    if (!login) return;
+    setLogin(w.key, { sent: login });
+    lookupsRef.current.set(w.key, look(w, login));
+  }
 
   // All available previews across files, links, and search results.
   const allPreviews = useMemo(() => {
@@ -461,7 +521,8 @@ export function AddTorrent({
       }
     }
     for (const w of unopened) {
-      const size = lookups.get(w.key)?.preview?.totalSize ?? w.totalSize;
+      const at = lookups.get(w.key);
+      const size = at?.file?.size ?? at?.preview?.totalSize ?? w.totalSize;
       if (size != null) {
         known = true;
         bytes += size;
@@ -469,6 +530,14 @@ export function AddTorrent({
     }
     return known ? bytes : null;
   }, [entries, unopened, lookups, advanced.skipFiles]);
+
+  // Links that need credentials, or a yes to a web page, first.
+  const undecided = unopened.some((w) => {
+    const at = lookups.get(w.key);
+    return at?.needsLogin || (at?.file?.webPage && !pages.has(w.key));
+  });
+  // The advanced options are a torrent's.
+  const onlyFiles = totalItemCount > 0 && entries.length === 0 && unopened.every((w) => lookups.get(w.key)?.file);
 
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
@@ -527,9 +596,20 @@ export function AddTorrent({
   }
 
 
+  /** Keep the credentials that a torrent's link was opened with, if that was asked for. */
+  async function keepLogin(w: Wanted | undefined, slug: string | null) {
+    const login = w && logins.get(w.key);
+    if (!w || !login?.sent || !login.save) return;
+    try {
+      await api.saveServerLogin({ server: new URL(w.key).origin, login: login.sent }, slug);
+    } catch (err) {
+      showToast(tr`Couldn't save credentials: ${{ error: describeError(err) }}`, "err");
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (totalItemCount === 0 || saveOutsideRoots || moveBlocked || unpackBlocked || outsideErrors.length > 0) return;
+    if (undecided || totalItemCount === 0 || saveOutsideRoots || moveBlocked || unpackBlocked || outsideErrors.length > 0) return;
     setBusy(true);
     setOutcomes([]);
 
@@ -560,6 +640,7 @@ export function AddTorrent({
         const { certificate: pem } = entry;
         const certificate = entry.preview?.ssl && (pem.certificate || pem.privateKey) ? toFiles(pem) : undefined;
         await api.add({ source: { kind: "torrentFile", data }, ...options, certificate }, targetSlug);
+        await keepLogin(wanted.find((w) => w.key === entry.wanted), targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
         results.push({
@@ -571,11 +652,35 @@ export function AddTorrent({
 
     const linkOptions = buildAddOptions({ savePath, paused, label, tags }, advanced, null);
     for (const w of unopened) {
-      const displayName = lookups.get(w.key)?.preview?.name ?? w.name;
+      const at = lookups.get(w.key);
+      const displayName = at?.file?.name ?? at?.preview?.name ?? w.name;
       try {
+        const login = logins.get(w.key);
         // One being looked at is waited for: a URL that works once must not be asked twice.
-        const source: AddSource = (await lookupsRef.current.get(w.key)) ?? w.source;
-        await api.add({ source, ...linkOptions }, targetSlug);
+        let found = await lookupsRef.current.get(w.key);
+        if (!found || found.kind === "failed") {
+          const again = look(w, login?.sent);
+          lookupsRef.current.set(w.key, again);
+          found = await again;
+        }
+        if (found.kind === "failed") throw found.error;
+        if (found.kind === "file") {
+          await api.addDownload(
+            {
+              url: w.key,
+              ...(savePath.trim() ? { savePath: savePath.trim() } : {}),
+              ...(label.trim() ? { label: label.trim() } : {}),
+              tags,
+              paused,
+              webPage: pages.has(w.key),
+              ...(login?.sent ? { login: login.sent, saveLogin: login.save } : {}),
+            },
+            targetSlug,
+          );
+        } else {
+          await api.add({ source: found.source, ...linkOptions }, targetSlug);
+          await keepLogin(w, targetSlug);
+        }
         results.push({ name: displayName, error: null });
       } catch (err) {
         results.push({
@@ -596,8 +701,8 @@ export function AddTorrent({
       const count = succeeded.length;
       let msg;
       if (count === 1) msg = elsewhere === null ? tr`Added "${name}"` : tr`Added "${name}" to ${{ space: elsewhere }}`;
-      else if (elsewhere === null) msg = plural(count, { one: "Added # torrent", other: "Added # torrents" });
-      else msg = plural(count, { one: `Added # torrent to ${{ space: elsewhere }}`, other: `Added # torrents to ${{ space: elsewhere }}` });
+      else if (elsewhere === null) msg = plural(count, { one: "Added # download", other: "Added # downloads" });
+      else msg = plural(count, { one: `Added # download to ${{ space: elsewhere }}`, other: `Added # downloads to ${{ space: elsewhere }}` });
       showToast(msg, "ok");
       onClose();
     }
@@ -606,7 +711,7 @@ export function AddTorrent({
   // It reads the server's files, so it takes a server admin, as browsing them does.
   const mayCreate = spaceCtx !== null && spaceCtx.serverAdmin && spaceCtx.current.role === "admin";
   const canSubmit =
-    !busy && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && !unpackBlocked && outsideErrors.length === 0;
+    !busy && !undecided && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && !unpackBlocked && outsideErrors.length === 0;
 
   return (
     <dialog
@@ -618,7 +723,7 @@ export function AddTorrent({
       <form className="add-form" onSubmit={(e) => void submit(e)}>
         <div className="add-header">
           <h2 id={`${idPrefix}-title`}>
-            {plural(totalItemCount, { one: "Add torrent", other: "Add torrents" })}
+            {plural(totalItemCount, { one: "Add download", other: "Add downloads" })}
           </h2>
           <button
             type="button"
@@ -683,12 +788,12 @@ export function AddTorrent({
             )}
 
             <label className="field add-magnet-field">
-              <span><Trans>Magnet links and .torrent URLs (one per line)</Trans></span>
+              <span><Trans>Links to torrents or files (one per line)</Trans></span>
               <textarea
                 rows={2}
                 value={linkText}
                 onChange={(e) => setLinkText(e.target.value)}
-                placeholder={["magnet:?xt=urn:btih:…", "https://example.com/file.torrent"].join("\n")}
+                placeholder={["magnet:?xt=urn:btih:…", "https://example.com/file.iso"].join("\n")}
                 spellCheck={false}
               />
             </label>
@@ -702,7 +807,7 @@ export function AddTorrent({
             />
 
             {totalItemCount > 0 && (
-              <ul className="add-items" aria-label={tr`Torrents to add`}>
+              <ul className="add-items" aria-label={tr`Downloads to add`}>
                 {entries.map((entry) => {
                   const p = entry.preview;
                   const fileSummary = p?.hasMetadata
@@ -927,9 +1032,11 @@ export function AddTorrent({
                   const inspect = lookups.get(w.key);
                   const p = inspect?.preview ?? null;
                   const kind = p ? "magnet" : w.kind;
-                  const displayName = p?.name ?? w.name;
+                  const linked = inspect?.file ?? null;
+                  const login = logins.get(w.key) ?? NO_LINK_LOGIN;
+                  const displayName = linked?.name ?? p?.name ?? w.name;
                   const trackers = p ? p.trackers : w.trackers;
-                  const size = p?.totalSize ?? w.totalSize;
+                  const size = linked?.size ?? p?.totalSize ?? w.totalSize;
                   const inSelected = Boolean(
                     selectedSpace && p?.alreadyInSpaces.includes(selectedSpace.id),
                   );
@@ -940,24 +1047,28 @@ export function AddTorrent({
                   return (
                     <li
                       key={w.key}
-                      className={`add-item ${inspect?.error ? "is-error" : ""}`}
+                      className={`add-item ${inspect?.error && (!inspect.needsLogin || login.sent) ? "is-error" : ""}`}
                     >
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
                             <span className="add-item-kind">
-                              {kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Search</Trans>}
+                              {linked ? <Trans>File</Trans> : kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Search</Trans>}
                             </span>
                             <span className="add-item-name" title={displayName}>
                               {displayName}
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span>{kind === "magnet" ? <Trans>Inspecting…</Trans> : <Trans>The server is downloading the .torrent file…</Trans>}</span>}
-                            {inspect?.error && (
-                              <span className="error-text">{inspect.error}</span>
+                            {inspect?.inspecting && <span>{kind === "magnet" ? <Trans>Inspecting…</Trans> : kind === "url" ? <Trans>Checking the link…</Trans> : <Trans>The server is downloading the .torrent file…</Trans>}</span>}
+                            {inspect?.needsLogin ? (
+                              login.sent ? <span className="error-text"><Trans>The server didn&apos;t accept these credentials.</Trans></span> : <span><Trans>The server for this link needs credentials.</Trans></span>
+                            ) : (
+                              inspect?.error && <span className="error-text">{inspect.error}</span>
                             )}
                             {size !== null && <span>{formatBytes(size)}</span>}
+                            {linked && size === null && <span><Trans>Size unknown</Trans></span>}
+                            {linked && <span className="add-pill">{new URL(w.key).host}</span>}
                             {p?.hasMetadata && (
                               <span>
                                 {plural({ count: p.files.length }, { one: "# file (metadata on server)", other: "# files (metadata on server)" })}
@@ -993,6 +1104,38 @@ export function AddTorrent({
                         </div>
                       </div>
                       {p?.hasMetadata && <SkippedNote summary={selectedFilesSummary(p, new Map(), advanced.skipFiles)} />}
+
+                      {linked?.webPage && (
+                        <label className="check add-link-choice">
+                          <input
+                            type="checkbox"
+                            checked={pages.has(w.key)}
+                            disabled={busy}
+                            onChange={(e) => {
+                              const next = new Set(pages);
+                              if (e.target.checked) next.add(w.key);
+                              else next.delete(w.key);
+                              setPages(next);
+                            }}
+                          />
+                          <span><Trans>This link returns a web page, not a file. Download it anyway.</Trans></span>
+                        </label>
+                      )}
+
+                      {inspect?.needsLogin && (
+                        <div className="add-link-login">
+                          <ServerLoginFields draft={login.draft} disabled={busy} onChange={(draft) => setLogin(w.key, { draft })} />
+                          <div className="add-link-login-actions">
+                            <label className="check">
+                              <input type="checkbox" checked={login.save} disabled={busy} onChange={(e) => setLogin(w.key, { save: e.target.checked })} />
+                              <span><Trans>Save credentials for {ph({ host: new URL(w.key).host })}</Trans></span>
+                            </label>
+                            <button type="button" disabled={busy || serverLoginOf(login.draft) === null} onClick={() => signIn(w)}>
+                              <Trans>Sign in</Trans>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -1223,22 +1366,24 @@ export function AddTorrent({
           </div>
 
           {/* 3. Collapsible Advanced options */}
-          <AddAdvancedOptions
-            idPrefix={idPrefix}
-            initialOpen={initialAdvancedOpen}
-            value={advanced}
-            onChange={setAdvanced}
-            moveErrors={outsideErrors}
-            unpackError={unpackError}
-            moveNote={
-              selectedSpace && selectedSpace.storageRoots.length > 0 ? (
-                <Trans>
-                  Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
-                  <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
-                </Trans>
-              ) : undefined
-            }
-          />
+          {!onlyFiles && (
+            <AddAdvancedOptions
+              idPrefix={idPrefix}
+              initialOpen={initialAdvancedOpen}
+              value={advanced}
+              onChange={setAdvanced}
+              moveErrors={outsideErrors}
+              unpackError={unpackError}
+              moveNote={
+                selectedSpace && selectedSpace.storageRoots.length > 0 ? (
+                  <Trans>
+                    Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
+                    <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
+                  </Trans>
+                ) : undefined
+              }
+            />
+          )}
 
           {outcomes.some((o) => o.error) && (
             <ul className="outcomes" role="alert">
@@ -1255,12 +1400,12 @@ export function AddTorrent({
           <span className="add-footer-summary">
             {totalItemCount > 0 ? (
               <>
-                {plural(totalItemCount, { one: "# torrent", other: "# torrents" })}
+                {plural(totalItemCount, { one: "# download", other: "# downloads" })}
                 {totalSelectedBytes !== null ? ` · ${formatBytes(totalSelectedBytes)}` : ""}
                 {selectedSpace ? ` → ${selectedSpace.name}` : ""}
               </>
             ) : (
-              tr`Drop .torrent files or paste magnet links`
+              tr`Drop .torrent files or paste links`
             )}
           </span>
           <div className="add-footer-actions">
@@ -1271,8 +1416,8 @@ export function AddTorrent({
               {busy
                 ? tr`Adding…`
                 : totalItemCount > 1
-                  ? tr`Add ${totalItemCount} torrents`
-                  : tr`Add torrent`}
+                  ? tr`Add ${totalItemCount} downloads`
+                  : tr`Add download`}
             </button>
           </div>
         </div>

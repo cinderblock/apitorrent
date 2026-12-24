@@ -1,8 +1,8 @@
 # apitorrent architecture
 
-apitorrent is a new BitTorrent client. It takes the best features of existing clients,
-without being held to their old decisions, and adds new ones for the communities that use
-them. It has its own Rust BitTorrent engine, a native desktop app (Tauri), and a full web
+apitorrent is a download server: torrents first, and files from links beside them. It takes the
+best features of existing clients, without being held to their old decisions, and adds new ones
+for the communities that use them. It has its own Rust BitTorrent engine, a native desktop app (Tauri), and a full web
 UI. The daemon, the desktop app and the web UI share one API and one security model.
 
 This document describes the target design. `plans/` tracks what is built so far.
@@ -101,6 +101,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-rtc` | WebRTC data channels as byte streams (`str0m`, sans-IO): offers and answers that name only the addresses they are given, on a UDP port shared with uTP. |
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
+| `crates/apitorrent-fetch` | Downloads that aren't torrents: one file over HTTP(S), resumed, throttled, and checked, with credentials that stay with their server. No database and no queue. See "Files from links". |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-i2p` | Names and keys on I2P, and a client for the SAM interface of an I2P router: our address there, streams to peers, and streams from them. A stand-in router and tracker behind the `testing` feature. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
@@ -542,6 +543,41 @@ Resume state is a versioned, serialisable struct that the core stores.
   - Each folder has a thread of its own for its I/O. A call to a network drive that is gone
     can hang for minutes; it holds up neither the other folders nor a shutdown, and
     `GET /watch-folders` says which folder doesn't answer.
+
+## Files from links
+
+A link that doesn't lead to a torrent is a download (`core::downloads`, `/api/v1/downloads`), with
+its own table and type. A torrent has info-hashes, pieces, peers, and seeding, and a download has
+none of them, so it isn't a torrent with blanks. The web UI shows both in one list
+(`web/src/state/downloads.ts` turns a download into a row).
+
+- **What a link is** goes by its content: a bencoded dictionary is a torrent, a redirect to a
+  magnet link is one too, and everything else is a file. An HTML page is refused with `web_page`
+  unless the request allows it, because it is often a page for signing in.
+- **`POST /downloads/inspect`** keeps the open answer for 2 minutes, and adding takes it over. So a
+  link that works once is asked for once.
+- **Where it may go** is guarded as for `.torrent` URLs, by the same code
+  (`apitorrent_tracker::guarded`): public addresses only, checked at each redirect, no HTTPS to
+  HTTP, through the proxy and the network interfaces in the settings.
+- **Resuming** uses `Range` with `If-Range` on a strong `ETag`, else on `Last-Modified`. Without
+  either, the length must be the same, and the end of what is here is fetched again and compared. A
+  file that changed starts from the beginning. What is written is synced before the database says
+  that it is there.
+- **Trying again** waits from 5 seconds up to 10 minutes, or as long as `Retry-After` says. 401,
+  403, 404, and 410 stop the download with a `problem`, because waiting wouldn't help.
+- **The queue** (`apply_queue`) counts downloads and torrents together, in one order and for the
+  same slots, or gives downloads slots of their own (`Settings::downloads`). The limits for
+  everything and for the space always count them. A finished download takes no slot.
+- **Credentials** are saved for a space and an origin (scheme, host, and port). They go to exactly
+  that origin: a redirect elsewhere goes without them. The API gives only their kind, never the
+  secret. A user and password in a link are taken out of it and used the same way.
+- **The link** may hold a secret. It stays out of the log, error messages, and the list, and
+  `GET /downloads/{id}/link` gives it only to those who may change the download.
+- **On disk** it is `<name>.<id>.part`, in the folder for unfinished files if there is one. When it
+  is complete, and has the checksum it should have, it gets its name, with a number if that is
+  taken. Nothing is overwritten.
+- **Removing** one, and its files, works as for a torrent, trash included. "Files that nothing
+  uses" counts the files of downloads as used.
 
 ## Creating torrents
 
@@ -1722,7 +1758,7 @@ hashes, never disk names.
   that don't fit in the Recycle Bin are refused, because Windows would delete those for good.
 - Nothing is saved, moved, or looked for in a trash.
 
-**Files without a torrent** (`core::leftovers`, `/api/v1/leftovers`, server admins only): a look
+**Files that nothing uses** (`core::leftovers`, `/api/v1/leftovers`, server admins only): a look
 through the storage folders lists the files that nothing uses, and what someone picks from that
 list goes to the trash. Looking never changes anything.
 

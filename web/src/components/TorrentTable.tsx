@@ -1,3 +1,4 @@
+import { downloadOf } from "../state/downloads";
 import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
@@ -177,7 +178,7 @@ export const COLUMNS: Column[] = [
     defaultVisible: false,
     render: (t) => (t.trackerLeechers != null ? `${t.trackerLeechers}` : ""),
   },
-  { id: "ratio", label: tr`Ratio`, width: 56, align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
+  { id: "ratio", label: tr`Ratio`, width: 56, align: "end", defaultVisible: true, render: (t) => (downloadOf(t) ? "" : formatRatio(t.uploaded, t.downloaded)) },
   { id: "eta", label: tr`ETA`, width: 74, align: "end", defaultVisible: true, render: eta },
   {
     id: "tracker",
@@ -258,7 +259,7 @@ export const COLUMNS: Column[] = [
     label: tr`Privacy`,
     width: 72,
     defaultVisible: false,
-    render: (t) => (t.private ? tr`Private` : tr`Public`),
+    render: (t) => (downloadOf(t) ? "" : t.private ? tr`Private` : tr`Public`),
   },
   {
     id: "infoHash",
@@ -266,6 +267,7 @@ export const COLUMNS: Column[] = [
     width: 140,
     defaultVisible: false,
     render: (t) => {
+      if (downloadOf(t)) return "";
       const hash = t.infoHashV1 ?? t.infoHashV2 ?? t.id;
       return (
         <span className="cell-path" title={hash}>

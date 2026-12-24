@@ -8,12 +8,13 @@ use clap_complete::Shell;
 use crate::output::parse_speed;
 
 const AFTER_HELP: &str = "\
-Name a torrent by its id (the first 4 characters or more), its info-hash, or its whole name. \
+Name a torrent or a file by its id (the first 4 characters or more), a torrent's info-hash, or its \
+whole name. \
 `-` reads ids from standard input, one per line:
 
   apitorrent list --label iso --ids | apitorrent stop -
 
-Exit codes: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent or several that match, \
+Exit codes: 0 done, 1 something failed, 2 wrong usage, 3 no match or several matches, \
 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't trusted.";
 
 /// Control an apitorrent server, on this computer or another.
@@ -60,35 +61,36 @@ pub(crate) struct Global {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// List torrents.
+    /// List downloads: torrents, and files from links.
     #[command(visible_alias = "ls")]
     List(List),
-    /// Show one torrent: its files, trackers, and, with `--peers`, its peers.
+    /// Show one download. For a torrent: its files, trackers, and, with `--peers`, its peers.
     Show(Show),
-    /// Add torrents from `.torrent` files, magnet links, or URLs.
+    /// Add torrents from `.torrent` files, magnet links, or URLs, or download a file from its URL.
     Add(Add),
-    /// Start paused torrents.
+    /// Start paused downloads.
     #[command(visible_alias = "resume")]
     Start(Start),
-    /// Pause torrents.
+    /// Pause downloads.
     #[command(visible_alias = "pause")]
     Stop(Torrents),
     /// Check torrents' files on disk again.
     Recheck(Torrents),
     /// Announce torrents to their trackers now, or as soon as each tracker allows.
     Announce(Torrents),
-    /// Remove torrents. Their files stay, unless you say otherwise.
+    /// Remove downloads. Their files stay, unless you say otherwise.
     #[command(visible_alias = "rm")]
     Remove(Remove),
     /// Move torrents' files to another folder on the server.
     Move(Move),
-    /// Set or clear torrents' label.
+    /// Set or clear downloads' label.
     Label(Label),
-    /// Add tags to torrents, or take them off.
+    /// Add tags to downloads, or take them off.
     Tag(Tag),
     /// Make a link to one file, for a player or another browser: `mpv "$(apitorrent link 3f2a)"`.
     Link(Link),
-    /// Show or set speed and connection limits: torrents', or the whole server's.
+    /// Show or set speed and connection limits: torrents', or the whole server's. A file from a
+    /// link can only be given a download limit.
     Limits(Limits),
     /// Show speeds, connections, and totals.
     Stats,
@@ -112,7 +114,7 @@ pub(crate) enum Command {
     Completions { shell: Shell },
 }
 
-/// The torrents a command is for.
+/// The torrents, or files from links, a command is for.
 #[derive(Debug, Args)]
 pub(crate) struct Torrents {
     /// Ids, or whole names; `-` reads ids from standard input.
@@ -122,18 +124,18 @@ pub(crate) struct Torrents {
 
 #[derive(Debug, Args)]
 pub(crate) struct List {
-    /// Only torrents with this in their name.
+    /// Only those with this in their name.
     pub(crate) text: Option<String>,
 
-    /// Only torrents in these states, separated by commas.
+    /// Only those in these states, separated by commas.
     #[arg(long, value_enum, value_delimiter = ',')]
     pub(crate) state: Vec<State>,
 
-    /// Only torrents with this label. `--label ""` finds those without a label.
+    /// Only those with this label. `--label ""` finds those without a label.
     #[arg(long)]
     pub(crate) label: Option<String>,
 
-    /// Only torrents with this tag. Repeat it for several, which must all be there.
+    /// Only those with this tag. Repeat it for several, which must all be there.
     #[arg(long)]
     pub(crate) tag: Vec<String>,
 
@@ -149,12 +151,12 @@ pub(crate) struct List {
     #[arg(long, short)]
     pub(crate) reverse: bool,
 
-    /// Print only the torrents' ids, one per line, for other commands to read.
+    /// Print only the ids, one per line, for other commands to read.
     #[arg(long, conflicts_with = "json")]
     pub(crate) ids: bool,
 }
 
-/// A torrent's state.
+/// A download's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum State {
     Downloading,
@@ -166,6 +168,8 @@ pub(crate) enum State {
     Moving,
     /// Fetching a magnet link's metadata.
     Metadata,
+    /// A file from a link that is all here. A torrent then seeds.
+    Complete,
     Error,
 }
 
@@ -197,10 +201,12 @@ pub(crate) struct Show {
 }
 
 #[derive(Debug, Args)]
+#[allow(clippy::struct_excessive_bools, reason = "independent flags")]
 pub(crate) struct Add {
-    /// `.torrent` files on this computer, magnet links, or addresses of `.torrent` files, which
-    /// the server downloads. `-` reads from standard input: a `.torrent` file, or links, one per
-    /// line. Use it for a link with a passkey in it, so it stays out of your shell's history.
+    /// `.torrent` files on this computer, magnet links, or web addresses. The server opens an
+    /// address: a torrent there is added, and any other file is downloaded. `-` reads from
+    /// standard input: a `.torrent` file, or links, one per line. Use it for a link with a
+    /// passkey or a password in it, so it stays out of your shell's history.
     #[arg(required = true, value_name = "FILE|LINK")]
     pub(crate) sources: Vec<String>,
 
@@ -220,11 +226,16 @@ pub(crate) struct Add {
     #[arg(long)]
     pub(crate) tag: Vec<String>,
 
+    /// Download a link to a web page, too. Without this it is refused: a page is often there in
+    /// place of a file, to sign in.
+    #[arg(long)]
+    pub(crate) web_page: bool,
+
     /// Limit their download speed, such as 500K or 2M (KiB or MiB a second).
     #[arg(long, value_parser = parse_speed, value_name = "SPEED")]
     pub(crate) down: Option<u64>,
 
-    /// Limit their upload speed.
+    /// Limit their upload speed. This and the options below are for torrents.
     #[arg(long, value_parser = parse_speed, value_name = "SPEED")]
     pub(crate) up: Option<u64>,
 

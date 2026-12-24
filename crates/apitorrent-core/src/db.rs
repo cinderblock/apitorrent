@@ -19,6 +19,7 @@ use crate::watch_folders::Stamp;
 
 pub(crate) mod backup;
 pub mod cross_seed;
+pub(crate) mod downloads;
 mod library;
 pub mod moves;
 pub(crate) mod transfer;
@@ -471,6 +472,38 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE torrents ADD COLUMN network INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX torrents_by_v1 ON torrents(info_hash_v1);
     CREATE INDEX torrents_by_v2 ON torrents(info_hash_v2);
+    ",
+    // 38: downloads that aren't torrents, and the credentials saved for servers. `tags`,
+    // `login`, `saved`, and `problem` are JSON (see `db::downloads`).
+    "
+    CREATE TABLE downloads (
+        id             TEXT PRIMARY KEY,
+        space_id       INTEGER NOT NULL REFERENCES spaces(id),
+        url            TEXT NOT NULL,
+        name           TEXT NOT NULL,
+        save_path      TEXT NOT NULL,
+        file           TEXT NOT NULL,
+        label          TEXT,
+        tags           TEXT NOT NULL DEFAULT '[]',
+        added_at       INTEGER NOT NULL,
+        completed_at   INTEGER,
+        paused         INTEGER NOT NULL DEFAULT 0,
+        forced         INTEGER NOT NULL DEFAULT 0,
+        queue_position INTEGER NOT NULL DEFAULT 0,
+        rate_limit     INTEGER NOT NULL DEFAULT 0,
+        web_page       INTEGER NOT NULL DEFAULT 0,
+        checksum       TEXT,
+        login          TEXT,
+        saved          TEXT NOT NULL DEFAULT '{}',
+        problem        TEXT
+    );
+    CREATE TABLE server_logins (
+        space_id INTEGER NOT NULL REFERENCES spaces(id),
+        server   TEXT NOT NULL,
+        login    TEXT NOT NULL,
+        saved_at INTEGER NOT NULL,
+        PRIMARY KEY (space_id, server)
+    ) WITHOUT ROWID;
     ",
 ];
 
@@ -989,6 +1022,12 @@ impl Database {
         {
             let mut stmt = tx.prepare(
                 "UPDATE torrents SET queue_position = ?3 WHERE space_id = ?1 AND id = ?2",
+            )?;
+            for (key, pos) in positions {
+                stmt.execute(params![key.space, key.id, pos])?;
+            }
+            let mut stmt = tx.prepare(
+                "UPDATE downloads SET queue_position = ?3 WHERE space_id = ?1 AND id = ?2",
             )?;
             for (key, pos) in positions {
                 stmt.execute(params![key.space, key.id, pos])?;
@@ -1815,7 +1854,8 @@ impl Database {
     /// Delete an empty space. Refused (`Ok(false)`) while it holds torrents.
     pub fn delete_space(&self, id: SpaceId) -> rusqlite::Result<bool> {
         let used: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM torrents WHERE space_id = ?1",
+            "SELECT (SELECT COUNT(*) FROM torrents WHERE space_id = ?1)
+                 + (SELECT COUNT(*) FROM downloads WHERE space_id = ?1)",
             [id],
             |r| r.get(0),
         )?;
@@ -1823,7 +1863,7 @@ impl Database {
             return Ok(false);
         }
         // Ids are used again.
-        for table in ["transfer_totals", "transfer_history"] {
+        for table in ["transfer_totals", "transfer_history", "server_logins"] {
             self.conn
                 .execute(&format!("DELETE FROM {table} WHERE space_id = ?1"), [id])?;
         }

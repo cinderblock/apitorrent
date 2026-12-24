@@ -20,6 +20,7 @@ pub mod cross_seed;
 pub mod db;
 pub mod dedupe;
 mod disk_floor;
+mod downloads;
 mod episode;
 mod events;
 mod export;
@@ -94,6 +95,7 @@ use apitorrent_engine::{
 use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
+use apitorrent_types::downloads::DownloadProblem;
 use apitorrent_types::files::{Reservation, TopFolder};
 use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
@@ -202,6 +204,9 @@ pub enum CoreError {
     /// A URL didn't lead to a torrent.
     #[error("couldn't download the torrent: {0}")]
     Fetch(String),
+    /// A link gave no file (see `downloads`).
+    #[error("{1}")]
+    Link(DownloadProblem, String),
     /// A pack's files can't be linked where it goes, and copying them wasn't asked for.
     #[error("{0}")]
     NeedsCopy(String),
@@ -227,6 +232,11 @@ impl CoreError {
             CoreError::NotSsl(_) => "not_ssl_torrent",
             CoreError::Trash(_) => "trash_failed",
             CoreError::Fetch(_) => "fetch_failed",
+            CoreError::Link(problem, _) => match problem {
+                DownloadProblem::NeedsLogin => "needs_login",
+                DownloadProblem::WebPage => "web_page",
+                _ => "fetch_failed",
+            },
             CoreError::NeedsCopy(_) => "needs_copy",
             CoreError::Database(_) | CoreError::Io(_) => "internal",
         }
@@ -609,6 +619,8 @@ struct Inner {
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
     backup: backup::BackupState,
+    /// See `downloads`.
+    downloads: downloads::Downloads,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -766,6 +778,7 @@ impl Core {
                 insides: inside::Insides::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
+                downloads: downloads::Downloads::default(),
             }),
         };
         core.restore_alt_speeds().await?;
@@ -777,6 +790,7 @@ impl Core {
         core.settle_trash().await?;
         core.restore_transfer().await?;
         core.restore().await?;
+        core.restore_downloads().await?;
         core.restore_unpacks().await?;
         core.restore_cross_seeds().await?;
         core.load_fingerprints().await;
@@ -879,6 +893,7 @@ impl Core {
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
         self.regroup().await;
+        self.download_settings_changed();
         self.apply_queue().await;
         self.files_settings_changed(None);
         self.watch_folders_changed();
@@ -999,9 +1014,14 @@ impl Core {
                 .values()
                 .any(|e| e.queued)
         {
+            self.run_downloads(None);
             return;
         }
         let q = self.settings().queue;
+        // Downloads that aren't torrents take the same slots, or have their own.
+        let own_slots = self.settings().downloads.own_slots;
+        let downloads = self.queued_downloads();
+        let mut running_downloads = own_slots.map(|n| Self::plan_own_slots(&downloads, n));
         let space_queues: HashMap<SpaceId, apitorrent_types::QueueSettings> = self
             .inner
             .spaces
@@ -1049,6 +1069,11 @@ impl Core {
                         });
                 }
             }
+            if own_slots.is_none() {
+                for (space, item) in downloads {
+                    by_space.entry(space).or_default().push(item);
+                }
+            }
             // Each space's own slots first, then the instance's across the spaces.
             let mut chosen: Vec<settings::QueueItem> = Vec::new();
             for (space, items) in &by_space {
@@ -1057,6 +1082,9 @@ impl Core {
                 chosen.extend(items.iter().filter(|i| active.contains(&i.id)).cloned());
             }
             let active = settings::plan(&chosen, &q);
+            if own_slots.is_none() {
+                running_downloads = Some(active.clone());
+            }
             for (key, e) in torrents.iter_mut() {
                 let stats = e.handle.stats();
                 // One without a certificate that works can't run, so it takes nobody's turn.
@@ -1074,6 +1102,7 @@ impl Core {
                 }
             }
         }
+        self.run_downloads(running_downloads.as_ref());
         for (handle, entry, run) in actions {
             if run {
                 handle.resume_entry(entry).await;
@@ -1399,7 +1428,7 @@ impl Core {
         })
     }
 
-    /// Move a torrent in its space's queue. Positions are renumbered from 0.
+    /// Move a torrent or download in its space's queue. Positions are renumbered from 0.
     pub async fn queue_move(&self, key: &Key, to: QueueMove) -> Result<(), CoreError> {
         self.reorder_queue(key.space, |ids| {
             let from = ids
@@ -1458,6 +1487,7 @@ impl Core {
                         .filter(|(k, _)| k.space == space)
                         .map(|(k, p)| (p.queue_position, k.clone())),
                 )
+                .chain(self.download_places(space))
                 .collect();
             order.sort();
             let mut ids: Vec<Key> = order.into_iter().map(|(_, k)| k).collect();
@@ -1475,6 +1505,7 @@ impl Core {
                     p.queue_position = *pos;
                 }
             }
+            self.place_downloads(&positions);
             positions
         };
         self.db(move |db| db.set_queue_positions(&positions))
@@ -2693,12 +2724,15 @@ impl Core {
             )
             .max()
             .unwrap_or(0)
+            .max(self.downloads_end(space))
     }
 
     /// Whether any queue limit is set, the instance's or a space's, so new and restored
     /// torrents should wait for the queue's decision rather than start at once.
     fn queue_limited(&self) -> bool {
-        self.settings().queue.limited()
+        let s = self.settings();
+        s.queue.limited()
+            || s.downloads.own_slots.is_some_and(|n| n != 0)
             || self
                 .inner
                 .spaces
@@ -6628,6 +6662,7 @@ impl Core {
                     self.refresh();
                     self.inner.piece_maps.tidy();
                     self.count_transfer();
+                    self.look_at_downloads();
                 }
                 _ = save.tick() => {
                     if let Err(e) = self.save_resume(None).await {
@@ -6635,6 +6670,9 @@ impl Core {
                     }
                     if let Err(e) = self.save_transfer().await {
                         tracing::error!(error = %e, "saving what was transferred failed");
+                    }
+                    if let Err(e) = self.save_downloads().await {
+                        tracing::error!(error = %e, "saving how far downloads are failed");
                     }
                 }
                 _ = retire.tick() => self.retire_superseded().await,
@@ -6656,6 +6694,7 @@ impl Core {
         self.stop_moves();
         self.close_insides();
         self.close_media_cache().await;
+        self.stop_downloads().await;
         for p in self
             .inner
             .pending

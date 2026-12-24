@@ -85,6 +85,8 @@ pub enum TrashReason {
     TorrentRemoved,
     /// They belonged to no torrent.
     Leftover,
+    /// Their download, which wasn't a torrent, was removed.
+    DownloadRemoved,
 }
 
 /// `POST /trash/empty`: delete items for good.

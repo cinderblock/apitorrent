@@ -22,6 +22,8 @@ import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
 import { DetailPane, type DetailTab } from "./components/DetailPane";
+import { DownloadDetail } from "./components/DownloadDetail";
+import { downloadOf, editRowTags, isDownloadId, isResumable, isRunning, rowActions, serverId, withDownloads } from "./state/downloads";
 import { MultiDetailPane } from "./components/MultiDetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
 import {
@@ -164,15 +166,15 @@ const CATEGORY_NAME: Record<CategoryFilterKind, string> = { label: tr`Label`, ta
 
 /** The title over the torrents an action failed on. */
 const FAILED = {
-  pause: (n: number) => plural(n, { one: "Couldn't pause # torrent", other: "Couldn't pause # torrents" }),
-  resume: (n: number) => plural(n, { one: "Couldn't resume # torrent", other: "Couldn't resume # torrents" }),
-  force: (n: number) => plural(n, { one: "Couldn't force start # torrent", other: "Couldn't force start # torrents" }),
-  unforce: (n: number) => plural(n, { one: "Couldn't turn off force start for # torrent", other: "Couldn't turn off force start for # torrents" }),
-  move: (n: number) => plural(n, { one: "Couldn't move # torrent", other: "Couldn't move # torrents" }),
-  label: (n: number) => plural(n, { one: "Couldn't label # torrent", other: "Couldn't label # torrents" }),
-  tags: (n: number) => plural(n, { one: "Couldn't change the tags of # torrent", other: "Couldn't change the tags of # torrents" }),
+  pause: (n: number) => plural(n, { one: "Couldn't pause # download", other: "Couldn't pause # downloads" }),
+  resume: (n: number) => plural(n, { one: "Couldn't resume # download", other: "Couldn't resume # downloads" }),
+  force: (n: number) => plural(n, { one: "Couldn't force start # download", other: "Couldn't force start # downloads" }),
+  unforce: (n: number) => plural(n, { one: "Couldn't turn off force start for # download", other: "Couldn't turn off force start for # downloads" }),
+  move: (n: number) => plural(n, { one: "Couldn't move # download", other: "Couldn't move # downloads" }),
+  label: (n: number) => plural(n, { one: "Couldn't label # download", other: "Couldn't label # downloads" }),
+  tags: (n: number) => plural(n, { one: "Couldn't change the tags of # download", other: "Couldn't change the tags of # downloads" }),
   recheck: (n: number) => plural(n, { one: "Couldn't recheck # torrent", other: "Couldn't recheck # torrents" }),
-  remove: (n: number) => plural(n, { one: "Couldn't remove # torrent", other: "Couldn't remove # torrents" }),
+  remove: (n: number) => plural(n, { one: "Couldn't remove # download", other: "Couldn't remove # downloads" }),
 };
 
 export function App({ status: auth }: { status: AuthStatus }) {
@@ -181,7 +183,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
     sync.acquire();
     return () => sync.release();
   }, []);
-  const { state, status } = useSyncExternalStore(sync.subscribe, sync.getSnapshot);
+  const { state: synced, downloads, status } = useSyncExternalStore(sync.subscribe, sync.getSnapshot);
+  // One list of torrents and other downloads.
+  const state = useMemo(() => ({ ...synced, torrents: withDownloads(synced.torrents, downloads) }), [synced, downloads]);
   const space = useSpaceContext();
   // Without a space context (an older daemon), the instance role decides, as before.
   const serverAdmin = space ? space.serverAdmin : auth.authDisabled || auth.user?.role === "admin";
@@ -414,7 +418,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
     : detailsMode === "panel" && selectedTorrents.length === 1
       ? selectedTorrents[0]
       : undefined;
-  const multiDetails = !narrow && detailsMode === "panel" && selectedTorrents.length > 1 ? selectedTorrents : undefined;
+  const singleDownload = singleDetail ? downloadOf(singleDetail) : null;
+  const comparable = selectedTorrents.filter((t) => downloadOf(t) === null);
+  const multiDetails = !narrow && detailsMode === "panel" && comparable.length > 1 ? comparable : undefined;
+
+  // What only torrents can do leaves other downloads out.
+  const torrentIds = selection.filter((id) => !isDownloadId(id));
+  const openRow = (id: string) => {
+    if (!isDownloadId(id)) openTorrentWindow(id);
+  };
 
   function clearSelection() {
     setSelected(new Set());
@@ -444,12 +456,20 @@ export function App({ status: auth }: { status: AuthStatus }) {
     );
   }, []);
 
+  const can = useCallback(
+    (id: string, what: (row: TorrentSummary) => boolean) => {
+      const row = state.torrents.get(id);
+      return row !== undefined && what(row);
+    },
+    [state.torrents],
+  );
+
   const pauseOrResume = useCallback(
     (ids: string[]) => {
-      const anyRunning = ids.some((id) => state.torrents.get(id)?.state !== "paused");
-      runOnEach(anyRunning ? "pause" : "resume", ids, anyRunning ? api.pause : api.resume);
+      const anyRunning = ids.some((id) => can(id, isRunning));
+      runOnEach(anyRunning ? "pause" : "resume", ids, anyRunning ? rowActions.pause : rowActions.resume);
     },
-    [state.torrents, runOnEach],
+    [can, runOnEach],
   );
 
   /** Move `ids` in the queue, keeping their order: going up, the top one moves first. */
@@ -458,19 +478,19 @@ export function App({ status: auth }: { status: AuthStatus }) {
       const ids = [...idsToMove].sort((a, b) => (state.torrents.get(a)?.queuePosition ?? 0) - (state.torrents.get(b)?.queuePosition ?? 0));
       const ordered = to === "down" || to === "top" ? ids.reverse() : ids;
       // One at a time: each move depends on where the previous one left the queue.
-      runOnEach("move", ordered, (id) => api.queueMove(id, to), 1);
+      runOnEach("move", ordered, (id) => rowActions.queueMove(id, to), 1);
     },
     [state.torrents, runOnEach],
   );
 
   /** Place dragged rows in the queue, in one request; a failure names each of them. */
   const queuePlace = useCallback((req: QueuePlaceRequest) => {
-    api.queuePlace(req).catch((e: unknown) => {
+    api.queuePlace({ ...req, ids: req.ids.map(serverId), anchor: serverId(req.anchor) }).catch((e: unknown) => {
       const code = typeof e === "object" && e !== null && "code" in e ? String(e.code) : "error";
       const message = e instanceof Error ? e.message : String(e);
       const n = req.ids.length;
       setFailures({
-        title: tr`Couldn't move ${plural(n, { one: "# torrent", other: "# torrents" })}`,
+        title: tr`Couldn't move ${plural(n, { one: "# download", other: "# downloads" })}`,
         report: { updated: [], failed: req.ids.map((id) => ({ id, code, message })) },
       });
     });
@@ -482,12 +502,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const applyLabel = useCallback(
     (ids: string[], label: string | null) => {
-      runOnEach("label", ids, (id) => api.setLabel(id, label));
+      runOnEach("label", ids, (id) => rowActions.setLabel(id, label));
       const { length: count } = ids;
       showToast(
         label
-          ? plural(count, { one: `Set label "${label}"`, other: `Set label "${label}" on # torrents` })
-          : plural(count, { one: "Cleared label", other: "Cleared label on # torrents" }),
+          ? plural(count, { one: `Set label "${label}"`, other: `Set label "${label}" on # downloads` })
+          : plural(count, { one: "Cleared label", other: "Cleared label on # downloads" }),
         "ok",
       );
     },
@@ -495,7 +515,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   );
 
   const applyTags = useCallback((ids: string[], edit: TagEdit) => {
-    api.editTags(ids, edit).then(
+    editRowTags(ids, edit).then(
       (report) => {
         if (report.failed.length > 0) setFailures({ title: FAILED.tags(report.failed.length), report });
       },
@@ -533,8 +553,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   // Resuming a torrent another client still has pauses it there first: say so in the tooltip.
   const selectionWaiting = selection.flatMap((id) => state.torrents.get(id)?.waitingIn?.client ?? []);
-  const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
-  const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
+  const selectionRunning = selection.some((id) => can(id, isRunning));
+  const selectionPaused = selection.some((id) => can(id, isResumable));
   const resumeTooltip = selectionWaiting.length > 0 ? tr`Resume (${{ selectionWaiting: startsAfter(selectionWaiting) }})` : tr`Resume`;
   const spaceKey = tr({ message: "Space", context: "key on the keyboard" });
   const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : tr`Pause / Resume`;
@@ -596,8 +616,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
       pauseOrResume(selection);
     } else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      setEditing(selection);
-    } else if (e.key === "F2" && selection.length === 1) {
+      if (torrentIds.length > 0) setEditing(torrentIds);
+    } else if (e.key === "F2" && selection.length === 1 && torrentIds.length === 1) {
       e.preventDefault();
       setRenaming(selection[0]!);
     }
@@ -612,9 +632,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       seedQueueLimited,
       labels: labelNames,
       tags: tagNames,
-      onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
-      onPause: (ids: string[]) => runOnEach("pause", ids, api.pause),
-      onForceStart: (ids: string[], on: boolean) => runOnEach(on ? "force" : "unforce", ids, (id) => api.forceStart(id, on)),
+      onResume: (ids: string[]) => runOnEach("resume", ids, rowActions.resume),
+      onPause: (ids: string[]) => runOnEach("pause", ids, rowActions.pause),
+      onForceStart: (ids: string[], on: boolean) => runOnEach(on ? "force" : "unforce", ids, (id) => rowActions.forceStart(id, on)),
       onRecheck: (ids: string[]) => runOnEach("recheck", ids, api.recheck),
       onAnnounce: announce,
       onOpenWindow: openTorrentWindow,
@@ -689,7 +709,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "add-torrent",
-        label: tr`Add torrent…`,
+        label: tr`Add download…`,
         icon: <IconPlus size={14} />,
         onSelect: () => setAdding([]),
       });
@@ -742,8 +762,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   function buildCategoryMenuEntries(category: CategoryFilterKind, value: string): ContextMenuEntry[] {
     const matching = [...state.torrents.values()].filter((t) => hasCategory(t, category, value));
     const matchingIds = matching.map((t) => t.id);
-    const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
-    const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
+    const pausedIds = matching.filter(isResumable).map((t) => t.id);
+    const runningIds = matching.filter(isRunning).map((t) => t.id);
     const { included, excluded } = categoryFilter(view, category);
     const isIncluded = included.includes(value);
     const isExcluded = excluded.includes(value);
@@ -810,7 +830,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           id: "cat-resume",
           label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
-          onSelect: () => runOnEach("resume", pausedIds, api.resume),
+          onSelect: () => runOnEach("resume", pausedIds, rowActions.resume),
         });
       }
       if (runningIds.length > 0) {
@@ -819,7 +839,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           id: "cat-pause",
           label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
-          onSelect: () => runOnEach("pause", runningIds, api.pause),
+          onSelect: () => runOnEach("pause", runningIds, rowActions.pause),
         });
       }
     }
@@ -865,8 +885,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   function buildStatusMenuEntries(status: ExcludeStateFilter, label: string): ContextMenuEntry[] {
     const matching = [...state.torrents.values()].filter((t) => matchesFilter(t, status));
     const matchingIds = matching.map((t) => t.id);
-    const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
-    const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
+    const pausedIds = matching.filter(isResumable).map((t) => t.id);
+    const runningIds = matching.filter(isRunning).map((t) => t.id);
     const isIncluded = view.filter === status;
     const isExcluded = view.excludeFilters?.includes(status) ?? false;
     const entries: ContextMenuEntry[] = [
@@ -914,7 +934,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           id: "status-resume",
           label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
-          onSelect: () => runOnEach("resume", pausedIds, api.resume),
+          onSelect: () => runOnEach("resume", pausedIds, rowActions.resume),
         });
       }
       if (runningIds.length > 0) {
@@ -923,7 +943,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           id: "status-pause",
           label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
-          onSelect: () => runOnEach("pause", runningIds, api.pause),
+          onSelect: () => runOnEach("pause", runningIds, rowActions.pause),
         });
       }
     }
@@ -993,8 +1013,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
         )}
         <SpaceSwitcher />
         {mayAdd && (
-          <Tooltip label={tr`Add torrent`}>
-            <button type="button" className="icon-btn primary" aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
+          <Tooltip label={tr`Add download`}>
+            <button type="button" className="icon-btn primary" aria-label={tr`Add download`} onClick={() => setAdding([])}>
               <IconPlus />
             </button>
           </Tooltip>
@@ -1012,7 +1032,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
                   className="icon-btn"
                   disabled={selection.length === 0 || !selectionPaused}
                   aria-label={resumeTooltip}
-                  onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+                  onClick={() => runOnEach("resume", selection.filter((id) => can(id, isResumable)), rowActions.resume)}
                 >
                   <IconPlay />
                 </button>
@@ -1023,7 +1043,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
                   className="icon-btn"
                   disabled={selection.length === 0 || !selectionRunning}
                   aria-label={tr`Pause`}
-                  onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
+                  onClick={() => runOnEach("pause", selection.filter((id) => can(id, isRunning)), rowActions.pause)}
                 >
                   <IconPause />
                 </button>
@@ -1032,9 +1052,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 <button
                   type="button"
                   className="icon-btn"
-                  disabled={selection.length === 0}
+                  disabled={torrentIds.length === 0}
                   aria-label={tr`Edit selected torrents`}
-                  onClick={() => setEditing(selection)}
+                  onClick={() => setEditing(torrentIds)}
                 >
                   <IconEdit />
                 </button>
@@ -1043,9 +1063,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 <button
                   type="button"
                   className="icon-btn"
-                  disabled={selection.length === 0}
+                  disabled={torrentIds.length === 0}
                   aria-label={tr`Recheck files`}
-                  onClick={() => runOnEach("recheck", selection, api.recheck)}
+                  onClick={() => runOnEach("recheck", torrentIds, api.recheck)}
                 >
                   <IconRefresh />
                 </button>
@@ -1255,7 +1275,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 setSelected(ids);
                 setFocus(f);
               }}
-              onOpen={openTorrentWindow}
+              onOpen={openRow}
               onClear={clearSelection}
               onKey={onKey}
               onRowContextMenu={openTorrentMenu}
@@ -1268,7 +1288,17 @@ export function App({ status: auth }: { status: AuthStatus }) {
             />
           )}
         </div>
-        {singleDetail &&
+        {singleDetail && singleDownload && (
+          <DownloadDetail
+            key={singleDetail.id}
+            row={singleDetail}
+            download={singleDownload}
+            sheet={narrow}
+            readOnly={!mayWrite}
+            onClose={narrow ? () => setFocus(null) : clearSelection}
+          />
+        )}
+        {singleDetail && !singleDownload &&
           (narrow ? (
             <DetailPane summary={singleDetail} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
           ) : (
@@ -1306,33 +1336,36 @@ export function App({ status: auth }: { status: AuthStatus }) {
           <button type="button" onClick={() => setRemoving(selection)}>
             <Trans>Remove</Trans>
           </button>
-          <button type="button" onClick={() => setEditing(selection)}>
+          <button type="button" disabled={torrentIds.length === 0} onClick={() => setEditing(torrentIds)}>
             <Trans>Edit…</Trans>
           </button>
-          <MenuButton
-            label="⋯"
-            name={tr`More actions for the selection`}
-            up
-            items={[
-              { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", selection, api.recheck) },
-              { label: tr`Announce now`, onSelect: () => announce(selection) },
-              ...(shouldShowQueueActions(
-                selection.map((id) => state.torrents.get(id)).filter((t): t is TorrentSummary => t !== undefined),
-                seedQueueLimited,
-              )
-                ? [
-                    { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
-                    { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
-                  ]
-                : []),
-              ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
-                ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
-                : []),
-              ...(crossSeeds && selection.length === 1 && canCrossSeed(state.torrents.get(selection[0]!) ?? { size: 0, progress: 0, network: "internet" })
-                ? [{ label: tr`Cross-seed…`, onSelect: () => setCrossSeeding(selection[0]!) }]
-                : []),
-            ]}
-          />
+          {(torrentIds.length > 0 || shouldShowQueueActions(selectedTorrents, seedQueueLimited)) && (
+            <MenuButton
+              label="⋯"
+              name={tr`More actions for the selection`}
+              up
+              items={[
+                ...(torrentIds.length > 0
+                  ? [
+                      { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", torrentIds, api.recheck) },
+                      { label: tr`Announce now`, onSelect: () => announce(torrentIds) },
+                    ]
+                  : []),
+                ...(shouldShowQueueActions(selectedTorrents, seedQueueLimited)
+                  ? [
+                      { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
+                      { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+                    ]
+                  : []),
+                ...(torrentIds.length > 1 || (torrentIds.length === 1 && looksLikeEpisode(state.torrents.get(torrentIds[0]!)?.name ?? ""))
+                  ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(torrentIds) }]
+                  : []),
+                ...(crossSeeds && selection.length === 1 && torrentIds.length === 1 && canCrossSeed(state.torrents.get(selection[0]!) ?? { size: 0, progress: 0, network: "internet" })
+                  ? [{ label: tr`Cross-seed…`, onSelect: () => setCrossSeeding(selection[0]!) }]
+                  : []),
+              ]}
+            />
+          )}
         </div>
       )}
       <StatusBar
@@ -1437,7 +1470,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           totalSize={removing.reduce((acc, id) => acc + (state.torrents.get(id)?.size ?? 0), 0)}
           onClose={() => setRemoving(null)}
           onConfirm={(files) => {
-            runOnEach("remove", removing, (id) => api.remove(id, files));
+            runOnEach("remove", removing, (id) => rowActions.remove(id, files));
             setRemoving(null);
           }}
         />

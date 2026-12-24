@@ -694,6 +694,10 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
   gap: 6px;
 }
 
+.s-login-form {
+  padding: 10px 16px;
+}
+
 .s-list-edit label {
   font-size: 12px;
   color: var(--muted);
