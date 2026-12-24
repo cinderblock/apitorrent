@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { client } from './clients';
-import type { ClientApi, ClientConfig, ClientDef, ClientId, StartSpec, TorrentStatus } from './clients/types';
+import type { ClientApi, ClientConfig, ClientDef, ClientId, PeerStatus, StartSpec, TorrentStatus } from './clients/types';
 import {
   type CgroupStat,
   cpuState,
@@ -23,6 +23,7 @@ import {
   type Container,
   containerLogs,
   exec,
+  logLines,
   removeAllLabelled,
   removeContainer,
   startContainer,
@@ -63,7 +64,11 @@ const refCfg = (cell: Cell): ClientConfig => ({
   tier: 'reference',
   transport: cell.kind === 'seed' ? cell.cfg.transport : 'default',
   encryption: cell.cfg.encryption,
+  ...(cell.seederSlots === undefined ? {} : { uploadSlots: cell.seederSlots }),
 });
+
+/** What apitorrent logs about moving a peer from uTP to TCP. */
+const MOVE_LOG = /a window seems to hold this uTP download back|tried TCP|no TCP connection; the peer stays|the open TCP connection failed/;
 
 export interface Ctx {
   host: Host;
@@ -100,6 +105,10 @@ export interface RunRecord {
   latencyBytes?: number;
   /** Seeding: how long each of the seeder's status calls took during the transfer (timeouts left out). */
   statusMs?: number[];
+  /** `utpToTcp` cells: each peer about once a second, `t` in seconds from t0. */
+  peerSamples?: { t: number; peers: PeerStatus[] }[];
+  /** `utpToTcp` cells: what the client logged about moving peers. */
+  moves?: string[];
   idle?: Record<string, unknown>;
   hostState: Record<string, unknown>;
   logs?: Record<string, string>;
@@ -385,7 +394,7 @@ class Run {
   }
 
   private peerLink(p: Peer): NodeLink {
-    return { up: { rateMbit: p.upMbit, oneWayMs: p.oneWayMs }, down: { oneWayMs: p.oneWayMs } };
+    return { up: { rateMbit: p.upMbit, oneWayMs: p.oneWayMs }, down: { rateMbit: p.downMbit, oneWayMs: p.oneWayMs } };
   }
 
   private get offloads(): boolean {
@@ -587,7 +596,9 @@ async function verifyInContainer(name: string, f: Fixture): Promise<void> {
 async function download(r: Run): Promise<void> {
   const { cell, rec } = r;
   const f = must(r.fixture);
-  await r.network(firewallFor(cell));
+  const rivals = cell.rivals ?? [];
+  // Rivals compete for the seeders' slots, and trade with nobody else.
+  await r.network(firewallFor(cell, rivals.length ? [CUT_IP, ...rivals.map((_, i) => refIp(cell.peers.length + i))] : []));
   const seed = await ramPayload(r.ctx, f);
   const refs: Node[] = [];
   for (const [i, p] of cell.peers.entries()) {
@@ -597,6 +608,11 @@ async function download(r: Run): Promise<void> {
   }
   await Promise.all(refs.map(n => waitSeeding(n.name, apiOf(n), f.torrents.map(t => t.name), 600)));
   await r.announced(refs.length);
+  for (const [i, p] of rivals.entries()) {
+    const n = await r.ref(refs.length + i, p, { tmpfs: `${Math.ceil((f.totalBytes + GiB) / GiB)}g` });
+    await addAll(apiOf(n), f, '/data');
+    await waitFor(`${n.name} to download`, 60, async () => ((await apiOf(n).status()).some(t => t.progress > 0) ? true : undefined));
+  }
   rec.refs = await Promise.all(refs.map(async n => ({ client: n.def.id, image: r.ctx.images[n.def.image] ?? '', versions: await r.versions(n) })));
 
   if (cell.storage === 'ext4') emptyDir(r.cutData);
@@ -619,13 +635,19 @@ async function download(r: Run): Promise<void> {
   await addAll(api, f, '/data');
   rec.timings.add = mono() - t0;
 
-  const timeout = 120 + 10 * expectedS(cell, f.totalBytes) * (cell.cores === 1 ? 2 : 1);
+  const follow = cell.cfg.utpToTcp !== undefined;
+  // A window far away may hold a download to a fraction of the link.
+  const timeout = 120 + 10 * expectedS(cell, f.totalBytes) * (cell.cores === 1 || follow ? 2 : 1);
+  if (follow) rec.peerSamples = [];
   let peers = 0;
   for (;;) {
     const st = await api.status();
     checkErrors(cut.name, st);
     peers = Math.max(peers, ...st.map(t => t.peers ?? 0));
     if (allDone(st, f.torrents.length)) break;
+    if (rec.peerSamples && api.peers && mono() - t0 >= (rec.peerSamples.at(-1)?.t ?? -1) + 1) {
+      rec.peerSamples.push({ t: mono() - t0, peers: await api.peers(f.torrents[0]!.name) });
+    }
     if (mono() - t0 > timeout) throw new Error(`not complete after ${timeout.toFixed(0)} s: ${JSON.stringify(st.slice(0, 3))}`);
     await sleep(250);
   }
@@ -636,6 +658,7 @@ async function download(r: Run): Promise<void> {
   }
   await sleep(500);
   const samples = sampler.stop();
+  if (follow) rec.moves = await logLines(cut.name, MOVE_LOG);
   const net1 = bt0Counters(cut.container.pid);
   rec.cgroup = { start: cg0, end: readCgroup(cut.container.cgroup), final: readCgroupFinal(cut.container.cgroup) };
   rec.procIo = { start: io0, end: procIo(cut.container) };

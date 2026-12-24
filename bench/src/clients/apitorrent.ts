@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { waitFor } from '../util';
-import type { ClientApi, ClientConfig, ClientDef, StartSpec, TorrentState, TorrentStatus } from './types';
+import type { ClientApi, ClientConfig, ClientDef, PeerStatus, StartSpec, TorrentState, TorrentStatus } from './types';
 import { b64, EQUALIZED_LIMITS, http } from './types';
 
 const PORT = 8742;
@@ -34,6 +34,7 @@ function flags(cfg: ClientConfig, host: string): string[] {
     if (cfg.encryption === 'off') f.push('--encryption', 'disabled');
     if (cfg.encryption === 'required') f.push('--encryption', 'required');
   }
+  if (cfg.utpToTcp) f.push('--utp-to-tcp');
   return f;
 }
 
@@ -134,6 +135,21 @@ class Api implements ClientApi {
     await this.req(`/torrents/${id}/recheck`, { method: 'POST' });
   }
 
+  async peers(name: string): Promise<PeerStatus[]> {
+    const id = this.ids.get(name);
+    if (!id) throw new Error(`apitorrent has no torrent ${name}`);
+    const { peers } = (await (await this.req(`/torrents/${id}`)).json()) as {
+      peers: { address: string; flags: string; downloadRate: number; downloaded: number }[];
+    };
+    return peers.map(p => ({
+      address: p.address,
+      transport: p.flags.includes('U') ? 'utp' : 'tcp',
+      unchoked: !p.flags.includes('c'),
+      down: p.downloadRate,
+      downloaded: p.downloaded,
+    }));
+  }
+
   close() {}
 }
 
@@ -144,7 +160,9 @@ export const apitorrent: ClientDef = {
   support: { utp: true, encryption: true, v2: true, hybrid: true, recheck: true },
 
   async prepare(_stateDir: string, cfg: ClientConfig, host: string): Promise<StartSpec> {
-    return { cmd: flags(cfg, host) };
+    // Both ways round, so that what logging costs is the same.
+    const env = cfg.utpToTcp === undefined ? undefined : { RUST_LOG: 'info,apitorrent_engine=debug' };
+    return { cmd: flags(cfg, host), env };
   },
 
   async init(host: string, stateDir: string, cfg: ClientConfig) {

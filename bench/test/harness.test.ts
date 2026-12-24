@@ -13,6 +13,7 @@ import { announceHashes, FIXTURES } from '../src/fixtures';
 import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
 import { waitQuiet } from '../src/suite';
+import { compareMoves, movedAt } from '../src/to_tcp';
 import { prng, shuffle, stableJson } from '../src/util';
 
 describe('quiet host', () => {
@@ -182,6 +183,44 @@ describe('matrix', () => {
   test('S2 seeders sit at 15/30/60/100 ms', () => {
     const s2 = suiteCells('night2').find(c => c.scenario === 'S2')!;
     expect(s2.peers.map(p => rttMs('S2', p))).toEqual([15, 30, 60, 100]);
+  });
+});
+
+describe('moving to TCP', () => {
+  const [off, on] = suiteCells('to-tcp-1');
+  const peer = (transport: 'tcp' | 'utp', unchoked = true) => ({ address: 'x', transport, unchoked, down: 1, downloaded: 1 });
+  const run = (cell: typeof off, round: number, client: number, peerSamples = [{ t: 1, peers: [peer('utp')] }]) => ({
+    cell: cell!, round, status: 'ok' as const, tainted: [], timings: { client }, peerSamples, moves: [],
+  });
+
+  test('a pair differs in the setting alone', () => {
+    for (const suite of ['to-tcp-1', 'to-tcp-2']) {
+      const cells = suiteCells(suite);
+      for (let i = 0; i < cells.length; i += 2) {
+        const same = (c: (typeof cells)[number]) => ({ ...c, id: '', cfg: { ...c.cfg, utpToTcp: undefined } });
+        expect(same(cells[i]!)).toEqual(same(cells[i + 1]!));
+        expect([cells[i]!.cfg.utpToTcp, cells[i + 1]!.cfg.utpToTcp]).toEqual([false, true]);
+        // Only `any` lets both transports through the router.
+        expect(cells[i]!.cfg.transport).toBe('default');
+      }
+    }
+  });
+  test('the flag goes to apitorrent, and logs come both ways', async () => {
+    const spec = (c: typeof off) => CLIENTS.apitorrent.prepare('', c!.cfg, 'x');
+    expect((await spec(off)).cmd).not.toContain('--utp-to-tcp');
+    expect((await spec(on)).cmd).toContain('--utp-to-tcp');
+    expect((await spec(off)).env).toEqual((await spec(on)).env);
+    const published = suiteCells('night1').find(c => c.client === 'apitorrent')!;
+    expect((await spec(published)).env).toBeUndefined();
+  });
+  test('the gain is of medians, without the warmup', () => {
+    const runs = [run(off, 0, 500), run(off, 1, 98), run(off, 2, 100), run(off, 3, 99), run(on, 0, 1), run(on, 1, 50), run(on, 2, 49), run(on, 3, 60)];
+    expect(compareMoves(runs).gain.get('T1')).toBeCloseTo(99 / 50);
+  });
+  test('a move counts from when TCP may download', () => {
+    const samples = [{ t: 1, peers: [peer('utp')] }, { t: 2, peers: [peer('tcp', false)] }, { t: 3, peers: [peer('tcp')] }];
+    expect(movedAt(run(on, 1, 50, samples))).toBe(3);
+    expect(movedAt(run(on, 1, 50))).toBeUndefined();
   });
 });
 

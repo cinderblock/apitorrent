@@ -182,6 +182,11 @@ struct Args {
     #[arg(long, env = "APITORRENT_PREFER_TCP")]
     prefer_tcp: bool,
 
+    /// Move a download from uTP to TCP when a window seems to hold it back. Hidden: it is only
+    /// here to be measured (plans/adaptive-transport.md).
+    #[arg(long, hide = true)]
+    utp_to_tcp: bool,
+
     /// Encryption for peer connections, until it is changed in the settings (which then
     /// take precedence).
     #[arg(
@@ -355,6 +360,7 @@ fn session(args: &Args, data_dir: &Path) -> Result<SessionConfig, String> {
         }),
         utp: !args.no_utp,
         prefer_utp: !args.prefer_tcp,
+        utp_to_tcp: args.utp_to_tcp,
         encryption: args.encryption.into(),
         ..SessionConfig::default()
     };
@@ -752,6 +758,18 @@ mod tests {
         );
         assert!(api(&["--api", "localhost:8742"]).is_err());
         assert!(api(&["--api", ""]).is_err());
+    }
+
+    #[test]
+    fn moving_to_tcp_is_off_and_hidden() {
+        use clap::CommandFactory;
+
+        let a = Args::try_parse_from(["apitorrentd"]).unwrap();
+        assert!(!a.utp_to_tcp);
+        let a = Args::try_parse_from(["apitorrentd", "--utp-to-tcp"]).unwrap();
+        assert!(a.utp_to_tcp);
+        let help = Args::command().render_long_help().to_string();
+        assert!(help.contains("--prefer-tcp") && !help.contains("--utp-to-tcp"));
     }
 
     #[test]

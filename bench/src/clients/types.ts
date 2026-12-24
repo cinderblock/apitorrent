@@ -19,6 +19,10 @@ export interface ClientConfig {
   tier: Tier;
   transport: Transport;
   encryption: Encryption;
+  /** apitorrent: move downloads from uTP to TCP or not, and log what it decides (plans/adaptive-transport.md). */
+  utpToTcp?: boolean;
+  /** Transmission as a reference: upload slots per torrent, instead of the equalized ones. */
+  uploadSlots?: number;
 }
 
 /** The neutral ceiling for the equalized tier: high enough that no scenario reaches it. */
@@ -37,6 +41,17 @@ export interface TorrentStatus {
   state: TorrentState;
   peers?: number;
   error?: string;
+}
+
+export interface PeerStatus {
+  address: string;
+  transport: 'tcp' | 'utp';
+  /** We may download from it. */
+  unchoked: boolean;
+  /** Bytes a second. */
+  down: number;
+  /** Bytes in all. */
+  downloaded: number;
 }
 
 export interface Support {
@@ -76,6 +91,8 @@ export interface ClientApi {
   /** The standard "list torrents" call for the API latency test; returns response bytes. */
   listForLatency(): Promise<number>;
   recheck(name: string): Promise<void>;
+  /** The connected peers, for cells that follow each one's transport. */
+  peers?(name: string): Promise<PeerStatus[]>;
   close(): void;
 }
 

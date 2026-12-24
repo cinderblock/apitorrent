@@ -43,7 +43,7 @@ function settings(cfg: ClientConfig): Record<string, unknown> {
     Object.assign(s, {
       'peer-limit-global': EQUALIZED_LIMITS.connectionsGlobal,
       'peer-limit-per-torrent': EQUALIZED_LIMITS.connectionsPerTorrent,
-      'upload-slots-per-torrent': EQUALIZED_LIMITS.uploadSlotsPerTorrent,
+      'upload-slots-per-torrent': cfg.uploadSlots ?? EQUALIZED_LIMITS.uploadSlotsPerTorrent,
       'download-queue-enabled': false,
       'seed-queue-enabled': false,
       'queue-stalled-enabled': false,

@@ -15,6 +15,8 @@ export interface Peer {
   oneWayMs: number;
   /** Upload rate of this peer's link, Mbit/s (undefined: unshaped). */
   upMbit?: number;
+  /** Download rate of this peer's link, Mbit/s (undefined: unshaped). */
+  downMbit?: number;
 }
 
 export interface Cell {
@@ -28,6 +30,10 @@ export interface Cell {
   storage: Storage;
   /** Download: seeders. Seed: leechers. */
   peers: Peer[];
+  /** Download: leechers that already download from the seeders, and take their upload slots. */
+  rivals?: Peer[];
+  /** Download: upload slots of each (Transmission) seeder, instead of the equalized ones. */
+  seederSlots?: number;
   cores: 1 | 4;
   memory?: string;
   rounds: number;
@@ -81,6 +87,9 @@ interface CellOpts {
   profile: ProfileId;
   storage: Storage;
   peers: Peer[];
+  rivals?: Peer[];
+  seederSlots?: number;
+  utpToTcp?: boolean;
   cores?: 1 | 4;
   memory?: string;
   rounds: number;
@@ -93,11 +102,13 @@ function cell(client: ClientId, o: CellOpts): Cell {
     tier: o.tier,
     transport: o.transport ?? 'default',
     encryption: o.encryption ?? (o.tier === 'ootb' ? 'default' : 'off'),
+    ...(o.utpToTcp === undefined ? {} : { utpToTcp: o.utpToTcp }),
   };
   const refs = [...new Set(o.peers.map(p => p.client))].join('+');
   const parts = [
     o.scenario, o.tier, `${cfg.transport}`, `enc-${cfg.encryption}`, o.fixture, o.profile, o.storage,
-    `peers-${refs}`, `cpu${o.cores ?? 4}`, o.memory ? `mem${o.memory}` : '', client,
+    `peers-${refs}`, `cpu${o.cores ?? 4}`, o.memory ? `mem${o.memory}` : '',
+    o.utpToTcp === undefined ? '' : `to-tcp-${o.utpToTcp ? 'on' : 'off'}`, client,
   ].filter(Boolean);
   return {
     id: parts.join('/'),
@@ -109,6 +120,8 @@ function cell(client: ClientId, o: CellOpts): Cell {
     profile: o.profile,
     storage: o.storage,
     peers: o.peers,
+    rivals: o.rivals,
+    seederSlots: o.seederSlots,
     cores: o.cores ?? 4,
     memory: o.memory,
     rounds: o.rounds,
@@ -248,6 +261,30 @@ function calibrate(): Cell[] {
   );
 }
 
+/**
+ * Moving uTP downloads to TCP, off and on (plans/adaptive-transport.md, step 6). To RAM, so it
+ * needs no disk of its own. `to-tcp-1` decides whether `to-tcp-2` is worth running.
+ */
+const toTcp = (o: Pick<CellOpts, 'scenario' | 'profile' | 'peers' | 'rounds'> & Partial<CellOpts>) =>
+  [false, true].map(utpToTcp =>
+    cell('apitorrent', { kind: 'download', tier: 'equalized', fixture: 'single-4g', storage: 'tmpfs', utpToTcp, ...o }),
+  );
+
+const toTcp1 = () => toTcp({ scenario: 'T1', profile: 'P1', peers: [ref('transmission', 'P1')], rounds: 5 });
+
+function toTcp2(): Cell[] {
+  // Further away than in T1. At 20 ms a libtorrent seeder fills the link over uTP, and so do four
+  // of Transmission: the download is over before a move could pay off.
+  const at = (client: ClientId, rtt: number): Peer => ({ client, oneWayMs: rtt / 2 - 2.5 });
+  const rival: Peer = { ...ref('qbittorrent', 'P1'), downMbit: 200 };
+  return [
+    ...toTcp({ scenario: 'T2-qbittorrent', profile: 'S2', peers: [at('qbittorrent', 60)], rounds: 3 }),
+    ...toTcp({ scenario: 'T2-deluge', profile: 'S2', peers: [at('deluge', 60)], rounds: 3 }),
+    ...toTcp({ scenario: 'T3-four', profile: 'S2', peers: Array.from({ length: 4 }, () => at('transmission', 100)), rounds: 3 }),
+    ...toTcp({ scenario: 'T4-slots', profile: 'P1', peers: [ref('transmission', 'P1')], seederSlots: 3, rivals: [rival, rival, rival], rounds: 3 }),
+  ];
+}
+
 export const SUITES: Record<string, () => Cell[]> = {
   smoke,
   calibrate,
@@ -255,6 +292,8 @@ export const SUITES: Record<string, () => Cell[]> = {
   night2,
   night3,
   night4,
+  'to-tcp-1': toTcp1,
+  'to-tcp-2': toTcp2,
 };
 
 export function suiteCells(name: string): Cell[] {

@@ -113,10 +113,51 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 5a. The switch, behind a setting that is off, with loopback tests that it succeeds and that
       a refused TCP connection changes nothing.
 - [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
-- [ ] 6. Real clients in a build server slot. Go or stop. **Next.**
+- [x] 6a. The run with real clients, prepared (see "The run").
+- [ ] 6b. The run, in a build server slot. Go or stop. **Next; needs a slot.**
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
 - [ ] 8. Idea 2: profile the current build. Go or stop.
 - [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
+
+## The run
+
+Two suites in `bench/src/matrix.ts`, each cell with the switch off and on, same build, shuffled
+within each round. The first round is a warmup and isn't counted.
+
+| Scenario | Seeders | Round trip | Rounds |
+| --- | --- | --- | --- |
+| `to-tcp-1`: T1, decides | 1 Transmission | 20 ms | 5 |
+| `to-tcp-2`: T2-qbittorrent, T2-deluge | 1 | 60 ms | 3 |
+| `to-tcp-2`: T3-four | 4 Transmission | 100 ms | 3 |
+| `to-tcp-2`: T4-slots | 1 Transmission with 3 upload slots, 3 qBittorrent leechers already on them | 20 ms | 3 |
+
+- `apitorrentd --utp-to-tcp` turns the switch on. The flag is hidden from the help, and in no UI, API,
+  or docs.
+- Each run records the time, the traffic, each peer's transport and rate about once a second
+  (`peerSamples`), and what the client logged about moving (`moves`). Both sides log at debug level.
+- The 4 GiB torrent is big enough for T1: at 98 s over uTP (44 MB/s), about 80 s are left when the
+  signs have held for 10 s. In earlier runs a qBittorrent seeder at 20 ms needed only 40–55 s, so no
+  peer would ever move; T2 is further away for that reason. Whether T2's seeders are held back by a
+  window at 60 ms is not known, and is part of what the run shows.
+- The download goes to RAM, so the disk isn't measured and the benchmark's own disk image isn't
+  needed. The published runs wrote to disk, so compare on with off, not with those.
+- Disk: about 5 GB for the payload, plus the new image and its build cache. RAM: about 25 GB in T4,
+  about 9 GB otherwise.
+- Time: about 30 minutes for `to-tcp-1`, and 1.5 hours for `to-tcp-2`, before retries.
+
+In a clone of this branch on the build server, with `BENCH_DISK` an empty folder on ext4 and
+`BENCH_RESULTS` a new folder for each suite, outside `bench/results/` (no published run changes):
+
+```sh
+bench/bench.sh build apitorrent          # the other images are kept from the benchmarks
+bench/bench.sh fixtures to-tcp-1
+bench/bench.sh run to-tcp-1 --quiet-cores 3 --until <end of the slot>
+bench/bench.sh to-tcp "$BENCH_RESULTS"   # exit code 3: under 1.25x, so stop here
+bench/bench.sh run to-tcp-2 --quiet-cores 3 --until <end of the slot>   # new BENCH_RESULTS
+```
+
+After the warmup runs of each suite, check that the peers were on uTP with the switch off, and that
+the log lines are there with it on, before spending the rest of the slot.
 
 ## Findings
 
@@ -148,7 +189,7 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 - An answer comes again every 5 s while the signs hold. After it is acted on (now: logged), the
   peer's `Watch` is dropped, so each connection gets one try. Step 5 must remember it per address.
 - Step 5a is `torrent/to_tcp.rs`, behind `SessionConfig::utp_to_tcp` (off, and in no UI, API, or
-  command line yet; step 6 needs a way to turn it on). With it off, no peer has a `Watch`.
+  documented option; `apitorrentd --utp-to-tcp` is hidden, for measuring). With it off, no peer has a `Watch`.
   - Only peers that download nothing from us (seeds and `upload_only`) move, so that uploads stay
     on uTP.
   - The next peer waits until the last one that moved is unchoked again or gone.

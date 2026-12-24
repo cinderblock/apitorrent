@@ -1,5 +1,5 @@
 // bench <command>. Runs inside the controller container (bench.sh starts it), except
-// `estimate`, `list`, `analyze` and `report`, which run anywhere Bun does.
+// `estimate`, `list`, `analyze`, `to-tcp` and `report`, which run anywhere Bun does.
 //
 //   estimate [suite...]        cells, runs and hours per suite
 //   list <suite>               the suite's cell ids
@@ -9,6 +9,7 @@
 //                              --quiet-cores: before each run, wait until the rest of the host uses at
 //                              most N cores. --until: start no run after TIME (ISO); exit code 4
 //   analyze <results-dir>      summary.json, points.csv, summary.md
+//   to-tcp <results-dir>       off against on for the to-tcp suites; exit code 3 if T1 gained too little
 //   report                     refill the generated tables in RESULTS.md
 //   clean                      remove harness containers, the work dir and the RAM copies
 
@@ -22,6 +23,7 @@ import { ensureFixture, FIXTURES } from './fixtures';
 import { estimateSuite, SUITES, suiteCells } from './matrix';
 import { report } from './report';
 import { runSuite } from './suite';
+import { compareMoves, readRecords, WORTH_IT } from './to_tcp';
 import { log, run } from './util';
 
 function flag(args: string[], name: string): string | undefined {
@@ -115,6 +117,14 @@ async function main(argv: string[]): Promise<number> {
       log(`wrote ${join(dir, 'summary.md')}, summary.json, points.csv`);
       return 0;
     }
+    case 'to-tcp': {
+      const dir = args[0];
+      if (!dir) throw new Error('to-tcp <results-dir>');
+      const { lines, gain } = compareMoves(readRecords(dir));
+      for (const l of lines) console.log(l);
+      const first = gain.get('T1');
+      return first !== undefined && first < WORTH_IT ? 3 : 0;
+    }
     case 'report':
       log(`refilled ${report(benchDir())}`);
       return 0;
@@ -127,7 +137,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     default:
-      console.error('usage: bench estimate|list|build|fixtures|run|analyze|report|clean (see src/cli.ts)');
+      console.error('usage: bench estimate|list|build|fixtures|run|analyze|to-tcp|report|clean (see src/cli.ts)');
       return 2;
   }
 }
