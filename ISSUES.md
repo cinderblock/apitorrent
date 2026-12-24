@@ -205,3 +205,7 @@ least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint
 open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
+
+## A file can't be read for a moment while its torrent moves (Windows CI)
+
+Found 2026-12-24 in the Windows job of [CI run 51635304648](https://github.com/cinderblock/apitorrent/actions/runs/51635304648), at `2af77a50`. `a_renamed_or_moved_file_is_found` failed once: `assertion failed: send(&s.app, s.get(&id, 1)).await.body == files[1].1` (`crates/apitorrent-server/tests/content.rs:576`). The test moves a torrent's storage, waits until the file is in the new folder, and at once reads it over HTTP; the answer wasn't the file. The test doesn't say what it was. It passed on all three systems in the five runs checked before that. To reproduce: run that test in a loop on Windows, on a busy machine. Why it matters: it fails CI now and then, and someone streaming a file while it moves may get an error.
