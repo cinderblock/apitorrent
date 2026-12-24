@@ -13,7 +13,7 @@ The user, 2026-12-23: yes to preparing a release with the copies of what TVs pla
 - [x] Version 0.6.0 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.0.md`
 - [x] Gemini's review of the notes, and of the README's tip on setting up without a browser
-- [ ] The fix below, tested against the code before it
+- [x] The fix below: the new test fails on the code before it (27 connections for one film) and passes with it
 - [ ] CI green on `master`
 - [ ] The user's yes, then tag, `release.yml`, `smoke.yml` on the draft, publish, `smoke.yml` again, packages and Homebrew
 - [ ] The always-on server at home takes the new image: turn on the copies there, with the folder left empty
