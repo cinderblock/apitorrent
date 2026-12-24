@@ -1,4 +1,4 @@
-//! Searching for torrents: what the core asks of `search` plugins.
+//! Searching for torrents and Usenet posts: what the core asks of `search` plugins.
 
 use apitorrent_types::search::{SearchSource, SearchSources};
 use apitorrent_types::spaces::SpaceId;
@@ -18,8 +18,8 @@ pub struct SearchQuery {
     pub source: String,
 }
 
-/// A torrent a `search` plugin found. It needs a title, and a way to get it: `torrent`,
-/// `magnet`, or `infoHash`.
+/// A torrent or a Usenet post that a `search` plugin found. It needs a title, and a way to get it:
+/// `torrent`, `magnet`, or `infoHash`, or for a post `nzb`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export, optional_fields)]
@@ -32,6 +32,9 @@ pub struct SearchHit {
     pub torrent: Option<String>,
     /// Only the server sees it.
     pub magnet: Option<String>,
+    /// The URL of its NZB file, which makes it a Usenet post. Only the server sees it, and fetches
+    /// it as it does `torrent`.
+    pub nzb: Option<String>,
     /// Hexadecimal. The same torrent from several sources is shown once by it.
     pub info_hash: Option<String>,
     /// In bytes.
@@ -42,14 +45,14 @@ pub struct SearchHit {
     pub published: Option<f64>,
     /// Where it was found, if the source asks several places. Its name otherwise.
     pub indexer: Option<String>,
-    /// The torrent's page on the indexer's website. People see it, so it must not hold a key.
+    /// Its page on the indexer's website. People see it, so it must not hold a key.
     pub details: Option<String>,
 }
 
 /// What the link of a [`SearchHit`] led to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchFetch {
-    /// A file, which should be a `.torrent`.
+    /// A file, which should be a `.torrent`, or the NZB file of a post.
     Body(Vec<u8>),
     Magnet(String),
     /// This URL, which the plugin has no grant for.

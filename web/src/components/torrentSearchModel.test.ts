@@ -5,6 +5,7 @@ import { DEFAULT_VIEW, formatAge, indexersOf, shownResults, sortedBy } from "./t
 
 const result = (id: string, more: Partial<SearchResult> = {}): SearchResult => ({
   id,
+  kind: "torrent",
   title: `Title ${id}`,
   size: null,
   seeders: null,

@@ -6675,7 +6675,7 @@
         "type": "string"
       },
       "InspectLinkRequest": {
-        "description": "`POST /downloads/inspect`: what does a link lead to, or what does an NZB file list?",
+        "description": "`POST /downloads/inspect`: what does a link or a search result lead to, or what does an NZB file\nlist?",
         "properties": {
           "file": {
             "default": null,
@@ -6705,9 +6705,21 @@
               "null"
             ]
           },
+          "result": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchPick",
+                "description": "A search result, instead of either. The server knows its link."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "url": {
             "default": "",
-            "description": "Empty with `nzb`.",
+            "description": "Empty with `nzb` or `result`.",
             "type": "string"
           }
         },
@@ -7459,7 +7471,7 @@
                 "type": "string"
               },
               "nzb": {
-                "description": "The NZB file that a link led to, in base64. `null` for one that was sent.",
+                "description": "The NZB file that a link or a search result led to, in base64. `null` for one that was\nsent.",
                 "type": [
                   "string",
                   "null"
@@ -11206,6 +11218,32 @@
         ],
         "type": "object"
       },
+      "SearchKind": {
+        "description": "What a search result is.",
+        "enum": [
+          "torrent",
+          "usenet"
+        ],
+        "type": "string"
+      },
+      "SearchPick": {
+        "description": "One result of a search.",
+        "properties": {
+          "result": {
+            "description": "The result's id.",
+            "type": "string"
+          },
+          "search": {
+            "description": "The search's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "search",
+          "result"
+        ],
+        "type": "object"
+      },
       "SearchProblem": {
         "properties": {
           "error": {
@@ -11252,7 +11290,7 @@
         "type": "object"
       },
       "SearchResult": {
-        "description": "A torrent that was found, by one source or several. To add it, give its id and the search's\nas an `AddSource` of kind `search`: links to the torrent stay on the server, as they often\nhold a key.",
+        "description": "What was found, by one source or several. To add a torrent, give its id and the search's as an\n`AddSource` of kind `search`. For either kind, `POST /downloads/inspect` with them gives what to\nadd. Links stay on the server, as they often hold a key.",
         "properties": {
           "details": {
             "description": "Its page on the indexer's website.",
@@ -11270,6 +11308,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SearchKind"
           },
           "leechers": {
             "format": "int32",

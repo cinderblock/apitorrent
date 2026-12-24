@@ -7,6 +7,9 @@
 //! Links to torrents often hold a key, so they stay here. A result is added by its id
 //! ([`AddSource::Search`]), and the server fetches it: from the source with the plugin's own
 //! network grants, and from anywhere else as it does any URL.
+//!
+//! Some sources find posts on Usenet. [`Core::inspect_link`] gives the NZB file of one, which is
+//! added as any other.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
@@ -15,8 +18,10 @@ use std::time::{Duration, Instant};
 use apitorrent_metainfo::{InfoHashes, Magnet, Sha1Hash, Sha256Hash};
 use apitorrent_plugin_api::{SearchFetch, SearchHit, TorrentSearch};
 use apitorrent_types::AddSource;
+use apitorrent_types::downloads::LinkPreview;
 use apitorrent_types::search::{
-    MAX_QUERY, SearchProgress, SearchResult, SearchSource, SearchSources, SearchState, SearchStatus,
+    MAX_QUERY, SearchKind, SearchPick, SearchProgress, SearchResult, SearchSource, SearchSources,
+    SearchState, SearchStatus,
 };
 use apitorrent_types::spaces::SpaceId;
 use tokio::sync::watch;
@@ -24,6 +29,7 @@ use tokio::task::JoinSet;
 
 use crate::automation::MAX_METAINFO;
 use crate::from_url::torrent_file;
+use crate::usenet::MAX_NZB;
 use crate::{Core, CoreError, Key, TorrentId};
 
 /// How long a search is kept after its last use.
@@ -88,7 +94,11 @@ impl Same {
 }
 
 impl SearchedHit {
-    pub(crate) fn new(source: &SearchSource, hit: SearchHit) -> Self {
+    pub(crate) fn new(source: &SearchSource, mut hit: SearchHit) -> Self {
+        if hit.nzb.is_some() {
+            // It is one or the other.
+            (hit.torrent, hit.magnet, hit.info_hash) = (None, None, None);
+        }
         let given = hit.info_hash.as_deref().map(str::trim).and_then(|h| {
             let kind = if h.len() == 64 { "btmh:1220" } else { "btih:" };
             Magnet::parse(&format!("magnet:?xt=urn:{kind}{h}")).ok()
@@ -112,6 +122,14 @@ impl SearchedHit {
         v1.into_iter().chain(v2).chain(id)
     }
 
+    fn kind(&self) -> SearchKind {
+        if self.hit.nzb.is_some() {
+            SearchKind::Usenet
+        } else {
+            SearchKind::Torrent
+        }
+    }
+
     /// Two hits that share one of these are the same torrent, unless their hashes differ. The
     /// same name and size at two indexers isn't enough: those are often two torrents, with
     /// other peers, and it matters which one is added.
@@ -121,7 +139,10 @@ impl SearchedHit {
             keys.extend(h.get_v1().map(|h| format!("hash {h}")));
             keys.extend(h.get_v2().map(|h| format!("hash {h}")));
         }
-        keys.extend(self.hit.details.as_ref().map(|d| format!("page {d}")));
+        // An indexer may have both a torrent and a post of the same thing.
+        let kind = self.kind();
+        let page = self.hit.details.as_ref();
+        keys.extend(page.map(|d| format!("{kind:?} page {d}")));
         if let Some(size) = whole(self.hit.size) {
             let words: Vec<String> = self
                 .hit
@@ -131,7 +152,7 @@ impl SearchedHit {
                 .map(str::to_lowercase)
                 .collect();
             let (at, name) = (self.indexer.to_lowercase(), words.join(" "));
-            keys.push(format!("name {size} {at}: {name}"));
+            keys.push(format!("{kind:?} name {size} {at}: {name}"));
         }
         keys
     }
@@ -236,6 +257,7 @@ impl Found {
             }
             SearchResult {
                 id: same.hits[0].to_string(),
+                kind: first.kind(),
                 title: first.hit.title.clone(),
                 size: hits().find_map(|h| whole(h.hit.size)),
                 seeders: count(busiest.hit.seeders),
@@ -475,8 +497,11 @@ impl Core {
         let (links, magnet) = {
             let found = kept.found.lock().expect("search lock poisoned");
             let hits = found.hits_of(result);
-            if hits.is_empty() {
-                return Err(over());
+            let first = hits.first().ok_or_else(over)?;
+            if first.kind() == SearchKind::Usenet {
+                return Err(CoreError::InvalidRequest(
+                    "this result is a Usenet post, not a torrent".into(),
+                ));
             }
             let links: Vec<(String, String)> = hits
                 .iter()
@@ -497,27 +522,55 @@ impl Core {
             (links, magnet)
         };
         let plugins = self.torrent_search().ok_or_else(over)?;
-        let mut error = None;
-        let deadline = tokio::time::Instant::now() + FETCH;
-        for (plugin, url) in links {
-            let one = self.follow_result(&*plugins, kept.space, plugin, url);
-            match tokio::time::timeout_at(deadline, one).await {
-                Ok(Ok(source)) => return Ok(source),
-                Ok(Err(e)) => {
-                    error.get_or_insert(e);
-                }
-                Err(_) => {
-                    error.get_or_insert(CoreError::Fetch(format!(
-                        "it took longer than {} seconds",
-                        FETCH.as_secs()
-                    )));
-                    break;
+        let plugins = &*plugins;
+        let fetched = first_that_works(links, |plugin, url| {
+            self.follow_result(plugins, kept.space, plugin, url)
+        });
+        match (fetched.await, magnet) {
+            (Err(_), Some(uri)) => Ok(AddSource::Magnet { uri }),
+            (source, _) => source,
+        }
+    }
+
+    /// What a result of one of the space's searches leads to: a torrent, or a post with its NZB
+    /// file.
+    pub(crate) async fn inspect_result(
+        &self,
+        space: SpaceId,
+        pick: &SearchPick,
+    ) -> Result<LinkPreview, CoreError> {
+        let post = {
+            let kept = self.inner.searches.get(&pick.search);
+            let kept = kept.filter(|s| s.space == space).ok_or_else(over)?;
+            let found = kept.found.lock().expect("search lock poisoned");
+            let hits = found.hits_of(&pick.result);
+            let first = hits.first().ok_or_else(over)?;
+            let links = hits.iter();
+            let links = links.filter_map(|h| Some((h.plugin.clone(), h.hit.nzb.clone()?)));
+            (first.kind() == SearchKind::Usenet)
+                .then(|| (first.hit.title.clone(), links.collect::<Vec<_>>()))
+        };
+        let Some((title, links)) = post else {
+            let source = self
+                .search_result(&pick.search, &pick.result, &[space])
+                .await?;
+            return Ok(LinkPreview::Torrent { source });
+        };
+        let plugins = self.torrent_search().ok_or_else(over)?;
+        let plugins = &*plugins;
+        let title = &title;
+        first_that_works(links, |plugin, url| async move {
+            let fetched = plugins.fetch(space, plugin, url, MAX_NZB).await;
+            match fetched.map_err(|e| CoreError::Fetch(e.message))? {
+                SearchFetch::Body(bytes) => self.preview_nzb(bytes, title).await,
+                SearchFetch::Magnet(_) => Err(CoreError::Fetch("it leads to a torrent".into())),
+                SearchFetch::Elsewhere(url) => {
+                    let bytes = self.nzb_at(space, &url).await?;
+                    self.preview_nzb(bytes, title).await
                 }
             }
-        }
-        magnet
-            .map(|uri| AddSource::Magnet { uri })
-            .ok_or_else(|| error.unwrap_or_else(over))
+        })
+        .await
     }
 
     /// The torrent that a result's link leads to.
@@ -538,6 +591,32 @@ impl Core {
             SearchFetch::Elsewhere(url) => self.fetch_source(&url, Some(space)).await,
         }
     }
+}
+
+/// Try each link of a result, by its plugin, until one works. Otherwise the first one's error
+/// says why.
+async fn first_that_works<T, F: Future<Output = Result<T, CoreError>>>(
+    links: Vec<(String, String)>,
+    fetch: impl Fn(String, String) -> F,
+) -> Result<T, CoreError> {
+    let mut error = None;
+    let deadline = tokio::time::Instant::now() + FETCH;
+    for (plugin, url) in links {
+        match tokio::time::timeout_at(deadline, fetch(plugin, url)).await {
+            Ok(Ok(found)) => return Ok(found),
+            Ok(Err(e)) => {
+                error.get_or_insert(e);
+            }
+            Err(_) => {
+                error.get_or_insert(CoreError::Fetch(format!(
+                    "it took longer than {} seconds",
+                    FETCH.as_secs()
+                )));
+                break;
+            }
+        }
+    }
+    Err(error.unwrap_or_else(over))
 }
 
 impl Searches {
@@ -677,6 +756,25 @@ mod tests {
             ]),
             ids(&[("0", 1), ("1", 3)])
         );
+    }
+
+    #[test]
+    fn a_post_isnt_a_torrent_of_the_same_name() {
+        let page = |h: &mut SearchHit| h.details = Some("https://x.example/1".into());
+        let post = |h: &mut SearchHit| {
+            page(h);
+            h.nzb = Some("https://x.example/1.nzb".into());
+            // Which it can't be too.
+            h.info_hash = Some(A.into());
+        };
+        let torrent = || with(hit("one", "Same", 5.0), page);
+        let usenet = || with(hit("one", "Same", 5.0), post);
+        assert_eq!(
+            shown(vec![torrent(), usenet(), torrent(), usenet()]),
+            ids(&[("0", 2), ("1", 2)])
+        );
+        assert_eq!(usenet().kind(), SearchKind::Usenet);
+        assert_eq!(usenet().ids().count(), 0);
     }
 
     #[test]

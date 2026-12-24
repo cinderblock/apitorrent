@@ -429,6 +429,10 @@ msgstr "{count, plural, other {其中 # 个种子已在其他空间中。}}"
 msgid "{count, plural, one {# peer} other {# peers}}"
 msgstr "{count, plural, other {# 个节点}}"
 
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# result} other {# results}}"
+msgstr "{count, plural, other {# 个结果}}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {已选 # 个}}"
@@ -440,10 +444,6 @@ msgstr "{count, plural, other {# 个槽位}}"
 #: src/settings/OtherSections.tsx
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, other {# 次}}"
-
-#: src/components/TorrentSearch.tsx
-msgid "{count, plural, one {# torrent found} other {# torrents found}}"
-msgstr "{count, plural, other {找到 # 个种子}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
@@ -1331,8 +1331,8 @@ msgid "{shown} of {total} files are listed."
 msgstr "已列出 {shown} 个文件，共 {total} 个。"
 
 #: src/components/TorrentSearch.tsx
-msgid "{shown} of {total} torrents shown"
-msgstr "显示 {shown} 个种子，共 {total} 个"
+msgid "{shown} of {total} results shown"
+msgstr "显示 {shown} / {total} 个结果"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
@@ -11051,10 +11051,6 @@ msgid "Search for finished torrents automatically"
 msgstr "自动搜索已完成的种子"
 
 #: src/components/TorrentSearch.tsx
-msgid "Search for torrents"
-msgstr "搜索种子"
-
-#: src/components/TorrentSearch.tsx
 msgid "Search isn't available: {sourcesError}"
 msgstr "搜索不可用：{sourcesError}"
 
@@ -11065,6 +11061,10 @@ msgstr "搜索名称、分类、标签…（/）"
 #: src/App.tsx
 msgid "Search torrents"
 msgstr "搜索种子"
+
+#: src/components/TorrentSearch.tsx
+msgid "Search your indexers"
+msgstr "搜索您的索引站"
 
 #: src/components/crossSeedModel.ts
 msgid "Searched {time}."
@@ -12857,6 +12857,10 @@ msgstr "服务器要求输入密码，而桌面应用不使用密码。请打开
 msgid "The server is downloading the .torrent file…"
 msgstr "服务器正在下载 .torrent 文件…"
 
+#: src/components/AddTorrent.tsx
+msgid "The server is downloading the NZB file…"
+msgstr "服务器正在下载 NZB 文件…"
+
 #: src/settings/WebNetworkCard.tsx
 msgid "The server itself can always open the web UI, at 127.0.0.1."
 msgstr "服务器本机始终可以通过 127.0.0.1 打开 Web 界面。"
@@ -14207,6 +14211,7 @@ msgstr "仅用于停止这些种子，apitorrent 不会保存。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DownloadDetail.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Usenet"
 msgstr "Usenet"
 

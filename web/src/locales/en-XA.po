@@ -429,6 +429,10 @@ msgstr ""
 msgid "{count, plural, one {# peer} other {# peers}}"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# result} other {# results}}"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr ""
@@ -439,10 +443,6 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "{count, plural, one {# time} other {# times}}"
-msgstr ""
-
-#: src/components/TorrentSearch.tsx
-msgid "{count, plural, one {# torrent found} other {# torrents found}}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1331,7 +1331,7 @@ msgid "{shown} of {total} files are listed."
 msgstr ""
 
 #: src/components/TorrentSearch.tsx
-msgid "{shown} of {total} torrents shown"
+msgid "{shown} of {total} results shown"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -11051,10 +11051,6 @@ msgid "Search for finished torrents automatically"
 msgstr ""
 
 #: src/components/TorrentSearch.tsx
-msgid "Search for torrents"
-msgstr ""
-
-#: src/components/TorrentSearch.tsx
 msgid "Search isn't available: {sourcesError}"
 msgstr ""
 
@@ -11064,6 +11060,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "Search torrents"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Search your indexers"
 msgstr ""
 
 #: src/components/crossSeedModel.ts
@@ -12857,6 +12857,10 @@ msgstr ""
 msgid "The server is downloading the .torrent file…"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "The server is downloading the NZB file…"
+msgstr ""
+
 #: src/settings/WebNetworkCard.tsx
 msgid "The server itself can always open the web UI, at 127.0.0.1."
 msgstr ""
@@ -14207,6 +14211,7 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 #: src/components/DownloadDetail.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Usenet"
 msgstr ""
 

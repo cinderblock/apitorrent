@@ -429,6 +429,10 @@ msgstr "{count, plural, one {# dos torrents dele já está em outro espaço.} ma
 msgid "{count, plural, one {# peer} other {# peers}}"
 msgstr "{count, plural, one {# peer} many {# de peers} other {# peers}}"
 
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# result} other {# results}}"
+msgstr "{count, plural, one {# resultado} many {# de resultados} other {# resultados}}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {# selecionado} many {# selecionados} other {# selecionados}}"
@@ -440,10 +444,6 @@ msgstr "{count, plural, one {# slot} many {# de slots} other {# slots}}"
 #: src/settings/OtherSections.tsx
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, one {# vez} many {# de vezes} other {# vezes}}"
-
-#: src/components/TorrentSearch.tsx
-msgid "{count, plural, one {# torrent found} other {# torrents found}}"
-msgstr "{count, plural, one {# torrent encontrado} many {# de torrents encontrados} other {# torrents encontrados}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
@@ -1331,8 +1331,8 @@ msgid "{shown} of {total} files are listed."
 msgstr "{shown} de {total} arquivos estão na lista."
 
 #: src/components/TorrentSearch.tsx
-msgid "{shown} of {total} torrents shown"
-msgstr "{shown} de {total} torrents mostrados"
+msgid "{shown} of {total} results shown"
+msgstr "{shown} de {total} resultados exibidos"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
@@ -11051,10 +11051,6 @@ msgid "Search for finished torrents automatically"
 msgstr "Buscar torrents concluídos automaticamente"
 
 #: src/components/TorrentSearch.tsx
-msgid "Search for torrents"
-msgstr "Buscar torrents"
-
-#: src/components/TorrentSearch.tsx
 msgid "Search isn't available: {sourcesError}"
 msgstr "A busca não está disponível: {sourcesError}"
 
@@ -11065,6 +11061,10 @@ msgstr "Buscar nomes, rótulos, tags… (/)"
 #: src/App.tsx
 msgid "Search torrents"
 msgstr "Buscar torrents"
+
+#: src/components/TorrentSearch.tsx
+msgid "Search your indexers"
+msgstr "Pesquisar nos seus indexadores"
 
 #: src/components/crossSeedModel.ts
 msgid "Searched {time}."
@@ -12857,6 +12857,10 @@ msgstr "O servidor está pedindo uma senha, que o aplicativo para computador nã
 msgid "The server is downloading the .torrent file…"
 msgstr "O servidor está baixando o arquivo .torrent…"
 
+#: src/components/AddTorrent.tsx
+msgid "The server is downloading the NZB file…"
+msgstr "O servidor está baixando o arquivo NZB…"
+
 #: src/settings/WebNetworkCard.tsx
 msgid "The server itself can always open the web UI, at 127.0.0.1."
 msgstr "O próprio servidor sempre pode abrir a interface web, em 127.0.0.1."
@@ -14207,6 +14211,7 @@ msgstr "Usados uma vez, para parar os torrents. O apitorrent não os salva."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DownloadDetail.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Usenet"
 msgstr "Usenet"
 

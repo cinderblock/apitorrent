@@ -24,7 +24,7 @@ use apitorrent_types::downloads::{
     InspectLinkRequest, LinkPreview, ResumeDownloadRequest,
 };
 use apitorrent_types::log::{LogLevel, ServerLogPage};
-use apitorrent_types::search::{SearchState, SearchStatus, StartSearchRequest};
+use apitorrent_types::search::{SearchPick, SearchState, SearchStatus, StartSearchRequest};
 use apitorrent_types::spaces::SpaceRole;
 use apitorrent_types::storage::StorageVolume;
 use apitorrent_types::tags::TagEdit;
@@ -138,10 +138,11 @@ const TOOLS: &[Definition] = &[
     },
     Definition {
         name: "search_torrents",
-        title: "Search for new torrents",
-        description: "Ask the sources set up in the server's search plugins for torrents that \
-                      could be added. This isn't for torrents already here: use list_torrents. \
-                      Add a result by giving add_torrent its search and result ids.",
+        title: "Search for new torrents and Usenet posts",
+        description: "Ask the sources set up in the server's search plugins for torrents and \
+                      Usenet posts that could be added. This isn't for torrents already here: use \
+                      list_torrents. Add a result of either kind by giving add_torrent its search \
+                      and result ids.",
         who: For::Users,
         does: Does::LookOutside,
         input: schema_for_input::<SearchTorrents>,
@@ -912,6 +913,7 @@ async fn search_torrents(c: &Caller, given: JsonObject) -> Answer {
     let results = page.items.iter().map(|r| {
         json!({
             "result": r.id,
+            "kind": r.kind,
             "title": text::name(&r.title),
             "size": r.size,
             "seeders": r.seeders,
@@ -995,15 +997,25 @@ async fn add_torrent(c: &Caller, given: JsonObject) -> Answer {
             return Err(Refused::arguments(ONE_SOURCE));
         }
     };
-    let source = match source {
-        AddSource::Url { url } => {
-            let ask = InspectLinkRequest {
-                url: url.clone(),
-                ..InspectLinkRequest::default()
-            };
+    let look = match &source {
+        AddSource::Url { url } => Some(InspectLinkRequest {
+            url: url.clone(),
+            ..InspectLinkRequest::default()
+        }),
+        AddSource::Search { search, result } => Some(InspectLinkRequest {
+            result: Some(SearchPick {
+                search: search.clone(),
+                result: result.clone(),
+            }),
+            ..InspectLinkRequest::default()
+        }),
+        AddSource::Magnet { .. } | AddSource::TorrentFile { .. } => None,
+    };
+    let source = match look {
+        Some(ask) => {
             match c.ask(Method::POST, "/downloads/inspect", &ask).await? {
                 LinkPreview::Torrent { source } => source,
-                LinkPreview::File { .. } => return add_file(c, &download(url, None)).await,
+                LinkPreview::File { .. } => return add_file(c, &download(ask.url, None)).await,
                 LinkPreview::Usenet { nzb, name, .. } => {
                     // Not asked for again: some links work only once.
                     let request = AddDownloadRequest {
@@ -1014,7 +1026,7 @@ async fn add_torrent(c: &Caller, given: JsonObject) -> Answer {
                 }
             }
         }
-        source => source,
+        None => source,
     };
     let request = AddTorrentRequest {
         save_path: a.folder,

@@ -1254,8 +1254,13 @@ to 20 seconds for something new. A source has 90 seconds. The Add dialog shows i
   magnet link.
 - A search belongs to its space, stays in memory for an hour after its last use, and takes the
   right to add torrents.
+- **Usenet posts** are results too, of the kind `usenet`: a hit with the link of an NZB file. They
+  are never merged with torrents. The server fetches the NZB file as it does a `.torrent` file, and
+  `POST /downloads/inspect` with the result's id gives it to the dialog, which adds it as it does
+  one that was dropped there.
 - **`plugins/torznab`** asks [Torznab](https://torznab.github.io/spec-1.3-draft/) endpoints,
-  which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
+  which Prowlarr and Jackett offer for each indexer, and Newznab ones, which Usenet indexers have.
+  The type of an item's file tells which it is. It comes without any: the person enters
   each one's URL, API key, and categories.
 
 ### Cross-seeding

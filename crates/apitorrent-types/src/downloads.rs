@@ -5,6 +5,7 @@ use ts_rs::TS;
 use utoipa::ToSchema;
 
 use crate::AddSource;
+use crate::search::SearchPick;
 use crate::spaces::SpaceId;
 use crate::tags::TagEdit;
 
@@ -331,12 +332,13 @@ pub struct DownloadLink {
     pub url: String,
 }
 
-/// `POST /downloads/inspect`: what does a link lead to, or what does an NZB file list?
+/// `POST /downloads/inspect`: what does a link or a search result lead to, or what does an NZB file
+/// list?
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct InspectLinkRequest {
-    /// Empty with `nzb`.
+    /// Empty with `nzb` or `result`.
     #[serde(skip_serializing_if = "String::is_empty")]
     #[ts(as = "Option<String>", optional)]
     pub url: String,
@@ -352,6 +354,10 @@ pub struct InspectLinkRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub file: Option<String>,
+    /// A search result, instead of either. The server knows its link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub result: Option<SearchPick>,
 }
 
 /// What a link leads to.
@@ -379,7 +385,8 @@ pub enum LinkPreview {
         /// About how large they are together.
         #[ts(type = "number")]
         size: u64,
-        /// The NZB file that a link led to, in base64. `null` for one that was sent.
+        /// The NZB file that a link or a search result led to, in base64. `null` for one that was
+        /// sent.
         nzb: Option<String>,
     },
 }

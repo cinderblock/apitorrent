@@ -115,7 +115,10 @@ impl PluginSearch {
         let logs = self.host.slot_logs(key);
         let title = logs.scrub(hit.title.trim());
         if title.is_empty()
-            || hit.torrent.is_none() && hit.magnet.is_none() && hit.info_hash.is_none()
+            || hit.torrent.is_none()
+                && hit.magnet.is_none()
+                && hit.info_hash.is_none()
+                && hit.nzb.is_none()
         {
             return None;
         }

@@ -911,7 +911,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, all searched at once from the dialog for adding torrents."
+          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, and Newznab ones for Usenet, all searched at once from the dialog for adding torrents."
         },
         {
           "name": "Create torrents",

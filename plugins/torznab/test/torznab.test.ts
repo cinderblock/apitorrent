@@ -59,6 +59,41 @@ describe("answers", () => {
     });
   });
 
+  test("a Usenet post", () => {
+    const item = (more: string) => `<item>
+      <title>Some.Film.2160p</title>
+      <guid isPermaLink="true">https://nzb.example/details/abc</guid>
+      <link>https://api.nzb.example/getnzb/abc.nzb&amp;i=1&amp;r=${KEY}</link>
+      <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>${more}
+      <enclosure url="https://api.nzb.example/getnzb/abc.nzb&amp;i=1&amp;r=${KEY}" length="987654321" type="application/x-nzb"/>
+      <newznab:attr name="category" value="2045"/>
+      <newznab:attr name="grabs" value="7"/>
+    </item>`;
+    const [full, bare] = parseResults(
+      feed(item(`<newznab:attr name="usenetdate" value="Sun, 06 Dec 2026 08:00:00 GMT"/><newznab:attr name="size" value="1000"/>`) + item("")),
+      new URL("https://nzb-api.example/api"),
+    );
+    expect(full).toEqual({
+      title: "Some.Film.2160p",
+      size: 1000,
+      published: Date.UTC(2026, 11, 6, 8),
+      indexer: undefined,
+      nzb: `https://api.nzb.example/getnzb/abc.nzb&i=1&r=${KEY}`,
+      details: "https://nzb.example/details/abc",
+    });
+    expect(bare).toMatchObject({ size: 987654321, published: Date.UTC(2026, 11, 7, 10) });
+  });
+
+  test("a post's link is never shown as its page", () => {
+    const link = `https://other.example/getnzb/abc?i=1&amp;r=${KEY}`;
+    const [hit] = parseResults(
+      feed(`<item><title>x</title><guid>abc</guid><link>${link}</link><enclosure url="${link}" type="application/x-nzb"/></item>`),
+      at,
+    );
+    expect(hit!.nzb).toContain(KEY);
+    expect(hit!.details).toBeUndefined();
+  });
+
   test("magnet links, wherever they are", () => {
     const magnet = `magnet:?xt=urn:btih:${hash("b")}&amp;dn=x`;
     const hits = parseResults(
@@ -101,7 +136,7 @@ describe("answers", () => {
   test("errors", () => {
     expect(() => parseResults('<error code="100" description="Invalid API Key"/>', at)).toThrow("Invalid API Key");
     for (const other of ["<html><body>Sign in</body></html>", "", "{}", "<rss></rss>"]) {
-      expect(() => parseResults(other, at)).toThrow("didn't answer as Torznab does");
+      expect(() => parseResults(other, at)).toThrow("didn't answer as Torznab or Newznab does");
     }
   });
 });

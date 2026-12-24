@@ -474,7 +474,7 @@ current version keeps running.
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
 - `plugins/notifications`: messages through ntfy, email, Telegram, Slack, Pushover, Gotify,
   Discord, or a webhook (see below).
-- `plugins/torznab`: torrent search through Torznab endpoints (see below).
+- `plugins/torznab`: torrent and Usenet search through Torznab and Newznab endpoints (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -487,20 +487,21 @@ cd plugins/rss && bun test && bun run build   # then install dist/rss-1.1.0.plug
 Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugins" in
 [`docs/architecture.md`](docs/architecture.md) for the design and the full API.
 
-### Torrent search
+### Torrent and Usenet search
 
-The dialog for adding torrents can search your own indexers through Torznab, which Prowlarr and
-Jackett offer. Approve and enable `torznab` on the Plugins page, and add an endpoint for each
-indexer there, with its URL and API key. Endpoints can be on your own network. Each space has its
-own endpoints, and only a server admin can change them.
+The dialog for adding torrents can search your own indexers: torrent indexers through Torznab, which
+Prowlarr and Jackett offer, and Usenet indexers through Newznab, which they speak themselves.
+Approve and enable `torznab` on the Plugins page, and add an endpoint for each indexer there, with
+its URL and API key. Endpoints can be on your own network. Each space has its own endpoints, and
+only a server admin can change them.
 
 A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
-or several, and add them with the usual options. The server downloads the .torrent files, so API keys
-never reach the browser.
+or several, and add them with the usual options. The server downloads the .torrent and NZB files, so
+API keys never reach the browser.
 
 ### Cross-seeding
 
-The indexers you set up for [torrent search](#torrent-search) can also find other torrents with
+The indexers you set up for [search](#torrent-and-usenet-search) can also find other torrents with
 the files you already have, so you can seed those too:
 
 - **One torrent**: choose **Cross-seed…** in the menu of a finished torrent.

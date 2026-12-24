@@ -429,6 +429,10 @@ msgstr "{count, plural, one {# of its torrents is already in another space.} oth
 msgid "{count, plural, one {# peer} other {# peers}}"
 msgstr "{count, plural, one {# peer} other {# peers}}"
 
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# result} other {# results}}"
+msgstr "{count, plural, one {# result} other {# results}}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {# selected} other {# selected}}"
@@ -440,10 +444,6 @@ msgstr "{count, plural, one {# slot} other {# slots}}"
 #: src/settings/OtherSections.tsx
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, one {# time} other {# times}}"
-
-#: src/components/TorrentSearch.tsx
-msgid "{count, plural, one {# torrent found} other {# torrents found}}"
-msgstr "{count, plural, one {# torrent found} other {# torrents found}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
@@ -1331,8 +1331,8 @@ msgid "{shown} of {total} files are listed."
 msgstr "{shown} of {total} files are listed."
 
 #: src/components/TorrentSearch.tsx
-msgid "{shown} of {total} torrents shown"
-msgstr "{shown} of {total} torrents shown"
+msgid "{shown} of {total} results shown"
+msgstr "{shown} of {total} results shown"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
@@ -11051,10 +11051,6 @@ msgid "Search for finished torrents automatically"
 msgstr "Search for finished torrents automatically"
 
 #: src/components/TorrentSearch.tsx
-msgid "Search for torrents"
-msgstr "Search for torrents"
-
-#: src/components/TorrentSearch.tsx
 msgid "Search isn't available: {sourcesError}"
 msgstr "Search isn't available: {sourcesError}"
 
@@ -11065,6 +11061,10 @@ msgstr "Search names, labels, tags… (/)"
 #: src/App.tsx
 msgid "Search torrents"
 msgstr "Search torrents"
+
+#: src/components/TorrentSearch.tsx
+msgid "Search your indexers"
+msgstr "Search your indexers"
 
 #: src/components/crossSeedModel.ts
 msgid "Searched {time}."
@@ -12857,6 +12857,10 @@ msgstr "The server is asking for a password, which the desktop app doesn't use. 
 msgid "The server is downloading the .torrent file…"
 msgstr "The server is downloading the .torrent file…"
 
+#: src/components/AddTorrent.tsx
+msgid "The server is downloading the NZB file…"
+msgstr "The server is downloading the NZB file…"
+
 #: src/settings/WebNetworkCard.tsx
 msgid "The server itself can always open the web UI, at 127.0.0.1."
 msgstr "The server itself can always open the web UI, at 127.0.0.1."
@@ -14207,6 +14211,7 @@ msgstr "Used once, to stop them. apitorrent doesn't save it."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DownloadDetail.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Usenet"
 msgstr "Usenet"
 

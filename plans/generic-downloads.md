@@ -174,7 +174,7 @@ user didn't ask for them.
      settings, and the API do.
 6. [ ] **Usenet for \*arr apps, and Newznab search**
    - [x] `downloads:*` scopes and `api.downloads` for plugins, and `plugins/sabnzbd-api`
-   - [ ] Newznab results in the search, beside Torznab's
+   - [x] Newznab results in the search, beside Torznab's
 7. [x] Say what apitorrent is now: the README and the architecture call it a BitTorrent client.
    Goes out with step 3, after a review of the wording.
 

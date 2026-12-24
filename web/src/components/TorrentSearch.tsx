@@ -1,6 +1,6 @@
-// Searching for torrents in the Add dialog. The server asks every source that its plugins
+// Searching for torrents and Usenet posts in the Add dialog. The server asks every source that its plugins
 // offer at once; results show as each answers, and one that fails only says so. What the
-// person picks joins the dialog's list of torrents to add. The links stay on the server.
+// person picks joins the dialog's list of what to add. The links stay on the server.
 
 import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -152,7 +152,7 @@ export function TorrentSearch({ picked, onPick, onUnpick, serverAdmin, onClose }
     <div className="torrent-search">
       <div className="field torrent-search-field" role="search">
         <label htmlFor={`${id}-query`}>
-          <Trans>Search for torrents</Trans>
+          <Trans>Search your indexers</Trans>
         </label>
         <div className="torrent-search-row">
           <input
@@ -211,8 +211,8 @@ export function SearchResults({ found, ...picking }: Picking & { found: SearchSt
 
   const count =
     shown.length === found.results.length
-      ? plural({ count: found.results.length }, { one: "# torrent found", other: "# torrents found" })
-      : tr`${{ shown: shown.length }} of ${{ total: found.results.length }} torrents shown`;
+      ? plural({ count: found.results.length }, { one: "# result", other: "# results" })
+      : tr`${{ shown: shown.length }} of ${{ total: found.results.length }} results shown`;
 
   return (
     <div className="search-found">
@@ -338,6 +338,11 @@ function ResultRow({
         {r.torrent !== null && (
           <span className="add-pill add-pill-warn">
             <Trans>Already in this space</Trans>
+          </span>
+        )}{" "}
+        {r.kind === "usenet" && (
+          <span className="add-pill">
+            <Trans>Usenet</Trans>
           </span>
         )}{" "}
         {r.details && (
