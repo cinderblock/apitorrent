@@ -2306,6 +2306,11 @@ button.link.danger-text {
   flex-shrink: 0;
 }
 
+/* The card's bar is wide enough to keep a long message clear of the percentage. */
+.card .status-cell-text {
+  gap: 12px;
+}
+
 /* As tall as the card, so a tap anywhere on it counts. */
 .card-main {
   flex: 1;
