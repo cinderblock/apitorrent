@@ -1,4 +1,4 @@
-//! Backing up torrents, spaces, and settings to one file, and restoring from one.
+//! Backing up a server to one file, and restoring from one.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -16,6 +16,16 @@ pub struct BackupSettings {
     pub keep: u32,
     /// A folder on the server, as a full path. Empty for the one in the data directory.
     pub folder: String,
+    /// Encrypt automatic backups with the saved passphrase. Without one, they fail.
+    pub encrypt: bool,
+    /// Write-only: the API never sends it back (see `passphrase_set`). A settings update
+    /// without it keeps the saved passphrase; an empty string removes it. It is never part of a
+    /// backup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub passphrase: Option<String>,
+    /// Read-only: whether a passphrase is saved. Ignored in updates.
+    pub passphrase_set: bool,
 }
 
 impl Default for BackupSettings {
@@ -24,6 +34,9 @@ impl Default for BackupSettings {
             every_days: 0,
             keep: 5,
             folder: String::new(),
+            encrypt: false,
+            passphrase: None,
+            passphrase_set: false,
         }
     }
 }
@@ -31,6 +44,36 @@ impl Default for BackupSettings {
 /// The most days between automatic backups, and the most that stay.
 pub const MAX_EVERY_DAYS: u32 = 365;
 pub const MAX_KEEP: u32 = 1000;
+/// The fewest characters of a backup's passphrase, and the most bytes.
+pub const MIN_PASSPHRASE: usize = 8;
+pub const MAX_PASSPHRASE: usize = 1024;
+
+/// `POST /backups`: make a backup.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MakeBackupRequest {
+    /// Encrypt it. Left out, it is as the settings say for automatic ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub encrypt: Option<bool>,
+    /// With what. Left out, the saved passphrase.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub passphrase: Option<String>,
+    /// Leave out passwords, passkeys in tracker addresses, certificates, users, and the
+    /// settings of plugins.
+    pub without_secrets: bool,
+}
+
+impl std::fmt::Debug for MakeBackupRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MakeBackupRequest")
+            .field("encrypt", &self.encrypt)
+            .field("without_secrets", &self.without_secrets)
+            .finish_non_exhaustive()
+    }
+}
 
 /// `GET /backups`: the backups on the server, and what is under way.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -61,6 +104,38 @@ pub struct BackupFile {
     pub bytes: u64,
     /// Made on schedule, not by a person.
     pub automatic: bool,
+    /// Opening it needs a passphrase.
+    pub encrypted: bool,
+    /// It was made without passwords and passkeys.
+    pub without_secrets: bool,
+}
+
+/// What `POST /backups/{name}/open` and `POST /backups/upload` answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OpenedBackup {
+    /// Names the backup in the requests that follow. Opening another one ends it.
+    pub token: String,
+    /// What restoring it would do. Null: it is encrypted, and needs its passphrase first (see
+    /// `POST /backups/unlock`).
+    pub preview: Option<RestorePreview>,
+}
+
+/// `POST /backups/unlock`: decrypt an opened backup.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UnlockBackupRequest {
+    pub token: String,
+    pub passphrase: String,
+}
+
+impl std::fmt::Debug for UnlockBackupRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UnlockBackupRequest")
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where files are now: `from` is a folder in the backup, and `to` the same one here.
@@ -116,6 +191,58 @@ pub struct RestorePreview {
     /// The network interfaces that the backup keeps torrents to, of those that would use any
     /// interface here. Restoring never changes which ones this server and its spaces use.
     pub networks: Vec<String>,
+    /// It was made without passwords and passkeys.
+    pub without_secrets: bool,
+    /// Those of `to_add` whose passkeys were left out. They would be added paused.
+    pub without_passkeys: u32,
+    pub rules: Vec<RestoreRule>,
+    /// Empty where nobody signs in.
+    pub users: Vec<RestoreUser>,
+    pub plugins: Vec<RestorePlugin>,
+}
+
+/// An automation rule in a backup. It would be added switched off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestoreRule {
+    pub name: String,
+    /// Its space's slug.
+    pub space: String,
+    /// The rule is here already. It stays as it is.
+    pub here: bool,
+    /// Why it can't be added.
+    pub problem: Option<String>,
+}
+
+/// A user in a backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestoreUser {
+    pub name: String,
+    pub display_name: String,
+    pub server_admin: bool,
+    /// They couldn't sign in, and still couldn't.
+    pub disabled: bool,
+    /// They are here already, or someone else with this name is. Who is here stays the same.
+    pub here: bool,
+    /// Why they can't be added.
+    pub problem: Option<String>,
+}
+
+/// A plugin that was installed when the backup was made. Its code isn't in the backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestorePlugin {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// It is installed here, so its settings can be restored.
+    pub installed: bool,
+    /// The backup has settings of it.
+    pub settings: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -156,6 +283,7 @@ pub struct RestoreFolder {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools, reason = "independent choices")]
 pub struct RestoreRequest {
     pub token: String,
     #[serde(default)]
@@ -168,6 +296,15 @@ pub struct RestoreRequest {
     /// Replace the settings, and those of spaces that are here, with the backup's.
     #[serde(default)]
     pub settings: bool,
+    /// Add the automation rules that aren't here, switched off.
+    #[serde(default)]
+    pub rules: bool,
+    /// Add the users who aren't here. Needs a recent sign-in.
+    #[serde(default)]
+    pub users: bool,
+    /// Replace the settings of plugins that are installed here with the backup's.
+    #[serde(default)]
+    pub plugin_settings: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -184,6 +321,14 @@ pub struct RestoreStatus {
     pub skipped: Vec<RestoreSkip>,
     pub skipped_total: u32,
     pub settings_restored: bool,
+    /// Those of `added` that are paused because their passkeys were left out.
+    pub without_passkeys: u32,
+    pub rules_added: u32,
+    pub users_added: u32,
+    /// How many plugins got their settings back.
+    pub plugins_restored: u32,
+    /// The rules, users, and plugins that couldn't be restored, and why.
+    pub problems: Vec<RestoreSkip>,
     /// Why it stopped. What was restored until then stays.
     pub error: Option<String>,
 }

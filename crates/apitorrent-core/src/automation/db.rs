@@ -445,6 +445,28 @@ impl AutoDb {
         Ok(())
     }
 
+    /// Add a rule with what it took, or nothing at all.
+    pub fn insert_saved_rule(
+        &self,
+        space: SpaceId,
+        id: &str,
+        spec: &RuleSpec,
+        created_at: i64,
+        alias: Option<&AliasRow>,
+        items: &[ItemRow],
+    ) -> DbResult<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        self.insert_rule(space, id, spec, created_at)?;
+        if let Some(a) = alias {
+            self.save_alias(id, a)?;
+        }
+        for i in items {
+            self.save_item(id, i)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Whether a space has rules, channels or subscriptions.
     pub fn space_in_use(&self, space: SpaceId) -> DbResult<bool> {
         let n: i64 = self.conn.query_row(

@@ -18,6 +18,7 @@ use apitorrent_plugin_api::{
 use apitorrent_server::{
     AuthMode, BasePaths, PluginListener, ServerConfig, plugin_credentials, router,
 };
+use apitorrent_types::backup::MakeBackupRequest;
 
 use common::{AuthFixture, PASSWORD, Req, core, send, server_config};
 
@@ -25,6 +26,7 @@ use common::{AuthFixture, PASSWORD, Req, core, send, server_config};
 struct Fake {
     seen: Mutex<Vec<PluginHttpRequest>>,
     calls: Mutex<Vec<String>>,
+    settings: Mutex<Vec<String>>,
 }
 
 fn info(id: &str) -> PluginInfo {
@@ -47,6 +49,20 @@ impl PluginService for Fake {
     }
     fn memory(&self) -> Vec<apitorrent_plugin_api::InstanceMemory> {
         Vec::new()
+    }
+    fn backup(&self) -> Result<Vec<apitorrent_plugin_api::PluginBackup>, PluginError> {
+        let of = |id: &str, settings, spaces| apitorrent_plugin_api::PluginBackup {
+            id: id.into(),
+            name: id.to_uppercase(),
+            version: "1.2.3".into(),
+            enabled: true,
+            settings,
+            spaces,
+        };
+        Ok(vec![
+            of("rss", json!({ "token": "S3CR3T" }), vec![(7, json!({}))]),
+            of("elsewhere", json!({ "a": 1 }), Vec::new()),
+        ])
     }
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError> {
         if id == "rss" {
@@ -94,10 +110,14 @@ impl PluginService for Fake {
     }
     fn set_settings(
         &self,
-        _: String,
-        _: i64,
+        id: String,
+        space: i64,
         v: Value,
     ) -> BoxFuture<Result<PluginSettings, PluginError>> {
+        self.settings
+            .lock()
+            .unwrap()
+            .push(format!("{id} {space} {v}"));
         Box::pin(async move {
             Ok(PluginSettings {
                 schema: None,
@@ -774,5 +794,56 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
             .any(|c| c.starts_with("enabled")),
         "nothing was switched"
     );
+    core.shutdown().await.unwrap();
+}
+
+/// A backup says which plugins there were, and brings the settings back of those that are here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_backup_has_the_settings_of_plugins() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let fake = Arc::new(Fake::default());
+    let app = router(
+        core.clone(),
+        &config(AuthMode::Enabled(f.auth.clone()), &fake),
+    );
+    let (_, token) = admin(&f);
+    for (without_secrets, restored) in [(false, 1), (true, 0)] {
+        let req = MakeBackupRequest {
+            without_secrets,
+            ..MakeBackupRequest::default()
+        };
+        let made = core.make_backup(false, req).await.unwrap();
+        let open = Req::post(format!("/api/v1/backups/{}/open", made.name));
+        let open = send(&app, open.bearer(&token)).await.json();
+        let settings = !without_secrets;
+        assert_eq!(
+            open["preview"]["plugins"],
+            json!([
+                { "id": "rss", "name": "RSS", "version": "1.2.3", "installed": true,
+                  "settings": settings },
+                { "id": "elsewhere", "name": "ELSEWHERE", "version": "1.2.3",
+                  "installed": false, "settings": settings },
+            ])
+        );
+        assert!(!open.to_string().contains("S3CR3T"));
+        fake.settings.lock().unwrap().clear();
+        let go = json!({ "token": open["token"], "torrents": false, "pluginSettings": true });
+        let go = Req::post("/api/v1/backups/restore").json(&go);
+        let go = send(&app, go.bearer(&token)).await;
+        assert_eq!(go.status, StatusCode::ACCEPTED);
+        let st = loop {
+            let st = core.backups().await.restore.unwrap();
+            if !st.running {
+                break st;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        assert_eq!((st.plugins_restored, st.error), (restored, None));
+        let set = fake.settings.lock().unwrap().clone();
+        assert_eq!(set.len(), restored as usize, "{set:?}");
+        assert!(set.iter().all(|s| s == r#"rss 1 {"token":"S3CR3T"}"#));
+    }
     core.shutdown().await.unwrap();
 }

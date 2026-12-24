@@ -142,6 +142,11 @@ msgstr "{0, plural, other {# 个相同副本}}"
 msgid "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
 msgstr "{0, plural, other {# 个已在此服务器上，保持不变。}}"
 
+#. placeholder {0}: status.problems.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# item wasn't restored} other {# items weren't restored}}"
+msgstr "{0, plural, other {# 个项目未恢复}}"
+
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
 msgid "{0, plural, one {# line couldn't be read and was left out.} other {# lines couldn't be read and were left out.}}"
@@ -172,6 +177,11 @@ msgstr "{0, plural, other {# 个种子无法添加}}"
 msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
 msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
 
+#. placeholder {0}: status.withoutPasskeys
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent is paused because its tracker passkey wasn't in the backup. Enter the passkey in Settings → Tracker passkeys, then resume it.} other {# torrents are paused because their tracker passkeys weren't in the backup. Enter the passkeys in Settings → Tracker passkeys, then resume them.}}"
+msgstr "{0, plural, other {# 个种子已暂停，因为备份中没有其 Tracker Passkey。请在“设置 → Tracker Passkey”中输入 Passkey，然后继续这些种子。}}"
+
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent wasn't added} other {# torrents weren't added}}"
@@ -181,6 +191,11 @@ msgstr "{0, plural, other {# 个种子未添加}}"
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
 msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
+
+#. placeholder {0}: preview.withoutPasskeys
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent will be added paused because its tracker passkey isn't in the backup. After restoring, enter the passkey in Settings → Tracker passkeys before you resume it.} other {# torrents will be added paused because their tracker passkeys aren't in the backup. After restoring, enter the passkeys in Settings → Tracker passkeys before you resume them.}}"
+msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为备份中没有其 Tracker Passkey。恢复后，请先在“设置 → Tracker Passkey”中输入 Passkey，再继续这些种子。}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -206,6 +221,11 @@ msgstr "{0, plural, other {<1>#</1> 个节点}}"
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 msgstr "{0, plural, other {<1>#</1> 个做种者}}"
 
+#. placeholder {0}: newRules.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # automation rule, turned off} other {Add # automation rules, turned off}}"
+msgstr "{0, plural, other {添加 # 条自动化规则（关闭状态）}}"
+
 #. placeholder {0}: newSpaces.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # space} other {Add # spaces}}"
@@ -216,15 +236,40 @@ msgstr "{0, plural, other {添加 # 个空间}}"
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
 msgstr "{0, plural, other {添加 # 个种子}}"
 
+#. placeholder {0}: newUsers.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # user} other {Add # users}}"
+msgstr "{0, plural, other {添加 # 个用户}}"
+
+#. placeholder {0}: status.rulesAdded
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Added # automation rule, turned off.} other {Added # automation rules, turned off.}}"
+msgstr "{0, plural, other {已添加 # 条自动化规则（关闭状态）。}}"
+
 #. placeholder {0}: status.added
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Added # torrent.} other {Added # torrents.}}"
 msgstr "{0, plural, other {已添加 # 个种子。}}"
 
+#. placeholder {0}: status.usersAdded
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Added # user.} other {Added # users.}}"
+msgstr "{0, plural, other {已添加 # 个用户。}}"
+
 #. placeholder {0}: newSpaces.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, other {将创建空间 {spaces}。}}"
+
+#. placeholder {0}: ready.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Replace the settings of # plugin} other {Replace the settings of # plugins}}"
+msgstr "{0, plural, other {替换 # 个插件的设置}}"
+
+#. placeholder {0}: status.pluginsRestored
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Restored the settings of # plugin.} other {Restored the settings of # plugins.}}"
+msgstr "{0, plural, other {已恢复 # 个插件的设置。}}"
 
 #. placeholder {0}: open.length
 #: src/desktop/SavesStatus.tsx
@@ -246,10 +291,20 @@ msgstr "{0, plural, other {备份中有 # 个种子。}}"
 msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
 msgstr "{0, plural, other {空间 {spaces} 的名称、描述或设置将被替换。}}"
 
+#. placeholder {0}: missing.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {To restore its settings, install it, then open this backup again.} other {To restore their settings, install them, then open this backup again.}}"
+msgstr "{0, plural, other {要恢复其设置，请先安装，然后重新打开此备份。}}"
+
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
 msgstr "{0, plural, other {尝试次数过多，请在 # 秒后重试。}}"
+
+#. placeholder {0}: newRules.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Turn it on once you've checked it.} other {Turn them on once you've checked them.}}"
+msgstr "{0, plural, other {检查无误后再开启。}}"
 
 #: src/components/StatusTips.tsx
 msgid "{active} active · {inFlight} in flight"
@@ -412,6 +467,10 @@ msgstr "{count, plural, other {此空间还有 # 个已完成的种子等待搜�
 #: src/desktop/serverSwitcherModel.ts
 msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
 msgstr "{count, plural, other {# 个文件夹映射}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{count, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
+msgstr "{count, plural, other {# 个已在此服务器上，保持不变。}}"
 
 #: src/settings/CrossSeedCard.tsx
 msgid "{count, plural, one {# match to review:} other {# matches to review:}}"
@@ -961,6 +1020,10 @@ msgstr "{more, plural, other {以及另外 # 个}}"
 msgid "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
 msgstr "{more, plural, other {显示更早的行（另外 # 行）}}"
 
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {# automation rule can't be added} other {# automation rules can't be added}}"
+msgstr "{n, plural, other {# 条自动化规则无法添加}}"
+
 #: src/components/announce.ts
 #: src/components/BulkEdit.tsx
 #: src/components/ImportWizardOptions.tsx
@@ -970,6 +1033,10 @@ msgstr "{n, plural, other {# 个种子}}"
 #: src/components/announce.ts
 msgid "{n, plural, one {# tracker} other {# trackers}}"
 msgstr "{n, plural, other {# 个 Tracker}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {# user can't be added} other {# users can't be added}}"
+msgstr "{n, plural, other {# 个用户无法添加}}"
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't change the tags of # download} other {Couldn't change the tags of # downloads}}"
@@ -1346,10 +1413,6 @@ msgstr "{size} 由本地文件提供，无需下载。"
 msgid "{size} total"
 msgstr "共 {size}"
 
-#: src/settings/BackupsCard.tsx
-msgid "{size}, automatic"
-msgstr "{size}，自动"
-
 #: src/format.ts
 msgid "{size}/s"
 msgstr "{size}/s"
@@ -1637,6 +1700,18 @@ msgstr "{uploaded}（分享率 {ratio}）"
 msgid "{used} (no limit)"
 msgstr "{used}（无限制）"
 
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (disabled)"
+msgstr "{user}（已停用）"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (server admin, disabled)"
+msgstr "{user}（服务器管理员，已停用）"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (server admin)"
+msgstr "{user}（服务器管理员）"
+
 #: src/components/StatusTips.tsx
 msgid "{utp} uTP · {tcp} TCP"
 msgstr "{utp} uTP · {tcp} TCP"
@@ -1849,12 +1924,12 @@ msgid "90 days"
 msgstr "90 天"
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password."
-msgstr "备份包含 Tracker Passkey、代理密码和压缩包密码。请像保管密码一样妥善保管。"
+msgid "A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents' private keys, plugin settings, and scrambled copies (hashes) of your users' passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out."
+msgstr "备份包含 Tracker Passkey、代理密码、压缩包密码、SSL 种子的私钥、插件设置，以及用户密码经过不可逆处理的副本（哈希）。请加密备份，或像保管密码一样妥善保管。手动备份时，也可以不包含这些内容。"
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins."
-msgstr "备份是一个文件，包含此服务器的种子（进度、分类、标签和限制）、空间和设置。不包含已下载的文件、用户及其密码、API 令牌、HTTPS 证书、自动化规则或插件。"
+msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves."
+msgstr "备份是一个文件，包含此服务器的种子（进度、分类、标签和限制）、空间和设置，还包含用户、自动化规则和插件设置。不包含已下载的文件、API 令牌、服务器的 HTTPS 证书或插件本身。"
 
 #: src/settings/model.ts
 msgid "A blocklist of addresses, and peers banned for bad data or by hand"
@@ -2921,6 +2996,10 @@ msgstr "{time}"
 msgid "At least {input} GiB big"
 msgstr "大小至少 {input} GiB"
 
+#: src/settings/MakeBackup.tsx
+msgid "At least {MIN_PASSPHRASE} characters"
+msgstr "至少 {MIN_PASSPHRASE} 个字符"
+
 #: src/plugins/SchemaForm.tsx
 msgid "at least {minimum}"
 msgstr "至少 {minimum}"
@@ -2998,6 +3077,10 @@ msgstr "自动分配规则…"
 msgid "Auto-routing when adding torrents"
 msgstr "添加种子时自动分配"
 
+#: src/settings/BackupsCard.tsx
+msgid "automatic"
+msgstr "自动"
+
 #: src/components/OptionsFields.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
@@ -3035,13 +3118,17 @@ msgstr "返回"
 msgid "Back to apitorrent"
 msgstr "返回 apitorrent"
 
+#: src/settings/MakeBackup.tsx
+msgid "Back up"
+msgstr "备份"
+
 #: src/settings/BackupsCard.tsx
 msgid "Back up every"
 msgstr "备份间隔"
 
 #: src/settings/BackupsCard.tsx
-msgid "Back up now"
-msgstr "立即备份"
+msgid "Back up now…"
+msgstr "立即备份…"
 
 #: src/components/Jobs.tsx
 msgid "Background work"
@@ -3340,6 +3427,7 @@ msgstr "无法使用 I2P：{reason}。apitorrent 会继续尝试。"
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/BackupsCard.tsx
+#: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
@@ -5173,9 +5261,21 @@ msgstr "立即启用"
 msgid "Enabled"
 msgstr "已启用"
 
+#: src/settings/BackupsCard.tsx
+msgid "Encrypt automatic backups"
+msgstr "加密自动备份"
+
 #: src/settings/ServerSections.tsx
 msgid "Encrypt when the peer can"
 msgstr "节点支持时加密"
+
+#: src/settings/MakeBackup.tsx
+msgid "Encrypt with a passphrase"
+msgstr "使用密码短语加密"
+
+#: src/settings/BackupsCard.tsx
+msgid "encrypted"
+msgstr "已加密"
 
 #: src/components/StatusTips.tsx
 msgid "Encrypted"
@@ -5231,6 +5331,10 @@ msgstr "请输入服务器上的文件夹。"
 msgid "Enter a number, or leave it empty for no limit."
 msgstr "输入数字，留空表示无限制。"
 
+#: src/settings/backupSettings.ts
+msgid "Enter a passphrase to encrypt automatic backups."
+msgstr "要加密自动备份，请输入密码短语。"
+
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "DNS 服务器必须填写 IP 地址。“{bad}”不是 IP 地址。"
@@ -5246,6 +5350,10 @@ msgstr "请输入 I2P 路由器的主机。"
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
 msgstr "请输入 I2P 路由器的端口。"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Enter the passphrase it was made with. Nothing changes until you choose what to restore."
+msgstr "请输入创建此备份时使用的密码短语。在选择要恢复的内容之前，不会有任何更改。"
 
 #: src/settings/NewsServersCard.tsx
 msgid "Enter the password again. The saved password can't be reused after changing the address, port, or encryption."
@@ -6121,6 +6229,11 @@ msgstr "已在这里，正在运行"
 #: src/components/moveModel.ts
 msgid "Here, stopped as it was there"
 msgstr "已在这里，与原来一样保持停止"
+
+#: src/settings/PassphraseInput.tsx
+msgctxt "hide a password"
+msgid "Hide"
+msgstr "隐藏"
 
 #: src/components/TorrentTable.tsx
 msgid "Hide \"{column}\""
@@ -7096,6 +7209,10 @@ msgstr "最新：<0>{path}</0>"
 msgid "Leave blank to keep files until you empty it."
 msgstr "留空则一直保留文件，直到手动清空。"
 
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to keep the saved passphrase"
+msgstr "留空则保留已保存的密码短语"
+
 #: src/settings/CrossSeedCard.tsx
 msgid "Leave blank to search for each torrent only once."
 msgstr "留空则每个种子只搜索一次。"
@@ -7103,6 +7220,10 @@ msgstr "留空则每个种子只搜索一次。"
 #: src/settings/BackupsCard.tsx
 msgid "Leave blank to turn off automatic backups."
 msgstr "留空则关闭自动备份。"
+
+#: src/settings/MakeBackup.tsx
+msgid "Leave blank to use the saved passphrase"
+msgstr "留空则使用已保存的密码短语"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
@@ -7139,6 +7260,10 @@ msgstr "文件保留在原处"
 #: src/rules/RuleEditor.tsx
 msgid "Leave older releases with any of these tags as they are <0>(until the tag is removed)</0>"
 msgstr "含以下任一标签的旧发布保持原样 <0>（直到标签被移除）</0>"
+
+#: src/settings/MakeBackup.tsx
+msgid "Leave out passwords and tracker passkeys"
+msgstr "不包含密码和 Tracker Passkey"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "Left {count} as they were:"
@@ -7474,8 +7599,8 @@ msgid "Low space ({folder})"
 msgstr "磁盘空间不足（{folder}）"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
-msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换服务器设置和现有空间的设置。"
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces' settings, and plugin settings are replaced only if you choose that below."
+msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换服务器设置、现有空间的设置和插件设置。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -8154,6 +8279,10 @@ msgstr "否（公开）"
 msgid "no answer"
 msgstr "无响应"
 
+#: src/settings/RestoreBackup.tsx
+msgid "No automation rules to add"
+msgstr "没有可添加的自动化规则"
+
 #: src/settings/OtherSections.tsx
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
 msgstr "没有复选框。Ctrl+单击（Mac 上为 ⌘）可添加一个种子，Shift+单击可选择一个范围，Ctrl+A 可全选。"
@@ -8344,6 +8473,10 @@ msgstr "这些种子没有已连接的节点。"
 msgid "No peers connected."
 msgstr "没有已连接的节点。"
 
+#: src/settings/RestoreBackup.tsx
+msgid "No plugin settings to restore"
+msgstr "没有可恢复的插件设置"
+
 #: src/plugins/PluginsPage.tsx
 msgid "No plugins installed."
 msgstr "未安装插件。"
@@ -8463,6 +8596,10 @@ msgstr "做种期间无上传已达这么多小时"
 #: src/auth/flow.ts
 msgid "No Usenet server is set up. An admin can add one in Settings → Transfers."
 msgstr "尚未设置 Usenet 服务器。管理员可以在“设置 → 传输”中添加。"
+
+#: src/settings/RestoreBackup.tsx
+msgid "No users to add"
+msgstr "没有可添加的用户"
 
 #: src/settings/OtherSections.tsx
 msgid "Nobody is banned."
@@ -8637,6 +8774,10 @@ msgstr "不在 {name} 的列表中"
 #: src/components/FilesTreeTab.tsx
 msgid "Not in folder"
 msgstr "不在文件夹中"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Not installed here: {plugins}."
+msgstr "此处未安装：{plugins}。"
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not label"
@@ -9063,6 +9204,10 @@ msgstr "请改为<0>在 {passkeyHint} 打开此邀请</0>。"
 msgid "Open apitorrent"
 msgstr "打开 apitorrent"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Open backup"
+msgstr "打开备份"
+
 #: src/settings/ServerSections.tsx
 msgid "Open connections"
 msgstr "打开的连接数"
@@ -9318,6 +9463,12 @@ msgstr "通行密钥在此地址无法使用。请改为打开 <0>{url}</0>。"
 msgid "Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey, which is how it signs in from then on. Each click makes a new link."
 msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账号在浏览器中打开 Web 界面：浏览器会先创建一个通行密钥，以后就用它登录。每次点击都会生成新链接。"
 
+#: src/settings/BackupsCard.tsx
+#: src/settings/MakeBackup.tsx
+#: src/settings/RestoreBackup.tsx
+msgid "Passphrase"
+msgstr "密码短语"
+
 #: src/auth/AccountPage.tsx
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
@@ -9346,6 +9497,10 @@ msgstr "密码"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "这样，密码和会话 Cookie 会以未加密的方式通过网络，浏览器也不会提供通行密钥。如有可能，请使用 TLS 反向代理。"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Passwords stay the same. Passkeys for signing in work only if this server has the same address as the old one."
+msgstr "密码保持不变。只有当此服务器的地址与旧服务器相同时，用于登录的 Passkey 才有效。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -10576,6 +10731,18 @@ msgstr "恢复…"
 msgid "Restoring a backup"
 msgstr "正在恢复备份"
 
+#: src/settings/MakeBackup.tsx
+msgid "Restoring needs the passphrase. If you lose it, nobody can open the backup, so keep a copy somewhere other than this server."
+msgstr "恢复时需要密码短语。如果丢失，任何人都无法打开备份，因此请在此服务器以外的地方保存一份。"
+
+#: src/settings/BackupsCard.tsx
+msgid "Restoring them needs the passphrase. If you lose it, nobody can open them, so keep a copy somewhere other than this server."
+msgstr "恢复这些备份需要密码短语。如果丢失，任何人都无法打开它们，因此请在此服务器以外的地方保存一份。"
+
+#: src/settings/BackupsCard.tsx
+msgid "Restoring users needs a fresh sign-in."
+msgstr "恢复用户需要重新登录。"
+
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
@@ -10947,6 +11114,10 @@ msgstr "保存但不登录"
 msgid "Save your changes first to back up to the new folder."
 msgstr "要备份到新文件夹，请先保存更改。"
 
+#: src/settings/BackupsCard.tsx
+msgid "Save your changes first, so that the backup uses the new encryption settings."
+msgstr "请先保存更改，以便备份使用新的加密设置。"
+
 #: src/settings/SettingsPage.tsx
 msgid "Save your changes?"
 msgstr "保存更改？"
@@ -10980,6 +11151,10 @@ msgstr "已保存的筛选"
 #: src/components/Sidebar.tsx
 msgid "Saved filters"
 msgstr "已保存的筛选"
+
+#: src/settings/BackupsCard.tsx
+msgid "Saved on this server, but never shown again or included in a backup. Changing it doesn't change the backups you already have."
+msgstr "保存在此服务器上，但不会再次显示，也不会包含在备份中。更改密码短语不会影响已有的备份。"
 
 #: src/desktop/ServerSwitcher.tsx
 msgid "Saved servers"
@@ -11537,6 +11712,11 @@ msgstr "短名称（用于地址）"
 
 #: src/components/chartMenuModel.tsx
 #: src/settings/LogSection.tsx
+msgid "Show"
+msgstr "显示"
+
+#: src/settings/PassphraseInput.tsx
+msgctxt "show a password"
 msgid "Show"
 msgstr "显示"
 
@@ -12692,6 +12872,10 @@ msgstr "{name} 的分卷"
 msgid "The passkey request was cancelled or timed out."
 msgstr "通行密钥请求已取消或超时。"
 
+#: src/settings/backupSettings.ts
+msgid "The passphrase must have at least {MIN_PASSPHRASE} characters."
+msgstr "密码短语至少需要 {MIN_PASSPHRASE} 个字符。"
+
 #: src/components/OtherMachine.tsx
 msgid "The password is kept in memory only. If apitorrent restarts, sign in again to continue."
 msgstr "密码只保存在内存中。如果 apitorrent 重启，需要重新登录才能继续。"
@@ -13071,6 +13255,14 @@ msgstr "此压缩包需要密码，但只读权限无法输入密码。"
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr "此验证器已有该账号的通行密钥。"
+
+#: src/settings/RestoreBackup.tsx
+msgid "This backup is encrypted"
+msgstr "此备份已加密"
+
+#: src/settings/RestoreBackup.tsx
+msgid "This backup was made without passwords and tracker passkeys, so it has no users or plugin settings either."
+msgstr "此备份创建时未包含密码和 Tracker Passkey，因此也没有用户或插件设置。"
 
 #: src/components/PlayerDialog.tsx
 msgid "This browser can't play this file's format. Try another player."
@@ -14252,6 +14444,10 @@ msgstr "用户名和密码"
 msgid "Users"
 msgstr "用户"
 
+#: src/settings/MakeBackup.tsx
+msgid "Users, plugin settings, and SSL torrents' certificates and private keys are left out too. Torrents from private trackers come back paused and need their tracker passkeys again before you resume them."
+msgstr "用户、插件设置以及 SSL 种子的证书和私钥也不会包含在内。来自私有 Tracker 的种子恢复后处于暂停状态，需要重新输入 Tracker Passkey 后再继续。"
+
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
 msgstr "使用 DB-IP 的免费数据库，约 4 MB。服务器从 download.db-ip.com 下载，每月更新一次，但仅在有人查看有节点的种子时才会下载。"
@@ -14463,8 +14659,8 @@ msgid "Watch folder {number} needs a path."
 msgstr "监视文件夹 {number} 需要填写路径。"
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation 挂载 mount fuse 只读 媒体服务器 jellyfin plex kodi emby"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot encrypt encrypted encryption passphrase age"
+msgstr "监视 文件夹 自动 添加 目录 磁力链接 跳过 排除 忽略 模式 通配符 样片 顶层 子文件夹 根目录 创建 内容 布局 命名 名称 存储 共享 网络 路径 网页 下载 链接 顺序 首尾 区块 移动 已完成 完成 目标 规则 打开文件 句柄 解压 压缩包 压缩 密码 运行 程序 脚本 命令 外部 未完成 临时 后缀 扩展名 磁盘 已满 可用空间 剩余 保留 回收站 删除 移除 撤销 恢复 放回 清空 孤立 遗留 残留 未使用 清理 备份 导出 计划 快照 watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot 预留 预分配 分配 碎片 稀疏 preallocate preallocation allocate allocation sparse fragmentation 挂载 mount fuse 只读 媒体服务器 jellyfin plex kodi emby 加密 密码短语 encrypt encrypted encryption passphrase age"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
@@ -14853,6 +15049,10 @@ msgstr "使用现有账号"
 #: src/components/DetailPane.tsx
 msgid "Without an upload for"
 msgstr "已无上传"
+
+#: src/settings/BackupsCard.tsx
+msgid "without passwords and tracker passkeys"
+msgstr "不含密码和 Tracker Passkey"
 
 #: src/components/DetailPane.tsx
 msgid "Working"

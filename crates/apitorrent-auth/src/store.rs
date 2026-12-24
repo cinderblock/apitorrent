@@ -110,6 +110,15 @@ fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<UserRow> {
     })
 }
 
+/// All of them, the oldest first.
+pub(crate) fn users(c: &Connection) -> rusqlite::Result<Vec<UserRow>> {
+    c.prepare(&format!(
+        "SELECT {USER_COLS} FROM users ORDER BY created_at, name"
+    ))?
+    .query_map([], user_row)?
+    .collect()
+}
+
 pub(crate) fn user_count(c: &Connection) -> rusqlite::Result<i64> {
     c.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
 }

@@ -930,8 +930,8 @@ pub struct McpSettings {
 
 impl Settings {
     /// The settings as the API shows them: secrets left out (see
-    /// [`ProxySettings::password`], [`i2p::RouterProxy::password`], and
-    /// [`Settings::unpack_passwords`]).
+    /// [`ProxySettings::password`], [`i2p::RouterProxy::password`],
+    /// [`Settings::unpack_passwords`], and [`backup::BackupSettings::passphrase`]).
     #[must_use]
     pub fn redacted(mut self) -> Self {
         let passwords = self.unpack_passwords.take().map_or(0, |p| p.len());
@@ -942,6 +942,8 @@ impl Settings {
             p.password_set = p.password.as_ref().is_some_and(|p| !p.is_empty());
             p.password = None;
         }
+        let passphrase = self.backup.passphrase.take();
+        self.backup.passphrase_set = passphrase.is_some_and(|p| !p.is_empty());
         self
     }
 

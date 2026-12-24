@@ -53,7 +53,7 @@ use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
     AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
-    PluginApiScope, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
+    PluginApiScope, PluginBackup, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
     PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole,
     PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
 };
@@ -1324,6 +1324,33 @@ impl PluginService for PluginHost {
 
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError> {
         self.info_by_id(id)
+    }
+
+    fn backup(&self) -> Result<Vec<PluginBackup>, PluginError> {
+        let mut out = Vec::new();
+        for row in self.inner.store.plugins()? {
+            let Some(version) = &row.active_version else {
+                continue;
+            };
+            let manifest = self.manifest(&row.id, version)?;
+            let mut spaces = Vec::new();
+            for space in self.instance_spaces(&row)?.into_iter().flatten() {
+                if space != DEFAULT_SPACE
+                    && let Some(settings) = self.inner.store.space_settings(&row.id, space)?
+                {
+                    spaces.push((space, settings));
+                }
+            }
+            out.push(PluginBackup {
+                name: manifest.name,
+                version: manifest.version,
+                enabled: row.enabled,
+                settings: row.settings,
+                spaces,
+                id: row.id,
+            });
+        }
+        Ok(out)
     }
 
     fn route_auth(&self, id: &str, method: &str, path: &str) -> Option<PluginRouteAuth> {

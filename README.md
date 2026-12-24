@@ -163,15 +163,20 @@ Most of this is built.
   number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
   used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
   so you can choose which ones go to the trash.
-- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces, and
-  settings. Make one in Settings, or have the server make one every few days and choose how
+- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces,
+  settings, users, automation rules, and plugin settings. Make one in Settings, or have the server make one every few days and choose how
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
   are in other folders now, say where, and torrents go on seeding from there. Torrents whose
   files are missing or changed come back paused. Restoring never removes a torrent, and never
-  touches your downloaded files; settings are replaced only if you choose to. The file also has
-  your tracker passkeys, proxy password, archive passwords, and SSL torrents' private keys in it,
-  so store it as safely as a password. Downloaded files, users and their passwords, API tokens, HTTPS
-  certificates, the keys of your I2P addresses, automation rules, and plugins aren't in it.
+  touches your downloaded files. Users are added and settings are replaced only if you choose to,
+  and automation rules come back turned off. Plugins themselves aren't in the file, so the page
+  names the ones to install again. Downloaded files, API tokens, HTTPS certificates, and the keys
+  of your I2P addresses aren't in it either.
+- **Encrypted backups.** A backup has your tracker passkeys, proxy password, archive passwords,
+  SSL torrents' private keys, plugin settings, and hashes of your users' passwords in it. Encrypt it
+  with a passphrase, or leave the secrets and the users out. Encrypted backups are standard
+  [age](https://age-encryption.org) files, so `age -d` opens them without apitorrent too. Nobody can
+  open one without its passphrase, so keep a copy of it somewhere other than the server.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.

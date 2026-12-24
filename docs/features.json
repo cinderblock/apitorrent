@@ -1345,7 +1345,7 @@
             "qui": "yes",
             "biglybt": "yes"
           },
-          "notes": "Torrents, spaces, and settings in one file, by hand or on a schedule. Shows what a restore would do first."
+          "notes": "Torrents, spaces, settings, users, and automation rules in one file, by hand or on a schedule. It can be encrypted, or made without passwords and tracker passkeys. Shows what a restore would do first."
         }
       ]
     },

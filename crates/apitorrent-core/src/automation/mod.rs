@@ -21,7 +21,7 @@ pub mod alias;
 pub mod channel;
 mod channels;
 mod cleanup;
-mod db;
+pub(crate) mod db;
 pub mod matcher;
 mod plan;
 mod rules;

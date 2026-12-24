@@ -6,29 +6,36 @@
 //!   stays as it is. Settings are only replaced if that was asked for.
 //! - No file is touched. A torrent starts by itself only if the files the backup had are
 //!   there and unchanged (`plan`); otherwise it is paused, so nothing is downloaded over them.
+//! - Rules come back switched off, and users only if that was asked for: a backup may come from
+//!   anywhere, and neither may start something, or let someone in, unseen.
+//! - An encrypted one waits for its passphrase ([`Locked`]), unless the saved one opens it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
-use std::io::{self, BufReader, Read as _};
+use std::io::{self, BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use age::secrecy::SecretString;
 use apitorrent_types::Settings;
+use apitorrent_types::automation::RuleSpec;
 use apitorrent_types::backup::{
-    FolderMapping, PreviewRestoreRequest, RestoreFolder, RestorePreview, RestoreRequest,
-    RestoreSkip, RestoreSpace, RestoreStatus,
+    FolderMapping, OpenedBackup, PreviewRestoreRequest, RestoreFolder, RestorePlugin,
+    RestorePreview, RestoreRequest, RestoreRule, RestoreSkip, RestoreSpace, RestoreStatus,
+    RestoreUser, UnlockBackupRequest,
 };
 use apitorrent_types::i2p::{I2pSettings, RouterWay};
 use apitorrent_types::network::ProxyWay;
 use apitorrent_types::spaces::{
-    CreateSpaceRequest, Space, SpaceId, SpaceSettings, UpdateSpaceRequest,
+    CreateSpaceRequest, DEFAULT_SPACE, Space, SpaceId, SpaceSettings, UpdateSpaceRequest,
 };
 use tempfile::{NamedTempFile, TempDir};
 use zip::ZipArchive;
 
+use super::parts::{Parts, SavedRule};
 use super::plan::{Planned, Target, here, here_string, move_completed_here};
-use super::{DATABASE, FORMAT, MANIFEST, Manifest, blocking};
+use super::{DATABASE, FORMAT, MANIFEST, Manifest, blocking, crypt, secrets, why};
 use crate::adapters::Link;
 use crate::db::{Database, ImportedRow, NewImport, backup::SCHEMA};
 use crate::{Core, CoreError, Key, SETTINGS_KEY, held_dir_for, spaces, unfinished};
@@ -54,9 +61,36 @@ pub(crate) struct Staged {
     db: Mutex<Database>,
     spaces: Vec<Space>,
     settings: Option<Settings>,
+    parts: Parts,
     /// When it was last looked at.
     used: Mutex<Instant>,
     _dir: TempDir,
+}
+
+/// An encrypted backup that waits for its passphrase.
+pub(crate) struct Locked {
+    token: String,
+    file: Arc<File>,
+    used: Mutex<Instant>,
+}
+
+impl std::fmt::Debug for Locked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Locked").finish_non_exhaustive()
+    }
+}
+
+fn new_token() -> String {
+    format!("{:032x}", rand::random::<u128>())
+}
+
+/// `Err` says what is wrong with a backup.
+fn bad(why: impl std::fmt::Display) -> CoreError {
+    CoreError::InvalidRequest(format!("can't use this backup: {why}"))
+}
+
+fn not_open() -> CoreError {
+    CoreError::InvalidRequest("this backup isn't open any more. Choose it again".into())
 }
 
 impl std::fmt::Debug for Staged {
@@ -70,8 +104,7 @@ impl std::fmt::Debug for Staged {
 impl Staged {
     /// Read a backup into a new folder in `work`. `Err` says what is wrong with it.
     fn read(file: File, work: &Path) -> Result<Self, CoreError> {
-        let bad = |why: String| CoreError::InvalidRequest(format!("can't use this backup: {why}"));
-        let not_one = |_| bad("it isn't an apitorrent backup".into());
+        let not_one = |_| bad("it isn't an apitorrent backup");
         let size = file.metadata()?.len();
         let mut zip = ZipArchive::new(BufReader::new(file)).map_err(not_one)?;
         let mut json = Vec::new();
@@ -85,14 +118,14 @@ impl Staged {
             } else {
                 format!("apitorrent {version}")
             };
-            bad(format!(
+            bad(format_args!(
                 "it was made by {by}, and this server runs {}. Update this server first",
                 env!("CARGO_PKG_VERSION")
             ))
         };
         // The parts that every format has.
         let about: serde_json::Value =
-            serde_json::from_slice(&json).map_err(|_| bad("the backup info is damaged".into()))?;
+            serde_json::from_slice(&json).map_err(|_| bad("the backup info is damaged"))?;
         if about["format"]
             .as_u64()
             .is_some_and(|f| f > u64::from(FORMAT))
@@ -100,13 +133,13 @@ impl Staged {
             return Err(newer(about["version"].as_str().unwrap_or("")));
         }
         let manifest: Manifest =
-            serde_json::from_value(about).map_err(|_| bad("the backup info is damaged".into()))?;
+            serde_json::from_value(about).map_err(|_| bad("the backup info is damaged"))?;
         if manifest.schema > SCHEMA {
             return Err(newer(&manifest.version));
         }
         if manifest.database_bytes > size.saturating_mul(MAX_RATIO).max(MIN_LIMIT) {
             return Err(bad(
-                "it looks damaged: its database is larger than the file allows".into(),
+                "it looks damaged: its database is larger than the file allows",
             ));
         }
         let dir = tempfile::tempdir_in(work)?;
@@ -114,22 +147,25 @@ impl Staged {
         let entry = zip.by_name(DATABASE).map_err(not_one)?;
         let mut entry = entry.take(manifest.database_bytes + 1);
         let copied = io::copy(&mut entry, &mut File::create(&path)?)
-            .map_err(|e| bad(format!("it is damaged: {e}")))?;
+            .map_err(|e| bad(format_args!("it is damaged: {e}")))?;
         if copied != manifest.database_bytes {
-            return Err(bad("its database is incomplete".into()));
+            return Err(bad("its database is incomplete"));
         }
+        drop(entry);
+        let parts = Parts::read(&mut zip).map_err(bad)?;
         let db = Database::open_backup(&path).map_err(bad)?;
         let settings = db
             .meta(SETTINGS_KEY)?
             .map(|s| serde_json::from_str(&s))
             .transpose()
-            .map_err(|e| bad(format!("its settings can't be read: {e}")))?;
+            .map_err(|e| bad(format_args!("its settings can't be read: {e}")))?;
         Ok(Self {
-            token: format!("{:032x}", rand::random::<u128>()),
+            token: new_token(),
             manifest,
             spaces: db.spaces()?,
             db: Mutex::new(db),
             settings,
+            parts,
             used: Mutex::new(Instant::now()),
             _dir: dir,
         })
@@ -149,12 +185,25 @@ impl Staged {
             };
             (row, db.torrent_extras(key)?)
         };
-        Ok(Some(target.plan(
-            row,
-            extras,
-            map,
-            self.manifest.created_at,
-        )))
+        let mut planned = target.plan(row, extras, map, self.manifest.created_at);
+        if !self.manifest.secrets
+            && let Ok(p) = &mut planned
+        {
+            let row = &p.row;
+            // Its own list of trackers goes before the one in the `.torrent`.
+            let where_from = [
+                row.trackers.as_deref().unwrap_or_default().as_bytes(),
+                row.magnet.as_deref().unwrap_or_default().as_bytes(),
+                if row.trackers.is_none() {
+                    &row.torrent
+                } else {
+                    &[]
+                },
+            ];
+            p.without_passkey = where_from.into_iter().any(secrets::left_out);
+            p.row.paused |= p.without_passkey;
+        }
+        Ok(Some(planned))
     }
 
     /// Its settings for this server, which has `now`. `ids` has the ids of its spaces here.
@@ -207,8 +256,48 @@ impl Staged {
         {
             i2p.way = now.i2p.as_ref().and_then(|i| i.way.clone());
         }
+        // Never in a backup.
+        s.backup.passphrase.clone_from(&now.backup.passphrase);
+        if !self.manifest.secrets {
+            keep_secrets(&mut s, now);
+        }
         say_passwords(&mut s);
         Some(s)
+    }
+}
+
+/// Take from this server what was left out of a backup's settings.
+fn keep_secrets(s: &mut Settings, now: &Settings) {
+    // A password goes only where it went before.
+    let same = |a: (&str, u16, &str), b: (&str, u16, &str)| a == b;
+    if same(
+        (&s.proxy.host, s.proxy.port, &s.proxy.username),
+        (&now.proxy.host, now.proxy.port, &now.proxy.username),
+    ) {
+        s.proxy.password.clone_from(&now.proxy.password);
+    }
+    if let Some(own) = s.i2p.as_mut().and_then(I2pSettings::own_proxy_mut)
+        && let Some(here) = now.i2p.as_ref().and_then(I2pSettings::own_proxy)
+        && same(
+            (&own.host, own.port, &own.username),
+            (&here.host, here.port, &here.username),
+        )
+    {
+        own.password.clone_from(&here.password);
+    }
+    s.unpack_passwords.clone_from(&now.unpack_passwords);
+    let mut without = secrets::Stripper::default();
+    if s.blocklist.source == without.settings(now).blocklist.source {
+        s.blocklist.source.clone_from(&now.blocklist.source);
+    }
+    let placeholder = |tiers: &[Vec<String>]| {
+        tiers
+            .iter()
+            .flatten()
+            .any(|u| secrets::left_out(u.as_bytes()))
+    };
+    if placeholder(&s.new_torrent_trackers) {
+        s.new_torrent_trackers.clone_from(&now.new_torrent_trackers);
     }
 }
 
@@ -312,13 +401,92 @@ impl Core {
         .await
     }
 
-    /// Read a backup, and say what restoring it would do.
-    pub async fn read_backup(&self, file: File) -> Result<RestorePreview, CoreError> {
+    /// Open a backup, and say what restoring it would do. An encrypted one that the saved
+    /// passphrase doesn't open waits for [`Self::unlock_backup`].
+    pub async fn read_backup(&self, file: File) -> Result<OpenedBackup, CoreError> {
         if self.restoring() {
             return Err(CoreError::Busy("a backup is being restored".into()));
         }
-        // The one read before makes room first.
+        // The one opened before makes room first.
         self.set_staged(None);
+        self.set_locked(None);
+        let (file, encrypted) = blocking(move || {
+            let encrypted = crypt::is_encrypted(&file)?;
+            Ok::<_, CoreError>((file, encrypted))
+        })
+        .await?;
+        if !encrypted {
+            return self.stage(file).await;
+        }
+        let file = Arc::new(file);
+        let saved = self.settings().backup.passphrase;
+        if let Some(saved) = saved.filter(|p| !p.is_empty())
+            && let Some(plain) = self.decrypt(file.clone(), saved).await?
+        {
+            return self.stage(plain).await;
+        }
+        let token = new_token();
+        self.set_locked(Some(Arc::new(Locked {
+            token: token.clone(),
+            file,
+            used: Mutex::new(Instant::now()),
+        })));
+        Ok(OpenedBackup {
+            token,
+            preview: None,
+        })
+    }
+
+    /// Decrypt a backup that was opened, and say what restoring it would do.
+    pub async fn unlock_backup(&self, req: UnlockBackupRequest) -> Result<OpenedBackup, CoreError> {
+        let locked = self
+            .backups_state()
+            .locked
+            .lock()
+            .expect("backup lock poisoned")
+            .clone()
+            .filter(|l| l.token == req.token)
+            .ok_or_else(not_open)?;
+        *locked.used.lock().expect("backup lock poisoned") = Instant::now();
+        let plain = self
+            .decrypt(locked.file.clone(), req.passphrase)
+            .await?
+            .ok_or_else(|| {
+                CoreError::InvalidRequest("that isn't the passphrase for this backup".into())
+            })?;
+        self.set_locked(None);
+        self.stage(plain).await
+    }
+
+    /// `None`: not with this passphrase.
+    async fn decrypt(
+        &self,
+        file: Arc<File>,
+        passphrase: String,
+    ) -> Result<Option<File>, CoreError> {
+        let Ok(_trying) = self.backups_state().trying.try_lock() else {
+            return Err(CoreError::Busy("a backup is already being opened".into()));
+        };
+        let work = self.backup_work();
+        blocking(move || {
+            std::fs::create_dir_all(&work)?;
+            let mut plain = tempfile::tempfile_in(&work)?;
+            (&*file).rewind()?;
+            match crypt::decrypt(&*file, &mut plain, &SecretString::from(passphrase)) {
+                Ok(()) => {
+                    plain.rewind()?;
+                    Ok(Some(plain))
+                }
+                Err(crypt::Locked::WrongPassphrase) => Ok(None),
+                Err(crypt::Locked::Broken(why)) => {
+                    Err(bad(format_args!("it can't be decrypted: {why}")))
+                }
+            }
+        })
+        .await
+    }
+
+    async fn stage(&self, file: File) -> Result<OpenedBackup, CoreError> {
         let work = self.backup_work();
         let staged = blocking(move || {
             std::fs::create_dir_all(&work)?;
@@ -331,7 +499,19 @@ impl Core {
             settings: false,
         };
         self.set_staged(Some(Arc::new(staged)));
-        self.preview_restore(req).await
+        let preview = self.preview_restore(req).await?;
+        Ok(OpenedBackup {
+            token: preview.token.clone(),
+            preview: Some(preview),
+        })
+    }
+
+    fn set_locked(&self, locked: Option<Arc<Locked>>) {
+        *self
+            .backups_state()
+            .locked
+            .lock()
+            .expect("backup lock poisoned") = locked;
     }
 
     fn set_staged(&self, staged: Option<Arc<Staged>>) {
@@ -342,20 +522,25 @@ impl Core {
             .expect("backup lock poisoned") = staged;
     }
 
-    /// Delete the backup that was read, or only if nobody looked at it for `unused`.
+    /// Delete the backup that was opened, or only if nobody looked at it for `unused`.
     pub(crate) fn forget_staged(&self, unused: Option<Duration>) {
-        let mut staged = self
-            .backups_state()
-            .staged
-            .lock()
-            .expect("backup lock poisoned");
-        let recent = |s: &Arc<Staged>| {
-            let used = s.used.lock().expect("backup lock poisoned").elapsed();
-            unused.is_some_and(|max| used < max)
-        };
-        if !staged.as_ref().is_some_and(recent) {
-            *staged = None;
+        fn forget<T>(
+            opened: &Mutex<Option<Arc<T>>>,
+            used: fn(&T) -> &Mutex<Instant>,
+            unused: Option<Duration>,
+        ) {
+            let mut opened = opened.lock().expect("backup lock poisoned");
+            let recent = opened.as_ref().is_some_and(|o| {
+                let used = used(o).lock().expect("backup lock poisoned").elapsed();
+                unused.is_some_and(|max| used < max)
+            });
+            if !recent {
+                *opened = None;
+            }
         }
+        let state = self.backups_state();
+        forget(&state.staged, |s| &s.used, unused);
+        forget(&state.locked, |l| &l.used, unused);
     }
 
     fn staged(&self, token: &str) -> Result<Arc<Staged>, CoreError> {
@@ -371,9 +556,7 @@ impl Core {
             .expect("backup lock poisoned")
             .clone()
             .filter(|s| s.token == token)
-            .ok_or_else(|| {
-                CoreError::InvalidRequest("this backup isn't open any more. Choose it again".into())
-            })
+            .ok_or_else(not_open)
     }
 
     fn restoring(&self) -> bool {
@@ -444,15 +627,97 @@ impl Core {
         let staged = self.staged(&req.token)?;
         let map = mappings(req.folders)?;
         let going = self.going(&staged, &map, req.settings);
+        let rules = self
+            .preview_rules(&staged, &map, &going, req.settings)
+            .await?;
+        let users = self.backup_sources().and_then(|s| s.users);
+        let plugins = self.backup_plugins()?;
         let (live, keys) = (self.settings(), self.keys_here());
-        blocking(move || Ok(preview(&staged, &map, &going, &live, &keys)?)).await
+        blocking(move || {
+            let mut out = preview(&staged, &map, &going, &live, &keys)?;
+            out.rules = rules;
+            if let Some(users) = users
+                && !staged.parts.users.is_empty()
+            {
+                out.users = users
+                    .preview(&staged.parts.users)
+                    .map_err(io::Error::other)?;
+            }
+            out.plugins = staged
+                .parts
+                .plugins
+                .iter()
+                .map(|p| RestorePlugin {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    version: p.version.clone(),
+                    installed: plugins.as_ref().is_some_and(|here| here.get(&p.id).is_ok()),
+                    settings: has_settings(&p.settings)
+                        || p.spaces.iter().any(|(_, s)| has_settings(s)),
+                })
+                .collect();
+            Ok(out)
+        })
+        .await
+    }
+
+    /// What would become of its rules. `settings`: spaces get theirs from the backup first, so
+    /// what they allow isn't known yet.
+    async fn preview_rules(
+        &self,
+        staged: &Staged,
+        map: &Map,
+        going: &[Going],
+        settings: bool,
+    ) -> Result<Vec<RestoreRule>, CoreError> {
+        let here = self.rule_ids().await?;
+        let mut out = Vec::with_capacity(staged.parts.rules.len());
+        for rule in &staged.parts.rules {
+            let place = going.iter().find(|g| g.space.id == rule.space);
+            let is_here = here.contains(&rule.id);
+            let problem = match rule_here(rule, map) {
+                _ if is_here => None,
+                Err(why) => Some(why),
+                Ok(mut spec) => match place {
+                    None => Some("its space isn't in the backup".into()),
+                    Some(Going {
+                        target: Err(why), ..
+                    }) => Some(why.clone()),
+                    Some(Going {
+                        live: Some(space), ..
+                    }) if !settings => self
+                        .check_saved_rule(space.id, &mut spec)
+                        .await
+                        .err()
+                        .map(|e| why(&e)),
+                    Some(_) => None,
+                },
+            };
+            out.push(RestoreRule {
+                name: rule.name(),
+                space: place.map(|g| g.space.slug.clone()).unwrap_or_default(),
+                here: is_here,
+                problem,
+            });
+        }
+        Ok(out)
     }
 
     /// Restore a backup that was read, in the background; [`Self::backups`] says how far it is.
     pub fn restore_backup(&self, req: RestoreRequest) -> Result<(), CoreError> {
         let staged = self.staged(&req.token)?;
-        if !req.torrents && !req.settings {
+        if !(req.torrents || req.settings || req.rules || req.users || req.plugin_settings) {
             return Err(CoreError::InvalidRequest("nothing to restore".into()));
+        }
+        if req.users && self.backup_sources().is_none_or(|s| s.users.is_none()) {
+            return Err(CoreError::InvalidRequest(
+                "nobody signs in to this server, so it has no users".into(),
+            ));
+        }
+        if req.plugin_settings && self.backup_plugins()?.is_none() {
+            return Err(CoreError::InvalidRequest(
+                "plugins are turned off on this server".into(),
+            ));
         }
         let map = mappings(req.folders.clone())?;
         {
@@ -510,7 +775,8 @@ impl Core {
         map: &Map,
         req: &RestoreRequest,
     ) -> Result<(), CoreError> {
-        // Spaces first: settings and torrents name them.
+        // Spaces first: the rest names them.
+        let mut created = false;
         for g in self.going(staged, map, req.settings) {
             let Space {
                 slug,
@@ -528,7 +794,7 @@ impl Core {
                     };
                     self.update_space(l.id, req).await?;
                 }
-                None if req.torrents && g.target.is_ok() => {
+                None if (req.torrents || req.rules || req.users) && g.target.is_ok() => {
                     let req = CreateSpaceRequest {
                         slug,
                         name,
@@ -536,16 +802,22 @@ impl Core {
                         settings,
                     };
                     self.create_space(req).await?;
+                    created = true;
                 }
                 _ => {}
             }
         }
+        let plugins = self.backup_plugins()?;
+        if created && let Some(plugins) = &plugins {
+            // Space-aware plugins get an instance in it.
+            plugins.spaces_changed().await;
+        }
+        let ids: HashMap<SpaceId, SpaceId> = self
+            .going(staged, map, req.settings)
+            .into_iter()
+            .filter_map(|g| Some((g.space.id, g.live?.id)))
+            .collect();
         if req.settings {
-            let ids = self
-                .going(staged, map, true)
-                .into_iter()
-                .filter_map(|g| Some((g.space.id, g.live?.id)))
-                .collect();
             if let Some(s) = staged.settings_here(map, &self.settings(), &ids) {
                 self.set_settings(s).await?;
             }
@@ -553,6 +825,93 @@ impl Core {
         }
         if req.torrents {
             self.restore_torrents(staged, map, req.paused).await?;
+        }
+        if req.rules {
+            self.restore_rules(staged, map, &ids).await?;
+        }
+        if req.users
+            && let Some(users) = self.backup_sources().and_then(|s| s.users)
+        {
+            let (staged, ids, core) = (staged.clone(), ids.clone(), self.clone());
+            blocking(move || {
+                for user in &staged.parts.users {
+                    match users.add(user, &ids) {
+                        Ok(added) => core.restore_status(|r| r.users_added += u32::from(added)),
+                        Err(why) => {
+                            let name = user["name"].as_str().unwrap_or("?").to_owned();
+                            core.restore_problem(name, why);
+                        }
+                    }
+                }
+            })
+            .await;
+        }
+        if req.plugin_settings
+            && let Some(plugins) = plugins
+        {
+            for p in &staged.parts.plugins {
+                if plugins.get(&p.id).is_err() {
+                    continue;
+                }
+                let own = std::iter::once((DEFAULT_SPACE, &p.settings));
+                let others = p
+                    .spaces
+                    .iter()
+                    .filter_map(|(space, s)| Some((*ids.get(space)?, s)));
+                let (mut restored, mut failed) = (false, false);
+                for (space, settings) in own.chain(others) {
+                    if !has_settings(settings) {
+                        continue;
+                    }
+                    let set = plugins.set_settings(p.id.clone(), space, settings.clone());
+                    match set.await {
+                        Ok(_) => restored = true,
+                        Err(e) => {
+                            failed = true;
+                            self.restore_problem(p.name.clone(), e.to_string());
+                        }
+                    }
+                }
+                self.restore_status(|r| r.plugins_restored += u32::from(restored && !failed));
+            }
+        }
+        Ok(())
+    }
+
+    fn restore_problem(&self, name: String, reason: String) {
+        self.restore_status(|r| {
+            if r.problems.len() < MAX_SKIPPED {
+                r.problems.push(RestoreSkip { name, reason });
+            }
+        });
+    }
+
+    async fn restore_rules(
+        &self,
+        staged: &Staged,
+        map: &Map,
+        ids: &HashMap<SpaceId, SpaceId>,
+    ) -> Result<(), CoreError> {
+        let mut here = self.rule_ids().await?;
+        let torrents = self.keys_here();
+        for rule in &staged.parts.rules {
+            if !here.insert(rule.id.clone()) {
+                continue;
+            }
+            let added = match (rule_here(rule, map), ids.get(&rule.space)) {
+                (Ok(spec), Some(space)) => {
+                    let items = rule.items(|t| torrents.contains(&Key::new(*space, t)));
+                    self.add_saved_rule(*space, rule.id.clone(), spec, rule.created_at, items)
+                        .await
+                        .map_err(|e| why(&e))
+                }
+                (Err(why), _) => Err(why),
+                (_, None) => Err("its space isn't here".into()),
+            };
+            match added {
+                Ok(()) => self.restore_status(|r| r.rules_added += 1),
+                Err(why) => self.restore_problem(rule.name(), why),
+            }
         }
         Ok(())
     }
@@ -703,12 +1062,13 @@ impl Core {
                 left_out(name, e.to_string());
                 continue;
             }
-            let without_files = p.without_files;
+            let (without_files, without_passkey) = (p.without_files, p.without_passkey);
             let key = Key::new(p.row.space, p.row.id.clone());
             match self.start_planned(p, held).await {
                 Ok(()) => self.restore_status(|r| {
                     r.added += 1;
                     r.without_files += u32::from(without_files);
+                    r.without_passkeys += u32::from(without_passkey);
                     r.done += 1;
                 }),
                 Err(e) => {
@@ -802,6 +1162,23 @@ impl Planned {
     }
 }
 
+/// A backup's rule for this server. `Err` says why it can't be one.
+fn rule_here(rule: &SavedRule, map: &Map) -> Result<RuleSpec, String> {
+    if !rule.valid_id() {
+        return Err("apitorrent didn't write it".into());
+    }
+    let mut spec: RuleSpec = serde_json::from_value(rule.spec.clone())
+        .map_err(|e| format!("this version can't read it: {e}"))?;
+    if let Some(p) = &mut spec.save_path {
+        *p = here_string(p, map);
+    }
+    Ok(spec)
+}
+
+fn has_settings(v: &serde_json::Value) -> bool {
+    v.as_object().is_some_and(|o| !o.is_empty())
+}
+
 /// The network interfaces a space's torrents are kept to; none if they may use any.
 fn interfaces<'a>(space: &'a SpaceSettings, server: Option<&'a Settings>) -> Vec<&'a str> {
     space
@@ -862,6 +1239,11 @@ fn preview(
         folders: Vec::new(),
         settings: Vec::new(),
         networks: Vec::new(),
+        without_secrets: !staged.manifest.secrets,
+        without_passkeys: 0,
+        rules: Vec::new(),
+        users: Vec::<RestoreUser>::new(),
+        plugins: Vec::new(),
     };
     let ids: HashMap<SpaceId, SpaceId> = going
         .iter()
@@ -904,6 +1286,7 @@ fn preview(
             Ok(p) => {
                 out.to_add += 1;
                 out.without_files += u32::from(p.without_files);
+                out.without_passkeys += u32::from(p.without_passkey);
                 *to_add.entry(key.space).or_default() += 1;
             }
             Err(why) => skip(&mut out.skipped, &mut out.skipped_total, name, why),
@@ -1060,6 +1443,7 @@ mod tests {
                 created_at: 0,
                 torrents: 0,
                 database_bytes: bytes,
+                secrets: true,
             })
             .unwrap()
         };

@@ -1268,21 +1268,36 @@
             "format": "int64",
             "type": "integer"
           },
+          "encrypted": {
+            "description": "Opening it needs a passphrase.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
+          },
+          "withoutSecrets": {
+            "description": "It was made without passwords and passkeys.",
+            "type": "boolean"
           }
         },
         "required": [
           "name",
           "createdAt",
           "bytes",
-          "automatic"
+          "automatic",
+          "encrypted",
+          "withoutSecrets"
         ],
         "type": "object"
       },
       "BackupSettings": {
         "description": "When backups are made by themselves, and where all of them go.",
         "properties": {
+          "encrypt": {
+            "default": false,
+            "description": "Encrypt automatic backups with the saved passphrase. Without one, they fail.",
+            "type": "boolean"
+          },
           "everyDays": {
             "default": 0,
             "description": "Days between two automatic backups; 0 makes none.",
@@ -1301,6 +1316,19 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "passphrase": {
+            "default": null,
+            "description": "Write-only: the API never sends it back (see `passphrase_set`). A settings update\nwithout it keeps the saved passphrase; an empty string removes it. It is never part of a\nbackup.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passphraseSet": {
+            "default": false,
+            "description": "Read-only: whether a passphrase is saved. Ignored in updates.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -7604,6 +7632,33 @@
         ],
         "type": "object"
       },
+      "MakeBackupRequest": {
+        "description": "`POST /backups`: make a backup.",
+        "properties": {
+          "encrypt": {
+            "default": null,
+            "description": "Encrypt it. Left out, it is as the settings say for automatic ones.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "passphrase": {
+            "default": null,
+            "description": "With what. Left out, the saved passphrase.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withoutSecrets": {
+            "default": false,
+            "description": "Leave out passwords, passkeys in tracker addresses, certificates, users, and the\nsettings of plugins.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ManagedUser": {
         "description": "A user, as server admins manage them (`GET /api/v1/users`).",
         "properties": {
@@ -8646,6 +8701,30 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "OpenedBackup": {
+        "description": "What `POST /backups/{name}/open` and `POST /backups/upload` answer.",
+        "properties": {
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestorePreview",
+                "description": "What restoring it would do. Null: it is encrypted, and needs its passphrase first (see\n`POST /backups/unlock`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token": {
+            "description": "Names the backup in the requests that follow. Opening another one ends it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
         "type": "object"
       },
       "PackOrigin": {
@@ -10262,6 +10341,36 @@
         ],
         "type": "object"
       },
+      "RestorePlugin": {
+        "description": "A plugin that was installed when the backup was made. Its code isn't in the backup.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "description": "It is installed here, so its settings can be restored.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "settings": {
+            "description": "The backup has settings of it.",
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "installed",
+          "settings"
+        ],
+        "type": "object"
+      },
       "RestorePreview": {
         "description": "What restoring a backup would do. Nothing has changed yet.",
         "properties": {
@@ -10287,6 +10396,18 @@
             "description": "The network interfaces that the backup keeps torrents to, of those that would use any\ninterface here. Restoring never changes which ones this server and its spaces use.",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/RestorePlugin"
+            },
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreRule"
             },
             "type": "array"
           },
@@ -10330,6 +10451,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "users": {
+            "description": "Empty where nobody signs in.",
+            "items": {
+              "$ref": "#/components/schemas/RestoreUser"
+            },
+            "type": "array"
+          },
           "version": {
             "type": "string"
           },
@@ -10338,6 +10466,16 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "withoutPasskeys": {
+            "description": "Those of `to_add` whose passkeys were left out. They would be added paused.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "withoutSecrets": {
+            "description": "It was made without passwords and passkeys.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10353,7 +10491,12 @@
           "spaces",
           "folders",
           "settings",
-          "networks"
+          "networks",
+          "withoutSecrets",
+          "withoutPasskeys",
+          "rules",
+          "users",
+          "plugins"
         ],
         "type": "object"
       },
@@ -10370,6 +10513,14 @@
             "description": "Add all the torrents paused.",
             "type": "boolean"
           },
+          "pluginSettings": {
+            "description": "Replace the settings of plugins that are installed here with the backup's.",
+            "type": "boolean"
+          },
+          "rules": {
+            "description": "Add the automation rules that aren't here, switched off.",
+            "type": "boolean"
+          },
           "settings": {
             "description": "Replace the settings, and those of spaces that are here, with the backup's.",
             "type": "boolean"
@@ -10380,11 +10531,44 @@
           "torrents": {
             "description": "Add the torrents that aren't here, and the spaces they are in.",
             "type": "boolean"
+          },
+          "users": {
+            "description": "Add the users who aren't here. Needs a recent sign-in.",
+            "type": "boolean"
           }
         },
         "required": [
           "token",
           "torrents"
+        ],
+        "type": "object"
+      },
+      "RestoreRule": {
+        "description": "An automation rule in a backup. It would be added switched off.",
+        "properties": {
+          "here": {
+            "description": "The rule is here already. It stays as it is.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it can't be added.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "Its space's slug.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "space",
+          "here"
         ],
         "type": "object"
       },
@@ -10455,6 +10639,24 @@
               "null"
             ]
           },
+          "pluginsRestored": {
+            "description": "How many plugins got their settings back.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problems": {
+            "description": "The rules, users, and plugins that couldn't be restored, and why.",
+            "items": {
+              "$ref": "#/components/schemas/RestoreSkip"
+            },
+            "type": "array"
+          },
+          "rulesAdded": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "running": {
             "type": "boolean"
           },
@@ -10477,8 +10679,19 @@
             "minimum": 0,
             "type": "integer"
           },
+          "usersAdded": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "withoutFiles": {
             "description": "Those of `added` that are paused, because files aren't there or have changed.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "withoutPasskeys": {
+            "description": "Those of `added` that are paused because their passkeys were left out.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -10492,7 +10705,49 @@
           "withoutFiles",
           "skipped",
           "skippedTotal",
-          "settingsRestored"
+          "settingsRestored",
+          "withoutPasskeys",
+          "rulesAdded",
+          "usersAdded",
+          "pluginsRestored",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "RestoreUser": {
+        "description": "A user in a backup.",
+        "properties": {
+          "disabled": {
+            "description": "They couldn't sign in, and still couldn't.",
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "here": {
+            "description": "They are here already, or someone else with this name is. Who is here stays the same.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why they can't be added.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serverAdmin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "displayName",
+          "serverAdmin",
+          "disabled",
+          "here"
         ],
         "type": "object"
       },
@@ -15320,6 +15575,22 @@
         },
         "type": "object"
       },
+      "UnlockBackupRequest": {
+        "description": "`POST /backups/unlock`: decrypt an opened backup.",
+        "properties": {
+          "passphrase": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "passphrase"
+        ],
+        "type": "object"
+      },
       "Unpack": {
         "description": "Whether a torrent's archives are unpacked when it finishes, and where to. The archives\nstay as they are, so the torrent goes on seeding.",
         "properties": {
@@ -17362,6 +17633,22 @@
       "post": {
         "description": "Server admins only.",
         "operationId": "makeBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MakeBackupRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Started. It goes on in the background."
@@ -17427,7 +17714,7 @@
     },
     "/backups/restore": {
       "post": {
-        "description": "Server admins only.",
+        "description": "Server admins only. With `users`, only from a browser or the desktop app, and soon after\nsigning in: it lets people in.",
         "operationId": "restoreBackup",
         "requestBody": {
           "content": {
@@ -17460,9 +17747,51 @@
         ]
       }
     },
-    "/backups/upload": {
+    "/backups/unlock": {
       "post": {
         "description": "Server admins only. Nothing changes yet.",
+        "operationId": "unlockBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedBackup"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Decrypt the opened backup, and see what restoring it would do.",
+        "tags": [
+          "Trash and backups"
+        ]
+      }
+    },
+    "/backups/upload": {
+      "post": {
+        "description": "Server admins only. Nothing changes yet. An encrypted one that the saved passphrase doesn't\nopen has to be unlocked first.",
         "operationId": "uploadBackup",
         "requestBody": {
           "content": {
@@ -17479,7 +17808,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RestorePreview"
+                  "$ref": "#/components/schemas/OpenedBackup"
                 }
               }
             },
@@ -17538,7 +17867,7 @@
         ]
       },
       "get": {
-        "description": "Server admins only, and not with a credential that may only read: a backup holds secrets.",
+        "description": "Server admins only, and not with a credential that may only read: a backup holds secrets.\nAn encrypted one, `.zip.age`, is a file of the `age` program.",
         "operationId": "downloadBackup",
         "parameters": [
           {
@@ -17554,6 +17883,11 @@
         "responses": {
           "200": {
             "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
               "application/zip": {
                 "schema": {
                   "$ref": "#/components/schemas/Binary"
@@ -17581,7 +17915,7 @@
     },
     "/backups/{name}/open": {
       "post": {
-        "description": "Server admins only. Nothing changes yet.",
+        "description": "Server admins only. Nothing changes yet. An encrypted one that the saved passphrase doesn't\nopen has to be unlocked first.",
         "operationId": "openBackup",
         "parameters": [
           {
@@ -17599,7 +17933,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RestorePreview"
+                  "$ref": "#/components/schemas/OpenedBackup"
                 }
               }
             },

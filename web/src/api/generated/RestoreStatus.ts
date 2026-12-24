@@ -11,6 +11,18 @@ done: number, total: number, added: number,
  */
 withoutFiles: number, skipped: Array<RestoreSkip>, skippedTotal: number, settingsRestored: boolean, 
 /**
+ * Those of `added` that are paused because their passkeys were left out.
+ */
+withoutPasskeys: number, rulesAdded: number, usersAdded: number, 
+/**
+ * How many plugins got their settings back.
+ */
+pluginsRestored: number, 
+/**
+ * The rules, users, and plugins that couldn't be restored, and why.
+ */
+problems: Array<RestoreSkip>, 
+/**
  * Why it stopped. What was restored until then stays.
  */
 error: string | null, };

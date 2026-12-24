@@ -6,16 +6,22 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiRequestError, backupApi, backupPath, backupUploadPath } from "../api/client";
+import { ApiRequestError, authApi, backupApi, backupPath, backupUploadPath } from "../api/client";
+import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { BackupFile } from "../api/generated/BackupFile";
 import type { Backups } from "../api/generated/Backups";
-import type { RestorePreview } from "../api/generated/RestorePreview";
+import type { MakeBackupRequest } from "../api/generated/MakeBackupRequest";
+import type { OpenedBackup } from "../api/generated/OpenedBackup";
+import { Cancelled, withReauth } from "../auth/flow";
+import { ReauthDialog } from "../auth/ReauthDialog";
 import { ServerFolderField } from "../components/ServerFolders";
 import { desktop, isDesktop } from "../desktop/bridge";
 import { formatBytes, formatDateTime } from "../format";
 import { MAX_BACKUP_DAYS, MAX_BACKUPS } from "./backupSettings";
-import { AmountInput, Empty, Note, SettingCard, SettingRow } from "./controls";
-import { RestoreResult, RestoreView } from "./RestoreBackup";
+import { AmountInput, Empty, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
+import { MakeBackup } from "./MakeBackup";
+import { PassphraseInput } from "./PassphraseInput";
+import { RestoreResult, RestoreView, UnlockView } from "./RestoreBackup";
 import type { DraftProps } from "./ServerSections";
 
 const POLL_MS = 1000;
@@ -28,7 +34,8 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
   const [now, setNow] = useState<Backups | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [opened, setOpened] = useState<RestorePreview | null>(null);
+  const [opened, setOpened] = useState<OpenedBackup | null>(null);
+  const [reauth, setReauth] = useState<{ status: AuthStatus; resolve: () => void; reject: (e: unknown) => void } | null>(null);
   const load = useCallback(() => {
     backupApi.status().then(setNow, (e: unknown) => setError(message(e)));
   }, []);
@@ -48,13 +55,18 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
     wasRestoring.current = restoring;
   }, [restoring, replaced, reload]);
 
+  async function confirmIdentity() {
+    const status = await authApi.status();
+    await new Promise<void>((resolve, reject) => setReauth({ status, resolve, reject }));
+  }
+
   async function act(f: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
       await f();
     } catch (e) {
-      setError(message(e));
+      if (!(e instanceof Cancelled)) setError(message(e));
     } finally {
       load();
       setBusy(false);
@@ -66,7 +78,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
     <>
       <SettingCard
         title={t`Backups`}
-        description={t`A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins.`}
+        description={t`A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves.`}
       >
         <SettingRow label={t`Back up every`} description={t`Leave blank to turn off automatic backups.`} htmlFor="s-backup-days">
           <AmountInput
@@ -88,6 +100,27 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
             <AmountInput id="s-backup-keep" value={draft.backup.keep} max={MAX_BACKUPS} onChange={(keep) => set({ keep })} />
           </SettingRow>
         )}
+        {(draft.backup.everyDays > 0 || draft.backup.encrypt) && (
+          <ToggleRow
+            label={t`Encrypt automatic backups`}
+            description={t`Restoring them needs the passphrase. If you lose it, nobody can open them, so keep a copy somewhere other than this server.`}
+            checked={draft.backup.encrypt}
+            onChange={(encrypt) => set({ encrypt })}
+          >
+            <SettingRow
+              label={t`Passphrase`}
+              description={t`Saved on this server, but never shown again or included in a backup. Changing it doesn't change the backups you already have.`}
+              htmlFor="s-backup-passphrase"
+            >
+              <PassphraseInput
+                id="s-backup-passphrase"
+                value={draft.backup.passphrase ?? ""}
+                placeholder={draft.backup.passphraseSet ? t`Leave blank to keep the saved passphrase` : undefined}
+                onChange={(passphrase) => set({ passphrase: passphrase === "" ? undefined : passphrase })}
+              />
+            </SettingRow>
+          </ToggleRow>
+        )}
         <SettingRow
           label={t`Backup folder`}
           description={t`A folder on the server. Leave blank to use apitorrent's data folder. A folder on another drive also protects against a drive failure.`}
@@ -106,18 +139,24 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           />
         </SettingRow>
         <Note tone="warn">
-          <Trans>A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password.</Trans>
+          <Trans>
+            A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents&apos; private keys, plugin settings, and scrambled copies (hashes) of your
+            users&apos; passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out.
+          </Trans>
         </Note>
         <BackupList
           now={now}
           busy={busy || working}
           folderChanged={draft.backup.folder.trim() !== saved.backup.folder}
-          onMake={() => void act(() => backupApi.make())}
+          encryptionChanged={draft.backup.encrypt !== saved.backup.encrypt || draft.backup.passphrase !== undefined}
+          encrypt={saved.backup.encrypt}
+          passphraseSet={saved.backup.passphraseSet}
+          onMake={(req) => void act(() => backupApi.make(req))}
           onRestoreFile={(file) => void act(async () => setOpened(await backupApi.upload(file)))}
           onRestorePicked={() =>
             void act(async () => {
-              const preview = await desktop.openBackup(backupUploadPath());
-              if (preview) setOpened(preview);
+              const picked = await desktop.openBackup(backupUploadPath());
+              if (picked) setOpened(picked);
             })
           }
           onRestore={(name) => void act(async () => setOpened(await backupApi.open(name)))}
@@ -126,16 +165,24 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
         />
         {error && !(opened && !restoring) && <p className="error-text">{error}</p>}
       </SettingCard>
-      {opened && !restoring && (
+      {opened && !opened.preview && !restoring && (
+        <UnlockView
+          busy={busy}
+          onUnlock={(passphrase) => void act(async () => setOpened(await backupApi.unlock({ token: opened.token, passphrase })))}
+          onCancel={() => setOpened(null)}
+          error={error}
+        />
+      )}
+      {opened?.preview && !restoring && (
         <RestoreView
           key={opened.token}
-          preview={opened}
+          preview={opened.preview}
           busy={busy}
           unsaved={JSON.stringify(draft) !== JSON.stringify(saved)}
-          onLook={(folders, settings) => void act(async () => setOpened(await backupApi.preview({ token: opened.token, folders, settings })))}
+          onLook={(folders, settings) => void act(async () => setOpened({ token: opened.token, preview: await backupApi.preview({ token: opened.token, folders, settings }) }))}
           onRestore={(req) =>
             void act(async () => {
-              await backupApi.restore(req);
+              await withReauth(() => backupApi.restore(req), confirmIdentity);
               setOpened(null);
             })
           }
@@ -144,6 +191,20 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
         />
       )}
       {now?.restore && (restoring || !opened) && <RestoreResult status={now.restore} />}
+      {reauth && (
+        <ReauthDialog
+          status={reauth.status}
+          reason={t`Restoring users needs a fresh sign-in.`}
+          onDone={() => {
+            reauth.resolve();
+            setReauth(null);
+          }}
+          onCancel={() => {
+            reauth.reject(new Cancelled());
+            setReauth(null);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -152,6 +213,9 @@ export function BackupList({
   now,
   busy,
   folderChanged,
+  encryptionChanged,
+  encrypt,
+  passphraseSet,
   onMake,
   onRestoreFile,
   onRestorePicked,
@@ -163,7 +227,13 @@ export function BackupList({
   busy: boolean;
   /** Another backup folder is chosen, but not saved yet. */
   folderChanged: boolean;
-  onMake: () => void;
+  /** The same for whether backups are encrypted, and with what. */
+  encryptionChanged: boolean;
+  /** Automatic backups are encrypted, so one made by hand starts out that way too. */
+  encrypt: boolean;
+  /** The server has a passphrase saved. */
+  passphraseSet: boolean;
+  onMake: (req: MakeBackupRequest) => void;
   /** A file from this device, in a browser. */
   onRestoreFile: (file: File) => void;
   /** The desktop app asks for the file itself. */
@@ -174,12 +244,14 @@ export function BackupList({
   onDelete: (name: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const cannot = busy || now === null || folderChanged || encryptionChanged;
   return (
     <>
       <div className="s-status">
         <div className="s-inline">
-          <button type="button" disabled={busy || now === null || folderChanged} onClick={onMake}>
-            <Trans>Back up now</Trans>
+          <button type="button" disabled={cannot} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+            <Trans>Back up now…</Trans>
           </button>
           <button type="button" disabled={busy || now === null} onClick={() => (isDesktop() ? onRestorePicked() : input.current?.click())}>
             <Trans>Restore from a file…</Trans>
@@ -187,7 +259,7 @@ export function BackupList({
           <input
             ref={input}
             type="file"
-            accept=".zip,application/zip"
+            accept=".zip,.age,application/zip"
             hidden
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -206,6 +278,23 @@ export function BackupList({
           <p className="muted">
             <Trans>Save your changes first to back up to the new folder.</Trans>
           </p>
+        )}
+        {encryptionChanged && !folderChanged && (
+          <p className="muted">
+            <Trans>Save your changes first, so that the backup uses the new encryption settings.</Trans>
+          </p>
+        )}
+        {choosing && (
+          <MakeBackup
+            encrypt={encrypt}
+            passphraseSet={passphraseSet}
+            busy={cannot}
+            onMake={(req) => {
+              setChoosing(false);
+              onMake(req);
+            }}
+            onCancel={() => setChoosing(false)}
+          />
         )}
         {now?.error && <p className="error-text">{now.error}</p>}
       </div>
@@ -246,12 +335,17 @@ function BackupRow({
   onDelete: () => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const size = formatBytes(file.bytes);
+  const about = [
+    formatBytes(file.bytes),
+    file.automatic && t`automatic`,
+    file.encrypted && t`encrypted`,
+    file.withoutSecrets && t`without passwords and tracker passkeys`,
+  ].filter((s) => s !== false);
   return (
     <li>
       <div className="s-list-main">
         <span>{formatDateTime(file.createdAt)}</span>
-        <span className="muted">{file.automatic ? t`${size}, automatic` : size}</span>
+        <span className="muted">{about.join(" · ")}</span>
       </div>
       <div className="s-list-actions">
         {asking ? (

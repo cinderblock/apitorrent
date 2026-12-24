@@ -142,6 +142,11 @@ msgstr "{0, plural, one {# identical copy} other {# identical copies}}"
 msgid "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
 msgstr "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
 
+#. placeholder {0}: status.problems.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# item wasn't restored} other {# items weren't restored}}"
+msgstr "{0, plural, one {# item wasn't restored} other {# items weren't restored}}"
+
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
 msgid "{0, plural, one {# line couldn't be read and was left out.} other {# lines couldn't be read and were left out.}}"
@@ -172,6 +177,11 @@ msgstr "{0, plural, one {# torrent can't be added} other {# torrents can't be ad
 msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
 msgstr "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
 
+#. placeholder {0}: status.withoutPasskeys
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent is paused because its tracker passkey wasn't in the backup. Enter the passkey in Settings → Tracker passkeys, then resume it.} other {# torrents are paused because their tracker passkeys weren't in the backup. Enter the passkeys in Settings → Tracker passkeys, then resume them.}}"
+msgstr "{0, plural, one {# torrent is paused because its tracker passkey wasn't in the backup. Enter the passkey in Settings → Tracker passkeys, then resume it.} other {# torrents are paused because their tracker passkeys weren't in the backup. Enter the passkeys in Settings → Tracker passkeys, then resume them.}}"
+
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent wasn't added} other {# torrents weren't added}}"
@@ -181,6 +191,11 @@ msgstr "{0, plural, one {# torrent wasn't added} other {# torrents weren't added
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
 msgstr "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+
+#. placeholder {0}: preview.withoutPasskeys
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent will be added paused because its tracker passkey isn't in the backup. After restoring, enter the passkey in Settings → Tracker passkeys before you resume it.} other {# torrents will be added paused because their tracker passkeys aren't in the backup. After restoring, enter the passkeys in Settings → Tracker passkeys before you resume them.}}"
+msgstr "{0, plural, one {# torrent will be added paused because its tracker passkey isn't in the backup. After restoring, enter the passkey in Settings → Tracker passkeys before you resume it.} other {# torrents will be added paused because their tracker passkeys aren't in the backup. After restoring, enter the passkeys in Settings → Tracker passkeys before you resume them.}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -206,6 +221,11 @@ msgstr "{0, plural, one {<0>#</0> peer} other {<1>#</1> peers}}"
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 msgstr "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 
+#. placeholder {0}: newRules.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # automation rule, turned off} other {Add # automation rules, turned off}}"
+msgstr "{0, plural, one {Add # automation rule, turned off} other {Add # automation rules, turned off}}"
+
 #. placeholder {0}: newSpaces.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # space} other {Add # spaces}}"
@@ -216,15 +236,40 @@ msgstr "{0, plural, one {Add # space} other {Add # spaces}}"
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
 msgstr "{0, plural, one {Add # torrent} other {Add # torrents}}"
 
+#. placeholder {0}: newUsers.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # user} other {Add # users}}"
+msgstr "{0, plural, one {Add # user} other {Add # users}}"
+
+#. placeholder {0}: status.rulesAdded
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Added # automation rule, turned off.} other {Added # automation rules, turned off.}}"
+msgstr "{0, plural, one {Added # automation rule, turned off.} other {Added # automation rules, turned off.}}"
+
 #. placeholder {0}: status.added
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Added # torrent.} other {Added # torrents.}}"
 msgstr "{0, plural, one {Added # torrent.} other {Added # torrents.}}"
 
+#. placeholder {0}: status.usersAdded
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Added # user.} other {Added # users.}}"
+msgstr "{0, plural, one {Added # user.} other {Added # users.}}"
+
 #. placeholder {0}: newSpaces.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
+
+#. placeholder {0}: ready.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Replace the settings of # plugin} other {Replace the settings of # plugins}}"
+msgstr "{0, plural, one {Replace the settings of # plugin} other {Replace the settings of # plugins}}"
+
+#. placeholder {0}: status.pluginsRestored
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Restored the settings of # plugin.} other {Restored the settings of # plugins.}}"
+msgstr "{0, plural, one {Restored the settings of # plugin.} other {Restored the settings of # plugins.}}"
 
 #. placeholder {0}: open.length
 #: src/desktop/SavesStatus.tsx
@@ -246,10 +291,20 @@ msgstr "{0, plural, one {The backup has # torrent.} other {The backup has # torr
 msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
 msgstr "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
 
+#. placeholder {0}: missing.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {To restore its settings, install it, then open this backup again.} other {To restore their settings, install them, then open this backup again.}}"
+msgstr "{0, plural, one {To restore its settings, install it, then open this backup again.} other {To restore their settings, install them, then open this backup again.}}"
+
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
 msgstr "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
+
+#. placeholder {0}: newRules.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Turn it on once you've checked it.} other {Turn them on once you've checked them.}}"
+msgstr "{0, plural, one {Turn it on once you've checked it.} other {Turn them on once you've checked them.}}"
 
 #: src/components/StatusTips.tsx
 msgid "{active} active · {inFlight} in flight"
@@ -412,6 +467,10 @@ msgstr "{count, plural, one {# finished torrent in this space is waiting to be s
 #: src/desktop/serverSwitcherModel.ts
 msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
 msgstr "{count, plural, one {# folder mapping} other {# folder mappings}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{count, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
+msgstr "{count, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
 
 #: src/settings/CrossSeedCard.tsx
 msgid "{count, plural, one {# match to review:} other {# matches to review:}}"
@@ -961,6 +1020,10 @@ msgstr "{more, plural, one {and # more} other {and # more}}"
 msgid "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
 msgstr "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
 
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {# automation rule can't be added} other {# automation rules can't be added}}"
+msgstr "{n, plural, one {# automation rule can't be added} other {# automation rules can't be added}}"
+
 #: src/components/announce.ts
 #: src/components/BulkEdit.tsx
 #: src/components/ImportWizardOptions.tsx
@@ -970,6 +1033,10 @@ msgstr "{n, plural, one {# torrent} other {# torrents}}"
 #: src/components/announce.ts
 msgid "{n, plural, one {# tracker} other {# trackers}}"
 msgstr "{n, plural, one {# tracker} other {# trackers}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {# user can't be added} other {# users can't be added}}"
+msgstr "{n, plural, one {# user can't be added} other {# users can't be added}}"
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't change the tags of # download} other {Couldn't change the tags of # downloads}}"
@@ -1346,10 +1413,6 @@ msgstr "{size} supplied from local files instead of downloaded."
 msgid "{size} total"
 msgstr "{size} total"
 
-#: src/settings/BackupsCard.tsx
-msgid "{size}, automatic"
-msgstr "{size}, automatic"
-
 #: src/format.ts
 msgid "{size}/s"
 msgstr "{size}/s"
@@ -1637,6 +1700,18 @@ msgstr "{uploaded} (ratio {ratio})"
 msgid "{used} (no limit)"
 msgstr "{used} (no limit)"
 
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (disabled)"
+msgstr "{user} (disabled)"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (server admin, disabled)"
+msgstr "{user} (server admin, disabled)"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{user} (server admin)"
+msgstr "{user} (server admin)"
+
 #: src/components/StatusTips.tsx
 msgid "{utp} uTP · {tcp} TCP"
 msgstr "{utp} uTP · {tcp} TCP"
@@ -1849,12 +1924,12 @@ msgid "90 days"
 msgstr "90 days"
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password."
-msgstr "A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password."
+msgid "A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents' private keys, plugin settings, and scrambled copies (hashes) of your users' passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out."
+msgstr "A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents' private keys, plugin settings, and scrambled copies (hashes) of your users' passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out."
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins."
-msgstr "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins."
+msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves."
+msgstr "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves."
 
 #: src/settings/model.ts
 msgid "A blocklist of addresses, and peers banned for bad data or by hand"
@@ -2921,6 +2996,10 @@ msgstr "at {time}"
 msgid "At least {input} GiB big"
 msgstr "At least {input} GiB big"
 
+#: src/settings/MakeBackup.tsx
+msgid "At least {MIN_PASSPHRASE} characters"
+msgstr "At least {MIN_PASSPHRASE} characters"
+
 #: src/plugins/SchemaForm.tsx
 msgid "at least {minimum}"
 msgstr "at least {minimum}"
@@ -2998,6 +3077,10 @@ msgstr "Auto-routing rules…"
 msgid "Auto-routing when adding torrents"
 msgstr "Auto-routing when adding torrents"
 
+#: src/settings/BackupsCard.tsx
+msgid "automatic"
+msgstr "automatic"
+
 #: src/components/OptionsFields.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
@@ -3035,13 +3118,17 @@ msgstr "Back"
 msgid "Back to apitorrent"
 msgstr "Back to apitorrent"
 
+#: src/settings/MakeBackup.tsx
+msgid "Back up"
+msgstr "Back up"
+
 #: src/settings/BackupsCard.tsx
 msgid "Back up every"
 msgstr "Back up every"
 
 #: src/settings/BackupsCard.tsx
-msgid "Back up now"
-msgstr "Back up now"
+msgid "Back up now…"
+msgstr "Back up now…"
 
 #: src/components/Jobs.tsx
 msgid "Background work"
@@ -3340,6 +3427,7 @@ msgstr "Can't use I2P: {reason}. apitorrent will keep trying."
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/BackupsCard.tsx
+#: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
@@ -5173,9 +5261,21 @@ msgstr "Enable it now"
 msgid "Enabled"
 msgstr "Enabled"
 
+#: src/settings/BackupsCard.tsx
+msgid "Encrypt automatic backups"
+msgstr "Encrypt automatic backups"
+
 #: src/settings/ServerSections.tsx
 msgid "Encrypt when the peer can"
 msgstr "Encrypt when the peer can"
+
+#: src/settings/MakeBackup.tsx
+msgid "Encrypt with a passphrase"
+msgstr "Encrypt with a passphrase"
+
+#: src/settings/BackupsCard.tsx
+msgid "encrypted"
+msgstr "encrypted"
 
 #: src/components/StatusTips.tsx
 msgid "Encrypted"
@@ -5231,6 +5331,10 @@ msgstr "Enter a folder on the server."
 msgid "Enter a number, or leave it empty for no limit."
 msgstr "Enter a number, or leave it empty for no limit."
 
+#: src/settings/backupSettings.ts
+msgid "Enter a passphrase to encrypt automatic backups."
+msgstr "Enter a passphrase to encrypt automatic backups."
+
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
@@ -5246,6 +5350,10 @@ msgstr "Enter the I2P router's host."
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
 msgstr "Enter the I2P router's port."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Enter the passphrase it was made with. Nothing changes until you choose what to restore."
+msgstr "Enter the passphrase it was made with. Nothing changes until you choose what to restore."
 
 #: src/settings/NewsServersCard.tsx
 msgid "Enter the password again. The saved password can't be reused after changing the address, port, or encryption."
@@ -6121,6 +6229,11 @@ msgstr "Here, running"
 #: src/components/moveModel.ts
 msgid "Here, stopped as it was there"
 msgstr "Here, stopped as it was there"
+
+#: src/settings/PassphraseInput.tsx
+msgctxt "hide a password"
+msgid "Hide"
+msgstr "Hide"
 
 #: src/components/TorrentTable.tsx
 msgid "Hide \"{column}\""
@@ -7096,6 +7209,10 @@ msgstr "Latest: <0>{path}</0>"
 msgid "Leave blank to keep files until you empty it."
 msgstr "Leave blank to keep files until you empty it."
 
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to keep the saved passphrase"
+msgstr "Leave blank to keep the saved passphrase"
+
 #: src/settings/CrossSeedCard.tsx
 msgid "Leave blank to search for each torrent only once."
 msgstr "Leave blank to search for each torrent only once."
@@ -7103,6 +7220,10 @@ msgstr "Leave blank to search for each torrent only once."
 #: src/settings/BackupsCard.tsx
 msgid "Leave blank to turn off automatic backups."
 msgstr "Leave blank to turn off automatic backups."
+
+#: src/settings/MakeBackup.tsx
+msgid "Leave blank to use the saved passphrase"
+msgstr "Leave blank to use the saved passphrase"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
@@ -7139,6 +7260,10 @@ msgstr "Leave its files where they are"
 #: src/rules/RuleEditor.tsx
 msgid "Leave older releases with any of these tags as they are <0>(until the tag is removed)</0>"
 msgstr "Leave older releases with any of these tags as they are <0>(until the tag is removed)</0>"
+
+#: src/settings/MakeBackup.tsx
+msgid "Leave out passwords and tracker passkeys"
+msgstr "Leave out passwords and tracker passkeys"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "Left {count} as they were:"
@@ -7474,8 +7599,8 @@ msgid "Low space ({folder})"
 msgstr "Low space ({folder})"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
-msgstr "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces' settings, and plugin settings are replaced only if you choose that below."
+msgstr "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces' settings, and plugin settings are replaced only if you choose that below."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -8154,6 +8279,10 @@ msgstr "No (public)"
 msgid "no answer"
 msgstr "no answer"
 
+#: src/settings/RestoreBackup.tsx
+msgid "No automation rules to add"
+msgstr "No automation rules to add"
+
 #: src/settings/OtherSections.tsx
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
 msgstr "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
@@ -8344,6 +8473,10 @@ msgstr "No peers connected across these torrents."
 msgid "No peers connected."
 msgstr "No peers connected."
 
+#: src/settings/RestoreBackup.tsx
+msgid "No plugin settings to restore"
+msgstr "No plugin settings to restore"
+
 #: src/plugins/PluginsPage.tsx
 msgid "No plugins installed."
 msgstr "No plugins installed."
@@ -8463,6 +8596,10 @@ msgstr "No upload for this many hours of seeding"
 #: src/auth/flow.ts
 msgid "No Usenet server is set up. An admin can add one in Settings → Transfers."
 msgstr "No Usenet server is set up. An admin can add one in Settings → Transfers."
+
+#: src/settings/RestoreBackup.tsx
+msgid "No users to add"
+msgstr "No users to add"
 
 #: src/settings/OtherSections.tsx
 msgid "Nobody is banned."
@@ -8637,6 +8774,10 @@ msgstr "Not in {name}'s list"
 #: src/components/FilesTreeTab.tsx
 msgid "Not in folder"
 msgstr "Not in folder"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Not installed here: {plugins}."
+msgstr "Not installed here: {plugins}."
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not label"
@@ -9063,6 +9204,10 @@ msgstr "Open <0>this invitation at {passkeyHint}</0> instead."
 msgid "Open apitorrent"
 msgstr "Open apitorrent"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Open backup"
+msgstr "Open backup"
+
 #: src/settings/ServerSections.tsx
 msgid "Open connections"
 msgstr "Open connections"
@@ -9318,6 +9463,12 @@ msgstr "Passkeys don't work at this address. Open <0>{url}</0> instead."
 msgid "Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey, which is how it signs in from then on. Each click makes a new link."
 msgstr "Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey, which is how it signs in from then on. Each click makes a new link."
 
+#: src/settings/BackupsCard.tsx
+#: src/settings/MakeBackup.tsx
+#: src/settings/RestoreBackup.tsx
+msgid "Passphrase"
+msgstr "Passphrase"
+
 #: src/auth/AccountPage.tsx
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
@@ -9346,6 +9497,10 @@ msgstr "Passwords"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Passwords stay the same. Passkeys for signing in work only if this server has the same address as the old one."
+msgstr "Passwords stay the same. Passkeys for signing in work only if this server has the same address as the old one."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -10576,6 +10731,18 @@ msgstr "Restore…"
 msgid "Restoring a backup"
 msgstr "Restoring a backup"
 
+#: src/settings/MakeBackup.tsx
+msgid "Restoring needs the passphrase. If you lose it, nobody can open the backup, so keep a copy somewhere other than this server."
+msgstr "Restoring needs the passphrase. If you lose it, nobody can open the backup, so keep a copy somewhere other than this server."
+
+#: src/settings/BackupsCard.tsx
+msgid "Restoring them needs the passphrase. If you lose it, nobody can open them, so keep a copy somewhere other than this server."
+msgstr "Restoring them needs the passphrase. If you lose it, nobody can open them, so keep a copy somewhere other than this server."
+
+#: src/settings/BackupsCard.tsx
+msgid "Restoring users needs a fresh sign-in."
+msgstr "Restoring users needs a fresh sign-in."
+
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
@@ -10947,6 +11114,10 @@ msgstr "Save without signing in"
 msgid "Save your changes first to back up to the new folder."
 msgstr "Save your changes first to back up to the new folder."
 
+#: src/settings/BackupsCard.tsx
+msgid "Save your changes first, so that the backup uses the new encryption settings."
+msgstr "Save your changes first, so that the backup uses the new encryption settings."
+
 #: src/settings/SettingsPage.tsx
 msgid "Save your changes?"
 msgstr "Save your changes?"
@@ -10980,6 +11151,10 @@ msgstr "Saved filter"
 #: src/components/Sidebar.tsx
 msgid "Saved filters"
 msgstr "Saved filters"
+
+#: src/settings/BackupsCard.tsx
+msgid "Saved on this server, but never shown again or included in a backup. Changing it doesn't change the backups you already have."
+msgstr "Saved on this server, but never shown again or included in a backup. Changing it doesn't change the backups you already have."
 
 #: src/desktop/ServerSwitcher.tsx
 msgid "Saved servers"
@@ -11537,6 +11712,11 @@ msgstr "Short name (in its address)"
 
 #: src/components/chartMenuModel.tsx
 #: src/settings/LogSection.tsx
+msgid "Show"
+msgstr "Show"
+
+#: src/settings/PassphraseInput.tsx
+msgctxt "show a password"
 msgid "Show"
 msgstr "Show"
 
@@ -12692,6 +12872,10 @@ msgstr "the parts of {name}"
 msgid "The passkey request was cancelled or timed out."
 msgstr "The passkey request was cancelled or timed out."
 
+#: src/settings/backupSettings.ts
+msgid "The passphrase must have at least {MIN_PASSPHRASE} characters."
+msgstr "The passphrase must have at least {MIN_PASSPHRASE} characters."
+
 #: src/components/OtherMachine.tsx
 msgid "The password is kept in memory only. If apitorrent restarts, sign in again to continue."
 msgstr "The password is kept in memory only. If apitorrent restarts, sign in again to continue."
@@ -13071,6 +13255,14 @@ msgstr "This archive needs a password, which can't be entered with read-only acc
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr "This authenticator already has a passkey for this account."
+
+#: src/settings/RestoreBackup.tsx
+msgid "This backup is encrypted"
+msgstr "This backup is encrypted"
+
+#: src/settings/RestoreBackup.tsx
+msgid "This backup was made without passwords and tracker passkeys, so it has no users or plugin settings either."
+msgstr "This backup was made without passwords and tracker passkeys, so it has no users or plugin settings either."
 
 #: src/components/PlayerDialog.tsx
 msgid "This browser can't play this file's format. Try another player."
@@ -14252,6 +14444,10 @@ msgstr "Username and password"
 msgid "Users"
 msgstr "Users"
 
+#: src/settings/MakeBackup.tsx
+msgid "Users, plugin settings, and SSL torrents' certificates and private keys are left out too. Torrents from private trackers come back paused and need their tracker passkeys again before you resume them."
+msgstr "Users, plugin settings, and SSL torrents' certificates and private keys are left out too. Torrents from private trackers come back paused and need their tracker passkeys again before you resume them."
+
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
 msgstr "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
@@ -14463,8 +14659,8 @@ msgid "Watch folder {number} needs a path."
 msgstr "Watch folder {number} needs a path."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot encrypt encrypted encryption passphrase age"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password mount fuse read-only media server jellyfin plex kodi emby run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve preallocate preallocation allocate allocation sparse fragmentation minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot encrypt encrypted encryption passphrase age"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
@@ -14853,6 +15049,10 @@ msgstr "With your account"
 #: src/components/DetailPane.tsx
 msgid "Without an upload for"
 msgstr "Without an upload for"
+
+#: src/settings/BackupsCard.tsx
+msgid "without passwords and tracker passkeys"
+msgstr "without passwords and tracker passkeys"
 
 #: src/components/DetailPane.tsx
 msgid "Working"

@@ -689,6 +689,12 @@ async fn settings_are_validated_and_secrets_hidden() {
         .unwrap();
     assert_eq!(s.values, json!({ "interval": 30 }));
     assert_eq!(s.secrets_set, ["token"]);
+    // A backup has them as they are.
+    let saved = h.backup().unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].id.as_str(), saved[0].enabled), ("conf", true));
+    let all = json!({ "interval": 30, "token": "hunter2" });
+    assert_eq!(saved[0].settings, all);
     // The plugin sees the secret and the change, without a restart.
     tokio::time::sleep(Duration::from_millis(100)).await;
     let v = probe(&h, "conf").await;

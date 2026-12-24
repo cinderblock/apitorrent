@@ -266,6 +266,7 @@ pub(crate) fn build_router(
 ) -> Router {
     let guard = guard::Guard::new(&config.public_hosts);
     let https = tls.is_some();
+    core.set_backup_sources(backup_routes::sources(config));
     let state = AppState {
         core,
         auth: config.auth.clone(),
@@ -465,6 +466,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
             // As large as it is: it goes to the disk as it comes, and only a server admin's.
             routes!(backup_routes::upload).layer(DefaultBodyLimit::disable()),
         )
+        .routes(routes!(backup_routes::unlock))
         .routes(routes!(backup_routes::preview))
         .routes(routes!(backup_routes::restore))
         .routes(routes!(backup_routes::download, backup_routes::delete))

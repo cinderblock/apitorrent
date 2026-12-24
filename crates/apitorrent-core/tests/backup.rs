@@ -7,19 +7,25 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use apitorrent_core::backup::BackupSources;
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
+use apitorrent_types::automation::RuleSpec;
 use apitorrent_types::backup::{
-    BackupSettings, FolderMapping, PreviewRestoreRequest, RestorePreview, RestoreRequest,
-    RestoreStatus,
+    BackupSettings, FolderMapping, MakeBackupRequest, PreviewRestoreRequest, RestorePreview,
+    RestoreRequest, RestoreStatus, UnlockBackupRequest,
 };
 use apitorrent_types::network::{NetworkChoice, NetworkSettings, SpaceNetworks};
-use apitorrent_types::spaces::{CreateSpaceRequest, DEFAULT_SPACE, SpaceSettings};
+use apitorrent_types::spaces::{
+    CreateSpaceRequest, DEFAULT_SPACE, SpaceSettings, UpdateSpaceRequest,
+};
 use apitorrent_types::{
-    AddSource, AddTorrentRequest, RootMarker, TorrentLimits, TorrentState, TorrentSummary,
+    AddSource, AddTorrentRequest, ReplacePasskeyRequest, RootMarker, TorrentLimits, TorrentState,
+    TorrentSummary,
 };
 use base64::Engine as _;
+use serde_json::json;
 
 /// A server with its own data directory, whose files are in `root/downloads`.
 fn config(root: &Path, name: &str) -> CoreConfig {
@@ -167,7 +173,10 @@ fn assert_same(
 
 /// Make a backup, and open it.
 async fn back_up(core: &Core) -> File {
-    let made = core.make_backup(false).await.unwrap();
+    let made = core
+        .make_backup(false, MakeBackupRequest::default())
+        .await
+        .unwrap();
     core.open_backup(&made.name).await.unwrap()
 }
 
@@ -178,6 +187,9 @@ fn all(preview: &RestorePreview) -> RestoreRequest {
         torrents: true,
         paused: false,
         settings: false,
+        rules: false,
+        users: false,
+        plugin_settings: false,
     }
 }
 
@@ -276,7 +288,7 @@ async fn a_new_server_gets_everything_back() {
 
     let new = config(root.path(), "new");
     let core = Core::start(new.clone()).await.unwrap();
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert_eq!(
         (preview.torrents, preview.to_add, preview.here),
         (4, 4, 0),
@@ -377,7 +389,12 @@ async fn network_interfaces_stay() {
     };
     // A space that is created brings its own.
     let core = Core::start(config(root.path(), "a")).await.unwrap();
-    let preview = core.read_backup(backup.try_clone().unwrap()).await.unwrap();
+    let preview = core
+        .read_backup(backup.try_clone().unwrap())
+        .await
+        .unwrap()
+        .preview
+        .unwrap();
     assert_eq!(preview.networks, ["vpn-a"]);
     assert!(!preview.settings.contains(&"networks".to_owned()));
     let mut req = all(&preview);
@@ -391,7 +408,12 @@ async fn network_interfaces_stay() {
     // One that is here keeps what it has.
     let core = Core::start(config(root.path(), "b")).await.unwrap();
     core.create_space(films(None)).await.unwrap();
-    let preview = core.read_backup(backup.try_clone().unwrap()).await.unwrap();
+    let preview = core
+        .read_backup(backup.try_clone().unwrap())
+        .await
+        .unwrap()
+        .preview
+        .unwrap();
     let mut named = preview.networks.clone();
     named.sort();
     assert_eq!(named, ["vpn-a", "vpn-b"]);
@@ -409,7 +431,7 @@ async fn network_interfaces_stay() {
     let mut settings = core.settings();
     settings.networks = Some(only("vpn-c"));
     core.set_settings(settings).await.unwrap();
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert!(preview.networks.is_empty(), "{:?}", preview.networks);
     core.shutdown().await.unwrap();
 }
@@ -441,7 +463,7 @@ async fn what_is_here_stays() {
     core.create_space(own).await.unwrap();
     let before = tree(&cfg.download_dir);
 
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert_eq!((preview.to_add, preview.here), (1, 1), "{preview:?}");
     assert_eq!(preview.settings, ["uploadRate"]);
     let mut req = all(&preview);
@@ -464,7 +486,7 @@ async fn what_is_here_stays() {
     assert!(e.to_string().contains("Choose it again"), "{e}");
     let name = core.backups().await.files[0].name.clone();
     let file = core.open_backup(&name).await.unwrap();
-    let preview = core.read_backup(file).await.unwrap();
+    let preview = core.read_backup(file).await.unwrap().preview.unwrap();
     let mut req = all(&preview);
     (req.torrents, req.settings) = (false, true);
     let st = restore(&core, req).await;
@@ -503,7 +525,7 @@ async fn nothing_is_downloaded_over_changed_files() {
     let before = tree(dir);
 
     let core = Core::start(config(root.path(), "new")).await.unwrap();
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert_eq!((preview.to_add, preview.without_files), (4, 3));
     let st = restore(&core, all(&preview)).await;
     assert_eq!((st.added, st.without_files), (4, 3), "{st:?}");
@@ -531,7 +553,7 @@ async fn folders_at_another_place() {
     std::fs::rename(&old.download_dir, &moved).unwrap();
 
     let core = Core::start(config(root.path(), "new")).await.unwrap();
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert_eq!((preview.to_add, preview.without_files), (1, 1));
     let from = preview.folders[0].from.clone();
     let look = async |to: &str| {
@@ -596,7 +618,7 @@ async fn never_outside_the_storage_roots() {
     let core = Core::start(config(root.path(), "new")).await.unwrap();
     let only = root.path().join("only");
     core.create_space(space(&only)).await.unwrap();
-    let preview = core.read_backup(backup).await.unwrap();
+    let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
     assert_eq!((preview.to_add, preview.skipped_total), (0, 1));
     let why = &preview.skipped[0].reason;
     assert!(
@@ -649,7 +671,7 @@ async fn a_tampered_backup_leads_nowhere() {
         sql("torrent = x'6465'"),
     ] {
         let file = tampered(&backup, root.path(), &sql);
-        let preview = core.read_backup(file).await.unwrap();
+        let preview = core.read_backup(file).await.unwrap().preview.unwrap();
         assert_eq!((preview.to_add, preview.skipped_total), (0, 1), "{sql}");
         let st = restore(&core, all(&preview)).await;
         assert_eq!((st.added, st.skipped_total), (0, 1), "{sql}: {st:?}");
@@ -671,7 +693,7 @@ async fn a_tampered_backup_leads_nowhere() {
     // A held folder somewhere else is forgotten, and the torrent is fine without it.
     let held = sql(&format!("held_path = '{}'", root.path().display()));
     let file = tampered(&backup, root.path(), &held);
-    let preview = core.read_backup(file).await.unwrap();
+    let preview = core.read_backup(file).await.unwrap().preview.unwrap();
     assert_eq!(restore(&core, all(&preview)).await.added, 1);
     seeds(&core, &one).await;
     core.remove(&one, true).await.unwrap();
@@ -715,7 +737,7 @@ async fn links_stay_links() {
         "UPDATE torrents SET have = x'F000', completed_at = NULL",
     );
     for backup in [half, backup] {
-        let preview = core.read_backup(backup).await.unwrap();
+        let preview = core.read_backup(backup).await.unwrap().preview.unwrap();
         let st = restore(&core, all(&preview)).await;
         assert_eq!((st.added, st.without_files), (1, 0), "{st:?}");
         // Whatever it lacked was on the disk, and found by checking.
@@ -745,7 +767,10 @@ async fn only_what_belongs_in_it() {
             [],
         )
         .unwrap();
-    let made = core.make_backup(false).await.unwrap();
+    let made = core
+        .make_backup(false, MakeBackupRequest::default())
+        .await
+        .unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -809,7 +834,7 @@ async fn while_the_server_works() {
     let mut seen = 0;
     while !busy.is_finished() || seen < 3 {
         let file = back_up(&core).await;
-        let preview = core.read_backup(file).await.unwrap();
+        let preview = core.read_backup(file).await.unwrap().preview.unwrap();
         assert!(preview.torrents <= 40, "{preview:?}");
         assert_eq!(preview.skipped_total, 0, "{preview:?}");
         seen += 1;
@@ -833,7 +858,10 @@ async fn automatic_ones_replace_the_oldest() {
     let root = tempfile::tempdir().unwrap();
     let cfg = config(root.path(), "data");
     let core = Core::start(cfg.clone()).await.unwrap();
-    let by_hand = core.make_backup(false).await.unwrap();
+    let by_hand = core
+        .make_backup(false, MakeBackupRequest::default())
+        .await
+        .unwrap();
     let day = 24 * 60 * 60 * 1000;
     let now = by_hand.created_at;
     assert!(
@@ -848,8 +876,13 @@ async fn automatic_ones_replace_the_oldest() {
         every_days: 1,
         keep: 2,
         folder: folder.to_string_lossy().into_owned(),
+        ..BackupSettings::default()
     };
     core.set_settings(settings.clone()).await.unwrap();
+    // None before the server runs: it would lack users.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(core.backups().await.files.is_empty());
+    core.set_backup_sources(BackupSources::default());
     // Turning them on makes the first one, by itself.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     let first = loop {
@@ -865,7 +898,10 @@ async fn automatic_ones_replace_the_oldest() {
     }
     let hour = 60 * 60 * 1000;
     assert!(!core.back_up_when_due(now + 23 * hour).await.unwrap());
-    let own = core.make_backup(false).await.unwrap();
+    let own = core
+        .make_backup(false, MakeBackupRequest::default())
+        .await
+        .unwrap();
     for _ in 0..3 {
         assert!(core.back_up_when_due(now + 2 * day).await.unwrap());
     }
@@ -894,9 +930,388 @@ async fn automatic_ones_replace_the_oldest() {
             every_days,
             keep,
             folder: folder.into(),
+            ..BackupSettings::default()
         };
         let e = core.set_settings(settings.clone()).await.unwrap_err();
         assert!(matches!(e, CoreError::InvalidRequest(_)), "{e:?}");
     }
     core.shutdown().await.unwrap();
+}
+
+const PASSPHRASE: &str = "correct horse battery";
+
+fn encrypted() -> MakeBackupRequest {
+    MakeBackupRequest {
+        encrypt: Some(true),
+        passphrase: Some(PASSPHRASE.into()),
+        without_secrets: false,
+    }
+}
+
+fn unlock(token: &str, passphrase: &str) -> UnlockBackupRequest {
+    UnlockBackupRequest {
+        token: token.into(),
+        passphrase: passphrase.into(),
+    }
+}
+
+/// An encrypted backup opens with its passphrase alone: one that was typed, or the saved one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_encrypted_backup() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path(), "data");
+    let core = Core::start(cfg.clone()).await.unwrap();
+    seed(&core, &cfg, "Hidden").await;
+    // Without a passphrase, or with a short one, there is none: never one that isn't encrypted.
+    for passphrase in [None, Some("short".to_owned())] {
+        let req = MakeBackupRequest {
+            encrypt: Some(true),
+            passphrase,
+            without_secrets: false,
+        };
+        let e = core.start_backup(req.clone()).unwrap_err();
+        assert!(matches!(e, CoreError::InvalidRequest(_)), "{e:?}");
+        core.make_backup(false, req).await.unwrap_err();
+    }
+    let st = core.backups().await;
+    assert!(st.files.is_empty());
+    assert!(st.error.unwrap().contains("at least 8 characters"));
+
+    let made = core.make_backup(false, encrypted()).await.unwrap();
+    assert!(made.encrypted && made.name.ends_with("Z.zip.age"));
+    assert_eq!(core.backups().await.files, std::slice::from_ref(&made));
+    let folder = PathBuf::from(core.backups().await.folder);
+    // Nothing else is left there, nor where it was put together.
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    let work = cfg.data_dir.join("backup-work");
+    assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+    let bytes = std::fs::read(folder.join(&made.name)).unwrap();
+    for plain in [&b"Hidden"[..], b"manifest.json", b"SQLite"] {
+        assert!(!bytes.windows(plain.len()).any(|w| w == plain));
+    }
+
+    let new = Core::start(config(root.path(), "new")).await.unwrap();
+    let file = core.open_backup(&made.name).await.unwrap();
+    let opened = new.read_backup(file.try_clone().unwrap()).await.unwrap();
+    assert_eq!(opened.preview, None);
+    // Nothing can be done with it yet.
+    let look = PreviewRestoreRequest {
+        token: opened.token.clone(),
+        folders: Vec::new(),
+        settings: false,
+    };
+    assert!(new.preview_restore(look).await.is_err());
+    let e = new.unlock_backup(unlock(&opened.token, "correct horse batterz"));
+    let e = e.await.unwrap_err().to_string();
+    assert!(e.contains("isn't the passphrase"), "{e}");
+    assert!(
+        new.unlock_backup(unlock("other", PASSPHRASE))
+            .await
+            .is_err()
+    );
+    let preview = new.unlock_backup(unlock(&opened.token, PASSPHRASE)).await;
+    let preview = preview.unwrap().preview.unwrap();
+    assert_eq!((preview.torrents, preview.to_add), (1, 1));
+    let st = restore(&new, all(&preview)).await;
+    assert_eq!((st.added, st.error), (1, None));
+
+    // The saved passphrase opens it unasked. It is told to nobody, and is in no backup.
+    let mut settings = new.settings();
+    settings.backup.passphrase = Some(PASSPHRASE.into());
+    settings.backup.encrypt = true;
+    new.set_settings(settings).await.unwrap();
+    let shown = new.settings().redacted();
+    assert_eq!(shown.backup.passphrase, None);
+    assert!(shown.backup.passphrase_set);
+    // Settings sent back as they are shown keep it.
+    new.set_settings(shown).await.unwrap();
+    assert_eq!(
+        new.settings().backup.passphrase.as_deref(),
+        Some(PASSPHRASE)
+    );
+    let opened = new.read_backup(file.try_clone().unwrap()).await.unwrap();
+    assert!(opened.preview.is_some());
+    assert!(
+        new.make_backup(true, MakeBackupRequest::default())
+            .await
+            .unwrap()
+            .encrypted
+    );
+    let open = MakeBackupRequest {
+        encrypt: Some(false),
+        ..MakeBackupRequest::default()
+    };
+    let open = new.make_backup(false, open).await.unwrap();
+    let (_, db) = unpack(new.open_backup(&open.name).await.unwrap(), root.path());
+    let db = std::fs::read(db).unwrap();
+    assert!(
+        !db.windows(PASSPHRASE.len())
+            .any(|w| w == PASSPHRASE.as_bytes())
+    );
+
+    // Changed on the way, it doesn't open at all.
+    let mut bytes = bytes;
+    let at = bytes.len() - 100;
+    bytes[at] ^= 1;
+    let changed = root.path().join("changed");
+    std::fs::write(&changed, bytes).unwrap();
+    let e = new.read_backup(File::open(changed).unwrap()).await;
+    let e = e.unwrap_err().to_string();
+    assert!(e.contains("can't be decrypted"), "{e}");
+    core.shutdown().await.unwrap();
+    new.shutdown().await.unwrap();
+}
+
+fn rule(json: &serde_json::Value) -> RuleSpec {
+    serde_json::from_value(json.clone()).unwrap()
+}
+
+/// Rules come back switched off, know what they took, and take over no file.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rules_come_back_switched_off() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path(), "data");
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let one = seed(&core, &cfg, "One").await;
+    let tv = CreateSpaceRequest {
+        slug: "tv".into(),
+        name: "TV".into(),
+        description: String::new(),
+        settings: SpaceSettings::default(),
+    };
+    let tv = core.create_space(tv).await.unwrap();
+    let releases =
+        json!({ "name": "Releases", "savePath": "new", "alias": { "path": "latest.iso" } });
+    let releases = core
+        .create_rule(DEFAULT_SPACE, rule(&releases))
+        .await
+        .unwrap();
+    assert!(releases.rule.enabled);
+    core.create_rule(tv.id, rule(&json!({ "name": "Shows" })))
+        .await
+        .unwrap();
+    let far = root.path().join("far").to_string_lossy().into_owned();
+    let far = json!({ "name": "Far", "savePath": far });
+    core.create_rule(DEFAULT_SPACE, rule(&far)).await.unwrap();
+    {
+        let db = rusqlite::Connection::open(cfg.data_dir.join("automation.db")).unwrap();
+        db.busy_timeout(Duration::from_secs(10)).unwrap();
+        for (candidate, torrent, state) in [
+            ("here", one.id.as_str(), "active"),
+            ("elsewhere", "00", "active"),
+            ("removed", "01", "gone"),
+            ("failed", "02", "failed"),
+        ] {
+            db.execute(
+                "INSERT INTO rule_items (rule_id, source, candidate_id, title, torrent_id, state,
+                     error, taken_at, updated_at)
+                 VALUES (?1, 'x', ?2, 'A title', ?3, ?4, 'https://t.example/S3CR3T', 1, 1)",
+                rusqlite::params![releases.id, candidate, torrent, state],
+            )
+            .unwrap();
+        }
+    }
+    let backup = back_up(&core).await;
+    core.shutdown().await.unwrap();
+
+    let mut cfg = config(root.path(), "new");
+    cfg.download_dir = root.path().join("other");
+    let new = Core::start(cfg.clone()).await.unwrap();
+    // Here, torrents stay in one folder.
+    let mut space = new.space(DEFAULT_SPACE).unwrap();
+    let old = root.path().join("downloads");
+    space.settings.storage_roots = [&old, &cfg.download_dir]
+        .map(|p| p.to_string_lossy().into_owned())
+        .to_vec();
+    let update = UpdateSpaceRequest {
+        name: space.name,
+        description: space.description,
+        settings: space.settings,
+    };
+    new.update_space(DEFAULT_SPACE, update).await.unwrap();
+    let alias = new.download_dir(DEFAULT_SPACE).join("latest.iso");
+    write(&alias, b"mine");
+
+    let preview = new.read_backup(backup.try_clone().unwrap()).await;
+    let preview = preview.unwrap().preview.unwrap();
+    let mut shown: Vec<_> = preview
+        .rules
+        .iter()
+        .map(|r| {
+            (
+                r.name.as_str(),
+                r.space.as_str(),
+                r.here,
+                r.problem.is_some(),
+            )
+        })
+        .collect();
+    shown.sort_unstable();
+    assert_eq!(
+        shown,
+        [
+            ("Far", "default", false, true),
+            ("Releases", "default", false, false),
+            ("Shows", "tv", false, false)
+        ]
+    );
+    let mut req = all(&preview);
+    // Not unless asked.
+    let st = restore(&new, req.clone()).await;
+    assert_eq!((st.added, st.rules_added), (1, 0));
+    assert!(new.rules(DEFAULT_SPACE).await.unwrap().is_empty());
+    let preview = new.read_backup(backup.try_clone().unwrap()).await;
+    let preview = preview.unwrap().preview.unwrap();
+    (req.token, req.torrents, req.rules) = (preview.token, false, true);
+    let st = restore(&new, req.clone()).await;
+    assert_eq!((st.added, st.rules_added, st.error), (0, 2, None));
+    assert_eq!(st.problems.len(), 1, "{:?}", st.problems);
+    assert_eq!(st.problems[0].name, "Far");
+
+    let rules = new.rules(DEFAULT_SPACE).await.unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!((&rules[0].id, rules[0].rule.enabled), (&releases.id, false));
+    let mut items: Vec<_> = rules[0]
+        .items
+        .iter()
+        .map(|i| (i.candidate_id.as_str(), i.error.as_deref()))
+        .collect();
+    items.sort_unstable();
+    assert_eq!(items, [("here", None), ("removed", None)]);
+    // The space came with its rule.
+    let tv = new.space_by_slug("tv").unwrap();
+    let shows = new.rules(tv.id).await.unwrap();
+    assert_eq!((shows.len(), shows[0].rule.enabled), (1, false));
+    assert_eq!(std::fs::read(&alias).unwrap(), b"mine");
+
+    // Again: they are here, and stay as they are.
+    let mut mine = rules[0].rule.clone();
+    mine.name = "Changed here".into();
+    new.update_rule(DEFAULT_SPACE, &releases.id, mine)
+        .await
+        .unwrap();
+    let preview = new.read_backup(backup).await.unwrap().preview.unwrap();
+    assert_eq!(preview.rules.iter().filter(|r| r.here).count(), 2);
+    req.token = preview.token;
+    let st = restore(&new, req).await;
+    assert_eq!((st.rules_added, st.error), (0, None));
+    let rules = new.rules(DEFAULT_SPACE).await.unwrap();
+    assert_eq!(rules[0].rule.name, "Changed here");
+    new.shutdown().await.unwrap();
+}
+
+/// A backup made without secrets has none, wherever they were, and what needs one waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_passwords_and_passkeys() {
+    const KEY: &str = "0123456789abcdef0123456789abcdef";
+    const SECRETS: [&str; 7] = [
+        KEY,
+        "abcdef0123456789",
+        "proxy-pw-5ecret",
+        "unpack-pw-5ecret",
+        "archive-pw-5ecret",
+        "list-pw-5ecret",
+        "web-pw-5ecret",
+    ];
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path(), "data");
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let public = seed(&core, &cfg, "Public").await;
+    let mut b = TorrentBuilder::new("Private", Version::V1)
+        .piece_length(16 * 1024)
+        .private(true)
+        .tracker_tier(vec![format!("http://127.0.0.1:9/{KEY}/announce")])
+        .web_seed("http://me:web-pw-5ecret@127.0.0.1:9/files")
+        .comment(format!("https://t.example/details?id=5&passkey={KEY}"));
+    for (path, bytes) in files("Private") {
+        let parts: Vec<&str> = path.split('/').skip(1).collect();
+        b = b.file(FileSource::from_bytes(&parts, bytes));
+    }
+    put(&cfg.download_dir, "Private");
+    let bytes = b.build().unwrap();
+    let private = AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+    });
+    let private = k(&core.add(DEFAULT_SPACE, private).await.unwrap());
+    seeds(&core, &private).await;
+    core.set_archive_password(&private, Some("archive-pw-5ecret".into()))
+        .await
+        .unwrap();
+    let mut settings = core.settings();
+    settings.proxy.host = "proxy.example".into();
+    settings.proxy.username = "me".into();
+    settings.proxy.password = Some("proxy-pw-5ecret".into());
+    settings.unpack_passwords = Some(vec!["unpack-pw-5ecret".into()]);
+    settings.blocklist.source = "https://me:list-pw-5ecret@lists.example/a.gz".into();
+    settings.new_torrent_trackers = vec![vec!["http://127.0.0.1:9/abcdef0123456789/a".into()]];
+    core.set_settings(settings.clone()).await.unwrap();
+
+    let without = MakeBackupRequest {
+        without_secrets: true,
+        ..MakeBackupRequest::default()
+    };
+    let made = core.make_backup(false, without).await.unwrap();
+    assert!(made.without_secrets && !made.encrypted);
+    // It doesn't stand in for a whole one.
+    let mut daily = settings.clone();
+    daily.backup.every_days = 1;
+    core.set_settings(daily).await.unwrap();
+    assert!(core.back_up_when_due(made.created_at + 1).await.unwrap());
+    let file = core.open_backup(&made.name).await.unwrap();
+    let has = |file: &File, what: &str| {
+        let mut zip = zip::ZipArchive::new(file.try_clone().unwrap()).unwrap();
+        (0..zip.len()).any(|i| {
+            let mut bytes = Vec::new();
+            zip.by_index(i).unwrap().read_to_end(&mut bytes).unwrap();
+            bytes.windows(what.len()).any(|w| w == what.as_bytes())
+        })
+    };
+    let whole = back_up(&core).await;
+    for secret in SECRETS {
+        assert!(has(&whole, secret), "the test looks for the wrong {secret}");
+        assert!(!has(&file, secret), "{secret} is in it");
+    }
+    core.shutdown().await.unwrap();
+
+    // On a server with the same proxy and its own passwords.
+    let new = Core::start(config(root.path(), "new")).await.unwrap();
+    settings.proxy.password = Some("password of this server".into());
+    settings.unpack_passwords = Some(vec!["here".into()]);
+    settings.networks = new.settings().networks;
+    settings.max_connections = 77;
+    new.set_settings(settings).await.unwrap();
+    let preview = new.read_backup(file).await.unwrap().preview.unwrap();
+    assert!(preview.without_secrets);
+    assert_eq!((preview.to_add, preview.without_passkeys), (2, 1));
+    assert_eq!(preview.settings, ["maxConnections"]);
+    let mut req = all(&preview);
+    req.settings = true;
+    let st = restore(&new, req).await;
+    assert_eq!((st.added, st.without_passkeys, st.error), (2, 1, None));
+    let now = new.settings();
+    assert_ne!(now.max_connections, 77);
+    assert_eq!(
+        now.proxy.password.as_deref(),
+        Some("password of this server")
+    );
+    assert_eq!(now.unpack_passwords.unwrap(), ["here"]);
+    assert!(now.blocklist.source.contains("list-pw-5ecret"));
+    assert!(now.new_torrent_trackers[0][0].contains("abcdef0123456789"));
+    seeds(&new, &public).await;
+    let paused = new.store().get(&private).unwrap();
+    assert_eq!(paused.state, TorrentState::Paused);
+    // Its passkey is put back like any other is changed.
+    let known = new.tracker_passkeys(DEFAULT_SPACE);
+    assert_eq!((known.len(), known[0].torrents), (1, 1));
+    let back = ReplacePasskeyRequest {
+        id: known[0].id.clone(),
+        new_passkey: KEY.into(),
+    };
+    new.replace_tracker_passkey(DEFAULT_SPACE, back)
+        .await
+        .unwrap();
+    let trackers = new.detail(&private).await.unwrap().trackers;
+    let trackers = format!("{trackers:?}");
+    assert!(!trackers.contains("LEFTOUT"), "{trackers}");
+    new.shutdown().await.unwrap();
 }
