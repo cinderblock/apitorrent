@@ -63,7 +63,7 @@ export function MemoryStatus() {
   };
   return (
     <Tip
-      label={next ? t`${text}. Details; press to show ${next}` : t`${text}. Details`}
+      label={next ? t`${text}. Details; press to show memory for ${next}` : t`${text}. Details`}
       className="memory-tip"
       buttonClassName="memory-seg"
       onPress={next ? press : undefined}
@@ -139,7 +139,7 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
       <span>
         <Trans>
           Pieces being downloaded use {ph({ piecesUsed: formatBytes(usage.piecesUsed) })} of the server&apos;s {ph({ piecesLimit: formatBytes(usage.piecesLimit) })}{" "}
-          limit.
+          memory limit.
         </Trans>
       </span>
       <span className="muted memory-hint">
@@ -150,7 +150,7 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
         </Trans>
         {usage.shared && ` ${t`A torrent in more than one space counts in each, but is only kept in memory once.`}`}
       </span>
-      {nextName && <span className="muted memory-hint"><Trans>Click to show {nextName}.</Trans></span>}
+      {nextName && <span className="muted memory-hint"><Trans>Click to show memory for {nextName}.</Trans></span>}
     </span>
   );
 }

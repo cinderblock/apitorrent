@@ -57,7 +57,7 @@ export function memoryText(m: MemoryUsage, mode: MemoryMode): string {
 
 /** What a click switches to, in words. */
 export function otherModeName(m: MemoryUsage, mode: MemoryMode): string {
-  return mode === "all" ? m.spaces[0] ? t`only ${{ space: m.spaces[0].name }}` : t`only this space` : t`all of apitorrent`;
+  return mode === "all" ? m.spaces[0] ? m.spaces[0].name : t`this space` : t`all of apitorrent`;
 }
 
 /** A space's figures, as the hover's columns show them. */

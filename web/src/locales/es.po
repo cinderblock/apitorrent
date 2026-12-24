@@ -1392,8 +1392,8 @@ msgid "{text}. Details"
 msgstr "{text}. Detalles"
 
 #: src/components/MemoryStatus.tsx
-msgid "{text}. Details; press to show {next}"
-msgstr "{text}. Detalles; pulsar para mostrar {next}"
+msgid "{text}. Details; press to show memory for {next}"
+msgstr "{text}. Detalles; pulsar para mostrar la memoria de {next}"
 
 #: src/components/ThemePicker.tsx
 msgid "{theme}. Click for: {next}"
@@ -3701,10 +3701,13 @@ msgstr "Clic para cambiar a: {next}"
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "Un clic solo selecciona. El doble clic abre el torrent en su propia ventana."
 
-#: src/components/MemoryStatus.tsx
 #: src/components/StorageStatus.tsx
 msgid "Click to show {nextName}."
 msgstr "Clic para mostrar {nextName}."
+
+#: src/components/MemoryStatus.tsx
+msgid "Click to show memory for {nextName}."
+msgstr "Clic para mostrar la memoria de {nextName}."
 
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
@@ -8943,10 +8946,6 @@ msgstr "Token de un solo uso de <0>apitorrentd register-device</0>, o del regist
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
 msgstr "Los que ya están en el espacio o no se pueden importar no se pueden marcar."
 
-#: src/components/memory.ts
-msgid "only {space}"
-msgstr "solo {space}"
-
 #: src/users/UsersPage.tsx
 msgid "Only a server admin manages users."
 msgstr "Solo un administrador del servidor administra los usuarios."
@@ -9011,10 +9010,6 @@ msgstr "Solo se conservan las líneas más nuevas, aquí desde {when} <0>({utc})
 #: src/settings/WebNetworkCard.tsx
 msgid "Only these interfaces"
 msgstr "Solo estas interfaces"
-
-#: src/components/memory.ts
-msgid "only this space"
-msgstr "solo este espacio"
 
 #: src/settings/NewsServersCard.tsx
 msgid "Only used for parts other servers don't have. Good for an account with a data limit."
@@ -9628,8 +9623,8 @@ msgid "Pieces {first} to {last}"
 msgstr "Piezas {first} a {last}"
 
 #: src/components/MemoryStatus.tsx
-msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} limit."
-msgstr "Las piezas que se están descargando usan {piecesUsed} del límite de {piecesLimit} del servidor."
+msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} memory limit."
+msgstr "Las piezas que se están descargando usan {piecesUsed} del límite de memoria de {piecesLimit} del servidor."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Pin key"
@@ -13227,6 +13222,10 @@ msgstr "Esta sesión termina, como muy tarde, el <0/>."
 #: src/settings/RoutesCard.tsx
 msgid "This shows the saved settings. Save your changes to see them here."
 msgstr "Muestra los ajustes guardados. Los cambios se verán aquí al guardarlos."
+
+#: src/components/memory.ts
+msgid "this space"
+msgstr "este espacio"
 
 #: src/settings/SettingsPage.tsx
 msgid "This space"

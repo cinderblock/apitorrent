@@ -37,3 +37,6 @@ may see.
       "everything else" (a closed list misleads when hidden spaces are in it), and that a
       shared torrent is in memory once. Not taken: new screen reader labels (the disk
       segment has the same pattern) and another title than "All of apitorrent"
+- [x] A second Gemini pass (arrived 2026-12-23) on copy since reworked: still applied "Click
+      to show memory for TV." (plain "show only TV" read like filtering the list) and "256 MiB
+      memory limit" (the tooltip never said memory); translations refilled in every language

@@ -1392,7 +1392,7 @@ msgid "{text}. Details"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
-msgid "{text}. Details; press to show {next}"
+msgid "{text}. Details; press to show memory for {next}"
 msgstr ""
 
 #: src/components/ThemePicker.tsx
@@ -3701,9 +3701,12 @@ msgstr ""
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr ""
 
-#: src/components/MemoryStatus.tsx
 #: src/components/StorageStatus.tsx
 msgid "Click to show {nextName}."
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Click to show memory for {nextName}."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -8943,10 +8946,6 @@ msgstr ""
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
 msgstr ""
 
-#: src/components/memory.ts
-msgid "only {space}"
-msgstr ""
-
 #: src/users/UsersPage.tsx
 msgid "Only a server admin manages users."
 msgstr ""
@@ -9010,10 +9009,6 @@ msgstr ""
 #: src/settings/NetworkCard.tsx
 #: src/settings/WebNetworkCard.tsx
 msgid "Only these interfaces"
-msgstr ""
-
-#: src/components/memory.ts
-msgid "only this space"
 msgstr ""
 
 #: src/settings/NewsServersCard.tsx
@@ -9628,7 +9623,7 @@ msgid "Pieces {first} to {last}"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
-msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} limit."
+msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} memory limit."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -13226,6 +13221,10 @@ msgstr ""
 
 #: src/settings/RoutesCard.tsx
 msgid "This shows the saved settings. Save your changes to see them here."
+msgstr ""
+
+#: src/components/memory.ts
+msgid "this space"
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
