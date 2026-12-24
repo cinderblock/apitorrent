@@ -17,7 +17,7 @@ use tokio::sync::{Semaphore, broadcast};
 
 use apitorrent_plugin_api::AppEvent;
 use apitorrent_types::TorrentSummary;
-use apitorrent_types::downloads::DownloadSummary;
+use apitorrent_types::downloads::{DownloadKind, DownloadSummary};
 use apitorrent_types::programs::ProgramsStatus;
 use apitorrent_types::spaces::SpaceId;
 
@@ -164,7 +164,10 @@ impl From<TorrentSummary> for Subject {
 impl From<DownloadSummary> for Subject {
     fn from(d: DownloadSummary) -> Self {
         Self {
-            kind: "file",
+            kind: match d.kind {
+                DownloadKind::Link => "file",
+                DownloadKind::Usenet => "usenet",
+            },
             space: d.space,
             path: joined(&d.save_path, &d.name),
             id: d.id,
@@ -389,6 +392,7 @@ mod tests {
         let file = DownloadSummary {
             id: "0f".into(),
             space: 1,
+            kind: apitorrent_types::downloads::DownloadKind::Link,
             name: "a (2).iso".into(),
             host: "files.example".into(),
             state: DownloadState::Complete,
@@ -396,6 +400,7 @@ mod tests {
             message: None,
             size: Some(5),
             done: 5,
+            step_done: None,
             download_rate: 0,
             save_path: format!("{ROOT}files"),
             label: Some("iso".into()),

@@ -14,9 +14,9 @@ use utoipa_axum::routes;
 
 use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::downloads::{
-    AddDownloadRequest, AddDownloadResponse, DownloadLink, DownloadLoginRequest, DownloadSummary,
-    EditDownloadRequest, InspectLinkRequest, LinkPreview, ResumeDownloadRequest, SaveLoginRequest,
-    SavedLogin,
+    AddDownloadRequest, AddDownloadResponse, DownloadLink, DownloadLoginRequest,
+    DownloadPasswordRequest, DownloadSummary, EditDownloadRequest, InspectLinkRequest, LinkPreview,
+    ResumeDownloadRequest, SaveLoginRequest, SavedLogin,
 };
 use apitorrent_types::spaces::SpaceRole;
 
@@ -32,6 +32,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(pause))
         .routes(routes!(resume))
         .routes(routes!(sign_in))
+        .routes(routes!(set_password))
         .routes(routes!(link))
         .routes(routes!(logins, save_login, forget_login))
 }
@@ -51,7 +52,9 @@ async fn list(State(s): State<AppState>, here: Here) -> Json<Vec<DownloadSummary
 /// Download what a link leads to.
 ///
 /// A file is downloaded, and goes on where it was after an interruption. A `.torrent` file or
-/// a magnet link is added as a torrent. When the server wants credentials, the answer is 422
+/// a magnet link is added as a torrent. An `.nzb` file, from the link or in `nzb`, starts a
+/// download of what it lists; with no news server set up, that is refused with 422
+/// `no_news_server`. When the server wants credentials, the answer is 422
 /// `needs_login`: send the same request with `login`. A web page is refused with 422
 /// `web_page`, unless `webPage` is true.
 #[utoipa::path(
@@ -70,7 +73,7 @@ async fn add(
     Ok((StatusCode::CREATED, Json(added)))
 }
 
-/// See what a link leads to, without downloading it.
+/// See what a link leads to, or what an NZB file lists, without downloading it.
 ///
 /// It fails as adding the link does, except that a web page is described, not refused.
 #[utoipa::path(
@@ -198,6 +201,26 @@ async fn sign_in(
 ) -> ApiResult<StatusCode> {
     s.core
         .sign_in_download(here.id(), &id, req.login, req.save)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Give a Usenet post the password of its archives, and try again.
+#[utoipa::path(
+    put,
+    path = "/downloads/{id}/password",
+    operation_id = "setDownloadPassword",
+    tag = "Downloads",
+    responses((status = 204))
+)]
+async fn set_password(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<DownloadPasswordRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .set_download_password(here.id(), &id, req.password)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

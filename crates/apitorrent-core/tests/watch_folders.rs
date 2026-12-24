@@ -7,7 +7,9 @@ use apitorrent_core::watch_folders::Pace;
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
+use apitorrent_types::downloads::DownloadKind;
 use apitorrent_types::spaces::CreateSpaceRequest;
+use apitorrent_types::usenet::SaveNewsServer;
 use apitorrent_types::watch::{AfterAdding, WatchFolder, WatchedState};
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -220,6 +222,40 @@ async fn a_magnet_file_adds_each_of_its_links() {
     std::fs::write(dir.join("two.magnet"), text).unwrap();
     until("it is dealt with", || dir.join("two.magnet.added").exists()).await;
     assert_eq!(torrents(&core).len(), 2);
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_nzb_file_becomes_a_download() {
+    let root = tempfile::tempdir().unwrap();
+    let core = Core::start(config(root.path())).await.unwrap();
+    let (dir, mut watched) = folder(root.path(), "in");
+    watched.options.label = Some("tv".into());
+    watched.options.paused = true;
+    let nzb = "<nzb><file subject='x'><segments><segment number='1'>a@b</segment></segments>\
+               </file></nzb>";
+    std::fs::write(dir.join("A show.nzb"), nzb).unwrap();
+    std::fs::write(dir.join("half.nzb"), &nzb[..30]).unwrap();
+    watch(&core, QUICK, vec![watched]).await.unwrap();
+
+    // It waits for a news server to download from.
+    until("it says why", || {
+        matches!(state(&core, "A show.nzb"), Some((WatchedState::Retrying, Some(why)))
+            if why.contains("Usenet server"))
+    })
+    .await;
+    let server = SaveNewsServer {
+        host: "news.example.com".into(),
+        ..SaveNewsServer::default()
+    };
+    core.add_news_server(server).await.unwrap();
+    until("it is added", || core.downloads(None).len() == 1).await;
+    let d = &core.downloads(None)[0];
+    assert_eq!((&*d.name, d.kind), ("A show", DownloadKind::Usenet));
+    assert_eq!(d.label.as_deref(), Some("tv"));
+    until("it is renamed", || dir.join("A show.nzb.added").exists()).await;
+    // This one may still be arriving.
+    assert!(dir.join("half.nzb").exists());
     core.shutdown().await.unwrap();
 }
 

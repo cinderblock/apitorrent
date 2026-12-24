@@ -77,7 +77,23 @@
           },
           "name": {
             "default": null,
-            "description": "Another name for the file than the server gives it. A torrent keeps its own.",
+            "description": "Another name for the file than the server gives it, or for the folder of a Usenet post.\nA torrent keeps its own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nzb": {
+            "default": null,
+            "description": "An `.nzb` file, in base64, instead of a link: download what it lists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "default": null,
+            "description": "The password of the archives in a Usenet post. Tried after the one in the NZB file, and\nbefore those in the settings. Forgotten when the download is done.",
             "type": [
               "string",
               "null"
@@ -109,7 +125,7 @@
           },
           "url": {
             "default": "",
-            "description": "A link to a file, a `.torrent` file, or a magnet link. It may have a user name and a\npassword in it.",
+            "description": "A link to a file, a `.torrent` file, an `.nzb` file, or a magnet link. It may have a\nuser name and a password in it. Empty with `nzb`.",
             "type": "string"
           },
           "webPage": {
@@ -124,7 +140,7 @@
         "description": "What a link led to.",
         "oneOf": [
           {
-            "description": "A file, which is a download now.",
+            "description": "A file or a Usenet post, which is a download now.",
             "properties": {
               "id": {
                 "type": "string"
@@ -662,6 +678,17 @@
         "properties": {
           "id": {
             "$ref": "#/components/schemas/String"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Added": {
+        "properties": {
+          "id": {
+            "type": "string"
           }
         },
         "required": [
@@ -4545,6 +4572,14 @@
         },
         "type": "object"
       },
+      "DownloadKind": {
+        "description": "Where a download comes from.",
+        "enum": [
+          "link",
+          "usenet"
+        ],
+        "type": "string"
+      },
       "DownloadLink": {
         "description": "`GET /downloads/{id}/link`.",
         "properties": {
@@ -4573,6 +4608,19 @@
         ],
         "type": "object"
       },
+      "DownloadPasswordRequest": {
+        "description": "`PUT /downloads/{id}/password`.",
+        "properties": {
+          "password": {
+            "description": "The password of the archives in a Usenet post. It is never given back.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
       "DownloadProblem": {
         "description": "Why a download stopped.",
         "enum": [
@@ -4580,6 +4628,10 @@
           "webPage",
           "refused",
           "checksum",
+          "newsServer",
+          "incomplete",
+          "needsPassword",
+          "cantUnpack",
           "disk"
         ],
         "type": "string"
@@ -4612,6 +4664,8 @@
         "enum": [
           "downloading",
           "retrying",
+          "checking",
+          "unpacking",
           "queued",
           "paused",
           "complete",
@@ -4650,11 +4704,14 @@
             "type": "boolean"
           },
           "host": {
-            "description": "The server it comes from. The link itself may hold a secret: only those who may change\nthe download can ask for it.",
+            "description": "The server it comes from, empty for a Usenet post. The link itself may hold a secret: only those who may change\nthe download can ask for it.",
             "type": "string"
           },
           "id": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DownloadKind"
           },
           "label": {
             "type": [
@@ -4670,7 +4727,7 @@
             ]
           },
           "name": {
-            "description": "The file's name.",
+            "description": "The name of the file, or of the folder a Usenet post gets.",
             "type": "string"
           },
           "problem": {
@@ -4712,6 +4769,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/DownloadState"
+          },
+          "stepDone": {
+            "description": "How much of the checking or unpacking is done, from 0 to 1.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "tags": {
             "items": {
@@ -6610,9 +6675,18 @@
         "type": "string"
       },
       "InspectLinkRequest": {
-        "description": "`POST /downloads/inspect`: what does a link lead to?",
+        "description": "`POST /downloads/inspect`: what does a link lead to, or what does an NZB file list?",
         "properties": {
+          "file": {
+            "default": null,
+            "description": "What the `.nzb` file is called: often the best name for what it lists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "login": {
+            "default": null,
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ServerLogin",
@@ -6623,13 +6697,20 @@
               }
             ]
           },
+          "nzb": {
+            "default": null,
+            "description": "An `.nzb` file, in base64, instead of a link.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "url": {
+            "default": "",
+            "description": "Empty with `nzb`.",
             "type": "string"
           }
         },
-        "required": [
-          "url"
-        ],
         "type": "object"
       },
       "InspectTorrentRequest": {
@@ -7356,6 +7437,45 @@
             "required": [
               "name",
               "webPage",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An NZB file. Add what it lists with the same link, or with `nzb`.",
+            "properties": {
+              "files": {
+                "description": "How many files it lists, those for repairs left out.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "usenet"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nzb": {
+                "description": "The NZB file that a link led to, in base64. `null` for one that was sent.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size": {
+                "description": "About how large they are together.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "files",
+              "size",
               "kind"
             ],
             "type": "object"
@@ -8439,6 +8559,81 @@
           "peerPort",
           "reachability"
         ],
+        "type": "object"
+      },
+      "NewsServer": {
+        "description": "A news server, without its password.",
+        "properties": {
+          "connections": {
+            "description": "The most connections at once.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "host": {
+            "description": "A name or an IP address.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "passwordSet": {
+            "description": "There is a password. It is never given back.",
+            "type": "boolean"
+          },
+          "port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "priority": {
+            "description": "Servers with a lower number are asked first; the others only for what those don't have.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problem": {
+            "description": "Why it isn't used right now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tls": {
+            "description": "Connections are encrypted, and the server's certificate is checked.",
+            "type": "boolean"
+          },
+          "username": {
+            "description": "Empty for a server that asks for none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "port",
+          "tls",
+          "username",
+          "passwordSet",
+          "connections",
+          "priority",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "NewsServerTest": {
+        "properties": {
+          "problem": {
+            "description": "Why it doesn't work. `null` when it does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "PackOrigin": {
@@ -10913,6 +11108,56 @@
         ],
         "type": "object"
       },
+      "SaveNewsServer": {
+        "description": "`POST /news-servers` and `PUT /news-servers/{id}`.",
+        "properties": {
+          "connections": {
+            "default": 10,
+            "description": "The most connections at once. Providers say how many an account may have.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
+          "host": {
+            "default": "",
+            "type": "string"
+          },
+          "password": {
+            "default": null,
+            "description": "Without it, the server keeps the password it has. It needs a new one when `host` or\n`port` changes, or when `tls` is turned off: a saved password goes nowhere else.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "port": {
+            "default": 563,
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "priority": {
+            "default": 0,
+            "description": "Servers with a lower number are asked first; the others only for what those don't have.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tls": {
+            "default": true,
+            "type": "boolean"
+          },
+          "username": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SavedFilter": {
         "description": "Filters saved under a name.",
         "properties": {
@@ -12052,6 +12297,10 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "usenet": {
+            "$ref": "#/components/schemas/UsenetSettings",
+            "description": "What happens to Usenet posts once they are downloaded."
           },
           "watchFolders": {
             "description": "Folders on the server whose `.torrent` and `.magnet` files are added.",
@@ -13300,6 +13549,25 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "TestNewsServer": {
+        "description": "`POST /news-servers/test`: connect to a server, and sign in.",
+        "properties": {
+          "id": {
+            "description": "The saved server whose password to use when `server` has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server": {
+            "$ref": "#/components/schemas/SaveNewsServer"
+          }
+        },
+        "required": [
+          "server"
+        ],
         "type": "object"
       },
       "TextMatch": {
@@ -15282,6 +15550,22 @@
           "removeDeleteFiles"
         ],
         "type": "string"
+      },
+      "UsenetSettings": {
+        "description": "What happens to posts once they are downloaded. They are always checked and repaired when\nthey come with PAR2 files.",
+        "properties": {
+          "keepArchives": {
+            "default": false,
+            "description": "Keep the archives that were unpacked, and the PAR2 files. Otherwise they are deleted\nonce everything is unpacked.",
+            "type": "boolean"
+          },
+          "unpack": {
+            "default": true,
+            "description": "Unpack their archives.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "UserInfo": {
         "properties": {
@@ -17846,7 +18130,7 @@
         ]
       },
       "post": {
-        "description": "A file is downloaded, and goes on where it was after an interruption. A `.torrent` file or\na magnet link is added as a torrent. When the server wants credentials, the answer is 422\n`needs_login`: send the same request with `login`. A web page is refused with 422\n`web_page`, unless `webPage` is true.",
+        "description": "A file is downloaded, and goes on where it was after an interruption. A `.torrent` file or\na magnet link is added as a torrent. An `.nzb` file, from the link or in `nzb`, starts a\ndownload of what it lists; with no news server set up, that is refused with 422\n`no_news_server`. When the server wants credentials, the answer is 422\n`needs_login`: send the same request with `login`. A web page is refused with 422\n`web_page`, unless `webPage` is true.",
         "operationId": "addDownload",
         "requestBody": {
           "content": {
@@ -17922,7 +18206,7 @@
             "description": "It didn't work."
           }
         },
-        "summary": "See what a link leads to, without downloading it.",
+        "summary": "See what a link leads to, or what an NZB file lists, without downloading it.",
         "tags": [
           "Downloads"
         ]
@@ -18109,6 +18393,51 @@
           }
         },
         "summary": "Give a download other credentials, and try again.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/password": {
+      "put": {
+        "operationId": "setDownloadPassword",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Give a Usenet post the password of its archives, and try again.",
         "tags": [
           "Downloads"
         ]
@@ -20465,6 +20794,203 @@
         "summary": "Undo a change of network interfaces that is on trial.",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/news-servers": {
+      "get": {
+        "description": "Server admins only.",
+        "operationId": "listNewsServers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NewsServer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The news servers, those asked first at the top.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "post": {
+        "description": "Server admins only. Downloads that stopped because no server worked go on.",
+        "operationId": "addNewsServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNewsServer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Added"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Add a news server.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/news-servers/test": {
+      "post": {
+        "description": "Server admins only. Nothing is saved.",
+        "operationId": "testNewsServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestNewsServer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsServerTest"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Connect to a news server and sign in, to see whether it works.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/news-servers/{id}": {
+      "delete": {
+        "description": "Server admins only.",
+        "operationId": "removeNewsServer",
+        "parameters": [
+          {
+            "description": "The news server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Remove a news server, and its password.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "put": {
+        "description": "Server admins only. Without `password` it keeps the one it has.",
+        "operationId": "changeNewsServer",
+        "parameters": [
+          {
+            "description": "The news server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNewsServer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Change a news server.",
+        "tags": [
+          "Downloads"
         ]
       }
     },

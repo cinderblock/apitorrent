@@ -1,4 +1,4 @@
-//! Watch folders: folders on the server whose `.torrent` and `.magnet` files are added.
+//! Watch folders: folders on the server whose `.torrent`, `.magnet`, and `.nzb` files are added.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

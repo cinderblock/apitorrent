@@ -25,6 +25,7 @@ import type { TopFolder } from "./TopFolder";
 import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { Unpack } from "./Unpack";
+import type { UsenetSettings } from "./UsenetSettings";
 import type { WatchFolder } from "./WatchFolder";
 import type { WebRtcSettings } from "./WebRtcSettings";
 
@@ -113,6 +114,10 @@ unpackPasswords?: Array<string>,
  * Read-only: how many passwords are stored. Ignored in updates.
  */
 unpackPasswordCount: number, 
+/**
+ * What happens to Usenet posts once they are downloaded.
+ */
+usenet: UsenetSettings, 
 /**
  * Where new torrents' files are, and what they are called, until they are complete.
  */

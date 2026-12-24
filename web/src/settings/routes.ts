@@ -169,7 +169,7 @@ export function trafficTitle(k: Traffic): string {
     case "trackers":
       return t({ message: "Trackers", context: "kind of traffic" });
     case "links":
-      return t`Files from links`;
+      return t`Links and Usenet`;
     case "requests":
       return t`Feeds and plugins`;
     case "incoming":
@@ -206,7 +206,7 @@ export function trafficAbout(k: Traffic): string {
     case "trackers":
       return t`Announces to trackers, and the peers they answer with.`;
     case "links":
-      return t`Files downloaded from links, and torrents added by a link to a .torrent file.`;
+      return t`Files downloaded from links and Usenet, and torrents added by a link to a .torrent file.`;
     case "requests":
       return t`Feeds, what plugins fetch and email, the blocklist, and the country database. Services on your own network are reached directly.`;
     case "incoming":

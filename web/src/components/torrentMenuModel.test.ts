@@ -334,7 +334,7 @@ test("a pack is offered for an episode, and for several torrents", () => {
 describe("a download that isn't a torrent", () => {
   const file = (state: "downloading" | "complete") =>
     downloadRow({
-      id: "00ff00ff00ff00ff", space: 1, name: "disc.iso", host: "files.example", state, problem: null, message: null, size: 10, done: 5,
+      id: "00ff00ff00ff00ff", space: 1, kind: "link", name: "disc.iso", host: "files.example", state, problem: null, message: null, size: 10, done: 5, stepDone: null,
       downloadRate: 0, savePath: "/downloads", label: null, tags: [], queuePosition: 0, forced: false, rateLimit: 0, addedAt: 1, completedAt: null,
     });
   const ids = (torrents: TorrentSummary[]) =>

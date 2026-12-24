@@ -27,6 +27,7 @@ struct Line {
     /// Bytes a second; 0: it is cut.
     speed: watch::Sender<u32>,
     carried: Arc<AtomicU64>,
+    connections: Arc<AtomicU64>,
 }
 
 impl Line {
@@ -37,10 +38,13 @@ impl Line {
             url: format!("http://{}", listener.local_addr().unwrap()),
             speed: watch::Sender::new(speed),
             carried: Arc::default(),
+            connections: Arc::default(),
         };
         let (speed, carried) = (line.speed.subscribe(), line.carried.clone());
+        let connections = line.connections.clone();
         tokio::spawn(async move {
             while let Ok((c, _)) = listener.accept().await {
+                connections.fetch_add(1, Ordering::Relaxed);
                 if *speed.borrow() > 0 {
                     let (to, speed, carried) = (to.clone(), speed.clone(), carried.clone());
                     tokio::spawn(async move { carry(c, &to, speed, &carried).await });
@@ -289,6 +293,24 @@ async fn a_film_that_is_only_looked_at_is_not_downloaded() {
     h.tv.stop().await;
 }
 
+/// A player that is faster than the connection waits for every bit, and the film still comes
+/// in one go: a request that is broken off loses what was on its way.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_slow_connection_carries_nothing_twice() {
+    let h = Home::new(30 * MB).await;
+    h.line.speed.send_replace(4_000_000);
+    let connections = || h.line.connections.load(Ordering::Relaxed);
+    let before = connections();
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    assert!(player.take(h.film.len()).await == h.film);
+    let new = connections() - before;
+    // The film's own, and one for each of its folder's others.
+    assert!(new <= 6, "{new} connections");
+    let carried = h.line.carried();
+    assert!(carried < 32 * MB, "{carried}");
+    h.tv.stop().await;
+}
+
 /// Skipping ahead doesn't wait for all that is skipped.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_jump_comes_first() {
@@ -325,7 +347,12 @@ async fn turning_it_off_while_a_film_plays() {
     s.media.cache.enabled = false;
     h.home.core.set_settings(s).await.unwrap();
     until(&h.home.core, |s| s.folder.is_none()).await;
-    assert!(!PathBuf::from(folder).exists());
+    // They are off at once, and deleted right after.
+    let end = Instant::now() + Duration::from_secs(30);
+    while PathBuf::from(&folder).exists() {
+        assert!(Instant::now() < end, "{folder} is still there");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     got.extend(player.take(h.film.len() - got.len()).await);
     assert!(got == h.film);
     h.tv.stop().await;

@@ -46,6 +46,9 @@ export function isResumable(row: TorrentSummary): boolean {
 const STATE: Record<DownloadSummary["state"], TorrentState> = {
   downloading: "downloading",
   retrying: "downloading",
+  checking: "checking",
+  // `stateLabel` tells it from checking.
+  unpacking: "checking",
   queued: "queued",
   paused: "paused",
   // It does nothing any more. `isPaused` and `matchesFilter` know that it isn't paused.
@@ -53,8 +56,13 @@ const STATE: Record<DownloadSummary["state"], TorrentState> = {
   error: "error",
 };
 
+/** How much of it is done, from 0 to 1: of the step a Usenet post is at, once it is all here. */
+function progressOf(d: DownloadSummary): number {
+  if (d.state === "complete") return 1;
+  return d.stepDone ?? (d.size ? Math.min(1, d.done / d.size) : 0);
+}
+
 export function downloadRow(d: DownloadSummary): TorrentSummary {
-  const complete = d.state === "complete";
   const row: DownloadRow = {
     download: d,
     id: PREFIX + d.id,
@@ -68,7 +76,7 @@ export function downloadRow(d: DownloadSummary): TorrentSummary {
     infoHashV1: null,
     infoHashV2: null,
     state: STATE[d.state],
-    progress: complete ? 1 : d.size ? Math.min(1, d.done / d.size) : 0,
+    progress: progressOf(d),
     size: d.size ?? d.done,
     piecesHave: 0,
     piecesTotal: 0,

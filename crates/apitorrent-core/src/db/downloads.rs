@@ -1,27 +1,37 @@
 //! Downloads that aren't torrents, and the credentials saved for servers.
 
+use std::io::{Read as _, Write as _};
+
 use apitorrent_fetch::{Login, Origin, Saved};
-use apitorrent_types::downloads::DownloadProblem;
+use apitorrent_types::downloads::{DownloadKind, DownloadProblem};
 use apitorrent_types::spaces::SpaceId;
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::Database;
+use crate::usenet::NewsServerRow;
 
 /// A download, as it is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DownloadRow {
     pub id: String,
     pub space: SpaceId,
-    /// The link, without a user name and password.
+    pub kind: DownloadKind,
+    /// The link, without a user name and password. Empty for a Usenet post.
     pub url: String,
     pub name: String,
     /// The folder it goes to.
     pub save_path: String,
-    /// The unfinished file; the finished one once `completed_at` is set.
+    /// The unfinished file; the finished one once `completed_at` is set. A folder for a
+    /// Usenet post.
     pub file: String,
+    /// The names of the files in the folder of a finished Usenet post.
+    pub files: Vec<String>,
     pub label: Option<String>,
     pub tags: Vec<String>,
     pub added_at: i64,
@@ -35,6 +45,8 @@ pub(crate) struct DownloadRow {
     pub checksum: Option<String>,
     /// Credentials for this download only.
     pub login: Option<Login>,
+    /// Of the archives in a Usenet post.
+    pub password: Option<String>,
     pub saved: Saved,
     /// Why it stopped.
     pub problem: Option<(DownloadProblem, String)>,
@@ -42,7 +54,7 @@ pub(crate) struct DownloadRow {
 
 const COLUMNS: &str = "id, space_id, url, name, save_path, file, label, tags, added_at, \
                        completed_at, paused, forced, queue_position, rate_limit, web_page, \
-                       checksum, login, saved, problem";
+                       checksum, login, saved, problem, kind, files, password";
 
 fn from_json<T: DeserializeOwned>(r: &Row<'_>, column: usize) -> rusqlite::Result<T> {
     serde_json::from_str(&r.get::<_, String>(column)?)
@@ -82,6 +94,9 @@ fn row(r: &Row<'_>) -> rusqlite::Result<DownloadRow> {
         login: maybe_json(r, 16)?,
         saved: from_json(r, 17)?,
         problem: maybe_json(r, 18)?,
+        kind: from_json(r, 19)?,
+        files: maybe_json(r, 20)?.unwrap_or_default(),
+        password: r.get(21)?,
     })
 }
 
@@ -99,7 +114,7 @@ impl Database {
             &format!(
                 "INSERT OR REPLACE INTO downloads ({COLUMNS})
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                     ?16, ?17, ?18, ?19)"
+                     ?16, ?17, ?18, ?19, ?20, ?21, ?22)"
             ),
             params![
                 d.id,
@@ -121,6 +136,9 @@ impl Database {
                 d.login.as_ref().map(to_json),
                 to_json(&d.saved),
                 d.problem.as_ref().map(to_json),
+                to_json(&d.kind),
+                (!d.files.is_empty()).then(|| to_json(&d.files)),
+                d.password,
             ],
         )?;
         Ok(())
@@ -135,7 +153,71 @@ impl Database {
         Ok(())
     }
 
+    /// Keep the NZB file of a download.
+    pub(crate) fn put_download_post(&self, id: &str, nzb: &[u8]) -> rusqlite::Result<()> {
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+        let packed = gzip.write_all(nzb).and_then(|()| gzip.finish());
+        let packed = packed.map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO download_posts (download_id, nzb) VALUES (?1, ?2)",
+            params![id, packed],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn download_post(&self, id: &str) -> rusqlite::Result<Option<Vec<u8>>> {
+        self.conn
+            .query_row(
+                "SELECT nzb FROM download_posts WHERE download_id = ?1",
+                [id],
+                |r| {
+                    let mut nzb = Vec::new();
+                    GzDecoder::new(r.get_ref(0)?.as_blob()?)
+                        .read_to_end(&mut nzb)
+                        .map_err(|e| {
+                            rusqlite::Error::FromSqlConversionFailure(0, Type::Blob, Box::new(e))
+                        })?;
+                    Ok(nzb)
+                },
+            )
+            .optional()
+    }
+
+    pub(crate) fn remove_download_post(&self, id: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM download_posts WHERE download_id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Those asked first come first.
+    pub(crate) fn news_servers(&self) -> rusqlite::Result<Vec<NewsServerRow>> {
+        let mut rows: Vec<NewsServerRow> = self
+            .conn
+            .prepare("SELECT config FROM news_servers ORDER BY id")?
+            .query_map([], |r| from_json(r, 0))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.sort_by(|a, b| (a.priority, &a.host).cmp(&(b.priority, &b.host)));
+        Ok(rows)
+    }
+
+    pub(crate) fn put_news_server(&self, row: &NewsServerRow) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO news_servers (id, config) VALUES (?1, ?2)",
+            params![row.id, to_json(row)],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn remove_news_server(&self, id: &str) -> rusqlite::Result<bool> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM news_servers WHERE id = ?1", [id])?
+            == 1)
+    }
+
+    /// Forget a download, and its NZB file.
     pub(crate) fn remove_download(&self, id: &str) -> rusqlite::Result<bool> {
+        self.remove_download_post(id)?;
         Ok(self
             .conn
             .execute("DELETE FROM downloads WHERE id = ?1", [id])?
@@ -195,6 +277,8 @@ mod tests {
         DownloadRow {
             id: "d1".into(),
             space: 1,
+            kind: DownloadKind::Link,
+            files: Vec::new(),
             url: "https://files.example/a.iso?key=k".into(),
             name: "a.iso".into(),
             save_path: "/srv".into(),
@@ -210,6 +294,7 @@ mod tests {
             web_page: false,
             checksum: None,
             login: Some(Login::Bearer { token: "t".into() }),
+            password: Some("p".into()),
             saved: Saved::default(),
             problem: None,
         }
@@ -232,9 +317,14 @@ mod tests {
         d.problem = Some((DownloadProblem::NeedsLogin, "HTTP 401".into()));
         d.completed_at = Some(9);
         d.login = None;
+        d.kind = DownloadKind::Usenet;
+        d.files = vec!["a".into(), "b".into()];
         db.put_download(&d).unwrap();
         assert_eq!(db.downloads().unwrap(), [d]);
+        db.put_download_post("d1", b"<nzb>").unwrap();
+        assert_eq!(db.download_post("d1").unwrap().unwrap(), b"<nzb>");
         assert!(db.remove_download("d1").unwrap());
+        assert_eq!(db.download_post("d1").unwrap(), None);
         assert!(!db.remove_download("d1").unwrap());
     }
 

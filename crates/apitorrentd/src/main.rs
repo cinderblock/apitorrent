@@ -145,11 +145,11 @@ struct Args {
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
     blocklist: Option<PathBuf>,
 
-    /// A program to run when a torrent or a file from a link is added: its full path, or a
+    /// A program to run when a download is added: its full path, or a
     /// JSON list of the path and arguments, such as `["/usr/bin/python3", "/opt/added.py"]`.
-    /// It is started directly, not through a shell, and reads about the torrent or file from
+    /// It is started directly, not through a shell, and reads about the download from
     /// environment variables: `APITORRENT_EVENT` (`added` or `finished`), `APITORRENT_KIND`
-    /// (`torrent` or `file`), `APITORRENT_SPACE`, and for both kinds `APITORRENT_TORRENT_ID`, `_NAME`, `_SAVE_PATH`, `_LABEL`, `_SIZE`, `_INFO_HASH_V1`
+    /// (`torrent`, `file` for one from a link, or `usenet`), `APITORRENT_SPACE`, and for every kind `APITORRENT_TORRENT_ID`, `_NAME`, `_SAVE_PATH`, `_LABEL`, `_SIZE`, `_INFO_HASH_V1`
     /// and `_INFO_HASH_V2`. The name is whatever its maker chose: quote it in scripts. The web
     /// UI and the API show this, but can't set it.
     #[arg(long, env = "APITORRENT_ON_ADDED", value_name = "PROGRAM")]

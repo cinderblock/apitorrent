@@ -51,7 +51,7 @@ describe("memory segment", () => {
     expect(memoryText(usage(), "all")).toBe("Memory 400 MiB");
     expect(memoryText(usage(), "space")).toBe("Memory 50.0 MiB (TV)");
     expect(memoryText(usage({ process: null, server: [] }), "all")).toBe("Memory unavailable");
-    expect(otherModeName(usage(), "all")).toBe("only TV");
+    expect(otherModeName(usage(), "all")).toBe("TV");
     expect(otherModeName(usage(), "space")).toBe("all of apitorrent");
   });
 
@@ -90,8 +90,8 @@ describe("memory segment", () => {
 
 describe("MemoryDetail", () => {
   test("lists each space, then the server's parts", () => {
-    const html = renderToStaticMarkup(<MemoryDetail usage={usage()} nextName="only TV" />);
-    for (const s of ["400 MiB", "TV", "(this space)", "50.0 MiB", "Music", "5.00 MiB", "State", "Peers", "Plugins", "RSS", "40.0 MiB", "Server", "105 MiB", "DHT", "uTP connections", "Database", "Everything else", "88.0 MiB", "Freed, kept for reuse, and thread stacks", "150 MiB", "Program code and mapped files", "256 MiB", "Click to show only TV."]) {
+    const html = renderToStaticMarkup(<MemoryDetail usage={usage()} nextName="TV" />);
+    for (const s of ["400 MiB", "TV", "(this space)", "50.0 MiB", "Music", "5.00 MiB", "State", "Peers", "Plugins", "RSS", "40.0 MiB", "Server", "105 MiB", "DHT", "uTP connections", "Database", "Everything else", "88.0 MiB", "Freed, kept for reuse, and thread stacks", "150 MiB", "Program code and mapped files", "256 MiB", "Click to show memory for TV."]) {
       expect(html).toContain(s);
     }
     // Nothing in them: no row.

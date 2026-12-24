@@ -54,6 +54,7 @@ data-encoding.workspace = true
 p256 = "0.14"
 apitorrent-engine.workspace = true
 apitorrent-metainfo.workspace = true
+apitorrent-usenet = { workspace = true, features = ["test-server"] }
 base64.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true

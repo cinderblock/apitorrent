@@ -1,6 +1,6 @@
 # apitorrent architecture
 
-apitorrent is a download server: torrents first, and files from links beside them. It takes the
+apitorrent is a download server: torrents first, and files from links and Usenet beside them. It takes the
 best features of existing clients, without being held to their old decisions, and adds new ones
 for the communities that use them. It has its own Rust BitTorrent engine, a native desktop app (Tauri), and a full web
 UI. The daemon, the desktop app and the web UI share one API and one security model.
@@ -102,6 +102,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
 | `crates/apitorrent-fetch` | Downloads that aren't torrents: one file over HTTP(S), resumed, throttled, and checked, with credentials that stay with their server. No database and no queue. See "Files from links". |
+| `crates/apitorrent-usenet` | Usenet: reading NZB files, decoding yEnc, an NNTP client (strict TLS, direct or through a proxy), a pool of connections to several servers, and downloading and placing the files of a post, as a backend of `apitorrent-fetch`. A stand-in news server behind the `test-server` feature. |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-i2p` | Names and keys on I2P, and a client for the SAM interface of an I2P router: our address there, streams to peers, and streams from them. A stand-in router and tracker behind the `testing` feature. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
@@ -308,7 +309,7 @@ proxy, an interface, the I2P router, the internet), a path through them for each
 and what is wrong with it. It is made from the engine's own state, so the diagram in the settings
 always shows what happens. A proxy keeps in mind whether the last connection to it
 worked (`apitorrent_proxy::Health`). A space with interfaces of its own has a
-picture of its own: its torrents, and the files it downloads from links.
+picture of its own: its torrents, and what it downloads from links and Usenet.
 
 **Network interfaces.** `Settings::networks` is a *set*: the interfaces for everything
 torrents send and receive, each main or backup, with its own DNS servers and, optionally, peer
@@ -555,14 +556,14 @@ Resume state is a versioned, serialisable struct that the core stores.
   torrent's own. A private torrent never gets them. A magnet link doesn't say whether it is
   private, so it gets them only once its metadata is here. Imported torrents keep the lists
   they came with.
-- **Watch folders** (`Settings::watch_folders`, `core::watch_folders`) add the `.torrent` and
-  `.magnet` files put in a folder on the server, each folder with its own space and options.
+- **Watch folders** (`Settings::watch_folders`, `core::watch_folders`) add the `.torrent`,
+  `.magnet`, and `.nzb` files put in a folder on the server, each folder with its own space and options.
   - They are polled every 5 seconds: change notifications don't cross NFS or SMB.
   - A file is read once its size and time were the same on two looks in a row. One that
     doesn't parse may still be arriving, so it has failed only after a minute without a
     change. Half a `.magnet` file can pass for a whole one, so those wait 15 seconds.
   - Once its torrent is here (added, or here already), the file is renamed to end in
-    `.added`, deleted, or left, as the folder says. One that isn't a torrent is renamed to
+    `.added`, deleted, or left, as the folder says. One that isn't valid is renamed to
     end in `.failed`. Anything that may pass, such as a full disk, leaves the file as it is,
     and it is tried again.
   - Files that stay are remembered in `apitorrent.db` by name, size, and time, so they aren't
@@ -606,6 +607,48 @@ none of them, so it isn't a torrent with blanks. The web UI shows both in one li
   taken. Nothing is overwritten.
 - **Removing** one, and its files, works as for a torrent, trash included. "Files that nothing
   uses" counts the files of downloads as used.
+
+## Usenet
+
+An `.nzb` file lists the articles that make up a post. Adding one makes a download of kind `usenet`:
+the same table, queue, limits, and API as a file from a link, with another backend
+(`apitorrent_usenet::download::Fetch`). A link that leads to an NZB file does the same.
+
+- **The NZB file** is kept, compressed, in `apitorrent.db`: it is what a restart and a retry go by.
+  Whoever wrote it is a stranger. File names in it become names without a path, and an article ID
+  that could carry a command to the server is refused.
+- **News servers** (`core::usenet`, `/api/v1/news-servers`) are for server admins, and shared by all
+  spaces. The API says that there is a password, never which. A change of host or port, or turning
+  encryption off, needs it again, so nobody can have a saved one sent elsewhere. An address in a
+  private network is fine: an admin chose it.
+- **Connections** are kept in one pool for all downloads, at most as many for each server as its
+  account allows. Requests are pipelined. Connections nobody uses are closed after a while. A server
+  that can't be reached or refuses the login rests, for longer each time, and its problem shows in
+  the settings.
+- **Which server is asked** goes by priority. The next ones are asked only for the articles that the
+  first don't have.
+- **Each article** is one piece of a file, in yEnc. Its size and CRC must be right, or it counts as
+  missing on that server and the next one is asked.
+- **On disk** an unfinished post is a folder, `<name>.<id>.part`, with its files by number and
+  `record.json`, which has a bitmap of the articles that are written. A bitmap is saved only after
+  what it says is synced. Once all is there, the files get their names in a new folder. That is
+  planned in `plan.json` first, so it can be interrupted and go on. Nothing is overwritten.
+- **After the download** (`apitorrent_usenet::post`) a post is checked and repaired, then unpacked,
+  and only then are its files placed. The steps show as the states `checking` and `unpacking`, with
+  `stepDone`. Each works in a folder of its own inside the `.part` folder (`repaired`, `unpacked`),
+  so one that is interrupted starts that step again and loses nothing.
+- **PAR2** (`apitorrent_usenet::repair`, over the `oxipar-core` library) also gives files with
+  scrambled names their real ones. Recovery volumes (`.vol…par2`) aren't downloaded at first: when
+  blocks are missing, just enough volumes are fetched to rebuild them. A set's claims about sizes
+  are held against what the post can contain before the library sees them, because a stranger
+  wrote them.
+- **Unpacking** goes through `apitorrent-unpack`, with the same safety checks as for torrents.
+  Archives that aren't supported, or that it refuses, are left as they are. The archives and PAR2
+  files that were used are left out of what is placed, unless `usenet.keepArchives` is on.
+- **A password** given for a download is kept in `apitorrent.db` until it is done, and never shown
+  again. One that stopped with `needsPassword` goes on when it gets one
+  (`PUT /downloads/{id}/password`).
+- **Removing** a post deletes the files it placed, and its folder only if nothing else is in it.
 
 ## Creating torrents
 
@@ -670,7 +713,7 @@ changed, finished. Plugins get their space's events, and the program runner ever
   torrent reads 0 % until its task has looked at its pieces. A date from before the stream
   began, such as one brought from another client, isn't news.
 - *Added* is held back for a second, so it knows whether the torrent was imported.
-- Files from links have events of their own (`download.added`, `download.finished`, and
+- Downloads that aren't torrents have events of their own (`download.added`, `download.finished`, and
   `download.failed`), sent by `downloads` itself: there is one place where each happens.
 - A receiver that falls behind the store compares with how things are now, so it misses only
   what was undone in between.
@@ -681,7 +724,7 @@ the arguments, and no route or setting can change them: whoever could would be a
 anything on the server. A value is a full path or a JSON list, so there are no quoting rules. It
 is checked at start, and a wrong one stops the daemon. Torrent values are passed in environment
 variables only. Names come from strangers, and on a command line one could be read as an option;
-nothing goes through a shell, and batch files and `cmd` are refused. A file from a link has the
+nothing goes through a shell, and batch files and `cmd` are refused. Other downloads have the
 same variables as a torrent, with `APITORRENT_KIND` to tell them apart, so a script that moves or
 unpacks what is done works for both. The daemon's own
 `APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.

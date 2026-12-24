@@ -30,6 +30,7 @@ import { CrossSeedCard } from "./CrossSeedCard";
 import { I2pCard } from "./I2pCard";
 import { NetworkCards, useNetworkOverview } from "./NetworkCard";
 import { ProxyPassword } from "./ProxyPassword";
+import { NewsServersCard } from "./NewsServersCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { McpCard } from "./McpCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
@@ -61,6 +62,8 @@ export function TransfersSection(props: DraftProps) {
   // Missing from a daemon from before links to files.
   const downloads = draft.downloads as Settings["downloads"] | undefined;
   const setDownloads = (patch: Partial<Settings["downloads"]>) => downloads && update({ downloads: { ...downloads, ...patch } });
+  // Missing from a daemon from before it unpacked posts.
+  const usenet = draft.usenet as Settings["usenet"] | undefined;
   return (
     <>
       <SettingCard title={t`Speed limits`} description={t`For all torrents and files together. Leave empty for no limit.`}>
@@ -103,10 +106,10 @@ export function TransfersSection(props: DraftProps) {
       </SettingCard>
 
       {downloads && (
-        <SettingCard title={t`Files from links`} description={t`Files downloaded from links share the queue and the speed limits with torrents, unless you give them their own.`}>
+        <SettingCard title={t`Links and Usenet`} description={t`Downloads from links and Usenet share the queue and speed limits with torrents, unless you give them their own.`}>
           <ToggleRow
             label={t`Use a separate queue`}
-            description={t`Files from links and torrents don't wait for each other.`}
+            description={t`These downloads and torrents don't wait for each other.`}
             checked={downloads.ownSlots !== null}
             onChange={(own) => setDownloads({ ownSlots: own ? DEFAULT_OWN_SLOTS : null })}
           >
@@ -114,12 +117,28 @@ export function TransfersSection(props: DraftProps) {
               <AmountInput id="s-dl-slots" value={downloads.ownSlots ?? 0} placeholder={t`No limit`} onChange={(ownSlots) => setDownloads({ ownSlots })} />
             </SettingRow>
           </ToggleRow>
-          <SettingRow label={t`Download speed limit`} description={t`Combined limit for all files from links. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
+          <SettingRow label={t`Download speed limit`} description={t`Combined limit for all downloads from links and Usenet. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
             <RateInput id="s-dl-rate" value={downloads.downloadRate} onChange={(downloadRate) => setDownloads({ downloadRate })} />
           </SettingRow>
+          {usenet && (
+            <ToggleRow
+              label={t`Unpack Usenet downloads`}
+              description={t`Damaged files are always repaired when a post includes PAR2 files, even if this is off. Saved passwords under Files → Archives are tried too.`}
+              checked={usenet.unpack}
+              onChange={(unpack) => update({ usenet: { ...usenet, unpack } })}
+            >
+              <ToggleRow
+                label={t`Keep archives and PAR2 files`}
+                description={t`When this is off, they are deleted after unpacking.`}
+                checked={usenet.keepArchives}
+                onChange={(keepArchives) => update({ usenet: { ...usenet, keepArchives } })}
+              />
+            </ToggleRow>
+          )}
         </SettingCard>
       )}
       <ServerLoginsCard />
+      {props.serverAdmin && <NewsServersCard />}
     </>
   );
 }

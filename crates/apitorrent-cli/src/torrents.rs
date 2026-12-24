@@ -39,7 +39,7 @@ pub(crate) async fn find(api: &Api, wanted: &[String]) -> Result<Vec<TorrentSumm
     let only_torrents = |item| match item {
         Item::Torrent(t) => Ok(*t),
         Item::File(d) => Err(Problem::Usage(format!(
-            "{} is a file from a link, and this is only for torrents",
+            "{} isn't a torrent, and this is only for torrents",
             clean(&d.name)
         ))),
     };
@@ -251,9 +251,7 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
 /// The part of an edit that a file from a link can have.
 fn file_edit(edit: &BulkEdit) -> Result<EditDownloadRequest> {
     if edit.save_path.is_some() {
-        return Err(Problem::Failed(
-            "a file from a link can't be moved here".into(),
-        ));
+        return Err(Problem::Failed("only torrents can be moved here".into()));
     }
     let rate_limit = edit.limits.as_ref().and_then(|l| l.download_rate);
     let changes = EditDownloadRequest {
@@ -262,9 +260,7 @@ fn file_edit(edit: &BulkEdit) -> Result<EditDownloadRequest> {
         rate_limit,
     };
     if changes == EditDownloadRequest::default() {
-        return Err(Problem::Failed(
-            "a file from a link has only a download limit".into(),
-        ));
+        return Err(Problem::Failed("only torrents have an upload limit".into()));
     }
     Ok(changes)
 }
@@ -342,16 +338,36 @@ pub(crate) async fn set_limits(
 #[derive(Debug, PartialEq)]
 struct Source {
     called: String,
-    source: AddSource,
+    what: What,
 }
 
-fn torrent_file(called: String, data: &[u8]) -> Source {
-    Source {
-        called,
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(data),
-        },
-    }
+#[derive(Debug, PartialEq)]
+enum What {
+    Torrent(AddSource),
+    Nzb {
+        /// In base64.
+        data: String,
+        name: Option<String>,
+    },
+}
+
+/// A `.torrent` file, or an `.nzb` file, which `name` is for.
+fn file(called: String, data: &[u8], name: Option<String>) -> Source {
+    let is_nzb = is_nzb(data);
+    let data = base64::engine::general_purpose::STANDARD.encode(data);
+    let what = if is_nzb {
+        What::Nzb { data, name }
+    } else {
+        What::Torrent(AddSource::TorrentFile { data })
+    };
+    Source { called, what }
+}
+
+/// An NZB file is XML. The server reads the rest.
+fn is_nzb(data: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&data[..data.len().min(2048)]).to_ascii_lowercase();
+    let head = head.trim_start_matches('\u{feff}').trim_start();
+    head.starts_with('<') && head.contains("<nzb")
 }
 
 /// A magnet link or a web address; `None` for anything else.
@@ -373,16 +389,18 @@ fn link(text: &str) -> Option<Source> {
         }
         _ => return None,
     };
-    Some(Source { called, source })
+    let what = What::Torrent(source);
+    Some(Source { called, what })
 }
 
-/// What `-` stands for: a `.torrent` file, or links.
+/// What `-` stands for: a `.torrent` file, an `.nzb` file, or links.
 fn from_input(data: &[u8]) -> Result<Vec<Source>> {
     // Every .torrent file is a bencoded dictionary; no link starts like one.
     if data.starts_with(b"d") && std::str::from_utf8(data).is_ok_and(|t| link(t).is_none())
         || std::str::from_utf8(data).is_err()
+        || is_nzb(data)
     {
-        return Ok(vec![torrent_file("standard input".into(), data)]);
+        return Ok(vec![file("standard input".into(), data, None)]);
     }
     let mut sources = Vec::new();
     for (i, line) in String::from_utf8_lossy(data).lines().enumerate() {
@@ -416,7 +434,9 @@ fn sources(wanted: &[String]) -> Result<Vec<Source>> {
         } else {
             let data =
                 std::fs::read(w).map_err(|e| Problem::Failed(format!("{}: {e}", clean(w))))?;
-            sources.push(torrent_file(w.clone(), &data));
+            let name = Path::new(w).file_stem();
+            let name = name.map(|n| n.to_string_lossy().into_owned());
+            sources.push(file(w.clone(), &data, name));
         }
     }
     Ok(sources)
@@ -426,7 +446,7 @@ fn sources(wanted: &[String]) -> Result<Vec<Source>> {
 async fn follow(api: &Api, url: String) -> Result<LinkPreview> {
     let ask = InspectLinkRequest {
         url: url.clone(),
-        login: None,
+        ..InspectLinkRequest::default()
     };
     match api.ask("POST", "/downloads/inspect", &ask).await {
         Err(Problem::NotFound(_)) => Ok(LinkPreview::Torrent {
@@ -436,16 +456,15 @@ async fn follow(api: &Api, url: String) -> Result<LinkPreview> {
     }
 }
 
-/// Download the file at `url`. Gives its path in the API.
-async fn add_file(api: &Api, args: &Add, url: String) -> Result<(String, String)> {
+/// Download a file, or a post: `from` says which. Gives its path in the API.
+async fn add_file(api: &Api, args: &Add, from: AddDownloadRequest) -> Result<(String, String)> {
     let request = AddDownloadRequest {
-        url,
         save_path: args.to.clone(),
         label: args.label.clone(),
         tags: args.tag.clone(),
         paused: args.paused,
         web_page: args.web_page,
-        ..AddDownloadRequest::default()
+        ..from
     };
     Ok(match api.ask("POST", "/downloads", &request).await? {
         AddDownloadResponse::Torrent { id } => (format!("/torrents/{id}"), id),
@@ -463,12 +482,30 @@ async fn add_file(api: &Api, args: &Add, url: String) -> Result<(String, String)
     })
 }
 
+fn post(nzb: Option<String>, name: Option<String>) -> AddDownloadRequest {
+    AddDownloadRequest {
+        nzb,
+        name,
+        ..AddDownloadRequest::default()
+    }
+}
+
 /// Add one, and give its path in the API, and its id.
 async fn add_one(api: &Api, args: &Add, request: AddTorrentRequest) -> Result<(String, String)> {
     let source = match request.source {
         AddSource::Url { url } => match follow(api, url.clone()).await? {
             LinkPreview::Torrent { source } => source,
-            LinkPreview::File { .. } => return add_file(api, args, url).await,
+            LinkPreview::File { .. } => {
+                let from = AddDownloadRequest {
+                    url,
+                    ..AddDownloadRequest::default()
+                };
+                return add_file(api, args, from).await;
+            }
+            // Not asked for again: some links work only once.
+            LinkPreview::Usenet { name, nzb, .. } => {
+                return add_file(api, args, post(nzb, Some(name))).await;
+            }
         },
         source => source,
     };
@@ -511,19 +548,25 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
     let mut failed: Vec<Value> = Vec::new();
     let mut lines = String::new();
     let mut problems = Vec::new();
-    for Source { called, source } in sources {
-        let request = AddTorrentRequest {
-            save_path: args.to.clone(),
-            paused: args.paused,
-            label: args.label.clone(),
-            tags: args.tag.clone(),
-            limits,
-            sequential: args.sequential,
-            queue_top: args.first,
-            certificate: certificate.clone(),
-            ..AddTorrentRequest::new(source)
+    for Source { called, what } in sources {
+        let result = match what {
+            What::Torrent(source) => {
+                let request = AddTorrentRequest {
+                    save_path: args.to.clone(),
+                    paused: args.paused,
+                    label: args.label.clone(),
+                    tags: args.tag.clone(),
+                    limits,
+                    sequential: args.sequential,
+                    queue_top: args.first,
+                    certificate: certificate.clone(),
+                    ..AddTorrentRequest::new(source)
+                };
+                add_one(api, args, request).await
+            }
+            What::Nzb { data, name } => add_file(api, args, post(Some(data), name)).await,
         };
-        match add_one(api, args, request).await {
+        match result {
             Ok((path, id)) => {
                 if !out.json {
                     // A person wants the name.
@@ -595,7 +638,8 @@ pub(crate) mod tests {
         let magnet = "magnet:?xt=urn:btih:aa&tr=https://t.example/SECRET/announce";
         let m = link(magnet).unwrap();
         assert_eq!(m.called, "magnet:?xt=urn:btih:aa");
-        assert_eq!(m.source, AddSource::Magnet { uri: magnet.into() });
+        let uri = magnet.into();
+        assert_eq!(m.what, What::Torrent(AddSource::Magnet { uri }));
         let url = "https://t.example/dl/1?passkey=SECRET";
         assert_eq!(link(url).unwrap().called, "the link to t.example");
         assert_eq!(link("a.torrent"), None);
@@ -606,12 +650,19 @@ pub(crate) mod tests {
     fn standard_input_is_a_file_or_links() {
         let file = b"d4:infod4:name1:aee";
         let s = from_input(file).unwrap();
-        assert!(matches!(&s[..], [s] if matches!(s.source, AddSource::TorrentFile { .. })));
+        let is_torrent =
+            |s: &Source| matches!(s.what, What::Torrent(AddSource::TorrentFile { .. }));
+        assert!(matches!(&s[..], [s] if is_torrent(s)));
+        let nzb = b"\xef\xbb\xbf<?xml version='1.0'?>\n<!DOCTYPE nzb>\n<nzb xmlns=''></nzb>";
+        let s = from_input(nzb).unwrap();
+        assert!(matches!(&s[..], [s] if matches!(s.what, What::Nzb { name: None, .. })));
         let s = from_input(b"d4:info\xff\xfe").unwrap();
         assert_eq!(s.len(), 1);
         let s = from_input(b"\nmagnet:?xt=urn:btih:aa\r\nhttps://t.example/x\n").unwrap();
         assert_eq!(s.len(), 2);
-        assert!(matches!(&s[0].source, AddSource::Magnet { uri } if !uri.ends_with('\r')));
+        assert!(
+            matches!(&s[0].what, What::Torrent(AddSource::Magnet { uri }) if !uri.ends_with('\r'))
+        );
         for bad in [&b""[..], b"\n\n", b"https://t.example/x\nnonsense\n"] {
             assert!(matches!(from_input(bad), Err(Problem::Usage(_))));
         }

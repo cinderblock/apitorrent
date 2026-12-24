@@ -7,7 +7,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.93"
 license = "MIT"
@@ -48,6 +48,7 @@ apitorrent-i2p = { path = "crates/apitorrent-i2p" }
 apitorrent-rtc = { path = "crates/apitorrent-rtc" }
 apitorrent-dlna = { path = "crates/apitorrent-dlna" }
 apitorrent-fetch = { path = "crates/apitorrent-fetch" }
+apitorrent-usenet = { path = "crates/apitorrent-usenet" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }

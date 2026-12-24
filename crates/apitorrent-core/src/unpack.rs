@@ -285,14 +285,19 @@ impl Watch for Follow {
     }
 
     fn room(&self, more: u64) -> Result<(), String> {
-        match storage::available(&self.dir) {
-            Ok(free) if free < more => Err("there isn't enough free space on the disk".into()),
-            Ok(free) if free - more < self.floor => {
-                Err("the disk it goes to would have too little free space left".into())
-            }
-            // When it can't be told, writing will say what is wrong.
-            _ => Ok(()),
+        room_for(&self.dir, more, self.floor)
+    }
+}
+
+/// Whether the disk `dir` is on has room for `more` bytes, with `floor` left free.
+pub(crate) fn room_for(dir: &Path, more: u64, floor: u64) -> Result<(), String> {
+    match storage::available(dir) {
+        Ok(free) if free < more => Err("there isn't enough free space on the disk".into()),
+        Ok(free) if free - more < floor => {
+            Err("the disk it goes to would have too little free space left".into())
         }
+        // When it can't be told, writing will say what is wrong.
+        _ => Ok(()),
     }
 }
 

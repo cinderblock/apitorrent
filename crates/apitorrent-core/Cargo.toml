@@ -27,6 +27,7 @@ apitorrent-plugin-api.workspace = true
 apitorrent-tracker.workspace = true
 apitorrent-types.workspace = true
 apitorrent-unpack.workspace = true
+apitorrent-usenet.workspace = true
 base64.workspace = true
 bytes.workspace = true
 # Blocklists come gzipped and zipped.

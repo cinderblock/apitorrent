@@ -47,6 +47,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         unpack: apitorrent_types::unpack::Unpack::default(),
         unpack_passwords: None,
         unpack_password_count: 0,
+        usenet: apitorrent_types::usenet::UsenetSettings::default(),
         unfinished: apitorrent_types::files::UnfinishedFiles::default(),
         skip_files: apitorrent_types::files::SkipFiles::default(),
         top_folder: apitorrent_types::files::TopFolder::default(),

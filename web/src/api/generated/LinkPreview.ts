@@ -8,4 +8,16 @@ export type LinkPreview = { "kind": "torrent", source: AddSource, } | { "kind": 
 /**
  * It is a web page, which is only downloaded with `webPage`.
  */
-webPage: boolean, };
+webPage: boolean, } | { "kind": "usenet", name: string, 
+/**
+ * How many files it lists, those for repairs left out.
+ */
+files: number, 
+/**
+ * About how large they are together.
+ */
+size: number, 
+/**
+ * The NZB file that a link led to, in base64. `null` for one that was sent.
+ */
+nzb: string | null, };

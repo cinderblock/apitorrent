@@ -3,4 +3,4 @@
 /**
  * What a download is doing.
  */
-export type DownloadState = "downloading" | "retrying" | "queued" | "paused" | "complete" | "error";
+export type DownloadState = "downloading" | "retrying" | "checking" | "unpacking" | "queued" | "paused" | "complete" | "error";

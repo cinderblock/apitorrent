@@ -181,6 +181,7 @@ impl Item {
             },
             Self::File(d) => match d.state {
                 DownloadState::Downloading | DownloadState::Retrying => args::State::Downloading,
+                DownloadState::Checking | DownloadState::Unpacking => args::State::Checking,
                 DownloadState::Queued => args::State::Queued,
                 DownloadState::Paused => args::State::Paused,
                 DownloadState::Complete => args::State::Complete,
@@ -196,6 +197,8 @@ pub(crate) fn file_state(d: &DownloadSummary) -> String {
     let word = match d.state {
         DownloadState::Downloading => "Downloading",
         DownloadState::Retrying => "Retrying",
+        DownloadState::Checking => "Checking",
+        DownloadState::Unpacking => "Unpacking",
         DownloadState::Queued => "Queued",
         DownloadState::Paused => "Paused",
         DownloadState::Complete => "Complete",
@@ -203,7 +206,11 @@ pub(crate) fn file_state(d: &DownloadSummary) -> String {
     };
     let runs = matches!(
         d.state,
-        DownloadState::Downloading | DownloadState::Retrying | DownloadState::Queued
+        DownloadState::Downloading
+            | DownloadState::Retrying
+            | DownloadState::Checking
+            | DownloadState::Unpacking
+            | DownloadState::Queued
     );
     if d.forced && runs {
         format!("{word} (forced)")

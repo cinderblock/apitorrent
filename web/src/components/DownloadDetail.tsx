@@ -24,7 +24,9 @@ function Problem({ d, readOnly }: { d: DownloadSummary; readOnly: boolean }) {
   const [save, setSave] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
   const login = serverLoginOf(draft);
+  const asksPassword = d.problem === "needsPassword";
   const run = (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -38,10 +40,19 @@ function Problem({ d, readOnly }: { d: DownloadSummary; readOnly: boolean }) {
       role="status"
       onSubmit={(e) => {
         e.preventDefault();
-        if (login) run(() => api.signInDownload(d.id, { login, save }));
+        if (asksPassword) run(() => api.setDownloadPassword(d.id, password));
+        else if (login) run(() => api.signInDownload(d.id, { login, save }));
       }}
     >
-      <p>{d.problem === "needsLogin" ? <Trans>Credentials for this download are missing or no longer work.</Trans> : d.message}</p>
+      <p>
+        {d.problem === "needsLogin" ? (
+          <Trans>Credentials for this download are missing or no longer work.</Trans>
+        ) : asksPassword ? (
+          <Trans>The archives in this post need a password. No saved or entered password works.</Trans>
+        ) : (
+          d.message
+        )}
+      </p>
       {!readOnly && d.problem === "needsLogin" ? (
         <>
           <ServerLoginFields draft={draft} onChange={setDraft} disabled={busy} />
@@ -51,6 +62,21 @@ function Problem({ d, readOnly }: { d: DownloadSummary; readOnly: boolean }) {
           </label>
           <button type="submit" className="primary" disabled={busy || login === null}>
             <Trans>Sign in and download</Trans>
+          </button>
+        </>
+      ) : !readOnly && asksPassword ? (
+        <>
+          <input
+            type="password"
+            aria-label={tr`Password for the archives`}
+            placeholder={tr`Password`}
+            value={password}
+            autoComplete="off"
+            disabled={busy}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button type="submit" className="primary" disabled={busy || password === ""}>
+            <Trans>Unpack</Trans>
           </button>
         </>
       ) : (
@@ -98,6 +124,8 @@ export function DownloadDetail({
 }) {
   const [height] = useState(loadDetailHeight);
   const done = formatBytes(d.done);
+  // The row's progress is that of the step it is at.
+  const step = d.stepDone == null ? stateLabel(row) : `${stateLabel(row)} (${formatPercent(d.stepDone)})`;
   const copyLink = () => {
     api.downloadLink(d.id).then(
       ({ url }) => copyText(url, tr`link`),
@@ -127,15 +155,15 @@ export function DownloadDetail({
         {d.state === "error" && <Problem key={d.id} d={d} readOnly={readOnly} />}
         <dl className="facts">
           <Row label={tr`Name`} value={d.name} />
-          <Row label={tr`Status`} value={d.state !== "error" && d.message ? `${stateLabel(row)}: ${d.message}` : stateLabel(row)} />
+          <Row label={tr`Status`} value={d.state !== "error" && d.message ? `${step}: ${d.message}` : step} />
           <Row label={tr`Size`} value={d.size === null ? tr`Unknown` : formatBytes(d.size)} />
-          <Row label={tr`Downloaded`} value={d.size === null || d.state === "complete" ? done : `${done} (${formatPercent(row.progress)})`} />
+          <Row label={tr`Downloaded`} value={!d.size || d.state === "complete" ? done : `${done} (${formatPercent(Math.min(1, d.done / d.size))})`} />
           <Row
             label={tr`Source`}
             value={
               <>
-                {d.host}{" "}
-                {!readOnly && (
+                {d.kind === "usenet" ? <Trans>Usenet</Trans> : d.host}{" "}
+                {!readOnly && d.kind !== "usenet" && (
                   <button type="button" className="link" onClick={copyLink}>
                     <Trans>Copy link</Trans>
                   </button>

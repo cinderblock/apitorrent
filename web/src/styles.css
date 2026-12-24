@@ -1044,6 +1044,13 @@ code {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
+.banner-elsewhere > input {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
 .banner-elsewhere p {
   margin: 0;
   flex: 1 1 18rem;
@@ -2304,6 +2311,11 @@ button.link.danger-text {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
+}
+
+/* The card's bar is wide enough to keep a long message clear of the percentage. */
+.card .status-cell-text {
+  gap: 12px;
 }
 
 /* As tall as the card, so a tap anywhere on it counts. */

@@ -205,12 +205,3 @@ least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint
 open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
-
-## Tests: a kept film sometimes comes over the line more than once
-
-Found 2026-12-23 4:59 PM PST (2026-12-24 00:59Z), on CI's Linux runner.
-`a_film_goes_on_without_the_connection` (`crates/apitorrent-server/tests/media_cache.rs`) failed with
-45,757,876 bytes carried for a film of 40 MB, where it allows less than 45 MB. It passed on the
-runs before with the same media code. To reproduce: run it on a loaded machine, or many times. Why it
-matters: it fails CI for changes that have nothing to do with it, or some of a film is really
-fetched twice.

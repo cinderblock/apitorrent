@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::fmt::Write as _;
 
 use apitorrent_types::bulk::BulkLimits;
-use apitorrent_types::downloads::{DownloadState, DownloadSummary};
+use apitorrent_types::downloads::{DownloadKind, DownloadState, DownloadSummary};
 use apitorrent_types::files::Reservation;
 use apitorrent_types::speeds::{AltSpeedsRequest, AltSpeedsStatus};
 use apitorrent_types::transfer::TransferHistory;
@@ -183,6 +183,13 @@ pub(crate) async fn one(api: &Api, args: &Show, out: Output) -> Result<()> {
     out.show(&detail, || details(&detail, args.peers, output::width()))
 }
 
+fn from(d: &DownloadSummary) -> String {
+    match d.kind {
+        DownloadKind::Link => d.host.clone(),
+        DownloadKind::Usenet => "Usenet".into(),
+    }
+}
+
 fn file_details(d: &DownloadSummary, item: &Item) -> String {
     let done = match d.size {
         Some(size) => format!("{} of {}", percent(item.progress()), bytes(size)),
@@ -196,7 +203,7 @@ fn file_details(d: &DownloadSummary, item: &Item) -> String {
         ("Message", d.message.clone().unwrap_or_default()),
         ("Done", done),
         ("Downloaded", with_speed(d.done, d.download_rate)),
-        ("From", d.host.clone()),
+        ("From", from(d)),
         ("Folder", d.save_path.clone()),
         ("Label", d.label.clone().unwrap_or_default()),
         ("Tags", d.tags.join(", ")),

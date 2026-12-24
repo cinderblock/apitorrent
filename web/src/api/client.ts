@@ -14,12 +14,14 @@ import type { AddDownloadRequest } from "./generated/AddDownloadRequest";
 import type { AddDownloadResponse } from "./generated/AddDownloadResponse";
 import type { DownloadLink } from "./generated/DownloadLink";
 import type { DownloadLoginRequest } from "./generated/DownloadLoginRequest";
+import type { DownloadPasswordRequest } from "./generated/DownloadPasswordRequest";
 import type { EditDownloadRequest } from "./generated/EditDownloadRequest";
 import type { InspectLinkRequest } from "./generated/InspectLinkRequest";
 import type { LinkPreview } from "./generated/LinkPreview";
 import type { ResumeDownloadRequest } from "./generated/ResumeDownloadRequest";
 import type { SavedLogin } from "./generated/SavedLogin";
 import type { SaveLoginRequest } from "./generated/SaveLoginRequest";
+import type { SaveNewsServer } from "./generated/SaveNewsServer";
 import type { ArchiveContents } from "./generated/ArchiveContents";
 import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
@@ -50,6 +52,8 @@ import type { TransferHistory } from "./generated/TransferHistory";
 import type { HistoryRange } from "./generated/HistoryRange";
 import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { NetworkOverview } from "./generated/NetworkOverview";
+import type { NewsServer } from "./generated/NewsServer";
+import type { NewsServerTest } from "./generated/NewsServerTest";
 import type { WebNetwork } from "./generated/WebNetwork";
 import type { ProgramsStatus } from "./generated/ProgramsStatus";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
@@ -111,6 +115,7 @@ import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { TestNewsServer } from "./generated/TestNewsServer";
 import type { CertificateFiles } from "./generated/CertificateFiles";
 import type { SslStatus } from "./generated/SslStatus";
 import type { TagEdit } from "./generated/TagEdit";
@@ -264,7 +269,7 @@ export const api = {
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
   /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
-  /** See what a URL leads to: a file, or a torrent. */
+  /** See what a URL leads to: a file, a torrent, or a Usenet post. Or what an NZB file lists. */
   inspectLink: (req: InspectLinkRequest) => request<LinkPreview>("POST", "/downloads/inspect", req),
   /** Download the file a URL leads to, into the page's space, or into space `slug`. */
   addDownload: (req: AddDownloadRequest, slug: string | null = null) => requestIn<AddDownloadResponse>(slug, "POST", "/downloads", req),
@@ -273,6 +278,9 @@ export const api = {
   resumeDownload: (id: string, force: boolean) => request<void>("POST", `/downloads/${enc(id)}/resume`, { force } satisfies ResumeDownloadRequest),
   editDownload: (id: string, edit: EditDownloadRequest) => request<void>("PATCH", `/downloads/${enc(id)}`, edit),
   signInDownload: (id: string, req: DownloadLoginRequest) => request<void>("PUT", `/downloads/${enc(id)}/login`, req),
+  /** Give a Usenet post the password of its archives. One that stopped for it goes on. */
+  setDownloadPassword: (id: string, password: string) =>
+    request<void>("PUT", `/downloads/${enc(id)}/password`, { password } satisfies DownloadPasswordRequest),
   /** Its URL, which may hold a secret. */
   downloadLink: (id: string) => request<DownloadLink>("GET", `/downloads/${enc(id)}/link`),
   removeDownload: (id: string, files: RemovedFiles) => request<void>("DELETE", `/downloads/${enc(id)}${REMOVE_QUERY[files]}`),
@@ -280,6 +288,13 @@ export const api = {
   serverLogins: () => request<SavedLogin[]>("GET", "/server-logins"),
   saveServerLogin: (req: SaveLoginRequest, slug: string | null = null) => requestIn<void>(slug, "PUT", "/server-logins", req),
   forgetServerLogin: (server: string) => request<void>("DELETE", `/server-logins?server=${enc(server)}`),
+  /** The Usenet servers, without their passwords. Server admins only, like all about them. */
+  newsServers: () => request<NewsServer[]>("GET", "/news-servers"),
+  addNewsServer: (server: SaveNewsServer) => request<NewsServer>("POST", "/news-servers", server),
+  saveNewsServer: (id: string, server: SaveNewsServer) => request<void>("PUT", `/news-servers/${enc(id)}`, server),
+  removeNewsServer: (id: string) => request<void>("DELETE", `/news-servers/${enc(id)}`),
+  /** Connect to a server and sign in, without saving it. */
+  testNewsServer: (req: TestNewsServer) => request<NewsServerTest>("POST", "/news-servers/test", req),
   /** What a search in this space asks, from its plugins. */
   searchSources: () => request<SearchSources>("GET", "/search/sources"),
   /** Ask every source at once. Answers at once; `searchState` says what they found. */
@@ -608,7 +623,7 @@ export const authApi = {
   revokeSession: (id: string) => request<void>("DELETE", `/auth/sessions/${enc(id)}`),
 };
 
-/** Read a File as base64, for `AddSource.torrentFile`. */
+/** Read a File as base64, as the API takes `.torrent` and `.nzb` files. */
 export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
