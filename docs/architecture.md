@@ -283,9 +283,9 @@ says; those can't restart in a running session, so turning it off brings
 them back on the next start, and a daemon that starts with it stored starts without them.
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it. When trackers go through the
-proxy, so do the server's own requests: the blocklist, the country database, torrents added by
-URL, and plugins' requests and mail to the internet. What a plugin may reach on the server's own
-network is reached directly. If the proxy looks names up, none is looked up here, so a service on
+proxy, so do the server's own requests: the blocklist, the country database, files and
+torrents added by a link, and plugins' requests and mail to the internet. What a plugin may reach on
+the server's own network is reached directly. If the proxy looks names up, none is looked up here, so a service on
 the local network with a public-looking name has to be given by its IP address then.
 
 **Ways** (`engine::networks::Way`). A proxy, and an I2P router on another machine, are things to
