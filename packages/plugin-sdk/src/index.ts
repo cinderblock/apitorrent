@@ -37,6 +37,7 @@ export type { AddOutcome } from "./generated/AddOutcome";
 export type { AddPeerOutcome } from "./generated/AddPeerOutcome";
 export type { AddPeersReport } from "./generated/AddPeersReport";
 export type { AppEvent } from "./generated/AppEvent";
+export type { DownloadSummary } from "./generated/DownloadSummary";
 export type { AppInfo } from "./generated/AppInfo";
 export type { AppStats } from "./generated/AppStats";
 export type { PackFile } from "./generated/PackFile";

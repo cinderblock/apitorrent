@@ -642,6 +642,8 @@ changed, finished. Plugins get their space's events, and the program runner ever
   torrent reads 0 % until its task has looked at its pieces. A date from before the stream
   began, such as one brought from another client, isn't news.
 - *Added* is held back for a second, so it knows whether the torrent was imported.
+- Files from links have events of their own (`download.added`, `download.finished`, and
+  `download.failed`), sent by `downloads` itself: there is one place where each happens.
 - A receiver that falls behind the store compares with how things are now, so it misses only
   what was undone in between.
 
@@ -651,7 +653,9 @@ the arguments, and no route or setting can change them: whoever could would be a
 anything on the server. A value is a full path or a JSON list, so there are no quoting rules. It
 is checked at start, and a wrong one stops the daemon. Torrent values are passed in environment
 variables only. Names come from strangers, and on a command line one could be read as an option;
-nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
+nothing goes through a shell, and batch files and `cmd` are refused. A file from a link has the
+same variables as a torrent, with `APITORRENT_KIND` to tell them apart, so a script that moves or
+unpacks what is done works for both. The daemon's own
 `APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
 
 ## Seeing what's going on

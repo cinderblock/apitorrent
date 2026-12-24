@@ -9548,8 +9548,8 @@ msgid "Programs"
 msgstr "程序"
 
 #: src/settings/ProgramsCard.tsx
-msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
-msgstr "添加种子或种子完成时服务器运行的程序。它们在服务器启动时通过 <0>--on-added</0> 和 <1>--on-finished</1> 设置，无法通过 Web 界面或 API 更改。其参数不会显示。"
+msgid "Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr "添加种子或链接文件时，或它们完成时，服务器运行的程序。它们在服务器启动时通过 <0>--on-added</0> 和 <1>--on-finished</1> 设置，无法通过 Web 界面或 API 更改。其参数不会显示。"
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
@@ -14098,6 +14098,14 @@ msgstr "已复制的内容会保留。重新登录即可继续。"
 msgid "When"
 msgstr "时间"
 
+#: src/settings/ProgramsCard.tsx
+msgid "When a download finishes"
+msgstr "下载完成时"
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a download is added"
+msgstr "添加下载时"
+
 #: src/settings/MediaCards.tsx
 msgid "When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV."
 msgstr "影片或歌曲开始播放时，此服务器会以最快速度下载整个文件，电视则播放这份副本。文件下载完成后，即使另一台服务器无法连接，也能播放到结尾，还可以在电视上的同一文件夹中再次播放。"
@@ -14113,14 +14121,6 @@ msgstr "被较新的发布取代时"
 #: src/settings/ServerSections.tsx
 msgid "When a newer version finishes downloading"
 msgstr "更新的版本下载完成时"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent finishes"
-msgstr "种子完成时"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent is added"
-msgstr "添加种子时"
 
 #: src/settings/ServerSections.tsx
 msgid "When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading."

@@ -117,6 +117,7 @@ async fn it_runs_for_new_and_finished_torrents() {
     let ran = runs(root.path(), 2).await;
     for (told, event) in ran.iter().zip(["added", "finished"]) {
         assert_eq!(told["APITORRENT_EVENT"], event);
+        assert_eq!(told["APITORRENT_KIND"], "torrent");
         assert_eq!(told["APITORRENT_TORRENT_NAME"], NAME);
         assert_eq!(told["APITORRENT_TORRENT_ID"], id);
         assert_eq!(told["APITORRENT_TORRENT_LABEL"], "tv");

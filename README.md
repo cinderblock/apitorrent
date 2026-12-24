@@ -591,7 +591,7 @@ img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=im
 
 Approve and enable `notifications` on the Plugins page, open its settings, fill in the
 services you want, save, and press **Send a test**. Choose which events to hear about:
-added, finished, or an error. In another space, switch to it first: each has its own
+added, finished, or an error, for torrents and for files from links. In another space, switch to it first: each has its own
 settings.
 
 - **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
@@ -659,7 +659,7 @@ downloaded as a file.
   who can add downloads can't use the server to reach the rest of your network. HTTPS links never
   downgrade to HTTP.
 
-## Running a program when a torrent is added or finishes
+## Running a program when a download is added or finishes
 
 Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
 `APITORRENT_ON_FINISHED`, in `/etc/apitorrent/apitorrentd.env` for the Linux package). The
@@ -670,11 +670,14 @@ apitorrentd --on-finished /opt/scripts/done.sh
 apitorrentd --on-finished '["/usr/bin/python3", "/opt/scripts/done.py", "--verbose"]'
 ```
 
-The program reads about the torrent from environment variables:
+The program runs for torrents and files from links, and gets details from environment variables.
+Both kinds use the same variable names (including the `APITORRENT_TORRENT_` prefix), so one
+script can handle them:
 
 | Variable | Holds |
 |---|---|
 | `APITORRENT_EVENT` | `added` or `finished` |
+| `APITORRENT_KIND` | `torrent`, or `file` for a file from a link |
 | `APITORRENT_SPACE` | The space's short name, such as `default` |
 | `APITORRENT_TORRENT_ID` | Its id in the API |
 | `APITORRENT_TORRENT_NAME` | Its name |
@@ -682,10 +685,10 @@ The program reads about the torrent from environment variables:
 | `APITORRENT_TORRENT_PATH` | The full path of its own file or folder on disk |
 | `APITORRENT_TORRENT_LABEL` | Its label, or empty |
 | `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
-| `APITORRENT_TORRENT_SIZE` | Its size in bytes |
-| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
+| `APITORRENT_TORRENT_SIZE` | Its size in bytes, or 0 while unknown |
+| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty; always empty for a file from a link |
 
-- **Torrent names come from strangers.** apitorrent starts the program directly, never
+- **Names come from strangers.** apitorrent starts the program directly, never
   through a shell. In a shell script, always quote the variables, such as
   `"$APITORRENT_TORRENT_NAME"` and `"$APITORRENT_TORRENT_PATH"`.
 - **Only these options set it.** The web UI shows server admins which programs run, under

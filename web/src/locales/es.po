@@ -9548,8 +9548,8 @@ msgid "Programs"
 msgstr "Programas"
 
 #: src/settings/ProgramsCard.tsx
-msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
-msgstr "Programas que ejecuta el servidor cuando se añade o termina un torrent. Se definen al iniciarlo, con <0>--on-added</0> y <1>--on-finished</1>, y no se pueden cambiar desde la interfaz web ni la API. Sus argumentos no se muestran."
+msgid "Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr "Programas que ejecuta el servidor cuando se añade o termina un torrent o un archivo de un enlace. Se definen al iniciarlo, con <0>--on-added</0> y <1>--on-finished</1>, y no se pueden cambiar desde la interfaz web ni la API. Sus argumentos no se muestran."
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
@@ -14098,6 +14098,14 @@ msgstr "Lo que se copió se conserva. Para continuar, hay que volver a iniciar s
 msgid "When"
 msgstr "Cuándo"
 
+#: src/settings/ProgramsCard.tsx
+msgid "When a download finishes"
+msgstr "Cuando termina una descarga"
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a download is added"
+msgstr "Cuando se añade una descarga"
+
 #: src/settings/MediaCards.tsx
 msgid "When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV."
 msgstr "Cuando empieza a reproducirse una película o una canción, este servidor la descarga entera lo más rápido posible, y el televisor reproduce la copia. Una vez descargado el archivo, se reproduce hasta el final aunque no se pueda acceder al otro servidor, y se puede volver a iniciar desde la misma carpeta en el televisor."
@@ -14113,14 +14121,6 @@ msgstr "Cuando un lanzamiento más nuevo reemplaza a otro"
 #: src/settings/ServerSections.tsx
 msgid "When a newer version finishes downloading"
 msgstr "Cuando termina de descargarse una versión más nueva"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent finishes"
-msgstr "Cuando termina un torrent"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent is added"
-msgstr "Cuando se añade un torrent"
 
 #: src/settings/ServerSections.tsx
 msgid "When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading."

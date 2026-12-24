@@ -2,7 +2,7 @@
 
 import { isApitorrentError, isNotCapable, type Api, type Email } from "@apitorrent/plugin-sdk";
 
-import { clipBytes, clipChars, compose, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
+import { clipBytes, clipChars, compose, errorOf, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
 
 export interface Settings {
   onAdded: boolean;
@@ -221,8 +221,8 @@ const email: Service = {
     const to = (s.emailTo ?? "").split(",").map((a) => a.trim()).filter(Boolean);
     if (!server || to.length === 0) return null;
     const { title, lines } = compose(notices);
-    // An inbox shows subjects, so a single torrent's name is in it.
-    const torrent = notices.length === 1 ? notices[0]!.torrent : null;
+    // An inbox shows subjects, so a single torrent's or file's name is in it.
+    const about = notices.length === 1 ? (notices[0]!.file ?? notices[0]!.torrent) : null;
     const username = s.emailUsername?.trim();
     const from = s.emailFrom?.trim() || (username?.includes("@") ? username : to[0]!);
     return {
@@ -233,7 +233,7 @@ const email: Service = {
         password: s.emailPassword,
         from: from.includes("<") ? from : `apitorrent <${from}>`,
         to,
-        subject: torrent ? `${title}: ${oneLine(torrent.name, MAX_NAME)}` : title,
+        subject: about ? `${title}: ${oneLine(about.name, MAX_NAME)}` : title,
         text: `${lines.join("\n")}\n`,
       },
     };
@@ -280,6 +280,8 @@ const webhook: Service = {
     const notice = notices[0]!;
     const { title, lines } = compose([notice]);
     const t = notice.torrent;
+    const f = notice.file;
+    const error = errorOf(notice);
     return {
       url,
       authorization: s.webhookAuthorization?.trim(),
@@ -297,8 +299,21 @@ const webhook: Service = {
           label: t.label,
           tags: t.tags,
           savePath: t.savePath,
-          error: t.error === null ? null : withoutAddresses(t.error),
+          error: error === null ? null : withoutAddresses(error),
         },
+        // For a file from a link, and then `torrent` is null.
+        file: f
+          ? {
+              id: f.id,
+              name: f.name,
+              host: f.host,
+              size: f.size,
+              label: f.label,
+              tags: f.tags,
+              savePath: f.savePath,
+              error: error === null ? null : withoutAddresses(error),
+            }
+          : null,
       },
     };
   },

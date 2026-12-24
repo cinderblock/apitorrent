@@ -128,7 +128,7 @@ user didn't ask for them.
 1. [x] The \*arr gap: recheck and set location through the qBittorrent-compatible API
    (`790dca5e`, `0ffdb72c`)
 2. [x] WebTorrent peers (`1a8ce43e`)
-3. [x] **Links to files**, except the notifications below
+3. [x] **Links to files**
    - [x] `apitorrent-fetch`: the HTTP backend, tested against a server that drops connections,
      changes the file, and ignores ranges
    - [x] credentials, saved per server
@@ -139,7 +139,7 @@ user didn't ask for them.
      pass; wording reviewed)
    - [x] CLI (`add`, `list`, `show`, `start`, `stop`, `remove`, `label`, `tag`, `limits`) and MCP
      (`add_torrent`, `list_files`, `control_files`)
-   - [ ] notifications and "run a program" for a finished file: only torrents have them so far
+   - [x] notifications (the plugin and the desktop app) and "run a program" for files, too
    - [x] README, architecture, `docs/mcp.md`, `docs/features.json`
 4. [ ] **Usenet: downloading**: the NNTP client, yEnc, NZB, servers in the settings
 5. [ ] **Usenet: repair, unpack, tidy up**
@@ -173,6 +173,11 @@ Each step lands on master alone, works by itself, and follows the rules in
   credentials (wrong, then right), pause and resume of a 62 MiB image (same SHA-256 as one
   downloaded in one go), and a speed limit. A Windows debug daemon needs a larger main thread
   stack for this (`ISSUES.md`).
+
+- The desktop window opens its sync through the app (`sync_open`), with its own list of what to
+  ask for. A new query parameter has to go there as well as in `web/src/api/sync.ts`.
+- A new plugin event has to be named in `04_api.js`, too: a plugin that listens for one it doesn't
+  know fails to start.
 
 ## Things not to do
 

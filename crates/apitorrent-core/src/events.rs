@@ -1,5 +1,5 @@
 //! What happened to torrents, from the state store's changes: added, removed, changed state,
-//! finished. Plugins get these (see `plugin_api`), and so does the program the daemon runs
+//! finished. And to files from links, which `downloads` tells by itself. Plugins get these (see `plugin_api`), and so does the program the daemon runs
 //! (see `programs`).
 
 use std::collections::{HashMap, HashSet};
@@ -16,7 +16,7 @@ use apitorrent_types::{TorrentState, TorrentSummary};
 use crate::{Core, Key, Patch, now_ms};
 
 /// How many events a slow receiver may fall behind before it skips some.
-const BACKLOG: usize = 1024;
+pub(crate) const BACKLOG: usize = 1024;
 
 /// How long a new torrent is held back before it is announced. An import records where a
 /// torrent came from just after adding it, and the event should say so.
@@ -30,7 +30,39 @@ pub(crate) fn stream(core: &Core, space: Option<SpaceId>) -> broadcast::Sender<A
     let (snapshot, rx) = core.subscribe(space);
     let translator = Translator::new(&snapshot.torrents, now_ms());
     tokio::spawn(translate(core.clone(), space, translator, rx, tx.clone()));
+    tokio::spawn(pass_on(space, core.download_events(), tx.clone()));
     tx
+}
+
+/// The space of the file from a link that an event is about.
+fn space_of(event: &AppEvent) -> Option<SpaceId> {
+    match event {
+        AppEvent::DownloadAdded { download }
+        | AppEvent::DownloadFinished { download }
+        | AppEvent::DownloadFailed { download } => Some(download.space),
+        _ => None,
+    }
+}
+
+/// The events of files from links.
+async fn pass_on(
+    space: Option<SpaceId>,
+    mut from: broadcast::Receiver<AppEvent>,
+    to: broadcast::Sender<AppEvent>,
+) {
+    loop {
+        match from.recv().await {
+            Ok(event) => {
+                if space.is_none() || space_of(&event) == space {
+                    let _ = to.send(event);
+                }
+            }
+            Err(broadcast::error::RecvError::Lagged(missed)) => {
+                tracing::warn!(missed, "events of files from links fell behind");
+            }
+            Err(broadcast::error::RecvError::Closed) => return,
+        }
+    }
 }
 
 async fn translate(
@@ -276,6 +308,9 @@ pub(crate) mod tests {
                 AppEvent::TorrentRemoved { .. } => "removed",
                 AppEvent::TorrentStateChanged { .. } => "state",
                 AppEvent::TorrentFinished { .. } => "finished",
+                AppEvent::DownloadAdded { .. }
+                | AppEvent::DownloadFinished { .. }
+                | AppEvent::DownloadFailed { .. } => "a file's",
             })
             .collect()
     }
