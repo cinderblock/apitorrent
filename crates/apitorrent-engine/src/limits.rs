@@ -314,6 +314,16 @@ impl Throttle {
         self.space.lock().expect("throttle lock poisoned").clone()
     }
 
+    /// Whether any level limits downloads.
+    pub(crate) fn limits_download(&self) -> bool {
+        self.session_down.rate() != 0
+            || self.torrent_down.rate() != 0
+            || [self.space(), self.group()]
+                .iter()
+                .flatten()
+                .any(|g| g.download.rate() != 0)
+    }
+
     /// Reserve `n` bytes at every level and return the longest wait.
     pub fn reserve(&self, dir: Direction, n: u64) -> Duration {
         let shared = [self.space(), self.group()];
@@ -371,6 +381,38 @@ mod tests {
         let b = Bucket::new(4); // four per second; the burst allows one
         assert!(b.try_take(1));
         assert!(!b.try_take(1));
+    }
+
+    #[test]
+    fn a_download_limit_at_any_level_counts() {
+        let limited = |session, space, group, torrent| {
+            let shared = |download_rate| {
+                Some(Group::new(GroupLimits {
+                    download_rate,
+                    upload_rate: 7,
+                    ..GroupLimits::default()
+                }))
+            };
+            let own = TorrentLimits {
+                download_rate: torrent,
+                upload_rate: 7,
+                ..TorrentLimits::default()
+            };
+            let bucket = |rate| Arc::new(Bucket::new(rate));
+            Throttle::new(
+                bucket(session),
+                bucket(7),
+                shared(space),
+                shared(group),
+                own,
+            )
+            .limits_download()
+        };
+        assert!(!limited(0, 0, 0, 0), "upload limits don't count");
+        assert!(limited(1, 0, 0, 0));
+        assert!(limited(0, 1, 0, 0));
+        assert!(limited(0, 0, 1, 0));
+        assert!(limited(0, 0, 0, 1));
     }
 
     #[test]

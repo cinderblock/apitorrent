@@ -102,10 +102,6 @@ pub(crate) struct Link {
     /// settled on plaintext only obfuscated its handshake, so it doesn't count.
     pub(crate) encrypted: bool,
     /// The state of a uTP connection we opened.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read once transports are chosen by measuring")
-    )]
     pub(crate) utp: Option<StatsHandle>,
 }
 

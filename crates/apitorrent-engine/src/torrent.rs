@@ -32,6 +32,7 @@ use crate::ban::Blocked;
 use crate::bitfield::Bitfield;
 use crate::foreign_parts::ForeignParts;
 use crate::hashreq::LayerShape;
+use crate::held_back::{self, HeldBack};
 use crate::i2p::HALF_OPEN_EACH;
 use crate::layout::{BLOCK_LEN, Layout};
 use crate::limits::{Counter, Slot, Throttle, TorrentLimits};
@@ -1188,6 +1189,8 @@ struct On {
 struct Peer {
     addr: PeerAddr,
     outbound: bool,
+    /// Dialed for a holepunch, which only uTP gets through.
+    holepunched: bool,
     /// The entry this connection belongs to.
     entry: EntryKey,
     on: On,
@@ -1203,6 +1206,8 @@ struct Peer {
     pex_sent: HashSet<PeerAddr>,
     /// The transport and encryption, once connected.
     link: peer::Link,
+    /// Watches a uTP download that could move to TCP, until it says so once.
+    watch: Option<Box<held_back::Watch>>,
     has: Bitfield,
     is_seed: bool,
     /// The peer said it downloads nothing more (BEP 21 `upload_only`).
@@ -1263,6 +1268,7 @@ impl Peer {
         Self {
             addr,
             outbound,
+            holepunched: false,
             entry,
             on,
             task: None,
@@ -1273,6 +1279,7 @@ impl Peer {
             extensions: None,
             pex_sent: HashSet::new(),
             link: peer::Link::default(),
+            watch: None,
             has: Bitfield::new(pieces),
             is_seed: false,
             upload_only: false,
@@ -1320,6 +1327,10 @@ impl Peer {
             + heap::set(&self.cancelled)
             + heap::vec(&self.offered)
             + heap::set(&self.shown)
+            + self
+                .watch
+                .as_ref()
+                .map_or(0, |w| size_of_val::<held_back::Watch>(w) as u64)
             + self.buffers.as_ref().map_or(0, |b| b.bytes())
     }
 
@@ -3725,6 +3736,7 @@ impl TorrentActor {
             let mut hint = peer::UtpHint::default();
             if let Some(addr) = addr.socket() {
                 hint = self.utp_hints.remove(&addr).unwrap_or_default();
+                peer.holepunched = hint == peer::UtpHint::Only;
                 self.dial_on.remove(&addr);
             }
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
@@ -4002,6 +4014,11 @@ impl TorrentActor {
                 buffers,
             } => {
                 if let Some(p) = self.peers.get_mut(&key) {
+                    // An SSL torrent's peers and those behind a NAT stay on what they have.
+                    let could_move = link.utp.is_some()
+                        && !p.holepunched
+                        && self.torrent.info.ssl_cert.is_none();
+                    p.watch = could_move.then(Box::default);
                     p.link = link;
                     p.buffers = Some(buffers);
                     if let Some(waiting) = self.by_hand.remove(&p.addr) {
@@ -5806,6 +5823,7 @@ impl TorrentActor {
             peer.last_down = peer.downloaded;
             peer.last_up = peer.uploaded;
         }
+        self.watch_utp();
         if self.ticks.is_multiple_of(CHOKE_EVERY) {
             self.run_choker();
         }
@@ -5834,6 +5852,58 @@ impl TorrentActor {
             e.last_uploaded = e.uploaded;
         }
         self.sync_heap();
+    }
+
+    /// Look for a uTP download that a window holds back, and that TCP might speed up. For now
+    /// it only logs the peer it would move.
+    fn watch_utp(&mut self) {
+        if self.finished || self.asks_for_nothing() {
+            return;
+        }
+        let now = Instant::now();
+        let rate = self.downloaded - self.last_downloaded;
+        // Pieces wait to be checked and written. Two may always be on their way there.
+        let disk_behind =
+            self.writing > 2 && self.writing as u64 * self.layout.piece_length() > rate;
+        let mut best: Option<(PeerKey, HeldBack)> = None;
+        for (key, peer) in &mut self.peers {
+            let (Some(watch), Some(utp)) = (&mut peer.watch, &peer.link.utp) else {
+                continue;
+            };
+            let unchoked = !peer.peer_choking;
+            let stats = if unchoked { utp.stats() } else { None };
+            let limited_here = disk_behind
+                || self
+                    .entries
+                    .iter()
+                    .any(|e| e.key == peer.entry && e.throttle.limits_download());
+            let sample = held_back::Sample {
+                downloaded: peer.downloaded,
+                requested: peer.requests.len() as u64 * u64::from(BLOCK_LEN),
+                unchoked,
+                limited_here,
+                srtt: stats.as_ref().and_then(|s| s.srtt),
+                queuing: stats.as_ref().and_then(|s| s.receive_queuing_delay),
+            };
+            if let Some(held) = watch.look(now, &sample)
+                && best.is_none_or(|(_, b)| held.rate > b.rate)
+            {
+                best = Some((*key, held));
+            }
+        }
+        // One peer at a time, and only while there is time to gain.
+        if let Some((key, held)) = best
+            && held_back::worth_moving(self.bytes_left(), rate)
+            && let Some(peer) = self.peers.get_mut(&key)
+        {
+            peer.watch = None;
+            tracing::debug!(
+                addr = %peer.addr,
+                rate = held.rate,
+                per_round_trip = held.per_round_trip,
+                "a window seems to hold this uTP download back; TCP may be faster"
+            );
+        }
     }
 
     /// Measure what the torrent holds on the heap, for the memory breakdown. Piece buffers

@@ -109,8 +109,10 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 1. This plan.
 - [x] 2. Receive-side queuing delay in `apitorrent-utp`, in `Stats`, with simulator tests.
 - [x] 3. The engine can read a boxed uTP stream's stats. Nothing acts on them.
-- [ ] 4. The decision as a pure function, with tests. It only logs what it would do. **Next.**
-- [ ] 5. The switch, behind a setting that is off, with loopback tests.
+- [x] 4. The decision as a pure function, with tests. It only logs what it would do.
+- [ ] 5a. The switch, behind a setting that is off, with loopback tests that it succeeds and that
+      a refused TCP connection changes nothing. **Next.**
+- [ ] 5b. The outcome remembered per address, and the other loopback tests of the switch.
 - [ ] 6. Real clients in a build server slot. Go or stop.
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
 - [ ] 8. Idea 2: profile the current build. Go or stop.
@@ -123,7 +125,6 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 - `run_outbound` gets a boxed stream (`BoxIo`), so `UtpStream::stats()` is out of reach afterwards.
   Step 3 added `UtpStream::stats_handle()`, and `Link.utp` carries it to the torrent's `Peer` for
   uTP connections we opened. It reads `None` once the connection is gone, and doesn't keep it open.
-  `Link.utp` has an `expect(dead_code)` that step 4 must remove.
 - `Stats.queuing_delay` is about packets we send. For downloads we need the delay of packets
   coming in. Step 2 added it as `Stats.receive_queuing_delay`.
 - Clock drift looks like a slowly growing queue: 100 parts per million add 60 ms in ten minutes.
@@ -132,6 +133,20 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
   reading stayed at 12 ms or less. With a full queue it read 94–95 ms (the real mean was 83–110 ms),
   and a 256 KiB sender window on a fast link read under 10 ms. So the decision's "little queuing"
   limit should sit well above 12 ms.
+- Step 4 is `held_back.rs` in the engine: `Watch::look` takes one `Sample` a second, and
+  `TorrentActor::watch_utp` feeds it from `on_tick`. Only peers that could move have a `Watch`
+  (uTP, dialed by us, not holepunched, not an SSL torrent's). First values, none tried on a real
+  link yet:
+  - Two halves of 5 s, whose mean bytes per round trip differ by 5% at most.
+  - Within a half, the fastest second is at most a third faster than the slowest.
+  - Queuing of 40 ms at most.
+  - Requests outstanding for at least two round trips.
+  - The disk is behind when more than two pieces, and more than a second's worth, wait to be
+    checked and written.
+- Any download limit that applies to the torrent rules out a switch, even one far above the
+  current rate. That is simple and safe, but people who set a limit never get the faster path.
+- An answer comes again every 5 s while the signs hold. After it is acted on (now: logged), the
+  peer's `Watch` is dropped, so each connection gets one try. Step 5 must remember it per address.
 - libtorrent 2.0.11 looks for duplicates by IP address in `new_connection`. An open TCP connection
   with no handshake shouldn't count as one, because the peer doesn't know its torrent yet.
 - Transmission makes a new peer record for each inbound connection when its handshake ends. It
