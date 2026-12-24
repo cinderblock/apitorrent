@@ -204,8 +204,9 @@ async fn a_reader_fetches_no_more_than_it_says() {
     let later = p.leech.read_file(p.film);
     let (start, end) = (200 * PIECE as u64, 204 * PIECE as u64);
     later.prepare(start, end).await.unwrap();
+    // What was prepared may be here already; this never is.
     assert_eq!(
-        later.read_here(start, 100).await,
+        later.read_here(210 * PIECE as u64, 100).await,
         Err(CantRead::Stopped),
         "it was waited for"
     );
