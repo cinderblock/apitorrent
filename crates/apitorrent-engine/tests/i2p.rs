@@ -390,7 +390,12 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
     let requests = tracker.requests();
     for r in &requests {
         let plain = String::from_utf8_lossy(&unescape(r.as_bytes())).into_owned();
-        assert!(!plain.contains("-AT"), "our client's peer id: {plain}");
+        // Its I2P address is random letters, and can have a "-AT" in it.
+        assert!(plain.contains("peer_id="), "{plain}");
+        assert!(
+            !plain.contains("peer_id=-AT"),
+            "our client's peer id: {plain}"
+        );
         assert!(!plain.to_lowercase().contains("apitorrent"), "{plain}");
         assert!(!plain.contains("127.0.0.1"), "{plain}");
         assert!(r.contains(".i2p&") || r.contains(".i2p HTTP"), "{r}");
