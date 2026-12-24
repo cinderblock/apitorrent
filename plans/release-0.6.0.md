@@ -15,7 +15,8 @@ The user, 2026-12-23: yes to preparing a release with the copies of what TVs pla
 - [x] Gemini's review of the notes, and of the README's tip on setting up without a browser
 - [x] The fix below: the new test fails on the code before it (27 connections for one film) and passes with it
 - [x] CI green on `release-0.6.0`: `12c5a635`, run 51497184351
-- [ ] The user's yes, then tag, `release.yml`, `smoke.yml` on the draft, publish, `smoke.yml` again, packages and Homebrew
+- [x] The user's yes, given on the condition that the tag sits on the rewritten history. It does: `12c5a635` has none of the old commits, and a scan of its history and files found no private names
+- [x] Published 2026-12-24 1:50 AM PST (09:50Z): `release.yml` 51554790878, `smoke.yml` on the draft 51559229283 and on the published release 51559749191, image tags, apt and dnf repositories, and Homebrew (`73f4e9b0`) all passed
 - [ ] The always-on server at home takes the new image: turn on the copies there, with the folder left empty
 
 ## Findings
