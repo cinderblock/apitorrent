@@ -11,8 +11,8 @@ machine, with the data already there, so nothing is copied.
 ## Environment
 
 - Branch `import-one-click`, in its own worktree. Rust and web checks run on the build host.
-- The three take-over fixes it needed are on `origin/master` (`b6c3dbb`, `eb82d98`,
-  `c0c7e60`), merged here in `0e890c9`.
+- The three take-over fixes it needed are on `origin/master` (`046a496`, `07dace0`,
+  `352f078`), merged here in `6f0bf92`.
 - Browser try-out: real qBittorrent and Transmission, and a made-up µTorrent folder with a
   stand-in process, in a container on the build host (`~/ephemeral/apitorrent/one-click-interop/`,
   no network; the daemon's web UI only through a socket file and ssh), driven by headless
@@ -81,7 +81,7 @@ By the agent (the user can overrule):
    must be closed, partly failed and tried again, missing files, private trackers.
 6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in
    `plans/client-imports.md`.
-7. [x] Checks, push, and CI: on master as `328d0f3`, every CI job green.
+7. [x] Checks, push, and CI: on master as `949e598`, every CI job green.
 8. [x] 2026-12-20: shared pieces, read-only files, and a real µTorrent 3.6.0. Every CI job
    green (https://github.com/cinderblock/apitorrent/actions/runs/50720130089).
 

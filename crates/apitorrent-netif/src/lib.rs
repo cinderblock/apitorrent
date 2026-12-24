@@ -220,6 +220,15 @@ impl fmt::Debug for Net {
     }
 }
 
+/// Whether both are one: two bound to the same interface aren't.
+impl PartialEq for Net {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+}
+
+impl Eq for Net {}
+
 impl Default for Net {
     fn default() -> Self {
         Self::unbound()

@@ -65,9 +65,9 @@ transfer, on every kind of tracker. Spaces keep reporting per space.
 - [x] Integration test (`tests/tracker.rs`): real sessions, HTTP fake tracker, hybrid; per
       hash, per peer id, summed reported totals equal the sessions' real transfer.
 - [x] Repo checks, commit (remove ISSUES.md entry), merge to master, push, desktop rebuild.
-      Fix `0bbcf0e` pushed to origin/master (CI run 47763437126 green). Merged into local
-      master as `1faf9c6`, which also holds 5 unpushed commits of the publish thread, left
-      for that thread to push. Desktop app rebuilt at `1faf9c6` and running
+      Fix `8b2f71e` pushed to origin/master (CI run 47763437126 green). Merged into local
+      master as `a78f729`, which also holds 5 unpushed commits of the publish thread, left
+      for that thread to push. Desktop app rebuilt at `a78f729` and running
       (2026-12-06 11:12 PM PST).
 
 ## Findings / gotchas

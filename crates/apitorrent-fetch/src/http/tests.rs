@@ -135,13 +135,7 @@ impl Server {
                 });
             }
         });
-        let proxy = Proxy {
-            kind: ProxyKind::Http,
-            host: addr.ip().to_string(),
-            port: addr.port(),
-            credentials: None,
-            remote_dns: true,
-        };
+        let proxy = Proxy::new(ProxyKind::Http, addr.ip().to_string(), addr.port());
         let strict = Strict {
             user_agent: "test",
             timeout: Duration::from_secs(60),

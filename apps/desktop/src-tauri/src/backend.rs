@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 
-use apitorrent_client::{RawResponse, Remote, SyncSocket};
+use apitorrent_client::{RawResponse, Remote, SyncOptions, SyncSocket};
 use apitorrent_server::EmbeddedStream;
 use apitorrent_types::backup::RestorePreview;
 use apitorrent_types::{ApiError, StorageRoot};
@@ -230,17 +230,19 @@ impl Backend {
         }
     }
 
-    /// The sync socket of `space` (`None`: the user's default space); with `chunks`, a
-    /// large snapshot comes in parts.
-    pub async fn sync(&self, space: Option<&str>, chunks: bool) -> Result<SyncSocket, String> {
+    /// The sync socket of `space` (`None`: the user's default space).
+    pub async fn sync(
+        &self,
+        space: Option<&str>,
+        options: SyncOptions,
+    ) -> Result<SyncSocket, String> {
         match self {
-            Self::Remote(r) => r.sync_with(space, chunks).await.map_err(|e| e.to_string()),
+            Self::Remote(r) => r.sync_with(space, options).await.map_err(|e| e.to_string()),
             Self::Local(node) => {
                 let path = apitorrent_client::sync_path(space).map_err(|e| e.to_string())?;
                 // Over the in-process connection only the path and query matter, and the
                 // host passes the server's loopback check.
-                let query = if chunks { "?chunks=1" } else { "" };
-                let url = format!("ws://localhost{path}{query}");
+                let url = format!("ws://localhost{path}?{}", options.query());
                 let io = node.embedded.connect().map_err(|e| e.to_string())?;
                 apitorrent_client::remote::websocket_over(Box::new(io), &url, None)
                     .await

@@ -153,7 +153,7 @@ export function WebNetworkView({
 
 function Card({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <SettingCard title={t`Web UI`} description={<Trans>Which network interfaces the web UI and API can be opened through.</Trans>} footer={footer}>
+    <SettingCard id="card-web" title={t`Web UI`} description={<Trans>Which network interfaces the web UI and API can be opened through.</Trans>} footer={footer}>
       {children}
     </SettingCard>
   );

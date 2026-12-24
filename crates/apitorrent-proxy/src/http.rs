@@ -101,13 +101,7 @@ mod tests {
 
     #[test]
     fn request_lines() {
-        let mut proxy = Proxy {
-            kind: ProxyKind::Http,
-            host: "p".into(),
-            port: 3128,
-            credentials: None,
-            remote_dns: true,
-        };
+        let mut proxy = Proxy::new(ProxyKind::Http, "p", 3128);
         let v6 = Target::Addr("[2001:db8::1]:6881".parse().unwrap());
         assert_eq!(
             request(&proxy, &v6),

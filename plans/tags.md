@@ -75,7 +75,7 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 ## Findings
 
 - None of the three unmerged branches has a database migration (checked 2026-12-19).
-- BiglyBT's and Vuze's tags arrive as tags (`ClientTorrent::tags`), on master since `c9eed0b`.
+- BiglyBT's and Vuze's tags arrive as tags (`ClientTorrent::tags`), on master since `af4037c`.
 - Trial merges (2026-12-19), all three on top of this branch. Together they compile
   (`cargo check --all-targets`) and the plugin tests pass:
   - `import-biglybt`: merges without conflicts.

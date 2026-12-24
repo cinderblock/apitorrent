@@ -20,7 +20,7 @@ concurrently. Don't implement them; keep shared-struct changes additive.
 ## Environment / context
 
 - Worktree: `C:\Users\camer\.t3\worktrees\apitorrent\t3-6786e3a1`, branch `t3/6786e3a1`,
-  based on `master` at `d7d7f8d`. The parent merges the commits; never push.
+  based on `master` at `05cf6b1`. The parent merges the commits; never push.
 - Builds through `~/.srm/bin/srmctl run --slots 4 --low --label apitorrent-library -- cargo …`
   (Git Bash). Never cargo directly. C: had 65 GB free at the start (2026-11-11).
 - Generated TS types: `cargo test -p apitorrent-types` writes `web/src/api/generated`
@@ -99,13 +99,13 @@ concurrently. Don't implement them; keep shared-struct changes additive.
 
 ## Progress log
 
-- [x] Engine primitives (`6b04d10`): `offer_piece`, `adopt_file`, `set_reused` + bookend
+- [x] Engine primitives (`d06899f`): `offer_piece`, `adopt_file`, `set_reused` + bookend
   prefill and holds, `Session::piece_events`. Tests: `picker::prefilled_pieces_request_only_missing_blocks`,
   `storage::adopting_a_file_links_or_copies_it`.
-- [x] Core live sharing and provenance (`b383af6`): `share.rs`, migration 12 (13 on master), API types.
+- [x] Core live sharing and provenance (`09909f1`): `share.rs`, migration 12 (13 on master), API types.
   Tests: `share::tests::pieces_map_across_alignments`, `db::reuse_records_add_up`, and
   `tests/library_live.rs` (five end-to-end tests).
-- [x] Web UI (`8b930c2`): Files tab provenance, General tab total, status bar total,
+- [x] Web UI (`10d7d77`): Files tab provenance, General tab total, status bar total,
   Settings > Library share rate. Test: `web/src/library.test.ts`.
 - [x] Docs: architecture "Live sharing between running torrents" and bookends; README;
   bootstrap plan gaps ticked.

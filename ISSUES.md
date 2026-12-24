@@ -16,24 +16,24 @@ late.
 ## About 8 MiB more memory in every state since 2026-12-21
 
 Found 2026-12-22 by the client benchmarks. With no torrents, `apitorrentd` idles at 14.5 MiB of
-anonymous memory at `98822be6`, against 6.6 MiB at `df6c1875` (the day before) and 5.3 MiB at
-`59478eb8` (2026-12-16). Single downloads peak about 8 to 12 MiB higher too, for example 32.8
+anonymous memory at `ff404207`, against 6.6 MiB at `aafc9163` (the day before) and 5.3 MiB at
+`36e080af` (2026-12-16). Single downloads peak about 8 to 12 MiB higher too, for example 32.8
 against 21.2 MiB in S1 over TCP. With 1,000 and 10,000 torrents memory went down in the same
 builds. Reproduce: the S5-0 cell in `bench/`, or start `apitorrentd` with no torrents in a memory
-cgroup and read `anon` from `memory.stat` after a few minutes; `git log df6c1875..98822be6 --
+cgroup and read `anon` from `memory.stat` after a few minutes; `git log aafc9163..ff404207 --
 crates` has the candidates. Why it matters: small servers, and it is now most of the idle memory.
 
 ## A torrent of 1,000 files takes a second longer to get going
 
 Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeders). The time until
-1% of the data has arrived was 0.61 s at `59478eb8` (2026-12-16) and is 1.60 s in every round at
-`98822be6` and at `df6c1875`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
+1% of the data has arrived was 0.61 s at `36e080af` (2026-12-16) and is 1.60 s in every round at
+`ff404207` and at `aafc9163`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
 in `bench/`. Why it matters: qBittorrent, Deluge, and rTorrent now finish this test first.
 
 ## Daemon: a Windows debug build overflows its stack at start
 
 Found 2026-12-21 1:55 PM PST (21:55Z). `apitorrentd.exe` built on the build host with
-`cargo xwin build -p apitorrentd --target x86_64-pc-windows-msvc` (debug), master at `98822be6`,
+`cargo xwin build -p apitorrentd --target x86_64-pc-windows-msvc` (debug), master at `ff404207`,
 stops right after `listening addr=127.0.0.1:18742` with `thread 'main' (…) has overflowed its
 stack`; `/health` never answers. To reproduce: start it with a new `--data-dir`, `--api
 127.0.0.1:18742 --no-dht --no-lsd --no-utp --no-plugins --no-update-check
@@ -114,8 +114,8 @@ marker when the space settings change, listed per the request's space).
 
 ## uTP links fail now and then in the engine tests on Windows
 
-Seen 2026-12-07 about 9 PM PST (05:00Z) on the development machine, at `e2e10c7` and after
-it alike. Eight runs of `cargo test -p apitorrent-engine --test loopback` at `e2e10c7`:
+Seen 2026-12-07 about 9 PM PST (05:00Z) on the development machine, at `44ca7f5` and after
+it alike. Eight runs of `cargo test -p apitorrent-engine --test loopback` at `44ca7f5`:
 two failed, once `default_links_are_encrypted_utp` and once
 `retries_in_plaintext_when_the_peer_refuses_encryption`. In other runs that day,
 `ipv6_peers_connect_over_utp_and_tcp` and `required_encryption_refuses_plaintext_peers`
@@ -205,3 +205,12 @@ least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint
 open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
+
+## Tests: a kept film sometimes comes over the line more than once
+
+Found 2026-12-23 4:59 PM PST (2026-12-24 00:59Z), on CI's Linux runner.
+`a_film_goes_on_without_the_connection` (`crates/apitorrent-server/tests/media_cache.rs`) failed with
+45,757,876 bytes carried for a film of 40 MB, where it allows less than 45 MB. It passed on the
+runs before with the same media code. To reproduce: run it on a loaded machine, or many times. Why it
+matters: it fails CI for changes that have nothing to do with it, or some of a film is really
+fetched twice.

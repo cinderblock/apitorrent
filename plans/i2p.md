@@ -51,9 +51,9 @@ two for that torrent.
 - **Peer exchange stays on its network**: `i2p_pex` with I2P peers, `ut_pex` with the others.
 - **I2P dials have their own limit** (32 at once for each address, 16 for one torrent), since
   each can take over a minute.
-- **The router's connection.** One on loopback is reached directly. Any other goes over the
-  server's network interfaces, so it fails closed like the rest. Never through the proxy. Force
-  proxy doesn't turn I2P off.
+- **The router's connection.** One on loopback is reached directly. Any other goes as torrents do,
+  or a way of its own ([`connection-routes.md`](connection-routes.md)). Force proxy doesn't turn
+  I2P off.
 - **Bring-up**: keys are loaded, or made and saved before going online. Damaged keys are
   reported, never replaced. Tries again after 5 seconds, up to every 2 minutes.
 - **Stored** as `torrents.network` (migration 37: 0 ordinary, 2 both, 3 I2P after having been on
@@ -91,7 +91,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 
 ## Steps
 
-1. [x] The seam: `PeerAddr`, `PeerHost`, `Transport`; pushed (`31c7752a`), coordinating thread told
+1. [x] The seam: `PeerAddr`, `PeerHost`, `Transport`; pushed (`2cd31283`), coordinating thread told
 2. [x] `apitorrent-i2p`: names, SAM client, stand-in router for tests
 3. [x] Engine: the I2P uplinks, `Via`, trackers, peers in and out, peer exchange, magnet links
 4. [x] Leak tests
@@ -99,7 +99,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 6. [x] Web, translations, qBittorrent-compatible API
 7. [x] Docs, `features.json`, OpenAPI, README, text review
 8. [x] A real transfer through i2pd in a container on the build host (2026-12-23 2:15 AM PST)
-9. [x] Clean up, report; merged into `batch/full-coverage` (`a683d9da`)
+9. [x] Clean up, report; merged into `batch/full-coverage` (`d911c740`)
 
 ## Findings
 
@@ -131,7 +131,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
     a second later, and the one that got it asks again at once.
   - The daemon doesn't start in such a network with local discovery on; see `ISSUES.md`.
 - 2026-12-23 8:12–8:14 AM PST (16:12–16:14Z): the same transfer again, with `batch/full-coverage`
-  at `78367581` (a debug build), i2pd 3.0.0, and the same script. Passed at the first try: 3 MB by
+  at `37cd1dbb` (a debug build), i2pd 3.0.0, and the same script. Passed at the first try: 3 MB by
   the tracker at 104 kB/s, 1 MB by magnet link at 49 kB/s, finding the peer included. The daemons
   were connected only to their own routers. After the router's restart, and after the daemon's,
   the address was the one from before.
@@ -154,9 +154,8 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 
 ## Open questions
 
-1. A router in another container or on another machine isn't reachable while torrents are bound
-   to a VPN's interface, since its connection is bound too. Recommended: leave it so. An
-   exception would be a way around the binding, and the connection isn't encrypted.
+None. A router elsewhere can be reached another way than torrents go since 2026-12-23
+([`connection-routes.md`](connection-routes.md)).
 
 ## Things not to do
 

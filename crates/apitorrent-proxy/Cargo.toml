@@ -17,7 +17,6 @@ apitorrent-netif.workspace = true
 base64.workspace = true
 tokio.workspace = true
 tokio-socks.workspace = true
-url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }

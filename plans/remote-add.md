@@ -46,13 +46,13 @@ GET, the server fetches the `.torrent`, and the torrent never touches the local 
 
 ## Plan / steps
 
-1. ✅ Plugin `plugins/remote-add` (`09d3071`).
+1. ✅ Plugin `plugins/remote-add` (`3ceecd1`).
 2. ✅ Bun tests (9) with the SDK harness.
 3. ✅ Rust end-to-end test `crates/apitorrentd/tests/remote_add.rs`: cross-site GET,
    auth on, no sign-in, IP-granted local "tracker".
 4. ✅ Docs: README section, architecture.md plugin list and settings schema.
 5. ✅ Generate button: schema `format: "token"` (secrets only), Plugins page (`7269135`).
-6. ✅ Pushed and deployed `fc94fab` to the seedbox (2026-11-14 11:02 PM PST, 07:02Z), built on
+6. ✅ Pushed and deployed `2151eee` to the seedbox (2026-11-14 11:02 PM PST, 07:02Z), built on
    the build host from a clean worktree with `embedded-ui,first-party-plugins`, so the daemon
    offers every first-party plugin (including `remote-add`) for approval.
 7. ⏭ **Current:** waits on the Deluge imports (`plans/deluge-coexistence.md` step 11),
@@ -81,11 +81,11 @@ GET, the server fetches the `.torrent`, and the torrent never touches the local 
 
 ## Progress log
 
-- [x] Plugin (`09d3071`)
+- [x] Plugin (`3ceecd1`)
 - [x] Tests: 9 Bun, 1 Rust end-to-end; plugin-api schema tests; web settingsSchema test
 - [x] Docs
 - [x] Generate button (`7269135`)
-- [x] Push + deploy to the seedbox (`fc94fab`, 2026-11-14 11:02 PM PST); first-party plugins embedded, waiting for approval
+- [x] Push + deploy to the seedbox (`2151eee`, 2026-11-14 11:02 PM PST); first-party plugins embedded, waiting for approval
 - [ ] Enable + key + hosts + tracker snippet (user)
 - [ ] Retire `http-endpoints.service` on the seedbox (ops, per-change approval)
 

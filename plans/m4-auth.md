@@ -10,7 +10,7 @@ Delegated stream from `plans/apitorrent-bootstrap.md`.
 ## Environment / context
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-4e40f8c3`, branch `t3/4e40f8c3`
-  (off `518a31b`). Local only: never push, never add a remote.
+  (off `b1f0ada`). Local only: never push, never add a remote.
 - The main thread is changing `apitorrent-core` in parallel: don't touch core's database or
   migrations. Auth has its own SQLite file, `auth.db`, in the data directory.
 - Heavy builds: `~/.srm/bin/srmctl run --slots 4 --low --label apitorrent-auth -- cargo …`.
@@ -116,14 +116,14 @@ All steps are done. Remaining ideas are under "Follow-ups".
 
 ## Progress log
 
-- [x] 1 auth crate (`49e00e3`)
-- [x] 2 types (`49e00e3`)
-- [x] 3 server: middleware, routes, cookies, proxies, guard, WS re-checks (`269cde6`)
-- [x] 4 daemon flags and setup banner (`269cde6`)
+- [x] 1 auth crate (`65a7541`)
+- [x] 2 types (`65a7541`)
+- [x] 3 server: middleware, routes, cookies, proxies, guard, WS re-checks (`72d0e19`)
+- [x] 4 daemon flags and setup banner (`72d0e19`)
 - [x] 5 Rust tests: 18 auth unit tests, 11 server integration tests over HTTP with a
-  software authenticator (`269cde6`)
+  software authenticator (`72d0e19`)
 - [x] 6 web UI and 6 bun tests; headless Chrome check with a virtual authenticator
-  (`8bc15b7`)
+  (`922c74f`)
 - [x] 7 docs: architecture "Authentication", README "Signing in", bootstrap plan
 
 ## Open questions for the user

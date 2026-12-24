@@ -51,6 +51,7 @@ mod read_only_folder;
 mod relocate;
 mod rename;
 mod roots;
+pub mod routes;
 mod saved_filters;
 mod search;
 pub mod seeding;
@@ -839,25 +840,18 @@ impl Core {
     /// the network interfaces, and the blocklist. A changed speed schedule takes over from
     /// the switch.
     ///
-    /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
+    /// The proxies' passwords are write-only (see [`apitorrent_types::ProxySettings`]): `None`
     /// keeps the stored one, an empty string removes it. Settings without `networks`
-    /// keep the network interfaces, and those without `i2p` or `webrtc` keep that.
+    /// keep the network interfaces, and those without `i2p`, `webrtc`, or the way to the proxy
+    /// or the I2P router keep that.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
-        match new.proxy.password.as_deref() {
-            None => new.proxy.password = self.settings().proxy.password,
-            Some("") => new.proxy.password = None,
-            Some(_) => {}
-        }
-        new.proxy.password_set = false;
+        settings::keep_unsaid(&mut new, &self.settings());
         if new.unpack_passwords.is_none() {
             new.unpack_passwords = self.settings().unpack_passwords;
         }
         new.unpack_password_count = 0;
         if new.networks.is_none() {
             new.networks = self.settings().networks;
-        }
-        if new.i2p.is_none() {
-            new.i2p = self.settings().i2p;
         }
         if new.webrtc.is_none() {
             new.webrtc = self.settings().webrtc;
@@ -938,7 +932,7 @@ impl Core {
         if !webrtc.on {
             set_webrtc(session, webrtc.clone());
         }
-        if let Err(e) = session.set_proxy(settings::proxy_settings(&s.proxy)) {
+        if let Err(e) = session.set_proxy(settings::proxy_settings(&s)) {
             // Only stored settings from another version could get here; new ones are
             // validated, and a valid proxy always applies.
             tracing::error!(error = %e, "the proxy settings don't apply");
@@ -2805,6 +2799,12 @@ impl Core {
         self.inner.session.net()
     }
 
+    /// The proxy that trackers, and the server's other requests to the internet, go through.
+    pub fn tracker_proxy(&self) -> Option<apitorrent_engine::Proxy> {
+        let settings = self.inner.session.proxy()?;
+        settings.for_trackers().then_some(settings.proxy)
+    }
+
     /// The server's network interfaces, and how those that torrents may use are doing.
     pub async fn network_overview(&self) -> apitorrent_types::network::NetworkOverview {
         let session = &self.inner.session;
@@ -2813,6 +2813,7 @@ impl Core {
             s.settings.networks.as_ref()?.own.as_ref()?;
             Some(apitorrent_types::network::SpaceNetworkStatus {
                 networks: of(Some(&engine_space(s.id))),
+                routes: routes::of_space(session, &engine_space(s.id)),
                 space: s.slug,
             })
         });
@@ -2822,6 +2823,7 @@ impl Core {
             server,
             spaces,
             web: None,
+            routes: routes::of_server(session),
         }
     }
 

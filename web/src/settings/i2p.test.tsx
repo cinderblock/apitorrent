@@ -10,7 +10,7 @@ import { unusedTracker } from "../components/torrentNetwork";
 import { I2pCard } from "./I2pCard";
 import { i2pOverall, i2pProblem, i2pWait, isLocalHost } from "./i2p";
 
-const ON: I2pSettings = { enabled: true, host: "127.0.0.1", port: 7656, tunnelLength: 3, tunnelCount: 3 };
+const ON: I2pSettings = { enabled: true, host: "127.0.0.1", port: 7656, way: { via: "asTorrents" }, tunnelLength: 3, tunnelCount: 3 };
 const UP: I2pState = { state: "up", address: "a.b32.i2p" };
 const PROBLEM: I2pState = { state: "problem", detail: "nothing answers at 127.0.0.1:7656" };
 const UNUSED: I2pState = { state: "unused" };
@@ -30,9 +30,11 @@ describe("the I2P router", () => {
   test("one on another machine comes with a warning", () => {
     expect(["localhost", "127.0.0.1", "127.3.2.1", "::1", "[::1]", ""].filter((h) => !isLocalHost(h))).toEqual([]);
     expect(["10.0.0.2", "router.lan", "127.0.0.1.example.com"].filter(isLocalHost)).toEqual([]);
-    const card = (s: I2pSettings) => renderToStaticMarkup(<I2pCard value={s} saved={s} onChange={noop} />);
+    const card = (s: I2pSettings) => renderToStaticMarkup(<I2pCard value={s} saved={s} interfaces={[]} onChange={noop} />);
     expect(card(ON)).not.toContain("encrypted");
+    expect(card(ON)).not.toContain("Same as torrents");
     expect(card({ ...ON, host: "10.0.0.2" })).toContain("encrypted");
+    expect(card({ ...ON, host: "10.0.0.2" })).toContain("Same as torrents");
     // Off, there is only the switch.
     expect(card({ ...ON, enabled: false })).not.toContain("Tunnel length");
   });

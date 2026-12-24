@@ -86,11 +86,8 @@ impl TestProxy {
     /// A [`Proxy`] for this server, with its credentials, letting it resolve names.
     pub fn proxy(&self) -> Proxy {
         Proxy {
-            kind: self.kind,
-            host: self.addr.ip().to_string(),
-            port: self.addr.port(),
             credentials: self.credentials.clone(),
-            remote_dns: true,
+            ..Proxy::new(self.kind, self.addr.ip().to_string(), self.addr.port())
         }
     }
 
@@ -111,24 +108,27 @@ fn record(log: &Log, entry: String) {
         .push(entry);
 }
 
-async fn resolve(target: &Target) -> io::Result<SocketAddr> {
-    resolve_for(target, false).await
+/// Connect to the target: with a name, to the first of its addresses that answers.
+async fn dial(target: &Target) -> io::Result<TcpStream> {
+    match target {
+        Target::Addr(a) => TcpStream::connect(a).await,
+        Target::Name(host, port) => TcpStream::connect((host.as_str(), *port)).await,
+    }
 }
 
-/// Resolve a name to its first address, or its first IPv4 one with `v4_only` (the UDP
-/// relay is IPv4).
-async fn resolve_for(target: &Target, v4_only: bool) -> io::Result<SocketAddr> {
+/// Resolve a name to its first IPv4 address: the UDP relay is IPv4.
+async fn resolve_v4(target: &Target) -> io::Result<SocketAddr> {
     match target {
         Target::Addr(a) => Ok(*a),
         Target::Name(host, port) => tokio::net::lookup_host((host.as_str(), *port))
             .await?
-            .find(|a| !v4_only || a.is_ipv4())
+            .find(SocketAddr::is_ipv4)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no address")),
     }
 }
 
 async fn tunnel(mut client: TcpStream, target: &Target) -> io::Result<()> {
-    let mut upstream = TcpStream::connect(resolve(target).await?).await?;
+    let mut upstream = dial(target).await?;
     let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
     Ok(())
 }
@@ -165,11 +165,7 @@ async fn socks5(mut s: TcpStream, credentials: Option<Credentials>, log: Log) ->
     match req[1] {
         1 => {
             record(&log, format!("CONNECT {target}"));
-            let upstream = match resolve(&target).await {
-                Ok(a) => TcpStream::connect(a).await,
-                Err(e) => Err(e),
-            };
-            let Ok(mut upstream) = upstream else {
+            let Ok(mut upstream) = dial(&target).await else {
                 s.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
                 return Ok(());
             };
@@ -197,7 +193,7 @@ async fn socks5(mut s: TcpStream, credentials: Option<Credentials>, log: Log) ->
                                 continue;
                             };
                             record(&log, format!("UDP {to}"));
-                            if let Ok(to) = resolve_for(&to, true).await {
+                            if let Ok(to) = resolve_v4(&to).await {
                                 let _ = relay.send_to(payload, to).await;
                             }
                         } else if let Some(c) = client {
@@ -241,11 +237,7 @@ async fn socks4(mut s: TcpStream, log: Log) -> io::Result<()> {
         Target::Addr(SocketAddr::from((ip, port)))
     };
     record(&log, format!("CONNECT {target} user={user}"));
-    let upstream = match resolve(&target).await {
-        Ok(a) => TcpStream::connect(a).await,
-        Err(e) => Err(e),
-    };
-    let Ok(mut upstream) = upstream else {
+    let Ok(mut upstream) = dial(&target).await else {
         s.write_all(&[0, 0x5b, 0, 0, 0, 0, 0, 0]).await?;
         return Ok(());
     };
@@ -318,7 +310,7 @@ async fn forward(s: TcpStream, head: &str, method: &str, uri: &str, log: Log) ->
     let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let target = authority_target(authority);
     record(&log, format!("{method} {uri}"));
-    let mut upstream = TcpStream::connect(resolve(&target).await?).await?;
+    let mut upstream = dial(&target).await?;
     let path = if path.is_empty() { "/" } else { path };
     let mut out = format!("{method} {path} HTTP/1.1\r\n");
     for line in head.split("\r\n").skip(1) {

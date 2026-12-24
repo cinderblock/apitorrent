@@ -38,7 +38,7 @@ queue number (#).
 
 ## Findings
 
-- The 5 unpushed commits under this one (up to e953dae) fail CI's checks: `bun run
+- The 5 unpushed commits under this one (up to f4fb72c) fail CI's checks: `bun run
   typecheck` (`notes` missing in `trackerView.test.ts` and `ux.test.tsx`), `add_many.rs`
   doesn't compile, and `cargo fmt --check` (`core/src/spaces.rs`,
   `server/src/space_routes.rs`). The thread "Space Folder Browser and Torrent Import" is

@@ -56,7 +56,7 @@ the CLI report.
 
 The user went through the "can't come over" list. Status of each:
 
-- Move completed and sequential download: already come over (`dc20978`, another thread).
+- Move completed and sequential download: already come over (`ca6c78d`, another thread).
 - Per-torrent upload slots: **add** (engine has only a session-wide `upload_slots`, 8).
 - First and last pieces first: **add** (to the picker, next to file order).
 - Super-seeding (BEP 16): explained, awaiting a yes/no.
@@ -80,7 +80,7 @@ them, even though the seedbox doesn't need them.
 
 Round 2 steps:
 
-7. [x] Encryption import + "changed in Deluge" marks (`ca6ba0a`).
+7. [x] Encryption import + "changed in Deluge" marks (`e08b56a`).
 8. [x] Engine: per-torrent upload slots, first and last pieces first, super-seeding
        (libtorrent's non-strict mode, 2 offers per peer); core/API
        (`PUT /torrents/{id}/first-last`, `/super-seed`, `upload_slots` column, migration

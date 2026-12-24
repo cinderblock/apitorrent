@@ -20,11 +20,13 @@ use tokio::sync::watch;
 
 use apitorrent_i2p::sam::{self, Control, Keys, Refusal, Router, SamError, To, Tunnels};
 use apitorrent_netif::Net;
+use apitorrent_proxy::Proxy;
 use apitorrent_tracker::AnnounceRequest;
 use apitorrent_tracker::i2p::announce;
 
 use crate::address::{PeerAddr, Transport};
 use crate::limits::Counter;
+use crate::networks::Way;
 use crate::peer::{Announcing, BoxIo, Connecting, Overlay};
 use crate::route::Via;
 use crate::session::{Arrival, CameIn, Shared, route_incoming};
@@ -48,10 +50,29 @@ pub(crate) const HALF_OPEN_EACH: usize = 16;
 const ARRIVING: usize = 64;
 
 /// How to reach the I2P router, and what it does for us.
+///
+/// A router on this machine is reached directly, whatever `way` and `proxy` say: what we tell it
+/// doesn't leave the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct I2pConfig {
     pub router: Router,
     pub tunnels: Tunnels,
+    /// The network the router is reached over.
+    pub way: Way,
+    /// Reach it through this proxy, never around it, and the proxy this way. The proxy torrents
+    /// use counts here only when it is given here too.
+    pub proxy: Option<(Proxy, Way)>,
+}
+
+impl I2pConfig {
+    /// Without what makes no difference, so changing that doesn't disturb the connection.
+    fn settled(mut self) -> Self {
+        if is_this_machine(&self.router.host) {
+            self.way = Way::Direct;
+            self.proxy = None;
+        }
+        self
+    }
 }
 
 /// One of our two addresses on I2P.
@@ -191,6 +212,7 @@ impl I2p {
         keys: Arc<dyn I2pKeys>,
         uplink: impl Fn(I2pAddress, Net, Arc<dyn Overlay>) -> io::Result<Arc<Uplink>>,
     ) -> io::Result<Self> {
+        let config = config.map(I2pConfig::settled);
         let side = |which| -> io::Result<Side> {
             let net = Net::overlay();
             net.set_in_use(false);
@@ -246,6 +268,7 @@ impl I2p {
     }
 
     pub(crate) fn configure(&self, config: Option<I2pConfig>) {
+        let config = config.map(I2pConfig::settled);
         self.config.send_if_modified(|c| {
             let changed = *c != config;
             *c = config;
@@ -345,20 +368,24 @@ async fn follow(weak: Weak<Shared>, which: I2pAddress) {
     }
 }
 
-/// The network the router is reached over. One on this machine is reached from any interface,
-/// and what we say to it doesn't leave the machine. Any other goes the way the server's torrents
-/// do, so a network interface the user chose holds for it too.
-fn way_to(shared: &Shared, router: &Router) -> Net {
-    if is_here(&router.host) {
-        Net::unbound()
-    } else {
-        shared.route(None).net.clone()
+/// The way to the router, as the settings say. By default that is the way the server's torrents
+/// go, so a network interface the user chose holds for it too.
+fn way_to(shared: &Shared, config: &I2pConfig) -> sam::Way {
+    let own = &shared.own_ways;
+    sam::Way {
+        net: own
+            .of(&config.way)
+            .unwrap_or_else(|| shared.route(None).net.clone()),
+        proxy: config.proxy.clone().map(|(proxy, way)| Proxy {
+            way: own.of(&way),
+            ..proxy
+        }),
     }
 }
 
-/// Whether the router is on this machine, by its address: a name that could be looked up as
+/// Whether a router or proxy is on this machine, by its address: a name that could be looked up as
 /// something else isn't.
-fn is_here(host: &str) -> bool {
+pub fn is_this_machine(host: &str) -> bool {
     let host = host.trim_matches(['[', ']']);
     host.eq_ignore_ascii_case("localhost")
         || host
@@ -371,20 +398,25 @@ async fn online(weak: &Weak<Shared>, which: I2pAddress, config: &I2pConfig) -> S
     let Some(shared) = weak.upgrade() else {
         return String::new();
     };
-    let net = way_to(&shared, &config.router);
     let store = shared.i2p().keys.clone();
-    drop(shared);
+    let asked = config.clone();
+    // It may read the system's tables.
+    let way = match tokio::task::spawn_blocking(move || way_to(&shared, &asked)).await {
+        Ok(way) => way,
+        Err(e) => return e.to_string(),
+    };
     let work = async {
-        let keys = match keys(&net, config, store, which).await {
+        let keys = match keys(&way, config, store, which).await {
             Ok(keys) => keys,
             Err(why) => return why,
         };
-        match sam::Session::create(&net, &config.router, &keys, config.tunnels).await {
+        match sam::Session::create(&way, &config.router, &keys, config.tunnels).await {
             Ok((session, control)) => serve(weak, which, Arc::new(session), control).await,
             Err(e) => e.to_string(),
         }
     };
-    net.hold(work)
+    way.net
+        .hold(work)
         .await
         .unwrap_or_else(|changed| changed.to_string())
 }
@@ -393,7 +425,7 @@ async fn online(weak: &Weak<Shared>, which: I2pAddress, config: &I2pConfig) -> S
 /// the address. Keys that can't be read are never replaced: others know the address they stand
 /// for, and they may be readable tomorrow.
 async fn keys(
-    net: &Net,
+    way: &sam::Way,
     config: &I2pConfig,
     store: Arc<dyn I2pKeys>,
     which: I2pAddress,
@@ -408,7 +440,7 @@ async fn keys(
             .parse()
             .map_err(|_| "the stored keys of our I2P address are damaged".to_owned());
     }
-    let keys = sam::generate_keys(net, &config.router)
+    let keys = sam::generate_keys(way, &config.router)
         .await
         .map_err(|e| e.to_string())?;
     let secret = keys.secret().to_owned();
@@ -537,7 +569,7 @@ mod tests {
             "::ffff:127.0.0.1",
             "LocalHost",
         ] {
-            assert!(is_here(here), "{here}");
+            assert!(is_this_machine(here), "{here}");
         }
         for elsewhere in [
             "192.168.1.2",
@@ -547,7 +579,7 @@ mod tests {
             "localhost.example",
             "",
         ] {
-            assert!(!is_here(elsewhere), "{elsewhere}");
+            assert!(!is_this_machine(elsewhere), "{elsewhere}");
         }
     }
 }

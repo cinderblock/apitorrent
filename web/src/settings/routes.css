@@ -1,0 +1,453 @@
+/* The picture of which way each kind of traffic goes (RoutesCard.tsx): boxes over lines, or a
+   list where there is no room for them. */
+
+.routes {
+  container-type: inline-size;
+  padding: 14px 16px;
+}
+
+.routes-whose {
+  margin: 0 0 12px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.routes-heads {
+  position: relative;
+  height: 20px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.routes-heads span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.routes-field {
+  position: relative;
+}
+
+.routes-under {
+  position: absolute;
+  inset: 0;
+}
+
+.routes-lines {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.routes-lines path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.routes-lines g {
+  transition: opacity 120ms ease;
+}
+
+.routes-lines g.dim {
+  opacity: 0.12;
+}
+
+.routes-kept {
+  color: var(--ok);
+}
+
+.routes-any {
+  color: var(--accent);
+}
+
+.routes-broken {
+  color: var(--err);
+}
+
+.routes-router,
+.routes-inside {
+  color: var(--muted);
+}
+
+/* Each kind can be told apart without its color. */
+
+.routes-any path {
+  stroke-width: 2.5;
+  stroke-dasharray: 0.1 5;
+  stroke-linecap: round;
+}
+
+.routes-inside path {
+  stroke-width: 1;
+}
+
+.routes-router path {
+  stroke-dasharray: 9 5;
+}
+
+.routes-broken path {
+  stroke-dasharray: 4 4;
+}
+
+.routes-lines path.routes-gap {
+  stroke: var(--surface);
+  stroke-width: 7;
+  stroke-dasharray: none;
+  stroke-linecap: butt;
+}
+
+.routes-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--err);
+  transform: translate(-50%, -50%);
+}
+
+.routes-sample {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 10px;
+  vertical-align: middle;
+}
+
+/* Boxes */
+
+.routes-box {
+  position: absolute;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  height: var(--box);
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  transition: opacity 120ms ease;
+}
+
+.routes-box.dim {
+  opacity: 0.4;
+}
+
+.routes-box.picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.routes-box.problem {
+  border-color: var(--err);
+}
+
+.routes-box.off :is(.routes-name, .routes-second) {
+  opacity: 0.6;
+}
+
+.routes-box > .tip {
+  display: flex;
+  min-width: 0;
+}
+
+.tip-button.routes-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+/* The whole box can be pressed; what else is in it lies above. */
+.routes-box .routes-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.routes-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.routes-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routes-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.routes-bad {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid;
+  border-radius: 50%;
+  color: var(--err);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.routes-settings {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+
+.routes-settings:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.routes-second {
+  grid-column: 1 / -1;
+  display: flex;
+  min-width: 0;
+  padding-right: 5px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.routes-second > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.routes-address {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.routes-address-text {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.routes-address svg {
+  flex: none;
+  opacity: 0.7;
+}
+
+a.routes-address {
+  color: var(--accent);
+}
+
+.routes-address:hover {
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.routes-address:hover svg {
+  opacity: 1;
+}
+
+/* What pointing at one tells */
+
+.routes-details {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.routes-details > strong {
+  font-size: 13px;
+}
+
+/* Under the picture */
+
+.routes-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.routes-key li {
+  color: var(--muted);
+}
+
+.routes-key .routes-sample {
+  margin-right: 4px;
+}
+
+.routes-problems {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.routes-problems li {
+  display: flex;
+  gap: 9px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--err);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.routes-problems li > .routes-bad {
+  margin-top: 2px;
+}
+
+.routes-problems li > span:last-child {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.routes-to {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+}
+
+.routes-to:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+/* The list, where the picture would be too tight */
+
+.routes-list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.routes-list li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.routes-list li:first-child {
+  padding-top: 0;
+}
+
+.routes-list li.off .routes-name {
+  opacity: 0.6;
+}
+
+.routes-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.routes-list .routes-settings {
+  width: 32px;
+  height: 28px;
+}
+
+.routes-list .routes-name .muted {
+  font-weight: normal;
+}
+
+.routes-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  margin-top: 6px;
+}
+
+.routes-hop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tip-button.routes-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tip-button.routes-chip.problem {
+  border-color: var(--err);
+}
+
+@container (max-width: 590px) {
+  .routes-wide {
+    display: none;
+  }
+
+  .routes-list {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .routes-box,
+  .routes-lines g {
+    transition: none;
+  }
+}

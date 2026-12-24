@@ -666,6 +666,12 @@ pub(crate) async fn network(
     if let Some(listeners) = &s.listeners {
         overview.web = listeners.status().await;
     }
+    apitorrent_core::routes::add_the_servers_own(
+        &mut overview.routes,
+        overview.web.as_ref(),
+        s.updates.is_some(),
+        &overview.interfaces,
+    );
     Json(overview).into_response()
 }
 

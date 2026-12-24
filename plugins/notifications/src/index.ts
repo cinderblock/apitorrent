@@ -1,5 +1,6 @@
 /**
- * Notifications: a message when a torrent is added, finishes, or has an error, through
+ * Notifications: a message when a torrent or a file from a link is added, finishes, or has an
+ * error, through
  * ntfy, email, Telegram, Slack, Pushover, Gotify, Discord, or a webhook.
  *
  * - What happens close together becomes one message, so adding a hundred torrents doesn't
@@ -150,6 +151,16 @@ export default definePlugin<Settings>({
       if (api.settings.get().onError && torrent.state === "error" && previous !== "error") {
         notify({ kind: "error", time: Date.now(), torrent });
       }
+    });
+
+    api.events.on("download.added", ({ download }) => {
+      if (api.settings.get().onAdded) notify({ kind: "added", time: Date.now(), torrent: null, file: download });
+    });
+    api.events.on("download.finished", ({ download }) => {
+      if (api.settings.get().onFinished) notify({ kind: "finished", time: Date.now(), torrent: null, file: download });
+    });
+    api.events.on("download.failed", ({ download }) => {
+      if (api.settings.get().onError) notify({ kind: "error", time: Date.now(), torrent: null, file: download });
     });
 
     api.http.route("POST", "/test", async (_request, { caller }) => {

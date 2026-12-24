@@ -70,12 +70,28 @@ export const SOURCES: Source[] = [
 ];
 
 /**
- * Commits that got a new id when a planning note was edited before publishing: the id in the
- * raw records, and the published one. Nothing outside `plans/` differs.
+ * Commits that got a new id when planning notes were edited: the id in the
+ * raw records, and the published one. The code that was measured is the same.
  */
 export const REISSUED: Record<string, string> = {
-  '26b0e17fcf7c66d54632cc210b6fc1da2598a724': '923737837561a0592fd2ee13b3984221f600ec6a',
-  b98f5688bfc2e09e75c9602a95eedba72e1c961b: '80a02f3cd19ff9af3fe2247beac615801d50adba',
+  '09da82f866fba2ef3b3eebb9c9f3663ef89c5212': 'bffeabd8b2beede48bf91921f24d0f666d0e0a67',
+  '1d07d280df80a0df8a7bbc4b1b0d5d922da306be': '45ac8109fe85350fd4dae2e06ae67196acd5c5b9',
+  '23d40f16badbbffadbd9b1b4f3e76d280e55843b': '7441096765f7079e011da0cd86025ed99440f835',
+  '26b0e17fcf7c66d54632cc210b6fc1da2598a724': '1d74620ee9c3d4b7f9071d44cc6f9a7b33fbebb7',
+  '3b9bdfa5d2467cb8757202de641ff3bb07bd1e0d': '37122b353b9b16aa6d19e034979d64b716cd99a0',
+  '52d87c4591c8989bf0287587588b5e0a9893103a': 'af27bd49adac108f15fff2334a32f59f3b004997',
+  '59478eb84f5431134ee501a4ef4306b73b2e66be': '36e080afd0d612e5f9c29d62d20997baa9c10a26',
+  '7b5fe1e6c57e1c8c35f99d589507a52d0201279c': 'ca850235758871e9a7db7e630ac334080f02f6ba',
+  '864f0b2d94d01e76e13d38cacb52de45259cc87a': '42ef46d1f87c96e2f86f753db121675ac1e97e72',
+  '90dc5bc8439cde4641f2c0099bab558ca35541b1': '7e695e4c9fbc057e609d88e1f3d35830da934a2f',
+  a80c14520a40fb101a14998fbac60f4629691bd1: '6e0cbe12897f147e8e872b408fda53706bbd8e4e',
+  a99d5ffbbbd13a18d56cc96c748808a0f24f4c8e: 'bcff762f886163665ef04706344296d3ef1ad5ae',
+  ae51f9737916feeb9ac23d6363a699f52d77b1e3: '5a8b2b242cd4ce96e8bef418fadd8e559a4caced',
+  b0a3e18093c8c58ae2906809c171591e2dc56d31: '65313f57025c955fcdb656aa391b07f6d9204c42',
+  b98f5688bfc2e09e75c9602a95eedba72e1c961b: '01088162826ed76ce72a3e47751a092eefc40729',
+  c4bd3b9f5c13a13a81454e0787383ebc03e324c0: 'daac06a3c9e1347c48a01824d97546878e1882d0',
+  df6c1875a10a4a43ddd1a9b3cc9ac1789d90bb70: 'aafc9163cc9d897380cae8e48af2180563a38967',
+  fb7fd39ea6d5ab93f83d640a9b0e8395a8cc5897: 'd226b852d4fc1ff87bc959f41145444c6421fae7',
 };
 
 export interface Build {

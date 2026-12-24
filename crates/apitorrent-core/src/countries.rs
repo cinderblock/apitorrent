@@ -356,12 +356,8 @@ impl Core {
     }
 
     async fn download_countries(&self, dir: &Path, month: &str) -> Result<PathBuf, String> {
-        let session = &self.inner.session;
-        let proxy = session
-            .proxy()
-            .filter(apitorrent_engine::ProxySettings::for_trackers);
         let url = format!("{DOWNLOADS}/{NAME}{month}.mmdb.gz");
-        let packed = crate::blocklist::fetch(&session.net(), &url, proxy.map(|p| p.proxy)).await?;
+        let packed = crate::blocklist::fetch(&self.net(), &url, self.tracker_proxy()).await?;
         let (dir, month) = (dir.to_owned(), month.to_owned());
         let path = tokio::task::spawn_blocking(move || install(packed, &dir, &month))
             .await

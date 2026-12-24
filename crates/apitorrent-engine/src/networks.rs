@@ -1,9 +1,10 @@
 //! Puts the network interfaces in and out of use, as the sets and the interfaces change, and
-//! publishes what each set uses (see [`crate::route`]).
+//! publishes what each set uses (see [`crate::route`]). Also what a proxy or an I2P router is
+//! reached over, when that isn't what the torrents use ([`Way`]).
 
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::sync::{Arc, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use apitorrent_netif::{Binding, Interface, Net, WATCH_EVERY, interfaces};
@@ -16,6 +17,62 @@ use crate::uplink::{Identity, Uplink};
 /// How long an interface that is still in a set stays in use after nothing needs it, for the
 /// torrents to say goodbye to their trackers over it.
 const GOODBYE: Duration = Duration::from_secs(10);
+
+/// The network a proxy or an I2P router is reached over: the first hop of what goes through it,
+/// and nothing else.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Way {
+    /// The network of what goes through it: for a proxy, whichever the torrent (or other
+    /// request) uses; for the I2P router, the server's.
+    #[default]
+    AsTorrents,
+    /// A network interface of its own, which nothing falls back from.
+    Own(Binding),
+    /// Whatever the system would use.
+    Direct,
+}
+
+/// The networks of those that have a way of their own. They are kept for as long as the session
+/// lives: connections outlast a change of the settings, and still have to end with their
+/// interface.
+#[derive(Debug, Default)]
+pub(crate) struct OwnWays {
+    direct: Net,
+    bound: Mutex<Vec<(Binding, Net)>>,
+}
+
+impl OwnWays {
+    /// `None`: there is none of its own. The same way always gives the same network. The first
+    /// use of an interface reads the system's tables.
+    pub(crate) fn of(&self, way: &Way) -> Option<Net> {
+        let binding = match way {
+            Way::AsTorrents => return None,
+            Way::Direct => return Some(self.direct.clone()),
+            Way::Own(binding) => binding,
+        };
+        let mut bound = self.bound();
+        if let Some((_, net)) = bound.iter().find(|(b, _)| b == binding) {
+            return Some(net.clone());
+        }
+        let net = Net::bound(binding.clone());
+        bound.push((binding.clone(), net.clone()));
+        Some(net)
+    }
+
+    fn bound(&self) -> MutexGuard<'_, Vec<(Binding, Net)>> {
+        self.bound.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn none_bound(&self) -> bool {
+        self.bound().is_empty()
+    }
+
+    fn refresh_from(&self, all: &[Interface]) {
+        for (_, net) in &*self.bound() {
+            net.refresh_from(all);
+        }
+    }
+}
 
 /// Whose set it is: a space's, or the server's (`None`).
 type Owner = Option<String>;
@@ -124,11 +181,12 @@ impl Shared {
             planner.networks = networks;
         }
         let named = wanted(&planner.networks);
-        let all = if named.iter().any(|w| w.name.is_some()) {
+        let all = if named.iter().any(|w| w.name.is_some()) || !self.own_ways.none_bound() {
             interfaces()
         } else {
             Vec::new()
         };
+        self.own_ways.refresh_from(&all);
         let new = self.make_uplinks(planner, &named, &all)?;
         self.put_in_use(planner, &named, &all, Instant::now());
         Ok(new)
@@ -141,6 +199,8 @@ impl Shared {
         let uplinks = self.uplinks();
         let nets = uplinks.iter().map(|u| &u.net);
         let nets = nets.chain(planner.kept.values().map(|k| &k.net));
+        let own = self.own_ways.bound();
+        let nets = nets.chain(own.iter().map(|(_, net)| net));
         let mut reachable = false;
         for net in nets.filter(|n| n.is_bound()) {
             reachable |= net.seen().is_up();
@@ -357,7 +417,8 @@ pub(crate) async fn watch(weak: Weak<Shared>) {
     loop {
         every.tick().await;
         let Some(shared) = weak.upgrade() else { return };
-        if shared.uplinks().iter().all(|u| u.interface.is_none()) {
+        let unbound = shared.uplinks().iter().all(|u| u.interface.is_none());
+        if unbound && shared.own_ways.none_bound() {
             continue;
         }
         let looked = tokio::task::spawn_blocking(move || shared.replan(None)).await;

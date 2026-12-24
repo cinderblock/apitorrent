@@ -41,7 +41,7 @@ pack takes no extra space and the single episodes keep seeding.
 - [x] Web: menu, dialog, jobs tray
 - [x] Docs: features row, README, architecture
 - [x] Wording review by Gemini 4 Neon
-- [x] Checks, on master, CI green (`5d715c2a`)
+- [x] Checks, on master, CI green (`a2e9c8e8`)
 - [x] Deployed (2026-12-20)
 
 ## Findings

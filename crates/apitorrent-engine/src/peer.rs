@@ -769,13 +769,11 @@ mod tests {
         // A loopback socket can't reach a public peer over uTP at all.
         assert_eq!(d.order(public, UtpHint::Yes), [Tcp]);
         // Through a proxy, TCP only.
-        *d.proxy.lock().unwrap() = Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
-            kind: apitorrent_proxy::ProxyKind::Socks5,
-            host: "127.0.0.1".into(),
-            port: 1080,
-            credentials: None,
-            remote_dns: true,
-        }));
+        *d.proxy.lock().unwrap() = Some(std::sync::Arc::new(apitorrent_proxy::Proxy::new(
+            apitorrent_proxy::ProxyKind::Socks5,
+            "127.0.0.1",
+            1080,
+        )));
         d.prefer_utp = true;
         assert_eq!(d.order(peer, UtpHint::Yes), [Tcp]);
         // An address of another network isn't dialed at all.

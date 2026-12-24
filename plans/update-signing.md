@@ -70,7 +70,7 @@ The user approves that step when it comes. Tests use a key made just for the tes
 ### Environment
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-86a72dbc`, branch `t3/86a72dbc`,
-  off `b6e6f8b`. No push, no remote, no real key.
+  off `826decf`. No push, no remote, no real key.
 - Builds: `~/.srm/bin/srmctl run --slots 4 --low --label apitorrent-update -- cargo …`.
 
 ### Layout
@@ -166,11 +166,11 @@ Times US Pacific.
     systemd detection, daily schedule) and 10 integration tests against a loopback
     GitHub-shaped server (install, tampered binary, other key, altered manifest,
     downgrade, no key = installs off, settings persist, running-exe swap, Tauri CLI
-    fixture) (`9062a2d`, `223904f`)
-  - [x] types + server routes, 3 server tests (`9062a2d`)
-  - [x] daemon wiring, `update [--check]` subcommand, restart (`9062a2d`)
-  - [x] web UI toolbar button and Settings section (`cf0dca2`)
-  - [x] desktop updater, plus a bridge test (`223904f`)
+    fixture) (`24ce26d`, `19ece79`)
+  - [x] types + server routes, 3 server tests (`24ce26d`)
+  - [x] daemon wiring, `update [--check]` subcommand, restart (`24ce26d`)
+  - [x] web UI toolbar button and Settings section (`56b7ac0`)
+  - [x] desktop updater, plus a bridge test (`19ece79`)
   - [x] release workflow, manifest script with 4 tests, key script (`626aa40`)
   - [x] docs: architecture "Updates", README "Updates", `release/README.md`
 - [x] Key generated 2026-11-10 with `bun scripts/update-signing-key.ts`. The private key
@@ -184,10 +184,10 @@ Times US Pacific.
   verify against `release/update-signing.pub` (key ID 4EAD1BDC7E95B474, prehashed `ED`,
   trusted comment too), and a one-bit change fails.
   - `v0.1.0` failed: the bundler decodes `plugins.updater.pubkey`, empty in
-    `tauri.conf.json` ("Missing comment in public key"). Fixed in `dc68522`: the workflow
+    `tauri.conf.json` ("Missing comment in public key"). Fixed in `acd404d`: the workflow
     passes the committed key with `--config`.
   - `v0.1.1` failed at the draft job: on Linux and macOS the bare daemon executable has
-    the archive folder's exact name and was copied into it. Fixed in `d0ab53a`. The
+    the archive folder's exact name and was copied into it. Fixed in `0b111bb`. The
     version moved on rather than moving a pushed tag; the user later approved deleting
     both tags (2026-11-12).
 - [x] Published `v0.1.2` (2026-11-12 1:41 PM PST, 21:41Z) and `v0.1.3` (2026-11-13

@@ -16,7 +16,7 @@ different spaces" (`plans/spaces.md`) has been waiting for:
 ## Environment / context
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-5f448d09`, branch `t3/5f448d09`,
-  off `33030f7`. Local only: no push, no remotes, no servers.
+  off `6d430aa`. Local only: no push, no remotes, no servers.
 - Builds: `~/.srm/bin/srmctl run --slots 4 --low --label apitorrent-invites -- cargo …`,
   `-p` the changed crates until the end. Check C: free space first; delete this worktree's
   `debug/incremental` if it falls under 20 GB.
@@ -169,7 +169,7 @@ can see the user list).
 ## Follow-ups round 2 (worktree `t3/9c1d89aa`, 2026-11-10)
 
 Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-9c1d89aa`, branch `t3/9c1d89aa`, off
-`e2bbdc1`. Local only. Builds: `srmctl run --slots 4 --low --label apitorrent-follow`.
+`9ac5cc4`. Local only. Builds: `srmctl run --slots 4 --low --label apitorrent-follow`.
 
 ### Tasks
 
@@ -222,22 +222,22 @@ Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-9c1d89aa`, branch `t3/9c1d8
 
 All done 2026-11-10 (times US Pacific).
 
-- [x] 1 and 2. Joining with an existing account, and the last space admin (`910dc03`):
+- [x] 1 and 2. Joining with an existing account, and the last space admin (`6e16698`):
       auth unit tests `existing_users_join_invitations`, `the_last_space_admin_stays`;
       server tests `existing_users_join_with_their_account`,
       `the_last_space_admin_cant_leave`
-- [x] 5. `--no-update-check` (`b3509bd`): a parse test; the server's
+- [x] 5. `--no-update-check` (`0a487a5`): a parse test; the server's
       `updates_unavailable` path was already tested
-- [x] 4. `--plugin-listen <id>@<slug>` (`40644ba`): parse and path tests, and the
+- [x] 4. `--plugin-listen <id>@<slug>` (`ef082f6`): parse and path tests, and the
       qBittorrent end-to-end test serves space `tv` on its own listener (tv's token
       works, default's gets 403)
-- [x] 3. Editable trackers (`2f1cd2c`): announcer retarget unit tests, the engine
+- [x] 3. Editable trackers (`25da51a`): announcer retarget unit tests, the engine
       test `an_entrys_trackers_change_while_it_runs` (real HTTP trackers: no
       stop/start for kept trackers, `stopped` for dropped ones, hand-over on pause),
       the core's list cleaning and db round-trip, the server test
       `a_spaces_users_edit_their_entrys_trackers` (viewers and read tokens refused,
       other spaces untouched, kept across a restart), and web tests for the tier helpers
-- [x] Docs (`c4fc83e`): architecture, README, `plans/spaces.md` and
+- [x] Docs (`30211cc`): architecture, README, `plans/spaces.md` and
       `plans/update-signing.md` follow-ups
 - [x] Full checks: fmt, workspace clippy, `cargo test --locked` (737 passed),
       web typecheck/test/build, `typecheck:plugins`, `test:plugins`
@@ -247,7 +247,7 @@ All done 2026-11-10 (times US Pacific).
       Bob" and landed in `/s/default/` as a viewer, keeping tv. The Trackers tab's
       editor was used to add a tier and move it up, then saved. All three screens fit
       at 390 px.
-- [x] Rebased onto `master` (`9ec0b99`, the web UI review). The only conflict was
+- [x] Rebased onto `master` (`2a06856`, the web UI review). The only conflict was
       `DetailPane.tsx`: master added a `readOnly` prop for viewers, so the Trackers
       editor now follows it instead of its own space-role check. No Rust source
       changed in the rebase. Web typecheck, tests and build, and the 390 px check, were

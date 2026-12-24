@@ -9,14 +9,16 @@ use std::time::Duration;
 
 use apitorrent_engine::limits::TorrentLimits;
 use apitorrent_engine::lsd::LsdConfig;
-use apitorrent_engine::netif::Net;
+use apitorrent_engine::netif::{Binding, Net};
 use apitorrent_engine::{
     AddTorrent, ByHand, EntryParams, I2pAddress, I2pConfig, I2pKeys, I2pState, I2pTunnels,
-    PeerAddr, PeerInfo, Session, SessionConfig, TorrentHandle, TorrentState, Transport, Via,
+    NetworkMember, NetworkSet, Networks, PeerAddr, PeerInfo, Proxy, ProxyKind, Reached, Session,
+    SessionConfig, TorrentHandle, TorrentState, Transport, Via, Way,
 };
 use apitorrent_i2p::testing::{TestRouter, TestTracker};
 use apitorrent_i2p::{DestHash, sam};
 use apitorrent_metainfo::{FileSource, Magnet, Sha1Hash, Torrent, TorrentBuilder, Version};
+use apitorrent_proxy::testing::TestProxy;
 use apitorrent_wire::extended::{ExtensionHandshake, I2pPexMessage, PexFlags, PexMessage, names};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -228,6 +230,8 @@ fn i2p(router: &TestRouter) -> I2pConfig {
     I2pConfig {
         router: router.router(),
         tunnels: I2pTunnels::default(),
+        way: Way::default(),
+        proxy: None,
     }
 }
 
@@ -806,10 +810,10 @@ struct Puppet {
 
 impl Puppet {
     async fn new(router: &TestRouter) -> Self {
-        let net = Net::unbound();
-        let keys = sam::generate_keys(&net, &router.router()).await.unwrap();
+        let way = Net::unbound().into();
+        let keys = sam::generate_keys(&way, &router.router()).await.unwrap();
         let tunnels = I2pTunnels::default();
-        let (session, control) = sam::Session::create(&net, &router.router(), &keys, tunnels)
+        let (session, control) = sam::Session::create(&way, &router.router(), &keys, tunnels)
             .await
             .unwrap();
         Self {
@@ -925,4 +929,146 @@ async fn peers_on_i2p_learn_nothing_and_cannot_send_us_elsewhere() {
         .expect("it connects to the peer it was told of");
     let walked_in = tokio::time::timeout(QUIET, trap.accept()).await;
     assert!(walked_in.is_err(), "it connected to an IP address");
+}
+
+// ----- the way to the router --------------------------------------------------------------------
+
+/// This machine, by a name the engine doesn't read as ours, and the system does.
+const ELSEWHERE: &str = if cfg!(windows) { "localhost." } else { "127.1" };
+
+/// The router, as one that isn't on this machine.
+fn elsewhere(router: &TestRouter) -> I2pConfig {
+    let mut config = i2p(router);
+    ELSEWHERE.clone_into(&mut config.router.host);
+    config
+}
+
+fn missing() -> Binding {
+    Binding {
+        interface: "no-such-interface".to_owned(),
+        dns: Vec::new(),
+    }
+}
+
+async fn refused(s: &Session) -> String {
+    let mut why = String::new();
+    eventually("the router to be out of reach", || match s.i2p().alone {
+        I2pState::Problem(detail) => {
+            why = detail;
+            true
+        }
+        _ => false,
+    })
+    .await;
+    why
+}
+
+/// A session with a torrent on I2P, which has a router it can't use yet.
+async fn waiting(world: &Ordinary, router: &TestRouter) -> Session {
+    let s = session(world, router).await;
+    s.set_i2p(None);
+    sample(world, "waiting.bin", &[]).fetch(&s, Via::I2p);
+    s
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_router_is_reached_through_the_proxy_and_never_around_it() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = waiting(&world, &router).await;
+    let socks = TestProxy::socks5(Some(("me", "secret"))).await.unwrap();
+    let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = dead.local_addr().unwrap().port();
+    drop(dead);
+
+    let gone = Proxy::new(ProxyKind::Socks5, "127.0.0.1", port);
+    s.set_i2p(Some(I2pConfig {
+        proxy: Some((gone, Way::AsTorrents)),
+        ..elsewhere(&router)
+    }));
+    refused(&s).await;
+    let (proxy, _) = s.i2p_config().unwrap().proxy.unwrap();
+    assert!(matches!(proxy.health.get(), Reached::No(_)));
+    assert!(router.log().is_empty(), "it went around the proxy");
+
+    s.set_i2p(Some(I2pConfig {
+        proxy: Some((socks.proxy(), Way::Direct)),
+        ..elsewhere(&router)
+    }));
+    alone(&s).await;
+    let asked = socks.requests();
+    let want = format!("CONNECT {ELSEWHERE}:{}", router.addr().port());
+    assert!(
+        !asked.is_empty() && asked.iter().all(|r| *r == want),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_router_is_reached_over_the_network_it_was_given() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = waiting(&world, &router).await;
+    let via = |way| {
+        Some(I2pConfig {
+            way,
+            ..elsewhere(&router)
+        })
+    };
+
+    // One of its own, which isn't there. The torrents' would have worked.
+    s.set_i2p(via(Way::Own(missing())));
+    let why = refused(&s).await;
+    assert!(why.contains("no-such-interface"), "{why}");
+
+    // The torrents', which isn't there either.
+    s.set_networks(Networks {
+        server: NetworkSet {
+            members: vec![NetworkMember {
+                binding: missing(),
+                backup: false,
+                port: None,
+            }],
+            ..NetworkSet::default()
+        },
+        ..Networks::default()
+    })
+    .unwrap();
+    s.set_i2p(None);
+    eventually("I2P to be off", || s.i2p().alone == I2pState::Off).await;
+    s.set_i2p(via(Way::AsTorrents));
+    refused(&s).await;
+    assert!(router.log().is_empty(), "it went another way");
+
+    s.set_i2p(via(Way::Direct));
+    alone(&s).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_router_on_this_machine_needs_no_way() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = waiting(&world, &router).await;
+    let with = |port| {
+        Some(I2pConfig {
+            way: Way::Own(missing()),
+            proxy: Some((
+                Proxy::new(ProxyKind::Socks5, "127.0.0.1", port),
+                Way::Own(missing()),
+            )),
+            ..i2p(&router)
+        })
+    };
+    s.set_i2p(with(1));
+    alone(&s).await;
+    // What makes no difference doesn't interrupt it.
+    let before = router.log().len();
+    s.set_i2p(with(2));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let created = router.log()[before..]
+        .iter()
+        .filter(|l| l.starts_with("SESSION CREATE"))
+        .count();
+    assert_eq!(created, 0);
+    alone(&s).await;
 }

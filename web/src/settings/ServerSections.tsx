@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { GroupSettings } from "../api/generated/GroupSettings";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
+import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { ProxySettings } from "../api/generated/ProxySettings";
 import type { ProxyType } from "../api/generated/ProxyType";
 import type { SeedLimitAction } from "../api/generated/SeedLimitAction";
@@ -27,12 +28,14 @@ import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
 import { CrossSeedCard } from "./CrossSeedCard";
 import { I2pCard } from "./I2pCard";
-import { NetworkCards } from "./NetworkCard";
+import { NetworkCards, useNetworkOverview } from "./NetworkCard";
+import { ProxyPassword } from "./ProxyPassword";
 import { ProgramsCard } from "./ProgramsCard";
 import { McpCard } from "./McpCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
+import { ProxyWayFields } from "./WayFields";
 
 const GIB = 1024 ** 3;
 
@@ -366,12 +369,14 @@ const ENCRYPTION: readonly Choice<Settings["encryption"]>[] = [
 ];
 
 export function NetworkSection(props: DraftProps) {
-  const { draft, update, saved } = props;
+  const { draft, update, saved, serverAdmin } = props;
+  const network = useNetworkOverview(serverAdmin);
+  const interfaces = network.overview?.interfaces ?? [];
   return (
     <>
-      <NetworkCards {...props} />
+      <NetworkCards {...props} {...network} />
 
-      <SettingCard title={t`Ports`} description={t`Picked at random on the first start and kept, so they don't clash with another client's usual 6881.`}>
+      <SettingCard id="card-ports" title={t`Ports`} description={t`Picked at random on the first start and kept, so they don't clash with another client's usual 6881.`}>
         <SettingRow label={t`Peer port`} description={t`TCP and uTP`} htmlFor="s-peer-port">
           <AmountInput id="s-peer-port" value={draft.peerPort} max={65535} placeholder={t`Automatic`} onChange={(peerPort) => update({ peerPort })} />
         </SettingRow>
@@ -413,6 +418,7 @@ export function NetworkSection(props: DraftProps) {
       </SettingCard>
 
       <SettingCard
+        id="card-trackers"
         title={t`Trackers for new torrents`}
         description={t`New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have.`}
       >
@@ -421,7 +427,7 @@ export function NetworkSection(props: DraftProps) {
         </SettingRow>
       </SettingCard>
 
-      <SettingCard title={t`Connections`} description={t`Across all torrents. Leave empty for no limit.`}>
+      <SettingCard id="card-connections" title={t`Connections`} description={t`Across all torrents. Leave empty for no limit.`}>
         <SettingRow label={t`Open connections`} htmlFor="s-conn">
           <AmountInput id="s-conn" value={draft.maxConnections} placeholder={t`No limit`} onChange={(maxConnections) => update({ maxConnections })} />
         </SettingRow>
@@ -473,9 +479,9 @@ export function NetworkSection(props: DraftProps) {
         </ToggleRow>
       </SettingCard>
 
-      <ProxyCard value={draft.proxy} onChange={(proxy) => update({ proxy })} />
+      <ProxyCard value={draft.proxy} interfaces={interfaces} onChange={(proxy) => update({ proxy })} />
 
-      <I2pCard value={draft.i2p} saved={saved.i2p} onChange={(i2p) => update({ i2p })} />
+      <I2pCard value={draft.i2p} saved={saved.i2p} interfaces={interfaces} onChange={(i2p) => update({ i2p })} />
       <McpCard {...props} />
     </>
   );
@@ -488,13 +494,14 @@ const PROXY_TYPES: readonly Choice<ProxyType>[] = [
   { value: "socks4", label: "SOCKS4", description: t`IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password.` },
 ];
 
-function ProxyCard({ value: p, onChange }: { value: ProxySettings; onChange: (v: ProxySettings) => void }) {
+function ProxyCard({ value: p, interfaces, onChange }: { value: ProxySettings; interfaces: readonly NetworkInterface[]; onChange: (v: ProxySettings) => void }) {
   const set = (patch: Partial<ProxySettings>) => onChange({ ...p, ...patch });
   const on = p.type !== "none";
   return (
     <SettingCard
+      id="card-proxy"
       title={t`Proxy`}
-      description={t`Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once.`}
+      description={t`Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once.`}
     >
       <ChoiceCards label={t`Proxy type`} columns={2} value={p.type} options={PROXY_TYPES} onChange={(type) => set({ type })} />
       {on && (
@@ -508,7 +515,8 @@ function ProxyCard({ value: p, onChange }: { value: ProxySettings; onChange: (v:
           <SettingRow label={t`Username`} description={t`Empty for a proxy without one`} htmlFor="s-proxy-user">
             <input id="s-proxy-user" className="s-text" value={p.username} spellCheck={false} autoComplete="off" onChange={(e) => set({ username: e.target.value })} />
           </SettingRow>
-          {p.type !== "socks4" && <ProxyPassword value={p} onChange={set} />}
+          {p.type !== "socks4" && <ProxyPassword id="s-proxy-pass" value={p} onChange={set} />}
+          <ProxyWayFields value={p.way} interfaces={interfaces} onChange={(way) => set({ way })} />
           <ToggleRow
             label={t`Resolve host names through the proxy`}
             description={t`Tracker names are looked up by the proxy, so they never reach this server's DNS. HTTP proxies always do this for HTTP trackers.`}
@@ -524,7 +532,7 @@ function ProxyCard({ value: p, onChange }: { value: ProxySettings; onChange: (v:
           />
           <ToggleRow
             label={t`Tracker connections`}
-            description={p.force ? t`Always, with force proxy.` : t`Announces and scrapes go through the proxy.`}
+            description={p.force ? t`Always, with force proxy.` : t`Announces and scrapes go through the proxy, and so do feeds, files from links, the blocklist, and what plugins fetch or email.`}
             checked={p.proxyTrackers || p.force}
             disabled={p.force}
             onChange={(proxyTrackers) => set({ proxyTrackers })}
@@ -547,38 +555,6 @@ function ProxyCard({ value: p, onChange }: { value: ProxySettings; onChange: (v:
         </>
       )}
     </SettingCard>
-  );
-}
-
-/** The proxy password: write-only. The server says only whether one is stored; leaving the box
-    empty keeps it, and Remove clears it. */
-function ProxyPassword({ value: p, onChange }: { value: ProxySettings; onChange: (patch: Partial<ProxySettings>) => void }) {
-  const removing = p.password === "";
-  const state = removing ? t`will be removed` : p.password !== undefined ? t`will be replaced` : p.passwordSet ? t`saved` : t`none`;
-  return (
-    <SettingRow label={t`Password`} description={t`Stored, never shown (${state})`} htmlFor="s-proxy-pass">
-      <span className="s-inline">
-        <input
-          id="s-proxy-pass"
-          className="s-text"
-          type="password"
-          autoComplete="new-password"
-          value={removing ? "" : (p.password ?? "")}
-          placeholder={p.passwordSet && !removing ? t`Leave empty to keep it` : ""}
-          onChange={(e) => onChange({ password: e.target.value === "" ? undefined : e.target.value })}
-        />
-        {p.passwordSet && !removing && (
-          <button type="button" onClick={() => onChange({ password: "" })}>
-            <Trans>Remove</Trans>
-          </button>
-        )}
-        {removing && (
-          <button type="button" onClick={() => onChange({ password: undefined })}>
-            <Trans>Keep</Trans>
-          </button>
-        )}
-      </span>
-    </SettingRow>
   );
 }
 

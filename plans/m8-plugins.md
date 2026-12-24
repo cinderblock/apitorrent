@@ -11,7 +11,7 @@ minimal Plugins page. The design was decided earlier: `docs/architecture.md`, "P
 ## Environment / context
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-140ebf9a`, branch `t3/140ebf9a`,
-  based on master `0f4d23b`. The main thread cherry-picks these commits onto master.
+  based on master `acd6412`. The main thread cherry-picks these commits onto master.
 - Heavy cargo runs: `~/.srm/bin/srmctl run --slots 4 --low --label apitorrent-plugins -- cargo …`.
 - Intermediate build artifacts live under `~/.cargo/build/<hash>/` (machine-wide
   `build-dir`), not `target/`.
@@ -70,15 +70,15 @@ minimal Plugins page. The design was decided earlier: `docs/architecture.md`, "P
 
 1. ✅ Check `deno_core` on Windows MSVC (see Findings).
 2. ✅ `apitorrent-plugin-api`: manifest, capabilities and diffs, schema subset, traits; DTOs
-   in `apitorrent-types::plugins` (`492a4e2`).
+   in `apitorrent-types::plugins` (`d6df9ad`).
 3. ✅ `apitorrent-plugins`: store, lifecycle, isolate threads, watchdog, heap and buffer
-   limits, ops, JS globals, fetch (`73cde27`).
-4. ✅ Tracker: `strict_http_client_builder` (`73cde27`).
-5. ✅ Core `CorePluginApi`, server routes, daemon `--no-plugins` (`f760e52`).
-6. ✅ `networkFromSettings` (`b4d20ed`).
-7. ✅ `packages/plugin-sdk` (`7f320fd`).
-8. ✅ Plugins: `rss` with the end-to-end test (`cd105cf`), `ubuntu-releases` (`556f31d`).
-9. ✅ Web UI: `web/src/plugins/` (`76c5449`).
+   limits, ops, JS globals, fetch (`8fa3e8f`).
+4. ✅ Tracker: `strict_http_client_builder` (`8fa3e8f`).
+5. ✅ Core `CorePluginApi`, server routes, daemon `--no-plugins` (`04bdc63`).
+6. ✅ `networkFromSettings` (`1ed84a9`).
+7. ✅ `packages/plugin-sdk` (`0e75a34`).
+8. ✅ Plugins: `rss` with the end-to-end test (`e8cef32`), `ubuntu-releases` (`6d72794`).
+9. ✅ Web UI: `web/src/plugins/` (`52fa33a`).
 10. ✅ Docs (README, architecture), daemon smoke test, workspace checks.
 
 **Follow-ups, not in this milestone:** `qbittorrent-api`, plugin-authenticated routes and

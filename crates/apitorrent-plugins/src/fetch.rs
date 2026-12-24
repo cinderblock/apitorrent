@@ -8,17 +8,22 @@
 //!   address or `localhost` is how a plugin reaches local services, or a URL in a setting
 //!   listed in `localNetworkFromSettings`, whose name may lead anywhere.
 //! - **TLS** is the tracker crate's strict configuration: OS trust store, no exceptions.
+//! - **The proxy** in the settings, when trackers use it: requests to public addresses go
+//!   through it, and names are left for it to look up if it should. Local services are
+//!   reached directly.
 //! - No environment proxies, no `Referer`, no downgrade from HTTPS to HTTP on redirect, and
 //!   `Authorization` is dropped when a redirect leaves the origin.
 //! - Request and response bodies are capped.
 
-use std::sync::Arc;
+use std::fmt;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use apitorrent_netif::Net;
+use apitorrent_proxy::{Proxy, ProxyKind};
 use apitorrent_tracker::guarded::{
-    LocalOnly, PublicOnly, describe, is_local_host, is_local_name, is_redirect, next_hop,
-    read_capped,
+    LocalOnly, PublicOnly, describe, is_local_host, is_local_name, is_near_proxy, is_redirect,
+    next_hop, read_capped,
 };
 use apitorrent_tracker::{Http, Rules, Strict, reqwest};
 use serde::{Deserialize, Serialize};
@@ -30,7 +35,34 @@ use apitorrent_plugin_api::network::NetworkGrants;
 const LOCAL_NEEDS_A_GRANT: &str =
     "; a plugin reaches those only through a grant that names the IP address";
 
-/// Limits for plugin HTTP requests.
+/// Says which proxy requests to public addresses go through, as the settings are now.
+#[derive(Clone)]
+pub struct CurrentProxy(Arc<dyn Fn() -> Option<Proxy> + Send + Sync>);
+
+impl CurrentProxy {
+    pub fn new(get: impl Fn() -> Option<Proxy> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(get))
+    }
+
+    pub(crate) fn get(&self) -> Option<Proxy> {
+        (self.0)()
+    }
+}
+
+impl Default for CurrentProxy {
+    /// Never one.
+    fn default() -> Self {
+        Self::new(|| None)
+    }
+}
+
+impl fmt::Debug for CurrentProxy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.get().fmt(f)
+    }
+}
+
+/// Limits for plugin HTTP requests, and the way they take.
 #[derive(Debug, Clone)]
 pub struct FetchConfig {
     pub user_agent: String,
@@ -43,6 +75,8 @@ pub struct FetchConfig {
     /// Where requests go: through one network interface, if the user bound to one. A granted
     /// address on this machine or its network is reached directly all the same.
     pub net: Net,
+    /// The proxy on that way. A granted local address is reached without it.
+    pub proxy: CurrentProxy,
 }
 
 impl Default for FetchConfig {
@@ -55,6 +89,7 @@ impl Default for FetchConfig {
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 10,
             net: Net::unbound(),
+            proxy: CurrentProxy::default(),
         }
     }
 }
@@ -115,13 +150,23 @@ pub(crate) enum FetchError {
 
 #[derive(Debug)]
 pub(crate) struct Fetcher {
-    /// For public addresses.
+    /// For public addresses, without a proxy.
     http: Http,
+    /// The same through the proxy last used.
+    proxied: Mutex<Option<(Proxy, Http)>>,
     /// For local ones, which a network interface the user bound to doesn't lead to.
     local: Http,
     /// For names that lead to local ones, which only some grants may.
     near: Http,
     config: FetchConfig,
+}
+
+/// Which way a granted URL is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Way {
+    Public(Option<Proxy>),
+    Local,
+    Near,
 }
 
 /// How a `GET` whose redirects may leave the grants ended (see [`Fetcher::follow`]).
@@ -142,50 +187,100 @@ pub(crate) fn origin(u: &Url) -> String {
     u.origin().ascii_serialization()
 }
 
+/// A client whose names are looked up by `names`.
+fn client(
+    config: &FetchConfig,
+    net: &Net,
+    names: Arc<dyn reqwest::dns::Resolve>,
+    proxy: Option<Proxy>,
+) -> Result<Http, String> {
+    let strict = Strict {
+        user_agent: &config.user_agent,
+        timeout: config.timeout,
+        connect_timeout: config.connect_timeout,
+    };
+    let rules = Rules {
+        proxy,
+        redirects: None,
+        names: Some(names),
+        ..Rules::default()
+    };
+    Http::with_rules(net.clone(), strict, rules).map_err(|e| e.to_string())
+}
+
+/// A client that only reaches public addresses.
+fn public_client(config: &FetchConfig, net: &Net, proxy: Option<Proxy>) -> Result<Http, String> {
+    let names = PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT);
+    client(config, net, Arc::new(names), proxy)
+}
+
+/// Whether this proxy is asked for names, so that they are not looked up here.
+fn looks_names_up(proxy: &Proxy) -> bool {
+    // An HTTP proxy always is.
+    proxy.remote_dns || proxy.kind == ProxyKind::Http
+}
+
 impl Fetcher {
     pub fn new(config: FetchConfig) -> Result<Self, String> {
-        let client = |net: Net, names: Arc<dyn reqwest::dns::Resolve>| {
-            let strict = Strict {
-                user_agent: &config.user_agent,
-                timeout: config.timeout,
-                connect_timeout: config.connect_timeout,
-            };
-            let rules = Rules {
-                redirects: None,
-                names: Some(names),
-                ..Rules::default()
-            };
-            Http::with_rules(net, strict, rules).map_err(|e| e.to_string())
-        };
-        let public = |net: &Net| Arc::new(PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT));
         let unbound = Net::unbound();
+        let local_names = Arc::new(LocalOnly::new(unbound.clone()));
         Ok(Self {
-            http: client(config.net.clone(), public(&config.net))?,
-            local: client(unbound.clone(), public(&unbound))?,
-            near: client(unbound.clone(), Arc::new(LocalOnly::new(unbound)))?,
+            http: public_client(&config, &config.net, None)?,
+            proxied: Mutex::new(None),
+            local: public_client(&config, &unbound, None)?,
+            near: client(&config, &unbound, local_names, None)?,
             config,
         })
     }
 
-    /// Which client a granted URL is asked with.
-    async fn route(&self, grants: &NetworkGrants, url: &Url) -> &Http {
+    /// Which way a granted URL is asked.
+    async fn way(&self, grants: &NetworkGrants, url: &Url) -> Result<Way, String> {
         if is_local(url) {
-            return &self.local;
+            return Ok(Way::Local);
         }
-        if let Some(Host::Domain(name)) = url.host()
-            && grants.allows_local(url)
-        {
-            // A public name is looked up, and asked, over the interface everything uses.
-            let public =
-                !is_local_name(name)
-                    && self.config.net.resolve(name, 0).await.is_ok_and(|found| {
+        let proxy = self.config.proxy.get();
+        let Some(Host::Domain(name)) = url.host() else {
+            return Ok(Way::Public(proxy));
+        };
+        if grants.allows_local(url) {
+            // A public name is looked up, and asked, over the interface everything uses. One
+            // that is for the proxy to look up is judged by its form.
+            let public = !is_local_name(name)
+                && (proxy.as_ref().is_some_and(looks_names_up)
+                    || self.config.net.resolve(name, 0).await.is_ok_and(|found| {
                         found.iter().any(|a| apitorrent_netif::is_public(a.ip()))
-                    });
+                    }));
             if !public {
-                return &self.near;
+                return Ok(Way::Near);
             }
         }
-        &self.http
+        // Where the proxy would look, such a name may be on its network or this one.
+        if let Some(proxy) = &proxy
+            && is_near_proxy(name, &proxy.host)
+        {
+            return Err(format!(
+                "{name} is a name on a local network{LOCAL_NEEDS_A_GRANT}"
+            ));
+        }
+        Ok(Way::Public(proxy))
+    }
+
+    fn client_for(&self, way: Way) -> Result<Http, String> {
+        let proxy = match way {
+            Way::Local => return Ok(self.local.clone()),
+            Way::Near => return Ok(self.near.clone()),
+            Way::Public(None) => return Ok(self.http.clone()),
+            Way::Public(Some(proxy)) => proxy,
+        };
+        let mut proxied = self.proxied.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((made_for, http)) = &*proxied
+            && *made_for == proxy
+        {
+            return Ok(http.clone());
+        }
+        let http = public_client(&self.config, &self.config.net, Some(proxy.clone()))?;
+        *proxied = Some((proxy, http.clone()));
+        Ok(http)
     }
 
     /// `GET` a URL, following redirects as far as the grants go.
@@ -285,7 +380,11 @@ impl Fetcher {
                     origin(&url)
                 )));
             }
-            let http = self.route(grants, &url).await;
+            let http = self
+                .way(grants, &url)
+                .await
+                .and_then(|way| self.client_for(way))
+                .map_err(FetchError::Failed)?;
             let (generation, client) = http
                 .client()
                 .map_err(|e| FetchError::Failed(e.to_string()))?;
@@ -376,6 +475,8 @@ impl Fetcher {
 
 #[cfg(test)]
 mod tests {
+    use apitorrent_proxy::testing::TestProxy;
+
     use super::*;
 
     #[tokio::test]
@@ -386,24 +487,97 @@ mod tests {
             "http://nas.lan:9696/1/api".into(),
             "http://10.0.0.5/".into(),
         ]);
-        assert!(std::ptr::eq(
-            f.route(&near, &u("http://nas.lan:9696/x")).await,
-            &raw const f.near
-        ));
-        assert!(std::ptr::eq(
-            f.route(&near, &u("http://10.0.0.5/")).await,
-            &raw const f.local
-        ));
+        assert_eq!(
+            f.way(&near, &u("http://nas.lan:9696/x")).await,
+            Ok(Way::Near)
+        );
+        assert_eq!(f.way(&near, &u("http://10.0.0.5/")).await, Ok(Way::Local));
         // An ordinary grant for a name doesn't reach the network, wherever the name leads.
         let far = NetworkGrants::combine(&["http://nas.lan:9696".into()], &[]);
-        assert!(std::ptr::eq(
-            f.route(&far, &u("http://nas.lan:9696/x")).await,
-            &raw const f.http
-        ));
+        assert_eq!(
+            f.way(&far, &u("http://nas.lan:9696/x")).await,
+            Ok(Way::Public(None))
+        );
         // Leaving the granted server is for the caller to decide about.
         match f.follow(&near, u("http://nas.lan/")).await.unwrap() {
             Followed::Elsewhere(url) => assert_eq!(url.as_str(), "http://nas.lan/"),
             Followed::Answer(..) => panic!("nobody granted that"),
         }
+    }
+
+    #[tokio::test]
+    async fn public_requests_go_through_the_proxy_and_local_ones_do_not() {
+        let service = TestProxy::http(None).await.unwrap();
+        let server = TestProxy::http(None).await.unwrap();
+        let settings = Arc::new(Mutex::new(Some(server.proxy())));
+        let now = settings.clone();
+        let f = Fetcher::new(FetchConfig {
+            proxy: CurrentProxy::new(move || now.lock().unwrap().clone()),
+            timeout: Duration::from_secs(10),
+            ..FetchConfig::default()
+        })
+        .unwrap();
+        let local = format!("http://{}/", service.addr());
+        let grants = NetworkGrants::combine(
+            &[
+                "http://feeds.invalid".into(),
+                "http://nas.lan".into(),
+                local.clone(),
+            ],
+            &[],
+        );
+        let get = async |url: &str| {
+            let args = FetchArgs {
+                url: url.to_owned(),
+                method: "GET".to_owned(),
+                headers: Vec::new(),
+                redirect: RedirectMode::Follow,
+            };
+            f.fetch(&grants, args, None).await
+        };
+        // It has no address, so whatever comes of it, only the proxy was asked.
+        let _ = get("http://feeds.invalid/a").await;
+        assert_eq!(server.requests(), ["GET http://feeds.invalid/a"]);
+
+        let _ = get(&local).await;
+        assert_eq!(
+            server.requests().len(),
+            1,
+            "a local service is asked itself"
+        );
+
+        // The proxy might find something under this name that nobody granted.
+        let e = get("http://nas.lan/").await.unwrap_err().to_string();
+        assert!(e.contains("local network"), "{e}");
+        assert_eq!(server.requests().len(), 1);
+
+        // The next request goes as the settings say by then.
+        let other = TestProxy::http(None).await.unwrap();
+        *settings.lock().unwrap() = Some(other.proxy());
+        let _ = get("http://feeds.invalid/b").await;
+        assert_eq!(other.requests(), ["GET http://feeds.invalid/b"]);
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_name_for_the_proxy_to_look_up_is_not_looked_up_here() {
+        let mut proxy = Proxy::new(ProxyKind::Socks5, "192.0.2.1", 1080);
+        let of = |proxy: &Proxy| {
+            let proxy = proxy.clone();
+            Fetcher::new(FetchConfig {
+                proxy: CurrentProxy::new(move || Some(proxy.clone())),
+                ..FetchConfig::default()
+            })
+            .unwrap()
+        };
+        // Its address could be a local one, which only a lookup would tell.
+        let url = Url::parse("http://index.invalid/api").unwrap();
+        let near = NetworkGrants::default().with_local(&[url.to_string()]);
+        assert_eq!(
+            of(&proxy).way(&near, &url).await,
+            Ok(Way::Public(Some(proxy.clone())))
+        );
+        proxy.remote_dns = false;
+        assert_eq!(of(&proxy).way(&near, &url).await, Ok(Way::Near));
     }
 }

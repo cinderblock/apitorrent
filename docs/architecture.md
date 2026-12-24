@@ -282,7 +282,33 @@ removes the router's port forwards and refuses incoming uTP, whatever `Settings:
 says; those can't restart in a running session, so turning it off brings
 them back on the next start, and a daemon that starts with it stored starts without them.
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
-`passwordSet`; a `PUT` without it keeps it, and `""` removes it.
+`passwordSet`; a `PUT` without it keeps it, and `""` removes it. When trackers go through the
+proxy, so do the server's own requests: the blocklist, the country database, files and
+torrents added by a link, and plugins' requests and mail to the internet. What a plugin may reach on
+the server's own network is reached directly. If the proxy looks names up, none is looked up here, so a service on
+the local network with a public-looking name has to be given by its IP address then.
+
+**Ways** (`engine::networks::Way`). A proxy, and an I2P router on another machine, are things to
+connect to before anything else can be reached, and need not be where torrents' interfaces lead.
+So each has a way of its own (`ProxySettings::way`, `I2pSettings::way`):
+
+- *As torrents*, the default: over the interfaces of what goes through it. The router is also
+  reached through the proxy, when peers are.
+- *Its own*: over one interface, which fails closed like the others. For the router, through a
+  proxy of its own instead, or both.
+- *Direct*: wherever the system routes it. For the router, through no proxy.
+
+Nothing goes from one way to another by itself. The way to a proxy is only about its first hop:
+torrents wait while their own interfaces are down, also when the proxy can be reached. A router on
+the server itself is always reached directly. A proxy there isn't unless *Direct* is chosen: no
+interface leads to it, and `GET /network` says so. A `PUT` without a way keeps the stored one.
+
+**Which way everything goes** (`core::routes`). `GET /network` has a picture of it: the stops (a
+proxy, an interface, the I2P router, the internet), a path through them for each kind of traffic,
+and what is wrong with it. It is made from the engine's own state, so the diagram in the settings
+always shows what happens. A proxy keeps in mind whether the last connection to it
+worked (`apitorrent_proxy::Health`). A space with interfaces of its own has a
+picture of its own: its torrents, and the files it downloads from links.
 
 **Network interfaces.** `Settings::networks` is a *set*: the interfaces for everything
 torrents send and receive, each main or backup, with its own DNS servers and, optionally, peer
@@ -293,7 +319,8 @@ the port check and the blocklist download.
 
 A set is for peers over TCP and uTP, the DHT, LSD, HTTP and UDP trackers, web seeds, port
 forwarding, the port check, the blocklist download, what plugins fetch from the internet,
-and the connection to a proxy. `apitorrent-netif` opens every such socket. `Net` is either
+and the connection to a proxy or an I2P router, unless that has another way (see "Ways" above).
+`apitorrent-netif` opens every such socket. `Net` is either
 unbound (the system routes), or bound to an interface that is up or down right now, and then
 each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
 `IP_UNICAST_IF`) and bound to the interface's own address, one per family.
@@ -376,7 +403,8 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   back with a backup beside it, and checks that a space's torrents never show on another
   space's interface. A torrent on I2P only is put through all of it too, with a stand-in for the
   router: its hash, trackers, web seeds, and peers may show nowhere on the wire, whether the
-  router is up, gone, or turned off.
+  router is up, gone, or turned off. And a proxy and a router elsewhere are given each way in turn:
+  only that one may have a connection to them.
 
 **I2P** (`engine::i2p`, `core::i2p`). Torrents can be on I2P through the SAM interface of a
 router the user runs (`Settings::i2p`); apitorrent contains none. The rule is that a torrent on
@@ -413,8 +441,8 @@ I2P only never touches the ordinary network, and that nothing has to remember it
 - **Names ending in `.i2p` are never looked up**, whichever torrent or request they come from.
 - **The keys of the addresses** are in the database's `meta` table. They are never shown,
   logged, or put in a backup, and damaged ones are reported, not replaced.
-- A router on the server's own machine is reached directly. Any other is reached over the
-  server's network interfaces, and never the proxy. Force proxy leaves I2P on.
+- A router on the server's own machine is reached directly. Any other is reached as torrents
+  are, or by a way of its own (see "Ways" above). Force proxy leaves I2P on.
 - I2P's DHT and UDP trackers there aren't supported.
 
 **The web UI's interfaces** (`apitorrent_server::listen`). `--api` takes several places, each
@@ -642,6 +670,8 @@ changed, finished. Plugins get their space's events, and the program runner ever
   torrent reads 0 % until its task has looked at its pieces. A date from before the stream
   began, such as one brought from another client, isn't news.
 - *Added* is held back for a second, so it knows whether the torrent was imported.
+- Files from links have events of their own (`download.added`, `download.finished`, and
+  `download.failed`), sent by `downloads` itself: there is one place where each happens.
 - A receiver that falls behind the store compares with how things are now, so it misses only
   what was undone in between.
 
@@ -651,7 +681,9 @@ the arguments, and no route or setting can change them: whoever could would be a
 anything on the server. A value is a full path or a JSON list, so there are no quoting rules. It
 is checked at start, and a wrong one stops the daemon. Torrent values are passed in environment
 variables only. Names come from strangers, and on a command line one could be read as an option;
-nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
+nothing goes through a shell, and batch files and `cmd` are refused. A file from a link has the
+same variables as a torrent, with `APITORRENT_KIND` to tell them apart, so a script that moves or
+unpacks what is done works for both. The daemon's own
 `APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
 
 ## Seeing what's going on
@@ -1091,7 +1123,7 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
   on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
   server itself. The plugin gives the message and the sign-in; the host connects, by
-  `fetch`'s rules for addresses, TLS, and the network interfaces, and writes the message
+  `fetch`'s rules for addresses, TLS, the proxy, and the network interfaces, and writes the message
   (with `lettre`), so a plugin never speaks SMTP. The connection is encrypted from the
   start or by STARTTLS, and a server that does neither gets nothing. What arrives in
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
@@ -1827,7 +1859,8 @@ a folder of its own and answers with what restoring would do (`RestorePreview`).
 
 - It adds the torrents and spaces that aren't here. What is here stays as it is, and nothing is
   removed. Settings are replaced only if asked. The network interfaces torrents use stay this
-  server's, and those of a space that is here stay its own. A space that is created brings its
+  server's, as do ways to the proxy and the I2P router over an interface, and those of a space that
+  is here stay its own. A space that is created brings its
   own: while they aren't there, it sends nothing. If the backup keeps torrents to some
   interfaces and here they could use any, `RestorePreview::networks` has them, and the page
   adds the torrents paused unless told otherwise.

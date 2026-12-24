@@ -328,6 +328,19 @@ a.button-link:hover {
   color: var(--muted);
 }
 
+/* A choice's words, right above it. */
+.s-row.s-way-head {
+  padding-bottom: 0;
+}
+
+.s-way-head + .s-choices {
+  margin-top: 8px;
+}
+
+.s-nested > .s-way-head + .s-choices {
+  margin: 8px 16px 14px 14px;
+}
+
 /* Settings that apply only while the toggle above is on. */
 .s-nested {
   margin-left: 16px;
@@ -830,6 +843,15 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
+}
+
+.s-net-offers button {
+  text-align: left;
+}
+
+.s-net-offers button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 
 /* The buttons go under the name when there is no room beside it. */

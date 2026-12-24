@@ -17,7 +17,7 @@ be asked to add apitorrent to their client lists.
 ## Environment
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-magnet-one-tracker-s-a034a76f5df03edf`,
-  branch `t3/magnet-one-tracker-session`, from origin/master `52cdb3c`.
+  branch `t3/magnet-one-tracker-session`, from origin/master `b054d28`.
 - Parallel thread: "Hybrid torrents report the same bytes under both info hashes" edits
   `announce.rs`. Keep changes there minimal (listed below).
 
@@ -54,7 +54,7 @@ be asked to add apitorrent to their client lists.
 
 ## announce.rs changes (for the hybrid thread)
 
-Rebased onto the hybrid fix (`0bbcf0e`, lanes now have `reports` and the announcer a
+Rebased onto the hybrid fix (`8b2f71e`, lanes now have `reports` and the announcer a
 `private` flag):
 
 - `Announcer::fit_lanes(hashes, trackers, private, now, totals) -> Vec<Job>`: keep lanes
@@ -81,11 +81,11 @@ Rebased onto the hybrid fix (`0bbcf0e`, lanes now have `reports` and the announc
        metadata.
 7. [x] Repo checks on the build host (again after the rebase): fmt, `cargo clippy --all-targets --locked -D warnings`,
        `cargo test --locked` all pass. ISSUES.md entry removed in the fix commit.
-8. [x] On the user's yes, pushed `a37f80c` to master (2026-12-06 10:34 PM PST). CI green
+8. [x] On the user's yes, pushed `4280616` to master (2026-12-06 10:34 PM PST). CI green
        after re-running the Windows job: `apitorrent-plugins` host tests
        `schedules_events_and_roles` and `one_plugin_cannot_see_another_plugins_kv` timed out
        ("probe of bob failed: Timeout") on the first run, unrelated to this change, and
-       passed on the re-run. Desktop app rebuilt at `a37f80c` and started (it wasn't
+       passed on the re-run. Desktop app rebuilt at `4280616` and started (it wasn't
        running); old exe kept as `apitorrent-desktop.exe.bak-20261206-2310`. Parent thread
        told.
 

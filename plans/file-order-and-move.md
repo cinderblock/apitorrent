@@ -80,13 +80,13 @@ arbitrary rules.
 ## Plan / steps
 
 1. ✅ Settle the open questions with the user.
-2. ✅ Picker (`d452bdd`).
-3. ✅ Engine (`cf0b7d0`): relocate, file events, order and streams on the handle.
+2. ✅ Picker (`fbe1e5c`).
+3. ✅ Engine (`81508ba`): relocate, file events, order and streams on the handle.
 4. ✅ Types, DB (migration 17), core policy, server routes (`7391548`).
-5. ✅ Deluge import mapping (`dc20978`): move completed → whole-torrent move; sequential →
+5. ✅ Deluge import mapping (`ca6c78d`): move completed → whole-torrent move; sequential →
    order "torrent" + every file sequential. Both are import options with wizard rows.
-6. ✅ Web UI (`84d56f4`, by a delegated child).
-7. ✅ README (`4ff80d6`).
+6. ✅ Web UI (`bc74eb9`, by a delegated child).
+7. ✅ README (`d0753e5`).
 8. Later (wanted, not started): browser playback with seeking (`set_stream(file, from)` and
    `SequentialFile.from` are the hooks); duplicate requests for the waited-for piece;
    add-time options (order / sequential in the Add dialog); editing a manual order in the
@@ -106,7 +106,7 @@ arbitrary rules.
   (`check_save_path`), else any member could make the daemon write anywhere. Instance and
   group settings are admin-only and not checked.
 - The first seedbox build failed: `apitorrentd`'s import CLI builds `DelugeImportOptions`
-  too, and only the library crates had been checked. Fixed in `93993c4`. Check with
+  too, and only the library crates had been checked. Fixed in `83a506b`. Check with
   plain `cargo clippy --all-targets` (default members), not just `-p` the touched crates.
 - `discover::tests::{config_arguments, a_daemon_without_config_uses_its_users_home}` fail
   on Windows before this work too (ISSUES.md).
@@ -129,45 +129,45 @@ arbitrary rules.
 - [x] Engine move + events
 - [x] Types/API/DB
 - [x] Core policy + Deluge mapping
-- [x] Web UI (`84d56f4`; manual order not editable in the UI yet)
+- [x] Web UI (`bc74eb9`; manual order not editable in the UI yet)
 - [x] Tests + README
-- [x] Deployed `93993c4` to the seedbox (2026-11-21 9:01 PM PST, 05:01Z Nov 22), asked for by
+- [x] Deployed `83a506b` to the seedbox (2026-11-21 9:01 PM PST, 05:01Z Nov 22), asked for by
   the user. Built on the build host from a clean worktree (`embedded-ui,first-party-plugins`),
   installed with `install.sh --binary`. Database backed up first to
   `/var/lib/apitorrent/backup-2026-11-21/`; migration 17 ran, 672 torrents restored,
   `https://apitorrent.example/` answers 200.
-- [x] Desktop app rebuilt (`24db1b5`, `tauri/custom-protocol`) and copied to
+- [x] Desktop app rebuilt (`5cd6cc3`, `tauri/custom-protocol`) and copied to
   `target/desktop-app/run/apitorrent-desktop.exe` (9:00 PM PST); the old one is
   `.bak-20261121-2059`. Restarted on the user's word at 9:23 PM PST (05:23Z): window up,
   responding, no load errors.
-- [x] Merged with origin's bulk edit, recheck and move storage (`6c87afc`); master pushed
-  as `e74ef58`. Deployed to the seedbox 2026-11-22 2:18 PM PST (22:18Z), asked for by the user
+- [x] Merged with origin's bulk edit, recheck and move storage (`2ffe981`); master pushed
+  as `3d943b9`. Deployed to the seedbox 2026-11-22 2:18 PM PST (22:18Z), asked for by the user
   ("seedbox updated to latest"). Built on the build host from the clean merge worktree
   (`rust:1-bookworm`, `embedded-ui,first-party-plugins`, sha256 `f48da9e4…`), installed
   with `install.sh --binary`. Databases and the old binary backed up first to
   `/var/lib/apitorrent/backup-2026-11-22/`; 672 torrents restored, the site answers 200 and
   serves both feature sets.
-- [x] Desktop app rebuilt from `e74ef58` (`tauri/custom-protocol`, merge worktree) and copied
+- [x] Desktop app rebuilt from `3d943b9` (`tauri/custom-protocol`, merge worktree) and copied
   to `target/desktop-app/run/apitorrent-desktop.exe` (2026-11-22 4:55 PM PST, 00:55Z); the
   old one is `.bak-20261122-1655`. Not started: it wasn't running.
-- [x] Redeployed the seedbox with master `b282e1e` (proxy support, Deluge encryption import, upload
+- [x] Redeployed the seedbox with master `086d2ca` (proxy support, Deluge encryption import, upload
   slots, super-seeding, reachability) on the user's word, 2026-11-22 6:40 PM PST (02:40Z).
-  sha256 `c73526ff…`; databases and the `e74ef58` binary backed up to
+  sha256 `c73526ff…`; databases and the `3d943b9` binary backed up to
   `/var/lib/apitorrent/backup-2026-11-22-b282e1e/`; migration 18 ran, 672 torrents restored,
-  `/health` 200, the served UI has the proxy settings. Desktop app rebuilt from `b282e1e`
+  `/health` 200, the served UI has the proxy settings. Desktop app rebuilt from `086d2ca`
   (old one `.bak-20261122-1845`) and started at 6:41 PM PST.
-- [x] CI's Plugins job failed on `b282e1e`: qbittorrent-api's state map lacked `moving`.
-  Fixed in `2925b9a`. The seedbox's installed plugin copies (2026-11-14) are unaffected by binary
+- [x] CI's Plugins job failed on `086d2ca`: qbittorrent-api's state map lacked `moving`.
+  Fixed in `293859a`. The seedbox's installed plugin copies (2026-11-14) are unaffected by binary
   swaps, so no redeploy for it.
-- [x] Redeployed the seedbox with `0a0cd13` (adds the port check menu, `d76286d`) after the user
+- [x] Redeployed the seedbox with `7093989` (adds the port check menu, `46ed002`) after the user
   didn't see it, 2026-11-22 8:22 PM PST (04:22Z Nov 23). sha256 `521ed2fc…`; backups in
   `/var/lib/apitorrent/backup-2026-11-22-0a0cd13/`; 672 restored, `/health` 200, the UI
-  serves "Check port with…". Desktop app rebuilt from `0a0cd13` and restarted 8:57 PM PST
+  serves "Check port with…". Desktop app rebuilt from `7093989` and restarted 8:57 PM PST
   (old one `.bak-20261122-2025`).
-- [x] Resynced after the other threads finished: master matches origin at `9b588e1`; the seedbox
+- [x] Resynced after the other threads finished: master matches origin at `3399f3c`; the seedbox
   deployed with it 2026-11-22 10:25 PM PST (06:25Z Nov 23), sha256 `53eac6db…`, backups in
   `/var/lib/apitorrent/backup-2026-11-22-9b588e1/`, 672 restored, `/health` 200. The desktop
-  app already ran `80c92ec` (the last code commit), restarted by the reachability thread.
+  app already ran `fcec764` (the last code commit), restarted by the reachability thread.
 - [ ] Seen working in a browser against a running daemon (nobody has yet)
 
 ## Open questions for the user

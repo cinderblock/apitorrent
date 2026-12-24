@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use apitorrent_engine::{AddTorrent, I2pConfig, I2pTunnels, Session, SessionConfig, Via};
+use apitorrent_engine::{AddTorrent, I2pConfig, I2pTunnels, Session, SessionConfig, Via, Way};
 use apitorrent_i2p::testing::{TestRouter, TestTracker};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
@@ -53,6 +53,8 @@ impl I2p {
                     i2p: Some(I2pConfig {
                         router: router.router(),
                         tunnels: I2pTunnels::default(),
+                        way: Way::default(),
+                        proxy: None,
                     }),
                     ..SessionConfig::default()
                 })

@@ -395,9 +395,9 @@ mod tests {
     use crate::sam::{Control, Keys, Refusal, SamError, Session, To, Tunnels, generate_keys};
 
     async fn session(r: &TestRouter) -> (Session, Control) {
-        let net = Net::unbound();
-        let keys = generate_keys(&net, &r.router()).await.unwrap();
-        Session::create(&net, &r.router(), &keys, Tunnels::default())
+        let way = Net::unbound().into();
+        let keys = generate_keys(&way, &r.router()).await.unwrap();
+        Session::create(&way, &r.router(), &keys, Tunnels::default())
             .await
             .unwrap()
     }
@@ -440,21 +440,23 @@ mod tests {
             host: "LocalHost".to_owned(),
             ..r.router()
         };
-        generate_keys(&Net::unbound(), &router).await.unwrap();
+        generate_keys(&Net::unbound().into(), &router)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
     async fn a_session_ends_with_the_router_and_keeps_its_address() {
         let r = TestRouter::start().await.unwrap();
-        let (net, router, tunnels) = (Net::unbound(), r.router(), Tunnels::default());
-        let keys = generate_keys(&net, &router).await.unwrap();
+        let (way, router, tunnels) = (Net::unbound().into(), r.router(), Tunnels::default());
+        let keys = generate_keys(&way, &router).await.unwrap();
         let again: Keys = keys.secret().parse().unwrap();
         assert_eq!(again, keys);
         assert!(!format!("{keys:?}").contains(&keys.secret()[..20]));
-        let (first, mut control) = Session::create(&net, &router, &keys, tunnels)
+        let (first, mut control) = Session::create(&way, &router, &keys, tunnels)
             .await
             .unwrap();
-        let e = Session::create(&net, &router, &again, tunnels)
+        let e = Session::create(&way, &router, &again, tunnels)
             .await
             .unwrap_err();
         assert_eq!(refusal(e), Refusal::DuplicatedDest);
@@ -467,7 +469,7 @@ mod tests {
         r.restart().await.unwrap();
         let e = first.listen().await.unwrap_err();
         assert_eq!(refusal(e), Refusal::InvalidId);
-        let (second, _control) = Session::create(&net, &router, &again, tunnels)
+        let (second, _control) = Session::create(&way, &router, &again, tunnels)
             .await
             .unwrap();
         assert_eq!(second.destination(), first.destination());
@@ -499,7 +501,9 @@ mod tests {
             let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
             let _ = s.read(&mut [0; 64]).await;
         });
-        let e = generate_keys(&Net::unbound(), &router).await.unwrap_err();
+        let e = generate_keys(&Net::unbound().into(), &router)
+            .await
+            .unwrap_err();
         assert!(matches!(e, SamError::NotSam(_)), "{e:?}");
     }
 }

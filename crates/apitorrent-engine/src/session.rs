@@ -11,7 +11,7 @@ use tokio::sync::{mpsc, watch};
 
 use apitorrent_metainfo::{InfoHashes, Sha1Hash};
 use apitorrent_netif::Net;
-use apitorrent_proxy::Proxy;
+use apitorrent_proxy::{Health, Proxy};
 use apitorrent_wire::PeerId;
 
 use crate::address::{PeerAddr, PeerHost, Transport};
@@ -21,7 +21,7 @@ use crate::i2p::{I2p, I2pAddress, I2pConfig, I2pKeys, I2pReport, NewKeys};
 use crate::limits::{
     Bucket, Counter, Group, GroupLimits, SpaceConnections, Throttle, TorrentLimits,
 };
-use crate::networks::{self, Planner};
+use crate::networks::{self, OwnWays, Planner, Way};
 use crate::online;
 use crate::peer;
 use crate::reachability::ReachabilityReport;
@@ -196,7 +196,10 @@ const LAST_ANSWERS: std::time::Duration = std::time::Duration::from_millis(1500)
 /// How the session uses a proxy (see [`Session::set_proxy`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProxySettings {
+    /// Its [`Proxy::way`] is the session's to fill in, from `way`.
     pub proxy: Proxy,
+    /// How the proxy itself is reached.
+    pub way: Way,
     /// Peer connections (and web seeds) go through the proxy. They are TCP only then:
     /// uTP can't go through a proxy.
     pub peers: bool,
@@ -208,7 +211,8 @@ pub struct ProxySettings {
 }
 
 impl ProxySettings {
-    fn for_peers(&self) -> bool {
+    /// Whether peers and web seeds use the proxy.
+    pub fn for_peers(&self) -> bool {
         self.peers || self.force
     }
 
@@ -235,6 +239,8 @@ pub(crate) struct Shared {
     /// done there. Set when the session starts.
     i2p: std::sync::OnceLock<I2p>,
     pub(crate) planner: Mutex<Planner>,
+    /// What a proxy or I2P router with a way of its own is reached over.
+    pub(crate) own_ways: OwnWays,
     /// What each set of interfaces uses now. `None` only until the session has started.
     pub(crate) routes: watch::Sender<Option<Arc<Routes>>>,
     /// Every peer id that is ours, to tell when we connect to ourselves.
@@ -495,6 +501,23 @@ impl Shared {
         }
     }
 
+    /// What is known about a proxy that is in use already, reached the same way.
+    fn health_of(&self, proxy: &Proxy, way: &Way) -> Option<Health> {
+        let same = |p: &Proxy, by: &Way| {
+            let p = Proxy {
+                way: proxy.way.clone(),
+                ..p.clone()
+            };
+            (p == *proxy && by == way).then_some(p.health)
+        };
+        let set = self.proxy.lock().expect("proxy settings poisoned");
+        if let Some(health) = set.as_ref().and_then(|s| same(&s.proxy, &s.way)) {
+            return Some(health);
+        }
+        let i2p = self.i2p.get()?.config()?;
+        i2p.proxy.and_then(|(p, by)| same(&p, &by))
+    }
+
     /// Whether anything goes through a proxy.
     pub(crate) fn has_proxy(&self) -> bool {
         self.proxy
@@ -615,6 +638,7 @@ impl Session {
             uplinks: RwLock::default(),
             i2p: std::sync::OnceLock::new(),
             planner: Mutex::default(),
+            own_ways: OwnWays::default(),
             routes: watch::Sender::new(None),
             ours: Arc::default(),
             lsd_cookie: format!("{:08x}", rand::random::<u32>()),
@@ -668,8 +692,18 @@ impl Session {
     }
 
     /// Use another I2P router, or none. What was open over the one before is closed.
-    pub fn set_i2p(&self, config: Option<I2pConfig>) {
+    pub fn set_i2p(&self, mut config: Option<I2pConfig>) {
+        if let Some((proxy, way)) = config.as_mut().and_then(|c| c.proxy.as_mut())
+            && let Some(health) = self.shared.health_of(proxy, way)
+        {
+            proxy.health = health;
+        }
         self.shared.i2p().configure(config);
+    }
+
+    /// The network interface of a [`Way::Own`], as it is now.
+    pub fn own_path(&self, way: &Way) -> Option<apitorrent_netif::Path> {
+        self.shared.own_ways.of(way).map(|net| net.seen())
     }
 
     /// The I2P router in use.
@@ -998,8 +1032,18 @@ impl Session {
     /// the router's port forwards, and refuses incoming uTP connections. Those can't start
     /// again while the session runs: turning force proxy off brings them back on the next
     /// start.
+    ///
+    /// The connection to the I2P router has its own settings, proxy included (see
+    /// [`I2pConfig::proxy`]), and doesn't follow this.
     pub fn set_proxy(&self, settings: Option<ProxySettings>) -> io::Result<()> {
         let shared = &self.shared;
+        let settings = settings.map(|mut new| {
+            if let Some(health) = shared.health_of(&new.proxy, &new.way) {
+                new.proxy.health = health;
+            }
+            new.proxy.way = shared.own_ways.of(&new.way);
+            new
+        });
         let peers = settings
             .as_ref()
             .filter(|p| p.for_peers())

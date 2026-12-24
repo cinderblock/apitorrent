@@ -141,6 +141,29 @@ fn in_space(space: Option<&str>, path: &str) -> Result<String, ClientError> {
     }
 }
 
+/// What to ask of the sync socket. An older daemon ignores what it doesn't know.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncOptions {
+    /// Send a large snapshot in parts (`SyncMessage::SnapshotPart`).
+    pub chunks: bool,
+    /// Send the downloads that aren't torrents, too (`SyncMessage::Downloads`).
+    pub downloads: bool,
+}
+
+impl SyncOptions {
+    /// The query that asks for them, without a `?`. Empty for none.
+    pub fn query(self) -> String {
+        let mut out = Vec::new();
+        if self.chunks {
+            out.push("chunks=1");
+        }
+        if self.downloads {
+            out.push("downloads=1");
+        }
+        out.join("&")
+    }
+}
+
 /// The sync socket's path in `space` (`None`: the user's default space).
 pub fn sync_path(space: Option<&str>) -> Result<String, ClientError> {
     in_space(space, "/api/v1/sync")
@@ -451,21 +474,18 @@ impl Remote {
 
     /// Open the sync WebSocket (`/api/v1/sync`).
     pub async fn sync(&self) -> Result<SyncSocket, ClientError> {
-        self.sync_with(None, false).await
+        self.sync_with(None, SyncOptions::default()).await
     }
 
-    /// Open the sync WebSocket of `space` (`None`: the user's default space); with
-    /// `chunks`, a large snapshot comes in parts (`SyncMessage::SnapshotPart`). An older
-    /// daemon ignores the ask and sends it whole.
+    /// Open the sync WebSocket of `space` (`None`: the user's default space).
     pub async fn sync_with(
         &self,
         space: Option<&str>,
-        chunks: bool,
+        options: SyncOptions,
     ) -> Result<SyncSocket, ClientError> {
         let mut url = self.api_url(&sync_path(space)?)?;
-        if chunks {
-            url.query_pairs_mut().append_pair("chunks", "1");
-        }
+        let query = options.query();
+        url.set_query((!query.is_empty()).then_some(query.as_str()));
         let ws_scheme = if url.scheme() == "https" { "wss" } else { "ws" };
         url.set_scheme(ws_scheme)
             .map_err(|()| ClientError::Url("could not build the WebSocket URL".into()))?;
@@ -610,6 +630,14 @@ mod tests {
     use hyper_util::client::legacy::connect::dns::Name;
 
     use super::*;
+
+    #[test]
+    fn a_sync_asks_only_for_what_is_wanted() {
+        let query = |chunks, downloads| SyncOptions { chunks, downloads }.query();
+        assert_eq!(query(false, false), "");
+        assert_eq!(query(true, false), "chunks=1");
+        assert_eq!(query(true, true), "chunks=1&downloads=1");
+    }
 
     #[test]
     fn base_urls() {

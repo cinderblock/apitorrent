@@ -7,12 +7,13 @@ import { Children, useEffect, useId, useState, type ReactNode } from "react";
 
 import { sameTiers, tiersFromText, tiersToText } from "../components/trackerTiers";
 import { formatRate } from "../format";
+import type { CardId } from "./cards";
 import { RATE_UNIT_BYTES, parseAmount, parseLabels, parseLines, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
 
-/** A titled group of settings rows. */
-export function SettingCard({ title, description, children, footer }: { title?: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
+/** A titled group of settings rows. With an `id`, `showCard` can lead there. */
+export function SettingCard({ id, title, description, children, footer }: { id?: CardId; title?: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
   return (
-    <section className="s-card">
+    <section className="s-card" id={id} tabIndex={id && -1} aria-label={id && title}>
       {(title || description) && (
         <header className="s-card-head">
           {title && <h3>{title}</h3>}
