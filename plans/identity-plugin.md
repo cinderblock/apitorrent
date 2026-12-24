@@ -82,7 +82,7 @@ ignored, so it errs toward pausing. Then `identity` is dropped from the stored s
 
 Run 2026-12-06 on the build host: `cargo clippy --all-targets -D warnings` and `cargo test`
 (default members) pass; `web/`: typecheck, `bun test` (151 pass), build. Rerun after
-rebasing onto the magnet tracker-session commit (`a37f80c`), whose fetch-to-torrent
+rebasing onto the magnet tracker-session commit (`4280616`), whose fetch-to-torrent
 session lost its identity parts here: `plans/magnet-tracker-session.md` has a note.
 
 ## Findings

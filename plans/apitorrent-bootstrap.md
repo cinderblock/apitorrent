@@ -136,11 +136,11 @@ engine core stays in the main thread, because its pieces interlock.
   5 and 6 (plan `plans/library-live-sharing.md`) and gaps 3 and 4 (plan
   `plans/library-dedupe-index.md`).
 - **Main thread:** both library agents and the dependency upgrade are merged (2026-11-11);
-  Dependabot PRs #1–#5 closed. The three UI calls from the review are done (`90f242b`).
+  Dependabot PRs #1–#5 closed. The three UI calls from the review are done (`b48e8eb`).
   Releases `v0.1.2` and `v0.1.3` are published (2026-11-12 and 2026-11-13; see
   `plans/update-signing.md`), and the daemon's self-update was tested end to end between
-  them on Windows, Linux and systemd. Dependabot #6–#8 folded into `e4a3086` (rand 0.10);
-  Rust 1.100's new clippy lints fixed in `0809fb2`.
+  them on Windows, Linux and systemd. Dependabot #6–#8 folded into `2fedc5d` (rand 0.10);
+  Rust 1.100's new clippy lints fixed in `7e38137`.
 - **Deluge import:** the user said go (2026-11-13). Already under way in another thread,
   "Run Alongside Deluge During Migration", plan `plans/deluge-coexistence.md`; this
   thread doesn't duplicate it.
@@ -515,24 +515,24 @@ them, restarts, and reports. On this machine (release build, NVMe):
 - [x] Research the engine options and prior art
 - [x] `docs/architecture.md`, revised for our own engine and TypeScript plugins
 - [x] User's go-ahead on direction (2026-11-06)
-- [x] M0.1 workspace, MIT licence, README (`1f9a837`)
-- [x] M0.2 bencode: strict codec with property tests (`1f9a837`)
-- [x] M0.3 metainfo: v1, v2 and hybrid, magnets, sanitising; libtorrent fixtures pass (`04e7c70`)
-- [x] M0.4 wire: handshake, all messages, BEP 9/10/11 payloads, decoder (`c7fb73c`)
-- [x] M1.1 torrent creator, v1/v2/hybrid (`642c534`)
-- [x] M1.2 engine core: bitfield, layout, storage, verify, picker (`0e4c4c8`)
-- [x] M1.3 networking: session/listener, torrent actor, peer tasks, choker (`fc61d2f`)
-- [x] M1.4 loopback tests: v1/v2/hybrid transfers, 4-node swarm, skipped files (`fc61d2f`, `478d482`)
+- [x] M0.1 workspace, MIT licence, README (`d4d5e4b`)
+- [x] M0.2 bencode: strict codec with property tests (`d4d5e4b`)
+- [x] M0.3 metainfo: v1, v2 and hybrid, magnets, sanitising; libtorrent fixtures pass (`c90d29c`)
+- [x] M0.4 wire: handshake, all messages, BEP 9/10/11 payloads, decoder (`6010bc5`)
+- [x] M1.1 torrent creator, v1/v2/hybrid (`6550f1d`)
+- [x] M1.2 engine core: bitfield, layout, storage, verify, picker (`ba3b744`)
+- [x] M1.3 networking: session/listener, torrent actor, peer tasks, choker (`145878c`)
+- [x] M1.4 loopback tests: v1/v2/hybrid transfers, 4-node swarm, skipped files (`145878c`, `d4b1c9b`)
 - [x] M1.5 trackers: `apitorrent-tracker` (HTTP/HTTPS/UDP, strict TLS via
-  rustls-platform-verifier, built by a background agent, cherry-picked as `d25c643`),
-  announce scheduler with BEP 12 tiers wired into the actor (`7153af1`)
-- [x] M1.6 resume state, file-size validation of resume data, check on add (`c9cd733`)
+  rustls-platform-verifier, built by a background agent, cherry-picked as `6540a77`),
+  announce scheduler with BEP 12 tiers wired into the actor (`c8a6400`)
+- [x] M1.6 resume state, file-size validation of resume data, check on add (`9df14f3`)
 - [x] M2.1 `apitorrent-types` with TS bindings → `web/src/api/generated` (`e5f9595`)
 - [x] M2.2 `apitorrent-core`: SQLite (WAL, FULL sync, migrations), registry, store (`e5f9595`)
-- [x] M2.3 `apitorrent-server`: REST + sync WebSocket, Host/Origin guards (`1220f9f`)
-- [x] M2.4 `apitorrentd` daemon, default port 8742 (`1220f9f`)
+- [x] M2.3 `apitorrent-server`: REST + sync WebSocket, Host/Origin guards (`0c702a0`)
+- [x] M2.4 `apitorrentd` daemon, default port 8742 (`0c702a0`)
 - [x] M3.1 web UI: live table, filters, details, file priorities, add/remove, drag-drop
-  (`d185833`); daemon serves it with CSP and other security headers (`f459ad6`)
+  (`3c38b31`); daemon serves it with CSP and other security headers (`4335933`)
 - [x] M3.2 UI: per-tracker status, peers tab, label editing, column chooser, embedded
   `web/dist` in release binaries (`embedded-ui`), bans list, session stats, and the
   "slow torrents don't count" queue option (`ignore_slow`). Confirmed present 2026-11-10
@@ -678,15 +678,15 @@ them, restarts, and reports. On this machine (release build, NVMe):
   updates with our own key instead
 - [x] Self-signed update signing: one minisign key signs the release files and both
   manifests. The app and the daemon check it before installing, and refuse downgrades.
-  Merged `c50a793`…`a3199c6`. The key was made 2026-11-10: the private key exists only
+  Merged `4ce1bb1`…`3fc0439`. The key was made 2026-11-10: the private key exists only
   in GitHub secrets, and the public key is `release/update-signing.pub`. See
   `plans/update-signing.md`
 - [x] First desktop GUI run (2026-11-09, user OK'd the foreground): Remote profile against
   a loopback daemon with `--tls-self-signed`: OS trust refused, pairing by code, save,
   connect, live sync, add by dialog and by a `magnet:` link to a second launch (forwarded
   to the running app), remove profile (token left the keychain). Fixed: pairing without
-  pressing Pair (`431d352`), hovered primary/danger buttons (`1ff4c01`), passkey hint on
-  HTTPS (`2a1bd6a`); added a DevTools switch for automated runs (`ad65877`). Logged: a
+  pressing Pair (`1c66631`), hovered primary/danger buttons (`ce114b8`), passkey hint on
+  HTTPS (`86bec33`); added a DevTools switch for automated runs (`17295a4`). Logged: a
   one-time API hang and toolbar wrapping (`ISSUES.md`). Local mode not run: it listens on
   every interface, which brings up Windows Firewall's prompt
 - [x] M8 plugin host: `apitorrent-plugin-api` (contract), `apitorrent-plugins` (deno_core

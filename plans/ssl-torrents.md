@@ -1,7 +1,7 @@
 # SSL torrents
 
 Step 21 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/ssl-torrents`, from `gaps/i2p`
-(`31c7752a`).
+(`2cd31283`).
 
 ## Goal
 

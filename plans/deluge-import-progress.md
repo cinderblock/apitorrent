@@ -19,7 +19,7 @@ the user can keep using the app (close the dialog, come back to it) while it run
 ## Environment / context
 
 - Work happens in the worktree `C:/Users/camer/.t3/worktrees/apitorrent/deluge-import-progress`
-  (branch `deluge-import-progress`, from `master` at `f98ce37`): other threads had
+  (branch `deluge-import-progress`, from `master` at `3f1daed`): other threads had
   uncommitted edits to `apitorrent-core/src/lib.rs` and `apitorrent-types/src/lib.rs` in
   the shared checkout.
 - Local Windows builds share the main checkout's target dir
@@ -40,7 +40,7 @@ the user can keep using the app (close the dialog, come back to it) while it run
   torrents, paused): **6.06 s before, 0.45 s after** (batching 64 rows per transaction +
   one held-dir probe per save path + planning off the runtime). So the reported 60 s is
   roughly 3,000 torrents, and should now be ~5 s.
-- Unrelated bug found on the way: `f98ce37` put literal tab characters in the
+- Unrelated bug found on the way: `3f1daed` put literal tab characters in the
   "which is now" tooltip (`D:	orrents	v` → `D:<tab>orrents<tab>v`). Fixed in its
   own commit.
 
@@ -69,14 +69,14 @@ the user can keep using the app (close the dialog, come back to it) while it run
       `components/JobProgress.tsx`, `components/importDialog.ts`; wizard and Settings →
       Deluge take-over use jobs
 - [x] 5. Clippy + core/server/types tests on the build host pass; web typecheck, tests, build
-      pass. Committed on branch `deluge-import-progress`, rebased onto master `d87361f` (`91612c7`,
+      pass. Committed on branch `deluge-import-progress`, rebased onto master `a882e80` (`91612c7`,
       `0401a82`, then the web commit). After the rebase the new "In Deluge" indicator needed
       setting in the batched path too (fixed; `deluge_take_over` caught it). All green again.
-- [x] 6. Landed on local master (fast-forward) after rebasing onto `2d6feff`, the
+- [x] 6. Landed on local master (fast-forward) after rebasing onto `0d6678b`, the
       import-options commit: the job's planner takes `req.options` (cloned into the
       blocking task) and `stop_at_ratio` in place of `importSettings`. Clippy and tests
-      on the build host, web typecheck/121 tests/build all green. Commits `583798d`, `4de591c`,
-      `25dae41`. Not pushed.
+      on the build host, web typecheck/121 tests/build all green. Commits `e385979`, `1137a4d`,
+      `486cadd`. Not pushed.
 - [ ] 7. Try it by hand against a real Deluge (user), then deploy to the seedbox
 
 ## Things not to do

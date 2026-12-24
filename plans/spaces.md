@@ -232,11 +232,11 @@ the work started (see Findings).
 
 - [x] Design written (2026-11-09)
 - [x] Engine: entries on one torrent, peer attribution, per-entry announce and stats
-      (`409c94e`; tests in `crates/apitorrent-engine/tests/entries.rs`)
+      (`882919c`; tests in `crates/apitorrent-engine/tests/entries.rs`)
 - [x] Core: spaces table and migration (10), entries keyed by `Key { space, id }`, shared
       swarms (`spawn_entry`, `place_secondaries`, `move_swarm`), space limits and queue,
       `spaces.rs` (CRUD, save-path rules). Automation scoped (automation.db migration 2).
-      (`bf3cd1a`)
+      (`f5bbabf`)
 - [x] Auth: memberships (`space_members`), per-space roles (`Auth::space_role`),
       space-bound tokens (`api_tokens.space_id`, `create_token_in`), last space;
       auth.db migration 2. `crates/apitorrent-auth/src/spaces.rs`.
@@ -255,16 +255,16 @@ the work started (see Findings).
       space.
 - [x] Web UI: switcher (hidden with one space), `/s/<slug>/` pages and API calls, the
       Spaces page (`/spaces`, from Settings) with members; rules follow the space role;
-      tokens show their space (`1a2f038`)
+      tokens show their space (`81dc6d6`)
 - [x] Deluge importer: `apitorrentd import deluge --config --space [--dry-run] [--map]
       [--settings] [--paused]`, offline (rows for the next start); plain-text report;
-      idempotent; the web import goes into the request's space (`c51cf6b`)
+      idempotent; the web import goes into the request's space (`59d5a36`)
 - [x] Two-space end-to-end test (`crates/apitorrent-core/tests/spaces.rs`), the server's
       (`crates/apitorrent-server/tests/spaces.rs`), auth roles, the offline import
-      (`crates/apitorrent-core/tests/deluge_offline.rs`) (`34b8039`, `c51cf6b`)
+      (`crates/apitorrent-core/tests/deluge_offline.rs`) (`930191c`, `59d5a36`)
 - [x] docs/architecture.md ("Spaces", "Deluge migration", limits, auth) and README
-      (`26b36db`)
-- [x] Side fix: pack supersession decided from the check's bitfield (`61c3f4f`; it was
+      (`c9d4da4`)
+- [x] Side fix: pack supersession decided from the check's bitfield (`c300850`; it was
       ISSUES.md's flaky `a_repack…` test)
 - [x] Smoke test of the real daemon (headless, loopback, no auth): `/space`, creating a
       space, `/s/tv/…`, 404 for an unknown slug, the UI at `/s/tv/rules`, one magnet in two

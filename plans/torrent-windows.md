@@ -39,7 +39,7 @@ From the user's report (2026-11-20):
 - [x] Header drag reorder (`placeColumn` + tests)
 - [x] Checks: web typecheck + 106 tests (staged tree alone), desktop clippy + 39 tests,
       17 headless Playwright checks against a local daemon (scratchpad `check.py`)
-- [x] Committed `9adb71a` (not pushed)
+- [x] Committed `cd43547` (not pushed)
 - [x] Bulk edit thread launched (worktree off local master)
 - [ ] Desktop app not run by hand: the Tauri window path is covered by unit tests and
       clippy only

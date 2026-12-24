@@ -10,7 +10,7 @@ behind one seam with a backend per client.
 ## Environment
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\client-imports-40a34ff59f8aefd3`, branch
-  `client-imports`, based on local master `7e073f1`.
+  `client-imports`, based on local master `92efacb`.
 - Rust and web checks run on the build host (`rbuild`, default members only). Windows-specific
   code is also tested locally under compute-budget.
 - Related plans: `plans/deluge-coexistence.md`, `plans/deluge-import-options.md`.
@@ -117,7 +117,7 @@ behind one seam with a backend per client.
 10. [x] Public-facing review of the new copy (Gemini 4 Neon, 2026-12-20). The action is
     "take over" everywhere, and a torrent stopped there "stays paused here".
     A second review, of the 2026-12-19 text, came back on 2026-12-23: what still applied is in.
-11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
+11. [x] Merge `origin/master` into the branch (`94b02bc`, then up to `a112a8a`).
 12. [x] Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
@@ -143,7 +143,7 @@ the data already there, so that path comes first and copies nothing.
    choices, and the options one click away (`plans/one-click-import.md`).
 2. [x] **BiglyBT and Vuze**. One reader does both (decision 25), and the take-over uses the
    Transmission code (decision 27). Tried against a real BiglyBT 4.2.0; Vuze only from its
-   source and made-up files. On master at `c9eed0b`, with its copy reviewed (Gemini 4 Neon) and
+   source and made-up files. On master at `af4037c`, with its copy reviewed (Gemini 4 Neon) and
    CI green on every job (https://github.com/cinderblock/apitorrent/actions/runs/50549568916).
 3. [x] **Stretch: from another machine**, such as moving from one seedbox to another. Copy the
    client's state and its data directly between the machines, resumable and with a disk space
@@ -354,7 +354,7 @@ killed, without the plugin, and closed. All pass after these:
 - Master's migration 20 (`superseded.is_update`) was published first, so `imported.client`
   is a later one: **migration 22**, since `torrents.completed_at` then took 21. A database
   an unmerged build of this branch opened has them swapped: don't reuse one.
-- Master's completed dates (`55f37b0`) come over from every client: libtorrent's
+- Master's completed dates (`70b52a1`) come over from every client: libtorrent's
   `completed_time`, Transmission's `done_date`, rTorrent's `timestamp.finished` (or
   ruTorrent's `seedingtime`), µTorrent's `completed_on`.
 - This branch held other threads' local commits, which reached `origin/master` rebased, so a
@@ -383,14 +383,14 @@ killed, without the plugin, and closed. All pass after these:
 - [x] 2026-12-18: µTorrent and BitTorrent, tested on files made to the layout above. No real
   `resume.dat` has been read yet.
 - [x] 2026-12-18: real qBittorrent, Transmission, and rTorrent, as above.
-- [x] 2026-12-18: merged with master at `eb283a6`: every Linux check (1,232 Rust, 245 web,
+- [x] 2026-12-18: merged with master at `0f0b330`: every Linux check (1,232 Rust, 245 web,
   plugins), the nine real-client runs, and on Windows 398 tests, clippy, and the wizard.
   Not run: macOS (CI does), and the desktop app's own build.
-- [x] 2026-12-19: merged with master up to `166838c`: every Linux check (1,253 Rust, 257 web,
+- [x] 2026-12-19: merged with master up to `a112a8a`: every Linux check (1,253 Rust, 257 web,
   plugins). Before its blocklist commit: the nine real-client runs, now with completion
   dates, and on Windows 403 tests and clippy.
-- [x] 2026-12-19: on master at `22e5908`, after 1,275 Rust and 269 web tests. CI passed on
-  every job, macOS included, at `83a67c6`
+- [x] 2026-12-19: on master at `e2c96e9`, after 1,275 Rust and 269 web tests. CI passed on
+  every job, macOS included, at `20362c3`
   (https://github.com/cinderblock/apitorrent/actions/runs/50470455897), and the wizard
   passed again on Windows. Still untried: a real µTorrent or BitTorrent `resume.dat`.
 - [x] 2026-12-20: a real µTorrent 3.6.0 (`plans/one-click-import.md`). BitTorrent is still

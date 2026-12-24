@@ -10,7 +10,7 @@ both themes, as three kinds of user; fix what's wrong in `web/`.
 ## Environment / context
 
 - Worktree: `C:\Users\camer\.t3\worktrees\apitorrent\t3-1148e5fc`, branch `t3/1148e5fc`
-  (from master `e2bbdc1`).
+  (from master `9ac5cc4`).
 - Daemon: on `127.0.0.1:8811`, peer port `127.0.0.1:16881`, `--no-dht --no-lsd --no-utp`,
   `--passwords fallback`, data and downloads in the scratchpad.
 - Screenshots: Playwright for Python, headless Chromium, 1× scale.
@@ -69,26 +69,26 @@ Fixed:
    search box shrinks first (16rem → 7rem); between 721 and 1500 px the total rates sit in
    the status bar; the update button reads "Update". Worst case (admin, three spaces, update
    pending) fits one row; the rates/status/account group wraps as a unit only as a fallback.
-   `1b5047c`, `de3d13a`.
+   `1c297a9`, `8bc7b39`.
 2. **Phone dialogs and forms overflowed** (`.field` grid items kept their inputs' natural
-   width; fieldsets grew to their content; dialog footers squeezed five buttons). `1b5047c`.
+   width; fieldsets grew to their content; dialog footers squeezed five buttons). `1c297a9`.
 3. **Native selects** now match the inputs; **links** use the accent; **`code`** breaks only
    where it must; **Account inputs** fit their placeholders; **Plugins empty state** sits in
-   the column. `1b5047c`.
+   the column. `1c297a9`.
 4. **Hover-only `title=`** on times, the theme picker, the space switcher and the plugin
-   badge: UTC is now inline as elsewhere. `df5b617`.
+   badge: UTC is now inline as elsewhere. `ffa1d67`.
 5. **Wording**: details showed raw "downloading"; table said "Metadata…", cards "Fetching
-   metadata"; a 3-day invitation read "expires in 2 days". `2ab4b89`.
+   metadata"; a 3-day invitation read "expires in 2 days". `0fc94bd`.
 6. **Viewers** saw Add, Pause/Resume, Remove, queue arrows, every details editor and an
    editable server Settings form (all refused by the daemon). Now a "Read only" badge,
    values as text, Settings read-only with a note for non-server-admins, Import only for
-   space admins. `5d01157`.
-7. **Invitation form** role selects 930 px wide; checkbox rows 43 px apart. `d2b85e8`.
+   space admins. `0634c60`.
+7. **Invitation form** role selects 930 px wide; checkbox rows 43 px apart. `166854e`.
 9. **Search box floated mid-toolbar at 1920 px** (the spare width split between two auto
    margins). It now lives in the right-hand group, whose flex basis is its smallest size,
-   so the search still shrinks before anything wraps. `060fce9`.
+   so the search still shrinks before anything wraps. `f682d85`.
 8. **Regression from fix 1, caught in the after set**: the toolbar's no-wrap rule reached the
-   update dialog (rendered inside the toolbar), so it scrolled sideways. `af2276a`. The
+   update dialog (rendered inside the toolbar), so it scrolled sideways. `888bb78`. The
    probe now also reports `dialogOverflow`.
 
 Looked at and fine: sign-in, setup, enrollment (all sizes and themes), Rules (empty and new
@@ -125,7 +125,7 @@ Judgement calls, settled 2026-11-11 (the user said to go ahead):
 - The worktree's own daemon build sat queued behind other srm jobs and died in the restart.
   Only `web/` changed, so the shots use a copy of the main checkout's
   `target/debug/apitorrentd.exe` (built 2:31 PM PST, after the last `crates/` commit
-  `a0e7491`), run from the scratchpad so no other build is blocked.
+  `39d5335`), run from the scratchpad so no other build is blocked.
 - Colour fringes on the queue arrows in 1× shots are subpixel antialiasing; at 4× they are
   plain text colour.
 
@@ -133,8 +133,8 @@ Judgement calls, settled 2026-11-11 (the user said to go ahead):
 
 - [x] Daemon running with UI, test data seeded
 - [x] Before set (198 + 6 setup), reviewed
-- [x] Fixes: `1b5047c`, `df5b617`, `2ab4b89`, `de3d13a`, `5d01157`, `d2b85e8`, `af2276a`
-- [x] Fixes, last: `060fce9` (search beside the rates)
+- [x] Fixes: `1c297a9`, `ffa1d67`, `0fc94bd`, `8bc7b39`, `0634c60`, `166854e`, `888bb78`
+- [x] Fixes, last: `f682d85` (search beside the rates)
 - [x] After set reviewed: 204 + 6 shots, 0 sideways scroll / wrapped / clipped / off-screen /
   dialog overflow / console errors (before: 26 sideways scroll, 30 wrapped, 14 off-screen)
 - [x] `bun run typecheck`, `bun test` (56 pass), `bun run build` pass; daemon and browsers

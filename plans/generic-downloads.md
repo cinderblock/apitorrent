@@ -126,8 +126,8 @@ user didn't ask for them.
 ## Steps
 
 1. [x] The \*arr gap: recheck and set location through the qBittorrent-compatible API
-   (`790dca5e`, `0ffdb72c`)
-2. [x] WebTorrent peers (`1a8ce43e`)
+   (`48d5d2a0`, `c3e5787c`)
+2. [x] WebTorrent peers (`85f4081e`)
 3. [x] **Links to files**
    - [x] `apitorrent-fetch`: the HTTP backend, tested against a server that drops connections,
      changes the file, and ignores ranges

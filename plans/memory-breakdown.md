@@ -16,7 +16,7 @@ machine the daemon runs on, instead of a large "Everything else". Per the user
 ## Environment
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\memory-breakdown`, branch
-  `memory-breakdown` from `origin/master` 915688c.
+  `memory-breakdown` from `origin/master` cecb2fc.
 - Feature it extends: `GET /api/v1/s/{space}/memory` (`crates/apitorrent-core/src/memory.rs`,
   `crates/apitorrent-types/src/memory.rs`, `web/src/components/MemoryStatus.tsx`,
   `memory.ts`).
@@ -63,25 +63,25 @@ Split the resident memory the OS reports into parts that are each measured, not 
    server parts grouped with swatches.
 8. [x] Checks on the build host; measured with the `scale` example (700 torrents) on glibc.
 9. [x] Fixed the picker's fixed 56 KiB per torrent.
-10. [x] Pushed fa387ce. The seedbox runs fa387ce since
+10. [x] Pushed d5cffb3. The seedbox runs d5cffb3 since
     2026-12-20 2:13 PM PST; the desktop app since 2:17 PM PST.
 11. [x] Read the seedbox's new hover (the user's yes, 2026-12-20; numbers under Findings).
-12. [x] v2 piece table only for torrents with v2 hashes (2ecf6d32). On the seedbox since
+12. [x] v2 piece table only for torrents with v2 hashes (cef4d678). On the seedbox since
     2026-12-20 7:25 PM PST, in the desktop app since 7:30 PM PST. Measured there: state
     137 → 66 MiB, the process 613 → 494.
 13. [x] v1 piece hashes held once (the user's yes, 2026-12-20): `V1Pieces` reads them in
-    the raw info dictionary (12cd56ee). On the seedbox: metadata 130 → 71 MiB. The process
+    the raw info dictionary (29eb9357). On the seedbox: metadata 130 → 71 MiB. The process
     was at 323 MiB (102 of it kept by the allocator), but only minutes after a restart
     and with 3 connections, so expect more once it has run for a while.
 14. [x] Give freed memory back (the user's yes, 2026-12-21):
     `apitorrent_memory::keep_trimmed`, a thread in the daemon and the desktop app that looks
     once a minute and calls `malloc_trim(0)` when spare memory has grown by 32 MiB since the
-    last trim. glibc only (1a9c55e9). On the seedbox since 2026-12-21 11:30 AM PST: levelled off at
+    last trim. glibc only (b040a32b). On the seedbox since 2026-12-21 11:30 AM PST: levelled off at
     447 MiB after 1 h 45 (588 before); what the allocator keeps rises and falls, 64-151.
-15. [x] Cap glibc at 4 pools (`limit_pools`, 2fc9f502). On the seedbox since 2026-12-21 3:48 PM PST:
+15. [x] Cap glibc at 4 pools (`limit_pools`, 16f7fdd0). On the seedbox since 2026-12-21 3:48 PM PST:
     305-355 MiB from 28 minutes to 2 h 24 after the start, without growing (588 at two hours
     before steps 14 and 15).
-16. [x] Slimmer per-torrent state (the user's yes, 2026-12-22; 32f3f242). On the seedbox since
+16. [x] Slimmer per-torrent state (the user's yes, 2026-12-22; 092bcc56). On the seedbox since
     2026-12-23 1:25 AM PST.
     - The picker's per-piece tables (`PerPiece`) exist only while pieces differ, so a seed has
       none.
@@ -133,7 +133,7 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   Same run after: 52.2 MiB resident (torrents' state 3.0, kept by the allocator 9.7).
 
 - The seedbox, read in the web UI 2026-12-20, some time after the 2:13 PM PST restart on
-  fa387ce: 613 MiB (was 1.05 GiB on the old build, after a longer run).
+  d5cffb3: 613 MiB (was 1.05 GiB on the old build, after a longer run).
   - Default 178 MiB: metadata 81.9, state 86.4, peers 0.4, plugins 9.25.
   - delugex 106 MiB: metadata 47.9, state 50.2, peers 0.1, plugins 7.75.
   - Server-wide plugins 3.13 (RPDL). All plugins together: 20 MiB.
@@ -162,7 +162,7 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 - Against other clients, 2026-12-21:
   - The benchmark suite's idle test (S5, 1,000 seeding torrents of 64 KiB, no peers,
     anonymous memory, median of 5): apitorrent 106 -> 73.9 MiB with the picker, v2 table
-    and piece hash fixes (4f6352d -> eeec0354). Others: Transmission 16.5, rTorrent 30.0,
+    and piece hash fixes (5bfc3f3 -> ee04e23f). Others: Transmission 16.5, rTorrent 30.0,
     rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000: 906 -> 449 MiB, between
     rqbit (432) and Deluge (511); qBittorrent 536, rTorrent 268, Transmission 135. Both are
     before steps 14 and 15.

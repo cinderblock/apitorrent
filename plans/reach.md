@@ -31,7 +31,7 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - [x] Plugin 1.3.0, with replay tests of what the apps send
 - [x] Docs, feature row, `ISSUES.md`
 - [x] Wording review; qBitController's desktop build tried with a daemon
-- [x] Checks, push, CI (green on `f78065cd`, all three parts)
+- [x] Checks, push, CI (green on `ab113649`, all three parts)
 
 **2. Languages**
 - [x] Glossary for each language
@@ -51,10 +51,10 @@ through the package manager they use. Three parts, each pushed to `master` when 
   Linux 8 and 10, Fedora. The ARM64 program builds, and needs the same glibc 2.28; its packages weren't installed anywhere
 
 **4. End**
-- [x] Signing key, Pages, and release 0.4.0 (the user's yes, 2026-12-21; tagged on `4c6b4fdd`, published 11:49 PM PST)
+- [x] Signing key, Pages, and release 0.4.0 (the user's yes, 2026-12-21; tagged on `3d765106`, published 11:49 PM PST)
 - [x] Draft and published release smoke-tested (`smoke.yml`): packages on x86-64 and ARM64, Homebrew on a Mac and Linux
 - [x] All 16 steps of `feature-gaps.md` ticked
-- [x] Release 0.5.0, the same way (the user's yes, 2026-12-23; tagged on `f1a48a37`, published 11:56 AM PST): 52 files,
+- [x] Release 0.5.0, the same way (the user's yes, 2026-12-23; tagged on `ef25d472`, published 11:56 AM PST): 52 files,
   all signatures and manifest hashes checked, draft and published release smoke-tested, 15 of 15 jobs each time. A
   0.4.0 server updates itself to it, and a 0.4.0 data folder opens in it. An apt or dnf upgrade from 0.4.0 wasn't tried
 
