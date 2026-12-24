@@ -347,7 +347,12 @@ async fn turning_it_off_while_a_film_plays() {
     s.media.cache.enabled = false;
     h.home.core.set_settings(s).await.unwrap();
     until(&h.home.core, |s| s.folder.is_none()).await;
-    assert!(!PathBuf::from(folder).exists());
+    // They are off at once, and deleted right after.
+    let end = Instant::now() + Duration::from_secs(30);
+    while PathBuf::from(&folder).exists() {
+        assert!(Instant::now() < end, "{folder} is still there");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     got.extend(player.take(h.film.len() - got.len()).await);
     assert!(got == h.film);
     h.tv.stop().await;

@@ -205,15 +205,3 @@ least 4.5 to 1. On the Plugins page, the "Running" label (`--ok` on its own tint
 open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine. To reproduce: open
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
-
-## The test for turning off the film cache while a film plays fails on Windows
-
-Seen 2026-12-23 8:50 PM PST (04:50Z) in CI ([run
-51508001187](https://github.com/cinderblock/apitorrent/actions/runs/51508001187), Rust
-(windows-latest), head `b15f0d98`). `turning_it_off_while_a_film_plays` panicked at
-`crates/apitorrent-server/tests/media_cache.rs:350`: `assertion failed:
-!PathBuf::from(folder).exists()`. Linux and macOS passed in the same run, and it was the first
-finished run to include the test (the ones before it were cancelled by newer pushes). Reproduce:
-`cargo test -p apitorrent-server --test media_cache turning_it_off_while_a_film_plays` on Windows.
-Why it matters: master CI is red on Windows, and on Windows the cache folder may be left on disk
-after the cache is turned off.
