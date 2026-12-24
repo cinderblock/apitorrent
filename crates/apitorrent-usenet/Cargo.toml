@@ -1,0 +1,40 @@
+[package]
+name = "apitorrent-usenet"
+description = "Downloads from Usenet: NZB files, yEnc, and news servers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+# A news server for the tests of crates that download from one.
+test-server = []
+
+[dependencies]
+apitorrent-fetch.workspace = true
+apitorrent-metainfo.workspace = true
+apitorrent-netif.workspace = true
+apitorrent-proxy.workspace = true
+crc32fast = "1"
+encoding_rs = "0.8"
+hex.workspace = true
+memchr = "2"
+quick-xml = "0.42"
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rcgen.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

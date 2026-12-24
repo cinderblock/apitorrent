@@ -2,10 +2,22 @@
 import type { ServerLogin } from "./ServerLogin";
 
 /**
- * `POST /downloads/inspect`: what does a link lead to?
+ * `POST /downloads/inspect`: what does a link lead to, or what does an NZB file list?
  */
-export type InspectLinkRequest = { url: string, 
+export type InspectLinkRequest = { 
+/**
+ * Empty with `nzb`.
+ */
+url?: string, 
 /**
  * For the link's server. Without it, those saved for the server are used.
  */
-login?: ServerLogin, };
+login?: ServerLogin, 
+/**
+ * An `.nzb` file, in base64, instead of a link.
+ */
+nzb?: string, 
+/**
+ * What the `.nzb` file is called: often the best name for what it lists.
+ */
+file?: string, };

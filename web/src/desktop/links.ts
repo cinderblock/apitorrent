@@ -1,5 +1,5 @@
-// Magnet links and .torrent files the OS hands the desktop app (a click on a magnet link,
-// "Open with" on a .torrent file), turned into input for the Add dialog.
+// Magnet links, and .torrent and .nzb files, the OS hands the desktop app (a click on a magnet
+// link, "Open with" on a file), turned into input for the Add dialog.
 
 import { useEffect, useRef } from "react";
 
@@ -18,7 +18,7 @@ export function toBatch(links: IncomingLink[]): LinkBatch {
     if (l.kind === "magnet") batch.magnets.push(l.uri);
     else if (l.kind === "torrentFile") {
       const bytes = Uint8Array.from(atob(l.data), (c) => c.charCodeAt(0));
-      batch.files.push(new File([bytes], l.name, { type: "application/x-bittorrent" }));
+      batch.files.push(new File([bytes], l.name));
     } else addNotice(l.message);
   }
   return batch;

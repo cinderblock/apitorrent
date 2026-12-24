@@ -70,6 +70,7 @@ pub mod tree;
 #[doc(hidden)]
 mod unfinished;
 mod unpack;
+mod usenet;
 pub mod watch_folders;
 
 pub use jobs::Progress;
@@ -236,6 +237,7 @@ impl CoreError {
             CoreError::Link(problem, _) => match problem {
                 DownloadProblem::NeedsLogin => "needs_login",
                 DownloadProblem::WebPage => "web_page",
+                DownloadProblem::NewsServer => "no_news_server",
                 _ => "fetch_failed",
             },
             CoreError::NeedsCopy(_) => "needs_copy",
@@ -622,6 +624,7 @@ struct Inner {
     backup: backup::BackupState,
     /// See `downloads`.
     downloads: downloads::Downloads,
+    news: usenet::News,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -780,6 +783,7 @@ impl Core {
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
                 downloads: downloads::Downloads::default(),
+                news: usenet::News::default(),
             }),
         };
         core.restore_alt_speeds().await?;
@@ -791,6 +795,7 @@ impl Core {
         core.settle_trash().await?;
         core.restore_transfer().await?;
         core.restore().await?;
+        core.restore_news_servers().await?;
         core.restore_downloads().await?;
         core.restore_unpacks().await?;
         core.restore_cross_seeds().await?;
@@ -6665,6 +6670,7 @@ impl Core {
                     self.inner.piece_maps.tidy();
                     self.count_transfer();
                     self.look_at_downloads();
+                    self.rest_news_servers();
                 }
                 _ = save.tick() => {
                     if let Err(e) = self.save_resume(None).await {

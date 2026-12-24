@@ -20,8 +20,8 @@ use tokio::time::Instant;
 use apitorrent_types::announce::{AnnounceReport, AnnounceRequest};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkLimits, BulkReport};
 use apitorrent_types::downloads::{
-    AddDownloadRequest, AddDownloadResponse, DownloadState, DownloadSummary, InspectLinkRequest,
-    LinkPreview, ResumeDownloadRequest,
+    AddDownloadRequest, AddDownloadResponse, DownloadKind, DownloadState, DownloadSummary,
+    InspectLinkRequest, LinkPreview, ResumeDownloadRequest,
 };
 use apitorrent_types::log::{LogLevel, ServerLogPage};
 use apitorrent_types::search::{SearchState, SearchStatus, StartSearchRequest};
@@ -938,13 +938,16 @@ async fn search_torrents(c: &Caller, given: JsonObject) -> Answer {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AddTorrent {
-    /// A magnet link. Give exactly one of magnet, url, `torrent_file`, or search with result.
+    /// A magnet link. Give exactly one of magnet, url, `torrent_file`,
+    /// `nzb_file`, or search with result.
     magnet: Option<String>,
-    /// An http or https address, which the server opens: of a .torrent file, or of any file to
-    /// download.
+    /// An http or https address, which the server opens: of a .torrent file, of an .nzb file,
+    /// or of any file to download.
     url: Option<String>,
     /// The content of a .torrent file, in Base64.
     torrent_file: Option<String>,
+    /// The content of an .nzb file, in Base64: downloads what it lists from Usenet.
+    nzb_file: Option<String>,
     /// The search id from `search_torrents`, together with result.
     search: Option<String>,
     /// The result's id from `search_torrents`, together with search.
@@ -957,35 +960,55 @@ struct AddTorrent {
     paused: Option<bool>,
 }
 
+const ONE_SOURCE: &str = "give exactly one of magnet, url, torrent_file, nzb_file, or search \
+                          together with result";
+
 async fn add_torrent(c: &Caller, given: JsonObject) -> Answer {
     let a: AddTorrent = arguments(given)?;
-    let source = match (a.magnet, a.url, a.torrent_file, a.search, a.result) {
+    let download = |url, nzb| AddDownloadRequest {
+        url,
+        nzb,
+        save_path: a.folder.clone(),
+        label: a.label.clone(),
+        tags: a.tags.clone().unwrap_or_default(),
+        paused: a.paused.unwrap_or(false),
+        ..AddDownloadRequest::default()
+    };
+    if let Some(nzb) = a.nzb_file.clone() {
+        if a.magnet.is_some() || a.url.is_some() || a.torrent_file.is_some() || a.search.is_some() {
+            return Err(Refused::arguments(ONE_SOURCE));
+        }
+        return add_file(c, &download(String::new(), Some(nzb))).await;
+    }
+    let source = match (
+        a.magnet.clone(),
+        a.url.clone(),
+        a.torrent_file.clone(),
+        a.search.clone(),
+        a.result.clone(),
+    ) {
         (Some(uri), None, None, None, None) => AddSource::Magnet { uri },
         (None, Some(url), None, None, None) => AddSource::Url { url },
         (None, None, Some(data), None, None) => AddSource::TorrentFile { data },
         (None, None, None, Some(search), Some(result)) => AddSource::Search { search, result },
         _ => {
-            return Err(Refused::arguments(
-                "give exactly one of magnet, url, torrent_file, or search together with result",
-            ));
+            return Err(Refused::arguments(ONE_SOURCE));
         }
     };
     let source = match source {
         AddSource::Url { url } => {
             let ask = InspectLinkRequest {
                 url: url.clone(),
-                login: None,
+                ..InspectLinkRequest::default()
             };
             match c.ask(Method::POST, "/downloads/inspect", &ask).await? {
                 LinkPreview::Torrent { source } => source,
-                LinkPreview::File { .. } => {
+                LinkPreview::File { .. } => return add_file(c, &download(url, None)).await,
+                LinkPreview::Usenet { nzb, name, .. } => {
+                    // Not asked for again: some links work only once.
                     let request = AddDownloadRequest {
-                        url,
-                        save_path: a.folder,
-                        label: a.label,
-                        tags: a.tags.unwrap_or_default(),
-                        paused: a.paused.unwrap_or(false),
-                        ..AddDownloadRequest::default()
+                        name: Some(name),
+                        ..download(String::new(), nzb)
                     };
                     return add_file(c, &request).await;
                 }
@@ -1042,7 +1065,10 @@ fn file_row(d: &DownloadSummary) -> Value {
     json!({
         "id": d.id,
         "name": text::name(&d.name),
-        "from": text::name(&d.host),
+        "from": match d.kind {
+            DownloadKind::Link => text::name(&d.host),
+            DownloadKind::Usenet => "Usenet".into(),
+        },
         "state": d.state,
         "progress_percent": done.map(percent),
         "size": d.size,

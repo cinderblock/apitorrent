@@ -1,4 +1,5 @@
-//! Downloads that aren't torrents: files from links (see [`apitorrent_fetch`]).
+//! Downloads that aren't torrents: files from links (see [`apitorrent_fetch`]), and posts from
+//! Usenet (see [`crate::usenet`]).
 //!
 //! They wait in one queue with the space's torrents, or have slots of their own
 //! ([`DownloadSettings::own_slots`]), and draw from the same speed limits. `apply_queue`
@@ -23,12 +24,13 @@ use apitorrent_plugin_api::AppEvent;
 use apitorrent_tracker::Strict;
 use apitorrent_tracker::guarded::PublicFetch;
 use apitorrent_types::downloads::{
-    AddDownloadRequest, AddDownloadResponse, DownloadProblem, DownloadState, DownloadSummary,
-    EditDownloadRequest, InspectLinkRequest, LinkPreview, SavedLogin, ServerLogin,
+    AddDownloadRequest, AddDownloadResponse, DownloadKind, DownloadProblem, DownloadState,
+    DownloadSummary, EditDownloadRequest, InspectLinkRequest, LinkPreview, SavedLogin, ServerLogin,
 };
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::trash::TrashReason;
 use apitorrent_types::{AddSource, AddTorrentRequest, QueueSettings, TorrentLimits};
+use apitorrent_usenet::nzb::{Nzb, looks_like_nzb};
 use base64::Engine as _;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -39,13 +41,14 @@ use crate::automation::MAX_METAINFO;
 use crate::db::downloads::DownloadRow;
 use crate::settings::QueueItem;
 use crate::trash::{RemovedFiles, ToTrash};
+use crate::usenet::{self, MAX_NZB, read_nzb};
 use crate::{Core, CoreError, Key, engine_limits, engine_space, now_ms, settings, storage, tags};
 
 /// For one request with its whole body: files are large and lines slow. The backend has
 /// limits of its own for a server that sends nothing.
 const TIMEOUT: Duration = Duration::from_hours(24 * 30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// For reading a `.torrent` file, which is small.
+/// For reading a `.torrent` or an `.nzb` file, which is small.
 const TORRENT_TIMEOUT: Duration = Duration::from_secs(45);
 /// How long the answer to a link that was looked at is kept, and how many are.
 const PARK_FOR: Duration = Duration::from_mins(2);
@@ -93,7 +96,16 @@ impl Parked {
 /// What a link led to.
 enum Led {
     Torrent(AddSource),
+    Post(Box<Post>),
     File(Box<First>),
+}
+
+/// An NZB file, read.
+pub(crate) struct Post {
+    pub raw: Vec<u8>,
+    pub nzb: Nzb,
+    /// What the file is called.
+    pub file: Option<String>,
 }
 
 struct SharedLimit(Bucket);
@@ -209,6 +221,8 @@ fn problem(stopped: &Stopped) -> DownloadProblem {
         Stopped::WebPage => DownloadProblem::WebPage,
         Stopped::Refused(_) => DownloadProblem::Refused,
         Stopped::Checksum(_) => DownloadProblem::Checksum,
+        Stopped::NewsServer(_) => DownloadProblem::NewsServer,
+        Stopped::Incomplete(_) => DownloadProblem::Incomplete,
         Stopped::Disk(_) => DownloadProblem::Disk,
     }
 }
@@ -258,6 +272,7 @@ impl Entry {
         DownloadSummary {
             id: row.id.clone(),
             space: row.space,
+            kind: row.kind,
             name: row.name.clone(),
             host: Url::parse(&row.url)
                 .ok()
@@ -413,6 +428,18 @@ impl Core {
         let save_path =
             self.resolve_save_path(space, add.save_path.as_deref(), add.label.as_deref())?;
 
+        if let Some(nzb) = &add.nzb {
+            if !add.url.is_empty() {
+                return Err(url_and_nzb());
+            }
+            let (raw, nzb) = read_nzb(from_base64(nzb)?).await?;
+            let post = Post {
+                raw,
+                nzb,
+                file: None,
+            };
+            return self.add_post(space, add, post).await;
+        }
         let (url, own) = parse_link(&add.url, add.login.clone())?;
         let parked = self.take_parked(space, &url, own.as_ref());
         let led = match parked {
@@ -428,6 +455,7 @@ impl Core {
         }
         let first = match led {
             Led::Torrent(source) => return self.add_torrent_from_link(space, add, source).await,
+            Led::Post(post) => return self.add_post(space, add, *post).await,
             Led::File(first) => first,
         };
         if first.is_web_page() && !add.web_page {
@@ -444,6 +472,8 @@ impl Core {
         let file = folder.join(part_name(&name, &id));
         let row = DownloadRow {
             space,
+            kind: DownloadKind::Link,
+            files: Vec::new(),
             url: url.into(),
             name,
             save_path: save_path.to_string_lossy().into_owned(),
@@ -466,30 +496,107 @@ impl Core {
         let kept = row.clone();
         self.db(move |db| db.put_download(&kept)).await?;
         // A paused one asks again when it starts: the server wouldn't wait that long.
-        let entry = self.download_entry(row, (!add.paused).then_some(first));
-        let download = entry.summary(false);
-        self.downloads_map().insert(id.clone(), entry);
-        // Before it can finish.
-        self.download_event(AppEvent::DownloadAdded { download });
-        self.apply_queue().await;
+        self.start_download(row, (!add.paused).then_some(first))
+            .await;
         // One that has to wait asks again later, instead of keeping the server waiting.
         if let Some(e) = self.downloads_map().get_mut(&id) {
             e.first = None;
         }
-        self.downloads_changed();
         Ok(AddDownloadResponse::Download { id })
     }
 
-    /// What a link leads to, without downloading it. The answer to one that leads to a file is
+    /// A new download, which the database has, joins the queue.
+    async fn start_download(&self, row: DownloadRow, first: Option<Box<First>>) {
+        let entry = self.download_entry(row, first);
+        let download = entry.summary(false);
+        self.downloads_map().insert(download.id.clone(), entry);
+        // Before it can finish.
+        self.download_event(AppEvent::DownloadAdded { download });
+        self.apply_queue().await;
+        self.downloads_changed();
+    }
+
+    /// Download what an NZB file lists.
+    pub(crate) async fn add_post(
+        &self,
+        space: SpaceId,
+        add: AddDownloadRequest,
+        post: Post,
+    ) -> Result<AddDownloadResponse, CoreError> {
+        let tags = tags::checked(&add.tags)?;
+        let save_path =
+            self.resolve_save_path(space, add.save_path.as_deref(), add.label.as_deref())?;
+        if !self.has_news_servers() {
+            return Err(link_error(&Stopped::NewsServer(
+                "no Usenet server is set up".into(),
+            )));
+        }
+        let name = match add.name.as_deref().map(str::trim) {
+            Some(name) if !name.is_empty() => sanitize::component(name.as_bytes()),
+            _ => usenet::title(&post.nzb, post.file.as_deref()),
+        };
+        let id = hex::encode(rand::random::<[u8; 8]>());
+        let folder = crate::unfinished::folder(&self.settings().unfinished);
+        let file = folder
+            .unwrap_or_else(|| save_path.clone())
+            .join(part_name(&name, &id));
+        let row = DownloadRow {
+            space,
+            kind: DownloadKind::Usenet,
+            files: Vec::new(),
+            url: String::new(),
+            name,
+            save_path: save_path.to_string_lossy().into_owned(),
+            file: file.to_string_lossy().into_owned(),
+            label: add.label,
+            tags,
+            added_at: now_ms(),
+            completed_at: None,
+            paused: add.paused,
+            forced: false,
+            queue_position: self.next_queue_position(space),
+            rate_limit: 0,
+            web_page: false,
+            checksum: None,
+            login: None,
+            saved: Saved {
+                total: Some(usenet::wanted(&post.nzb).1),
+                ..Saved::default()
+            },
+            problem: None,
+            id: id.clone(),
+        };
+        let kept = row.clone();
+        self.db(move |db| {
+            db.put_download_post(&kept.id, &post.raw)?;
+            db.put_download(&kept)
+        })
+        .await?;
+        self.start_download(row, None).await;
+        Ok(AddDownloadResponse::Download { id })
+    }
+
+    /// What a link leads to, or an NZB file lists, without downloading it. The answer to one that leads to a file is
     /// kept for a while, for [`Core::add_download`]: some links work only once.
     pub async fn inspect_link(
         &self,
         space: SpaceId,
         req: InspectLinkRequest,
     ) -> Result<LinkPreview, CoreError> {
+        if let Some(nzb) = &req.nzb {
+            if !req.url.is_empty() {
+                return Err(url_and_nzb());
+            }
+            let (_, nzb) = read_nzb(from_base64(nzb)?).await?;
+            return Ok(preview_post(&nzb, req.file.as_deref(), None));
+        }
         let (url, own) = parse_link(&req.url, req.login)?;
         let first = match self.follow_link(space, &url, own.clone()).await? {
             Led::Torrent(source) => return Ok(LinkPreview::Torrent { source }),
+            Led::Post(post) => {
+                let raw = base64::engine::general_purpose::STANDARD.encode(&post.raw);
+                return Ok(preview_post(&post.nzb, post.file.as_deref(), Some(raw)));
+            }
             Led::File(first) => first,
         };
         let preview = LinkPreview::File {
@@ -544,16 +651,27 @@ impl Core {
             Ok(Found::File(first)) => first,
             Err(stopped) => return Err(link_error(&stopped)),
         };
+        let is_post = looks_like_nzb(first.head());
+        let most = if is_post { MAX_NZB } else { MAX_METAINFO };
         let small = first
             .size()
-            .is_none_or(|n| usize::try_from(n).is_ok_and(|n| n <= MAX_METAINFO));
-        if !is_torrent(first.head()) || !small {
+            .is_none_or(|n| usize::try_from(n).is_ok_and(|n| n <= most));
+        if !(is_post || is_torrent(first.head())) || !small {
             return Ok(Led::File(first));
         }
-        let bytes = tokio::time::timeout(TORRENT_TIMEOUT, first.read(MAX_METAINFO))
+        let name = first.name();
+        let bytes = tokio::time::timeout(TORRENT_TIMEOUT, first.read(most))
             .await
             .map_err(|_| CoreError::Fetch("the server sends the file too slowly".into()))?
             .map_err(CoreError::Fetch)?;
+        if is_post {
+            let (raw, nzb) = read_nzb(bytes).await?;
+            return Ok(Led::Post(Box::new(Post {
+                raw,
+                nzb,
+                file: Some(name),
+            })));
+        }
         Ok(Led::Torrent(AddSource::TorrentFile {
             data: base64::engine::general_purpose::STANDARD.encode(bytes),
         }))
@@ -690,7 +808,10 @@ impl Core {
     pub fn download_url(&self, space: SpaceId, id: &str) -> Result<String, CoreError> {
         let map = self.downloads_map();
         let e = map.get(id).filter(|e| e.row.space == space);
-        Ok(e.ok_or(CoreError::NotFound)?.row.url.clone())
+        match e.ok_or(CoreError::NotFound)?.row.url.as_str() {
+            "" => Err(CoreError::InvalidRequest("it isn't from a link".into())),
+            url => Ok(url.to_owned()),
+        }
     }
 
     /// Forget a download. An unfinished file is deleted; `files` says what becomes of a
@@ -743,6 +864,10 @@ impl Core {
             let map = self.downloads_map();
             map.get(id).ok_or(CoreError::NotFound)?.row.clone()
         };
+        if row.kind == DownloadKind::Usenet {
+            self.remove_post_files(space, &row, files).await?;
+            return self.forget_download(row.id).await;
+        }
         let file = PathBuf::from(&row.file);
         let shared = self
             .used_elsewhere(&Key::new(space, id), std::slice::from_ref(&file))
@@ -766,10 +891,59 @@ impl Core {
                 },
             }
         }
-        let gone = row.id;
+        self.forget_download(row.id).await
+    }
+
+    async fn forget_download(&self, id: String) -> Result<(), CoreError> {
+        let gone = id.clone();
         self.db(move |db| db.remove_download(&gone)).await?;
-        self.downloads_map().remove(id);
+        self.downloads_map().remove(&id);
         self.downloads_changed();
+        Ok(())
+    }
+
+    /// The files of a finished post go as `files` says, and the folder with them when nothing
+    /// else is in it. Those a torrent uses stay. Of an unfinished one nothing stays.
+    async fn remove_post_files(
+        &self,
+        space: SpaceId,
+        row: &DownloadRow,
+        files: RemovedFiles,
+    ) -> Result<(), CoreError> {
+        let folder = PathBuf::from(&row.file);
+        if row.completed_at.is_none() {
+            return self.clear_post(folder).await;
+        }
+        let mut own: Vec<PathBuf> = row.files.iter().map(|f| folder.join(f)).collect();
+        let shared = self.used_elsewhere(&Key::new(space, &*row.id), &own).await;
+        let mut n = 0;
+        own.retain(|_| {
+            n += 1;
+            !shared.contains(&(n - 1))
+        });
+        match files {
+            RemovedFiles::Keep => return Ok(()),
+            RemovedFiles::Trash => {
+                let what = ToTrash {
+                    name: row.name.clone(),
+                    reason: TrashReason::DownloadRemoved,
+                    space: Some(space),
+                    source: folder.clone(),
+                    files: own,
+                };
+                self.move_to_trash(what, None).await?;
+            }
+            RemovedFiles::Delete => {
+                for file in own {
+                    match tokio::fs::remove_file(&file).await {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // Only when it is empty.
+        let _ = tokio::fs::remove_dir(&folder).await;
         Ok(())
     }
 
@@ -873,12 +1047,45 @@ impl Core {
             .values()
             .filter(|e| except != Some(e.row.id.as_str()))
             .flat_map(|e| {
-                [
-                    PathBuf::from(&e.row.file),
-                    Path::new(&e.row.save_path).join(&e.row.name),
-                ]
+                let file = PathBuf::from(&e.row.file);
+                let inside: Vec<PathBuf> = e.row.files.iter().map(|f| file.join(f)).collect();
+                let place = Path::new(&e.row.save_path).join(&e.row.name);
+                inside.into_iter().chain([file, place])
             })
             .collect()
+    }
+
+    /// The folders of unfinished Usenet posts.
+    pub(crate) fn unfinished_posts(&self) -> Vec<PathBuf> {
+        self.downloads_map()
+            .values()
+            .filter(|e| e.row.kind == DownloadKind::Usenet && e.row.completed_at.is_none())
+            .map(|e| PathBuf::from(&e.row.file))
+            .collect()
+    }
+
+    /// The news servers changed. Posts that are downloading go on with the new ones, and so do
+    /// those that stopped because no server worked.
+    pub(crate) async fn news_downloads_start_over(&self) -> Result<(), CoreError> {
+        let mut changed = Vec::new();
+        for e in self.downloads_map().values_mut() {
+            if e.row.kind != DownloadKind::Usenet {
+                continue;
+            }
+            if let Some(running) = &e.running {
+                // The next pass of the queue starts it again.
+                running.stop.cancel();
+            }
+            if matches!(&e.row.problem, Some((DownloadProblem::NewsServer, _))) {
+                e.row.problem = None;
+                changed.push(e.row.clone());
+            }
+        }
+        self.db(move |db| changed.iter().try_for_each(|row| db.put_download(row)))
+            .await?;
+        self.apply_queue().await;
+        self.downloads_changed();
+        Ok(())
     }
 
     /// The folders that unfinished downloads are written in.
@@ -941,6 +1148,14 @@ impl Core {
         first: Option<Box<First>>,
         work: &Work,
     ) -> Result<Ended, Stopped> {
+        if let Some(folder) = work.part.parent() {
+            tokio::fs::create_dir_all(folder)
+                .await
+                .map_err(|e| Stopped::Disk(e.to_string()))?;
+        }
+        if row.kind == DownloadKind::Usenet {
+            return self.fetch_post(row, work).await;
+        }
         let refused = |e: CoreError| Stopped::Refused(e.to_string());
         let url = Url::parse(&row.url).map_err(|e| Stopped::Refused(e.to_string()))?;
         let logins = self.logins_for(row.space, &url, row.login.clone()).await;
@@ -951,11 +1166,6 @@ impl Core {
         if let Some(first) = first {
             link = link.starting_with(first);
         }
-        if let Some(folder) = work.part.parent() {
-            tokio::fs::create_dir_all(folder)
-                .await
-                .map_err(|e| Stopped::Disk(e.to_string()))?;
-        }
         link.run(work).await
     }
 
@@ -963,16 +1173,21 @@ impl Core {
     async fn download_ended(&self, row: &DownloadRow, ended: Result<Ended, Stopped>) {
         let placed = match ended {
             Ok(Ended::Paused) => Ok(None),
+            Ok(Ended::Complete) if row.kind == DownloadKind::Usenet => self
+                .place_post(row)
+                .await
+                .map(|done| Some((done.folder, done.files))),
             Ok(Ended::Complete) => {
                 let (file, dir, name) = (row.file.clone(), row.save_path.clone(), row.name.clone());
                 tokio::task::spawn_blocking(move || place(Path::new(&file), Path::new(&dir), &name))
                     .await
                     .unwrap_or_else(|e| Err(std::io::Error::other(e)))
-                    .map(Some)
+                    .map(|at| Some((at, Vec::new())))
                     .map_err(|e| Stopped::Disk(e.to_string()))
             }
             Err(stopped) => Err(stopped),
         };
+        let unfinished = PathBuf::from(&row.file);
         let mut finished = false;
         let mut failed = false;
         let (row, download) = {
@@ -985,7 +1200,8 @@ impl Core {
             e.kept = e.row.saved.clone();
             match placed {
                 Ok(None) => {}
-                Ok(Some(at)) => {
+                Ok(Some((at, files))) => {
+                    e.row.files = files;
                     if let Some(name) = at.file_name() {
                         e.row.name = name.to_string_lossy().into_owned();
                     }
@@ -1005,8 +1221,23 @@ impl Core {
             (e.row.clone(), e.summary(false))
         };
         self.downloads_changed();
-        if let Err(e) = self.db(move |db| db.put_download(&row)).await {
-            tracing::error!(error = %e, "couldn't write down how a download ended");
+        let post = finished && row.kind == DownloadKind::Usenet;
+        let written = self.db(move |db| {
+            db.put_download(&row)?;
+            if post {
+                db.remove_download_post(&row.id)?;
+            }
+            Ok(())
+        });
+        match written.await {
+            // Now nobody needs the folder it was downloaded in.
+            Ok(()) if post => {
+                if let Err(e) = self.clear_post(unfinished).await {
+                    tracing::warn!(error = %e, "couldn't remove an unfinished download's folder");
+                }
+            }
+            Ok(()) => {}
+            Err(e) => tracing::error!(error = %e, "couldn't write down how a download ended"),
         }
         if finished {
             self.download_event(AppEvent::DownloadFinished { download });
@@ -1095,6 +1326,26 @@ impl Core {
 /// What someone who asked for a link is told.
 fn link_error(stopped: &Stopped) -> CoreError {
     CoreError::Link(problem(stopped), stopped.to_string())
+}
+
+fn url_and_nzb() -> CoreError {
+    CoreError::InvalidRequest("give either `url` or `nzb`, not both".into())
+}
+
+fn preview_post(post: &Nzb, file: Option<&str>, nzb: Option<String>) -> LinkPreview {
+    let (files, size) = usenet::wanted(post);
+    LinkPreview::Usenet {
+        name: usenet::title(post, file),
+        files,
+        size,
+        nzb,
+    }
+}
+
+fn from_base64(text: &str) -> Result<Vec<u8>, CoreError> {
+    base64::engine::general_purpose::STANDARD
+        .decode(text.trim())
+        .map_err(|_| CoreError::InvalidRequest("`nzb` isn't base64".into()))
 }
 
 /// A `.torrent` file is a bencoded dictionary: `d`, and its first key's length.

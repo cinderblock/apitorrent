@@ -90,7 +90,7 @@ describe("the picture of the connections", () => {
       stops: ROUTES.stops.map((s) => (s === WG ? { ...WG, state: "off" } : s)),
       paths: ROUTES.paths.map((p) => (p.stops.includes(1) ? { ...p, problem: { at: p.stops.indexOf(1), why: "interfaceDown", detail: null } } : p)),
     };
-    expect(problems(down)).toEqual([{ traffic: "Peers, Trackers, Files from links, Incoming peers, and I2P torrents", text: "wg0 is down. Traffic waits until it is up again.", at: "s:1" }]);
+    expect(problems(down)).toEqual([{ traffic: "Peers, Trackers, Links and Usenet, Incoming peers, and I2P torrents", text: "wg0 is down. Traffic waits until it is up again.", at: "s:1" }]);
   });
 
   test("knows what passes a box, and where its settings are", () => {

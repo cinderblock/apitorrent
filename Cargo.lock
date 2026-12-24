@@ -274,6 +274,7 @@ dependencies = [
  "apitorrent-tracker",
  "apitorrent-types",
  "apitorrent-unpack",
+ "apitorrent-usenet",
  "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
@@ -690,6 +691,7 @@ dependencies = [
  "apitorrent-plugin-api",
  "apitorrent-tls",
  "apitorrent-types",
+ "apitorrent-usenet",
  "apitorrent-webui",
  "axum",
  "base64 0.23.1",
@@ -856,6 +858,32 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "apitorrent-usenet"
+version = "0.5.0"
+dependencies = [
+ "apitorrent-fetch",
+ "apitorrent-metainfo",
+ "apitorrent-netif",
+ "apitorrent-proxy",
+ "crc32fast",
+ "encoding_rs",
+ "hex",
+ "memchr",
+ "proptest",
+ "quick-xml",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

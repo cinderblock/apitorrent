@@ -30,6 +30,7 @@ import { CrossSeedCard } from "./CrossSeedCard";
 import { I2pCard } from "./I2pCard";
 import { NetworkCards, useNetworkOverview } from "./NetworkCard";
 import { ProxyPassword } from "./ProxyPassword";
+import { NewsServersCard } from "./NewsServersCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { McpCard } from "./McpCard";
 import { ReadOnlyFolderCard } from "./ReadOnlyFolderCard";
@@ -103,10 +104,10 @@ export function TransfersSection(props: DraftProps) {
       </SettingCard>
 
       {downloads && (
-        <SettingCard title={t`Files from links`} description={t`Files downloaded from links share the queue and the speed limits with torrents, unless you give them their own.`}>
+        <SettingCard title={t`Links and Usenet`} description={t`Downloads from links and Usenet share the queue and speed limits with torrents, unless you give them their own.`}>
           <ToggleRow
             label={t`Use a separate queue`}
-            description={t`Files from links and torrents don't wait for each other.`}
+            description={t`These downloads and torrents don't wait for each other.`}
             checked={downloads.ownSlots !== null}
             onChange={(own) => setDownloads({ ownSlots: own ? DEFAULT_OWN_SLOTS : null })}
           >
@@ -114,12 +115,13 @@ export function TransfersSection(props: DraftProps) {
               <AmountInput id="s-dl-slots" value={downloads.ownSlots ?? 0} placeholder={t`No limit`} onChange={(ownSlots) => setDownloads({ ownSlots })} />
             </SettingRow>
           </ToggleRow>
-          <SettingRow label={t`Download speed limit`} description={t`Combined limit for all files from links. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
+          <SettingRow label={t`Download speed limit`} description={t`Combined limit for all downloads from links and Usenet. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
             <RateInput id="s-dl-rate" value={downloads.downloadRate} onChange={(downloadRate) => setDownloads({ downloadRate })} />
           </SettingRow>
         </SettingCard>
       )}
       <ServerLoginsCard />
+      {props.serverAdmin && <NewsServersCard />}
     </>
   );
 }

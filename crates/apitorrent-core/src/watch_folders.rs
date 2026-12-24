@@ -1,5 +1,5 @@
-//! Watch folders: `.torrent` and `.magnet` files put in a folder on the server are added, each
-//! folder with its own options (see [`apitorrent_types::watch`]).
+//! Watch folders: `.torrent`, `.magnet`, and `.nzb` files put in a folder on the server are
+//! added, each folder with its own options (see [`apitorrent_types::watch`]).
 //!
 //! - **Polled.** Change notifications don't cross NFS or SMB, where such folders often are.
 //! - **Files still being written.** A file is read once it has stayed the same between two
@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use apitorrent_metainfo::Magnet;
 use apitorrent_types::AddSource;
+use apitorrent_types::downloads::AddDownloadRequest;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::watch::{
     AfterAdding, WatchFolder, WatchFolderStatus, WatchedFile, WatchedState,
@@ -34,6 +35,8 @@ use tokio::sync::{Notify, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::automation::MAX_METAINFO;
+use crate::downloads::Post;
+use crate::usenet::{MAX_NZB, read_nzb};
 use crate::{Core, CoreError, now_ms};
 
 /// Most watch folders the settings may have.
@@ -110,6 +113,17 @@ pub(crate) fn clean(folders: &mut [WatchFolder]) -> Result<(), String> {
 enum Kind {
     Torrent,
     Magnet,
+    Nzb,
+}
+
+impl Kind {
+    /// The largest file of its kind.
+    fn max(self) -> usize {
+        match self {
+            Self::Torrent | Self::Magnet => MAX_METAINFO,
+            Self::Nzb => MAX_NZB,
+        }
+    }
 }
 
 fn kind(name: &str) -> Option<Kind> {
@@ -122,6 +136,8 @@ fn kind(name: &str) -> Option<Kind> {
         Some(Kind::Torrent)
     } else if ending.eq_ignore_ascii_case("magnet") {
         Some(Kind::Magnet)
+    } else if ending.eq_ignore_ascii_case("nzb") {
+        Some(Kind::Nzb)
     } else {
         None
     }
@@ -172,10 +188,10 @@ fn look(dir: &Path) -> std::io::Result<Vec<(String, Stamp)>> {
 }
 
 /// A file's bytes, if it is still the file that was seen; `None` if it has changed.
-fn read(path: &Path, stamp: Stamp) -> std::io::Result<Option<Vec<u8>>> {
+fn read(path: &Path, stamp: Stamp, max: usize) -> std::io::Result<Option<Vec<u8>>> {
     let file = std::fs::File::open(path)?;
     let mut bytes = Vec::new();
-    let max = MAX_METAINFO as u64;
+    let max = max as u64;
     file.take(max + 1).read_to_end(&mut bytes)?;
     let same = Stamp::of(&std::fs::metadata(path)?) == stamp
         && (bytes.len() as u64 == stamp.size || stamp.size > max);
@@ -397,16 +413,18 @@ impl Watcher {
     async fn take(&mut self, name: &str, stamp: Stamp) -> Result<(), Stopped> {
         let path = Path::new(&self.folder.path).join(name);
         let p = path.clone();
-        let outcome = match self.disk(move || read(&p, stamp)).await? {
+        let kind = kind(name).unwrap_or(Kind::Torrent);
+        let max = kind.max();
+        let outcome = match self.disk(move || read(&p, stamp, max)).await? {
             // Changed since the look: the next one sees it anew.
             Ok(None) => return Ok(()),
-            Ok(Some(bytes)) if bytes.len() > MAX_METAINFO => Outcome::NotATorrent(format!(
-                "it is larger than {} MiB",
-                MAX_METAINFO / (1024 * 1024)
-            )),
-            Ok(Some(bytes)) => match kind(name) {
-                Some(Kind::Magnet) => self.add_magnets(&bytes).await,
-                _ => self.add_torrent(&bytes).await,
+            Ok(Some(bytes)) if bytes.len() > max => {
+                Outcome::NotATorrent(format!("it is larger than {} MiB", max / (1024 * 1024)))
+            }
+            Ok(Some(bytes)) => match kind {
+                Kind::Magnet => self.add_magnets(&bytes).await,
+                Kind::Torrent => self.add_torrent(&bytes).await,
+                Kind::Nzb => self.add_nzb(name, bytes).await,
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => Outcome::Later(format!("it can't be read: {e}")),
@@ -515,6 +533,32 @@ impl Watcher {
             data: base64::engine::general_purpose::STANDARD.encode(bytes),
         })
         .await
+    }
+
+    /// Download what an NZB file lists.
+    async fn add_nzb(&self, name: &str, bytes: Vec<u8>) -> Outcome {
+        let (raw, nzb) = match read_nzb(bytes).await {
+            Ok(read) => read,
+            Err(CoreError::InvalidRequest(why)) => return Outcome::NotATorrent(why),
+            Err(e) => return Outcome::Later(e.to_string()),
+        };
+        let post = Post {
+            raw,
+            nzb,
+            file: Some(name.to_owned()),
+        };
+        let options = self.folder.options.clone();
+        let request = AddDownloadRequest {
+            save_path: options.save_path,
+            label: options.label,
+            tags: options.tags,
+            paused: options.paused,
+            ..AddDownloadRequest::default()
+        };
+        match self.core.add_post(self.folder.space, request, post).await {
+            Ok(_) => Outcome::Added,
+            Err(e) => Outcome::Later(e.to_string()),
+        }
     }
 
     /// Add every link in a `.magnet` file, one per line.
@@ -792,10 +836,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_torrents_and_magnets_are_looked_at() {
+    fn only_files_that_can_be_added_are_looked_at() {
         assert_eq!(kind("a.torrent"), Some(Kind::Torrent));
         assert_eq!(kind("a.b.TORRENT"), Some(Kind::Torrent));
         assert_eq!(kind("a.magnet"), Some(Kind::Magnet));
+        assert_eq!(kind("a.NZB"), Some(Kind::Nzb));
         for no in [
             "._a.torrent",
             ".torrent",
@@ -835,7 +880,7 @@ mod tests {
         };
         set_aside(&file, old, "added").unwrap();
         delete(&file, old).unwrap();
-        assert_eq!(read(&file, old).unwrap(), None);
+        assert_eq!(read(&file, old, 100).unwrap(), None);
         assert!(file.exists());
         std::fs::remove_file(&file).unwrap();
         set_aside(&file, old, "added").unwrap();

@@ -538,3 +538,9 @@ export function addTrackerToMatchRules(existing: SpaceMatchRules, tracker: strin
     trackers: [...existing.trackers, norm],
   };
 }
+
+/** Whether a file is an NZB file, which lists what to download from Usenet. */
+export const isNzbName = (name: string) => /\.nzb$/i.test(name);
+
+/** Whether a file is one that can be added. */
+export const isAddable = (name: string) => /\.(torrent|nzb)$/i.test(name);

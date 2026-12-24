@@ -1,4 +1,4 @@
-//! Magnet links and `.torrent` files handed to the app by the OS: on the command line (at
+//! Magnet links, and `.torrent` and `.nzb` files, handed to the app by the OS: on the command line (at
 //! launch, or forwarded from a second instance) or as URLs (macOS "open" events).
 
 use std::path::{Path, PathBuf};
@@ -8,6 +8,8 @@ use serde::Serialize;
 
 /// Larger than any real `.torrent` file; a guard against reading something huge by mistake.
 const MAX_TORRENT_FILE: u64 = 16 * 1024 * 1024;
+/// The same for an `.nzb` file. It is the most a server takes.
+const MAX_NZB_FILE: u64 = 40 * 1024 * 1024;
 /// Magnet links are a few hundred bytes; this leaves room for long tracker lists.
 const MAX_MAGNET: usize = 64 * 1024;
 
@@ -17,7 +19,7 @@ pub enum IncomingLink {
     Magnet {
         uri: String,
     },
-    /// The file's bytes, base64, as the API's `torrentFile` source takes them.
+    /// A `.torrent` or `.nzb` file, as its name says: its bytes in base64, as the API takes them.
     #[serde(rename_all = "camelCase")]
     TorrentFile {
         name: String,
@@ -34,11 +36,16 @@ fn is_magnet(s: &str) -> bool {
         .is_some_and(|p| p.eq_ignore_ascii_case("magnet:"))
 }
 
-fn is_torrent_path(s: &str) -> bool {
-    Path::new(s)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("torrent"))
+/// The most bytes to read of a file that can be added. `None` for other files.
+fn most_bytes(path: &Path) -> Option<u64> {
+    let ext = path.extension()?;
+    if ext.eq_ignore_ascii_case("torrent") {
+        Some(MAX_TORRENT_FILE)
+    } else if ext.eq_ignore_ascii_case("nzb") {
+        Some(MAX_NZB_FILE)
+    } else {
+        None
+    }
 }
 
 /// Links in command-line arguments (without the program name). Relative paths are
@@ -62,7 +69,7 @@ pub fn from_urls(urls: &[url::Url]) -> Vec<IncomingLink> {
             "file" => u
                 .to_file_path()
                 .ok()
-                .and_then(|p| is_torrent_path(&p.to_string_lossy()).then(|| torrent_file(&p))),
+                .and_then(|p| most_bytes(&p).map(|most| read_file(&p, most))),
             _ => None,
         })
         .collect()
@@ -87,10 +94,10 @@ fn from_arg(arg: &str, cwd: &Path) -> Option<IncomingLink> {
     {
         return from_urls(&[u]).into_iter().next();
     }
-    if is_torrent_path(arg) {
+    if let Some(most) = most_bytes(Path::new(arg)) {
         let p = PathBuf::from(arg);
         let p = if p.is_absolute() { p } else { cwd.join(p) };
-        return Some(torrent_file(&p));
+        return Some(read_file(&p, most));
     }
     None
 }
@@ -106,7 +113,7 @@ fn magnet(uri: &str) -> IncomingLink {
     }
 }
 
-fn torrent_file(path: &Path) -> IncomingLink {
+fn read_file(path: &Path, most: u64) -> IncomingLink {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -116,7 +123,7 @@ fn torrent_file(path: &Path) -> IncomingLink {
     };
     match std::fs::metadata(path) {
         Ok(m) if !m.is_file() => return problem("not a file".into()),
-        Ok(m) if m.len() > MAX_TORRENT_FILE => return problem("too large for a .torrent".into()),
+        Ok(m) if m.len() > most => return problem("too large for a file of its kind".into()),
         Ok(_) => {}
         Err(e) => return problem(e.to_string()),
     }
@@ -137,6 +144,7 @@ mod tests {
     fn magnets_and_files_on_the_command_line() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("ubuntu.torrent"), b"d4:infod...ee").unwrap();
+        std::fs::write(tmp.path().join("post.NZB"), b"<nzb/>").unwrap();
         let links = from_args(
             [
                 "--flag",
@@ -144,10 +152,12 @@ mod tests {
                 "ubuntu.torrent",
                 "missing.torrent",
                 "notes.txt",
+                "post.NZB",
             ],
             tmp.path(),
         );
-        assert_eq!(links.len(), 3);
+        assert_eq!(links.len(), 4);
+        assert!(matches!(&links[3], IncomingLink::TorrentFile { name, .. } if name == "post.NZB"));
         assert_eq!(
             links[0],
             IncomingLink::Magnet {

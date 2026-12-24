@@ -61,12 +61,13 @@ pub(crate) struct Global {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// List downloads: torrents, and files from links.
+    /// List downloads: torrents, files from links, and Usenet posts.
     #[command(visible_alias = "ls")]
     List(List),
     /// Show one download. For a torrent: its files, trackers, and, with `--peers`, its peers.
     Show(Show),
-    /// Add torrents from `.torrent` files, magnet links, or URLs, or download a file from its URL.
+    /// Add torrents from `.torrent` files, magnet links, or URLs, or download a file from its URL
+    /// or a post from its `.nzb` file.
     Add(Add),
     /// Start paused downloads.
     #[command(visible_alias = "resume")]
@@ -114,7 +115,7 @@ pub(crate) enum Command {
     Completions { shell: Shell },
 }
 
-/// The torrents, or files from links, a command is for.
+/// The downloads a command is for.
 #[derive(Debug, Args)]
 pub(crate) struct Torrents {
     /// Ids, or whole names; `-` reads ids from standard input.
@@ -203,9 +204,10 @@ pub(crate) struct Show {
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools, reason = "independent flags")]
 pub(crate) struct Add {
-    /// `.torrent` files on this computer, magnet links, or web addresses. The server opens an
-    /// address: a torrent there is added, and any other file is downloaded. `-` reads from
-    /// standard input: a `.torrent` file, or links, one per line. Use it for a link with a
+    /// `.torrent` or `.nzb` files on this computer, magnet links, or web addresses. The server
+    /// opens an address: a torrent there is added, what an `.nzb` file there lists is downloaded
+    /// from Usenet, and any other file is downloaded. `-` reads from standard input: a
+    /// `.torrent` or `.nzb` file, or links, one per line. Use it for a link with a
     /// passkey or a password in it, so it stays out of your shell's history.
     #[arg(required = true, value_name = "FILE|LINK")]
     pub(crate) sources: Vec<String>,

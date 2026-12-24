@@ -95,8 +95,8 @@ export function WatchFoldersView({
       title={t`Watch folders`}
       description={
         <Trans>
-          The server adds the <code>.torrent</code> and <code>.magnet</code> files put in these folders, each folder with its own options. A <code>.magnet</code>{" "}
-          file holds magnet links, one per line. One that isn&apos;t valid is renamed to end in <code>.failed</code>; other files are left alone.
+          apitorrent adds the <code>.torrent</code>, <code>.magnet</code>, and <code>.nzb</code> files put in these folders, each folder with its own options.
+          Invalid files are renamed to end in <code>.failed</code>; other file types are left alone. A <code>.magnet</code> file holds magnet links, one per line.
         </Trans>
       }
       footer={

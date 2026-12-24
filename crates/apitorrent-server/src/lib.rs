@@ -41,6 +41,7 @@ mod log_routes;
 mod mcp;
 mod media_routes;
 mod metrics;
+mod news_server_routes;
 mod openapi;
 mod plugin_credentials;
 mod plugin_listener;
@@ -512,6 +513,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .merge(plugin_routes::router())
         .merge(automation_routes::router())
         .merge(file_download_routes::router())
+        .merge(news_server_routes::router())
         .merge(filter_routes::router())
         .merge(update_routes::router())
         .merge(space_routes::router())
