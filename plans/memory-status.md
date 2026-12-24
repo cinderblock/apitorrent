@@ -32,7 +32,7 @@ may see.
 - [x] Web: segment, hover, tests; rendered in light and dark
 - [x] Checks: clippy, the Rust tests (Linux), web typecheck and tests; a real daemon's figure
       matches the kernel's RSS
-- [x] Pushed (`8ab5c46`), CI green on Linux, Windows, and macOS
+- [x] Pushed (`ae57d2e`), CI green on Linux, Windows, and macOS
 - [x] Copy review by Gemini 4 Neon (2026-12-19). Taken: "Memory 50.0 MiB (TV)", an open-ended
       "everything else" (a closed list misleads when hidden spaces are in it), and that a
       shared torrent is in memory once. Not taken: new screen reader labels (the disk

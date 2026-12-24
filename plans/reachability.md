@@ -69,32 +69,32 @@ Later, not now: our own check-back service (#4) as a third backend.
 - [x] Tests (unit: voting, states, self-connections; web helpers)
 - [x] ISSUES.md: peer port is IPv4-only by default
 - [x] README highlight, architecture paragraph
-- [x] clippy, tests (the build host), web tests and typecheck; commits `050bed7`, `a6f201b`,
-  `7a412d0`, fast-forwarded onto master
+- [x] clippy, tests (the build host), web tests and typecheck; commits `ac1e921`, `72a87c7`,
+  `59558ec`, fast-forwarded onto master
 - [x] Pushed (on origin/master by 2026-11-22)
 - [x] Check button: engine `port_check`, `closed` state, core, route, types, status bar
   menu, docs; clippy + unit tests (the build host), web tests + typecheck; live test of both
   services over IPv4 and IPv6 on Windows (`live_port_check`, ignored by default: port 1
   reads closed from all four); on master
-- [x] Local desktop app rebuilt at `5cd9189` and restarted (2026-11-22 8:46 PM PST,
+- [x] Local desktop app rebuilt at `caf0385` and restarted (2026-11-22 8:46 PM PST,
   04:46Z; PID 37324; old exe `.bak-20261122-2047`).
-- [x] The seedbox already has the port check: another thread deployed `0a0cd13` at 8:22 PM PST
-  (see `plans/file-order-and-move.md`). The note above that the seedbox ran `56a4105` was wrong.
-- [x] Local desktop app rebuilt at master `80c92ec` and restarted 2026-11-22 10:14 PM PST
+- [x] The seedbox already has the port check: another thread deployed `7093989` at 8:22 PM PST
+  (see `plans/file-order-and-move.md`). The note above that the seedbox ran `c5ce190` was wrong.
+- [x] Local desktop app rebuilt at master `fcec764` and restarted 2026-11-22 10:14 PM PST
   (06:14Z Nov 23; PID 15748; old exe `.bak-20261122-2214`)
-- [x] Tabular peer-port tooltip (`e50dfd1`): IPv4/IPv6 sections with public IPs, aligned
+- [x] Tabular peer-port tooltip (`37450fe`): IPv4/IPv6 sections with public IPs, aligned
   Protocol/Port/Status/Detail grid, explicit `not listening` rows, router-forward status,
-  and auto-repositioning pinned `Tip`. Local desktop app rebuilt at `e50dfd1`
+  and auto-repositioning pinned `Tip`. Local desktop app rebuilt at `37450fe`
   (2026-11-22 11:33 PM PST; old exe `.bak-20261122-2333`).
 - [x] Cleaned up `reachability` worktree and merged `reachability` / `port-check` branches;
-  pushed `master` (`6017a9e`); deployed `6017a9e` to the seedbox 2026-11-29 11:35 PM PST
+  pushed `master` (`b880371`); deployed `b880371` to the seedbox 2026-11-29 11:35 PM PST
   (07:35Z Nov 30; `rust:1-bookworm`, `embedded-ui,first-party-plugins`, sha256 `e3ee5e26…`,
   backups in `/var/lib/apitorrent/backup-2026-11-29-6017a9e/`, 672 restored, site 200 serving
   `reach-tip`).
-- [x] IPv6 peer port: another thread landed it as `b2c8414` (2026-12-07); the seedbox runs 0.3.0
+- [x] IPv6 peer port: another thread landed it as `b74c525` (2026-12-07); the seedbox runs 0.3.0
   and its peer port accepts TCP over both IPv4 and IPv6 (probed 2026-12-10). This
   thread's duplicate attempt was dropped (kept as a `git stash` entry, "ipv6-peer-port:
-  superseded by b2c8414 on master").
+  superseded by b74c525 on master").
 - [ ] Seen in a browser: the status bar's peer port should read "open" once a peer
   connects in, and the check button should answer
 
@@ -104,12 +104,12 @@ Later, not now: our own check-back service (#4) as a third backend.
   `https://portcheck.transmissionbt.com/<port>` (body `1`/`0`) and
   `https://ifconfig.co/port/<port>` (JSON `reachable`). Both connect back to the
   requester's IP. Built in later as a user-pressed button (the user asked), never automatic.
-- `apitorrentd --peer-listen` defaulted to `0.0.0.0:0` (IPv4 only) until `b2c8414`, which
+- `apitorrentd --peer-listen` defaulted to `0.0.0.0:0` (IPv4 only) until `b74c525`, which
   made it `0.0.0.0:0,[::]:0`.
 - The engine has no guard against dialing itself (trackers may list us), so a TCP
   connection whose local IP equals its remote IP, or that comes from our known public IP,
   isn't counted as proof.
-- master's `web/src/styles.css` had an unclosed `.jobs-tray-head {` from merge `6c87afc`
+- master's `web/src/styles.css` had an unclosed `.jobs-tray-head {` from merge `2ffe981`
   (prettier: `CssSyntaxError: Unclosed block`); fixed in its own commit.
 - `cargo fmt --all` reformats `deluge_import.rs` and `apitorrent-deluge/src/lib.rs` on
   master (another thread's); left alone here.

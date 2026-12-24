@@ -9777,8 +9777,8 @@ msgid "Programs"
 msgstr "Programme"
 
 #: src/settings/ProgramsCard.tsx
-msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
-msgstr "Programme, die der Server ausführt, wenn ein Torrent hinzugefügt wird oder fertig ist. Sie werden beim Start des Servers mit <0>--on-added</0> und <1>--on-finished</1> festgelegt und können nicht über die Weboberfläche oder die API geändert werden. Ihre Argumente werden nicht angezeigt."
+msgid "Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr "Programme, die der Server ausführt, wenn ein Torrent oder eine Datei aus einem Link hinzugefügt wird oder fertig ist. Sie werden beim Start des Servers mit <0>--on-added</0> und <1>--on-finished</1> festgelegt und können nicht über die Weboberfläche oder die API geändert werden. Ihre Argumente werden nicht angezeigt."
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
@@ -14447,6 +14447,14 @@ msgstr "Bereits Kopiertes bleibt erhalten. Melden Sie sich erneut an, um fortzuf
 msgid "When"
 msgstr "Wann"
 
+#: src/settings/ProgramsCard.tsx
+msgid "When a download finishes"
+msgstr "Wenn ein Download fertig ist"
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a download is added"
+msgstr "Wenn ein Download hinzugefügt wird"
+
 #: src/settings/MediaCards.tsx
 msgid "When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV."
 msgstr "Sobald ein Film oder Lied abgespielt wird, lädt dieser Server die ganze Datei so schnell wie möglich herunter, und der Fernseher spielt die Kopie ab. Ist die Datei fertig heruntergeladen, läuft sie bis zum Ende, auch wenn der andere Server nicht erreichbar ist, und Sie können sie auf dem Fernseher aus demselben Ordner erneut starten."
@@ -14462,14 +14470,6 @@ msgstr "Wenn ein neueres Release eines ablöst"
 #: src/settings/ServerSections.tsx
 msgid "When a newer version finishes downloading"
 msgstr "Wenn eine neuere Version fertig heruntergeladen ist"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent finishes"
-msgstr "Wenn ein Torrent fertig ist"
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent is added"
-msgstr "Wenn ein Torrent hinzugefügt wird"
 
 #: src/settings/ServerSections.tsx
 msgid "When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading."

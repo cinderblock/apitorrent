@@ -84,7 +84,7 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
 - A browser run against a real daemon (2026-12-19) found that, and that "Downloading (forced)"
   was cut off in the list. The list now has an icon for it.
 - `bun run i18n:extract` belongs after the last text change, not before it: CI failed on
-  `e514650` because the forced start's tip came later (fixed in `bb47270`).
+  `26a2224` because the forced start's tip came later (fixed in `66b4db6`).
 - Database migrations: 26 (`torrents.forced`) and 27 (`watched_files`).
 
 ## Things not to do

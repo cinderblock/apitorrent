@@ -1,8 +1,8 @@
 # WebTorrent peers
 
 Step 22 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/webtorrent`, from `gaps/ssl-torrents`
-(`f8c9ec0d`), and joined with `gaps/i2p` (`907e6651`, which has `batch/full-coverage` as of
-`1437d601`), so it merges after both.
+(`2fcaa357`), and joined with `gaps/i2p` (`88c255c8`, which has `batch/full-coverage` as of
+`3b4454c5`), so it merges after both.
 
 ## Goal
 
@@ -96,23 +96,23 @@ without WebSocket trackers has none.
 
 ## Steps
 
-- [x] Data channels over a shared UDP port (`890e2ed7`)
-- [x] WebSocket trackers (`594c0c56`)
+- [x] Data channels over a shared UDP port (`d2fe9510`)
+- [x] WebSocket trackers (`35c7fe15`)
 - [x] Engine: addresses, the hub of each interface, announces, connections, and magnet links
-      (`2cdcf0d4`)
-- [x] Settings, API, web UI, translations, docs, README, `features.json` (`e274bf75`)
-- [x] Leak tests: a proxy, a bound interface, and what an offer names (`a59ea4b2`)
+      (`6611288b`)
+- [x] Settings, API, web UI, translations, docs, README, `features.json` (`66014f2d`)
+- [x] Leak tests: a proxy, a bound interface, and what an offer names (`55e3880f`)
 - [x] Joined with step 20
 - [x] Transfers with webtorrent 3.0.21 in headless Chromium 161, both ways, over a
       `bittorrent-tracker` 11.2.3 of our own
 - [x] Binary size and idle memory, measured
-- [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`dcc0ebf8`).
+- [x] A review of the leaks and of what strangers can do: 14 findings, all fixed (`3f3cdf22`).
       A second one of the fixes: 6 more, all fixed. A third one of those: 5, none serious, all fixed
 - [x] The Network page and a torrent's peers and trackers, looked at in a headless browser with mocked
       answers: light and dark, 1280, 390, and 320 px, English and German. Two layout fixes
-- [x] Full CI on the joined branch (`e6219e0b`), with the leak tests seeing WebRTC:
+- [x] Full CI on the joined branch (`9fed7bef`), with the leak tests seeing WebRTC:
       [51339344971](https://github.com/cinderblock/apitorrent/actions/runs/51339344971). Again on
-      `dc8e806b`, on Linux, Windows, and macOS:
+      `ebf91a95`, on Linux, Windows, and macOS:
       [51370841911](https://github.com/cinderblock/apitorrent/actions/runs/51370841911)
 
 ## Checked with a real browser
@@ -167,12 +167,12 @@ Both were on one machine. A browser behind NAT, Firefox, and Safari weren't trie
   whoever sent a ping, which we do every minute, and the seeding peers were away for 10–20 seconds each
   time. It answers pings now, as real trackers do. What stays true: an announce that finds nobody is
   only repeated when the tracker's interval is over, 2 minutes by default.
-- The leak test's hangs in CI were a deadlock in the engine, older than WebTorrent (since `d0f8ee18`,
+- The leak test's hangs in CI were a deadlock in the engine, older than WebTorrent (since `32f61e8e`,
   2026-12-20). `SkeyIndex::lookup` kept the table of keys locked while it waited for the torrents: a
   guard made inside an expression lives to the end of the whole expression. `add_torrent` and
   `unregister` lock them the other way around. Stack dumps show both sides stuck. Repeating the test's
   start hung 43 times in 563 ([run](https://github.com/cinderblock/apitorrent/actions/runs/51364904511)),
-  on the code before and after the third review alike. Fixed in `dc8e806b`, with a test that
+  on the code before and after the third review alike. Fixed in `ebf91a95`, with a test that
   fails without it. Since then none of 915 repeated starts and none of 24 full runs hung
   ([run](https://github.com/cinderblock/apitorrent/actions/runs/51370811393)). The two hangs noted in
   `ISSUES.md` before left no stacks, so that they were this one is likely, not shown.

@@ -68,11 +68,11 @@ Repo first public 2026-11-10; first release 2026-11-12.
    the tests and writes the reports; `plans/client-benchmarks.md` on branch
    `t3/client-benchmarks`. Launch copy makes no speed claims until it reports.
 4. [x] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
-   - [x] Magnet metadata fetch ghost peer: `a37f80c` (one session from fetch to
+   - [x] Magnet metadata fetch ghost peer: `4280616` (one session from fetch to
      torrent; `plans/magnet-tracker-session.md`).
-   - [x] Hybrid double-reporting: `0bbcf0e`.
-   - [x] Client identity removed: `8d8f1c9` (`plans/identity-plugin.md`).
-   - [x] Plans cleanup: 13 finished plans removed (`8b56cf0`, then
+   - [x] Hybrid double-reporting: `8b2f71e`.
+   - [x] Client identity removed: `b92a852` (`plans/identity-plugin.md`).
+   - [x] Plans cleanup: 13 finished plans removed (`ae50540`, then
      `deluge-takeover-tracker-handoff.md`). `identity-switch-hygiene.md` stays: its
      pause/resume rules still apply. `settings-page-redesign.md` (search
      and save bar not in docs) and `ui-review.md` (stale line) need a touch first; 21

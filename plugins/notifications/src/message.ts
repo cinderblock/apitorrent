@@ -1,6 +1,6 @@
 /** What a message says. Names are chosen by strangers: they are only ever text here. */
 
-import type { TorrentSummary } from "@apitorrent/plugin-sdk";
+import type { DownloadSummary, TorrentSummary } from "@apitorrent/plugin-sdk";
 
 export type Kind = "added" | "finished" | "error";
 
@@ -9,6 +9,8 @@ export interface Notice {
   /** In ms since the Unix epoch. */
   time: number;
   torrent: TorrentSummary | null;
+  /** The file from a link that it is about, instead of a torrent. */
+  file?: DownloadSummary;
 }
 
 export interface Message {
@@ -27,10 +29,17 @@ const ALONE: Record<Notice["kind"], string> = {
   error: "Torrent error",
   test: "Test from apitorrent",
 };
-const MANY: Record<Kind, (n: number) => string> = {
-  added: (n) => `${n} torrents added`,
-  finished: (n) => `${n} torrents finished`,
-  error: (n) => `${n} torrents with errors`,
+/** For a file from a link. */
+const ALONE_FILE: Record<Kind, string> = {
+  added: "Download added",
+  finished: "Download finished",
+  error: "Download error",
+};
+/** `what` is "torrents", or "downloads" with files from links among them. */
+const MANY: Record<Kind, (n: number, what: string) => string> = {
+  added: (n, what) => `${n} ${what} added`,
+  finished: (n, what) => `${n} ${what} finished`,
+  error: (n, what) => `${n} ${what} with errors`,
 };
 const PREFIX: Record<Notice["kind"], string> = { added: "Added", finished: "Finished", error: "Error", test: "Test" };
 
@@ -57,25 +66,36 @@ export function sizeText(bytes: number): string {
   return `${unit === 0 || value >= 99.5 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
 
+/** What went wrong, in words. */
+export function errorOf(n: Notice): string | null {
+  if (n.file?.problem === "needsLogin") return `the credentials for ${n.file.host} are missing or no longer work`;
+  return n.file ? n.file.message : (n.torrent?.error ?? null);
+}
+
 function line(n: Notice): string {
-  const t = n.torrent;
+  const t = n.file ?? n.torrent;
   if (!t) return "Notifications work.";
   const name = oneLine(t.name, MAX_NAME);
   if (n.kind === "error") {
-    return `${name}: ${oneLine(withoutAddresses(t.error ?? "unknown error"), MAX_ERROR)}`;
+    return `${name}: ${oneLine(withoutAddresses(errorOf(n) ?? "unknown error"), MAX_ERROR)}`;
   }
-  // A magnet link's size isn't known until its metadata arrives.
-  return t.size > 0 ? `${name} (${sizeText(t.size)})` : name;
+  // A magnet link's size isn't known until its metadata arrives, and some servers don't say one.
+  return t.size ? `${name} (${sizeText(t.size)})` : name;
 }
 
 /** One message for everything that happened close together. */
 export function compose(notices: Notice[]): Message {
   const kind = notices[0]!.kind;
-  if (notices.length === 1) return { title: ALONE[kind], lines: [line(notices[0]!)] };
+  if (notices.length === 1) {
+    const title = kind !== "test" && notices[0]!.file ? ALONE_FILE[kind] : ALONE[kind];
+    return { title, lines: [line(notices[0]!)] };
+  }
+  const files = notices.some((n) => n.file);
   const same = kind !== "test" && notices.every((n) => n.kind === kind);
   const lines = notices.slice(0, MAX_LINES).map((n) => (same ? line(n) : `${PREFIX[n.kind]}: ${line(n)}`));
   if (notices.length > MAX_LINES) lines.push(`and ${notices.length - MAX_LINES} more`);
-  return { title: same ? MANY[kind](notices.length) : `${notices.length} torrent updates`, lines };
+  const updates = `${notices.length} ${files ? "download" : "torrent"} updates`;
+  return { title: same ? MANY[kind](notices.length, files ? "downloads" : "torrents") : updates, lines };
 }
 
 /** Cut to at most `max` UTF-16 units, which most services count, at a character. */

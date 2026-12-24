@@ -6,6 +6,7 @@ use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
 use apitorrent_types::blocklist::PluginBlocklist;
+use apitorrent_types::downloads::DownloadSummary;
 use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
@@ -199,7 +200,7 @@ pub struct AppInfo {
     pub top_folder: TopFolder,
 }
 
-/// Something that happened to a torrent. Rate and progress ticks are not events; poll
+/// Something that happened to a torrent or a file from a link. Rate and progress ticks are not events; poll
 /// `torrents.list()` for those.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
@@ -219,6 +220,15 @@ pub enum AppEvent {
     /// for a torrent that came complete from another client.
     #[serde(rename = "torrent.finished")]
     TorrentFinished { torrent: TorrentSummary },
+    /// A file from a link.
+    #[serde(rename = "download.added")]
+    DownloadAdded { download: DownloadSummary },
+    /// The whole file is there, under its final name.
+    #[serde(rename = "download.finished")]
+    DownloadFinished { download: DownloadSummary },
+    /// It stopped, and doesn't try again by itself: `problem` and `message` say why.
+    #[serde(rename = "download.failed")]
+    DownloadFailed { download: DownloadSummary },
 }
 
 /// What plugins may ask of apitorrent. The host checks each call against the plugin's

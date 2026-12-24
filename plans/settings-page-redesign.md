@@ -91,10 +91,10 @@ All done (2026-11-14). Layout of the code:
   checks pass (save, discard, Ctrl+S, validation, kept draft, leave dialog, phone nav,
   read-only). Scripts: `shoot_settings.py`, `behave_settings.py`, `mocks.py` in the
   session scratchpad (API mocked, served from `web/dist`).
-- [x] The user's first look in the app: "much better". Asked for left-aligned inputs (`5c0234a`).
-- [x] Local app rebuilt at `5c0234a` with `custom-protocol` and running from
+- [x] The user's first look in the app: "much better". Asked for left-aligned inputs (`17256ac`).
+- [x] Local app rebuilt at `17256ac` with `custom-protocol` and running from
   `target/desktop-app/run/` since 2:11 PM PST (22:11Z). The page loaded with no errors.
-- [x] Pushed `master` to `91ad588` and deployed it to the seedbox with the user's yes
+- [x] Pushed `master` to `b11a2a8` and deployed it to the seedbox with the user's yes
   (2026-11-14 4:49 PM PST, 00:49Z). Built on the build host from a clean worktree at that
   commit (`rust:1-bookworm`, `embedded-ui`), so other threads' uncommitted work stayed out.
   The seedbox serves the new CSS, and `https://apitorrent.example/settings` returns 200.

@@ -19,6 +19,7 @@ use apitorrent_fetch::{
     Backend as _, Checksum, Ended, Login, Logins, Origin, Progress, Saved, Stopped, Work, split_url,
 };
 use apitorrent_metainfo::sanitize;
+use apitorrent_plugin_api::AppEvent;
 use apitorrent_tracker::Strict;
 use apitorrent_tracker::guarded::PublicFetch;
 use apitorrent_types::downloads::{
@@ -29,6 +30,7 @@ use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::trash::TrashReason;
 use apitorrent_types::{AddSource, AddTorrentRequest, QueueSettings, TorrentLimits};
 use base64::Engine as _;
+use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -61,6 +63,16 @@ pub(crate) struct Downloads {
     parked: Mutex<Vec<Parked>>,
     /// Marked when something may have changed: every second while any is unfinished.
     changes: tokio::sync::watch::Sender<()>,
+    events: Events,
+}
+
+/// What happened to them, for `events`.
+struct Events(broadcast::Sender<AppEvent>);
+
+impl Default for Events {
+    fn default() -> Self {
+        Self(broadcast::channel(crate::events::BACKLOG).0)
+    }
 }
 
 struct Parked {
@@ -455,7 +467,10 @@ impl Core {
         self.db(move |db| db.put_download(&kept)).await?;
         // A paused one asks again when it starts: the server wouldn't wait that long.
         let entry = self.download_entry(row, (!add.paused).then_some(first));
+        let download = entry.summary(false);
         self.downloads_map().insert(id.clone(), entry);
+        // Before it can finish.
+        self.download_event(AppEvent::DownloadAdded { download });
         self.apply_queue().await;
         // One that has to wait asks again later, instead of keeping the server waiting.
         if let Some(e) = self.downloads_map().get_mut(&id) {
@@ -958,7 +973,9 @@ impl Core {
             }
             Err(stopped) => Err(stopped),
         };
-        let row = {
+        let mut finished = false;
+        let mut failed = false;
+        let (row, download) = {
             let mut map = self.downloads_map();
             let Some(e) = map.get_mut(&row.id) else {
                 return;
@@ -977,17 +994,24 @@ impl Core {
                     e.row.forced = false;
                     // Nobody has to sign in for it any more.
                     e.row.login = None;
+                    finished = true;
                 }
                 Err(stopped) => {
                     tracing::info!(name = %e.row.name, why = %stopped, "a download stopped");
                     e.row.problem = Some((problem(&stopped), stopped.to_string()));
+                    failed = true;
                 }
             }
-            e.row.clone()
+            (e.row.clone(), e.summary(false))
         };
         self.downloads_changed();
         if let Err(e) = self.db(move |db| db.put_download(&row)).await {
             tracing::error!(error = %e, "couldn't write down how a download ended");
+        }
+        if finished {
+            self.download_event(AppEvent::DownloadFinished { download });
+        } else if failed {
+            self.download_event(AppEvent::DownloadFailed { download });
         }
     }
 
@@ -1010,6 +1034,16 @@ impl Core {
     /// Told when [`Core::downloads`] may answer otherwise than before.
     pub fn watch_downloads(&self) -> tokio::sync::watch::Receiver<()> {
         self.inner.downloads.changes.subscribe()
+    }
+
+    fn download_event(&self, event: AppEvent) {
+        // Nobody listening is fine.
+        let _ = self.inner.downloads.events.0.send(event);
+    }
+
+    /// What happens to files from links, in every space, from now on.
+    pub(crate) fn download_events(&self) -> broadcast::Receiver<AppEvent> {
+        self.inner.downloads.events.0.subscribe()
     }
 
     fn downloads_changed(&self) {

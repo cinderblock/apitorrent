@@ -1,5 +1,5 @@
-//! Desktop notifications when a torrent finishes, from a sync socket of the app's own (so
-//! they arrive while the window is hidden in the tray, too).
+//! Desktop notifications when a torrent or a file from a link finishes, from a sync socket of
+//! the app's own (so they arrive while the window is hidden in the tray, too).
 
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_notification::NotificationExt as _;
 use tokio_tungstenite::tungstenite::Message;
 
+use apitorrent_client::SyncOptions;
 use apitorrent_types::SyncMessage;
 
 use crate::backend::Backend;
@@ -22,8 +23,12 @@ pub fn watch<R: Runtime>(app: &AppHandle<R>, state: &AppState, backend: Backend)
     let task = tokio::spawn(async move {
         let mut watcher = FinishWatcher::default();
         let mut backoff = Duration::from_secs(1);
+        let asks = SyncOptions {
+            chunks: false,
+            downloads: true,
+        };
         loop {
-            match backend.sync(None, false).await {
+            match backend.sync(None, asks).await {
                 Ok(mut socket) => {
                     backoff = Duration::from_secs(1);
                     while let Some(Ok(msg)) = socket.next().await {

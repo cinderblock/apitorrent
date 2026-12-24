@@ -91,7 +91,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 
 ## Steps
 
-1. [x] The seam: `PeerAddr`, `PeerHost`, `Transport`; pushed (`31c7752a`), coordinating thread told
+1. [x] The seam: `PeerAddr`, `PeerHost`, `Transport`; pushed (`2cd31283`), coordinating thread told
 2. [x] `apitorrent-i2p`: names, SAM client, stand-in router for tests
 3. [x] Engine: the I2P uplinks, `Via`, trackers, peers in and out, peer exchange, magnet links
 4. [x] Leak tests
@@ -99,7 +99,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
 6. [x] Web, translations, qBittorrent-compatible API
 7. [x] Docs, `features.json`, OpenAPI, README, text review
 8. [x] A real transfer through i2pd in a container on the build host (2026-12-23 2:15 AM PST)
-9. [x] Clean up, report; merged into `batch/full-coverage` (`a683d9da`)
+9. [x] Clean up, report; merged into `batch/full-coverage` (`d911c740`)
 
 ## Findings
 
@@ -131,7 +131,7 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
     a second later, and the one that got it asks again at once.
   - The daemon doesn't start in such a network with local discovery on; see `ISSUES.md`.
 - 2026-12-23 8:12–8:14 AM PST (16:12–16:14Z): the same transfer again, with `batch/full-coverage`
-  at `78367581` (a debug build), i2pd 3.0.0, and the same script. Passed at the first try: 3 MB by
+  at `37cd1dbb` (a debug build), i2pd 3.0.0, and the same script. Passed at the first try: 3 MB by
   the tracker at 104 kB/s, 1 MB by magnet link at 49 kB/s, finding the peer included. The daemons
   were connected only to their own routers. After the router's restart, and after the daemon's,
   the address was the one from before.

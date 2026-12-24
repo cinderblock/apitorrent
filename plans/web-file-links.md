@@ -80,7 +80,7 @@ All steps done 2026-11-14 (afternoon PST).
   test, build; committed
 - [ ] Not done: a live run of the UI against a real nginx; logic is covered by tests only
 
-Side fix, own commit `f72ee3c`: the desktop test `the_file_format_is_stable` still expected
+Side fix, own commit `7c64543`: the desktop test `the_file_format_is_stable` still expected
 the old 6881 default port.
 
 ## Open questions for the user

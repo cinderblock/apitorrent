@@ -87,6 +87,9 @@ const EVENT_TYPES = new Set([
   "torrent.removed",
   "torrent.stateChanged",
   "torrent.finished",
+  "download.added",
+  "download.finished",
+  "download.failed",
   "*",
 ]);
 const eventHandlers = new Map();

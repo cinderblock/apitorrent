@@ -11,7 +11,7 @@ Delegated stream from `plans/apitorrent-bootstrap.md`.
 ## Environment / context
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-ce452977`, branch `t3/ce452977`,
-  off `0f4d23b`. Never push, never add a remote, never touch `master`.
+  off `acd6412`. Never push, never add a remote, never touch `master`.
 - The main thread cherry-picks these commits onto master, where TLS for the daemon and the
   plugin host are being built in parallel. Keep shared files (`apitorrentd/src/main.rs`,
   `apitorrent-server/src/lib.rs`, `web/src/**`, root `Cargo.toml`) minimally touched.
@@ -138,9 +138,9 @@ Times are US Pacific (UTC alongside).
 
 - [x] 1 plan (2026-11-08 ~10:25 PM PST, 06:25Z)
 - [x] 2 client crate: 10 unit + 6 loopback TLS tests (pinned, wrong pin, private CA, other
-  CA, OS refusing self-signed, probe) (`8a1258e`)
-- [x] 3 root marker and `GET /roots`, with a server test (after autosquash: `2878061`)
-- [x] 4 embedded transport, with a server test (`79ea41d`)
+  CA, OS refusing self-signed, probe) (`24200e6`)
+- [x] 3 root marker and `GET /roots`, with a server test (after autosquash: `36930ae`)
+- [x] 4 embedded transport, with a server test (`5bd51b2`)
 - [x] 5 desktop crate: 24 unit tests (profiles, mapping, links, finish watcher, navigation)
 - [x] 6 web: transport seam, profiles and mapping UI, path actions, link handling; 5 new
   bun tests (24 total) with Tauri's `mockIPC`
@@ -197,7 +197,7 @@ Times are US Pacific (UTC alongside).
 # Follow-ups: folder picker, share locators, device pairing (2026-11-10)
 
 Branch `t3/365da07f` (worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-365da07f`), off
-master `e2bbdc1`. Not pushed; the main thread merges it.
+master `9ac5cc4`. Not pushed; the main thread merges it.
 
 ## Goal
 
@@ -248,7 +248,7 @@ The three follow-ups above that need no installer run:
 
 Times are US Pacific (UTC alongside).
 
-- [x] Plan section (`097c1ef`)
+- [x] Plan section (`5ead808`)
 - [x] 1 Folder picker: `pick_folder` command (+ `picker_start` unit test), `FolderInput`
   (+ `useLocalMode`) in Local folders, mapping rows and the Add dialog (Local mode only);
   bun test for the bridge call
@@ -264,8 +264,8 @@ Times are US Pacific (UTC alongside).
 - [x] All checks pass (2026-11-10 evening PST): `cargo fmt --check`, workspace clippy
   `-D warnings`, `cargo test --locked` (742 passed), desktop + client tests, bun
   typecheck / test (59) / build.
-- [x] Commits: `229e5f2` share locators (daemon), `b01aec6` device pairing (auth +
-  server), `d3205f2` desktop and web UI for all three, then docs. The client commit holds
+- [x] Commits: `964dc58` share locators (daemon), `4776c7e` device pairing (auth +
+  server), `9fdab74` desktop and web UI for all three, then docs. The client commit holds
   all three features because their hunks interleave in the same files.
 
 ## Not done / follow-ups

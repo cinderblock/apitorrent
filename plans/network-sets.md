@@ -87,7 +87,7 @@ Each lands complete, with its tests.
 4. [x] Web UI and API on several addresses and interfaces
 5. [x] Leak test: two VPNs and an ordinary network; two spaces on different sets; a main one
        going down and returning; nothing of one space on the other's interface
-6. [x] Docs, `features.md`, CI, local builds (on master 2026-12-20: `d0f8ee18`, `e1c5e10b`)
+6. [x] Docs, `features.md`, CI, local builds (on master 2026-12-20: `32f61e8e`, `7143be62`)
 
 ## Findings
 

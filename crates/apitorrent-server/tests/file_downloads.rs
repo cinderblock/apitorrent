@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use apitorrent_auth::PasswordMode;
 use apitorrent_core::Core;
+use apitorrent_core::plugin_api::CorePluginApi;
+use apitorrent_plugin_api::AppApi as _;
 use apitorrent_server::AuthMode;
 use apitorrent_types::ProxyType;
 use apitorrent_types::downloads::{DownloadProblem, DownloadState, DownloadSummary, SavedLogin};
@@ -170,6 +172,41 @@ fn parts(dir: &Path) -> usize {
         })
         .count()
     })
+}
+
+/// Plugins hear of files: added, then how it ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugins_are_told() {
+    let root = tempfile::tempdir().unwrap();
+    let web = web().await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let api = Api::new(root.path(), &web, &f, &f.admin_token()).await;
+    let plugins = CorePluginApi::new(api.core.clone());
+    let mut events = plugins.events();
+    let mut next = async || {
+        let event = tokio::time::timeout(Duration::from_secs(20), events.recv());
+        serde_json::to_value(event.await.unwrap().unwrap()).unwrap()
+    };
+
+    let url = "http://files.example/a.bin";
+    let id = api.add(json!({ "url": url })).await;
+    let added = next().await;
+    assert_eq!(added["type"], "download.added");
+    assert_eq!(added["download"]["id"], id);
+    let done = next().await;
+    assert_eq!(done["type"], "download.finished");
+    assert_eq!(done["download"]["id"], id);
+    assert_eq!(done["download"]["state"], "complete");
+    assert_eq!(done["download"]["name"], "a.bin");
+
+    let wrong = "0".repeat(64);
+    let id = api.add(json!({ "url": url, "checksum": wrong })).await;
+    assert_eq!(next().await["type"], "download.added");
+    let failed = next().await;
+    assert_eq!(failed["type"], "download.failed");
+    assert_eq!(failed["download"]["id"], id);
+    assert_eq!(failed["download"]["state"], "error");
+    api.core.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -69,14 +69,14 @@ files, and take torrents over a few at a time. Asked for on 2026-11-12:
 
 Work is split three ways; integration of 2 and 3 into the import happens last.
 
-1. [x] Peer/DHT port auto-pick and persist (main thread). `ee4af6d`. Desktop app
+1. [x] Peer/DHT port auto-pick and persist (main thread). `8dc07d4`. Desktop app
        compile-checked 2026-11-13 (`cargo check -p apitorrent-desktop`, clean).
 2. [x] Deluge daemon RPC client in `apitorrent-deluge` (delegate, worktree). Done
        2026-11-12: `apitorrent_deluge::rpc` (`DelugeClient`), checked against a real
        Deluge 2.1.1 daemon. API and how it was tested under Findings. Merged to master
        2026-11-13.
 3. [x] Client identity. Merged 2026-11-13; removed 2026-12-06 (`plans/identity-plugin.md`).
-4. [x] Dedupe policy (main thread), `e54a3fc`: an `imported` table (migration 14:
+4. [x] Dedupe policy (main thread), `7e22589`: an `imported` table (migration 14:
        space, torrent, source config dir, imported_at, taken_over_at) written by both
        import paths; automatic passes hold imported copies (`heldBytes/heldFiles`),
        "Deduplicate now" merges them; imported copies preferred as keeper; default `on`;
@@ -136,7 +136,7 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
     (`plans/linux-distribution.md`), reach it over an SSH tunnel, connect the desktop
     app.
     2026-11-14 11:30 PM PST: the user wants **both** daemons moved onto apitorrent ("they're
-    both real"). The seedbox runs `fc94fab` (installed 11:02 PM PST, 07:02Z), public at
+    both real"). The seedbox runs `2151eee` (installed 11:02 PM PST, 07:02Z), public at
     `https://apitorrent.example`; its database has only the Default space and no
     torrents. Order, one user step at a time:
     a. Wizard: `/var/lib/deluged` into a **new space** (the wizard sets its storage roots
@@ -156,13 +156,13 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
     snippet → re-import stragglers from both (once, after the snippet stops feeding
     Deluge) → f. Open question 1 decides the snippet.
 
-12. [x] "Still in Deluge" shown on each torrent (asked 2026-11-20), `9f38e36`.
+12. [x] "Still in Deluge" shown on each torrent (asked 2026-11-20), `084a066`.
     `TorrentSummary.inDeluge` (the config dir) while an import isn't taken over. The list
     and cards read "In Deluge" (warn-coloured chip) instead of "Paused"; the detail pane
     has a banner on every tab, "Starting it here pauses it in Deluge first", with a
     "Pause in Deluge, start here" button (plain resume, which already takes over);
     Pause / Resume reads "Resume, pausing it in Deluge" for such a selection. Deployed
-    to the seedbox as part of `105a06d` (2026-11-20 1:43 PM PST, 21:43Z; schema 16), built on
+    to the seedbox as part of `6d49662` (2026-11-20 1:43 PM PST, 21:43Z; schema 16), built on
     the build host from a clean worktree (`embedded-ui,first-party-plugins`).
 
 13. [x] Ask Deluge again on every start after the take-over (asked 2026-11-22).
@@ -175,7 +175,7 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
     Tests: takeover units and `deluge_take_over` (refused while a daemon holds the port,
     started after a restart). Pushed and deployed to the seedbox on the user's yes,
     2026-11-22 7:22 PM PST (03:22Z): built on the build host (`rust:1-bookworm`,
-    `embedded-ui,first-party-plugins`, sha256 `72d3cd76…`); databases and the `b282e1e`
+    `embedded-ui,first-party-plugins`, sha256 `72d3cd76…`); databases and the `086d2ca`
     binary backed up to `/var/lib/apitorrent/backup-2026-11-22-56a4105/`; migration 19 ran,
     672 restored, `/health` 200. The 3 taken-over running torrents were held, Deluge was
     asked, and they started with no warnings (Deluge had them stopped).
@@ -283,15 +283,15 @@ cargo-fuzz 0.13.2 is installed on the build host in `~/.cargo/bin`, alongside th
 - [x] 2026-11-13: step 5 committed (local build slots were full, so clippy and tests ran
       on the build host with `rbuild`).
 - [x] 2026-11-13: step 8 (tracker passkeys) committed.
-- [x] 2026-11-13 12:48 PM PST (20:48Z): step 2 committed (`d34438b` client, `acb7bcd` fuzz
+- [x] 2026-11-13 12:48 PM PST (20:48Z): step 2 committed (`e684361` client, `31681fa` fuzz
       target; fuzzed clean for 10 minutes on the build host) and merged to master. Next: step 6
       take-over.
 - [x] 2026-11-13: step 6 (take-over) committed.
-- [x] 2026-11-13: identity branch merged (`2652b80`); step 7 committed (`ff4f793`).
+- [x] 2026-11-13: identity branch merged (`2ef5fbc`); step 7 committed (`9825a0a`).
 - [x] 2026-11-13: step 9, docs pass. Everything asked for is built. Not yet tried by
       hand: the wizard, the Settings sections and a take-over against a real running
       Deluge (see "Still to verify by hand").
-- [x] 2026-11-19 (`9380ddd`): wizard's path boxes explained (tap ⓘ), Escape leaves
+- [x] 2026-11-19 (`0307b18`): wizard's path boxes explained (tap ⓘ), Escape leaves
       Settings, empty torrent list offers Import from Deluge. App rebuilt to
       `target/desktop-app/run/` (11:45 AM PST, 19:45Z); the running copy needs a restart.
 - [x] 2026-11-14: take-over refuses when a `deluged` runs for that folder but can't be

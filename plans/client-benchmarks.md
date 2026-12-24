@@ -74,38 +74,38 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 5. [x] Stage the build host's setup commands (done, approved); smoke run there
    (passes 1–3 done, results in `bench/results/2026-12-07-smoke-3/`; smoke-5
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
-   `bench/results/2026-12-07-smoke-5/`); the uTP fix (master fc693b7, merged in
-   864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-smoke-6/`); then the
+   `bench/results/2026-12-07-smoke-5/`); the uTP fix (master 3b6b790, merged in
+   42ef46d) confirmed by smoke-6 (`bench/results/2026-12-08-smoke-6/`); then the
    night runs. Night 1 ran 2026-12-08 6:01 PM – 12:34 AM PST and was stopped (outside load;
    partial results in `bench/results/2026-12-08-night1-aborted/`, not for the
    report). Night 1 done: 2026-12-09 4:00 AM – 1:33 PM PST with the slice pinning, results in
    `bench/results/2026-12-09-night1/` (386 attempts, 348 clean, 0 outside load,
    0 failed; the 38 flagged are reference-limited, see Findings); pinning reverted (log shows
    both slices `AllowedCPUs=`). Night 2 done: 2026-12-10 4:00 AM – 4:16 PM PST, results in
-   `bench/results/2026-12-10-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
+   `bench/results/2026-12-10-night2/` (2ee7e38; 317 attempts, 234 clean, 55
    reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
    reverted. Night 3 didn't run 2026-12-11: the 4:00 AM wake-up never fired (found pending
    at 11 AM). Night 3 done: 2026-12-12 4:03 AM – 6:22 PM PST (14.3 h; `estimate` said
    8.9 h, so the estimator is low: rounds are a warmup plus 7 measured, ~1.9 h each), then
    the night 2 reruns 6:22–6:44 PM (30 runs, 0 failed); pinning reverted (log shows both
    slices `AllowedCPUs=`). Results in `bench/results/2026-12-12-night3/` and
-   `bench/results/2026-12-12-night2-reruns/` on the build host (7b5fe1e). 361 attempts,
+   `bench/results/2026-12-12-night2-reruns/` on the build host (ca85023). 361 attempts,
    358 ok, 0 tainted by outside load (another project's sharedcopper builds ran all day,
    15-min load up to ~11, and pinning kept them off CPUs 6–9); one cell given up, S5-0
    rtorrent, a harness bug: our XML-RPC reader rejected rTorrent's empty list
-   `<array><data/></array>` (fixed in 095d42c; the build host clone synced to 72c6ebc
+   `<array><data/></array>` (fixed in 36d8970; the build host clone synced to 6e618b6
    2026-12-12 7:20 PM PST; an unpinned `verify.sh` run checks the fix, and the measured
    rerun goes in night 4's rerun slot). Command was: `~/apitorrent-bench-night.sh night3 2026-12-12-night3 night2
    '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit)|S2/.*/apitorrent)$' 2026-12-12-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
    script pins on start and reverts on exit (trap). Night 3 is the first night built with
-   the engine fixes b1678c0 (hybrid handshake; on master as 8307793) and 6caffa9 (per-file
-   flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
-   off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
-   (uTP 4 MiB receive window; on master as 3b569c6, CI green); see Findings. The build host clone is
-   at 7b5fe1e. **Night 4 (2026-12-13) ran only its reruns.** It started at 4:00 AM PST
-   and hung on Deluge at 10k (Findings). After the restart at 6:18 AM PST at fb7fd39, the
+   the engine fixes 22df1cb (hybrid handshake; on master as 8307793) and 0efd252 (per-file
+   flush on completion; on master as f378520, CI green), plus 68ebe2a and b5fc3e7 (flushes
+   off the torrent's task, many files at once; on master as a9d8f58, CI green) and ca85023
+   (uTP 4 MiB receive window; on master as b96a440, CI green); see Findings. The build host clone is
+   at ca85023. **Night 4 (2026-12-13) ran only its reruns.** It started at 4:00 AM PST
+   and hung on Deluge at 10k (Findings). After the restart at 6:18 AM PST at d226b85, the
    main suite refused to resume: `Error: apitorrent-bench/apitorrent changed since this
    suite started (sha256:169049ea… -> sha256:f57d58a7…); use a new BENCH_RESULTS`. The
    S4 rerun (108 runs, 6:19–8:56 AM PST) and the S5-0 rTorrent rerun (8/8 ok, done 9:14 AM
@@ -118,10 +118,10 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    (`~/apitorrent-bench-wait-start.sh`: start once the 5-min load is under 10 on two checks
    5 min apart) and started at 5:47 AM PST. It sat 35 min in the apitorrent 10k loaded
    template's wait-for-quiet loop (harness bug, Findings), was stopped at 6:39 AM PST
-   (log `~/apitorrent-bench-night4b-stuck.log`), fixed in de679b3, and refused to resume
+   (log `~/apitorrent-bench-night4b-stuck.log`), fixed in 2773eef, and refused to resume
    because the apitorrent image ID changed again on rebuild (log
-   `~/apitorrent-bench-night4b-guard.log`; fixed in 52d87c4, Findings). **Restarted fresh at
-   ~6:43 AM PST at 52d87c4:** `~/apitorrent-bench-night.sh night4 2026-12-14-night4b
+   `~/apitorrent-bench-night4b-guard.log`; fixed in af27bd4, Findings). **Restarted fresh at
+   ~6:43 AM PST at af27bd4:** `~/apitorrent-bench-night.sh night4 2026-12-14-night4b
    night2 '^S4/ootb/.*/transmission$' 2026-12-14-s4-transmission-ootb-b` (log
    `~/apitorrent-bench-night4b.log`). The abandoned dirs `2026-12-14-night4` and
    `2026-12-14-s4-transmission-ootb` are not results. **Done: main suite 74 of 74
@@ -138,8 +138,8 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    night, none failed), rTorrent 14.3, rqbit 25.0. Idle at 10k: apitorrent 7.5% CPU and
    3,829 wakeups/s (Transmission 0.84% and 61/s; Findings). Transmission ootb S4: 170 s
    (165–171), 403 Mbit/s, seeder status max 21.3 s, 2 status timeouts in 6 rounds.
-   Built with 8acbd6c (SQLite NORMAL), cfcabe6
-   (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
+   Built with c5a08d8 (SQLite NORMAL), c141243
+   (S4 design), 2ee82be (read pool) and 69a4649 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-night4 night2 '^S4/'
    2026-12-13-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-s5-0-rtorrent`
    (the script now takes several rerun triples; log `~/apitorrent-bench-night4.log`). The
@@ -149,19 +149,19 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    of it retries of given-up cells), night3 8.9 h (took 14.3 h; rounds are a warmup plus 7),
    night4 now says 21.4 h because it counts 10,000 s of template for every client.)
    **Final apitorrent rerun, 2026-12-15 (done):** started 4:05 AM PST (load was low),
-   finished 10:14 AM PST, pinning reverted. Every apitorrent cell at master 6434ba6
-   (clone 1d07d28): night1 102 runs, night2 55, night3 64, night4 8; 0 cells failed.
+   finished 10:14 AM PST, pinning reverted. Every apitorrent cell at master 5689470
+   (clone 45ac810): night1 102 runs, night2 55, night3 64, night4 8; 0 cells failed.
    Results `bench/results/2026-12-15-apitorrent-night{1,2,3,4}/summary.md` (on
    the build host); old-vs-new table via `~/apitorrent-bench-compare.py` (Findings). The
    S9 there was 39 s, a connect-rate bug since fixed (Findings), so this set is replaced.
    **Second final rerun, 2026-12-16 (done):** started 4:05 AM PST (load 0.42), pinning
    applied and reverted (both slices `AllowedCPUs=` empty at 10:22 AM PST), finished
-   10:22 AM PST. Every apitorrent cell at master 4f6352d (clone 59478eb, source equal to
+   10:22 AM PST. Every apitorrent cell at master 5bfc3f3 (clone 36e080a, source equal to
    master): night1 102 runs, night2 66, night3 64, night4 8; **0 cells failed**. Logs
    `~/apitorrent-bench-final2-wait.log` and `~/apitorrent-bench-final2.log`, results
    `bench/results/2026-12-16-apitorrent-night{1,2,3,4}/summary.md` (on
    the build host). The report's apitorrent columns come from these (comparison in Findings).
-   Not in it: ad00fa7 (open-file limit), 5625ca6 and d802577 (shutdown, partial pieces,
+   Not in it: 2275519 (open-file limit), 926822f and 84b6eae (shutdown, partial pieces,
    open-files setting); merge master into this branch next.
 6. [x] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
    S9 regression found and fixed (Findings). Open: S5-10k idle still 2.25% / 506
@@ -171,7 +171,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    `bench/RESULTS.md`, `bench/METHODOLOGY.md`.
 8. [x] Third apitorrent rerun, before publishing (approved by the user 2026-12-21:
    "yes, rerun them at 4am"; pinning for this night included). All apitorrent cells at master
-   eeec0354 (clone df6c1875), then rqbit's S5 cells with live status in the timed list call.
+   ee04e23f (clone aafc9163), then rqbit's S5 cells with live status in the timed list call.
    `~/apitorrent-bench-final3.sh` on the build host waits for 4:00 AM PST and load under 10, and
    gives up at 10:00 AM. Logs `~/apitorrent-bench-final3-wait.log`, `~/apitorrent-bench-final3.log`;
    results `bench/results/2026-12-21-{apitorrent-night1..4,rqbit-s5,rqbit-s5-10k}`.
@@ -185,8 +185,8 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    `SOURCES` and the reports stay on 2026-12-16 until question 12 is answered.
    Not used: the host was busy.
 8b. [x] Fourth rerun, 2026-12-22 4:00 AM PST (approved 2026-12-21, "yes", with that
-   night's pinning and the heavy jobs held). Same cells as step 8, at master 98822be6 (clone
-   26b0e17f), with the new `--quiet-cores 3 --until 2026-12-22T12:00-08:00`. Script
+   night's pinning and the heavy jobs held). Same cells as step 8, at master ff404207 (clone
+   7a4f1fb8), with the new `--quiet-cores 3 --until 2026-12-22T12:00-08:00`. Script
    `~/apitorrent-bench-final4.sh`, logs `~/apitorrent-bench-final4-wait.log` and
    `~/apitorrent-bench-final4.log`; results `bench/results/2026-12-22-*`. Pre-flight:
    `~/apitorrent-bench-pre4.sh`, `.log`. The blower-sim, SharedCopper, and takkel threads were
@@ -199,7 +199,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 8c. [ ] ← current One more pinned night, 2026-12-23 4:00 AM PST (approved 2026-12-22, "yes", with
    that night's pinning and the heavy jobs held). Transmission's S4 with default settings first, then
    every other client's S5-10k (rqbit's with live status) and qBittorrent (libtorrent 1.2)'s S6;
-   about 5 h, no run after noon. Clone at b98f5688 (same crates as 26b0e17f). Script
+   about 5 h, no run after noon. Clone at 2774c7d0 (same crates as 7a4f1fb8). Script
    `~/apitorrent-bench-final5.sh`, logs `~/apitorrent-bench-final5-wait.log` and
    `~/apitorrent-bench-final5.log`; results `bench/results/2026-12-23-{s4-transmission-ootb,night4-others}`.
    qBittorrent's 10,000-torrent template takes ~2.8 h (its own checking queue, about one torrent a
@@ -229,9 +229,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    Pushes to master wait for the orchestrator thread's go too.
 9. [x] Published to master 2026-12-23, after v0.5.0 (the user's "Ok", ~9:07 AM PST), with a merge
    commit, not a squash: RESULTS.md names commits that are only on this branch. **Before publishing (2026-12-23), the
-   unpushed commits from d262a851 on got new ids, to edit a note in this plan:**
-   26b0e17f is now 92373783, and b98f5688 is 80a02f3c (`REISSUED` in `report.ts`). Older ids in this
-   plan and in the raw records are the ones from before. Nothing outside `plans/` changed.
+   unpushed commits from cffc416a on got new ids, to edit a note in this plan:**
+   7a4f1fb8 is now 1d74620e, and 2774c7d0 is 01088162 (`REISSUED` in `report.ts`). Every id changed
+   once more later that day; this plan has the new ones, and only the raw records keep old ones.
 
 ## Design (draft 2, after Neon's critique)
 
@@ -389,7 +389,7 @@ this version", never "can't".
     and S5-0 from 0.012% to 0.020-0.027%.
   - apitorrent, 2026-12-16 -> 2026-12-21: CPU per GiB up 0-14% in nearly every transfer cell;
     S5-10k idle CPU 2.25 -> 5.40%, wakeups 506 -> 617/s, list 16.6 -> 31.7 ms; S5-1k wakeups
-    128 -> 147/s. Noise explains much of it; whether eeec0354 also costs more is not settled.
+    128 -> 147/s. Noise explains much of it; whether ee04e23f also costs more is not settled.
   - With the control complete: rqbit's idle CPU rose x1.7 (S5-0), x1.8 (S5-1k), and x2.2 (S5-10k,
     one round); apitorrent's x1.2, x1.2, and x2.4. Wakeups: rqbit x1.0, x1.3, x1.1; apitorrent
     x1.0, x1.15, x1.2. So noise can explain apitorrent's rise; it doesn't prove there is no
@@ -402,7 +402,7 @@ this version", never "can't".
     reply grew too: 6.3 -> 7.9 MB.
   - Memory depends less on load: S5-10k 906 -> 449 MiB (433-542), S5-1k 106 -> 73.9, S3 121 ->
     86.6; but S2 equalized 178 -> 216, S4 from disk 41.7 -> 54.3, S7 up about 3 MiB, S5-0 5.3 -> 6.6.
-  - Master has moved again: 1a9c55e9 (2026-12-21) returns freed memory to the system, which
+  - Master has moved again: b040a32b (2026-12-21) returns freed memory to the system, which
     can change idle memory once more.
 - **What limits a single peer (2026-12-20, step 6; read in the exact sources we build,
   tarball SHA-256s as in `versions.json`, and checked in the raw samples).** S1, S7, S8 and
@@ -414,7 +414,7 @@ this version", never "can't".
     samples show it: exactly 2,004 blocks' worth of bytes, then nothing, every 0.5 s.
   - uTP is capped by the receiver's window over the round trip (20 ms on P1): Transmission
     256 KiB (`peer-io.h:313` `RcvBuf`) = 105 Mbit/s (measured ~105); libtorrent 1 MiB
-    (`utp_stream.hpp:874`) = 419 (measured ~400-435); apitorrent 4 MiB since 7b5fe1e, so
+    (`utp_stream.hpp:874`) = 419 (measured ~400-435); apitorrent 4 MiB since ca85023, so
     the reference seeder runs out of CPU first. This replaces the guess below that the
     qBittorrent reference's sender caps uTP. Downloads from the Transmission seeder over
     uTP take ~98 s for every client, so there the seeder sets the pace.
@@ -423,9 +423,9 @@ this version", never "can't".
   all 18 attempts Deluge took 14.5-191 s and qBittorrent 15.6-137 s, apitorrent 15.1-20.2.
   The slow ones sit in steps of about a minute (~15, ~70, ~130, ~190 s), which looks like a
   reconnect timer; not confirmed. Tainted in every round besides. Not ranked.
-- **The measured build is behind master on idle memory (found 2026-12-21).** After 4f6352d,
-  master got fa387ce4 (the picker's 56 KiB table only while fetching; every loaded torrent
-  kept one), 2ecf6d32 (v2 piece table only for v2 torrents) and 12cd56ee (piece hashes held
+- **The measured build is behind master on idle memory (found 2026-12-21).** After 5bfc3f3,
+  master got d5cffb3e (the picker's 56 KiB table only while fetching; every loaded torrent
+  kept one), cef4d678 (v2 piece table only for v2 torrents) and 29eb9357 (piece hashes held
   once). 56 KiB x 10,000 is about 547 MiB of the 906 MiB in S5-10k. Not yet benchmarked.
 - **The timed rqbit list call isn't like for like (found by Neon, 2026-12-20).**
   `bench/src/clients/rqbit.ts` `listForLatency` requests `/torrents` without
@@ -438,7 +438,7 @@ this version", never "can't".
   listed in `bench/src/report.ts` `SOURCES` (every cell of the four suites, once), applies
   the tie rule and refills the blocks in `bench/RESULTS.md`; `bench/test/report.test.ts`
   fails if the file and the data disagree.
-- **Second final rerun (2026-12-16, master 4f6352d) against the first (2026-12-15)**
+- **Second final rerun (2026-12-16, master 5bfc3f3) against the first (2026-12-15)**
   (medians; `cd ~/apitorrent-bench/bench/results && python3 ~/apitorrent-bench-compare.py
   2026-12-16 2026-12-15` on the build host; the script now takes the new and old date prefixes):
   - **S9 fixed: 39.0 → 17.1 s** (CPU 10.5 → 9.92 s/GiB), better than night 2's 19.6 s.
@@ -453,7 +453,7 @@ this version", never "can't".
     S1 uTP, S1 ootb, S1-mem512 with qBittorrent peers, and now also **S9** (it was
     tainted on 2026-12-15 too). Each ran 18 attempts, none clean. The report must say
     these four are limited by the reference peer.
-- **Final apitorrent rerun (2026-12-15, master 6434ba6) against each cell's latest earlier
+- **Final apitorrent rerun (2026-12-15, master 5689470) against each cell's latest earlier
   result** (medians; `~/apitorrent-bench-compare.py` on the build host):
   - Faster: S1 uTP with qBittorrent peers 86.0 → 44.1 s, S1 ootb with qBittorrent peers
     85.5 → 40.1 s, S1-mem512 85.5 → 40.1 s (the uTP fixes). S5-10k idle 7.53% → 2.07%
@@ -472,15 +472,15 @@ this version", never "can't".
     tainted in all rounds (3 attempts each, none clean). Night 1 saw 36–39% there. The
     report must say these three results are limited by the reference peer.
 - **S9 bisect (2026-12-15):** S9 alone, back to back, unpinned (diagnostic only):
-  `~/apitorrent-bench-s9-bisect.sh` at 877a337 (the branch with 6434ba6 reverted) into
-  `~/apitorrent-bench-debug/s9-without-idle`, then at 1d07d28 into `s9-with-idle`; log
+  `~/apitorrent-bench-s9-bisect.sh` at 877a337 (the branch with 5689470 reverted) into
+  `~/apitorrent-bench-debug/s9-without-idle`, then at 45ac810 into `s9-with-idle`; log
   `~/apitorrent-bench-s9-bisect.log`. Started 10:17 AM PST (load 20). Without the idle
   fix: 35–41 s, so not the idle fix. Then each bisect point is the old commit's whole tree
   with today's `bench/` (S9 at 2 rounds, taint retries off; `make-bisect.sh` in the
   session scratchpad; branches `bisect/s9-*` in the clone and in the throwaway worktree
-  `%TEMP%/apitorrent-s9-bisect`): 09da82f (night 2) 19–21 s, 7b5fe1e (night 3) 19.0–19.3
-  s, **8acbd6c (SQLite NORMAL) 36–38 s**, 4e3d1aa 36–38, 52d87c4 36–38, d99c7ac 37–41,
-  1d07d28 38–40. **8acbd6c only exposes it:** with `FULL`, the harness's 100 adds took
+  `%TEMP%/apitorrent-s9-bisect`): bffeabd (night 2) 19–21 s, ca85023 (night 3) 19.0–19.3
+  s, **c5a08d8 (SQLite NORMAL) 36–38 s**, 2ee82be 36–38, af27bd4 36–38, 733f69b 37–41,
+  45ac810 38–40. **c5a08d8 only exposes it:** with `FULL`, the harness's 100 adds took
   2.7–4.0 s (each waits for a flush), so torrents started staggered; with `NORMAL` all 100
   are added in 0.1 s, start together, and downloading goes stop-and-go. The engine
   problem is 100 torrents starting at once. Suspects: the 256 MiB session memory budget
@@ -490,7 +490,7 @@ this version", never "can't".
   15–19 s.** Cause: torrents retry connecting once a tick, the 30/s connect bucket let
   only 250 ms (~8 attempts) run ahead and dropped the rest, and torrents added together
   tick together, so 200 connections went at ~8/s and downloading went stop-and-go once a
-  second. **Fixed** in b4d4242 (master **4f6352d**, CI green): `Bucket::with_burst`, the
+  second. **Fixed** in b882f08 (master **5bfc3f3**, CI green): `Bucket::with_burst`, the
   connect bucket holds one `TICK`; byte buckets keep 250 ms; unit test
   `asking_once_a_second_gets_the_whole_rate`. S9 with the fix: 16.2–17.2 s.
 
@@ -548,10 +548,10 @@ this version", never "can't".
   `crates/apitorrent-core/src/lib.rs:65`), and a recheck that finishes inside one tick is
   invisible (both observed times, 1.00 s and 1.10 s, sat on the tick). Reproduced outside
   the harness (POST 204, `seeding 1.0` for 12 s); engine and core rechecks of a seeding
-  torrent work (new tests, `37ae0da`). Logged in ISSUES.md. qBittorrent also batches
+  torrent work (new tests, `f98c69c`). Logged in ISSUES.md. qBittorrent also batches
   status on a timer, so rechecks are now timed by the client's CPU (end of its last
   burst, cgroup at 10 ms), with the API-visible time as `coldApiS`/`warmApiS`
-  (`a71960b`). Say so in METHODOLOGY.md.
+  (`17b400e`). Say so in METHODOLOGY.md.
 - **Explained (capture, 2026-12-07 9:57 PM PST):** Transmission's ~10 s start is its
   own timing. It connects to the qBittorrent seeder at once and sends its handshake and
   extension handshake (0.5 s apart), then sends nothing for 8.5 s; at +9.5 s it sends
@@ -631,7 +631,7 @@ this version", never "can't".
   (outside load 50–98%).
 - Smoke pass 3 (2026-12-07 10:12 PM–11:15 PM PST, S5 redesign, 72 runs): every cell but
   qBittorrent (libtorrent 1.2) completed (its failure: a template key assumed one adapter
-  file per client, fixed in 9f8eece). Almost every attempt was tainted by 14–60% outside
+  file per client, fixed in 1848469). Almost every attempt was tainted by 14–60% outside
   load; only apitorrent's loaded-1k and download cells came out clean. The S5 redesign
   works: restart to all seeding with 1,000 torrents, apitorrent 0.31 s, qBittorrent 0.61 s;
   list p50 1.0 ms and 56.7 ms; graceful stop 0.33 s and 18.3 s. qBittorrent's one-off
@@ -639,16 +639,16 @@ this version", never "can't".
   Seed cell: apitorrent 197–331 s against qBittorrent's 32 s (the uTP stall in
   `ISSUES.md`). uTP download from Transmission: apitorrent 18.8 s, qBittorrent 20.9–23.7 s.
 - `residentPct` read 104% for apitorrent: it was the cgroup's page cache (binary and state
-  included) over the payload size. Now `fincore` on the payload files (0697f58).
+  included) over the payload size. Now `fincore` on the payload files (5fd7f1e).
 - Smoke 4 (2026-12-07 11:20 PM PST) stopped at once: `fincore` is in Debian's
   `util-linux-extra`, not `util-linux` (`Executable not found in $PATH: "fincore"`); the
   controller image has it now. Stopping the controller left `bench-cut`, `bench-tracker`
-  and `bench-router` running; a stopped suite now removes them (b0a3e18). Smoke 5
+  and `bench-router` running; a stopped suite now removes them (65313f5). Smoke 5
   (11:23–11:27 PM PST): qBittorrent (libtorrent 1.2) downloads in 10.4–12.2 s;
   `residentPct` reads 100% for apitorrent and 0% for qBittorrent, as expected.
 - The uTP stall was apitorrent refusing selective-ACK masks whose length isn't a multiple
   of 4 bytes (libtorrent sizes them to the packets it holds), which dropped the whole
-  packet; fixed on master in fc693b7 by the fix thread
+  packet; fixed on master in 3b6b790 by the fix thread
   (`mcp:503a28b8-b9dd-47a7-a178-2520468c8ca1`). Smoke 6 (2026-12-08 4:47–4:52 AM PST):
   apitorrent's seed cell 32.7–33.2 s in all six attempts (was 197–331 s; qBittorrent 32 s);
   uTP download from Transmission 14.9 s and 18.8 s (the spread is Transmission's start).
@@ -661,7 +661,7 @@ this version", never "can't".
   limit and each leecher carries an eighth. Check the reference-thread taint rate after
   night 2 (S4 runs that night).
 - The apitorrent image's context still took `ISSUES.md` and `CLAUDE.md`, so a notes commit
-  rebuilt the image under test and blocked a resume; both are excluded now (de1cad4).
+  rebuilt the image under test and blocked a resume; both are excluded now (ea0af44).
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
   had all 1 GiB at 21 s; the other got nothing from ~25 s to ~125 s, a short burst, then
   nothing until ~195 s. Same family as the Transmission leecher stall above.
@@ -690,7 +690,7 @@ this version", never "can't".
   the Transmission reference seeder's main thread sits at 100–101% of a core, and every
   client there takes ~14.1–16.4 s (Deluge and qBittorrent alike). That cell measures the
   Transmission seeder, not the client, so it can never come out clean (see open question 3).
-- Analysis fixes from night 1 (ecf7bd3): `memPeakMiB` was the cgroup's `memory.peak`, which
+- Analysis fixes from night 1 (829ad3f): `memPeakMiB` was the cgroup's `memory.peak`, which
   counts the payload's page cache (every client ~4230 MiB on a 4 GiB download); tables now
   show `memAnonPeakMiB`, the peak of the 1 Hz anon samples (a spike shorter than 1 s can be
   missed: say so in the methodology). `steadyMbit` was a median of 100 ms rates and read 0
@@ -727,7 +727,7 @@ this version", never "can't".
   during a night):
   - apitorrent, S10-hybrid (`single-2g-hybrid` from the qBittorrent 5.3.1 / libtorrent
     2.1.3 reference): `progress 0, peers 0` after 292 s, all 3 attempts; every other
-    client finished it in 20–46 s. **apitorrent engine bug, fixed in b1678c0.** The
+    client finished it in 20–46 s. **apitorrent engine bug, fixed in 22df1cb.** The
     capture showed apitorrent dialing under the v1 hash with its v2 bit set, qBittorrent
     answering under the truncated v2 hash (BEP 52's upgrade) *without* setting the v2 bit
     in its answer, and apitorrent resetting; debug log: `peer closed ...
@@ -757,34 +757,34 @@ this version", never "can't".
     seed-4x256m-00003.bin on the tracker`, every attempt. Likely qBittorrent's default queue
     (3 active uploads), so the 4th torrent never starts: real ootb behaviour, but the cell
     then measures nothing. Decide with Neon how the ootb seed cell handles a default queue.
-  - rqbit, S3 files-1000: the adapter bug above (fixed in 18037fe). Debug run with the fix
+  - rqbit, S3 files-1000: the adapter bug above (fixed in 4456bb1). Debug run with the fix
     (2026-12-10 7:30 PM PST, unpinned): 18.4–18.9 s, every round ok.
 - Night 2, apitorrent S3 files-1000 (passed, but slow): 224 s against 20–54 s for every
   other client, all over uTP (router counters: everyone but rTorrent moved the payload over
   UDP, so transport isn't it). The rate fell steadily from 335 Mbit/s in the first 5 s to
   13 Mbit/s at the end, with ~1,000 files open (`peaks.fds` 1028; qBittorrent 137).
-  **apitorrent engine bug, fixed in 6caffa9:** each file completion flushed every open file
+  **apitorrent engine bug, fixed in 0efd252:** each file completion flushed every open file
   of the torrent (`storage.sync()` in `torrent.rs`), on the torrent's task, so the work grew
   with every file finished. Now it flushes only the completed files. Debug run with the fix
   (2026-12-10 7:38 PM PST, unpinned, the build host `~/apitorrent-bench-debug/files-apitorrent-fixed/`):
   26.7–33.4 s, every round ok. Still behind the others' ~20 s: the rate holds 870–990 Mbit/s
   to ~16 s, then falls to ~240 Mbit/s over the last 10 s (fds still peak at 1028). Look at
   the tail (endgame, or the remaining per-file flushes on the torrent's task) in step 6.
-  **07957d8** moved the per-file flush off the torrent's task (a flusher task sends each
+  **68ebe2a** moved the per-file flush off the torrent's task (a flusher task sends each
   file's event once it is flushed): 24.9–25.9 s, every round ok (2026-12-10 10:04 PM PST,
   `~/apitorrent-bench-debug/files-apitorrent-flusher2/`). The rate now holds 1,000 Mbit/s
   (the tier's cap) to the last byte at ~19.5 s, but "download complete" comes ~5 s later:
   the finish flush (`storage.sync()`) waits on ~1,000 files flushed one at a time. On the
   bench disk (2026-12-11, 1,000 files of 2 MiB): `sync -f` 1.0 s; one `fdatasync` at a
   time 19.6 s; 4 at once 6.2 s, 16 at once 3.7 s, 64 at once 1.5 s (ext4 commits
-  overlapping flushes together). **4ae0bcd** flushes up to 64 files at once in `sync` and
+  overlapping flushes together). **b5fc3e7** flushes up to 64 files at once in `sync` and
   `sync_files`: 19.85–20.10 s, every round ok, "complete" at the last byte, durable
   19.86–20.12 s (2026-12-11 11:20 AM PST, `~/apitorrent-bench-debug/files-apitorrent-parsync/`).
   rqbit, for comparison: client 18.4 s, durable (after the bench's `sync -f`) 18.5–20.6 s.
 - S2 over uTP (night 2): apitorrent and qBittorrent both level off at ~790 Mbit/s (5 s
   buckets) against 1,000 for rqbit and rTorrent over TCP. A 1 MiB advertised window allows
   ~88 Mbit/s at the 95 ms peer and ~150 at 55 ms; the four peers' caps add to ~840.
-  **7b5fe1e** raises apitorrent's uTP receive window to 4 MiB (and copies slices instead of
+  **ca85023** raises apitorrent's uTP receive window to 4 MiB (and copies slices instead of
   bytes). Debug run (2026-12-11 11:30 AM PST, unpinned, capture on, the build host
   `~/apitorrent-bench-debug/s2-utp4m/`): apitorrent 43.6–47.7 s (median 43.9; night 2
   52.1), uTP rate now levels off at ~950 Mbit/s, memory 176 MiB (night 2 156), 11.7 CPU
@@ -805,7 +805,7 @@ this version", never "can't".
   the first seconds.
   Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
   the rerun.
-- Night 2 reruns, pinned (2026-12-12 evening, 7b5fe1e, medians over 5 rounds):
+- Night 2 reruns, pinned (2026-12-12 evening, ca85023, medians over 5 rounds):
   S10-hybrid apitorrent 20.9 s (night 2: failed every round), beside qBittorrent 19.9,
   rTorrent 20.1, Deluge 23.1 (night 2). S3 apitorrent 20.9 s (19.9–22.9; night 2 224 s),
   beside Deluge 19.9, rTorrent 20.1, qBittorrent 20.2 (night 2) and rqbit 18.4 (rerun;
@@ -835,18 +835,18 @@ this version", never "can't".
 - S4 memory, read pool A/B (2026-12-12 10:00–10:35 PM PST, unpinned debug runs, new S4
   design: equalized TCP, 3 × 341 MiB; the build host `~/apitorrent-bench-debug/s4-nopool/` and
   `s4-pool/`): without the pool, anon peak 121–130 MiB, 67–90 MiB at the end, 5.7–5.9 CPU s;
-  with 4e3d1aa, 94–107 MiB, 22–34 MiB at the end, 5.0–5.1 CPU s; time the same (72.5–75.7
+  with 2ee82be, 94–107 MiB, 22–34 MiB at the end, 5.0–5.1 CPU s; time the same (72.5–75.7
   s). The old design's 235 MiB was half uTP. The rest matches the send budget: 24
-  connections (3 torrents × 8 peers) × 4 MiB. e373dc3 makes it half a second of the rate,
+  connections (3 torrents × 8 peers) × 4 MiB. 69a4649 makes it half a second of the rate,
   256 KiB to 1 MiB (libtorrent: 50%, at most 500 KiB). A/B (2026-12-12 11:00–11:45 PM
   PST, `~/apitorrent-bench-s4budget.sh`, `s4-pool-ootb/`, `s4-budget/`): equalized 40–43
   MiB peak (was 94–107 with the pool alone), 4.8 CPU s, 72.5–73.6 s; ootb (uTP, encryption
   default) 88–96 MiB (was 161–170), 75.5–78.1 s (was 76.6–79.6), ~85 CPU s either way. uTP
   seeding costs ~10.6 CPU s/GiB served, the same as Deluge and qBittorrent on libtorrent
-  (10.2–10.5 at night 2), against ~0.6 for TCP. On master: 5d84fd1 (pool) and 279d5f8
+  (10.2–10.5 at night 2), against ~0.6 for TCP. On master: 9fec673 (pool) and bea4935
   (budget), full checks passed on the build host.
 - uTP CPU profile (2026-12-12 9:20 PM PST; `sudo -n perf record -F 999` on apitorrentd for
-  20 s mid-transfer in round 4 of an unpinned S2 equalized debug cell, 7b5fe1e; the build host
+  20 s mid-transfer in round 4 of an unpinned S2 equalized debug cell, ca85023; the build host
   `~/apitorrent-bench-debug/perf-s2/perf-r4.data`, symbols via `--symfs=symfs`): 68% kernel,
   17% apitorrentd, 7.5% libc, 2.4% vdso. In apitorrentd: SHA-1 3.3%, the picker's scan of
   partial pieces (`pick_inner` iterating a `HashMap<u32, Partial>`) 1.8%, uTP
@@ -868,15 +868,15 @@ this version", never "can't".
   waiting calls oldest first, one per alert; Deluge sets the alert queue to 10,000, and
   10,000 torrents announcing at once overflow it and drop that alert. Deluge's own UIs
   poll again and get answered; our harness sent one call and had no RPC timeout. Fixed in
-  d46525d: the adapter asks again after 5 s and takes the first answer to any of its
+  b58edff: the adapter asks again after 5 s and takes the first answer to any of its
   waiting calls (each answer is built when its alert arrives), logging each re-ask, and
   every Deluge RPC call fails after 120 s. Night 4 was stopped by PID (pinning reverted by
   the trap), and the abandoned attempt is recorded as a failed r0 attempt. Say in
   METHODOLOGY.md that the Deluge adapter polls this way, and how often it had to.
-  A verify run of d46525d (unpinned, `~/apitorrent-bench-debug/deluge10k/`) passed 8/8 but
+  A verify run of b58edff (unpinned, `~/apitorrent-bench-debug/deluge10k/`) passed 8/8 but
   put a 5.3 s sample in the measured list latency in 7 of 8 rounds: once an alert is
   dropped, each alert answers the call before the one that asked, so the first list call
-  got the leftover status call's answer. fb7fd39 takes any waiting call's answer, asks
+  got the leftover status call's answer. d226b85 takes any waiting call's answer, asks
   again at once when the keys differ (Deluge answers from its 1.5 s cache), and asks again
   after 2 s (the harness's own poll interval at 10k) instead of 5. Verify run
   (`deluge10k-2/`, 2026-12-13 5:17–6:15 AM PST): 8/8 ok, list p50 182–189 ms, max 221–484
@@ -884,7 +884,7 @@ this version", never "can't".
   4–6 s in a row right after start, while libtorrent's alert queue is full, so the all-ready
   time is Deluge's own. Night 4 restarted 2026-12-13 6:18 AM PST (hung log kept as
   `~/apitorrent-bench-night4-hung.log`).
-- S4 rerun in the new design (2026-12-13, `2026-12-13-s4`, fb7fd39, pinned; 5
+- S4 rerun in the new design (2026-12-13, `2026-12-13-s4`, d226b85, pinned; 5
   measured rounds; median):
   - Equalized (TCP) ext4: apitorrent 72.6 s, 0.62 CPU s/GiB, 40.6 MiB anon peak; Deluge
     73.2 s, 1.53, 52.9 MiB; qBittorrent 74.5 s, 1.42, 21.1 MiB; rTorrent 73.2 s, 0.48,
@@ -898,7 +898,7 @@ this version", never "can't".
     three r2 attempts failed about 45 s in with only `The operation timed out.` (a 30 s API
     fetch timeout), and the harness gave up on the cell for the rest of the run. Its
     equalized runs are normal (77–82 s). qBittorrent ootb also had one slow round (r3,
-    143 s). acf5ce4 makes API timeouts name the call and node. Debug runs (unpinned,
+    143 s). 828709f makes API timeouts name the call and node. Debug runs (unpinned,
     2026-12-13 12:33–1:39 PM PST, `~/apitorrent-bench-debug/s4-tr-ootb/` and
     `s4-tr-ootb2/`) failed 6 of 6 the same way: `transmission torrent-get at
     http://10.78.0.10:9091/transmission/rpc: The operation timed out.`, the seeder's own
@@ -909,7 +909,7 @@ this version", never "can't".
     and RPC requests wait behind it. That is Transmission's behavior, not a harness fault,
     but the harness made it fatal, and it also polled seeder, then leechers, in turn, so a
     slow seeder answer delayed noticing the leechers finish (r0 and r1 at 119 and 150 s
-    may be inflated). 90dc5bc polls the seeder on its own loop: timeouts are logged and
+    may be inflated). 7e695e4 polls the seeder on its own loop: timeouts are logged and
     counted (`peaks.statusTimeouts`), other errors still fail, one answered call after the
     transfer checks for errors, the call times go in `statusMs`, and the summary shows the
     slowest answer (`seederStatusMaxMs`). Verify run (unpinned, 2:41–3:05 PM PST,
@@ -920,7 +920,7 @@ this version", never "can't".
     1:42–2:02 PM PST): 6 of 6 ok**, 170 s median (165–171), slowest status answer 21.3 s,
     2 status timeouts over the 6 rounds. That cell is the one the report uses.
 - **Night 4 (2026-12-14) stuck building apitorrent's 10k loaded template (harness bug,
-  fixed in de679b3).** The adds finished 6:03 AM PST; the API listed all 10,000 torrents
+  fixed in 2773eef).** The adds finished 6:03 AM PST; the API listed all 10,000 torrents
   seeding with progress 1 (checked by signing in as the bench user), but the harness sat
   silent for 35 min with no API traffic (15 s tcpdump on :8742: 0 packets). It was in the
   wait-for-quiet loop before the template's graceful stop: its 120 s cap compared against
@@ -931,7 +931,7 @@ this version", never "can't".
   (the cgroup read in that loop). Now: 2 s windows, break when the window averages ≤ 0.1
   cores, at most 120 s, and log when it gives up. (apitorrent's 0.08 cores idle at 10k is
   for S5's idle numbers to show; the 1k template went quiet fine.)
-- **Rebuilds changed the apitorrent image ID with every layer cached (fixed in 52d87c4).**
+- **Rebuilds changed the apitorrent image ID with every layer cached (fixed in af27bd4).**
   The restart refused to resume: `apitorrent-bench/apitorrent changed since this suite
   started (sha256:5f1c4df0… -> sha256:69ceb032…)`. 69ceb032's config says created
   2026-12-12 10:14 PM PST, the same build as 2026-12-13's f57d58a7: only the BuildKit
@@ -948,7 +948,7 @@ this version", never "can't".
   (`link_from_library`, `library_sources` in `crates/apitorrent-core/src/lib.rs`) and asks
   each candidate's actor for its have-bitfield, one round trip each. The loaded-10k
   fixture is 10,000 single 64 KiB files, so every torrent is a candidate and the n-th add
-  makes n−1 round trips (O(n²) overall). **Fixed in a3db820, on master as 2ec2d90** (approved 2026-12-14, "yes,
+  makes n−1 round trips (O(n²) overall). **Fixed in c170adf, on master as c6de9ad** (approved 2026-12-14, "yes,
   go ahead with the add-speed fix"): `library::Prefilter` rules out, from metadata, any
   candidate with the same piece length and alignment where none of the pieces the check
   would read has the new torrent's v1 hash (exact for those: a complete file holds what
@@ -965,7 +965,7 @@ this version", never "can't".
   rerun (open question 6). The first full suite run with it hit a race in
   `library_folder_files_are_reused_and_never_modified` (reuse is recorded on the 1 s
   refresh, which can come after the torrent shows as seeding; 12 runs alone passed);
-  the test now waits for the record (db9eefb, on master as 5395ed7).
+  the test now waits for the record (8423ba1, on master as b2139cf).
 - **apitorrent idles at 7.5% of a core and 3,829 wakeups/s with 10,000 torrents seeding
   (night 4 S5-10k);** Transmission 0.84% and 61/s, qBittorrent 0.82% and 422/s. Fixed
   2026-12-14 (branch commit below): with the `scale` example at 10,000 seeding torrents
@@ -982,22 +982,22 @@ this version", never "can't".
   `idle-profile.sh`, `idle-switches.sh` (session scratchpad; perf stat/record via
   `sudo -n perf`). One shutdown of 10k took exactly 30.0 s, the next seven 5.9–8.6 s;
   not reproduced, possibly the port-mapping removal; watch for it in the rerun.
-  Branch 1a9b1ad; on master as **6434ba6**, which also rebuilds a summary when its
+  Branch 66cc0a4; on master as **5689470**, which also rebuilds a summary when its
   seeding time reaches a new minute or the library supplied more of it (master's
-  summaries carry both since 9e40b93, which this branch lacks). Measured on 6434ba6:
+  summaries carry both since a9cf171, which this branch lacks). Measured on 5689470:
   1.11% of a core and 16 switches/s over 150 s of steady idle at 10k.
 - **With a soft limit of 1,024 open files, complete torrents past ~1,009 show as
-  Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c7f37e7).
-  **Fixed on master in ad00fa7** (the user, 2026-12-15: "yes"): every torrent kept its
+  Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c850502).
+  **Fixed on master in 2275519** (the user, 2026-12-15: "yes"): every torrent kept its
   files open, and the check took the open error for missing data. Files and part stores
   now open through a session-wide LRU pool (`max_open_files` 512, at most a quarter of
   the soft limit); a check fails loudly on errors other than a missing or short file;
   apitorrentd and the desktop app raise the soft limit to the hard one. With
   `ulimit -n 1024` on the build host the scale example's 1,500 and 10,000 torrents all seed
   (10k: all seeding 0.6 s after the adds). Not in tonight's rerun (the clone stays at
-  59478eb); merge master into this branch after it.
+  36e080a); merge master into this branch after it.
 - **Shutdown and crash safety** (the user, 2026-12-15: "do them all"), on master in
-  5625ca6 and d802577: a stop finishes the piece writes under way, saves the blocks of
+  926822f and 84b6eae: a stop finishes the piece writes under way, saves the blocks of
   started pieces beside the part store (the next start downloads only the rest), and
   flushes, all torrents at once within 20 s, then saves resume state from the final
   pieces; periodic resume saves record only flushed pieces (power cut safe);
@@ -1149,21 +1149,21 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
    failed). So the Transmission-seeder failure was the same reference-leecher problem.
    Recommendation:
    adopt all of Neon's picks, rerun every client's S4 cells in night 4. Answered
-   2026-12-12 ("Yes"): done in cfcabe6; night 4 reruns all S4 cells.
+   2026-12-12 ("Yes"): done in c141243; night 4 reruns all S4 cells.
 5. Answered 2026-12-12 ("Yes"): `sudo -n perf record` on the build host approved; done
    (Findings, uTP CPU profile).
 6. The nights ran different apitorrent builds (the clone's commit per summary: night 1
-   23d40f1, night 2 09da82f, night 3 7b5fe1e). Recommendation: once the speed fixes settle, rerun every apitorrent
+   7441096, night 2 bffeabd, night 3 ca85023). Recommendation: once the speed fixes settle, rerun every apitorrent
    cell at one commit in its own pinned slot, and the report's tables use that build.
    **Answered 2026-12-14 ("your rec is fine"):** first fix apitorrent's idle cost at 10k
    (7.5% of a core, 3,829 wakeups/s; Findings), then the final apitorrent rerun starting
-   4 AM PST the night after that lands. Idle fix landed 2026-12-14 (6434ba6), so the
-   rerun starts 2026-12-15 4:00 AM PST at master 6434ba6 or later. **Scheduled** on
+   4 AM PST the night after that lands. Idle fix landed 2026-12-14 (5689470), so the
+   rerun starts 2026-12-15 4:00 AM PST at master 5689470 or later. **Scheduled** on
    the build host 2026-12-14 7:40 PM PST (PID 4111475: `sleep` then
    `~/apitorrent-bench-wait-start.sh`, deadline 10:00 AM PST, wait log
    `~/apitorrent-bench-final-wait.log`, night log `~/apitorrent-bench-final.log`). The bench
-   clone is at 1d07d28, this branch with origin/master merged in, so the build's source is
-   exactly master 6434ba6 (`git diff origin/master -- crates/*/src web/src Cargo.lock` is
+   clone is at 45ac810, this branch with origin/master merged in, so the build's source is
+   exactly master 5689470 (`git diff origin/master -- crates/*/src web/src Cargo.lock` is
    empty). `~/apitorrent-bench-night.sh` now takes `ONLY=<regex>` for the main suite. Runs
    every apitorrent cell (29: night1 11, night2 9, night3 8, night4 1) into
    `bench/results/2026-12-15-apitorrent-night{1,2,3,4}`, with pinning as before.
@@ -1172,9 +1172,9 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
    for the core database, SQLite's suggested setting with WAL: the database stays
    consistent after power loss, an app crash loses nothing, and an OS crash or power loss
    can lose only the changes since the last checkpoint. Keep FULL for `auth.db` and the
-   plugin store. Answered 2026-12-12 ("Yes"): done, 8acbd6c on this branch, ac175e4 on
+   plugin store. Answered 2026-12-12 ("Yes"): done, c5a08d8 on this branch, 0bb8e2d on
    master.
-8. Answered 2026-12-12 ("Yes"): the S4 memory work comes next. Fixed read pool 4e3d1aa
+8. Answered 2026-12-12 ("Yes"): the S4 memory work comes next. Fixed read pool 2ee82be
    on this branch (not on master until the A/B shows it helps); A/B queued on the build host
    (`~/apitorrent-bench-s4mem.sh`, results `~/apitorrent-bench-debug/s4-nopool/` and
    `s4-pool/`).
@@ -1188,7 +1188,7 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Answered 2026-12-21: yes, with step 8's rerun.
 
-12. Answered 2026-12-21 (yes): step 8b. Was: rerun again on a quiet night, at then-current master (it has 1a9c55e9), with rqbit's S5? Recommendation:
+12. Answered 2026-12-21 (yes): step 8b. Was: rerun again on a quiet night, at then-current master (it has b040a32b), with rqbit's S5? Recommendation:
     yes, with the heavy jobs on the build host paused for that night, and the runner changed to wait
     between runs while the host is busy. Needs the user's yes for that night's pinning.
 

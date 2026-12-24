@@ -76,13 +76,13 @@ at startup and expire after ~10 minutes").
   link each time, password refused, passkey sign-in afterwards, no permission → 403);
   enroll page, approval checkbox, app Account page button, desktop `browser_sign_in`.
   Clippy clean (workspace on the build host, desktop locally), web typecheck and tests pass.
-- [x] Deployed `f4d476d` to the seedbox with the user's yes (2026-11-14 1:36 AM PST, 09:36Z; auth
+- [x] Deployed `baef131` to the seedbox with the user's yes (2026-11-14 1:36 AM PST, 09:36Z; auth
   migration 6 ran). Registered this PC (account permission, all spaces)
   with a `register-device` token over HTTPS, stored the credential in Credential Manager
   (service `apitorrent-desktop`, key `profile:<id>:api-token`, same keyring 4.2.0 as the
   app) and wrote `%APPDATA%\apitorrent\config\desktop\profiles.json` (there was none);
   the new app (`target/desktop-next`) signed in at 1:38 AM PST (09:38Z).
-- [x] Deployed `bca57c2` (stricter Deluge take-over) to the seedbox with the user's yes
+- [x] Deployed `e6090d6` (stricter Deluge take-over) to the seedbox with the user's yes
   (2026-11-14 9:42 AM PST, 17:42Z). Both Deluge daemons listen dual-stack (`*:58846`,
   `*:58847`), so `::1` reaches `delugex`.
 - [x] 2026-11-14 1:43 PM PST (21:43Z): the app was a black window. A release build of

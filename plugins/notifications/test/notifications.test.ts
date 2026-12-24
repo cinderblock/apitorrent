@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
-import type { Email, PluginManifest, TorrentSummary } from "@apitorrent/plugin-sdk";
+import type { DownloadSummary, Email, PluginManifest, TorrentSummary } from "@apitorrent/plugin-sdk";
 import { ApitorrentError, createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import manifestJson from "../manifest.json";
@@ -68,6 +68,22 @@ const added = (over?: Partial<TorrentSummary>) => ({ type: "torrent.added", torr
 const finished = (over?: Partial<TorrentSummary>) => ({ type: "torrent.finished", torrent: torrent(over) }) as const;
 const failed = (error: string, over?: Partial<TorrentSummary>) =>
   ({ type: "torrent.stateChanged", previous: "downloading", torrent: torrent({ state: "error", error, ...over }) }) as const;
+
+const file = (over: Partial<DownloadSummary> = {}): DownloadSummary =>
+  ({
+    id: "f1",
+    space: 1,
+    name: "disk.img",
+    host: "files.example",
+    state: "complete",
+    problem: null,
+    message: null,
+    size: 2_000_000,
+    label: null,
+    tags: [],
+    savePath: "/downloads",
+    ...over,
+  }) as DownloadSummary;
 
 interface Sent {
   host: string;
@@ -224,6 +240,38 @@ test("only the chosen events are sent", async () => {
   await Bun.sleep(20);
   expect(sent.map((s) => s.body.event)).toEqual(["finished", "error", "added"]);
   expect(sent[1]!.body.message).toBe("ubuntu-26.04.iso: disk full");
+});
+
+test("a file from a link is told like a torrent", async () => {
+  const { host, sent, until } = await setup({ webhookUrl: HOOK, onAdded: true });
+  await host.emit({ type: "download.added", download: file({ state: "queued", size: null }) });
+  await host.emit({ type: "download.finished", download: file() });
+  await host.emit({
+    type: "download.failed",
+    download: file({ state: "error", problem: "needsLogin", message: "the server answered HTTP 401 Unauthorized" }),
+  });
+  await until(3);
+  expect(sent.map((s) => [s.body.event, s.body.title, s.body.message])).toEqual([
+    ["added", "Download added", "disk.img"],
+    ["finished", "Download finished", "disk.img (2.0 MB)"],
+    ["error", "Download error", "disk.img: the credentials for files.example are missing or no longer work"],
+  ]);
+  expect(sent[1]!.body.torrent).toBeNull();
+  expect(sent[1]!.body.file).toEqual({
+    id: "f1",
+    name: "disk.img",
+    host: "files.example",
+    size: 2_000_000,
+    label: null,
+    tags: [],
+    savePath: "/downloads",
+    error: null,
+  });
+
+  const about = (notice: Partial<Notice>): Notice => ({ kind: "finished", time: 0, torrent: null, ...notice });
+  const both = [about({ torrent: torrent() }), about({ file: file() })];
+  expect(compose(both).title).toBe("2 downloads finished");
+  expect(compose([both[0]!, about({ kind: "added", file: file() })]).title).toBe("2 download updates");
 });
 
 test("nothing is sent when nothing is set up", async () => {

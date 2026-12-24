@@ -10,7 +10,7 @@ Delegated stream from `plans/apitorrent-bootstrap.md`.
 ## Environment / context
 
 - Worktree `C:\Users\camer\.t3\worktrees\apitorrent\t3-ae0674d1`, branch `t3/ae0674d1`
-  (off `0f4d23b`). Local only: never push, never add a remote. The main thread
+  (off `acd6412`). Local only: never push, never add a remote. The main thread
   cherry-picks onto `master`, where the plugin host and the desktop app are being built at
   the same time, so changes to shared files stay small (`apitorrentd/src/main.rs`,
   `apitorrent-server/src/lib.rs`, the root `Cargo.toml`, `web/src/**`).

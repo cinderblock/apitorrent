@@ -17,7 +17,9 @@ use tokio::sync::{Semaphore, broadcast};
 
 use apitorrent_plugin_api::AppEvent;
 use apitorrent_types::TorrentSummary;
+use apitorrent_types::downloads::DownloadSummary;
 use apitorrent_types::programs::ProgramsStatus;
+use apitorrent_types::spaces::SpaceId;
 
 use crate::{Core, events};
 
@@ -117,8 +119,70 @@ pub struct Programs {
     pub on_finished: Option<Program>,
 }
 
-/// What a program learns about the torrent.
-fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, String); 11] {
+/// The torrent or the file from a link that a program runs for.
+struct Subject {
+    kind: &'static str,
+    space: SpaceId,
+    id: String,
+    name: String,
+    save_path: String,
+    path: String,
+    label: Option<String>,
+    tags: Vec<String>,
+    size: u64,
+    info_hash_v1: Option<String>,
+    info_hash_v2: Option<String>,
+}
+
+fn joined(folder: &str, name: &str) -> String {
+    let path = Path::new(folder).join(name);
+    path.to_string_lossy().into_owned()
+}
+
+impl From<TorrentSummary> for Subject {
+    fn from(t: TorrentSummary) -> Self {
+        let path = match t.root.as_ref().unwrap_or(&t.name).as_str() {
+            "" => t.save_path.clone(),
+            root => joined(&t.save_path, root),
+        };
+        Self {
+            kind: "torrent",
+            space: t.space,
+            id: t.id,
+            name: t.name,
+            save_path: t.save_path,
+            path,
+            label: t.label,
+            tags: t.tags,
+            size: t.size,
+            info_hash_v1: t.info_hash_v1,
+            info_hash_v2: t.info_hash_v2,
+        }
+    }
+}
+
+impl From<DownloadSummary> for Subject {
+    fn from(d: DownloadSummary) -> Self {
+        Self {
+            kind: "file",
+            space: d.space,
+            path: joined(&d.save_path, &d.name),
+            id: d.id,
+            name: d.name,
+            save_path: d.save_path,
+            label: d.label,
+            tags: d.tags,
+            // Unknown until the server says it.
+            size: d.size.unwrap_or_default(),
+            info_hash_v1: None,
+            info_hash_v2: None,
+        }
+    }
+}
+
+/// What a program learns about it. A file has the torrents' variables, so that one script does
+/// for both.
+fn variables(event: &str, space: String, t: &Subject) -> [(&'static str, String); 12] {
     // Systems can't pass a NUL in a variable.
     let clean = |s: &str| s.replace('\0', "");
     let mut name = clean(&t.name);
@@ -127,20 +191,14 @@ fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, 
         name.truncate(cut.unwrap_or_default());
     }
     let or_empty = |v: &Option<String>| clean(v.as_deref().unwrap_or_default());
-    let path = match t.root.as_ref().unwrap_or(&t.name).as_str() {
-        "" => t.save_path.clone(),
-        root => Path::new(&t.save_path)
-            .join(root)
-            .to_string_lossy()
-            .into_owned(),
-    };
     [
         ("APITORRENT_EVENT", event.to_owned()),
         ("APITORRENT_SPACE", space),
+        ("APITORRENT_KIND", t.kind.to_owned()),
         ("APITORRENT_TORRENT_ID", t.id.clone()),
         ("APITORRENT_TORRENT_NAME", name),
         ("APITORRENT_TORRENT_SAVE_PATH", clean(&t.save_path)),
-        ("APITORRENT_TORRENT_PATH", clean(&path)),
+        ("APITORRENT_TORRENT_PATH", clean(&t.path)),
         ("APITORRENT_TORRENT_LABEL", or_empty(&t.label)),
         ("APITORRENT_TORRENT_TAGS", clean(&t.tags.join(","))),
         ("APITORRENT_TORRENT_SIZE", t.size.to_string()),
@@ -149,8 +207,8 @@ fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, 
     ]
 }
 
-/// Run it for one torrent and wait for it to end. Its output goes to the daemon's.
-async fn run(program: Program, event: &'static str, space: String, torrent: TorrentSummary) {
+/// Run it for one torrent or file and wait for it to end. Its output goes to the daemon's.
+async fn run(program: Program, event: &'static str, space: String, subject: Subject) {
     let mut cmd = tokio::process::Command::new(&program.path);
     // The daemon's own options aren't the program's business.
     for (key, _) in std::env::vars_os() {
@@ -159,7 +217,7 @@ async fn run(program: Program, event: &'static str, space: String, torrent: Torr
         }
     }
     cmd.args(&program.args)
-        .envs(variables(event, space, &torrent))
+        .envs(variables(event, space, &subject))
         .stdin(Stdio::null());
     #[cfg(windows)]
     {
@@ -168,15 +226,16 @@ async fn run(program: Program, event: &'static str, space: String, torrent: Torr
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let path = program.path.display();
+    let (kind, id) = (subject.kind, &subject.id);
     match cmd.status().await {
         Ok(status) if status.success() => {
-            tracing::info!(torrent = %torrent.id, program = %path, "ran the program for a torrent that was {event}");
+            tracing::info!(%id, program = %path, "ran the program for a {kind} that was {event}");
         }
         Ok(status) => {
-            tracing::warn!(torrent = %torrent.id, program = %path, %status, "the program for a torrent that was {event} failed");
+            tracing::warn!(%id, program = %path, %status, "the program for a {kind} that was {event} failed");
         }
         Err(e) => {
-            tracing::error!(torrent = %torrent.id, program = %path, error = %e, "could not run the program for a torrent that was {event}");
+            tracing::error!(%id, program = %path, error = %e, "could not run the program for a {kind} that was {event}");
         }
     }
 }
@@ -184,19 +243,25 @@ async fn run(program: Program, event: &'static str, space: String, torrent: Torr
 async fn follow(core: Core, programs: Programs, mut events: broadcast::Receiver<AppEvent>) {
     let slots = Arc::new(Semaphore::new(AT_ONCE));
     loop {
-        let (program, event, torrent) = match events.recv().await {
+        let (program, event, subject): (_, _, Subject) = match events.recv().await {
             // Torrents brought over from another client aren't news.
             Ok(AppEvent::TorrentAdded { torrent }) if torrent.imported_at.is_none() => {
-                (&programs.on_added, "added", torrent)
+                (&programs.on_added, "added", torrent.into())
             }
             Ok(AppEvent::TorrentFinished { torrent }) => {
-                (&programs.on_finished, "finished", torrent)
+                (&programs.on_finished, "finished", torrent.into())
+            }
+            Ok(AppEvent::DownloadAdded { download }) => {
+                (&programs.on_added, "added", download.into())
+            }
+            Ok(AppEvent::DownloadFinished { download }) => {
+                (&programs.on_finished, "finished", download.into())
             }
             Ok(_) => continue,
             Err(broadcast::error::RecvError::Lagged(missed)) => {
                 tracing::error!(
                     missed,
-                    "too much happened at once: no program ran for some torrents"
+                    "too much happened at once: no program ran for some downloads"
                 );
                 continue;
             }
@@ -208,13 +273,13 @@ async fn follow(core: Core, programs: Programs, mut events: broadcast::Receiver<
         let space = core
             .spaces()
             .into_iter()
-            .find(|s| s.id == torrent.space)
+            .find(|s| s.id == subject.space)
             .map(|s| s.slug)
             .unwrap_or_default();
         let slots = slots.clone();
         tokio::spawn(async move {
             let _slot = slots.acquire_owned().await;
-            run(program, event, space, torrent).await;
+            run(program, event, space, subject).await;
         });
     }
 }
@@ -252,6 +317,7 @@ mod tests {
     use super::*;
     use crate::events::tests::summary;
     use apitorrent_types::TorrentState;
+    use apitorrent_types::downloads::DownloadState;
 
     #[cfg(windows)]
     const ROOT: &str = "C:\\";
@@ -307,7 +373,7 @@ mod tests {
                 name: name.to_owned(),
                 ..summary(TorrentState::Seeding, None)
             };
-            variables("added", "default".into(), &t)
+            variables("added", "default".into(), &t.into())
                 .into_iter()
                 .find(|(k, _)| *k == "APITORRENT_TORRENT_NAME")
                 .unwrap()
@@ -316,5 +382,45 @@ mod tests {
         assert_eq!(named("$(id); `id` \"%PATH%\""), "$(id); `id` \"%PATH%\"");
         assert_eq!(named("a\0b"), "ab");
         assert_eq!(named(&"é".repeat(MAX_NAME)).len(), MAX_NAME);
+    }
+
+    #[test]
+    fn a_file_has_the_same_variables() {
+        let file = DownloadSummary {
+            id: "0f".into(),
+            space: 1,
+            name: "a (2).iso".into(),
+            host: "files.example".into(),
+            state: DownloadState::Complete,
+            problem: None,
+            message: None,
+            size: Some(5),
+            done: 5,
+            download_rate: 0,
+            save_path: format!("{ROOT}files"),
+            label: Some("iso".into()),
+            tags: vec!["new".into(), "x".into()],
+            queue_position: 0,
+            forced: false,
+            rate_limit: 0,
+            added_at: 0,
+            completed_at: Some(1),
+        };
+        let told: std::collections::BTreeMap<_, _> =
+            variables("finished", "default".into(), &file.into())
+                .into_iter()
+                .collect();
+        let path = Path::new(ROOT).join("files").join("a (2).iso");
+        for (name, value) in [
+            ("APITORRENT_KIND", "file"),
+            ("APITORRENT_TORRENT_ID", "0f"),
+            ("APITORRENT_TORRENT_PATH", path.to_str().unwrap()),
+            ("APITORRENT_TORRENT_LABEL", "iso"),
+            ("APITORRENT_TORRENT_TAGS", "new,x"),
+            ("APITORRENT_TORRENT_SIZE", "5"),
+            ("APITORRENT_TORRENT_INFO_HASH_V1", ""),
+        ] {
+            assert_eq!(told[name], value, "{name}");
+        }
     }
 }

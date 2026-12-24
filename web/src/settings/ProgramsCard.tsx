@@ -27,19 +27,19 @@ export function ProgramsView({ programs, error }: { programs: ProgramsStatus | n
       title={t`Programs`}
       description={
         <Trans>
-          Programs the server runs when a torrent is added or finishes. They are set when it is started, with <code>--on-added</code> and{" "}
+          Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <code>--on-added</code> and{" "}
           <code>--on-finished</code>, and can&apos;t be changed from the web UI or the API. Their arguments aren&apos;t shown.
         </Trans>
       }
     >
       {error && <p className="error-text">{error}</p>}
       {programs?.onAdded && (
-        <SettingRow label={t`When a torrent is added`} wide>
+        <SettingRow label={t`When a download is added`} wide>
           <code>{programs.onAdded}</code>
         </SettingRow>
       )}
       {programs?.onFinished && (
-        <SettingRow label={t`When a torrent finishes`} wide>
+        <SettingRow label={t`When a download finishes`} wide>
           <code>{programs.onFinished}</code>
         </SettingRow>
       )}

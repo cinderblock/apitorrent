@@ -9777,7 +9777,7 @@ msgid "Programs"
 msgstr ""
 
 #: src/settings/ProgramsCard.tsx
-msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgid "Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -14447,6 +14447,14 @@ msgstr ""
 msgid "When"
 msgstr ""
 
+#: src/settings/ProgramsCard.tsx
+msgid "When a download finishes"
+msgstr ""
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a download is added"
+msgstr ""
+
 #: src/settings/MediaCards.tsx
 msgid "When a film or song starts playing, this server downloads all of it as fast as it can, and the TV plays the copy. Once the file finishes downloading, it plays to the end even if the other server is unreachable, and you can start it again from the same folder on the TV."
 msgstr ""
@@ -14461,14 +14469,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "When a newer version finishes downloading"
-msgstr ""
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent finishes"
-msgstr ""
-
-#: src/settings/ProgramsCard.tsx
-msgid "When a torrent is added"
 msgstr ""
 
 #: src/settings/ServerSections.tsx

@@ -657,6 +657,7 @@ async fn schedules_events_and_roles() {
             api.schedule.every('tick', 50, () => { ticks++; });
             api.events.on('torrent.finished', (e) => events.push(e.torrent.id));
             api.events.on('*', (e) => events.push(e.type));
+            for (const what of ['added', 'finished', 'failed']) api.events.on(`download.${what}`, () => {});
             api.roles.provide('source', { candidates(limit) { return [{ id: 'c1', limit }]; } });
             api.http.route('GET', '/probe', () => ({ ticks, events }));
         } };"

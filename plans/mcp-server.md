@@ -76,7 +76,7 @@ API's own sign-in and permissions. Off until a server admin turns it on.
 
 ## Progress
 
-- [x] Token purpose (shared with step 23): 6df76470
+- [x] Token purpose (shared with step 23): 5d0b2cdb
 - [x] `/mcp`, its setting, and the tools
 - [x] `apitorrent mcp`
 - [x] Settings and Account page, in every language
