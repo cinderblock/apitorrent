@@ -112,8 +112,8 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 4. The decision as a pure function, with tests. It only logs what it would do.
 - [x] 5a. The switch, behind a setting that is off, with loopback tests that it succeeds and that
       a refused TCP connection changes nothing.
-- [ ] 5b. The outcome remembered per address, and the other loopback tests of the switch. **Next.**
-- [ ] 6. Real clients in a build server slot. Go or stop.
+- [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
+- [ ] 6. Real clients in a build server slot. Go or stop. **Next.**
 - [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
 - [ ] 8. Idea 2: profile the current build. Go or stop.
 - [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
@@ -153,11 +153,21 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
     on uTP.
   - The next peer waits until the last one that moved is unchoked again or gone.
   - The moved peer keeps its connection slot and its totals. It isn't moved again
-    (`Peer.moved`), but a later connection to the same address may be, until step 5b.
+    (`Peer.moved`), and neither is a later connection to the same address (step 5b).
   - After the peer acknowledges the close, we wait 100 ms more before the handshake. Its uTP layer
     acknowledges before its torrent has dropped the old connection.
-- **For step 5b:** a peer that refuses us as a duplicate answers our handshake and then closes. That
-  isn't a failed handshake, so it takes the usual 10 s wait today. It should go back to uTP at once.
+- Step 5b remembers how the move went, per address and torrent (`tcp_tries`, 2,000 at most; when it
+  is full, no more peers move). A network change forgets it.
+  - The rate over uTP (the mean of the last 5 s before the move) is compared with 5 s over TCP, after
+    5 s to warm up. It starts over if the peer chokes us or a download limit applies.
+  - 1.25 times as fast or more: the next dial tries TCP first, but only while we download.
+  - No faster, or unreachable: later connections to that address aren't watched.
+  - A peer that shakes hands over TCP and closes before it sends any piece data counts as unreachable,
+    and is dialed again at once, uTP first.
+- In the loopback test of a network change, the seeder has to drop its old uTP connection by hand.
+  Without that, the leecher wasn't connected again within 30 s. Likely cause, not traced: the old
+  connection only falls silent, and the leecher comes back from the same address, so it is refused
+  as a duplicate.
 - libtorrent 2.0.11 looks for duplicates by IP address in `new_connection`. An open TCP connection
   with no handshake shouldn't count as one, because the peer doesn't know its torrent yet.
 - Transmission makes a new peer record for each inbound connection when its handshake ends. It

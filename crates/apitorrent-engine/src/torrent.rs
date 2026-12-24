@@ -1201,6 +1201,8 @@ struct Peer {
     holepunched: bool,
     /// Moved here from uTP, or tried to: it isn't moved again.
     moved: bool,
+    /// Compares TCP with what uTP did before the move.
+    trial: Option<to_tcp::Trial>,
     /// The entry this connection belongs to.
     entry: EntryKey,
     on: On,
@@ -1280,6 +1282,7 @@ impl Peer {
             outbound,
             holepunched: false,
             moved: false,
+            trial: None,
             entry,
             on,
             task: None,
@@ -1503,6 +1506,8 @@ pub(crate) struct TorrentActor {
     by_hand: HashMap<PeerAddr, oneshot::Sender<Result<(), String>>>,
     /// The peer that moves from uTP to TCP now.
     to_tcp: Option<to_tcp::Move>,
+    /// How moving to TCP went, so that each address is tried once.
+    tcp_tries: HashMap<PeerAddr, to_tcp::Outcome>,
     /// What PEX said about candidates' uTP support, until they are dialed.
     utp_hints: HashMap<SocketAddr, peer::UtpHint>,
     /// Candidates to dial on one uplink, by its id: a holepunch works only from the address the
@@ -1762,6 +1767,7 @@ impl TorrentActor {
             candidates: VecDeque::new(),
             by_hand: HashMap::new(),
             to_tcp: None,
+            tcp_tries: HashMap::new(),
             utp_hints: HashMap::new(),
             dial_on: HashMap::new(),
             introducers: HashMap::new(),
@@ -3756,6 +3762,13 @@ impl TorrentActor {
                 peer.holepunched = hint == peer::UtpHint::Only;
                 self.dial_on.remove(&addr);
             }
+            // Only for a download: uploads stay on uTP.
+            if !complete
+                && hint != peer::UtpHint::Only
+                && self.tcp_tries.get(&addr) == Some(&to_tcp::Outcome::Faster)
+            {
+                hint = peer::UtpHint::No;
+            }
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
             let task = tokio::spawn(peer::run_outbound(
                 addr,
@@ -3894,6 +3907,8 @@ impl TorrentActor {
         self.close_peers(&stale);
         self.retry_at.clear();
         self.dial_on.clear();
+        // Another network may do better, or worse.
+        self.tcp_tries.clear();
         self.announce();
         self.connect_more();
         self.publish_stats();
@@ -4038,6 +4053,7 @@ impl TorrentActor {
                         && link.utp.is_some()
                         && !p.holepunched
                         && !p.moved
+                        && !self.tcp_tries.contains_key(&p.addr)
                         && self.torrent.info.ssl_cert.is_none();
                     p.watch = could_move.then(Box::default);
                     p.link = link;
@@ -4046,6 +4062,7 @@ impl TorrentActor {
                         let _ = waiting.send(Ok(()));
                     }
                 }
+                self.move_answered(key);
                 self.on_ready(key, reserved, peer_id, tx);
             }
             PeerEvent::Message(m) => {
@@ -4068,20 +4085,28 @@ impl TorrentActor {
                 if self.finish_move(key) {
                     return;
                 }
+                let refused = self.move_failed(key);
                 if let Some(p) = self.peers.get(&key) {
                     tracing::debug!(key, addr = %p.addr, %reason, "peer closed");
                     if p.outbound && p.addr.dialable() {
                         if let Some(waiting) = self.by_hand.remove(&p.addr) {
                             let _ = waiting.send(Err(reason));
                         }
-                        // Never reached: back off longer than after a normal close.
-                        let wait = if p.tx.is_none() {
-                            RETRY_AFTER
+                        let candidate = (p.addr.clone(), Some(p.entry));
+                        if refused {
+                            // It was fine with uTP, so back to that at once.
+                            self.retry_at.remove(&p.addr);
+                            self.candidates.push_front(candidate);
                         } else {
-                            RECONNECT_AFTER
-                        };
-                        self.retry_at.insert(p.addr.clone(), Instant::now() + wait);
-                        self.candidates.push_back((p.addr.clone(), Some(p.entry)));
+                            // Never reached: back off longer than after a normal close.
+                            let wait = if p.tx.is_none() {
+                                RETRY_AFTER
+                            } else {
+                                RECONNECT_AFTER
+                            };
+                            self.retry_at.insert(p.addr.clone(), Instant::now() + wait);
+                            self.candidates.push_back(candidate);
+                        }
                     }
                 }
                 let unreached = self
@@ -5849,6 +5874,7 @@ impl TorrentActor {
             peer.last_up = peer.uploaded;
         }
         self.continue_move();
+        self.judge_moves();
         self.watch_utp();
         if self.ticks.is_multiple_of(CHOKE_EVERY) {
             self.run_choker();
@@ -5924,7 +5950,7 @@ impl TorrentActor {
         // One peer at a time, and only while there is time to gain.
         if let Some((key, held)) = best
             && held_back::worth_moving(self.bytes_left(), rate)
-            && self.move_to_tcp(key)
+            && self.move_to_tcp(key, held.rate)
             && let Some(peer) = self.peers.get_mut(&key)
         {
             peer.watch = None;
@@ -5946,6 +5972,7 @@ impl TorrentActor {
             heap::map(&self.peers) + self.peers.values().map(Peer::heap_bytes).sum::<u64>();
         let addrs = heap::deque(&self.candidates)
             + heap::map(&self.utp_hints)
+            + heap::map(&self.tcp_tries)
             + heap::map(&self.dial_on)
             + heap::map(&self.introducers)
             + heap::set(&self.punched)

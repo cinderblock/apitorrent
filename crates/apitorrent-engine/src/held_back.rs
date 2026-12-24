@@ -51,7 +51,7 @@ pub(crate) struct Sample {
 /// What the signs add up to, for a download that a window seems to hold back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct HeldBack {
-    /// Bytes a second, over the last look.
+    /// Bytes a second, over the last [`HALF`].
     pub(crate) rate: u64,
     /// Bytes per round trip, over the last [`HALF`]: about the size of the window.
     pub(crate) per_round_trip: u64,
@@ -64,6 +64,8 @@ struct Half {
     /// The sum over the looks of the bytes per round trip, and how many looks.
     sum: u64,
     looks: u64,
+    /// The sum of the rates.
+    rates: u64,
     slowest: u64,
     fastest: u64,
 }
@@ -74,6 +76,7 @@ impl Half {
             since,
             sum: 0,
             looks: 0,
+            rates: 0,
             slowest: u64::MAX,
             fastest: 0,
         }
@@ -116,6 +119,7 @@ impl Watch {
         let half = self.half.get_or_insert_with(|| Half::new(then));
         half.sum = half.sum.saturating_add(per_round_trip);
         half.looks += 1;
+        half.rates = half.rates.saturating_add(rate);
         half.slowest = half.slowest.min(rate);
         half.fastest = half.fastest.max(rate);
         // Steady: the fastest second is at most a third faster than the slowest.
@@ -126,7 +130,7 @@ impl Watch {
         if now.saturating_duration_since(half.since) < HALF {
             return None;
         }
-        let mean = half.sum / half.looks;
+        let (mean, rate) = (half.sum / half.looks, half.rates / half.looks);
         self.half = None;
         let before = self.before.replace(mean)?;
         let flat = mean.abs_diff(before).saturating_mul(100) <= before.saturating_mul(MAX_CHANGE);
