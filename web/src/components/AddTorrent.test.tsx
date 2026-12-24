@@ -55,7 +55,7 @@ describe("AddTorrent", () => {
         onClose={() => {}}
       />,
     );
-    expect(html).toContain("Add torrent");
+    expect(html).toContain("Add download");
     expect(html).toContain("Ubuntu 26.04");
     expect(html).toContain("torrent.ubuntu.com");
     expect(html).toContain("Movies (movies)");

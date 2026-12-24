@@ -255,8 +255,9 @@ pub enum Direction {
     Upload,
 }
 
-/// The chain of buckets a torrent entry's connections draw from. The space and group can
-/// change while connections are open.
+/// The chain of buckets a torrent entry's connections draw from, or a download that isn't a
+/// torrent (see [`Session::download_throttle`](crate::Session::download_throttle)). The space
+/// and group can change while connections are open.
 #[derive(Debug)]
 pub struct Throttle {
     session_down: Arc<Bucket>,
@@ -285,12 +286,24 @@ impl Throttle {
         }
     }
 
-    pub(crate) fn set_group(&self, group: Option<Arc<Group>>) {
+    pub fn set_group(&self, group: Option<Arc<Group>>) {
         *self.group.lock().expect("throttle lock poisoned") = group;
     }
 
     pub(crate) fn group(&self) -> Option<Arc<Group>> {
         self.group.lock().expect("throttle lock poisoned").clone()
+    }
+
+    /// The entry's own limit on downloading, in bytes per second. 0 is none.
+    pub fn set_download_rate(&self, rate: u64) {
+        self.torrent_down.set_rate(rate);
+    }
+
+    /// Count bytes of data that arrived towards the space's and the group's totals.
+    pub fn count_downloaded(&self, n: u64) {
+        for g in [self.space(), self.group()].into_iter().flatten() {
+            g.count(n, 0);
+        }
     }
 
     pub(crate) fn set_space(&self, space: Option<Arc<Group>>) {
@@ -302,7 +315,7 @@ impl Throttle {
     }
 
     /// Reserve `n` bytes at every level and return the longest wait.
-    pub(crate) fn reserve(&self, dir: Direction, n: u64) -> Duration {
+    pub fn reserve(&self, dir: Direction, n: u64) -> Duration {
         let shared = [self.space(), self.group()];
         let (session, torrent) = match dir {
             Direction::Download => (&self.session_down, &self.torrent_down),

@@ -67,7 +67,7 @@ impl IntoResponse for Failure {
             | CoreError::Trash(_) => StatusCode::CONFLICT,
             CoreError::NotFound => StatusCode::NOT_FOUND,
             // Not 502: a reverse proxy may put its own error page in its place.
-            CoreError::Fetch(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            CoreError::Fetch(_) | CoreError::Link(..) => StatusCode::UNPROCESSABLE_ENTITY,
             CoreError::Unsupported(_) => StatusCode::NOT_IMPLEMENTED,
             CoreError::Database(_) | CoreError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -160,6 +160,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "space-badges",
         // `/mcp`, `Settings.mcp`, and `CreateTokenRequest.purpose`.
         "mcp",
+        // `/downloads` and `/server-logins`: files from links.
+        "downloads",
     ]
     .map(str::to_owned)
     .into();

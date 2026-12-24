@@ -222,19 +222,80 @@ fn add(name: &str) -> Value {
     json!({ "torrent_file": torrent(name), "paused": true })
 }
 
-const READING: [&str; 4] = [
+const READING: [&str; 5] = [
     "list_torrents",
     "get_torrent",
+    "list_files",
     "server_status",
     "get_settings",
 ];
-const CHANGING: [&str; 5] = [
+const CHANGING: [&str; 6] = [
     "search_torrents",
     "add_torrent",
     "control_torrents",
+    "control_files",
     "edit_torrents",
     "remove_torrents",
 ];
+
+/// A web server for `http://files.example`, as a proxy: only public addresses are downloaded
+/// from, and this machine isn't one.
+async fn file_server() -> u16 {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                match stream.read_u8().await {
+                    Ok(b) => head.push(b),
+                    Err(_) => break,
+                }
+            }
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello";
+            let _ = stream.write_all(answer).await;
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_from_a_link() {
+    let f = Fixture::new().await;
+    let mut s = f.core.settings();
+    s.proxy.kind = apitorrent_types::ProxyType::Http;
+    s.proxy.host = "127.0.0.1".into();
+    s.proxy.port = file_server().await;
+    f.core.set_settings(s).await.unwrap();
+    let a = f.admin_assistant(TokenScope::Full).await;
+
+    let link = json!({ "url": "http://files.example/note.txt?key=SECRET", "label": "notes" });
+    let v = a.ok("add_torrent", link).await;
+    let id = v["added_file"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(v["added_file"]["name"], "note.txt");
+    let mut last = Value::Null;
+    for _ in 0..200 {
+        last = a.ok("list_files", json!({})).await;
+        assert!(!last.to_string().contains("SECRET"), "{last}");
+        if last["files"][0]["state"] == "complete" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let file = &last["files"][0];
+    assert_eq!(file["state"], "complete", "{last}");
+    assert_eq!(
+        (&file["label"], &file["size"]),
+        (&json!("notes"), &json!(5))
+    );
+    assert_eq!(a.count().await, 0, "it isn't a torrent");
+
+    let unknown = json!({ "ids": [id, "0000"], "action": "pause" });
+    let v = a.ok("control_files", unknown).await;
+    assert_eq!(v["failed"][0]["id"], "0000", "{v}");
+    f.end().await;
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn from_adding_to_removing() {

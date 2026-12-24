@@ -3,4 +3,4 @@
 /**
  * Why files are in the trash.
  */
-export type TrashReason = "torrentRemoved" | "leftover";
+export type TrashReason = "torrentRemoved" | "leftover" | "downloadRemoved";

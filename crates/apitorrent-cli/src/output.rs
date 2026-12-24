@@ -243,8 +243,8 @@ pub(crate) fn until(unix_ms: i64) -> String {
 }
 
 /// `1 torrent`, `2 torrents`.
-pub(crate) fn torrents(n: usize) -> String {
-    format!("{n} torrent{}", if n == 1 { "" } else { "s" })
+pub(crate) fn downloads(n: usize) -> String {
+    format!("{n} download{}", if n == 1 { "" } else { "s" })
 }
 
 /// A speed as a person types it: `500K`, `1.5M`, `2 MiB/s`; `0` and `none` for no limit.

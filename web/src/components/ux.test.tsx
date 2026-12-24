@@ -120,7 +120,7 @@ describe("ConfirmRemove", () => {
         onClose={noop}
       />,
     );
-    expect(html).toContain("Remove these 6 torrents?");
+    expect(html).toContain("Remove these 6 downloads?");
     expect(html).toContain("A.iso");
     expect(html).toContain("D.iso");
     expect(html).not.toContain("E.iso");

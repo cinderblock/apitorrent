@@ -53,6 +53,8 @@ pub(crate) struct SyncQuery {
     space: Option<String>,
     /// `1`: send a large snapshot in parts.
     chunks: Option<String>,
+    /// `1`: send the downloads that aren't torrents, too.
+    downloads: Option<String>,
 }
 
 /// Close code: the credential the socket was opened with is no longer valid.
@@ -96,7 +98,8 @@ pub(crate) async fn handler(
     let principal = ctx.principal;
     let gzip = q.compress.as_deref() == Some("gzip");
     let chunks = q.chunks.as_deref() == Some("1");
-    ws.on_upgrade(move |socket| run(socket, s, principal, space, gzip, chunks))
+    let downloads = q.downloads.as_deref() == Some("1");
+    ws.on_upgrade(move |socket| run(socket, s, principal, space, gzip, chunks, downloads))
 }
 
 /// A snapshot as messages: one, or (`chunks`) newest-added first in parts.
@@ -183,6 +186,7 @@ async fn run(
     space: Option<SpaceId>,
     gzip: bool,
     chunks: bool,
+    downloads: bool,
 ) {
     let (mut tx, mut rx) = socket.split();
     // Watch for sign-outs before sending anything, and start with a check: one that lands
@@ -202,6 +206,13 @@ async fn run(
             return;
         }
     }
+    let mut downloads = downloads.then(|| {
+        let mut changes = s.core.watch_downloads();
+        changes.mark_changed();
+        changes
+    });
+    // As last sent: changes in other spaces are none here.
+    let mut sent_downloads = None;
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     loop {
@@ -230,6 +241,22 @@ async fn run(
                 }
                 if !sent {
                     break;
+                }
+                false
+            }
+            changed = async { downloads.as_mut().expect("guarded").changed().await },
+                if downloads.is_some() =>
+            {
+                if changed.is_err() {
+                    break;
+                }
+                let now = s.core.downloads(space);
+                if sent_downloads.as_ref() != Some(&now) {
+                    let msg = SyncMessage::Downloads { downloads: now.clone() };
+                    if tx.send(encode(&msg, gzip)).await.is_err() {
+                        break;
+                    }
+                    sent_downloads = Some(now);
                 }
                 false
             }

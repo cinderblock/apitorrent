@@ -34,6 +34,10 @@ their own below `/plugins/{id}/`, which aren't described here. Neither is `/metr
 
 const TAGS: &[(&str, &str)] = &[
     ("Torrents", "List, add, change, and remove torrents."),
+    (
+        "Downloads",
+        "Download files from links, and save credentials for their servers.",
+    ),
     ("Making torrents", "Make torrents from files on the server."),
     ("Jobs", "Work that goes on in the background."),
     (
@@ -97,6 +101,7 @@ const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/roots/", "id", "The storage folder's id."),
     ("/trash/", "id", "The item's id."),
     ("/library/", "id", "The library folder's id."),
+    ("/downloads/", "id", "The download's id."),
     ("/filters/", "id", "The filter's id."),
     ("/links/", "id", "The link's id, not its secret."),
     ("/links/", "secret", "The link's secret."),

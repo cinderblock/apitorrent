@@ -4,6 +4,7 @@ import type { BackupSettings } from "./BackupSettings";
 import type { BlocklistSettings } from "./BlocklistSettings";
 import type { CrossSeedSettings } from "./CrossSeedSettings";
 import type { DiscoverySettings } from "./DiscoverySettings";
+import type { DownloadSettings } from "./DownloadSettings";
 import type { EncryptionPolicy } from "./EncryptionPolicy";
 import type { FileOrder } from "./FileOrder";
 import type { GroupSettings } from "./GroupSettings";
@@ -54,7 +55,11 @@ maxOpenFiles: number,
  * wait, those started by force too, and go on once there is room. Seeding goes on. 0 is
  * no floor.
  */
-minFreeSpace: number, queue: QueueSettings, groups: Array<GroupSettings>, 
+minFreeSpace: number, queue: QueueSettings, 
+/**
+ * Downloads that aren't torrents.
+ */
+downloads: DownloadSettings, groups: Array<GroupSettings>, 
 /**
  * How file names are made safe for new torrents. Existing torrents keep theirs.
  */

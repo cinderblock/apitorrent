@@ -22,6 +22,7 @@ const ROUTES: NetworkRoutes = {
   paths: [
     path("peers", [0, 1, 2]),
     path("trackers", [0, 1, 2]),
+    path("links", [0, 1, 2]),
     path("incoming", [1, 2]),
     path("i2p", [0, 1, 3], { problem: { at: 2, why: "unreachable", detail: "it timed out" } }),
     path("web", [4, 5], { bound: false }),
@@ -65,7 +66,7 @@ describe("the picture of the connections", () => {
     const { lines } = picture(ROUTES);
     const through = lines.filter((l) => l.from === "s:0" && l.to === "s:1");
     expect(through).toHaveLength(1);
-    expect(through[0]!.traffic).toEqual(["peers", "trackers", "i2p"]);
+    expect(through[0]!.traffic).toEqual(["peers", "trackers", "links", "i2p"]);
     expect(lines.find((l) => l.to === "s:3")!.kind).toBe("broken");
     expect(lines.find((l) => l.from === "t:web")!.kind).toBe("any");
     // The router's own way out isn't ours, and a page opened on the server doesn't leave it.
@@ -89,11 +90,11 @@ describe("the picture of the connections", () => {
       stops: ROUTES.stops.map((s) => (s === WG ? { ...WG, state: "off" } : s)),
       paths: ROUTES.paths.map((p) => (p.stops.includes(1) ? { ...p, problem: { at: p.stops.indexOf(1), why: "interfaceDown", detail: null } } : p)),
     };
-    expect(problems(down)).toEqual([{ traffic: "Peers, Trackers, Incoming peers, and I2P torrents", text: "wg0 is down. Traffic waits until it is up again.", at: "s:1" }]);
+    expect(problems(down)).toEqual([{ traffic: "Peers, Trackers, Files from links, Incoming peers, and I2P torrents", text: "wg0 is down. Traffic waits until it is up again.", at: "s:1" }]);
   });
 
   test("knows what passes a box, and where its settings are", () => {
-    expect(trafficAt(ROUTES, "s:1")).toEqual(["peers", "trackers", "incoming", "i2p"]);
+    expect(trafficAt(ROUTES, "s:1")).toEqual(["peers", "trackers", "links", "incoming", "i2p"]);
     expect(settingsOf("s:1", ROUTES, ["wg0"])).toEqual({ card: "card-interfaces" });
     // Not chosen for torrents, so it is the proxy's own, or the router's.
     expect(settingsOf("s:1", ROUTES, [])).toEqual({ card: "card-proxy" });

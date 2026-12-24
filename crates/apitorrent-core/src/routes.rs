@@ -212,6 +212,13 @@ impl Drawing {
         }
     }
 
+    /// What isn't a torrent's, over one of the interfaces.
+    fn requests(&mut self, traffic: Traffic, of: &Torrents, through: &Through) {
+        let proxy = through.proxy.as_ref().filter(|_| through.trackers);
+        let waits_for = std::slice::from_ref(&of.single);
+        self.path(traffic, proxy, &of.single, RouteStop::Internet, waits_for);
+    }
+
     fn i2p(&mut self, router: Option<&Router>, server: &Torrents) {
         let Some(r) = router else {
             self.off(Traffic::I2p, TrafficOffReason::TurnedOff);
@@ -356,24 +363,18 @@ pub(crate) fn of_server(session: &Session) -> NetworkRoutes {
     let (torrents, through) = (torrents(session, None), through(session));
     let mut d = Drawing::default();
     d.torrents(&torrents, &through);
-    let proxy = through.proxy.as_ref().filter(|_| through.trackers);
-    let single = &torrents.single;
-    let waits_for = std::slice::from_ref(single);
-    d.path(
-        Traffic::Requests,
-        proxy,
-        single,
-        RouteStop::Internet,
-        waits_for,
-    );
+    d.requests(Traffic::Links, &torrents, &through);
+    d.requests(Traffic::Requests, &torrents, &through);
     d.i2p(router(session, &through).as_ref(), &torrents);
     d.0
 }
 
-/// What the torrents of a space do that has network interfaces of its own.
+/// What the torrents and downloads of a space do that has network interfaces of its own.
 pub(crate) fn of_space(session: &Session, space: &str) -> NetworkRoutes {
     let mut d = Drawing::default();
-    d.torrents(&torrents(session, Some(space)), &through(session));
+    let (torrents, through) = (torrents(session, Some(space)), through(session));
+    d.torrents(&torrents, &through);
+    d.requests(Traffic::Links, &torrents, &through);
     d.0
 }
 
@@ -547,6 +548,23 @@ mod tests {
         let r = draw(NetworkState::Up, None, "localhost");
         let why = r.paths[0].problem.as_ref().unwrap().why;
         assert_eq!(why, RouteProblemKind::OnThisMachine);
+    }
+
+    #[test]
+    fn requests_use_one_interface_and_the_trackers_proxy() {
+        let using = [
+            interface("wg0", NetworkState::Up),
+            interface("wg1", NetworkState::Up),
+        ];
+        let draw = |trackers| {
+            let mut d = Drawing::default();
+            let mut through = all_through(proxy("proxy.example", None));
+            through.trackers = trackers;
+            d.requests(Traffic::Links, &on(&using), &through);
+            words(&d.0, Traffic::Links)
+        };
+        assert_eq!(draw(true), ["proxy.example wg0 internet"]);
+        assert_eq!(draw(false), ["wg0 internet"]);
     }
 
     #[test]

@@ -5,6 +5,7 @@
 import type { SyncMessage } from "../api/generated/SyncMessage";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatLocale } from "../i18n/format";
+import { downloadOf, isPaused } from "./downloads";
 
 export type TorrentMap = ReadonlyMap<string, TorrentSummary>;
 
@@ -49,7 +50,7 @@ function snapshotPart(
   return { revision, torrents: shown, loading: { received: now, total }, complete: state.complete, pending };
 }
 
-export function applySync(state: SyncState, msg: SyncMessage): ApplyResult {
+export function applySync(state: SyncState, msg: Exclude<SyncMessage, { type: "downloads" }>): ApplyResult {
   switch (msg.type) {
     case "snapshot":
       return { ok: true, state: snapshotPart(state, msg.revision, new Map(), 0, msg.torrents, msg.total ?? 0) };
@@ -104,6 +105,8 @@ export function matchesFilter(t: TorrentSummary, filter: StateFilter): boolean {
       return true;
     case "active":
       return t.downloadRate > 0 || t.uploadRate > 0;
+    case "paused":
+      return isPaused(t);
     default:
       return t.state === filter;
   }
@@ -484,7 +487,7 @@ function viewFilter(view: View): (t: TorrentSummary) => boolean {
     (excludeTrackers.length === 0 || !excludeTrackers.some((ex) => t.trackers?.includes(ex) ?? false)) &&
     (group === null || t.group === group) &&
     (excludeGroups.length === 0 || t.group === null || !excludeGroups.includes(t.group)) &&
-    matchesSearch([t.name, t.label, ...(t.tags ?? []), t.group, ...(t.trackers ?? [])], query);
+    matchesSearch([t.name, t.label, ...(t.tags ?? []), t.group, ...(t.trackers ?? []), downloadOf(t)?.host], query);
 }
 
 /** How many torrents the view's filters leave. */
@@ -523,7 +526,7 @@ export function countByFilter(torrents: TorrentMap): Record<StateFilter, number>
   };
   for (const t of torrents.values()) {
     counts.all++;
-    counts[t.state]++;
+    if (matchesFilter(t, t.state)) counts[t.state]++;
     if (matchesFilter(t, "active")) counts.active++;
   }
   return counts;

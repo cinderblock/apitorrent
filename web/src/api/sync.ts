@@ -2,6 +2,7 @@
 // reconnects with backoff and resynchronises from a fresh snapshot after any gap.
 
 import { notifyAuthLost } from "./client";
+import type { DownloadSummary } from "./generated/DownloadSummary";
 import type { SyncMessage } from "./generated/SyncMessage";
 import { applySync, initialSyncState, type SyncState } from "../state/torrents";
 import { transport, type SocketLike } from "./transport";
@@ -11,6 +12,8 @@ export type ConnectionStatus = "connecting" | "live" | "reconnecting";
 
 export interface SyncSnapshot {
   state: SyncState;
+  /** The downloads that aren't torrents. None from a daemon from before them. */
+  downloads: readonly DownloadSummary[];
   status: ConnectionStatus;
 }
 
@@ -26,7 +29,7 @@ const LINGER_MS = 2 * 60_000;
 export const CLOSE_UNAUTHORIZED = 4401;
 
 export class SyncClient {
-  private snapshot: SyncSnapshot = { state: initialSyncState, status: "connecting" };
+  private snapshot: SyncSnapshot = { state: initialSyncState, downloads: [], status: "connecting" };
   private listeners = new Set<Listener>();
   private socket: SocketLike | null = null;
   private retries = 0;
@@ -42,7 +45,7 @@ export class SyncClient {
     // The first snapshot is large (about 6 MiB of JSON for 10,000 torrents), and WebSockets
     // here have no compression of their own: ask for big messages gzipped, as binary. And
     // ask for it in parts, so the list fills in as it arrives.
-    const query = new URLSearchParams({ chunks: "1" });
+    const query = new URLSearchParams({ chunks: "1", downloads: "1" });
     if (typeof DecompressionStream === "function") query.set("compress", "gzip");
     return new SyncClient(`${scheme}//${location.host}${currentPrefix()}/api/v1/sync?${query}`);
   }
@@ -120,6 +123,10 @@ export class SyncClient {
   }
 
   private apply(ws: SocketLike, msg: SyncMessage): void {
+    if (msg.type === "downloads") {
+      this.set({ downloads: msg.downloads });
+      return;
+    }
     const result = applySync(this.snapshot.state, msg);
     if (result.ok) {
       this.retries = 0;

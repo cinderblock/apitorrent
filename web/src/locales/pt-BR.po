@@ -474,12 +474,12 @@ msgid "{count, plural, one {add the tag {tags}} other {add the tags {tags}}}"
 msgstr "{count, plural, one {adicionar a tag {tags}} many {adicionar as tags {tags}} other {adicionar as tags {tags}}}"
 
 #: src/components/AddTorrent.tsx
-msgid "{count, plural, one {Added # torrent to {space}} other {Added # torrents to {space}}}"
-msgstr "{count, plural, one {# torrent adicionado a {space}} many {# de torrents adicionados a {space}} other {# torrents adicionados a {space}}}"
+msgid "{count, plural, one {Added # download to {space}} other {Added # downloads to {space}}}"
+msgstr "{count, plural, one {# download adicionado a {space}} many {# de downloads adicionados a {space}} other {# downloads adicionados a {space}}}"
 
 #: src/components/AddTorrent.tsx
-msgid "{count, plural, one {Added # torrent} other {Added # torrents}}"
-msgstr "{count, plural, one {# torrent adicionado} many {# de torrents adicionados} other {# torrents adicionados}}"
+msgid "{count, plural, one {Added # download} other {Added # downloads}}"
+msgstr "{count, plural, one {# download adicionado} many {# de downloads adicionados} other {# downloads adicionados}}"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "{count, plural, one {Changed on # torrent.} other {Changed on # torrents.}}"
@@ -490,8 +490,8 @@ msgid "{count, plural, one {Check web address} other {Check web addresses}}"
 msgstr "{count, plural, one {Verificar endereço web} many {Verificar endereços web} other {Verificar endereços web}}"
 
 #: src/App.tsx
-msgid "{count, plural, one {Cleared label} other {Cleared label on # torrents}}"
-msgstr "{count, plural, one {Rótulo removido} many {Rótulo removido de # de torrents} other {Rótulo removido de # torrents}}"
+msgid "{count, plural, one {Cleared label} other {Cleared label on # downloads}}"
+msgstr "{count, plural, one {Rótulo removido} many {Rótulo removido de # de downloads} other {Rótulo removido de # downloads}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {Imported # torrent} other {Imported # torrents}}"
@@ -522,20 +522,20 @@ msgid "{count, plural, one {Searches # source} other {Searches # sources at once
 msgstr "{count, plural, one {Busca em # fonte} many {Busca em # de fontes ao mesmo tempo} other {Busca em # fontes ao mesmo tempo}}"
 
 #: src/App.tsx
-msgid "{count, plural, one {Set label \"{label}\"} other {Set label \"{label}\" on # torrents}}"
-msgstr "{count, plural, one {Rótulo “{label}” definido} many {Rótulo “{label}” definido em # de torrents} other {Rótulo “{label}” definido em # torrents}}"
+msgid "{count, plural, one {Set label \"{label}\"} other {Set label \"{label}\" on # downloads}}"
+msgstr "{count, plural, one {Rótulo “{label}” definido} many {Rótulo “{label}” definido em # de downloads} other {Rótulo “{label}” definido em # downloads}}"
 
 #: src/rules/ruleForm.ts
 msgid "{count, plural, one {tag {tags}} other {tags {tags}}}"
 msgstr "{count, plural, one {tag {tags}} many {tags {tags}} other {tags {tags}}}"
 
+#: src/components/ConfirmRemove.tsx
+msgid "{count, plural, one {this download} other {these # downloads}}"
+msgstr "{count, plural, one {este download} many {estes # de downloads} other {estes # downloads}}"
+
 #: src/plugins/PluginsPage.tsx
 msgid "{count, plural, one {This plugin asks for # new permission.} other {This plugin asks for # new permissions.}}"
 msgstr "{count, plural, one {Este plugin pede # nova permissão.} many {Este plugin pede # de novas permissões.} other {Este plugin pede # novas permissões.}}"
-
-#: src/components/ConfirmRemove.tsx
-msgid "{count, plural, one {this torrent} other {these # torrents}}"
-msgstr "{count, plural, one {este torrent} many {estes # de torrents} other {estes # torrents}}"
 
 #: src/components/TakeOverSection.tsx
 msgid "{count, plural, one {Took over # torrent.} other {Took over # torrents.}}"
@@ -968,40 +968,40 @@ msgid "{n, plural, one {# tracker} other {# trackers}}"
 msgstr "{n, plural, one {# tracker} many {# de trackers} other {# trackers}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't change the tags of # torrent} other {Couldn't change the tags of # torrents}}"
-msgstr "{n, plural, one {Não foi possível alterar as tags de # torrent} many {Não foi possível alterar as tags de # de torrents} other {Não foi possível alterar as tags de # torrents}}"
+msgid "{n, plural, one {Couldn't change the tags of # download} other {Couldn't change the tags of # downloads}}"
+msgstr "{n, plural, one {Não foi possível alterar as tags de # download} many {Não foi possível alterar as tags de # de downloads} other {Não foi possível alterar as tags de # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't force start # torrent} other {Couldn't force start # torrents}}"
-msgstr "{n, plural, one {Não foi possível forçar o início de # torrent} many {Não foi possível forçar o início de # de torrents} other {Não foi possível forçar o início de # torrents}}"
+msgid "{n, plural, one {Couldn't force start # download} other {Couldn't force start # downloads}}"
+msgstr "{n, plural, one {Não foi possível forçar o início de # download} many {Não foi possível forçar o início de # de downloads} other {Não foi possível forçar o início de # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't label # torrent} other {Couldn't label # torrents}}"
-msgstr "{n, plural, one {Não foi possível definir o rótulo de # torrent} many {Não foi possível definir o rótulo de # de torrents} other {Não foi possível definir o rótulo de # torrents}}"
+msgid "{n, plural, one {Couldn't label # download} other {Couldn't label # downloads}}"
+msgstr "{n, plural, one {Não foi possível definir o rótulo de # download} many {Não foi possível definir o rótulo de # de downloads} other {Não foi possível definir o rótulo de # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't move # torrent} other {Couldn't move # torrents}}"
-msgstr "{n, plural, one {Não foi possível mover # torrent} many {Não foi possível mover # de torrents} other {Não foi possível mover # torrents}}"
+msgid "{n, plural, one {Couldn't move # download} other {Couldn't move # downloads}}"
+msgstr "{n, plural, one {Não foi possível mover # download} many {Não foi possível mover # de downloads} other {Não foi possível mover # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't pause # torrent} other {Couldn't pause # torrents}}"
-msgstr "{n, plural, one {Não foi possível pausar # torrent} many {Não foi possível pausar # de torrents} other {Não foi possível pausar # torrents}}"
+msgid "{n, plural, one {Couldn't pause # download} other {Couldn't pause # downloads}}"
+msgstr "{n, plural, one {Não foi possível pausar # download} many {Não foi possível pausar # de downloads} other {Não foi possível pausar # downloads}}"
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't recheck # torrent} other {Couldn't recheck # torrents}}"
 msgstr "{n, plural, one {Não foi possível reverificar # torrent} many {Não foi possível reverificar # de torrents} other {Não foi possível reverificar # torrents}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't remove # torrent} other {Couldn't remove # torrents}}"
-msgstr "{n, plural, one {Não foi possível remover # torrent} many {Não foi possível remover # de torrents} other {Não foi possível remover # torrents}}"
+msgid "{n, plural, one {Couldn't remove # download} other {Couldn't remove # downloads}}"
+msgstr "{n, plural, one {Não foi possível remover # download} many {Não foi possível remover # de downloads} other {Não foi possível remover # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't resume # torrent} other {Couldn't resume # torrents}}"
-msgstr "{n, plural, one {Não foi possível retomar # torrent} many {Não foi possível retomar # de torrents} other {Não foi possível retomar # torrents}}"
+msgid "{n, plural, one {Couldn't resume # download} other {Couldn't resume # downloads}}"
+msgstr "{n, plural, one {Não foi possível retomar # download} many {Não foi possível retomar # de downloads} other {Não foi possível retomar # downloads}}"
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't turn off force start for # torrent} other {Couldn't turn off force start for # torrents}}"
-msgstr "{n, plural, one {Não foi possível desativar o início forçado de # torrent} many {Não foi possível desativar o início forçado de # de torrents} other {Não foi possível desativar o início forçado de # torrents}}"
+msgid "{n, plural, one {Couldn't turn off force start for # download} other {Couldn't turn off force start for # downloads}}"
+msgstr "{n, plural, one {Não foi possível desativar o início forçado de # download} many {Não foi possível desativar o início forçado de # de downloads} other {Não foi possível desativar o início forçado de # downloads}}"
 
 #: src/components/JobProgress.tsx
 msgid "{n, plural, one {Imported # torrent, skipped {skipped}.} other {Imported # torrents, skipped {skipped}.}}"
@@ -1542,10 +1542,6 @@ msgid "{torrents, plural, one {# torrent running in {client} is paused there, th
 msgstr "{torrents, plural, one {# torrent em execução no {client} é pausado lá e depois iniciado aqui. Os demais vêm pausados.} many {# de torrents em execução no {client} são pausados lá e depois iniciados aqui. Os demais vêm pausados.} other {# torrents em execução no {client} são pausados lá e depois iniciados aqui. Os demais vêm pausados.}}"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
-msgstr "{torrents, plural, one {# torrent em execução no {client} inicia aqui, depois que o {client} for fechado. Os demais vêm pausados.} many {# de torrents em execução no {client} iniciam aqui, depois que o {client} for fechado. Os demais vêm pausados.} other {# torrents em execução no {client} iniciam aqui, depois que o {client} for fechado. Os demais vêm pausados.}}"
-
-#: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
 msgstr "{torrents, plural, one {# torrent semeia como de costume, mostrando todos os pedaços aos peers.} many {# de torrents semeiam como de costume, mostrando todos os pedaços aos peers.} other {# torrents semeiam como de costume, mostrando todos os pedaços aos peers.}}"
 
@@ -1585,6 +1581,10 @@ msgstr "{torrents, plural, one {Traz # torrent para o espaço {space}.} many {Tr
 msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
 msgstr "{torrents, plural, one {# torrent trazido.} many {# de torrents trazidos.} other {# torrents trazidos.}}"
 
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {Close {client} first, so that the # torrent running there can start here. The rest come over paused.} other {Close {client} first, so that the # torrents running there can start here. The rest come over paused.}}"
+msgstr "{torrents, plural, one {Feche o {client} primeiro para que o # torrent em execução lá possa iniciar aqui. Os demais vêm pausados.} many {Feche o {client} primeiro para que os # de torrents em execução lá possam iniciar aqui. Os demais vêm pausados.} other {Feche o {client} primeiro para que os # torrents em execução lá possam iniciar aqui. Os demais vêm pausados.}}"
+
 #: src/components/OtherMachine.tsx
 msgid "{torrents, plural, one {Move # torrent here} other {Move # torrents here}}"
 msgstr "{torrents, plural, one {Mover # torrent para cá} many {Mover # de torrents para cá} other {Mover # torrents para cá}}"
@@ -1614,12 +1614,12 @@ msgid "{total, plural, one {Updated # torrent.} other {Updated # torrents.}}"
 msgstr "{total, plural, one {# torrent atualizado.} many {# de torrents atualizados.} other {# torrents atualizados.}}"
 
 #: src/components/AddTorrent.tsx
-msgid "{totalItemCount, plural, one {# torrent} other {# torrents}}"
-msgstr "{totalItemCount, plural, one {# torrent} many {# de torrents} other {# torrents}}"
+msgid "{totalItemCount, plural, one {# download} other {# downloads}}"
+msgstr "{totalItemCount, plural, one {# download} many {# de downloads} other {# downloads}}"
 
 #: src/components/AddTorrent.tsx
-msgid "{totalItemCount, plural, one {Add torrent} other {Add torrents}}"
-msgstr "{totalItemCount, plural, one {Adicionar torrent} many {Adicionar torrents} other {Adicionar torrents}}"
+msgid "{totalItemCount, plural, one {Add download} other {Add downloads}}"
+msgstr "{totalItemCount, plural, one {Adicionar download} many {Adicionar downloads} other {Adicionar downloads}}"
 
 #: src/components/announce.ts
 msgid "{trackers, plural, one {{who} requires a wait between announces.} other {{who} require a wait between announces.}}"
@@ -1682,6 +1682,7 @@ msgid "#{n} (forced)"
 msgstr "nº {n} (forçado)"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/desktop/DesktopProblem.tsx
 msgid "← Back"
 msgstr "← Voltar"
@@ -1777,8 +1778,8 @@ msgid "<0>Recovery link</0>: send it to {name} privately. It works once, and thi
 msgstr "<0>Link de recuperação</0>: envie-o em particular a {name}. Ele funciona uma vez, e esta é a única vez em que é mostrado."
 
 #: src/components/DetailPane.tsx
-msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
-msgstr "<0>Ainda no {client}.</0> Importado de <1>{configDir}</1>. O {client} continua a executá-lo, por isso ele fica pausado aqui."
+msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>. It stays paused here, so that only one client runs it."
+msgstr "<0>Ainda no {client}.</0> Importado de <1>{configDir}</1>. Ele fica pausado aqui para que só um cliente o execute."
 
 #: src/components/ThemePicker.tsx
 #: src/settings/OtherSections.tsx
@@ -2167,8 +2168,8 @@ msgid "Add"
 msgstr "Adicionar"
 
 #: src/components/AddTorrent.tsx
-msgid "Add {totalItemCount} torrents"
-msgstr "Adicionar {totalItemCount} torrents"
+msgid "Add {totalItemCount} downloads"
+msgstr "Adicionar {totalItemCount} downloads"
 
 #: src/settings/ServerSections.tsx
 msgid "Add <0>.part</0> to file names"
@@ -2206,10 +2207,6 @@ msgstr "Adicionar uma tag"
 msgid "Add a time range"
 msgstr "Adicionar um intervalo de horário"
 
-#: src/components/EmptyStart.tsx
-msgid "Add a torrent…"
-msgstr "Adicionar um torrent…"
-
 #: src/components/TagField.tsx
 msgid "Add a tracker"
 msgstr "Adicionar um tracker"
@@ -2238,9 +2235,23 @@ msgstr "Adicione pelo menos uma condição (excetuar tags não basta), para que 
 msgid "Add certificate"
 msgstr "Adicionar certificado"
 
+#: src/settings/ServerLoginsCard.tsx
+msgid "Add credentials…"
+msgstr "Adicionar credenciais…"
+
 #: src/spaces/spaceMenuModel.tsx
 msgid "Add description…"
 msgstr "Adicionar descrição…"
+
+#: src/App.tsx
+#: src/components/AddTorrent.tsx
+msgid "Add download"
+msgstr "Adicionar download"
+
+#: src/App.tsx
+#: src/components/EmptyStart.tsx
+msgid "Add download…"
+msgstr "Adicionar download…"
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2321,15 +2332,6 @@ msgstr "Adicione a todos eles. As tags existentes são mantidas."
 msgid "Add to top of queue"
 msgstr "Adicionar ao início da fila"
 
-#: src/App.tsx
-#: src/components/AddTorrent.tsx
-msgid "Add torrent"
-msgstr "Adicionar torrent"
-
-#: src/App.tsx
-msgid "Add torrent…"
-msgstr "Adicionar torrent…"
-
 #: src/plugins/settingsSchema.ts
 msgid "add torrents and magnet links"
 msgstr "adicionar torrents e links magnéticos"
@@ -2348,6 +2350,7 @@ msgstr "adicionado"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Added"
@@ -2692,8 +2695,8 @@ msgid "Announce now ({count})"
 msgstr "Anunciar agora ({count})"
 
 #: src/settings/ServerSections.tsx
-msgid "Announces and scrapes go through the proxy, and so do feeds, the blocklist, and what plugins fetch or email."
-msgstr "Anúncios e scrapes passam pelo proxy, assim como feeds, a lista de bloqueio e o que os plugins buscam ou enviam por e-mail."
+msgid "Announces and scrapes go through the proxy, and so do feeds, files from links, the blocklist, and what plugins fetch or email."
+msgstr "Anúncios e scrapes passam pelo proxy, assim como feeds, arquivos de links, a lista de bloqueio e o que os plugins buscam ou enviam por e-mail."
 
 #: src/settings/routes.ts
 msgid "Announces to trackers, and the peers they answer with."
@@ -3104,6 +3107,10 @@ msgstr "Banimentos e listas de bloqueio"
 msgid "be told when torrents are added, change state or finish"
 msgstr "ser avisado quando torrents são adicionados, mudam de estado ou são concluídos"
 
+#: src/components/ServerLoginFields.tsx
+msgid "Bearer token"
+msgstr "Token Bearer"
+
 #: src/settings/ServerSections.tsx
 msgid "Before downloading, look for the same files among other torrents and library folders."
 msgstr "Antes de baixar, procurar os mesmos arquivos em outros torrents e nas pastas da biblioteca."
@@ -3178,6 +3185,7 @@ msgid "Bring in torrents from another client, and take them over"
 msgstr "Trazer torrents de outro cliente e assumi-los"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 msgid "Browse"
 msgstr "Procurar"
 
@@ -3317,6 +3325,7 @@ msgstr "Não foi possível usar o I2P: {reason}. O apitorrent vai continuar tent
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/RestoreBackup.tsx
+#: src/settings/ServerLoginsCard.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
@@ -3515,6 +3524,7 @@ msgid "Checking for identical copies…"
 msgstr "Procurando cópias idênticas…"
 
 #: src/auth/EnrollPage.tsx
+#: src/components/AddTorrent.tsx
 msgid "Checking the link…"
 msgstr "Verificando o link…"
 
@@ -3705,6 +3715,10 @@ msgstr "clone"
 msgid "Close"
 msgstr "Fechar"
 
+#: src/components/DetailPane.tsx
+msgid "Close {client} before you start it here."
+msgstr "Feche o {client} antes de iniciá-lo aqui."
+
 #: src/components/FoundClients.tsx
 msgid "Close {client} first, then check again. You can bring its torrents over once it is closed."
 msgstr "Primeiro feche o {client} e depois verifique de novo. Você poderá trazer os torrents dele quando ele estiver fechado."
@@ -3714,6 +3728,7 @@ msgid "Close {name}, then take them over. apitorrent checks that {name} is close
 msgstr "Feche o {name} e depois assuma os torrents. O apitorrent confere se o {name} está fechado e então inicia os torrents que estavam em execução lá. Os que já estavam parados lá ficam pausados aqui."
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Close details"
 msgstr "Fechar detalhes"
@@ -3758,6 +3773,10 @@ msgstr "Opções de colunas"
 msgid "Columns"
 msgstr "Colunas"
 
+#: src/settings/ServerSections.tsx
+msgid "Combined limit for all files from links. The overall download speed limit still applies."
+msgstr "Limite conjunto para todos os arquivos de links. O limite geral de velocidade de download continua valendo."
+
 #: src/components/DetailPane.tsx
 #: src/components/OptionsFields.tsx
 msgid "Comment"
@@ -3786,10 +3805,12 @@ msgid "Comparing files in the search results…"
 msgstr "Comparando os arquivos dos resultados…"
 
 #: src/components/ImportWizard.tsx
+#: src/format.ts
 msgid "Complete"
 msgstr "Completo"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Completed"
@@ -3960,6 +3981,10 @@ msgstr "Se você continuar, sairá daquela conta aqui."
 msgid "control port {port}"
 msgstr "porta de controle {port}"
 
+#: src/components/ServerLoginFields.tsx
+msgid "Cookies"
+msgstr "Cookies"
+
 #: src/auth/AccountPage.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/Toast.tsx
@@ -4045,6 +4070,10 @@ msgstr "Copie agora: depois de salvo, não é mostrado de novo."
 msgid "Copy it now. It won't be shown again."
 msgstr "Copie agora. Ele não será mostrado de novo."
 
+#: src/components/DownloadDetail.tsx
+msgid "Copy link"
+msgstr "Copiar link"
+
 #: src/spaces/spaceMenuModel.tsx
 msgid "Copy link to this space"
 msgstr "Copiar link deste espaço"
@@ -4122,6 +4151,10 @@ msgstr "Não foi possível copiar"
 msgid "Couldn't copy {what}"
 msgstr "Não foi possível copiar: {what}"
 
+#: src/components/DownloadDetail.tsx
+msgid "Couldn't copy the link: {error}"
+msgstr "Não foi possível copiar o link: {error}"
+
 #: src/App.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Couldn't download: {error}"
@@ -4141,8 +4174,8 @@ msgid "Couldn't look for other clients on this server: {error}"
 msgstr "Não foi possível procurar outros clientes neste servidor: {error}"
 
 #: src/App.tsx
-msgid "Couldn't move {n, plural, one {# torrent} other {# torrents}}"
-msgstr "Não foi possível mover {n, plural, one {# torrent} many {# de torrents} other {# torrents}}"
+msgid "Couldn't move {n, plural, one {# download} other {# downloads}}"
+msgstr "Não foi possível mover {n, plural, one {# download} many {# de downloads} other {# downloads}}"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Couldn't move it: {moveError}"
@@ -4179,6 +4212,10 @@ msgstr "Não foi possível salvar {name}"
 #: src/settings/media.ts
 msgid "Couldn't save a copy. {problem}"
 msgstr "Não foi possível salvar uma cópia. {problem}"
+
+#: src/components/AddTorrent.tsx
+msgid "Couldn't save credentials: {error}"
+msgstr "Não foi possível salvar as credenciais: {error}"
 
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
@@ -4313,6 +4350,10 @@ msgstr "Criado por"
 msgid "Creating a new account signs you out of that account here."
 msgstr "Se você criar uma nova conta, sairá daquela conta aqui."
 
+#: src/components/DownloadDetail.tsx
+msgid "Credentials for this download are missing or no longer work."
+msgstr "As credenciais deste download estão faltando ou não funcionam mais."
+
 #: src/components/CrossSeedDialog.tsx
 msgid "Cross-seed"
 msgstr "Cross-seed"
@@ -4355,6 +4396,10 @@ msgstr "Atual"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "Destino personalizado"
+
+#: src/components/ServerLoginFields.tsx
+msgid "Custom header"
+msgstr "Cabeçalho personalizado"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom seed limits"
@@ -4554,6 +4599,7 @@ msgid "Details of {count} selected torrents"
 msgstr "Detalhes de {count} torrents selecionados"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 msgid "Details of {name}"
 msgstr "Detalhes de {name}"
 
@@ -4850,6 +4896,10 @@ msgstr "Velocidade de download"
 msgid "Download speed"
 msgstr "Velocidade de download"
 
+#: src/settings/ServerSections.tsx
+msgid "Download speed limit"
+msgstr "Limite de velocidade de download"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Download the finished files in {name} as a zip"
 msgstr "Baixar os arquivos concluídos em {name} como zip"
@@ -4863,6 +4913,7 @@ msgid "Download, KiB/s (0 is none)"
 msgstr "Download, KiB/s (0 = nenhum)"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/TorrentTable.tsx
 msgid "Downloaded"
 msgstr "Baixado"
@@ -4902,6 +4953,10 @@ msgstr "Baixando o banco de dados…"
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr "Downloads para um disco com menos espaço livre que isto esperam até haver espaço, mesmo os de início forçado. Os torrents continuam semeando. Deixe em branco para desativar."
 
+#: src/components/AddTorrent.tsx
+msgid "Downloads to add"
+msgstr "Downloads a adicionar"
+
 #: src/desktop/SavesStatus.tsx
 msgid "Downloads to this computer"
 msgstr "Downloads para este computador"
@@ -4924,12 +4979,12 @@ msgid "Drop .torrent files here"
 msgstr "Solte arquivos .torrent aqui"
 
 #: src/components/AddTorrent.tsx
-msgid "Drop .torrent files or paste magnet links"
-msgstr "Solte arquivos .torrent ou cole links magnéticos"
+msgid "Drop .torrent files or paste links"
+msgstr "Solte arquivos .torrent ou cole links"
 
 #: src/components/EmptyStart.tsx
-msgid "Drop a .torrent file anywhere, paste a magnet link with Add, or open one from your browser."
-msgstr "Solte um arquivo .torrent em qualquer lugar, cole um link magnético em Adicionar ou abra um pelo navegador."
+msgid "Drop a .torrent file anywhere, use Add for a magnet link or a link to any file, or open a magnet link from your browser."
+msgstr "Solte um arquivo .torrent em qualquer lugar, use Adicionar para um link magnético ou um link para qualquer arquivo, ou abra um link magnético pelo navegador."
 
 #: src/components/DetailPane.tsx
 msgid "Dropped by its tracker and replaced by <0>{name}</0>."
@@ -5352,8 +5407,8 @@ msgid "Feeds and plugins"
 msgstr "Feeds e plugins"
 
 #: src/settings/routes.ts
-msgid "Feeds, what plugins fetch and email, torrents added by URL, the blocklist, and the country database. Services on your own network are reached directly."
-msgstr "Feeds, o que os plugins buscam e enviam por e-mail, torrents adicionados por URL, a lista de bloqueio e o banco de dados de países. Serviços na sua própria rede são acessados diretamente."
+msgid "Feeds, what plugins fetch and email, the blocklist, and the country database. Services on your own network are reached directly."
+msgstr "Feeds, o que os plugins buscam e enviam por e-mail, a lista de bloqueio e o banco de dados de países. Serviços na sua própria rede são acessados diretamente."
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -5366,6 +5421,7 @@ msgid "field (flavor)"
 msgstr "campo (flavor)"
 
 #: src/auth/AccountPage.tsx
+#: src/components/AddTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "File"
 msgstr "Arquivo"
@@ -5415,6 +5471,23 @@ msgstr "Arquivos ao mesmo tempo"
 msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
 msgstr "Os arquivos podem ser devolvidos da lixeira, e o espaço deles só é liberado quando ela é esvaziada. Arquivos usados por outro torrent ficam onde estão."
 
+#: src/settings/ServerSections.tsx
+msgid "Files downloaded from links share the queue and the speed limits with torrents, unless you give them their own."
+msgstr "Arquivos baixados de links compartilham a fila e os limites de velocidade com os torrents, a menos que você defina outros só para eles."
+
+#: src/settings/routes.ts
+msgid "Files downloaded from links, and torrents added by a link to a .torrent file."
+msgstr "Arquivos baixados de links e torrents adicionados por um link para um arquivo .torrent."
+
+#: src/settings/routes.ts
+#: src/settings/ServerSections.tsx
+msgid "Files from links"
+msgstr "Arquivos de links"
+
+#: src/settings/ServerSections.tsx
+msgid "Files from links and torrents don't wait for each other."
+msgstr "Arquivos de links e torrents não esperam uns pelos outros."
+
 #: src/components/fileSettings.ts
 msgid "Files go straight into the save folder. Folders inside the top one stay."
 msgstr "Os arquivos vão direto para a pasta de salvamento. As pastas dentro da principal são mantidas."
@@ -5432,8 +5505,8 @@ msgid "Files to skip"
 msgstr "Arquivos a ignorar"
 
 #: src/components/ConfirmRemove.tsx
-msgid "Files used by another torrent in apitorrent stay."
-msgstr "Arquivos usados por outro torrent no apitorrent são mantidos."
+msgid "Files used by another download in apitorrent are kept."
+msgstr "Arquivos usados por outro download no apitorrent são mantidos."
 
 #: src/settings/LeftoversCard.tsx
 msgid "Files without a torrent"
@@ -5684,8 +5757,8 @@ msgid "For a client that runs somewhere else, such as on the server you are leav
 msgstr "Para um cliente executado em outro lugar, como no servidor que você está deixando. O apitorrent copia os arquivos direto daquela máquina por SSH e os verifica. Os torrents são movidos um de cada vez: cada um continua em execução lá até estar pronto aqui."
 
 #: src/settings/ServerSections.tsx
-msgid "For all torrents together. Leave empty for no limit."
-msgstr "Para todos os torrents juntos. Deixe em branco para não ter limite."
+msgid "For all torrents and files together. Leave empty for no limit."
+msgstr "Para todos os torrents e arquivos juntos. Deixe em branco para não ter limite."
 
 #: src/settings/NetworkCard.tsx
 msgid "For an interface with its own forwarded port, as some VPN providers assign. Leave empty to use the server's peer port."
@@ -5880,6 +5953,7 @@ msgid "Gbps"
 msgstr "Gbps"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "General"
@@ -5990,6 +6064,10 @@ msgstr "hard link"
 #: src/settings/ServerSections.tsx
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
 msgstr "Com hard links quando estão na mesma unidade, sem ocupar espaço extra."
+
+#: src/components/ServerLoginFields.tsx
+msgid "Header name"
+msgstr "Nome do cabeçalho"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Held"
@@ -6115,6 +6193,10 @@ msgstr "Como o título é comparado"
 #: src/settings/McpCard.tsx
 msgid "How to connect Claude, VS Code, and other assistants"
 msgstr "Como conectar o Claude, o VS Code e outros assistentes"
+
+#: src/components/ServerLoginFields.tsx
+msgid "How to sign in"
+msgstr "Como entrar"
 
 #: src/settings/BlocklistCard.tsx
 msgid "https://… or /path/on/the/server"
@@ -6491,10 +6573,6 @@ msgstr "Ele não pede nada além do que já tem."
 msgid "It asks to:"
 msgstr "Ele pede para:"
 
-#: src/components/DetailPane.tsx
-msgid "It can start here once {client} is closed."
-msgstr "Ele pode ser iniciado aqui depois que o {client} for fechado."
-
 #: src/components/crossSeedModel.ts
 msgid "It couldn't be added. The server's log says why."
 msgstr "Não foi possível adicionar. O motivo está no log do servidor."
@@ -6825,6 +6903,7 @@ msgstr "KiB/s. Em branco mantém o de cada torrent; 0 remove o limite."
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
@@ -7153,6 +7232,7 @@ msgctxt "chart scale"
 msgid "Linear"
 msgstr "Linear"
 
+#: src/components/DownloadDetail.tsx
 #: src/components/FileLinks.tsx
 #: src/spaces/SpaceSwitcher.tsx
 msgid "link"
@@ -7173,6 +7253,10 @@ msgstr "Links para este arquivo que funcionam agora"
 #: src/components/FileLinks.tsx
 msgid "Links to this folder that work now"
 msgstr "Links para esta pasta que funcionam agora"
+
+#: src/components/AddTorrent.tsx
+msgid "Links to torrents or files (one per line)"
+msgstr "Links para torrents ou arquivos (um por linha)"
 
 #: src/components/ArchiveRows.tsx
 msgid "List all"
@@ -7368,10 +7452,6 @@ msgstr "link magnético"
 #: src/components/torrentMenuModel.tsx
 msgid "Magnet link"
 msgstr "Link magnético"
-
-#: src/components/AddTorrent.tsx
-msgid "Magnet links and .torrent URLs (one per line)"
-msgstr "Links magnéticos e URLs de .torrent (um por linha)"
 
 #: src/rules/ChannelsSection.tsx
 msgid "magnet links only"
@@ -7762,6 +7842,7 @@ msgstr "Deve ficar dentro das raízes de armazenamento de {name}: <0>{storageRoo
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
@@ -8072,6 +8153,14 @@ msgstr "Nenhum banco de dados carregado ainda. Ele é carregado quando alguém v
 msgid "No DNS server can be used through {name}, so trackers can't be found by name. Enter a DNS server's IP address in this interface's settings."
 msgstr "Nenhum servidor DNS pode ser usado por {name}, então os trackers não podem ser encontrados pelo nome. Digite o endereço IP de um servidor DNS nas configurações desta interface."
 
+#: src/components/EmptyStart.tsx
+msgid "No downloads here yet."
+msgstr "Nenhum download aqui ainda."
+
+#: src/components/EmptyStart.tsx
+msgid "No downloads in this space yet."
+msgstr "Nenhum download neste espaço ainda."
+
 #: src/components/MultiDetailPane.tsx
 msgid "No files available yet."
 msgstr "Nenhum arquivo disponível ainda."
@@ -8286,14 +8375,6 @@ msgstr "Nenhum torrent deste espaço tem uma passkey nos trackers."
 msgid "No torrent matches."
 msgstr "Nenhum torrent corresponde."
 
-#: src/components/EmptyStart.tsx
-msgid "No torrents here yet."
-msgstr "Nenhum torrent aqui ainda."
-
-#: src/components/EmptyStart.tsx
-msgid "No torrents in this space yet."
-msgstr "Nenhum torrent neste espaço ainda."
-
 #: src/App.tsx
 msgid "No torrents match this view yet. {loading}"
 msgstr "Nenhum torrent corresponde a esta visualização ainda. {loading}"
@@ -8349,6 +8430,7 @@ msgstr "Nós"
 #: src/components/AddTorrent.tsx
 #: src/components/clientImport.ts
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
@@ -8407,6 +8489,10 @@ msgstr "Nenhum deles tem um tracker na lista."
 #: src/auth/flow.ts
 msgid "None of these files are finished yet."
 msgstr "Nenhum destes arquivos está concluído ainda."
+
+#: src/settings/ServerLoginsCard.tsx
+msgid "None saved."
+msgstr "Nenhuma salva."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "None taken: the space keeps its own."
@@ -8651,6 +8737,7 @@ msgid "Nothing was changed."
 msgstr "Nada foi alterado."
 
 #: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
 msgid "Nothing was left to take over."
 msgstr "Não restou nada para assumir."
 
@@ -9178,6 +9265,7 @@ msgstr "Chaves de acesso, tokens de API e sessões são gerenciados no navegador
 #: src/auth/SetupPage.tsx
 #: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/ServerLoginFields.tsx
 #: src/components/Unpacking.tsx
 #: src/settings/ProxyPassword.tsx
 msgid "Password"
@@ -9582,10 +9670,12 @@ msgid "Ports"
 msgstr "Portas"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 msgid "Position {number}"
 msgstr "Posição {number}"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 msgid "Position {number}, force started: it ignores the queue's limits"
 msgstr "Posição {number}, início forçado: ignora os limites da fila"
 
@@ -9781,6 +9871,7 @@ msgid "Queries"
 msgstr "Consultas"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/ServerSections.tsx
@@ -10043,6 +10134,7 @@ msgstr "controle remoto"
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/ProxyPassword.tsx
+#: src/settings/ServerLoginsCard.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
 msgstr "Remover"
@@ -10077,6 +10169,10 @@ msgstr "Remover e excluir arquivos"
 #: src/rules/cleanup.ts
 msgid "remove and keep the files"
 msgstr "remover e manter os arquivos"
+
+#: src/components/ConfirmRemove.tsx
+msgid "Remove and move files to trash"
+msgstr "Remover e mover arquivos para a lixeira"
 
 #: src/rules/cleanup.ts
 msgid "remove and move the files to the trash"
@@ -10148,6 +10244,10 @@ msgstr "Remover tag: {tag}"
 msgid "Remove the certificate and its private key? The torrent will stop until you add a new certificate and private key."
 msgstr "Remover o certificado e a chave privada dele? O torrent vai parar até que um novo certificado e uma nova chave privada sejam adicionados."
 
+#: src/settings/ServerLoginsCard.tsx
+msgid "Remove the credentials for {server}"
+msgstr "Remover as credenciais de {server}"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Remove the saved token"
 msgstr "Remover o token salvo"
@@ -10171,10 +10271,6 @@ msgstr "Remover nível {number}"
 #: src/components/TorrentWindow.tsx
 msgid "Remove torrent"
 msgstr "Remover torrent"
-
-#: src/components/ConfirmRemove.tsx
-msgid "Remove torrent and files"
-msgstr "Remover torrent e arquivos"
 
 #: src/plugins/settingsSchema.ts
 msgid "remove torrents, and delete their data"
@@ -10449,6 +10545,10 @@ msgstr "Retirar torrents que um pacote substituiu"
 msgid "Retry failed…"
 msgstr "Repetir os que falharam…"
 
+#: src/format.ts
+msgid "Retrying"
+msgstr "Tentando novamente"
+
 #: src/settings/ServerSections.tsx
 msgid "Reuse files"
 msgstr "Reaproveitar arquivos"
@@ -10617,8 +10717,8 @@ msgid "Runs on this computer"
 msgstr "Executado neste computador"
 
 #: src/settings/ServerSections.tsx
-msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay."
-msgstr "É feito sem perguntar. Os arquivos são excluídos definitivamente, a menos que “Usar a lixeira por padrão” esteja ativado. Arquivos usados por outro torrent no apitorrent são mantidos."
+msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another download in apitorrent are kept."
+msgstr "É feito sem perguntar. Os arquivos são excluídos definitivamente, a menos que “Usar a lixeira por padrão” esteja ativado. Arquivos usados por outro download no apitorrent são mantidos."
 
 #: src/spaces/SpaceNetworks.tsx
 msgid "Same as the server"
@@ -10648,6 +10748,7 @@ msgstr "Sábado"
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/Certificate.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/NetworkEditor.tsx
 #: src/components/SaveFilters.tsx
@@ -10693,6 +10794,15 @@ msgstr "Salvar como playlist"
 msgid "Save changes"
 msgstr "Salvar alterações"
 
+#: src/settings/ServerLoginsCard.tsx
+msgid "Save credentials"
+msgstr "Salvar credenciais"
+
+#: src/components/AddTorrent.tsx
+#: src/components/DownloadDetail.tsx
+msgid "Save credentials for {host}"
+msgstr "Salvar credenciais de {host}"
+
 #: src/components/torrentMenuModel.tsx
 msgid "Save files to this device"
 msgstr "Salvar arquivos neste dispositivo"
@@ -10719,10 +10829,12 @@ msgid "Save or discard your changes on this page first."
 msgstr "Salve ou descarte primeiro suas alterações nesta página."
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 msgid "save path"
 msgstr "pasta de salvamento"
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
@@ -10777,6 +10889,10 @@ msgstr "{name} salvo"
 #: src/components/SaveFilters.tsx
 msgid "Saved as <0>{name}</0>"
 msgstr "Salvo como <0>{name}</0>"
+
+#: src/settings/ServerLoginsCard.tsx
+msgid "Saved credentials"
+msgstr "Credenciais salvas"
 
 #: src/App.tsx
 msgid "Saved filter"
@@ -11088,6 +11204,7 @@ msgstr "Oferecer HTTPS com um certificado autoassinado"
 #: src/components/memory.ts
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/RoutesCard.tsx
+#: src/settings/ServerLoginsCard.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Server"
 msgstr "Servidor"
@@ -11447,9 +11564,14 @@ msgid "Side-by-side compare is available for up to {max} torrents"
 msgstr "A comparação lado a lado está disponível para até {max} torrents"
 
 #: src/auth/LoginPage.tsx
+#: src/components/AddTorrent.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Sign in"
 msgstr "Entrar"
+
+#: src/components/DownloadDetail.tsx
+msgid "Sign in and download"
+msgstr "Entrar e baixar"
 
 #: src/auth/EnrollPage.tsx
 msgid "Sign in on this browser"
@@ -11508,6 +11630,7 @@ msgid "Signed in with an API token."
 msgstr "Login feito com um token de API."
 
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
@@ -11520,6 +11643,10 @@ msgstr "Tamanho"
 #: src/settings/MediaCards.tsx
 msgid "Size limit"
 msgstr "Limite de tamanho"
+
+#: src/components/AddTorrent.tsx
+msgid "Size unknown"
+msgstr "Tamanho desconhecido"
 
 #: src/components/AddTorrent.tsx
 #: src/components/FilesTreeTab.tsx
@@ -11655,6 +11782,10 @@ msgstr "Ordem decrescente; inverter"
 msgid "Sorted low to high; reverse"
 msgstr "Ordem crescente; inverter"
 
+#: src/components/DownloadDetail.tsx
+msgid "Source"
+msgstr "Origem"
+
 #: src/components/OptionsFields.tsx
 msgid "Source (a short name some private trackers ask for)"
 msgstr "Origem (um nome curto que alguns trackers privados pedem)"
@@ -11731,20 +11862,24 @@ msgstr "Espaços<0>{spacesCount}</0>"
 msgid "Speed"
 msgstr "Velocidade"
 
+#: src/components/DownloadDetail.tsx
+msgid "Speed limit"
+msgstr "Limite de velocidade"
+
 #: src/settings/ServerSections.tsx
 msgid "Speed limits"
 msgstr "Limites de velocidade"
 
 #: src/settings/model.ts
-msgid "Speed limits, their schedule, and how many torrents run at once"
-msgstr "Limites de velocidade, a programação deles e quantos torrents ficam em execução ao mesmo tempo"
+msgid "Speed limits, their schedule, and how many downloads run at once"
+msgstr "Limites de velocidade, a programação deles e quantos downloads ficam em execução ao mesmo tempo"
 
 #: src/components/chartMenuModel.tsx
 msgid "Speed units"
 msgstr "Unidades de velocidade"
 
 #: src/components/ImportWizardOptions.tsx
-msgid "Speed, connection and upload slot limits"
+msgid "Speed, connection, and upload slot limits"
 msgstr "Limites de velocidade, conexões e slots de upload"
 
 #: src/App.tsx
@@ -11846,6 +11981,7 @@ msgstr "Estado"
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/Sidebar.tsx
@@ -12103,6 +12239,7 @@ msgstr "Tags adicionadas: {tags}"
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/DetailPane.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ImportWizardOptions.tsx
 #: src/components/MultiDetailPane.tsx
@@ -12243,6 +12380,10 @@ msgstr "Os peers conectados, juntos, não têm todos os pedaços que faltam."
 #: src/components/PlayerDialog.tsx
 msgid "The connection to the server was lost."
 msgstr "A conexão com o servidor foi perdida."
+
+#: src/components/ServerLoginFields.tsx
+msgid "The Cookie header value your browser sends when signed in to this server."
+msgstr "O valor do cabeçalho Cookie que seu navegador envia quando você está conectado a este servidor."
 
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
@@ -12577,6 +12718,10 @@ msgstr "As senhas salvas serão removidas quando você salvar."
 msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. One that isn't valid is renamed to end in <3>.failed</3>; other files are left alone."
 msgstr "O servidor adiciona os arquivos <0>.torrent</0> e <1>.magnet</1> colocados nestas pastas, cada pasta com suas próprias opções. Um arquivo <2>.magnet</2> contém links magnéticos, um por linha. Se um arquivo não for válido, é renomeado para terminar em <3>.failed</3>; os outros arquivos não são alterados."
 
+#: src/components/AddTorrent.tsx
+msgid "The server didn't accept these credentials."
+msgstr "O servidor não aceitou estas credenciais."
+
 #: src/desktop/DesktopProblem.tsx
 msgid "The server didn't accept this connection's sign-in, or none is saved. Open Servers to edit this server and sign in."
 msgstr "O servidor não aceitou o login desta conexão, ou nenhum está salvo. Abra Servidores para editar este servidor e entrar."
@@ -12584,6 +12729,10 @@ msgstr "O servidor não aceitou o login desta conexão, ou nenhum está salvo. A
 #: src/components/TlsSection.tsx
 msgid "The server doesn't serve HTTPS itself. If you reach it through a TLS reverse proxy, that's expected. Otherwise see \"Built-in HTTPS\" in the README (<0>--tls-cert</0>, <1>--acme-domain</1> or <2>--tls-self-signed</2>)."
 msgstr "O servidor não oferece HTTPS por conta própria. Se você o acessa por um proxy reverso com TLS, isso é esperado. Caso contrário, veja “Built-in HTTPS” no README (<0>--tls-cert</0>, <1>--acme-domain</1> ou <2>--tls-self-signed</2>)."
+
+#: src/components/AddTorrent.tsx
+msgid "The server for this link needs credentials."
+msgstr "O servidor deste link precisa de credenciais."
 
 #: src/desktop/DesktopProblem.tsx
 msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
@@ -12663,7 +12812,7 @@ msgid "The space's default folder"
 msgstr "A pasta padrão do espaço"
 
 #: src/components/ImportWizard.tsx
-msgid "The space's short name takes lowercase letters, digits and hyphens."
+msgid "The space's short name takes lowercase letters, digits, and hyphens."
 msgstr "O nome curto do espaço aceita letras minúsculas, números e hífens."
 
 #: src/settings/model.ts
@@ -12930,6 +13079,10 @@ msgstr "Este link não é mais válido: a mudança foi desfeita ou substituída 
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr "Este link registra novas credenciais de login para <0>{displayName}</0> ({username}). Suas chaves de acesso e senha antigas deixam de funcionar, e todos os dispositivos conectados à conta são desconectados. Ele funciona uma vez, até {expires}."
 
+#: src/components/AddTorrent.tsx
+msgid "This link returns a web page, not a file. Download it anyway."
+msgstr "Este link retorna uma página da web, não um arquivo. Baixar mesmo assim."
+
 #: src/components/FileLinks.tsx
 msgid "This link won't be shown again. The playlist is a small file that opens it in your player."
 msgstr "Este link não será mostrado de novo. A playlist é um arquivo pequeno que o abre no seu player."
@@ -13132,6 +13285,7 @@ msgid "To keep the change, open one of these links within {left, plural, one {# 
 msgstr "Para manter a mudança, abra um destes links em até {left, plural, one {# segundo} many {# de segundos} other {# segundos}}. Senão, ela é desfeita, para que você não fique sem acesso."
 
 #: src/auth/AccountPage.tsx
+#: src/components/ServerLoginFields.tsx
 msgid "Token"
 msgstr "Token"
 
@@ -13205,6 +13359,10 @@ msgstr "torrents {size}"
 msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr "Os torrents já trazidos são mantidos. É seguro tentar de novo: o que já está aqui fica como está."
 
+#: src/settings/ServerSections.tsx
+msgid "Torrents and files beyond these numbers wait their turn, in queue order. Leave empty for no limit."
+msgstr "Os torrents e arquivos além destes números esperam a vez, na ordem da fila. Deixe em branco para não ter limite."
+
 #: src/settings/networks.ts
 msgid "Torrents are stopped because {name} has no IP address. They resume by themselves when it has one again."
 msgstr "Os torrents estão parados porque {name} não tem endereço IP. Eles são retomados sozinhos quando ela tiver um de novo."
@@ -13220,10 +13378,6 @@ msgstr "Os torrents estão parados porque nenhuma destas interfaces pode ser usa
 #: src/settings/networks.ts
 msgid "Torrents are stopped because this server has no network interface named {name} now. They resume by themselves when it is available."
 msgstr "Os torrents estão parados porque este servidor não tem agora uma interface de rede chamada {name}. Eles são retomados sozinhos quando ela estiver disponível."
-
-#: src/settings/ServerSections.tsx
-msgid "Torrents beyond these numbers wait their turn, in queue order. Leave empty for no limit."
-msgstr "Os torrents além destes números esperam a vez, na ordem da fila. Deixe em branco para não ter limite."
 
 #: src/settings/ServerSections.tsx
 msgid "Torrents downloading the same file share each piece as it arrives, checked against their own hashes, so it is downloaded once. Empty turns it off."
@@ -13250,10 +13404,6 @@ msgstr "Torrents só no I2P"
 #: src/settings/I2pCard.tsx
 msgid "Torrents on the Internet and I2P"
 msgstr "Torrents na internet e no I2P"
-
-#: src/components/AddTorrent.tsx
-msgid "Torrents to add"
-msgstr "Torrents a adicionar"
 
 #: src/settings/NetworkCard.tsx
 msgid "Torrents use every main interface at once, and a backup only while no main one can be used."
@@ -13454,6 +13604,7 @@ msgstr "Confia em certificados de uma CA pública ou já confiáveis neste compu
 
 #: src/auth/AuthGate.tsx
 #: src/components/crossSeedModel.ts
+#: src/components/DownloadDetail.tsx
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
@@ -13592,6 +13743,10 @@ msgstr "Unidade"
 #: src/components/MultiDetailPane.tsx
 msgid "unknown"
 msgstr "desconhecido"
+
+#: src/components/DownloadDetail.tsx
+msgid "Unknown"
+msgstr "Desconhecido"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -13849,9 +14004,13 @@ msgstr "Usar uma senha"
 msgid "Use a proxy for this connection"
 msgstr "Usar um proxy para esta conexão"
 
+#: src/settings/ServerSections.tsx
+msgid "Use a separate queue"
+msgstr "Usar uma fila separada"
+
 #: src/components/EmptyStart.tsx
-msgid "Use Add for a .torrent file or a magnet link."
-msgstr "Use Adicionar para um arquivo .torrent ou link magnético."
+msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
+msgstr "Use Adicionar para um arquivo .torrent, um link magnético ou um link para qualquer arquivo."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Use https:// (or http://localhost for an SSH tunnel)."
@@ -13907,6 +14066,10 @@ msgstr "Usado"
 msgid "Used by"
 msgstr "Usado por"
 
+#: src/settings/ServerLoginsCard.tsx
+msgid "Used for downloads in this space from matching servers and sent nowhere else."
+msgstr "Usadas nos downloads deste espaço vindos dos servidores correspondentes e não enviadas a nenhum outro lugar."
+
 #: src/components/AltSpeedsPanel.tsx
 msgid "Used in place of the usual limits, for the whole server."
 msgstr "Usados no lugar dos limites normais, em todo o servidor."
@@ -13932,10 +14095,15 @@ msgstr "Usuário (adiciona e gerencia torrents)"
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/ServerLoginFields.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WayFields.tsx
 msgid "Username"
 msgstr "Nome de usuário"
+
+#: src/components/ServerLoginFields.tsx
+msgid "Username and password"
+msgstr "Nome de usuário e senha"
 
 #: src/settings/SettingsPage.tsx
 #: src/users/UsersPage.tsx
@@ -13973,6 +14141,10 @@ msgstr "Válido até {until}"
 #: src/components/certificateModel.ts
 msgid "Valid until {until} (for all torrents from this publisher)"
 msgstr "Válido até {until} (para todos os torrents deste publicador)"
+
+#: src/components/ServerLoginFields.tsx
+msgid "Value"
+msgstr "Valor"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Value / Differences"

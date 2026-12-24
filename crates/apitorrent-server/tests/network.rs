@@ -174,6 +174,7 @@ async fn the_ways_to_the_proxy_and_the_router_are_set_shown_and_kept() {
         ways("peers").await,
         [("interface internet".into(), Value::Null)]
     );
+    assert_eq!(ways("links").await, ways("peers").await);
     assert!(ways("i2p").await.is_empty());
 
     // Nothing of this exists, so nothing is reached.

@@ -6,6 +6,10 @@ use std::path::Path;
 
 use apitorrent_types::announce::{AnnounceReport, AnnounceRequest};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkLimits, BulkReport};
+use apitorrent_types::downloads::{
+    AddDownloadRequest, AddDownloadResponse, DownloadSummary, EditDownloadRequest,
+    InspectLinkRequest, LinkPreview, ResumeDownloadRequest,
+};
 use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -18,7 +22,8 @@ use url::Url;
 
 use crate::api::Api;
 use crate::args::{Add, Label, Move, Remove, Start, Tag, Torrents};
-use crate::output::{self, Output, clean, torrents};
+use crate::item::{self, Item, Named};
+use crate::output::{self, Output, clean, downloads};
 use crate::problem::{Problem, Result};
 use crate::sign_in::confirm;
 
@@ -31,7 +36,20 @@ fn could_not_read(e: &io::Error) -> Problem {
 
 /// The torrents `wanted` names, each once.
 pub(crate) async fn find(api: &Api, wanted: &[String]) -> Result<Vec<TorrentSummary>> {
-    let all: Vec<TorrentSummary> = api.get("/torrents").await?;
+    let only_torrents = |item| match item {
+        Item::Torrent(t) => Ok(*t),
+        Item::File(d) => Err(Problem::Usage(format!(
+            "{} is a file from a link, and this is only for torrents",
+            clean(&d.name)
+        ))),
+    };
+    let found = find_any(api, wanted).await?;
+    found.into_iter().map(only_torrents).collect()
+}
+
+/// The torrents and files `wanted` names, each once.
+pub(crate) async fn find_any(api: &Api, wanted: &[String]) -> Result<Vec<Item>> {
+    let all = item::all(api).await?;
     let mut names = Vec::new();
     for w in wanted {
         if w == "-" {
@@ -45,60 +63,51 @@ pub(crate) async fn find(api: &Api, wanted: &[String]) -> Result<Vec<TorrentSumm
             names.push(w.clone());
         }
     }
-    let mut found: Vec<TorrentSummary> = Vec::new();
+    let mut found: Vec<Item> = Vec::new();
     for name in &names {
         let t = one(&all, name)?;
-        if !found.iter().any(|f| f.id == t.id) {
+        if !found.iter().any(|f| f.id() == t.id()) {
             found.push(t.clone());
         }
     }
     Ok(found)
 }
 
-fn one<'a>(all: &'a [TorrentSummary], wanted: &str) -> Result<&'a TorrentSummary> {
+fn one<'a, T: Named>(all: &'a [T], wanted: &str) -> Result<&'a T> {
     let hash = wanted.to_ascii_lowercase();
     let is_hash = hash.len() >= SHORTEST_ID && hash.bytes().all(|b| b.is_ascii_hexdigit());
-    let begins = |h: &Option<String>| h.as_ref().is_some_and(|h| h.starts_with(&hash));
-    let mut matches: Vec<&TorrentSummary> = all.iter().filter(|t| t.name == wanted).collect();
+    let mut matches: Vec<&T> = all.iter().filter(|t| t.name() == wanted).collect();
     if matches.is_empty() && is_hash {
-        matches = all
-            .iter()
-            .filter(|t| {
-                t.id.starts_with(&hash) || begins(&t.info_hash_v1) || begins(&t.info_hash_v2)
-            })
-            .collect();
+        matches = all.iter().filter(|t| t.begins(&hash)).collect();
     }
     match matches[..] {
         [t] => Ok(t),
         [] => Err(Problem::NotFound(format!(
-            "no torrent has the id or the name `{}`. See them with: apitorrent list",
+            "nothing here has the id or the name `{}`. See what there is with: apitorrent list",
             clean(wanted)
         ))),
         _ => {
             let which: Vec<String> = matches
                 .iter()
                 .take(10)
-                .map(|t| format!("  {}  {}", t.id, clean(&t.name)))
+                .map(|t| format!("  {}  {}", t.id(), clean(t.name())))
                 .collect();
             Err(Problem::NotFound(format!(
                 "`{}` could be any of {}. Use the id, or more of it:\n{}",
                 clean(wanted),
-                torrents(matches.len()),
+                downloads(matches.len()),
                 which.join("\n")
             )))
         }
     }
 }
 
-fn name_of<'a>(found: &'a [TorrentSummary], id: &'a str) -> &'a str {
-    found
-        .iter()
-        .find(|t| t.id == id)
-        .map_or(id, |t| t.name.as_str())
+fn name_of<'a>(found: &'a [impl Named], id: &'a str) -> &'a str {
+    found.iter().find(|t| t.id() == id).map_or(id, Named::name)
 }
 
-/// Say what was done to each torrent, and fail if anything wasn't.
-fn report(out: Output, found: &[TorrentSummary], done: &str, r: &BulkReport) -> Result<()> {
+/// Say what was done to each, and fail if anything wasn't.
+fn report(out: Output, found: &[impl Named], done: &str, r: &BulkReport) -> Result<()> {
     out.show(r, || {
         let mut text = String::new();
         for id in &r.updated {
@@ -109,7 +118,7 @@ fn report(out: Output, found: &[TorrentSummary], done: &str, r: &BulkReport) -> 
     failures(found, &r.failed)
 }
 
-fn failures(found: &[TorrentSummary], failed: &[BulkFailure]) -> Result<()> {
+fn failures(found: &[impl Named], failed: &[BulkFailure]) -> Result<()> {
     if failed.is_empty() {
         return Ok(());
     }
@@ -120,18 +129,15 @@ fn failures(found: &[TorrentSummary], failed: &[BulkFailure]) -> Result<()> {
     Err(Problem::Failed(lines.join("\n")))
 }
 
-/// Do something to each torrent on its own: one failing leaves the others.
-async fn each(
-    found: &[TorrentSummary],
-    act: impl AsyncFn(&TorrentSummary) -> Result<()>,
-) -> Result<BulkReport> {
+/// Do something to each on its own: one failing leaves the others.
+async fn each<T: Named>(found: &[T], act: impl AsyncFn(&T) -> Result<()>) -> Result<BulkReport> {
     let mut r = BulkReport::default();
     for t in found {
         match act(t).await {
-            Ok(()) => r.updated.push(t.id.clone()),
+            Ok(()) => r.updated.push(t.id().to_owned()),
             Err(Problem::Failed(message) | Problem::NotFound(message)) => {
                 r.failed.push(BulkFailure {
-                    id: t.id.clone(),
+                    id: t.id().to_owned(),
                     code: "failed".into(),
                     message,
                 });
@@ -144,24 +150,28 @@ async fn each(
 }
 
 pub(crate) async fn start(api: &Api, args: &Start, out: Output) -> Result<()> {
-    let found = find(api, &args.torrents.torrents).await?;
+    let found = find_any(api, &args.torrents.torrents).await?;
     let r = each(&found, async |t| {
-        if args.force {
-            let path = format!("/torrents/{}/force-start", t.id);
-            let on = ForceStartRequest { on: true };
-            api.tell("PUT", &path, &on).await?;
+        let resume = format!("{}/resume", t.path());
+        if matches!(t, Item::File(_)) {
+            let how = ResumeDownloadRequest { force: args.force };
+            return api.tell("POST", &resume, &how).await;
         }
-        api.call("POST", &format!("/torrents/{}/resume", t.id))
-            .await
+        if args.force {
+            let on = ForceStartRequest { on: true };
+            api.tell("PUT", &format!("{}/force-start", t.path()), &on)
+                .await?;
+        }
+        api.call("POST", &resume).await
     })
     .await?;
     report(out, &found, "Started", &r)
 }
 
 pub(crate) async fn stop(api: &Api, args: &Torrents, out: Output) -> Result<()> {
-    let found = find(api, &args.torrents).await?;
+    let found = find_any(api, &args.torrents).await?;
     let r = each(&found, async |t| {
-        api.call("POST", &format!("/torrents/{}/pause", t.id)).await
+        api.call("POST", &format!("{}/pause", t.path())).await
     })
     .await?;
     report(out, &found, "Stopped", &r)
@@ -205,7 +215,7 @@ pub(crate) async fn announce(api: &Api, args: &Torrents, out: Output) -> Result<
 }
 
 pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> {
-    let found = find(api, &args.torrents.torrents).await?;
+    let found = find_any(api, &args.torrents.torrents).await?;
     if args.delete_files && !args.yes {
         // Ids from a pipe leave nobody to ask.
         if !io::stdin().is_terminal() {
@@ -214,9 +224,9 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
             ));
         }
         for t in &found {
-            eprintln!("  {}  {}", clean(&t.name), output::bytes(t.size));
+            eprintln!("  {}  {}", clean(t.name()), output::bytes(t.size()));
         }
-        let which = torrents(found.len());
+        let which = downloads(found.len());
         if !confirm(&format!("Remove {which} and delete the files for good?"))? {
             return Err(Problem::Failed("nothing was removed".into()));
         }
@@ -227,8 +237,7 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
         _ => "",
     };
     let r = each(&found, async |t| {
-        api.call("DELETE", &format!("/torrents/{}{query}", t.id))
-            .await
+        api.call("DELETE", &format!("{}{query}", t.path())).await
     })
     .await?;
     let done = match (args.trash, args.delete_files) {
@@ -239,7 +248,28 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
     report(out, &found, done, &r)
 }
 
-/// Change settings of several torrents with one request.
+/// The part of an edit that a file from a link can have.
+fn file_edit(edit: &BulkEdit) -> Result<EditDownloadRequest> {
+    if edit.save_path.is_some() {
+        return Err(Problem::Failed(
+            "a file from a link can't be moved here".into(),
+        ));
+    }
+    let rate_limit = edit.limits.as_ref().and_then(|l| l.download_rate);
+    let changes = EditDownloadRequest {
+        label: edit.label.clone(),
+        tags: edit.tags.clone(),
+        rate_limit,
+    };
+    if changes == EditDownloadRequest::default() {
+        return Err(Problem::Failed(
+            "a file from a link has only a download limit".into(),
+        ));
+    }
+    Ok(changes)
+}
+
+/// Change settings of several torrents with one request, and those of files one by one.
 async fn change(
     api: &Api,
     wanted: &Torrents,
@@ -247,11 +277,23 @@ async fn change(
     done: &str,
     edit: BulkEdit,
 ) -> Result<()> {
-    let found = find(api, &wanted.torrents).await?;
-    let ids = found.iter().map(|t| t.id.clone()).collect();
-    let r: BulkReport = api
-        .ask("PATCH", "/torrents", &BulkEdit { ids, ..edit })
-        .await?;
+    let found = find_any(api, &wanted.torrents).await?;
+    let (files, torrents): (Vec<Item>, Vec<Item>) = found
+        .iter()
+        .cloned()
+        .partition(|t| matches!(t, Item::File(_)));
+    let mut r = each(&files, async |f| {
+        api.tell("PATCH", &f.path(), &file_edit(&edit)?).await
+    })
+    .await?;
+    if !torrents.is_empty() {
+        let ids = torrents.iter().map(|t| t.id().to_owned()).collect();
+        let edit = BulkEdit { ids, ..edit };
+        let mut done: BulkReport = api.ask("PATCH", "/torrents", &edit).await?;
+        done.updated.append(&mut r.updated);
+        done.failed.append(&mut r.failed);
+        r = done;
+    }
     report(out, &found, done, &r)
 }
 
@@ -380,6 +422,71 @@ fn sources(wanted: &[String]) -> Result<Vec<Source>> {
     Ok(sources)
 }
 
+/// What a link leads to. A server from before it downloaded files takes only torrents.
+async fn follow(api: &Api, url: String) -> Result<LinkPreview> {
+    let ask = InspectLinkRequest {
+        url: url.clone(),
+        login: None,
+    };
+    match api.ask("POST", "/downloads/inspect", &ask).await {
+        Err(Problem::NotFound(_)) => Ok(LinkPreview::Torrent {
+            source: AddSource::Url { url },
+        }),
+        led => led,
+    }
+}
+
+/// Download the file at `url`. Gives its path in the API.
+async fn add_file(api: &Api, args: &Add, url: String) -> Result<(String, String)> {
+    let request = AddDownloadRequest {
+        url,
+        save_path: args.to.clone(),
+        label: args.label.clone(),
+        tags: args.tag.clone(),
+        paused: args.paused,
+        web_page: args.web_page,
+        ..AddDownloadRequest::default()
+    };
+    Ok(match api.ask("POST", "/downloads", &request).await? {
+        AddDownloadResponse::Torrent { id } => (format!("/torrents/{id}"), id),
+        AddDownloadResponse::Download { id } => {
+            let path = format!("/downloads/{id}");
+            if let Some(rate) = args.down {
+                let limit = EditDownloadRequest {
+                    rate_limit: Some(rate),
+                    ..EditDownloadRequest::default()
+                };
+                api.tell("PATCH", &path, &limit).await?;
+            }
+            (path, id)
+        }
+    })
+}
+
+/// Add one, and give its path in the API, and its id.
+async fn add_one(api: &Api, args: &Add, request: AddTorrentRequest) -> Result<(String, String)> {
+    let source = match request.source {
+        AddSource::Url { url } => match follow(api, url.clone()).await? {
+            LinkPreview::Torrent { source } => source,
+            LinkPreview::File { .. } => return add_file(api, args, url).await,
+        },
+        source => source,
+    };
+    let request = AddTorrentRequest { source, ..request };
+    let AddTorrentResponse { id } = api.ask("POST", "/torrents", &request).await?;
+    Ok((format!("/torrents/{id}"), id))
+}
+
+/// The name of something that was just added. The answer to adding has only the id.
+async fn added_name(api: &Api, path: &str, id: &str) -> Option<String> {
+    if path.starts_with("/torrents/") {
+        let d: TorrentDetail = api.get(path).await.ok()?;
+        return Some(d.summary.name);
+    }
+    let all: Vec<DownloadSummary> = api.get("/downloads").await.ok()?;
+    all.into_iter().find(|d| d.id == id).map(|d| d.name)
+}
+
 pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
     let limits = (args.down.is_some() || args.up.is_some()).then(|| TorrentLimits {
         download_rate: args.down.unwrap_or(0),
@@ -416,17 +523,12 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
             certificate: certificate.clone(),
             ..AddTorrentRequest::new(source)
         };
-        match api
-            .ask::<AddTorrentResponse>("POST", "/torrents", &request)
-            .await
-        {
-            Ok(AddTorrentResponse { id }) => {
+        match add_one(api, args, request).await {
+            Ok((path, id)) => {
                 if !out.json {
-                    // The answer has only the id; a person wants the name.
-                    let name = api
-                        .get::<TorrentDetail>(&format!("/torrents/{id}"))
-                        .await
-                        .map_or_else(|_| called.clone(), |d| d.summary.name);
+                    // A person wants the name.
+                    let name = added_name(api, &path, &id).await;
+                    let name = name.unwrap_or_else(|| called.clone());
                     let _ = writeln!(lines, "Added {}  {}", &id[..id.len().min(8)], clean(&name));
                 }
                 added.push(json!({ "source": called, "id": id }));

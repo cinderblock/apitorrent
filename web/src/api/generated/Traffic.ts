@@ -3,4 +3,4 @@
 /**
  * A kind of traffic.
  */
-export type Traffic = "peers" | "trackers" | "requests" | "incoming" | "i2p" | "web" | "updates";
+export type Traffic = "peers" | "trackers" | "links" | "requests" | "incoming" | "i2p" | "web" | "updates";

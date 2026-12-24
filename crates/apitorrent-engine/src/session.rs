@@ -18,7 +18,9 @@ use crate::address::{PeerAddr, PeerHost, Transport};
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
 use crate::i2p::{I2p, I2pAddress, I2pConfig, I2pKeys, I2pReport, NewKeys};
-use crate::limits::{Bucket, Counter, Group, GroupLimits, SpaceConnections};
+use crate::limits::{
+    Bucket, Counter, Group, GroupLimits, SpaceConnections, Throttle, TorrentLimits,
+};
 use crate::networks::{self, OwnWays, Planner, Way};
 use crate::online;
 use crate::peer;
@@ -1273,6 +1275,32 @@ impl Session {
             .expect("spaces poisoned")
             .remove(name)
             .is_some()
+    }
+
+    /// The limits for a download that isn't a torrent: the session's, its space's, a group's,
+    /// and its own. It draws from the same buckets as the torrents there.
+    pub fn download_throttle(
+        &self,
+        space: Option<&str>,
+        group: Option<&str>,
+        limits: TorrentLimits,
+    ) -> Throttle {
+        let space = space.and_then(|name| {
+            let spaces = self.shared.spaces.lock().expect("spaces poisoned");
+            spaces.get(name).cloned()
+        });
+        Throttle::new(
+            self.shared.download.clone(),
+            self.shared.upload.clone(),
+            space,
+            group.and_then(|name| self.group(name)),
+            limits,
+        )
+    }
+
+    /// A group's limits, to put a download in it (see [`Throttle::set_group`]).
+    pub fn group(&self, name: &str) -> Option<Arc<Group>> {
+        self.shared.group(name)
     }
 
     pub fn groups(&self) -> Vec<(String, GroupLimits)> {

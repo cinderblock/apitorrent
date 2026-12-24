@@ -116,6 +116,7 @@ behind one seam with a backend per client.
 9. [x] README, `docs/architecture.md`.
 10. [x] Public-facing review of the new copy (Gemini 4 Neon, 2026-12-20). The action is
     "take over" everywhere, and a torrent stopped there "stays paused here".
+    A second review, of the 2026-12-19 text, came back on 2026-12-23: what still applied is in.
 11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
 12. [x] Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.

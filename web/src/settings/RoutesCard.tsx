@@ -19,6 +19,7 @@ import {
   IconGlobe,
   IconNetwork,
   IconPeers,
+  IconLink,
   IconPlugins,
   IconProxy,
   IconServer,
@@ -243,6 +244,8 @@ function trafficIcon(k: Traffic): ReactNode {
       return <IconPeers size={14} />;
     case "trackers":
       return <IconTracker size={14} />;
+    case "links":
+      return <IconLink size={14} />;
     case "requests":
       return <IconPlugins size={14} />;
     case "incoming":

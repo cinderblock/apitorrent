@@ -805,6 +805,11 @@
           "notes": "The server downloads it. Addresses on its own network are refused."
         },
         {
+          "name": "Download any file from a URL",
+          "apitorrent": "yes",
+          "clients": {}
+        },
+        {
           "name": "Watch folder",
           "apitorrent": "yes",
           "clients": {

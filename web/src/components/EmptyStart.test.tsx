@@ -10,14 +10,14 @@ const render = (mayWrite: boolean, mayImport: boolean, narrow = false) =>
 describe("an empty torrent list", () => {
   test("a space admin is offered Add and the import", () => {
     const html = render(true, true);
-    expect(html).toContain("Add a torrent…");
+    expect(html).toContain("Add download…");
     expect(html).toContain("Import from another client…");
     expect(html).toContain("Drop a .torrent file");
   });
 
   test("a member who can't import gets Add only", () => {
     const html = render(true, false);
-    expect(html).toContain("Add a torrent…");
+    expect(html).toContain("Add download…");
     expect(html).not.toContain("Deluge");
   });
 

@@ -178,7 +178,9 @@ pub enum Traffic {
     /// Connections to peers, and web seeds.
     Peers,
     Trackers,
-    /// Feeds and what else plugins ask for, downloads from a URL, and the blocklist.
+    /// Files and torrents added by a link.
+    Links,
+    /// Feeds and what else plugins ask for, the blocklist, and the country database.
     Requests,
     /// Peers that connect in, the DHT, and local discovery.
     Incoming,

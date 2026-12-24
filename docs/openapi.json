@@ -45,6 +45,124 @@
         ],
         "type": "object"
       },
+      "AddDownloadRequest": {
+        "description": "`POST /downloads`: download what a link leads to.",
+        "properties": {
+          "checksum": {
+            "default": null,
+            "description": "The SHA-1, SHA-256, or SHA-512 the file has to have, in hex.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "login": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerLogin",
+                "description": "For the link's server. Without it, those saved for the server are used."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "default": null,
+            "description": "Another name for the file than the server gives it. A torrent keeps its own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused": {
+            "default": false,
+            "type": "boolean"
+          },
+          "saveLogin": {
+            "default": false,
+            "description": "Save the credentials for the space's other downloads from the server, if they work.",
+            "type": "boolean"
+          },
+          "savePath": {
+            "default": null,
+            "description": "Defaults to the space's download folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "default": "",
+            "description": "A link to a file, a `.torrent` file, or a magnet link. It may have a user name and a\npassword in it.",
+            "type": "string"
+          },
+          "webPage": {
+            "default": false,
+            "description": "Download it even if it is a web page. Otherwise that is refused with `web_page`: it is\noften a page for signing in, where the file should be.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AddDownloadResponse": {
+        "description": "What a link led to.",
+        "oneOf": [
+          {
+            "description": "A file, which is a download now.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "download"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A torrent, which was added as any other.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "torrent"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AddLibraryFolderRequest": {
         "description": "`POST /api/v1/library/folders`: add a library folder.",
         "properties": {
@@ -4427,6 +4545,198 @@
         },
         "type": "object"
       },
+      "DownloadLink": {
+        "description": "`GET /downloads/{id}/link`.",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "DownloadLoginRequest": {
+        "description": "`PUT /downloads/{id}/login`.",
+        "properties": {
+          "login": {
+            "$ref": "#/components/schemas/ServerLogin"
+          },
+          "save": {
+            "description": "Save them for the space's other downloads from the server, too.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "login"
+        ],
+        "type": "object"
+      },
+      "DownloadProblem": {
+        "description": "Why a download stopped.",
+        "enum": [
+          "needsLogin",
+          "webPage",
+          "refused",
+          "checksum",
+          "disk"
+        ],
+        "type": "string"
+      },
+      "DownloadSettings": {
+        "description": "How downloads that aren't torrents share the queue and the speed limits.",
+        "properties": {
+          "downloadRate": {
+            "default": 0,
+            "description": "All of them together, in bytes per second, below the limits for everything. 0 is no\nlimit of their own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ownSlots": {
+            "default": null,
+            "description": "Run this many at once, whatever the torrents do. `None`: they wait in one queue with\nthe torrents, for the same slots. 0 is no limit.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "DownloadState": {
+        "description": "What a download is doing.",
+        "enum": [
+          "downloading",
+          "retrying",
+          "queued",
+          "paused",
+          "complete",
+          "error"
+        ],
+        "type": "string"
+      },
+      "DownloadSummary": {
+        "description": "A download, as lists show it.",
+        "properties": {
+          "addedAt": {
+            "description": "In ms since the Unix epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "completedAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "done": {
+            "description": "Bytes of the file that are here.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "downloadRate": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "forced": {
+            "description": "The queue always lets it run.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "The server it comes from. The link itself may hold a secret: only those who may change\nthe download can ask for it.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "Why it stopped, waits to try again, or last began again from the start.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The file's name.",
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queuePosition": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rateLimit": {
+            "description": "Its own limit, in bytes per second. 0 is none.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "savePath": {
+            "description": "The folder it goes to.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The file's size, once the server said it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DownloadState"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "space",
+          "name",
+          "host",
+          "state",
+          "done",
+          "downloadRate",
+          "savePath",
+          "tags",
+          "queuePosition",
+          "forced",
+          "rateLimit",
+          "addedAt"
+        ],
+        "type": "object"
+      },
       "DryRun": {
         "description": "What a rule would take from the current candidates, or do with the current torrents.\nNothing is changed.",
         "properties": {
@@ -4537,6 +4847,41 @@
           "unusable"
         ],
         "type": "string"
+      },
+      "EditDownloadRequest": {
+        "description": "`PATCH /downloads/{id}`: what isn't given stays.",
+        "properties": {
+          "label": {
+            "default": null,
+            "description": "Empty for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rateLimit": {
+            "default": null,
+            "description": "In bytes per second. 0 is no limit of its own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tags": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TagEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
       },
       "EmptyTrashRequest": {
         "description": "`POST /trash/empty`: delete items for good.",
@@ -6264,6 +6609,29 @@
         ],
         "type": "string"
       },
+      "InspectLinkRequest": {
+        "description": "`POST /downloads/inspect`: what does a link lead to?",
+        "properties": {
+          "login": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerLogin",
+                "description": "For the link's server. Without it, those saved for the server are used."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "InspectTorrentRequest": {
         "description": "`POST /api/v1/torrents/inspect`: inspect a `.torrent` file or magnet link before adding it.",
         "properties": {
@@ -6938,6 +7306,62 @@
         ],
         "type": "object"
       },
+      "LinkPreview": {
+        "description": "What a link leads to.",
+        "oneOf": [
+          {
+            "description": "A torrent. Look into it, and add it, with `source`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "torrent"
+                ],
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/AddSource"
+              }
+            },
+            "required": [
+              "source",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file. Added within two minutes, with the same credentials, its server isn't asked\nagain.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "file"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "size": {
+                "format": "int64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "webPage": {
+                "description": "It is a web page, which is only downloaded with `webPage`.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "webPage",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "LocatorCheck": {
         "description": "What the daemon found when it fetched a web locator's marker file. Advisory: the\ndaemon may not reach a URL browsers can (its own public address, say), so a failed\ncheck doesn't hide the web UI's links.",
         "properties": {
@@ -6998,6 +7422,15 @@
           "info",
           "warn",
           "error"
+        ],
+        "type": "string"
+      },
+      "LoginKind": {
+        "enum": [
+          "basic",
+          "bearer",
+          "header",
+          "cookies"
         ],
         "type": "string"
       },
@@ -9852,6 +10285,17 @@
         ],
         "type": "object"
       },
+      "ResumeDownloadRequest": {
+        "description": "`POST /downloads/{id}/resume`.",
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Run it whatever the queue says.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ResumeMoveRequest": {
         "description": "`POST /api/v1/import/moves/{id}/resume`: go on with a move that stopped.",
         "properties": {
@@ -10452,6 +10896,23 @@
         ],
         "type": "object"
       },
+      "SaveLoginRequest": {
+        "description": "Credentials to save for a server, in place of those it had.",
+        "properties": {
+          "login": {
+            "$ref": "#/components/schemas/ServerLogin"
+          },
+          "server": {
+            "description": "The server, or any URL there.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "login"
+        ],
+        "type": "object"
+      },
       "SavedFilter": {
         "description": "Filters saved under a name.",
         "properties": {
@@ -10471,6 +10932,28 @@
           "id",
           "name",
           "filters"
+        ],
+        "type": "object"
+      },
+      "SavedLogin": {
+        "description": "A server with saved credentials, without them.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LoginKind"
+          },
+          "savedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "description": "Scheme, host, and port: `https://files.example`. They are sent nowhere else.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "kind",
+          "savedAt"
         ],
         "type": "object"
       },
@@ -10804,6 +11287,95 @@
           "entries"
         ],
         "type": "object"
+      },
+      "ServerLogin": {
+        "description": "How to sign in to a server. It is never given back.",
+        "oneOf": [
+          {
+            "description": "A user name and a password (HTTP Basic).",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "basic"
+                ],
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "username",
+              "password",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`Authorization: Bearer …`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bearer"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "token",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A header of any name, such as `X-Api-Key`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "header"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A `Cookie` header, as a signed-in browser sends it.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "cookies"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "SessionInfo": {
         "properties": {
@@ -11317,6 +11889,10 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/DownloadSettings",
+            "description": "Downloads that aren't torrents."
           },
           "encryption": {
             "$ref": "#/components/schemas/EncryptionPolicy",
@@ -14049,6 +14625,7 @@
         "enum": [
           "peers",
           "trackers",
+          "links",
           "requests",
           "incoming",
           "i2p",
@@ -14268,7 +14845,8 @@
         "description": "Why files are in the trash.",
         "enum": [
           "torrentRemoved",
-          "leftover"
+          "leftover",
+          "downloadRemoved"
         ],
         "type": "string"
       },
@@ -17231,6 +17809,388 @@
         "summary": "How cross-seeding goes in the space.",
         "tags": [
           "Search"
+        ]
+      }
+    },
+    "/downloads": {
+      "get": {
+        "operationId": "listDownloads",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DownloadSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The space's downloads that aren't torrents.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "post": {
+        "description": "A file is downloaded, and goes on where it was after an interruption. A `.torrent` file or\na magnet link is added as a torrent. When the server wants credentials, the answer is 422\n`needs_login`: send the same request with `login`. A web page is refused with 422\n`web_page`, unless `webPage` is true.",
+        "operationId": "addDownload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddDownloadResponse"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Download what a link leads to.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/inspect": {
+      "post": {
+        "description": "It fails as adding the link does, except that a web page is described, not refused.",
+        "operationId": "inspectLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreview"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "See what a link leads to, without downloading it.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}": {
+      "delete": {
+        "description": "A file that isn't complete is always deleted.",
+        "operationId": "removeDownload",
+        "parameters": [
+          {
+            "description": "Remove the finished file too: to the trash, or for good, as the server's settings say.",
+            "in": "query",
+            "name": "deleteFiles",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "`true` moves the finished file to the trash. `false` with `deleteFiles` deletes it for\ngood.",
+            "in": "query",
+            "name": "trash",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Remove a download, and its file if asked.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "patch": {
+        "description": "Its place in the queue is changed as a torrent's is, with its id.",
+        "operationId": "editDownload",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditDownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Change a download's label, tags, or speed limit.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/link": {
+      "get": {
+        "description": "It may hold a secret, so it takes a role that may add downloads.",
+        "operationId": "getDownloadLink",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLink"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "A download's link.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/login": {
+      "put": {
+        "operationId": "signInDownload",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Give a download other credentials, and try again.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/pause": {
+      "post": {
+        "operationId": "pauseDownload",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Pause a download.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/resume": {
+      "post": {
+        "operationId": "resumeDownload",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeDownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Resume a download, or try again after an error.",
+        "tags": [
+          "Downloads"
         ]
       }
     },
@@ -20694,6 +21654,107 @@
         ]
       }
     },
+    "/server-logins": {
+      "delete": {
+        "operationId": "forgetServerLogin",
+        "parameters": [
+          {
+            "description": "The server: `https://files.example`.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Forget the credentials for a server.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "get": {
+        "description": "The credentials themselves are never given back.",
+        "operationId": "listServerLogins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedLogin"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The servers that credentials are saved for.",
+        "tags": [
+          "Downloads"
+        ]
+      },
+      "put": {
+        "description": "They replace those it had, and are sent to that server only.",
+        "operationId": "saveServerLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Save credentials for a server.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
     "/settings": {
       "get": {
         "description": "Secrets are left out. Those who can't change the settings also don't see the blocklist's\nURL when it may hold a credential.",
@@ -21624,6 +22685,15 @@
             "description": "`1`: send a large snapshot in parts.",
             "in": "query",
             "name": "chunks",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`1`: send the downloads that aren't torrents, too.",
+            "in": "query",
+            "name": "downloads",
             "required": false,
             "schema": {
               "type": "string"
@@ -24815,6 +25885,10 @@
     {
       "description": "List, add, change, and remove torrents.",
       "name": "Torrents"
+    },
+    {
+      "description": "Download files from links, and save credentials for their servers.",
+      "name": "Downloads"
     },
     {
       "description": "Make torrents from files on the server.",

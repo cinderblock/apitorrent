@@ -13,7 +13,7 @@ import type { Traffic } from "../api/generated/Traffic";
 import { listAnd } from "../i18n/list";
 import type { CardId } from "./cards";
 
-const TRAFFIC: readonly Traffic[] = ["peers", "trackers", "requests", "incoming", "i2p", "web", "updates"];
+const TRAFFIC: readonly Traffic[] = ["peers", "trackers", "links", "requests", "incoming", "i2p", "web", "updates"];
 
 /** What a line says about the connections it stands for. */
 export type LineKind =
@@ -168,6 +168,8 @@ export function trafficTitle(k: Traffic): string {
       return t({ message: "Peers", context: "kind of traffic" });
     case "trackers":
       return t({ message: "Trackers", context: "kind of traffic" });
+    case "links":
+      return t`Files from links`;
     case "requests":
       return t`Feeds and plugins`;
     case "incoming":
@@ -203,8 +205,10 @@ export function trafficAbout(k: Traffic): string {
       return t`Connections that apitorrent makes to peers, and downloads from web seeds.`;
     case "trackers":
       return t`Announces to trackers, and the peers they answer with.`;
+    case "links":
+      return t`Files downloaded from links, and torrents added by a link to a .torrent file.`;
     case "requests":
-      return t`Feeds, what plugins fetch and email, torrents added by URL, the blocklist, and the country database. Services on your own network are reached directly.`;
+      return t`Feeds, what plugins fetch and email, the blocklist, and the country database. Services on your own network are reached directly.`;
     case "incoming":
       return t`Peers that connect to you, the DHT, and local peer discovery.`;
     case "i2p":
@@ -390,6 +394,8 @@ export function settingsOf(id: NodeId, routes: NetworkRoutes, chosen: readonly s
         return { card: "card-connections" };
       case "trackers":
         return { card: "card-trackers" };
+      case "links":
+        return { page: "/settings/transfers" };
       case "requests":
         return { page: "/plugins" };
       case "incoming":

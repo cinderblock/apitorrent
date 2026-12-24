@@ -40,7 +40,7 @@ describe("the remove dialog", () => {
   test("offers the trash, and starts from the server's default", () => {
     const trash = render({ byDefault: true, system: false });
     expect(picked(trash)).toEqual([true, false]);
-    expect(trash).toContain("Remove torrent and files");
+    expect(trash).toContain("Remove and move files to trash");
     expect(trash).not.toContain('class="danger"');
     const forGood = render({ byDefault: false, system: false });
     expect(picked(forGood)).toEqual([false, true]);

@@ -34,6 +34,7 @@ const BASE: Settings = {
   connectRate: 0,
   maxOpenFiles: 512,
   queue: { maxActiveDownloads: 3, maxActiveSeeds: 0, maxActive: 0, ignoreSlow: false, slowDownloadRate: 0, slowUploadRate: 0, slowAfterSecs: 60 },
+  downloads: { ownSlots: null, downloadRate: 0 },
   groups: [],
   naming: "portable",
   library: {

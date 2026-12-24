@@ -6,6 +6,7 @@ import { t as tr } from "@lingui/core/macro";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { clientName } from "./components/clients";
 import { formatLocale, formatNumber, formatPercentage } from "./i18n/format";
+import { downloadOf } from "./state/downloads";
 
 /** A torrent's state, as the list, the cards and the details all show it. */
 export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
@@ -28,6 +29,9 @@ const UNFORCED: ReadonlySet<TorrentSummary["state"]> = new Set(["paused", "error
  * whatever the queue says is marked as forced.
  */
 export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn" | "allSkipped" | "reservation">): string {
+  const download = downloadOf(t);
+  if (download?.state === "complete") return tr`Complete`;
+  if (download?.state === "retrying") return tr`Retrying`;
   if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
   if (t.allSkipped) return tr`All files skipped`;
   const state = t.lowSpaceOn ? tr`Low space` : t.reservation === "reserving" ? tr`Reserving disk space` : STATE_LABEL[t.state];

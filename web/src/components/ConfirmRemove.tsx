@@ -51,7 +51,7 @@ export function ConfirmRemoveView({
   }, []);
   const how = offer ? (picked ?? (offer.byDefault ? "trash" : "delete")) : "delete";
   const files: RemovedFiles = withFiles ? how : "keep";
-  const what = plural(count, { one: "this torrent", other: "these # torrents" });
+  const what = plural(count, { one: "this download", other: "these # downloads" });
   const preview = names && names.length > 0 ? names.slice(0, MAX_SHOWN) : [];
   const hiddenCount = names ? Math.max(0, names.length - preview.length) : 0;
   const sizeText = totalSize && totalSize > 0 ? formatBytes(totalSize) : null;
@@ -59,7 +59,7 @@ export function ConfirmRemoveView({
     { value: "trash", label: toTrashLabel(offer?.system ?? false) },
     { value: "delete", label: t`Delete for good` },
   ] as const;
-  const confirm = { keep: t`Remove`, trash: t`Remove torrent and files`, delete: t`Remove and delete files` }[files];
+  const confirm = { keep: t`Remove`, trash: t`Remove and move files to trash`, delete: t`Remove and delete files` }[files];
 
   return (
     <dialog ref={dialog} className="dialog" onClose={onClose} aria-labelledby="remove-title">
@@ -105,7 +105,7 @@ export function ConfirmRemoveView({
                 ))}
               </div>
             )}
-            <p className="muted"><Trans>Files used by another torrent in apitorrent stay.</Trans></p>
+            <p className="muted"><Trans>Files used by another download in apitorrent are kept.</Trans></p>
           </div>
         )}
         <div className="actions">

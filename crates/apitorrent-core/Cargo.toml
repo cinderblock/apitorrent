@@ -17,6 +17,7 @@ apitorrent-dht.workspace = true
 apitorrent-dlna.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-fetch.workspace = true
 apitorrent-i2p.workspace = true
 apitorrent-import.workspace = true
 apitorrent-portmap.workspace = true

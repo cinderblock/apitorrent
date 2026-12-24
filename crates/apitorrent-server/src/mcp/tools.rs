@@ -19,6 +19,10 @@ use tokio::time::Instant;
 
 use apitorrent_types::announce::{AnnounceReport, AnnounceRequest};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkLimits, BulkReport};
+use apitorrent_types::downloads::{
+    AddDownloadRequest, AddDownloadResponse, DownloadState, DownloadSummary, InspectLinkRequest,
+    LinkPreview, ResumeDownloadRequest,
+};
 use apitorrent_types::log::{LogLevel, ServerLogPage};
 use apitorrent_types::search::{SearchState, SearchStatus, StartSearchRequest};
 use apitorrent_types::spaces::SpaceRole;
@@ -96,6 +100,16 @@ const TOOLS: &[Definition] = &[
         input: schema_for_input::<GetTorrent>,
     },
     Definition {
+        name: "list_files",
+        title: "List files from links",
+        description: "List the files downloaded from links, which aren't torrents: their state, \
+                      progress, and why one stopped. Newest first, a page at a time. Gives each \
+                      one's id, which control_files takes.",
+        who: For::Everyone,
+        does: Does::Look,
+        input: schema_for_input::<ListFiles>,
+    },
+    Definition {
         name: "server_status",
         title: "Show the server's status",
         description: "The server's version, speeds, connections, whether peers can reach it, how \
@@ -134,10 +148,11 @@ const TOOLS: &[Definition] = &[
     },
     Definition {
         name: "add_torrent",
-        title: "Add a torrent",
+        title: "Add a torrent, or download a file",
         description: "Add one torrent from a magnet link, the address of a .torrent file, a \
-                      .torrent file's content, or a search result. It starts to download, unless \
-                      paused is true.",
+                      .torrent file's content, or a search result. An address of any other file \
+                      downloads that file: list_files then shows it. It starts to download, \
+                      unless paused is true.",
         who: For::Users,
         does: Does::Add,
         input: schema_for_input::<AddTorrent>,
@@ -150,6 +165,15 @@ const TOOLS: &[Definition] = &[
         who: For::Users,
         does: Does::Change,
         input: schema_for_input::<ControlTorrents>,
+    },
+    Definition {
+        name: "control_files",
+        title: "Pause or resume files from links",
+        description: "Pause or resume files that are downloaded from links. Resuming also tries \
+                      one again that stopped with an error.",
+        who: For::Users,
+        does: Does::Change,
+        input: schema_for_input::<ControlFiles>,
     },
     Definition {
         name: "edit_torrents",
@@ -233,12 +257,14 @@ pub(super) async fn call(
     let answer = match name {
         "list_torrents" => list_torrents(c, arguments).await,
         "get_torrent" => get_torrent(c, arguments).await,
+        "list_files" => list_files(c, arguments).await,
         "server_status" => server_status(c).await,
         "get_settings" => get_settings(c).await,
         "get_log" => get_log(c, arguments).await,
         "search_torrents" => search_torrents(c, arguments).await,
         "add_torrent" => add_torrent(c, arguments).await,
         "control_torrents" => control_torrents(c, arguments).await,
+        "control_files" => control_files(c, arguments).await,
         "edit_torrents" => edit_torrents(c, arguments).await,
         "remove_torrents" => remove::remove_torrents(c, removals, arguments).await,
         _ => unreachable!("every tool is named above"),
@@ -914,7 +940,8 @@ async fn search_torrents(c: &Caller, given: JsonObject) -> Answer {
 struct AddTorrent {
     /// A magnet link. Give exactly one of magnet, url, `torrent_file`, or search with result.
     magnet: Option<String>,
-    /// The http or https address of a .torrent file, which the server downloads.
+    /// An http or https address, which the server opens: of a .torrent file, or of any file to
+    /// download.
     url: Option<String>,
     /// The content of a .torrent file, in Base64.
     torrent_file: Option<String>,
@@ -943,6 +970,29 @@ async fn add_torrent(c: &Caller, given: JsonObject) -> Answer {
             ));
         }
     };
+    let source = match source {
+        AddSource::Url { url } => {
+            let ask = InspectLinkRequest {
+                url: url.clone(),
+                login: None,
+            };
+            match c.ask(Method::POST, "/downloads/inspect", &ask).await? {
+                LinkPreview::Torrent { source } => source,
+                LinkPreview::File { .. } => {
+                    let request = AddDownloadRequest {
+                        url,
+                        save_path: a.folder,
+                        label: a.label,
+                        tags: a.tags.unwrap_or_default(),
+                        paused: a.paused.unwrap_or(false),
+                        ..AddDownloadRequest::default()
+                    };
+                    return add_file(c, &request).await;
+                }
+            }
+        }
+        source => source,
+    };
     let request = AddTorrentRequest {
         save_path: a.folder,
         label: a.label,
@@ -956,6 +1006,111 @@ async fn add_torrent(c: &Caller, given: JsonObject) -> Answer {
         "notice": notice("name and error"),
         "added": row(&d.summary),
         "folder": text::name(&d.summary.save_path),
+    }))
+}
+
+async fn add_file(c: &Caller, request: &AddDownloadRequest) -> Answer {
+    let added: AddDownloadResponse = c.ask(Method::POST, "/downloads", request).await?;
+    let (AddDownloadResponse::Download { id } | AddDownloadResponse::Torrent { id }) = added;
+    let all: Vec<DownloadSummary> = c.get("/downloads").await?;
+    let file = all.iter().find(|d| d.id == id);
+    Ok(json!({
+        "notice": notice("name, from, and message"),
+        "added_file": file.map_or_else(|| json!({ "id": id }), file_row),
+    }))
+}
+
+// ---- Files from links ----
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ListFiles {
+    /// How many to give, at most 100. Default: 25.
+    limit: Option<u32>,
+    /// How many to skip: the `next_offset` of the answer before.
+    offset: Option<u32>,
+}
+
+/// A file on one line.
+#[allow(clippy::cast_precision_loss, reason = "shown with one digit")]
+fn file_row(d: &DownloadSummary) -> Value {
+    let done = match d.size {
+        _ if d.state == DownloadState::Complete => Some(1.0),
+        Some(size) if size > 0 => Some(d.done as f64 / size as f64),
+        _ => None,
+    };
+    json!({
+        "id": d.id,
+        "name": text::name(&d.name),
+        "from": text::name(&d.host),
+        "state": d.state,
+        "progress_percent": done.map(percent),
+        "size": d.size,
+        "downloaded": d.done,
+        "download_rate": (d.download_rate > 0).then_some(d.download_rate),
+        "folder": text::name(&d.save_path),
+        "label": d.label,
+        "tags": (!d.tags.is_empty()).then_some(&d.tags),
+        "added": when(d.added_at),
+        "problem": d.problem,
+        "message": d.message.as_deref().map(text::message),
+    })
+}
+
+async fn list_files(c: &Caller, given: JsonObject) -> Answer {
+    let q: ListFiles = arguments(given)?;
+    let mut files: Vec<DownloadSummary> = c.get("/downloads").await?;
+    files.sort_by(|a, b| (b.added_at, &a.id).cmp(&(a.added_at, &b.id)));
+    let page = page(files, q.offset, q.limit);
+    Ok(json!({
+        "notice": notice("name, from, and message"),
+        "total": page.total,
+        "files": page.items.iter().map(file_row).collect::<Vec<_>>(),
+        "next_offset": page.next,
+    }))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ControlFiles {
+    /// The files' ids, from `list_files`. At most 100.
+    ids: Vec<String>,
+    action: FileAction,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+enum FileAction {
+    Pause,
+    Resume,
+}
+
+async fn control_files(c: &Caller, given: JsonObject) -> Answer {
+    let q: ControlFiles = arguments(given)?;
+    let ids = checked_ids(&q.ids, MAX_IDS)?;
+    let mut report = BulkReport::default();
+    for id in ids {
+        let path = format!("/downloads/{id}");
+        let done = match q.action {
+            FileAction::Pause => c.call(Method::POST, &format!("{path}/pause")).await,
+            FileAction::Resume => {
+                let how = ResumeDownloadRequest::default();
+                c.tell(Method::POST, &format!("{path}/resume"), &how).await
+            }
+        };
+        match done {
+            Ok(()) => report.updated.push(id),
+            Err(e) => report.failed.push(BulkFailure {
+                id,
+                code: e.code,
+                message: e.message,
+            }),
+        }
+    }
+    Ok(json!({
+        "done": report.updated,
+        "failed": (!report.failed.is_empty()).then(|| failures(&report.failed)),
     }))
 }
 

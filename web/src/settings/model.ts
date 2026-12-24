@@ -72,9 +72,9 @@ export const SECTIONS: readonly Section[] = [
     id: "transfers",
     title: t`Transfers`,
     group: "server",
-    summary: t`Speed limits, their schedule, and how many torrents run at once`,
+    summary: t`Speed limits, their schedule, and how many downloads run at once`,
     keywords: t`bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week`,
-    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue"],
+    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue", "downloads"],
     visible: always,
   },
   {
