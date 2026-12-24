@@ -66,6 +66,7 @@ name = "apitorrent-i2p"
 version = "0.6.0"
 dependencies = [
  "apitorrent-netif",
+ "apitorrent-proxy",
  "base64",
  "data-encoding",
  "rand",
@@ -149,7 +150,6 @@ dependencies = [
  "base64",
  "tokio",
  "tokio-socks",
- "url",
 ]
 
 [[package]]
