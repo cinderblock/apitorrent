@@ -91,8 +91,8 @@ Split the resident memory the OS reports into parts that are each measured, not 
     - Large messages to a torrent's task are boxed, and so is the task's state: each torrent's
       task and queues took about 21 KiB. The hover now counts them as the torrent's state,
       not under "Everything else".
-17. [ ] **Now:** idle torrents leave their piece hashes in the database (`shelf.rs`; the
-    user's yes, 2026-12-23). Built; checks, push and measuring it there are left.
+17. [x] Idle torrents leave their piece hashes in the database (`shelf.rs`; the user's yes,
+    2026-12-23; 3b75bca6). On the seedbox since 2026-12-23 2:58 PM PST: metadata 71.5 -> 13.4 MiB.
 
 ## Findings
 
@@ -199,6 +199,13 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   bytes = 58.6 of the seedbox's 71.5 MiB). `Info::paths` is called under locks and on async threads,
   so it must never read the database, and names had to stay. A `Weak` to an `Arc<[u8]>` keeps
   the whole allocation, hence the `RawInfo` box.
+- The seedbox after step 17, 903 torrents, resident memory every 30 s:
+  - Before, 1 h 43 to 2 h 03 after a start: median 233 MiB (205-252, 40 samples).
+  - After, over 2 h 26 and two starts: median 169 MiB (139-194, 296 samples). Only 13 of them
+    are at the same age as the "before", because another deploy restarted it: median 162.
+  - The breakdown at 5:30 PM PST, 182.1 MiB in all: metadata 13.4, state 24.1, connections 0.6,
+    plugins 14.3, everything else 27.9, kept by the allocator 60.1, program 37.4, database 2.6,
+    DHT 1.0, uTP 0.8.
 
 ## Open questions
 
