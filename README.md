@@ -977,6 +977,28 @@ It isn't printed at every start, because a server's log is often readable by mor
 than its data directory. A device registered this way works in every space its user is
 in.
 
+> [!TIP]
+> **Setting up over SSH, or with an AI assistant? You don't need a browser or the desktop app.**
+> Sign in with [the command line](#from-the-command-line) on the server itself:
+>
+> ```sh
+> # A new server: paste or pipe in the setup token from its log. This makes the first admin.
+> apitorrent login --token --first-admin NAME
+>
+> # A server that has users already:
+> sudo -u <the daemon's user> apitorrentd register-device --data-dir /var/lib/apitorrent \
+>   | sed -n 3p | apitorrent login --token
+> ```
+>
+> In Docker, put `docker exec -i apitorrent` in front of `apitorrent` and `apitorrentd`, and leave
+> out `sudo` and `--data-dir`.
+>
+> The `apitorrent` commands cover torrents and files. For everything else, such as settings and
+> media servers, call the [API](docs/openapi.json) with `Authorization: Bearer <token>`. `login`
+> saves the token in `~/.config/apitorrent/servers.json` (`/config/command/servers.json` in the
+> container). It can do whatever its user can, so keep it on that machine. To revoke it, remove the
+> device under Account → Paired devices.
+
 - **Passkeys** are the sign-in method. Browsers only allow them on `https://` or
   `http://localhost`, so open the UI as `http://localhost:8742`, not
   `http://127.0.0.1:8742`. Each passkey works on the host it was made on.
@@ -1352,7 +1374,8 @@ docker run -d --name apitorrent-tv --restart unless-stopped \
 ```
 
 `docker logs apitorrent-tv` shows the setup link. From another computer, open it through
-`ssh -L 8742:localhost:8742 your-server`, or set up [built-in HTTPS](#built-in-https).
+`ssh -L 8742:localhost:8742 your-server`, or set up [built-in HTTPS](#built-in-https). You can also
+[set it up from the command line over SSH](#signing-in), without a browser.
 
 #### From a web server you already run
 
