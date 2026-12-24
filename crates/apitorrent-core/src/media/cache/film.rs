@@ -127,8 +127,7 @@ impl State {
         if self.gone {
             return None;
         }
-        let waiting = self.readers.values().filter(|r| r.waiting.is_some());
-        let first = waiting.min_by_key(|r| r.waiting).or_else(|| {
+        let first = self.waiting().min_by_key(|r| r.waiting).or_else(|| {
             let ahead = |r: &&Reader| self.have.len_from(r.at);
             // One that has the rest needs nothing.
             let short = self.readers.values().filter(|r| r.at + ahead(r) < size);
@@ -148,10 +147,7 @@ impl State {
     /// began.
     pub fn turns(&self, at: u64, done: u64) -> bool {
         let near = |r: &Reader| r.at <= at + NEAR && at <= r.at + AHEAD;
-        let elsewhere = self
-            .readers
-            .values()
-            .any(|r| r.waiting.is_some() && !(r.at >= at && r.at <= at + NEAR));
+        let elsewhere = self.waiting().any(|r| !(r.at >= at && r.at <= at + NEAR));
         elsewhere && (done >= STINT || !self.readers.values().any(near))
     }
 
@@ -162,7 +158,16 @@ impl State {
     }
 
     pub fn waits(&self) -> bool {
-        self.readers.values().any(|r| r.waiting.is_some())
+        self.waiting().next().is_some()
+    }
+
+    /// The players that wait for something. One whose part just came hasn't noticed yet, but it
+    /// waits no longer: making way for it would only break off what it needs next.
+    fn waiting(&self) -> impl Iterator<Item = &Reader> {
+        let here = |r: &&Reader| self.have.len_from(r.at) > 0;
+        self.readers
+            .values()
+            .filter(move |r| r.waiting.is_some() && !here(r))
     }
 
     /// A player reads at `at`: how much of the next `most` bytes is here.
@@ -499,6 +504,24 @@ mod tests {
         assert_eq!(s.goal(SIZE), Some(100 * MIB..500 * MIB));
         s.have.add(0..SIZE);
         assert_eq!(s.goal(SIZE), None);
+    }
+
+    #[test]
+    fn what_a_player_waited_for_is_no_reason_to_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let film = film(dir.path());
+        let n = film.add_reader();
+        let mut s = film.state();
+        s.whole = true;
+        s.read(n, 0, 1);
+        assert!(s.waits());
+        // It came, and the player hasn't looked yet.
+        s.have.add(0..2 * STINT);
+        assert!(!s.waits());
+        assert!(!s.turns(2 * STINT, 2 * STINT));
+        s.read(n, 2 * STINT, 1);
+        assert!(s.waits());
+        assert!(!s.turns(2 * STINT, 2 * STINT));
     }
 
     #[test]
