@@ -17,6 +17,14 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
         }
         PluginApiScope::TorrentsTrackers => "change torrents' trackers, and add peers to torrents",
         PluginApiScope::TorrentsRemove => "remove torrents, and delete their data",
+        PluginApiScope::DownloadsRead => "see all downloads from links and Usenet",
+        PluginApiScope::DownloadsAdd => "download from Usenet",
+        PluginApiScope::DownloadsControl => {
+            "start and pause downloads from links and Usenet, and change their labels, tags, limits, and archive passwords"
+        }
+        PluginApiScope::DownloadsRemove => {
+            "remove downloads from links and Usenet, and delete their files"
+        }
         PluginApiScope::EventsRead => "be told when torrents are added, change state or finish",
         PluginApiScope::SpeedsControl => {
             "turn the alternative speed limits on and off for the whole server"

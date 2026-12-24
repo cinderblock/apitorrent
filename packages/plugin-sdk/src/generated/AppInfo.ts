@@ -8,7 +8,7 @@ import type { UnfinishedFiles } from "./UnfinishedFiles";
 
 /**
  * About this apitorrent instance, for plugins that describe it to other software (a
- * compatibility layer's "preferences", say). Needs `torrents:read`.
+ * compatibility layer's "preferences", say). Needs `torrents:read` or `downloads:read`.
  */
 export type AppInfo = { 
 /**

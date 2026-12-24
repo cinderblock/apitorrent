@@ -81,6 +81,17 @@
         "typescript": "^7.0.2",
       },
     },
+    "plugins/sabnzbd-api": {
+      "name": "@apitorrent/plugin-sabnzbd-api",
+      "version": "1.0.0",
+      "dependencies": {
+        "@apitorrent/plugin-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+        "typescript": "^7.0.2",
+      },
+    },
     "plugins/torznab": {
       "name": "@apitorrent/plugin-torznab",
       "version": "1.0.0",
@@ -114,6 +125,8 @@
     "@apitorrent/plugin-remote-add": ["@apitorrent/plugin-remote-add@workspace:plugins/remote-add"],
 
     "@apitorrent/plugin-rss": ["@apitorrent/plugin-rss@workspace:plugins/rss"],
+
+    "@apitorrent/plugin-sabnzbd-api": ["@apitorrent/plugin-sabnzbd-api@workspace:plugins/sabnzbd-api"],
 
     "@apitorrent/plugin-sdk": ["@apitorrent/plugin-sdk@workspace:packages/plugin-sdk"],
 

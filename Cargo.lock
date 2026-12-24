@@ -950,6 +950,7 @@ dependencies = [
  "apitorrent-tracker",
  "apitorrent-types",
  "apitorrent-update",
+ "apitorrent-usenet",
  "apitorrent-webui",
  "axum",
  "base64 0.23.1",

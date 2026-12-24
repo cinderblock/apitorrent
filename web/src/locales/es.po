@@ -4894,6 +4894,10 @@ msgstr "Carpeta de descargas"
 msgid "Download folder <0>(empty: Downloads\\apitorrent)</0>"
 msgstr "Carpeta de descargas <0>(vacío: Downloads\\apitorrent)</0>"
 
+#: src/plugins/settingsSchema.ts
+msgid "download from Usenet"
+msgstr "descargar de Usenet"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Download in order"
 msgstr "Descargar en orden"
@@ -10247,6 +10251,10 @@ msgstr "quitar y mover los archivos a la papelera"
 msgid "Remove certificate"
 msgstr "Quitar certificado"
 
+#: src/plugins/settingsSchema.ts
+msgid "remove downloads from links and Usenet, and delete their files"
+msgstr "eliminar descargas de enlaces y de Usenet, y borrar sus archivos"
+
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
 msgstr "Quitar el filtro {filter}: {value}"
@@ -11082,6 +11090,10 @@ msgstr "Buscando en los indexadores…"
 #: src/settings/ServerSections.tsx
 msgid "seconds"
 msgstr "segundos"
+
+#: src/plugins/settingsSchema.ts
+msgid "see all downloads from links and Usenet"
+msgstr "ver todas las descargas de enlaces y de Usenet"
 
 #: src/plugins/settingsSchema.ts
 msgid "see all torrents and their details"
@@ -11997,6 +12009,10 @@ msgstr "Ruta estable a “lo último”"
 #: src/desktop/ProfileEditor.tsx
 msgid "Standard HTTPS"
 msgstr "HTTPS estándar"
+
+#: src/plugins/settingsSchema.ts
+msgid "start and pause downloads from links and Usenet, and change their labels, tags, limits, and archive passwords"
+msgstr "iniciar y pausar descargas de enlaces y de Usenet, y cambiar sus categorías, etiquetas, límites y contraseñas de archivos comprimidos"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Start at zero here: ratios and seed limits count from now."

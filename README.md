@@ -243,7 +243,7 @@ Most of this is built.
   or has an error. The server can also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
   cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
-  tokens.
+  tokens. Another plugin does the same with **SABnzbd's API** for their Usenet downloads.
 
 ## Installing
 
@@ -469,6 +469,7 @@ current version keeps running.
 - `plugins/ubuntu-releases`: new Ubuntu release torrents as they come out, offered to rules
   (or added directly, if you ask).
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
+- `plugins/sabnzbd-api`: SABnzbd's API, for Usenet downloads (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
 - `plugins/notifications`: messages through ntfy, email, Telegram, Slack, Pushover, Gotify,
@@ -567,6 +568,28 @@ version was also tried with apitorrent; none of the apps has been tested on a ph
 qRemote, enter the host with the URL base after it, choose API Key, and paste the token. The apps'
 pages for RSS, search, the log, and qBittorrent's preferences stay empty or show an error, because
 those are handled on apitorrent's own pages, not in this API.
+
+### Usenet downloads from Sonarr, Radarr, and Prowlarr
+
+Set up a [Usenet server](#usenet), approve and enable `sabnzbd-api` on the Plugins page, then add
+apitorrent to the client as a SABnzbd download client:
+
+- **Host and port**: apitorrent's, and **URL base** `/api/v1/plugins/sabnzbd-api` (for another
+  space, `/s/<slug>/api/v1/plugins/sabnzbd-api`, and a token made in that space). A client that
+  can't take a URL base gets a port of its own, as above:
+  `--plugin-listen sabnzbd-api=127.0.0.1:8081`.
+- **API key**: an apitorrent API token (Account page, API tokens). Leave the username and password
+  empty.
+- **Category**: a label. Clients only accept categories they are offered: those in the plugin's
+  settings (`tv`, `movies`, `music`, `books`, and `prowlarr` to start with), and the labels your
+  Usenet downloads already have. The space's folder rules decide where each label's downloads go.
+- **NZB links**: adding by URL works for the hosts listed in the plugin's settings. Uploaded files
+  always work.
+
+Clients see only Usenet downloads. They can add, pause, resume, prioritize, and remove them, change
+their categories, and give the password for an archive. Removing a finished download keeps its
+files, whatever the client asks for: Sonarr and Radarr delete what they have imported themselves.
+It reports itself as SABnzbd 4.5.5.
 
 ### Adding from a link (`remote-add`)
 

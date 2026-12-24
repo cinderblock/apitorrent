@@ -1,0 +1,22 @@
+{
+  "client": "Prowlarr",
+  "source": "Written from Prowlarr's SabnzbdProxy.cs (develop, 2025), which adds by link when it is told to redirect to the indexer, and signs in with a user name and password when it has no key.",
+  "steps": [
+    { "name": "test: the version", "query": "mode=version&ma_username=prowlarr&ma_password=$TOKEN&output=json", "at": { "version": "^4\\." } },
+    { "name": "test: the category", "query": "mode=get_config&ma_username=prowlarr&ma_password=$TOKEN&output=json", "at": { "config.categories.5.name": "prowlarr" } },
+    {
+      "name": "add a file it fetched itself",
+      "method": "POST",
+      "query": "mode=addfile&cat=prowlarr&priority=0&ma_username=prowlarr&ma_password=$TOKEN&output=json",
+      "upload": { "name": "name", "filename": "Some.Release.nzb" },
+      "at": { "status": true, "nzo_ids.0": "$ID" }
+    },
+    {
+      "name": "add by link",
+      "method": "POST",
+      "query": "mode=addurl&name=http%3A%2F%2F127.0.0.1%3A9696%2F1%2Fdownload%3Fapikey%3Dsecret%26file%3DOther.Release&cat=prowlarr&priority=0&ma_username=prowlarr&ma_password=$TOKEN&output=json",
+      "at": { "status": true, "nzo_ids.length": 1 }
+    },
+    { "name": "both are there", "query": "mode=queue&start=0&limit=0&ma_username=prowlarr&ma_password=$TOKEN&output=json", "at": { "queue.noofslots": 2 } }
+  ]
+}

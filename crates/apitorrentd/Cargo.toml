@@ -46,6 +46,7 @@ apitorrent-mount.workspace = true
 apitorrent-i2p = { workspace = true, features = ["testing"] }
 apitorrent-metainfo.workspace = true
 apitorrent-types.workspace = true
+apitorrent-usenet = { workspace = true, features = ["test-server"] }
 axum.workspace = true
 base64.workspace = true
 rcgen.workspace = true

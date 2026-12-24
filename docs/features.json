@@ -1251,7 +1251,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "Through the qBittorrent-compatible API."
+          "notes": "Through the qBittorrent-compatible API, and a SABnzbd-compatible one for Usenet."
         },
         {
           "name": "Phone apps",

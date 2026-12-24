@@ -4894,6 +4894,10 @@ msgstr ""
 msgid "Download folder <0>(empty: Downloads\\apitorrent)</0>"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "download from Usenet"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Download in order"
 msgstr ""
@@ -10247,6 +10251,10 @@ msgstr ""
 msgid "Remove certificate"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "remove downloads from links and Usenet, and delete their files"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
 msgstr ""
@@ -11081,6 +11089,10 @@ msgstr ""
 #: src/settings/CrossSeedCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "seconds"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "see all downloads from links and Usenet"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
@@ -11996,6 +12008,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Standard HTTPS"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "start and pause downloads from links and Usenet, and change their labels, tags, limits, and archive passwords"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx

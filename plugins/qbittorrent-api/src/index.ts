@@ -44,7 +44,7 @@ import {
   type TorrentSummary,
 } from "@apitorrent/plugin-sdk";
 
-import { bool, cookie, num, readParams, type Params } from "./form";
+import { bool, cookie, num, readParams, type Params } from "@apitorrent/plugin-sdk/form";
 import {
   fromFilePriority,
   hashMatches,

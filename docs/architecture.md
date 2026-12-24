@@ -125,7 +125,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
 | `packages/plugin-sdk` | `@apitorrent/plugin-sdk`: types, a `bun test` harness and a build script for plugin authors. |
-| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add`, `notifications` and `torznab`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
+| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `sabnzbd-api`, `cloudflare-dns`, `remote-add`, `notifications` and `torznab`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
 
 ## Engine
 
@@ -1173,7 +1173,10 @@ plugin runs. Undeclared calls throw `NotCapable`.
   says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:files`,
   `torrents:trackers`, `torrents:remove`, `events:read`, `speeds:control`, `speeds:limits`,
-  `peers:ban`, `tokens:verify`, `blocklist:write`.
+  `peers:ban`, `tokens:verify`, `blocklist:write`, and for downloads that aren't torrents
+  `downloads:read`, `downloads:add`, `downloads:control`, `downloads:remove`. A plugin adds those
+  as the bytes of an NZB file, never as a link: the server would fetch it from wherever it can
+  reach, past the plugin's own network grants.
   `torrents:control` changes nothing on disk; moving torrents' files and renaming them
   takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
   relative to the download directory; absolute paths and `..` are refused.
@@ -1377,6 +1380,25 @@ They prove the plugin API, and they ship in the box:
     (iPhone), multipart layouts included, and end to end in Rust. The three phone apps'
     conversations are written from their source, and check the fields they show. qBitController's
     desktop build was also run against a daemon; none of the apps was run on a phone.
+- **`sabnzbd-api`** (built): SABnzbd's API, so the *arr apps hand over their Usenet downloads the
+  way they do to SABnzbd. It answers as SABnzbd 4.5.5 at `/api/v1/plugins/sabnzbd-api/api`. Off
+  until approved and enabled.
+  - **Sign-in**: the API key (or the password) in each request is an API token. The plugin keeps
+    the session it gets for it, in memory. The key is in the URL, so the server's log leaves out
+    what comes after the `?` of plugins' routes. SABnzbd's API changes things with GET, which the
+    CSRF guard lets through, so a GET changes something only with a key in it: being signed in to
+    apitorrent isn't enough.
+  - **Mapping**: categories are labels. Clients refuse a category they aren't offered, so the
+    settings list some. A post is in the queue until all of it is here, and in the history from
+    then on, as `Verifying`, `Extracting`, `Completed`, or `Failed`. The *arr apps take a failed
+    one for a bad release and look for another, so what isn't the release's fault doesn't fail: one
+    that needs a password, or whose news server refuses the sign-in, is a paused one in the queue,
+    and a full disk gives the message SABnzbd has for it, which they show as a warning.
+  - **Removing** an unfinished one deletes what is there. Of a finished one the files stay, also
+    with `del_files`, as in SABnzbd.
+  - Pausing and resuming everything goes over the Usenet downloads there are: new ones start.
+  - Tested by replaying what Sonarr and Prowlarr send, written from their source, and end to end in
+    Rust, with a news server of the test's own.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and
@@ -2704,7 +2726,7 @@ drawing from its space's and group's buckets), pause state and transfer counts.
   global (*shared*): one instance on `default`, managed by server admins. A space's admins
   get the Plugins page for their space: they see every plugin, labelled *per space* or
   *shared*, and read and change the settings and logs of the per-space ones' instances in
-  their space; installing, approving, enabling and removing stay with server admins. `rss` and `qbittorrent-api`
+  their space; installing, approving, enabling and removing stay with server admins. `rss`, `qbittorrent-api`, and `sabnzbd-api`
   are space-aware, so a Sonarr with a token from space `tv` and the URL base
   `/s/tv/api/v1/plugins/qbittorrent-api` works in `tv`.
 

@@ -16,6 +16,7 @@ import type { AddOutcome } from "./generated/AddOutcome";
 import type { AppEvent } from "./generated/AppEvent";
 import type { AppInfo } from "./generated/AppInfo";
 import type { AppStats } from "./generated/AppStats";
+import type { DownloadSummary } from "./generated/DownloadSummary";
 import type { PackQuery } from "./generated/PackQuery";
 import type { AddPeersReport } from "./generated/AddPeersReport";
 import type { TorrentUpdate } from "./generated/TorrentUpdate";
@@ -196,6 +197,51 @@ export interface Torrents {
   remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
 }
 
+/** A Usenet post to download. Needs `downloads:add`. */
+export interface AddDownloadOptions {
+  /** The bytes of an NZB file. */
+  nzb: Uint8Array | ArrayBuffer;
+  /** The folder it gets. By default, as the NZB file says. */
+  name?: string;
+  /** A folder relative to the download directory; never an absolute path or `..`. */
+  savePath?: string;
+  label?: string;
+  tags?: string[];
+  paused?: boolean;
+  /** The password of the archives in it. */
+  password?: string;
+}
+
+/** Downloads that aren't torrents: files from links, and Usenet posts. */
+export interface Downloads {
+  /** Needs `downloads:read`. */
+  list(): Promise<DownloadSummary[]>;
+  /**
+   * Download from Usenet. Resolves to the download's id. Fails with code `no_news_server` when no
+   * Usenet server is set up. Needs `downloads:add`.
+   */
+  add(options: AddDownloadOptions): Promise<string>;
+  /** Needs `downloads:control`, as do the ones below. */
+  pause(id: string): Promise<void>;
+  /** Let it run in its turn, or at once with `force`. One that stopped tries again. */
+  resume(id: string, options?: { force?: boolean }): Promise<void>;
+  /** The files stay where they are. */
+  setLabel(id: string, label: string | null): Promise<void>;
+  editTags(id: string, edit: TagEdit): Promise<void>;
+  /** Its own limit in bytes per second (0: none of its own). */
+  setRateLimit(id: string, rate: number): Promise<void>;
+  /** The password of the archives in a Usenet post. One that stopped for it goes on. */
+  setPassword(id: string, password: string): Promise<void>;
+  /** Move it in the queue, which it shares with torrents. */
+  queue(id: string, to: QueueMove): Promise<void>;
+  /**
+   * Needs `downloads:remove`. What is there of an unfinished one is deleted. With
+   * `deleteFiles`, the files of a finished one go to the trash or are deleted for good, as the
+   * server's settings say.
+   */
+  remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
+}
+
 export type EventType = AppEvent["type"] | "*";
 export type EventOf<T extends EventType> = T extends "*" ? AppEvent
   : Extract<AppEvent, { type: T }>;
@@ -252,7 +298,7 @@ export interface RouteContext {
   path: string;
 }
 
-/** About this apitorrent instance. Needs `torrents:read`. */
+/** About this apitorrent instance. `info` and `stats` need `torrents:read` or `downloads:read`. */
 export interface App {
   info(): Promise<AppInfo>;
   /**
@@ -491,6 +537,7 @@ export interface Api<S = Record<string, unknown>> {
   app: App;
   auth: Auth;
   torrents: Torrents;
+  downloads: Downloads;
   candidates: Candidates;
   email: EmailApi;
   blocklist: Blocklist;

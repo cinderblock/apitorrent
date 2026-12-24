@@ -12,13 +12,14 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::broadcast;
 
 use apitorrent_plugin_api::{
-    AddOutcome, AppApi, AppError, AppEvent, AppInfo, BoxFuture, ExportedTorrent,
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, BoxFuture, DownloadControl, ExportedTorrent,
     PLUGIN_API_VERSION, PLUGIN_BUNDLE_FORMAT, PieceStanding, PluginBundle, PluginCaller,
     PluginCapabilities, PluginHttpRequest, PluginHttpResponse, PluginManifest, PluginRouteAuth,
     PluginService, PluginStatus, TorrentControl,
 };
 use apitorrent_plugins::{HostConfig, PluginHost};
 use apitorrent_types::auth::Role;
+use apitorrent_types::downloads::AddDownloadRequest;
 use apitorrent_types::ssl::{CertificateFiles, CertificateProblem, SslStatus, StoredCertificate};
 use apitorrent_types::{
     AddSource, AddTorrentRequest, TorrentDetail, TorrentId, TorrentState, TorrentSummary,
@@ -28,6 +29,9 @@ use apitorrent_types::{
 pub struct FakeApp {
     pub added: Mutex<Vec<AddTorrentRequest>>,
     pub controls: Mutex<Vec<(TorrentId, TorrentControl)>>,
+    /// The Usenet posts plugins added, and what they did with downloads.
+    pub posts: Mutex<Vec<AddDownloadRequest>>,
+    pub download_controls: Mutex<Vec<(String, DownloadControl)>>,
     /// What plugins switched the alternative speed limits to.
     pub alt_speeds: Mutex<Vec<bool>>,
     /// The speed limits plugins set (download, upload).
@@ -49,6 +53,8 @@ impl FakeApp {
         Arc::new(Self {
             added: Mutex::new(Vec::new()),
             controls: Mutex::new(Vec::new()),
+            posts: Mutex::default(),
+            download_controls: Mutex::default(),
             alt_speeds: Mutex::new(Vec::new()),
             speed_limits: Mutex::default(),
             bans: Mutex::default(),
@@ -238,6 +244,20 @@ impl AppApi for FakeApp {
     }
 
     fn remove(&self, _id: TorrentId, _delete: bool) -> BoxFuture<Result<(), AppError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn add_download(&self, req: AddDownloadRequest) -> BoxFuture<Result<String, AppError>> {
+        self.posts.lock().unwrap().push(req);
+        Box::pin(async { Ok("0f".to_owned()) })
+    }
+
+    fn control_download(
+        &self,
+        id: String,
+        action: DownloadControl,
+    ) -> BoxFuture<Result<(), AppError>> {
+        self.download_controls.lock().unwrap().push((id, action));
         Box::pin(async { Ok(()) })
     }
 

@@ -4894,6 +4894,10 @@ msgstr "下载文件夹"
 msgid "Download folder <0>(empty: Downloads\\apitorrent)</0>"
 msgstr "下载文件夹 <0>（留空：Downloads\\apitorrent）</0>"
 
+#: src/plugins/settingsSchema.ts
+msgid "download from Usenet"
+msgstr "从 Usenet 下载"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Download in order"
 msgstr "按顺序下载"
@@ -10247,6 +10251,10 @@ msgstr "移除并将文件移到回收站"
 msgid "Remove certificate"
 msgstr "移除证书"
 
+#: src/plugins/settingsSchema.ts
+msgid "remove downloads from links and Usenet, and delete their files"
+msgstr "移除来自链接和 Usenet 的下载，并删除其文件"
+
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
 msgstr "移除筛选 {filter}：{value}"
@@ -11082,6 +11090,10 @@ msgstr "正在搜索索引站…"
 #: src/settings/ServerSections.tsx
 msgid "seconds"
 msgstr "秒"
+
+#: src/plugins/settingsSchema.ts
+msgid "see all downloads from links and Usenet"
+msgstr "查看来自链接和 Usenet 的所有下载"
 
 #: src/plugins/settingsSchema.ts
 msgid "see all torrents and their details"
@@ -11997,6 +12009,10 @@ msgstr "固定的“latest”路径"
 #: src/desktop/ProfileEditor.tsx
 msgid "Standard HTTPS"
 msgstr "标准 HTTPS"
+
+#: src/plugins/settingsSchema.ts
+msgid "start and pause downloads from links and Usenet, and change their labels, tags, limits, and archive passwords"
+msgstr "开始和暂停来自链接和 Usenet 的下载，以及更改其分类、标签、限制和压缩包密码"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Start at zero here: ratios and seed limits count from now."

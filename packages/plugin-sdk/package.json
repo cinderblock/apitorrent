@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./form": "./src/form.ts",
     "./testing": "./src/testing.ts",
     "./build": "./src/build.ts",
     "./xml": "./src/xml.ts",

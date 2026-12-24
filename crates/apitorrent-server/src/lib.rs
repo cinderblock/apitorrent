@@ -337,7 +337,15 @@ pub(crate) fn build_router(
                 |req: &axum::extract::Request| {
                     // As the default one, but for the secret in a link.
                     let path = link_routes::shown_path(req.uri().path());
-                    let query = req.uri().query().map(|q| format!("?{q}"));
+                    // A plugin's clients may send their token in it, as SABnzbd's do.
+                    let hidden = path.contains("/api/v1/plugins/");
+                    let query = req.uri().query().map(|q| {
+                        if hidden {
+                            "?…".to_owned()
+                        } else {
+                            format!("?{q}")
+                        }
+                    });
                     tracing::debug_span!(
                         "request",
                         method = %req.method(),

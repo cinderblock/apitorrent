@@ -282,6 +282,84 @@ async fn granted_api_calls_reach_the_app() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn downloads_take_scopes_of_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = FakeApp::new();
+    let h = host(dir.path(), app.clone());
+    let body = format!(
+        r"
+        const nzb = new TextEncoder().encode('<nzb/>');
+        const added = await (async () => {{ {} }})();
+        const controlled = await (async () => {{ {} }})();
+        const app = await (async () => {{ {} }})();
+        const list = await (async () => {{ {} }})();
+        const elsewhere = await (async () => {{ {} }})();
+        const remove = await (async () => {{ {} }})();
+        return {{ added, controlled, app, list, elsewhere, remove }};
+        ",
+        attempt(
+            "return await api.downloads.add({ nzb, label: 'tv', savePath: 'tv', password: 's3cret' })"
+        ),
+        attempt(
+            "await api.downloads.resume('0f', { force: true }); await api.downloads.queue('0f', 'top'); await api.downloads.setPassword('0f', 's3cret')"
+        ),
+        attempt("await api.app.info()"),
+        attempt("await api.downloads.list()"),
+        attempt("await api.downloads.add({ nzb, savePath: '../outside' })"),
+        attempt("await api.downloads.remove('0f')"),
+    );
+    let some = PluginCapabilities {
+        api: vec![
+            PluginApiScope::DownloadsRead,
+            PluginApiScope::DownloadsAdd,
+            PluginApiScope::DownloadsControl,
+        ],
+        ..probe_caps()
+    };
+    let torrents = PluginCapabilities {
+        api: vec![
+            PluginApiScope::TorrentsRead,
+            PluginApiScope::TorrentsAdd,
+            PluginApiScope::TorrentsControl,
+            PluginApiScope::TorrentsRemove,
+        ],
+        ..probe_caps()
+    };
+    run(&h, probing("posts", some, &body)).await;
+    let v = probe(&h, "posts").await;
+    assert_eq!(v["added"], "0f", "{v:#}");
+    for (k, ok) in [
+        ("controlled", true),
+        ("app", true),
+        ("list", true),
+        ("elsewhere", false),
+        ("remove", false),
+    ] {
+        assert_eq!(v[k]["ok"], ok, "{k}: {v:#}");
+    }
+    assert_eq!(v["remove"]["name"], "NotCapable");
+    {
+        let posts = app.posts.lock().unwrap();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].nzb.as_deref(), Some("PG56Yi8+"));
+        assert_eq!(posts[0].save_path.as_deref(), Some("tv"));
+        assert_eq!(posts[0].password.as_deref(), Some("s3cret"));
+    }
+    let done = format!("{:?}", app.download_controls.lock().unwrap());
+    assert_eq!(
+        done,
+        r#"[("0f", Resume { force: true }), ("0f", Queue(Top)), ("0f", SetPassword(…))]"#
+    );
+
+    // Being allowed torrents is something else.
+    run(&h, probing("torrents", torrents, &body)).await;
+    let v = probe(&h, "torrents").await;
+    for k in ["added", "controlled", "list", "remove"] {
+        assert_eq!(v[k]["name"], "NotCapable", "{k}: {v:#}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_watchdog_stops_a_runaway_plugin() {
     let dir = tempfile::tempdir().unwrap();
     let h = host(dir.path(), FakeApp::new());

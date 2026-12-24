@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AppInfo, PluginCaller, PluginManifest, TorrentDetail, TorrentSummary } from "@apitorrent/plugin-sdk";
+import { readParams } from "@apitorrent/plugin-sdk/form";
 import { ApitorrentError, createTestHost, type Control } from "@apitorrent/plugin-sdk/testing";
 
 import plugin, { QB_VERSION, WEBAPI_VERSION } from "../src/index";
-import { readParams } from "../src/form";
 import {
   preferences,
   qbHash,
