@@ -10,7 +10,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 use tokio_tungstenite::tungstenite::Message;
 
-use apitorrent_client::Trust;
+use apitorrent_client::{SyncOptions, Trust};
 use apitorrent_types::StorageRoot;
 
 use crate::backend::Backend;
@@ -347,22 +347,25 @@ pub enum SyncEvent {
 }
 
 /// Open the sync socket of `space` (none: the user's default space) through the active
-/// connection; events arrive on `channel`. With `chunks`, a large snapshot comes in parts
-/// (a page from before parts sends nothing).
+/// connection; events arrive on `channel`. With `chunks`, a large snapshot comes in parts,
+/// and with `downloads`, the files from links come too (a page from before them sends
+/// nothing).
 #[tauri::command]
 pub async fn sync_open(
     state: State<'_, AppState>,
     channel: Channel<SyncEvent>,
     space: Option<String>,
     chunks: Option<bool>,
+    downloads: Option<bool>,
 ) -> CmdResult<u32> {
+    let options = SyncOptions {
+        chunks: chunks.unwrap_or(false),
+        downloads: downloads.unwrap_or(false),
+    };
     let backend = state.backend().await?;
     let id = state.next_sync_id();
     let task = tokio::spawn(async move {
-        let mut socket = match backend
-            .sync(space.as_deref(), chunks.unwrap_or(false))
-            .await
-        {
+        let mut socket = match backend.sync(space.as_deref(), options).await {
             Ok(s) => s,
             Err(e) => {
                 let _ = channel.send(SyncEvent::Close {

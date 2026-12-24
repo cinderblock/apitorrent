@@ -130,7 +130,7 @@ describe("the desktop transport", () => {
     expect(messages).toHaveLength(1);
     expect(closes).toEqual([4401]);
     expect(calls.map((c) => c.cmd)).toEqual(["sync_open"]);
-    expect(calls[0]!.args.chunks).toBe(true);
+    expect(calls[0]!.args).toMatchObject({ chunks: true, downloads: true });
     expect(calls[0]!.args.space).toBeNull();
   });
 

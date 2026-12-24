@@ -8,6 +8,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_notification::NotificationExt as _;
 use tokio_tungstenite::tungstenite::Message;
 
+use apitorrent_client::SyncOptions;
 use apitorrent_types::SyncMessage;
 
 use crate::backend::Backend;
@@ -23,7 +24,7 @@ pub fn watch<R: Runtime>(app: &AppHandle<R>, state: &AppState, backend: Backend)
         let mut watcher = FinishWatcher::default();
         let mut backoff = Duration::from_secs(1);
         loop {
-            match backend.sync(None, false).await {
+            match backend.sync(None, SyncOptions::default()).await {
                 Ok(mut socket) => {
                     backoff = Duration::from_secs(1);
                     while let Some(Ok(msg)) = socket.next().await {
