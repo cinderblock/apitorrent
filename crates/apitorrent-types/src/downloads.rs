@@ -16,6 +16,11 @@ pub enum DownloadState {
     Downloading,
     /// Something failed that may pass by itself: it tries again later. `message` says what.
     Retrying,
+    /// All of a Usenet post that can be had is here. Its files are being checked, and repaired
+    /// if they need it.
+    Checking,
+    /// The archives of a Usenet post are being unpacked.
+    Unpacking,
     /// Waiting for its turn in the queue.
     Queued,
     Paused,
@@ -53,6 +58,10 @@ pub enum DownloadProblem {
     NewsServer,
     /// The news servers don't have all of it.
     Incomplete,
+    /// The archives in it need a password that isn't known.
+    NeedsPassword,
+    /// The archives in it can't be unpacked.
+    CantUnpack,
     /// The file couldn't be written.
     Disk,
 }
@@ -82,6 +91,8 @@ pub struct DownloadSummary {
     /// Bytes of the file that are here.
     #[ts(type = "number")]
     pub done: u64,
+    /// How much of the checking or unpacking is done, from 0 to 1.
+    pub step_done: Option<f64>,
     #[ts(type = "number")]
     pub download_rate: u64,
     /// The folder it goes to.
@@ -181,7 +192,7 @@ pub struct DownloadSettings {
 }
 
 /// `POST /downloads`: download what a link leads to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct AddDownloadRequest {
@@ -194,6 +205,11 @@ pub struct AddDownloadRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub nzb: Option<String>,
+    /// The password of the archives in a Usenet post. Tried after the one in the NZB file, and
+    /// before those in the settings. Forgotten when the download is done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub password: Option<String>,
     /// Another name for the file than the server gives it, or for the folder of a Usenet post.
     /// A torrent keeps its own.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -260,6 +276,33 @@ pub struct DownloadLoginRequest {
     /// Save them for the space's other downloads from the server, too.
     #[serde(default)]
     pub save: bool,
+}
+
+/// Secrets stay out of logs: the link may be one, too.
+impl std::fmt::Debug for AddDownloadRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AddDownloadRequest")
+            .field("name", &self.name)
+            .field("save_path", &self.save_path)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `PUT /downloads/{id}/password`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DownloadPasswordRequest {
+    /// The password of the archives in a Usenet post. It is never given back.
+    pub password: String,
+}
+
+/// Secrets stay out of logs.
+impl std::fmt::Debug for DownloadPasswordRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DownloadPasswordRequest")
+            .finish_non_exhaustive()
+    }
 }
 
 /// `PATCH /downloads/{id}`: what isn't given stays.

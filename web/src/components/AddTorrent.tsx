@@ -238,6 +238,8 @@ export function AddTorrent({
   const [manualLabel, setManualLabel] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
+  /** Of the archives in Usenet posts. */
+  const [archivePassword, setArchivePassword] = useState("");
 
   const [advanced, setAdvanced] = useState<AddAdvancedState>(DEFAULT_ADVANCED);
 
@@ -561,6 +563,8 @@ export function AddTorrent({
   // The advanced options are a torrent's.
   const onlyFiles = totalItemCount > 0 && entries.every((e) => e.kind === "usenet") && unopened.every((w) => lookups.get(w.key)?.file);
 
+  const anyPosts = entries.some((e) => e.kind === "usenet");
+
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
     if (valid.length === 0) return;
@@ -658,13 +662,15 @@ export function AddTorrent({
       paused,
     };
 
+    const postOptions = { ...fileOptions, ...(archivePassword ? { password: archivePassword } : {}) };
+
     const results: Outcome[] = [];
     for (const entry of entries) {
       const displayName = nameOf(entry);
       try {
         const data = entry.base64 ?? (await fileToBase64(entry.file!));
         if (entry.kind === "usenet") {
-          await api.addDownload({ nzb: data, name: entry.post?.name ?? entry.name.replace(/\.nzb$/i, ""), ...fileOptions }, targetSlug);
+          await api.addDownload({ nzb: data, name: entry.post?.name ?? entry.name.replace(/\.nzb$/i, ""), ...postOptions }, targetSlug);
           await keepLogin(wanted.find((w) => w.key === entry.wanted), targetSlug);
           results.push({ name: displayName, error: null });
           continue;
@@ -709,7 +715,7 @@ export function AddTorrent({
             targetSlug,
           );
         } else if (found.kind === "usenet") {
-          await api.addDownload({ nzb: found.nzb, name: found.name, ...fileOptions }, targetSlug);
+          await api.addDownload({ nzb: found.nzb, name: found.name, ...postOptions }, targetSlug);
           await keepLogin(w, targetSlug);
         } else {
           await api.add({ source: found.source, ...linkOptions }, targetSlug);
@@ -1401,6 +1407,19 @@ export function AddTorrent({
                     onRemove={(tag) => setTags((now) => now.filter((t) => t !== tag))}
                   />
                 </div>
+
+                {anyPosts && (
+                  <label className="field add-tags">
+                    <span><Trans>Password for the archives</Trans></span>
+                    <input
+                      type="password"
+                      value={archivePassword}
+                      placeholder={tr`Optional`}
+                      autoComplete="off"
+                      onChange={(e) => setArchivePassword(e.target.value)}
+                    />
+                  </label>
+                )}
               </div>
             </div>
           </div>

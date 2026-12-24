@@ -45,6 +45,8 @@ pub(crate) struct DownloadRow {
     pub checksum: Option<String>,
     /// Credentials for this download only.
     pub login: Option<Login>,
+    /// Of the archives in a Usenet post.
+    pub password: Option<String>,
     pub saved: Saved,
     /// Why it stopped.
     pub problem: Option<(DownloadProblem, String)>,
@@ -52,7 +54,7 @@ pub(crate) struct DownloadRow {
 
 const COLUMNS: &str = "id, space_id, url, name, save_path, file, label, tags, added_at, \
                        completed_at, paused, forced, queue_position, rate_limit, web_page, \
-                       checksum, login, saved, problem, kind, files";
+                       checksum, login, saved, problem, kind, files, password";
 
 fn from_json<T: DeserializeOwned>(r: &Row<'_>, column: usize) -> rusqlite::Result<T> {
     serde_json::from_str(&r.get::<_, String>(column)?)
@@ -94,6 +96,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<DownloadRow> {
         problem: maybe_json(r, 18)?,
         kind: from_json(r, 19)?,
         files: maybe_json(r, 20)?.unwrap_or_default(),
+        password: r.get(21)?,
     })
 }
 
@@ -111,7 +114,7 @@ impl Database {
             &format!(
                 "INSERT OR REPLACE INTO downloads ({COLUMNS})
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                     ?16, ?17, ?18, ?19, ?20, ?21)"
+                     ?16, ?17, ?18, ?19, ?20, ?21, ?22)"
             ),
             params![
                 d.id,
@@ -135,6 +138,7 @@ impl Database {
                 d.problem.as_ref().map(to_json),
                 to_json(&d.kind),
                 (!d.files.is_empty()).then(|| to_json(&d.files)),
+                d.password,
             ],
         )?;
         Ok(())
@@ -290,6 +294,7 @@ mod tests {
             web_page: false,
             checksum: None,
             login: Some(Login::Bearer { token: "t".into() }),
+            password: Some("p".into()),
             saved: Saved::default(),
             problem: None,
         }

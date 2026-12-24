@@ -3,4 +3,4 @@
 /**
  * Why a download stopped.
  */
-export type DownloadProblem = "needsLogin" | "webPage" | "refused" | "checksum" | "newsServer" | "incomplete" | "disk";
+export type DownloadProblem = "needsLogin" | "webPage" | "refused" | "checksum" | "newsServer" | "incomplete" | "needsPassword" | "cantUnpack" | "disk";

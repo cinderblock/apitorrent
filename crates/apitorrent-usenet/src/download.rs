@@ -42,7 +42,7 @@ const SAVE: Duration = Duration::from_secs(10);
 /// The largest record: some 100 million articles.
 const MAX_RECORD: u64 = 32 << 20;
 /// The largest article, decoded.
-const MAX_PIECE: u64 = 32 << 20;
+pub(crate) const MAX_PIECE: u64 = 32 << 20;
 
 /// Downloads what an NZB file lists.
 #[derive(Debug)]
@@ -166,9 +166,19 @@ pub fn fetched(dir: &Path, nzb: &Nzb) -> io::Result<Vec<Fetched>> {
     Ok(out)
 }
 
+/// The files, by their number, that some of is missing.
+pub(crate) fn damaged(dir: &Path, nzb: &Nzb) -> io::Result<Vec<usize>> {
+    let record = Record::load(dir, nzb)?;
+    let files = nzb.files.iter().zip(&record.files).enumerate();
+    let damaged = files.filter(|(_, (file, state))| {
+        state.size != Some(state.written) || (0..file.segments.len()).any(|s| !state.done.get(s))
+    });
+    Ok(damaged.map(|(n, _)| n).collect())
+}
+
 /// `name`, or `name (2)` and so on when it is taken. Letters of either case are the same, as
 /// they are to some file systems.
-fn unused(name: String, taken: &mut HashSet<String>) -> String {
+pub(crate) fn unused(name: String, taken: &mut HashSet<String>) -> String {
     if taken.insert(name.to_lowercase()) {
         return name;
     }
@@ -436,21 +446,11 @@ impl Board {
     /// about the length must not fill the disk.
     fn accept(&mut self, key: Key, piece: &Piece, nzb: &Nzb) -> bool {
         let file = &mut self.record.files[key.file];
-        let segments = &nzb.files[key.file].segments;
         if file.size.is_some_and(|size| size != piece.size) {
             return false;
         }
         if file.size.is_none() {
-            let bytes = segments.iter().try_fold(0u64, |sum, s| {
-                // Some don't say.
-                (s.bytes > 0).then(|| sum.saturating_add(s.bytes))
-            });
-            // Encoded it is longer, but not every NZB file is that exact.
-            let most = match bytes {
-                Some(bytes) => bytes.saturating_mul(2).saturating_add(1 << 20),
-                None => MAX_PIECE.saturating_mul(segments.len() as u64),
-            };
-            if piece.size > most {
+            if piece.size > nzb.files[key.file].most_bytes() {
                 return false;
             }
             file.size = Some(piece.size);
@@ -784,7 +784,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn way() -> Way {
+    pub(crate) fn way() -> Way {
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let tls = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -801,7 +801,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn account(server: Server, connections: usize, level: u32) -> Account {
+    pub(crate) fn account(server: Server, connections: usize, level: u32) -> Account {
         Account {
             server,
             connections,
@@ -841,6 +841,20 @@ pub(crate) mod tests {
         let mut record = Record::new(&nzb);
         for (n, file) in record.files.iter_mut().enumerate() {
             fs::write(dir.join(n.to_string()), n.to_string()).unwrap();
+            file.done.set(0);
+        }
+        record.save(dir).unwrap();
+        nzb
+    }
+
+    /// Fill `dir` with `files` as if they had been downloaded.
+    pub(crate) fn a_folder(dir: &Path, files: &[(String, Vec<u8>)]) -> Nzb {
+        fs::create_dir_all(dir).unwrap();
+        let named: Vec<_> = files.iter().map(|(n, d)| (n.as_str(), &**d)).collect();
+        let nzb = fake::post(&named, 100_000).nzb();
+        let mut record = Record::new(&nzb);
+        for (n, ((_, data), file)) in files.iter().zip(&mut record.files).enumerate() {
+            fs::write(dir.join(n.to_string()), data).unwrap();
             file.done.set(0);
         }
         record.save(dir).unwrap();

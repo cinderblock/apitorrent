@@ -520,6 +520,10 @@ const MIGRATIONS: &[&str] = &[
         config TEXT NOT NULL
     ) WITHOUT ROWID;
     ",
+    // 40: The password of the archives in a Usenet post, until it is unpacked.
+    "
+    ALTER TABLE downloads ADD COLUMN password TEXT;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck

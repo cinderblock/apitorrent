@@ -17,10 +17,12 @@ apitorrent-fetch.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-proxy.workspace = true
+apitorrent-unpack.workspace = true
 crc32fast = "1"
 encoding_rs = "0.8"
 hex.workspace = true
 memchr = "2"
+oxipar-core = "0.2"
 quick-xml = "0.42"
 rustls.workspace = true
 serde.workspace = true
@@ -32,7 +34,9 @@ tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+md-5 = "0.10"
 proptest.workspace = true
+rars = { version = "0.13", default-features = false, features = ["encryption", "write"] }
 rcgen.workspace = true
 tempfile.workspace = true
 

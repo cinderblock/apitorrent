@@ -400,6 +400,7 @@ mod tests {
             message: None,
             size: Some(5),
             done: 5,
+            step_done: None,
             download_rate: 0,
             save_path: format!("{ROOT}files"),
             label: Some("iso".into()),

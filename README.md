@@ -109,8 +109,8 @@ Most of this is built.
   [Files from links](#files-from-links).
 - **Download from Usenet.** Add an `.nzb` file, or a link to one, and apitorrent downloads what it
   lists from the Usenet servers you set up, over encrypted connections. Every part is checked, and
-  backup servers fill in what your main one doesn't have. Repairing with PAR2 and unpacking are
-  still to come. See [Usenet](#usenet).
+  backup servers fill in what your main one doesn't have. Damaged files are repaired with PAR2, and
+  archives are unpacked. See [Usenet](#usenet).
 - **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
   magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
   background. Then seed the files from where they are, without copying them. You can save the
@@ -681,14 +681,21 @@ Base64 as `"nzb"` to `POST /api/v1/downloads`.
 - **Queue and limits.** A post is in the same list and queue as torrents and files from links. It
   has the same limits, labels, tags, and notifications.
 - **Where it goes.** A post gets a folder of its own, named after the `.nzb` file. The files appear
-  in it once all of them are complete.
+  in it once everything is downloaded, repaired, and unpacked.
 - **Several servers.** Turn on **Backup server** for one that should only be asked for parts the
   others don't have, such as an account with a data limit.
 - **Resuming.** Pausing, a lost connection, and a restart continue with the parts that aren't
   here yet.
-- **Missing parts.** If no server has some of a post's parts, the download stops and says how
-  many are missing. **Try again** asks for only those. Repairing with PAR2 comes in a later version;
-  until then, files that are only for repairs aren't downloaded.
+- **Repairing.** Many posts come with PAR2 files, which can rebuild missing or damaged parts. apitorrent
+  uses them to check the download. If anything is missing or damaged, it downloads only as many
+  extra PAR2 files as the repair needs. If that isn't enough, the download stops and says how much
+  is missing. **Try again** asks your servers for the missing parts again.
+- **Unpacking.** RAR, ZIP, and 7z archives are unpacked, and then the archives and PAR2 files
+  are deleted. To keep them, or to turn off unpacking, go to Settings → Transfers, under **Links
+  and Usenet**.
+- **Passwords.** For an archive with a password, apitorrent tries the one in the `.nzb` file, the
+  one you entered when adding the post, and those saved in Settings → Files, under **Archives**.
+  If none of them work, the download stops and asks for a password in its details.
 - **Security.** Connections use TLS, and certificates are always checked. You can turn encryption
   off for a server without it. Passwords are never shown again once saved, and one that was saved
   for a server is never sent to another. Connections use the space's network interfaces, and the

@@ -1044,6 +1044,13 @@ code {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
+.banner-elsewhere > input {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
 .banner-elsewhere p {
   margin: 0;
   flex: 1 1 18rem;

@@ -32,6 +32,7 @@ export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forc
   const download = downloadOf(t);
   if (download?.state === "complete") return tr`Complete`;
   if (download?.state === "retrying") return tr`Retrying`;
+  if (download?.state === "unpacking") return tr`Unpacking`;
   if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
   if (t.allSkipped) return tr`All files skipped`;
   const state = t.lowSpaceOn ? tr`Low space` : t.reservation === "reserving" ? tr`Reserving disk space` : STATE_LABEL[t.state];

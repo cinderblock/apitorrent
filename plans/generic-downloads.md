@@ -115,10 +115,16 @@ user didn't ask for them.
 
 ### Libraries (looked up 2026-12-23 on crates.io, none tried yet)
 
-- PAR2: `rust-par2` 0.2.0 (MIT or Apache-2.0, needs Rust 1.85) or `par2-rs` 0.15.4 (Apache-2.0,
-  needs Rust 1.94; the workspace says 1.93). Both say they are pure Rust, both are under a year
-  old, and their speeds are their authors' own figures. Test each against par2cmdline before
-  choosing.
+- PAR2: `oxipar-core` 0.2.0 (MIT or Apache-2.0, no `unsafe` but for one SIMD kernel). Tested
+  2026-12-23 against files that par2cmdline and par2cmdline-turbo made, and against `rust-par2`
+  on random damage: both always agreed. It also finds files that were renamed, cut short, or
+  shifted, refuses unsafe names, writes to temporary files, and can be stopped. It is only days
+  old, so it stays behind one module.
+  - **A set that lies about its sizes kills the process** ("memory allocation of
+    1152921504606846976 bytes failed"). Check a set's block size, lengths, and number of blocks
+    against the size of the post before giving it to the library.
+  - Not `rust-par2`: it writes in place, takes a file that was cut short for lost as a whole, and
+    puts names from the set in paths unchecked. Not `par2-rs`: 100,000 lines and Rust 1.94.
 - NZB: `nzb-rs` 0.6.0 (MIT or Apache-2.0).
 - NNTP and yEnc: write our own. We need few commands, plus our proxy, network interfaces, and
   strict TLS. `nntp-rs` is small and new, `yenc` dates from 2020, and `rek2_nntp` is GPL-3.0.
@@ -152,6 +158,20 @@ user didn't ask for them.
    - [x] full checks, a look at the UI in a browser, and landing on master
    - [ ] a real test with a provider's account (see the open question)
 5. [ ] **Usenet: repair, unpack, tidy up**
+   - Everything happens in the unfinished folder, before the download counts as complete. PAR2
+     repair goes to a folder in it: files that are whole are moved there under their real names,
+     the others are rebuilt. So a crash in the middle only means doing the rest again.
+   - Recovery volumes are fetched when the check says how many blocks are missing, the smallest
+     that suffice.
+   - Unpacking is `apitorrent-unpack`, with the NZB file's password, then those in the settings.
+     Without the right password the download stops and asks for it.
+   - [x] `apitorrent-usenet`: checking and repairing, choosing volumes
+   - [x] `apitorrent-usenet`: unpacking and tidying up
+   - [x] core and API: the steps as states, a password, the settings
+   - [x] web (states, progress, the password in the details and the Add dialog, two settings),
+     six languages, docs
+   - The CLI and MCP show the steps. Neither takes an archive password yet: the web UI, the
+     settings, and the API do.
 6. [ ] **Usenet for \*arr apps, and Newznab search**
 7. [x] Say what apitorrent is now: the README and the architecture call it a BitTorrent client.
    Goes out with step 3, after a review of the wording.

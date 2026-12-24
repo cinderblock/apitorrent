@@ -3096,8 +3096,8 @@ msgid "ban peer IP addresses for the whole server"
 msgstr "为整个服务器封禁节点 IP 地址"
 
 #: src/settings/model.ts
-msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider"
-msgstr "带宽 下载 上传 速度 速率 限速 限制 队列 活动 慢速 种子 备用 计划 定时 时间 星期 周 链接 凭据 新闻组 服务器 提供商 usenet nzb nntp bandwidth download upload rate speed limit queue active slow alternative schedule turtle scheduler credentials news server provider"
+msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider unpack extract archive rar zip 7z par2 repair"
+msgstr "带宽 下载 上传 速度 速率 限速 限制 队列 活动 慢速 种子 备用 计划 定时 时间 星期 周 链接 凭据 新闻组 服务器 提供商 usenet nzb nntp bandwidth download upload rate speed limit queue active slow alternative schedule turtle scheduler credentials news server provider 解压 压缩包 修复 unpack extract archive rar zip 7z par2 repair"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4433,6 +4433,10 @@ msgstr "自定义做种限制"
 msgctxt "color"
 msgid "Cyan"
 msgstr "青色"
+
+#: src/settings/ServerSections.tsx
+msgid "Damaged files are always repaired when a post includes PAR2 files, even if this is off. Saved passwords under Files → Archives are tried too."
+msgstr "如果帖子包含 PAR2 文件，即使关闭此项，也会始终修复损坏的文件。还会尝试“文件 → 压缩包”中保存的密码。"
 
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
@@ -6773,6 +6777,10 @@ msgstr "保留一个始终指向最新已完成发布的路径"
 msgid "Keep all"
 msgstr "全部保留"
 
+#: src/settings/ServerSections.tsx
+msgid "Keep archives and PAR2 files"
+msgstr "保留压缩包和 PAR2 文件"
+
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
 msgstr "保持不变"
@@ -9111,6 +9119,7 @@ msgstr "在浏览器中打开服务器，以便用账号或通行密钥批准此
 msgid "optional"
 msgstr "可选"
 
+#: src/components/AddTorrent.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Optional"
 msgstr "可选"
@@ -9310,6 +9319,7 @@ msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账�
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/ServerLoginFields.tsx
 #: src/components/Unpacking.tsx
@@ -9318,7 +9328,9 @@ msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账�
 msgid "Password"
 msgstr "密码"
 
+#: src/components/AddTorrent.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr "压缩包密码"
@@ -12416,6 +12428,10 @@ msgstr "压缩包仍在读取中。请稍后再试。"
 msgid "The archive needs a password. Enter it in the torrent's Files tab."
 msgstr "压缩包需要密码。请在种子的“文件”选项卡中输入。"
 
+#: src/components/DownloadDetail.tsx
+msgid "The archives in this post need a password. No saved or entered password works."
+msgstr "此帖子中的压缩包需要密码。已保存或输入的密码均无效。"
+
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
 msgstr "备份文件夹必须是完整路径：{folder}"
@@ -13848,6 +13864,10 @@ msgstr "无限制"
 msgid "Unnamed group"
 msgstr "未命名的分组"
 
+#: src/components/DownloadDetail.tsx
+msgid "Unpack"
+msgstr "解压"
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/JobProgress.tsx
 msgid "Unpack archives"
@@ -13869,6 +13889,10 @@ msgstr "种子完成后，解压其中的 RAR、ZIP 和 7z 压缩包。压缩包
 msgid "Unpack to"
 msgstr "解压到"
 
+#: src/settings/ServerSections.tsx
+msgid "Unpack Usenet downloads"
+msgstr "解压 Usenet 下载内容"
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/Unpacking.tsx
 msgid "Unpack when it finishes"
@@ -13885,6 +13909,10 @@ msgstr "解压：{unpack}"
 #: src/components/Unpacking.tsx
 msgid "Unpacked: {files}, {size}"
 msgstr "已解压：{files}，{size}"
+
+#: src/format.ts
+msgid "Unpacking"
+msgstr "解压中"
 
 #: src/components/Unpacking.tsx
 msgid "Unpacking archives"
@@ -14615,6 +14643,10 @@ msgstr "整个种子完成时"
 #: src/settings/BackupsCard.tsx
 msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
 msgstr "超出此数量时，会先删除最旧的自动备份。手动创建的备份会一直保留，直到你将其删除。"
+
+#: src/settings/ServerSections.tsx
+msgid "When this is off, they are deleted after unpacking."
+msgstr "关闭后，解压完成时会将其删除。"
 
 #: src/components/ImportWizard.tsx
 msgid "When you take them over, apitorrent pauses each running torrent in {name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here."

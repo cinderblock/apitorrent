@@ -198,6 +198,12 @@ pub enum Stopped {
     /// Not all of a Usenet post can be had.
     #[error("{0}")]
     Incomplete(String),
+    /// Its archives need a password that isn't known.
+    #[error("{0}")]
+    NeedsPassword(String),
+    /// Its archives can't be unpacked.
+    #[error("couldn't unpack it: {0}")]
+    CantUnpack(String),
     /// The unfinished file couldn't be written.
     #[error("couldn't write the file: {0}")]
     Disk(String),

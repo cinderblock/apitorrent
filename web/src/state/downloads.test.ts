@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { DownloadSummary } from "../api/generated/DownloadSummary";
+import { stateLabel } from "../format";
 import { downloadOf, downloadRow, isDownloadId, isPaused, isResumable, isRunning, serverId, withDownloads } from "./downloads";
 
 const download = (over: Partial<DownloadSummary> = {}): DownloadSummary => ({
@@ -14,6 +15,7 @@ const download = (over: Partial<DownloadSummary> = {}): DownloadSummary => ({
   message: null,
   size: 1000,
   done: 250,
+  stepDone: null,
   downloadRate: 10,
   savePath: "/downloads",
   label: null,
@@ -39,6 +41,14 @@ describe("downloads as rows", () => {
   test("a size that isn't known gives no progress, until it is complete", () => {
     expect(downloadRow(download({ size: null })).progress).toBe(0);
     expect(downloadRow(download({ size: null, state: "complete" })).progress).toBe(1);
+  });
+
+  test("a post that is checked or unpacked shows how far that is", () => {
+    const row = downloadRow(download({ kind: "usenet", state: "unpacking", done: 990, stepDone: 0.4 }));
+    expect(row.progress).toBe(0.4);
+    expect(stateLabel(row)).toBe("Unpacking");
+    expect([isPaused(row), isRunning(row), isResumable(row)]).toEqual([false, true, false]);
+    expect(stateLabel(downloadRow(download({ kind: "usenet", state: "checking" })))).toBe("Checking");
   });
 
   test("what can be paused and resumed", () => {

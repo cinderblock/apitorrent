@@ -95,3 +95,25 @@ pub struct NewsServerTest {
     /// Why it doesn't work. `null` when it does.
     pub problem: Option<String>,
 }
+
+/// What happens to posts once they are downloaded. They are always checked and repaired when
+/// they come with PAR2 files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct UsenetSettings {
+    /// Unpack their archives.
+    pub unpack: bool,
+    /// Keep the archives that were unpacked, and the PAR2 files. Otherwise they are deleted
+    /// once everything is unpacked.
+    pub keep_archives: bool,
+}
+
+impl Default for UsenetSettings {
+    fn default() -> Self {
+        Self {
+            unpack: true,
+            keep_archives: false,
+        }
+    }
+}

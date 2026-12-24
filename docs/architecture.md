@@ -633,8 +633,21 @@ the same table, queue, limits, and API as a file from a link, with another backe
   `record.json`, which has a bitmap of the articles that are written. A bitmap is saved only after
   what it says is synced. Once all is there, the files get their names in a new folder. That is
   planned in `plan.json` first, so it can be interrupted and go on. Nothing is overwritten.
-- **Recovery volumes** (`.vol…par2`) are left out of what is downloaded. Repairing and unpacking
-  aren't done yet.
+- **After the download** (`apitorrent_usenet::post`) a post is checked and repaired, then unpacked,
+  and only then are its files placed. The steps show as the states `checking` and `unpacking`, with
+  `stepDone`. Each works in a folder of its own inside the `.part` folder (`repaired`, `unpacked`),
+  so one that is interrupted starts that step again and loses nothing.
+- **PAR2** (`apitorrent_usenet::repair`, over the `oxipar-core` library) also gives files with
+  scrambled names their real ones. Recovery volumes (`.vol…par2`) aren't downloaded at first: when
+  blocks are missing, just enough volumes are fetched to rebuild them. A set's claims about sizes
+  are held against what the post can contain before the library sees them, because a stranger
+  wrote them.
+- **Unpacking** goes through `apitorrent-unpack`, with the same safety checks as for torrents.
+  Archives that aren't supported, or that it refuses, are left as they are. The archives and PAR2
+  files that were used are left out of what is placed, unless `usenet.keepArchives` is on.
+- **A password** given for a download is kept in `apitorrent.db` until it is done, and never shown
+  again. One that stopped with `needsPassword` goes on when it gets one
+  (`PUT /downloads/{id}/password`).
 - **Removing** a post deletes the files it placed, and its folder only if nothing else is in it.
 
 ## Creating torrents

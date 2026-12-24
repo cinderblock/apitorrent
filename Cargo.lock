@@ -868,12 +868,16 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-unpack",
  "crc32fast",
  "encoding_rs",
  "hex",
+ "md-5",
  "memchr",
+ "oxipar-core",
  "proptest",
  "quick-xml",
+ "rars",
  "rcgen",
  "rustls",
  "serde",
@@ -4952,6 +4956,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "md5"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5761,6 +5775,17 @@ name = "outref"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
+
+[[package]]
+name = "oxipar-core"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d34e24010d224e755a346a3de05deaf39d5d6ce347c54baa76e4e482d4874fe7"
+dependencies = [
+ "crc32fast",
+ "md-5",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "p256"

@@ -846,6 +846,9 @@ pub struct Settings {
     /// Read-only: how many passwords are stored. Ignored in updates.
     #[serde(default)]
     pub unpack_password_count: u32,
+    /// What happens to Usenet posts once they are downloaded.
+    #[serde(default)]
+    pub usenet: usenet::UsenetSettings,
     /// Where new torrents' files are, and what they are called, until they are complete.
     #[serde(default)]
     pub unfinished: files::UnfinishedFiles,

@@ -27,7 +27,11 @@ size: number | null,
 /**
  * Bytes of the file that are here.
  */
-done: number, downloadRate: number, 
+done: number, 
+/**
+ * How much of the checking or unpacking is done, from 0 to 1.
+ */
+stepDone: number | null, downloadRate: number, 
 /**
  * The folder it goes to.
  */

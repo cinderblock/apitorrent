@@ -238,6 +238,7 @@ impl CoreError {
                 DownloadProblem::NeedsLogin => "needs_login",
                 DownloadProblem::WebPage => "web_page",
                 DownloadProblem::NewsServer => "no_news_server",
+                DownloadProblem::NeedsPassword => "needs_password",
                 _ => "fetch_failed",
             },
             CoreError::NeedsCopy(_) => "needs_copy",

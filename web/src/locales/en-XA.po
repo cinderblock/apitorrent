@@ -3096,7 +3096,7 @@ msgid "ban peer IP addresses for the whole server"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider"
+msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider unpack extract archive rar zip 7z par2 repair"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4432,6 +4432,10 @@ msgstr ""
 #: src/spaces/spaceSwitcherModel.ts
 msgctxt "color"
 msgid "Cyan"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Damaged files are always repaired when a post includes PAR2 files, even if this is off. Saved passwords under Files → Archives are tried too."
 msgstr ""
 
 #: src/components/ThemePicker.tsx
@@ -6773,6 +6777,10 @@ msgstr ""
 msgid "Keep all"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Keep archives and PAR2 files"
+msgstr ""
+
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
 msgstr ""
@@ -9111,6 +9119,7 @@ msgstr ""
 msgid "optional"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Optional"
 msgstr ""
@@ -9310,6 +9319,7 @@ msgstr ""
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/ServerLoginFields.tsx
 #: src/components/Unpacking.tsx
@@ -9318,7 +9328,9 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr ""
@@ -12416,6 +12428,10 @@ msgstr ""
 msgid "The archive needs a password. Enter it in the torrent's Files tab."
 msgstr ""
 
+#: src/components/DownloadDetail.tsx
+msgid "The archives in this post need a password. No saved or entered password works."
+msgstr ""
+
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
 msgstr ""
@@ -13848,6 +13864,10 @@ msgstr ""
 msgid "Unnamed group"
 msgstr ""
 
+#: src/components/DownloadDetail.tsx
+msgid "Unpack"
+msgstr ""
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/JobProgress.tsx
 msgid "Unpack archives"
@@ -13869,6 +13889,10 @@ msgstr ""
 msgid "Unpack to"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Unpack Usenet downloads"
+msgstr ""
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/Unpacking.tsx
 msgid "Unpack when it finishes"
@@ -13884,6 +13908,10 @@ msgstr ""
 
 #: src/components/Unpacking.tsx
 msgid "Unpacked: {files}, {size}"
+msgstr ""
+
+#: src/format.ts
+msgid "Unpacking"
 msgstr ""
 
 #: src/components/Unpacking.tsx
@@ -14614,6 +14642,10 @@ msgstr ""
 
 #: src/settings/BackupsCard.tsx
 msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "When this is off, they are deleted after unpacking."
 msgstr ""
 
 #: src/components/ImportWizard.tsx

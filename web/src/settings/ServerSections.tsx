@@ -62,6 +62,8 @@ export function TransfersSection(props: DraftProps) {
   // Missing from a daemon from before links to files.
   const downloads = draft.downloads as Settings["downloads"] | undefined;
   const setDownloads = (patch: Partial<Settings["downloads"]>) => downloads && update({ downloads: { ...downloads, ...patch } });
+  // Missing from a daemon from before it unpacked posts.
+  const usenet = draft.usenet as Settings["usenet"] | undefined;
   return (
     <>
       <SettingCard title={t`Speed limits`} description={t`For all torrents and files together. Leave empty for no limit.`}>
@@ -118,6 +120,21 @@ export function TransfersSection(props: DraftProps) {
           <SettingRow label={t`Download speed limit`} description={t`Combined limit for all downloads from links and Usenet. The overall download speed limit still applies.`} htmlFor="s-dl-rate">
             <RateInput id="s-dl-rate" value={downloads.downloadRate} onChange={(downloadRate) => setDownloads({ downloadRate })} />
           </SettingRow>
+          {usenet && (
+            <ToggleRow
+              label={t`Unpack Usenet downloads`}
+              description={t`Damaged files are always repaired when a post includes PAR2 files, even if this is off. Saved passwords under Files → Archives are tried too.`}
+              checked={usenet.unpack}
+              onChange={(unpack) => update({ usenet: { ...usenet, unpack } })}
+            >
+              <ToggleRow
+                label={t`Keep archives and PAR2 files`}
+                description={t`When this is off, they are deleted after unpacking.`}
+                checked={usenet.keepArchives}
+                onChange={(keepArchives) => update({ usenet: { ...usenet, keepArchives } })}
+              />
+            </ToggleRow>
+          )}
         </SettingCard>
       )}
       <ServerLoginsCard />

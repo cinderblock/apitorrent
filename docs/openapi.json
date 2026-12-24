@@ -91,6 +91,14 @@
               "null"
             ]
           },
+          "password": {
+            "default": null,
+            "description": "The password of the archives in a Usenet post. Tried after the one in the NZB file, and\nbefore those in the settings. Forgotten when the download is done.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paused": {
             "default": false,
             "type": "boolean"
@@ -4600,6 +4608,19 @@
         ],
         "type": "object"
       },
+      "DownloadPasswordRequest": {
+        "description": "`PUT /downloads/{id}/password`.",
+        "properties": {
+          "password": {
+            "description": "The password of the archives in a Usenet post. It is never given back.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
       "DownloadProblem": {
         "description": "Why a download stopped.",
         "enum": [
@@ -4609,6 +4630,8 @@
           "checksum",
           "newsServer",
           "incomplete",
+          "needsPassword",
+          "cantUnpack",
           "disk"
         ],
         "type": "string"
@@ -4641,6 +4664,8 @@
         "enum": [
           "downloading",
           "retrying",
+          "checking",
+          "unpacking",
           "queued",
           "paused",
           "complete",
@@ -4744,6 +4769,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/DownloadState"
+          },
+          "stepDone": {
+            "description": "How much of the checking or unpacking is done, from 0 to 1.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "tags": {
             "items": {
@@ -12265,6 +12298,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "usenet": {
+            "$ref": "#/components/schemas/UsenetSettings",
+            "description": "What happens to Usenet posts once they are downloaded."
+          },
           "watchFolders": {
             "description": "Folders on the server whose `.torrent` and `.magnet` files are added.",
             "items": {
@@ -15514,6 +15551,22 @@
         ],
         "type": "string"
       },
+      "UsenetSettings": {
+        "description": "What happens to posts once they are downloaded. They are always checked and repaired when\nthey come with PAR2 files.",
+        "properties": {
+          "keepArchives": {
+            "default": false,
+            "description": "Keep the archives that were unpacked, and the PAR2 files. Otherwise they are deleted\nonce everything is unpacked.",
+            "type": "boolean"
+          },
+          "unpack": {
+            "default": true,
+            "description": "Unpack their archives.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "UserInfo": {
         "properties": {
           "displayName": {
@@ -18340,6 +18393,51 @@
           }
         },
         "summary": "Give a download other credentials, and try again.",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
+    "/downloads/{id}/password": {
+      "put": {
+        "operationId": "setDownloadPassword",
+        "parameters": [
+          {
+            "description": "The download's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Give a Usenet post the password of its archives, and try again.",
         "tags": [
           "Downloads"
         ]

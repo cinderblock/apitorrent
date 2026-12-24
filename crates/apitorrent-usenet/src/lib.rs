@@ -1,5 +1,6 @@
 //! Usenet, for downloading: reading [NZB files](nzb), [asking news servers for articles](nntp),
-//! [decoding what they send](yenc), and [putting the files together](download).
+//! [decoding what they send](yenc), [putting the files together](download), and [repairing
+//! them](repair).
 //!
 //! No database and no queue. NZB files come from strangers, and articles from anyone at all,
 //! so nothing here trusts a size, a name, or a position it is told.
@@ -12,6 +13,8 @@ pub mod finish;
 pub mod nntp;
 pub mod nzb;
 pub mod pool;
+pub mod post;
+pub mod repair;
 pub mod yenc;
 
 use std::borrow::Cow;

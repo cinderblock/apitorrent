@@ -14,6 +14,7 @@ import type { AddDownloadRequest } from "./generated/AddDownloadRequest";
 import type { AddDownloadResponse } from "./generated/AddDownloadResponse";
 import type { DownloadLink } from "./generated/DownloadLink";
 import type { DownloadLoginRequest } from "./generated/DownloadLoginRequest";
+import type { DownloadPasswordRequest } from "./generated/DownloadPasswordRequest";
 import type { EditDownloadRequest } from "./generated/EditDownloadRequest";
 import type { InspectLinkRequest } from "./generated/InspectLinkRequest";
 import type { LinkPreview } from "./generated/LinkPreview";
@@ -277,6 +278,9 @@ export const api = {
   resumeDownload: (id: string, force: boolean) => request<void>("POST", `/downloads/${enc(id)}/resume`, { force } satisfies ResumeDownloadRequest),
   editDownload: (id: string, edit: EditDownloadRequest) => request<void>("PATCH", `/downloads/${enc(id)}`, edit),
   signInDownload: (id: string, req: DownloadLoginRequest) => request<void>("PUT", `/downloads/${enc(id)}/login`, req),
+  /** Give a Usenet post the password of its archives. One that stopped for it goes on. */
+  setDownloadPassword: (id: string, password: string) =>
+    request<void>("PUT", `/downloads/${enc(id)}/password`, { password } satisfies DownloadPasswordRequest),
   /** Its URL, which may hold a secret. */
   downloadLink: (id: string) => request<DownloadLink>("GET", `/downloads/${enc(id)}/link`),
   removeDownload: (id: string, files: RemovedFiles) => request<void>("DELETE", `/downloads/${enc(id)}${REMOVE_QUERY[files]}`),

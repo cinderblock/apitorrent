@@ -10,14 +10,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
-use apitorrent_fetch::{Backend as _, Ended, Stopped, Work};
+use apitorrent_fetch::{Ended, Stopped, Work};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::usenet::{NewsServer, NewsServerTest, SaveNewsServer, TestNewsServer};
-use apitorrent_usenet::download::Fetch;
 use apitorrent_usenet::finish::{self, Finished};
 use apitorrent_usenet::nntp::{Connection, Login, Route, Server};
 use apitorrent_usenet::nzb::Nzb;
 use apitorrent_usenet::pool::{Account, Pool, Way};
+use apitorrent_usenet::post::{Get, Steps, Unpacking};
 use serde::{Deserialize, Serialize};
 use url::Host;
 
@@ -345,24 +345,34 @@ impl Core {
         Ok(read_nzb(raw).await?.1)
     }
 
-    /// Get the files of a post into `work`'s folder.
+    /// Get the files of a post into `work`'s folder, check them, and unpack them.
     pub(crate) async fn fetch_post(
         &self,
         row: &DownloadRow,
         work: &Work,
+        steps: Arc<Steps>,
     ) -> Result<Ended, Stopped> {
         let refused = |e: CoreError| Stopped::Refused(e.to_string());
         let nzb = self.post_of(row).await.map_err(refused)?;
         let way = self.news_way(row.space).map_err(refused)?;
-        let files = nzb.files.iter().enumerate();
-        let recovery: Vec<usize> = files
-            .filter(|(_, f)| f.is_recovery_volume())
-            .map(|(n, _)| n)
-            .collect();
-        Fetch::new(self.inner.news.get().pool, way, Arc::new(nzb))
-            .skipping(recovery)
-            .run(work)
-            .await
+        let settings = self.settings();
+        let unpacking = settings.usenet.unpack.then(|| {
+            let mut passwords: Vec<String> = row.password.iter().cloned().collect();
+            passwords.extend(settings.unpack_passwords.unwrap_or_default());
+            let (dir, floor) = (work.part.clone(), settings.min_free_space);
+            Unpacking {
+                passwords,
+                room: Arc::new(move |more| crate::unpack::room_for(&dir, more, floor)),
+            }
+        });
+        let get = Get {
+            pool: self.inner.news.get().pool,
+            way,
+            nzb: Arc::new(nzb),
+            unpacking,
+            steps,
+        };
+        get.run(work).await
     }
 
     /// Give a complete post its folder.
@@ -370,8 +380,9 @@ impl Core {
         let nzb = self.post_of(row).await;
         let nzb = nzb.map_err(|e| Stopped::Refused(e.to_string()))?;
         let (part, dir, name) = (row.file.clone(), row.save_path.clone(), row.name.clone());
+        let keep = self.settings().usenet.keep_archives;
         tokio::task::spawn_blocking(move || {
-            finish::finish(Path::new(&part), &nzb, Path::new(&dir), &name)
+            finish::finish(Path::new(&part), &nzb, Path::new(&dir), &name, keep)
         })
         .await
         .unwrap_or_else(|e| Err(std::io::Error::other(e)))

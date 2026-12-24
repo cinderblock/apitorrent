@@ -13,6 +13,7 @@ use apitorrent_types::usenet::NewsServer;
 use apitorrent_usenet::fake::{self, FakeServer, Options, Post};
 use axum::http::StatusCode;
 use base64::Engine as _;
+use rars::{ArchiveVersion, Builder};
 use serde_json::{Value, json};
 
 use common::{AuthFixture, Req, Resp, app, core, send};
@@ -268,7 +269,10 @@ async fn problems_are_told_and_pass() {
     assert_eq!(stopped.state, DownloadState::Error);
     assert_eq!(
         stopped.message.as_deref(),
-        Some("1 part is missing from all Usenet servers")
+        Some(
+            "1 part is missing from all Usenet servers, and there isn't enough recovery data to \
+             repair it"
+        )
     );
 
     // The password stays when something else changes, and goes nowhere else.
@@ -344,5 +348,78 @@ async fn news_servers_are_for_server_admins() {
         assert_eq!(resp.status, StatusCode::FORBIDDEN, "{method} {path}");
         assert_eq!(resp.code(), "admin_only");
     }
+    api.core.shutdown().await.unwrap();
+}
+
+/// A post of one archive, which needs this password.
+fn a_packed_post(password: &str) -> Post {
+    // Larger than all of it.
+    let mut builder = Builder::new(ArchiveVersion::Rar50)
+        .volume_size(Some(1 << 20))
+        .password(Some(password.as_bytes().to_vec()));
+    for (name, bytes) in [("film.bin", data()), ("Subs/en.srt", b"hello".to_vec())] {
+        builder
+            .add_bytes(name.as_bytes().to_vec(), bytes, None, None)
+            .unwrap();
+    }
+    let volumes = builder.build_volumes(None).unwrap();
+    assert_eq!(volumes.len(), 1);
+    fake::post(&[("film.rar", &volumes[0])], 2000)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn archives_are_unpacked_with_a_password() {
+    let root = tempfile::tempdir().unwrap();
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let token = f.admin_token();
+    let api = Api::new(root.path(), &f, &token).await;
+    let news = FakeServer::start(Options::default()).await;
+    let post = a_packed_post("s3cret");
+    news.add(&post);
+    api.add_server(at(&news, &json!({}))).await;
+    let body = json!({ "nzb": base64(&post), "name": "A film" });
+    let id = api.add(body.clone()).await;
+    let needs = |d: &DownloadSummary| d.problem == Some(DownloadProblem::NeedsPassword);
+    let stopped = api.wait(&id, needs).await;
+    assert_eq!(stopped.state, DownloadState::Error);
+
+    let path = format!("/downloads/{id}/password");
+    let give = async |password: &str| {
+        let body = json!({ "password": password });
+        api.send("PUT", &path, Some(body)).await.status
+    };
+    assert_eq!(give("").await, StatusCode::BAD_REQUEST);
+    assert_eq!(give("wr0ng").await, StatusCode::NO_CONTENT);
+    api.wait(&id, needs).await;
+    let asked = news.asked().len();
+    assert_eq!(give("s3cret").await, StatusCode::NO_CONTENT);
+    let done = api.complete(&id).await;
+    assert_eq!(news.asked().len(), asked, "nothing is downloaded again");
+    assert_eq!(give("s3cret").await, StatusCode::BAD_REQUEST, "it is done");
+    let folder = Path::new(&done.save_path).join("A film");
+    assert_eq!(names(&folder), ["Subs", "film.bin"]);
+    assert!(std::fs::read(folder.join("film.bin")).unwrap() == data());
+    let left = api.core.find_leftovers_now(Duration::ZERO).await;
+    assert_eq!(left.files, [], "{left:?}");
+    let resp = api
+        .send("DELETE", &format!("/downloads/{id}?deleteFiles=true"), None)
+        .await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT);
+    assert!(!folder.exists(), "the folders in it are gone, too");
+
+    // With the password from the start, and the archive kept.
+    let mut settings = api.send("GET", "/settings", None).await.json();
+    assert_eq!(
+        settings["usenet"],
+        json!({ "unpack": true, "keepArchives": false })
+    );
+    settings["usenet"]["keepArchives"] = json!(true);
+    let resp = api.send("PUT", "/settings", Some(settings)).await;
+    assert!(resp.status.is_success(), "{}", resp.json());
+    let mut body = body;
+    body["password"] = json!("s3cret");
+    let id = api.add(body).await;
+    api.complete(&id).await;
+    assert_eq!(names(&folder), ["Subs", "film.bin", "film.rar"]);
     api.core.shutdown().await.unwrap();
 }

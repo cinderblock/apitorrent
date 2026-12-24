@@ -3096,8 +3096,8 @@ msgid "ban peer IP addresses for the whole server"
 msgstr "IP-Adressen von Peers für den ganzen Server sperren"
 
 #: src/settings/model.ts
-msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider"
-msgstr "bandbreite geschwindigkeit download upload rate limit warteschlange aktiv langsame torrents alternativ zeitplan schildkröte zeit woche tempo drosseln link zugangsdaten usenet newsserver nzb nntp anbieter speed queue schedule turtle scheduler credentials news server provider"
+msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider unpack extract archive rar zip 7z par2 repair"
+msgstr "bandbreite geschwindigkeit download upload rate limit warteschlange aktiv langsame torrents alternativ zeitplan schildkröte zeit woche tempo drosseln link zugangsdaten usenet newsserver nzb nntp anbieter speed queue schedule turtle scheduler credentials news server provider entpacken extrahieren archiv reparieren unpack extract archive rar zip 7z par2 repair"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4433,6 +4433,10 @@ msgstr "Eigene Seeding-Limits"
 msgctxt "color"
 msgid "Cyan"
 msgstr "Cyan"
+
+#: src/settings/ServerSections.tsx
+msgid "Damaged files are always repaired when a post includes PAR2 files, even if this is off. Saved passwords under Files → Archives are tried too."
+msgstr "Beschädigte Dateien werden immer repariert, wenn ein Beitrag PAR2-Dateien enthält, auch wenn dies aus ist. Gespeicherte Passwörter unter Dateien → Archive werden ebenfalls ausprobiert."
 
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
@@ -6773,6 +6777,10 @@ msgstr "Einen Pfad pflegen, der immer auf das neueste fertige Release zeigt"
 msgid "Keep all"
 msgstr "Alle behalten"
 
+#: src/settings/ServerSections.tsx
+msgid "Keep archives and PAR2 files"
+msgstr "Archive und PAR2-Dateien behalten"
+
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
 msgstr "Unverändert lassen"
@@ -9111,6 +9119,7 @@ msgstr "Öffnet den Server im Browser, damit Sie diese App mit Ihrem Konto oder 
 msgid "optional"
 msgstr "optional"
 
+#: src/components/AddTorrent.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Optional"
 msgstr "Optional"
@@ -9310,6 +9319,7 @@ msgstr "Passkeys, API-Token und Sitzungen werden im Browser verwaltet. Die Webob
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/ServerLoginFields.tsx
 #: src/components/Unpacking.tsx
@@ -9318,7 +9328,9 @@ msgstr "Passkeys, API-Token und Sitzungen werden im Browser verwaltet. Die Webob
 msgid "Password"
 msgstr "Passwort"
 
+#: src/components/AddTorrent.tsx
 #: src/components/ArchiveRows.tsx
+#: src/components/DownloadDetail.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr "Passwort für die Archive"
@@ -12416,6 +12428,10 @@ msgstr "Das Archiv wird noch gelesen. Versuchen Sie es gleich noch einmal."
 msgid "The archive needs a password. Enter it in the torrent's Files tab."
 msgstr "Das Archiv braucht ein Passwort. Geben Sie es im Tab „Dateien“ des Torrents ein."
 
+#: src/components/DownloadDetail.tsx
+msgid "The archives in this post need a password. No saved or entered password works."
+msgstr "Die Archive in diesem Beitrag brauchen ein Passwort. Kein gespeichertes oder eingegebenes Passwort passt."
+
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
 msgstr "Der Backup-Ordner muss ein vollständiger Pfad sein: {folder}"
@@ -13848,6 +13864,10 @@ msgstr "Unbegrenzt"
 msgid "Unnamed group"
 msgstr "Unbenannte Gruppe"
 
+#: src/components/DownloadDetail.tsx
+msgid "Unpack"
+msgstr "Entpacken"
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/JobProgress.tsx
 msgid "Unpack archives"
@@ -13869,6 +13889,10 @@ msgstr "Die RAR-, ZIP- und 7z-Archive in einem Torrent entpacken, sobald er fert
 msgid "Unpack to"
 msgstr "Entpacken nach"
 
+#: src/settings/ServerSections.tsx
+msgid "Unpack Usenet downloads"
+msgstr "Usenet-Downloads entpacken"
+
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/Unpacking.tsx
 msgid "Unpack when it finishes"
@@ -13885,6 +13909,10 @@ msgstr "Entpacken: {unpack}"
 #: src/components/Unpacking.tsx
 msgid "Unpacked: {files}, {size}"
 msgstr "Entpackt: {files}, {size}"
+
+#: src/format.ts
+msgid "Unpacking"
+msgstr "Wird entpackt"
 
 #: src/components/Unpacking.tsx
 msgid "Unpacking archives"
@@ -14615,6 +14643,10 @@ msgstr "Sobald der ganze Torrent fertig ist"
 #: src/settings/BackupsCard.tsx
 msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
 msgstr "Gibt es mehr als diese Zahl, werden die ältesten automatischen Backups zuerst gelöscht. Von Hand erstellte Backups bleiben, bis Sie sie löschen."
+
+#: src/settings/ServerSections.tsx
+msgid "When this is off, they are deleted after unpacking."
+msgstr "Wenn dies aus ist, werden sie nach dem Entpacken gelöscht."
 
 #: src/components/ImportWizard.tsx
 msgid "When you take them over, apitorrent pauses each running torrent in {name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here."

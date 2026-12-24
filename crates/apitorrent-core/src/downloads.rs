@@ -31,6 +31,7 @@ use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::trash::TrashReason;
 use apitorrent_types::{AddSource, AddTorrentRequest, QueueSettings, TorrentLimits};
 use apitorrent_usenet::nzb::{Nzb, looks_like_nzb};
+use apitorrent_usenet::post::{Step, Steps};
 use base64::Engine as _;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -129,6 +130,8 @@ struct Entry {
     /// The answer to the link it was added with, for its first run.
     first: Option<Box<First>>,
     rate: Rate,
+    /// What is being done for a Usenet post.
+    steps: Arc<Steps>,
     /// What of it the database has.
     kept: Saved,
 }
@@ -223,6 +226,8 @@ fn problem(stopped: &Stopped) -> DownloadProblem {
         Stopped::Checksum(_) => DownloadProblem::Checksum,
         Stopped::NewsServer(_) => DownloadProblem::NewsServer,
         Stopped::Incomplete(_) => DownloadProblem::Incomplete,
+        Stopped::NeedsPassword(_) => DownloadProblem::NeedsPassword,
+        Stopped::CantUnpack(_) => DownloadProblem::CantUnpack,
         Stopped::Disk(_) => DownloadProblem::Disk,
     }
 }
@@ -244,6 +249,7 @@ impl Entry {
     fn summary(&self, no_room: bool) -> DownloadSummary {
         let row = &self.row;
         let waiting = self.progress.waiting();
+        let (step, step_done) = self.steps.now();
         let state = if row.completed_at.is_some() {
             DownloadState::Complete
         } else if row.problem.is_some() {
@@ -255,7 +261,11 @@ impl Entry {
         } else if waiting.is_some() {
             DownloadState::Retrying
         } else {
-            DownloadState::Downloading
+            match step {
+                Step::Downloading => DownloadState::Downloading,
+                Step::Checking => DownloadState::Checking,
+                Step::Unpacking => DownloadState::Unpacking,
+            }
         };
         let message = match state {
             DownloadState::Error => row.problem.as_ref().map(|(_, why)| why.clone()),
@@ -283,6 +293,8 @@ impl Entry {
             message,
             size: self.progress.total(),
             done: self.progress.here(),
+            step_done: step_done
+                .filter(|_| matches!(state, DownloadState::Checking | DownloadState::Unpacking)),
             download_rate: if self.running.is_some() {
                 self.rate.get()
             } else {
@@ -352,6 +364,7 @@ impl Core {
             running: None,
             first,
             rate: Rate::new(),
+            steps: Arc::default(),
             kept: row.saved.clone(),
             row,
         }
@@ -489,6 +502,7 @@ impl Core {
             web_page: add.web_page,
             checksum: checksum.map(|c| c.to_string()),
             login: own.filter(|_| !add.save_login),
+            password: None,
             saved: Saved::default(),
             problem: None,
             id: id.clone(),
@@ -524,6 +538,8 @@ impl Core {
         post: Post,
     ) -> Result<AddDownloadResponse, CoreError> {
         let tags = tags::checked(&add.tags)?;
+        let password = add.password.filter(|p| !p.is_empty());
+        check_password(password.as_deref())?;
         let save_path =
             self.resolve_save_path(space, add.save_path.as_deref(), add.label.as_deref())?;
         if !self.has_news_servers() {
@@ -559,6 +575,7 @@ impl Core {
             web_page: false,
             checksum: None,
             login: None,
+            password,
             saved: Saved {
                 total: Some(usenet::wanted(&post.nzb).1),
                 ..Saved::default()
@@ -776,6 +793,32 @@ impl Core {
         self.resume_download(space, id, false).await
     }
 
+    /// Try this password on the archives of a Usenet post, and go on if it stopped for one.
+    pub async fn set_download_password(
+        &self,
+        space: SpaceId,
+        id: &str,
+        password: String,
+    ) -> Result<(), CoreError> {
+        check_password(Some(&password))?;
+        let mut stopped = false;
+        self.change_download(space, id, |e| {
+            if e.row.kind != DownloadKind::Usenet || e.row.completed_at.is_some() {
+                return Err(CoreError::InvalidRequest(
+                    "only an unfinished Usenet download can be given a password".into(),
+                ));
+            }
+            stopped = matches!(&e.row.problem, Some((DownloadProblem::NeedsPassword, _)));
+            e.row.password = Some(password);
+            Ok(())
+        })
+        .await?;
+        if stopped {
+            self.resume_download(space, id, false).await?;
+        }
+        Ok(())
+    }
+
     /// Change a download's label, tags, or own limit; what isn't given stays. Its file stays
     /// where it is.
     pub async fn edit_download(
@@ -942,8 +985,14 @@ impl Core {
                 }
             }
         }
-        // Only when it is empty.
-        let _ = tokio::fs::remove_dir(&folder).await;
+        // Only those that are empty.
+        let inside: Vec<PathBuf> = row.files.iter().map(|f| folder.join(f)).collect();
+        tokio::task::spawn_blocking(move || {
+            crate::relocate::prune_empty_dirs(&inside, &folder);
+            let _ = std::fs::remove_dir(&folder);
+        })
+        .await
+        .map_err(std::io::Error::other)?;
         Ok(())
     }
 
@@ -1120,6 +1169,7 @@ impl Core {
         let stop = CancellationToken::new();
         let limit = self.inner.downloads.limit.clone();
         let throttle = e.throttle.clone();
+        let steps = e.steps.clone();
         let work = Work {
             part: PathBuf::from(&e.row.file),
             pace: Arc::new(move |n| {
@@ -1133,7 +1183,7 @@ impl Core {
         };
         let (core, row, first) = (self.clone(), e.row.clone(), e.first.take());
         let task = tokio::spawn(async move {
-            let ended = core.download(&row, first, &work).await;
+            let ended = core.download(&row, first, &work, steps).await;
             core.download_ended(&row, ended).await;
         });
         e.running = Some(Running {
@@ -1147,6 +1197,7 @@ impl Core {
         row: &DownloadRow,
         first: Option<Box<First>>,
         work: &Work,
+        steps: Arc<Steps>,
     ) -> Result<Ended, Stopped> {
         if let Some(folder) = work.part.parent() {
             tokio::fs::create_dir_all(folder)
@@ -1154,7 +1205,7 @@ impl Core {
                 .map_err(|e| Stopped::Disk(e.to_string()))?;
         }
         if row.kind == DownloadKind::Usenet {
-            return self.fetch_post(row, work).await;
+            return self.fetch_post(row, work, steps).await;
         }
         let refused = |e: CoreError| Stopped::Refused(e.to_string());
         let url = Url::parse(&row.url).map_err(|e| Stopped::Refused(e.to_string()))?;
@@ -1210,6 +1261,7 @@ impl Core {
                     e.row.forced = false;
                     // Nobody has to sign in for it any more.
                     e.row.login = None;
+                    e.row.password = None;
                     finished = true;
                 }
                 Err(stopped) => {
@@ -1324,6 +1376,11 @@ impl Core {
 }
 
 /// What someone who asked for a link is told.
+fn check_password(password: Option<&str>) -> Result<(), CoreError> {
+    let password: Vec<String> = password.map(str::to_owned).into_iter().collect();
+    crate::unpack::validate_passwords(&password).map_err(CoreError::InvalidRequest)
+}
+
 fn link_error(stopped: &Stopped) -> CoreError {
     CoreError::Link(problem(stopped), stopped.to_string())
 }

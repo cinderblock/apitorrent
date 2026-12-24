@@ -7,6 +7,8 @@ use quick_xml::Reader;
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 
+use crate::download::MAX_PIECE;
+
 /// The longest message id. RFC 3977 allows 250 bytes; a command line holds 512.
 const MAX_ID: usize = 480;
 
@@ -142,6 +144,13 @@ impl Nzb {
             .fold(0, |sum, f| sum.saturating_add(f.bytes()))
     }
 
+    /// More than its files can have together, once decoded.
+    pub fn most_bytes(&self) -> u64 {
+        self.files
+            .iter()
+            .fold(0, |sum, f| sum.saturating_add(f.most_bytes()))
+    }
+
     fn describe(&mut self, what: &str, value: &str) {
         if value.is_empty() {
             return;
@@ -164,23 +173,36 @@ impl NzbFile {
             .fold(0, |sum, s| sum.saturating_add(s.bytes))
     }
 
+    /// More than it can have, once decoded. Encoded it is longer, but not every NZB file is
+    /// that exact, and some don't say.
+    pub fn most_bytes(&self) -> u64 {
+        if self.segments.iter().any(|s| s.bytes == 0) {
+            return MAX_PIECE.saturating_mul(self.segments.len() as u64);
+        }
+        self.bytes().saturating_mul(2).saturating_add(1 << 20)
+    }
+
     /// Whether this holds PAR2 blocks to repair the others with, as `name.vol03+4.par2` does.
     /// They are only needed when something is missing.
     pub fn is_recovery_volume(&self) -> bool {
-        let Some(name) = self.name() else {
-            return false;
+        self.recovery_blocks().is_some()
+    }
+
+    /// How many blocks its name says it has, if it is a recovery volume: `vol03+4` has 4, and
+    /// so has `vol03-06`.
+    pub fn recovery_blocks(&self) -> Option<u64> {
+        let name = self.name()?.to_ascii_lowercase();
+        let (_, volume) = name.strip_suffix(".par2")?.rsplit_once(".vol")?;
+        let number = |n: &str| {
+            let digits = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+            digits.then(|| n.parse().unwrap_or(u64::MAX))
         };
-        let name = name.to_ascii_lowercase();
-        let Some((_, volume)) = name
-            .strip_suffix(".par2")
-            .and_then(|n| n.rsplit_once(".vol"))
-        else {
-            return false;
-        };
-        let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-        volume
-            .split_once(['+', '-'])
-            .is_some_and(|(from, count)| number(from) && number(count))
+        if let Some((from, count)) = volume.split_once('+') {
+            number(from)?;
+            return number(count);
+        }
+        let (from, to) = volume.split_once('-')?;
+        Some(number(to)?.saturating_sub(number(from)?).saturating_add(1))
     }
 
     /// The file name in the subject, by custom in quotes, as one safe path component. `None`

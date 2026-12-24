@@ -73,8 +73,8 @@ export const SECTIONS: readonly Section[] = [
     title: t`Transfers`,
     group: "server",
     summary: t`Speed limits, their schedule, how many downloads run at once, saved credentials, and Usenet servers`,
-    keywords: t`bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider`,
-    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue", "downloads"],
+    keywords: t`bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider unpack extract archive rar zip 7z par2 repair`,
+    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue", "downloads", "usenet"],
     visible: always,
   },
   {
