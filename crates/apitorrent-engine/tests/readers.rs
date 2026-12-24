@@ -203,7 +203,7 @@ async fn a_reader_fetches_no_more_than_it_says() {
     assert!(got == film[from..from + 100]);
     let later = p.leech.read_file(p.film);
     let (start, end) = (200 * PIECE as u64, 204 * PIECE as u64);
-    later.prepare(start, end).await.unwrap();
+    // Before anything asks for it: once prepared, it can be here in no time.
     assert_eq!(
         later.read_here(start, 100).await,
         Err(CantRead::Stopped),
