@@ -873,13 +873,23 @@ fn held(path: &Path) -> Option<bool> {
         let inode = f.metadata().ok()?.ino();
         // `1: FLOCK  ADVISORY  WRITE 123 fd:01:5678 0 EOF`. The device is left out of the
         // comparison: btrfs and overlay report another one here than `stat` does.
-        let locks = std::fs::read_to_string("/proc/locks").ok()?;
-        Some(locks.lines().any(|l| {
-            l.split_whitespace()
-                .find(|w| w.matches(':').count() == 2)
-                .and_then(|w| w.rsplit(':').next())
-                .is_some_and(|i| i.parse() == Ok(inode))
-        }))
+        let listed = || {
+            let locks = std::fs::read_to_string("/proc/locks").ok()?;
+            Some(locks.lines().any(|l| {
+                l.split_whitespace()
+                    .find(|w| w.matches(':').count() == 2)
+                    .and_then(|w| w.rsplit(':').next())
+                    .is_some_and(|i| i.parse() == Ok(inode))
+            }))
+        };
+        // The list comes in parts. When a lock in an earlier part is dropped in between, one
+        // that is still held can be left out, so not being there once doesn't settle it.
+        for _ in 0..5 {
+            if listed()? {
+                return Some(true);
+            }
+        }
+        Some(false)
     }
     #[cfg(not(target_os = "linux"))]
     Some(false)
@@ -925,6 +935,38 @@ mod tests {
         assert_eq!(get(&["-d", "--configure=/x"]), None);
         // No short form: a lone dash option isn't taken for it.
         assert_eq!(option_value(&a(&["-profile"]), None, "--profile"), None);
+    }
+
+    /// Others taking and dropping their locks meanwhile don't hide one that is held.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_held_lock_is_seen_among_busy_ones() {
+        use rustix::fs::{FlockOperation, flock};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lockfile");
+        let lock = std::fs::File::create(&path).unwrap();
+        assert_eq!(held(&path), Some(false));
+        flock(&lock, FlockOperation::NonBlockingLockExclusive).unwrap();
+        let done = AtomicBool::new(false);
+        let missed = std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    let files: Vec<_> = (0..60).map(|_| tempfile::tempfile().unwrap()).collect();
+                    while !done.load(Ordering::Relaxed) {
+                        for how in [FlockOperation::LockExclusive, FlockOperation::Unlock] {
+                            for f in &files {
+                                flock(f, how).unwrap();
+                            }
+                        }
+                    }
+                });
+            }
+            let missed = (0..3000).filter(|_| held(&path) != Some(true)).count();
+            done.store(true, Ordering::Relaxed);
+            missed
+        });
+        assert_eq!(missed, 0);
     }
 
     struct Rt;
