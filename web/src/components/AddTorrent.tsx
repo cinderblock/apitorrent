@@ -27,6 +27,8 @@ import {
   fileChoice,
   filePriority,
   formatMatchReason,
+  isAddable,
+  isNzbName,
   isPathWithinRoots,
   normalizeTrackerHost,
   resolveEffectiveSavePath,
@@ -72,6 +74,7 @@ interface Outcome {
 
 interface FileEntry {
   key: string;
+  kind: "torrent" | "usenet";
   name: string;
   /** Where its bytes come from, until `base64` holds them. */
   file: File | null;
@@ -84,6 +87,8 @@ interface FileEntry {
   priorities: Map<number, number>;
   filesOpen: boolean;
   fileFilter: string;
+  /** What an NZB file lists. `null` for a `.torrent`, and until the server said it. */
+  post: Post | null;
   /** What an SSL torrent's peers will see. */
   certificate: PemParts;
 }
@@ -102,9 +107,10 @@ interface Lookup {
 }
 
 type LinkedFile = Extract<LinkPreview, { kind: "file" }>;
+type Post = Extract<LinkPreview, { kind: "usenet" }>;
 
 /** What a link or search result led to. A URL that couldn't be looked at has `failed`. */
-type Found = { kind: "torrent"; source: AddSource } | { kind: "file" } | { kind: "failed"; error: unknown };
+type Found = { kind: "torrent"; source: AddSource } | { kind: "file" } | { kind: "usenet"; nzb: string; name: string } | { kind: "failed"; error: unknown };
 
 /** Credentials typed for a link. */
 interface LinkLogin {
@@ -136,10 +142,16 @@ const FILE_PRIORITIES: ReadonlyArray<[number, string]> = [
 
 let nextFileKey = 1;
 
-function makeFileEntry(file: File): FileEntry {
+/** What a file is called, or what it adds once that is known. */
+const nameOf = (e: FileEntry) => e.preview?.name ?? e.post?.name ?? e.name;
+
+const postOf = (p: LinkPreview) => (p.kind === "usenet" ? p : null);
+
+function makeFileEntry(file: File | null, name: string): FileEntry {
   return {
     key: `f-${nextFileKey++}`,
-    name: file.name,
+    kind: isNzbName(name) ? "usenet" : "torrent",
+    name,
     file,
     wanted: null,
     base64: null,
@@ -149,6 +161,7 @@ function makeFileEntry(file: File): FileEntry {
     priorities: new Map(),
     filesOpen: false,
     fileFilter: "",
+    post: null,
     certificate: NO_PEM,
   };
 }
@@ -206,7 +219,7 @@ export function AddTorrent({
     return writableSpaces[0]?.slug ?? null;
   }, [spaceCtx, writableSpaces]);
 
-  const [fileEntries, setFileEntries] = useState<FileEntry[]>(() => initialFiles.map(makeFileEntry));
+  const [fileEntries, setFileEntries] = useState<FileEntry[]>(() => initialFiles.map((f) => makeFileEntry(f, f.name)));
   const [linkText, setLinkText] = useState(initialMagnet);
   /** The search results that were picked. */
   const [picked, setPicked] = useState<Wanted[]>([]);
@@ -230,6 +243,12 @@ export function AddTorrent({
 
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const outcomeList = useRef<HTMLUListElement>(null);
+
+  // The list is at the end of a form that scrolls, so an error could land out of sight.
+  useEffect(() => {
+    outcomeList.current?.scrollIntoView({ block: "nearest" });
+  }, [outcomes]);
 
   // Track which files, links, and search results have already kicked off inspection so we
   // don't duplicate requests. A promise gives what to add for a link or result.
@@ -257,7 +276,7 @@ export function AddTorrent({
     }
   }, [spaceSlug, defaultSpaceSlug]);
 
-  // Inspect newly queued .torrent files.
+  // Inspect newly queued files.
   useEffect(() => {
     for (const entry of fileEntries) {
       const { file } = entry;
@@ -271,12 +290,15 @@ export function AddTorrent({
             prev.map((e) => (e.key === entry.key ? { ...e, base64: data } : e)),
           );
           try {
-            const preview = await api.inspect({ kind: "torrentFile", data });
+            const found =
+              entry.kind === "usenet"
+                ? { post: postOf(await api.inspectLink({ nzb: data, file: file.name })) }
+                : { preview: await api.inspect({ kind: "torrentFile", data }) };
             if (!open.current) return;
             setFileEntries((prev) =>
               prev.map((e) =>
                 e.key === entry.key
-                  ? { ...e, preview, inspecting: false, inspectError: null }
+                  ? { ...e, ...found, inspecting: false, inspectError: null }
                   : e,
               ),
             );
@@ -341,6 +363,16 @@ export function AddTorrent({
           setLookup({ file: link });
           return { kind: "file" };
         }
+        if (link?.kind === "usenet") {
+          const { name, nzb } = link;
+          if (nzb === null) throw new Error("the server left out the NZB file");
+          if (open.current) {
+            const entry: FileEntry = { ...makeFileEntry(null, name), kind: "usenet", wanted: key, base64: nzb, post: link, inspecting: false };
+            setFileEntries((prev) => [...prev, entry]);
+          }
+          setLookup({});
+          return { kind: "usenet", nzb, name };
+        }
         if (link) found = link.source;
       }
     } catch (err) {
@@ -352,20 +384,7 @@ export function AddTorrent({
       const preview = await api.inspect(found);
       const source = preview.source ?? (found === asked ? null : found);
       if (source?.kind === "torrentFile" && open.current) {
-        const entry: FileEntry = {
-          key: `f-${nextFileKey++}`,
-          name: preview.name,
-          file: null,
-          wanted: key,
-          base64: source.data,
-          preview,
-          inspecting: false,
-          inspectError: null,
-          priorities: new Map(),
-          filesOpen: false,
-          fileFilter: "",
-          certificate: NO_PEM,
-        };
+        const entry: FileEntry = { ...makeFileEntry(null, preview.name), kind: "torrent", wanted: key, base64: source.data, preview, inspecting: false };
         setFileEntries((prev) => [...prev, entry]);
       }
       setLookup({ preview, source });
@@ -518,6 +537,9 @@ export function AddTorrent({
       if (e.preview?.hasMetadata) {
         known = true;
         bytes += selectedFilesSummary(e.preview, e.priorities, advanced.skipFiles).selectedBytes;
+      } else if (e.post) {
+        known = true;
+        bytes += e.post.size;
       }
     }
     for (const w of unopened) {
@@ -537,21 +559,19 @@ export function AddTorrent({
     return at?.needsLogin || (at?.file?.webPage && !pages.has(w.key));
   });
   // The advanced options are a torrent's.
-  const onlyFiles = totalItemCount > 0 && entries.length === 0 && unopened.every((w) => lookups.get(w.key)?.file);
+  const onlyFiles = totalItemCount > 0 && entries.every((e) => e.kind === "usenet") && unopened.every((w) => lookups.get(w.key)?.file);
 
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
     if (valid.length === 0) return;
-    setFileEntries((prev) => [...prev, ...valid.map(makeFileEntry)]);
+    setFileEntries((prev) => [...prev, ...valid.map((f) => makeFileEntry(f, f.name))]);
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
     e.stopPropagation();
     setDragOver(false);
-    const dropped = Array.from(e.dataTransfer.files).filter((f) =>
-      f.name.toLowerCase().endsWith(".torrent"),
-    );
+    const dropped = Array.from(e.dataTransfer.files).filter((f) => isAddable(f.name));
     if (dropped.length > 0) addFiles(dropped);
   }
 
@@ -596,7 +616,7 @@ export function AddTorrent({
   }
 
 
-  /** Keep the credentials that a torrent's link was opened with, if that was asked for. */
+  /** Keep the credentials that a link to a `.torrent` or `.nzb` file was opened with, if that was asked for. */
   async function keepLogin(w: Wanted | undefined, slug: string | null) {
     const login = w && logins.get(w.key);
     if (!w || !login?.sent || !login.save) return;
@@ -630,11 +650,25 @@ export function AddTorrent({
       }
     }
 
+    // For what isn't a torrent.
+    const fileOptions = {
+      ...(savePath.trim() ? { savePath: savePath.trim() } : {}),
+      ...(label.trim() ? { label: label.trim() } : {}),
+      tags,
+      paused,
+    };
+
     const results: Outcome[] = [];
     for (const entry of entries) {
-      const displayName = entry.preview?.name ?? entry.name;
+      const displayName = nameOf(entry);
       try {
         const data = entry.base64 ?? (await fileToBase64(entry.file!));
+        if (entry.kind === "usenet") {
+          await api.addDownload({ nzb: data, name: entry.post?.name ?? entry.name.replace(/\.nzb$/i, ""), ...fileOptions }, targetSlug);
+          await keepLogin(wanted.find((w) => w.key === entry.wanted), targetSlug);
+          results.push({ name: displayName, error: null });
+          continue;
+        }
         const chosen = fileChoice(entry.preview, entry.priorities, advanced.skipFiles);
         const options = buildAddOptions({ savePath, paused, label, tags }, advanced, chosen);
         const { certificate: pem } = entry;
@@ -668,15 +702,15 @@ export function AddTorrent({
           await api.addDownload(
             {
               url: w.key,
-              ...(savePath.trim() ? { savePath: savePath.trim() } : {}),
-              ...(label.trim() ? { label: label.trim() } : {}),
-              tags,
-              paused,
+              ...fileOptions,
               webPage: pages.has(w.key),
               ...(login?.sent ? { login: login.sent, saveLogin: login.save } : {}),
             },
             targetSlug,
           );
+        } else if (found.kind === "usenet") {
+          await api.addDownload({ nzb: found.nzb, name: found.name, ...fileOptions }, targetSlug);
+          await keepLogin(w, targetSlug);
         } else {
           await api.add({ source: found.source, ...linkOptions }, targetSlug);
           await keepLogin(w, targetSlug);
@@ -736,7 +770,7 @@ export function AddTorrent({
         </div>
 
         <div className="add-body">
-          {/* 1. Sources: .torrent dropzone, magnet input, and live item previews */}
+          {/* 1. Sources: file dropzone, link input, and live item previews */}
           <div className="add-section">
             <div
               className={`add-dropzone ${dragOver ? "is-dragover" : ""}`}
@@ -752,14 +786,14 @@ export function AddTorrent({
               onDrop={handleDrop}
             >
               <div className="add-dropzone-copy">
-                <strong><Trans>Drop .torrent files here</Trans></strong>
-                <span><Trans>Inspects files, size, trackers, and auto-matches a space</Trans></span>
+                <strong><Trans>Drop .torrent or .nzb files here</Trans></strong>
+                <span><Trans>See what is in them before you add them</Trans></span>
               </div>
               <input
                 ref={fileInput}
                 className="add-file-input"
                 type="file"
-                accept=".torrent,application/x-bittorrent"
+                accept=".torrent,.nzb,application/x-bittorrent,application/x-nzb"
                 multiple
                 onChange={(e) => {
                   addFiles(Array.from(e.target.files ?? []));
@@ -767,7 +801,7 @@ export function AddTorrent({
                 }}
               />
               <button type="button" onClick={() => fileInput.current?.click()}>
-                <Trans>Choose .torrent…</Trans>
+                <Trans>Choose files…</Trans>
               </button>
             </div>
 
@@ -837,18 +871,24 @@ export function AddTorrent({
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
-                            <span className="add-item-kind"><Trans>Torrent</Trans></span>
+                            <span className="add-item-kind">{entry.kind === "usenet" ? <Trans>Usenet</Trans> : <Trans>Torrent</Trans>}</span>
                             <span
                               className="add-item-name"
-                              title={p?.name ?? entry.name}
+                              title={nameOf(entry)}
                             >
-                              {p?.name ?? entry.name}
+                              {nameOf(entry)}
                             </span>
                           </div>
                           <div className="add-item-meta">
                             {entry.inspecting && <span><Trans>Inspecting…</Trans></span>}
                             {entry.inspectError && (
                               <span className="error-text">{entry.inspectError}</span>
+                            )}
+                            {entry.post && (
+                              <>
+                                <span>{formatBytes(entry.post.size)}</span>
+                                <span>{plural({ count: entry.post.files }, { one: "# file", other: "# files" })}</span>
+                              </>
                             )}
                             {fileSummary && (
                               <span>
@@ -903,7 +943,7 @@ export function AddTorrent({
                           <button
                             type="button"
                             className="add-item-remove"
-                            aria-label={tr`Remove ${{ name: p?.name ?? entry.name }}`}
+                            aria-label={tr`Remove ${{ name: nameOf(entry) }}`}
                             onClick={() => removeFile(entry)}
                           >
                             <IconX size={14} />
@@ -1386,7 +1426,7 @@ export function AddTorrent({
           )}
 
           {outcomes.some((o) => o.error) && (
-            <ul className="outcomes" role="alert">
+            <ul className="outcomes" role="alert" ref={outcomeList}>
               {outcomes.map((o, i) => (
                 <li key={i} className={o.error ? "error-text" : "ok-text"}>
                   {o.name}: {o.error ?? tr`added`}
@@ -1405,7 +1445,7 @@ export function AddTorrent({
                 {selectedSpace ? ` → ${selectedSpace.name}` : ""}
               </>
             ) : (
-              tr`Drop .torrent files or paste links`
+              tr`Drop files or paste links`
             )}
           </span>
           <div className="add-footer-actions">

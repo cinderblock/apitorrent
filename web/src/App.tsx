@@ -15,6 +15,7 @@ import { describeError } from "./auth/flow";
 import { startsAfter } from "./components/clients";
 import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBar";
 import { AddTorrent } from "./components/AddTorrent";
+import { isAddable } from "./components/addTorrentModel";
 import { announceMessage, WAITS_MS } from "./components/announce";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
 import { buildChartMenuEntries, buildChartMenuHeader } from "./components/chartMenuModel";
@@ -296,7 +297,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     setHistoryTick((n) => n + 1);
   }, []);
 
-  // Magnet links and .torrent files the OS hands the desktop app.
+  // Magnet links, and .torrent and .nzb files, the OS hands the desktop app.
   useIncomingLinks(({ files, magnets }) => {
     setAddingMagnet(magnets.join("\n"));
     setAdding(files);
@@ -950,7 +951,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     return entries;
   }
 
-  // Drop .torrent files anywhere on the window.
+  // Drop .torrent and .nzb files anywhere on the window.
   useEffect(() => {
     if (!mayWrite) return;
     const over = (e: DragEvent) => {
@@ -965,7 +966,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     const drop = (e: DragEvent) => {
       e.preventDefault();
       setDragging(false);
-      const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.name.toLowerCase().endsWith(".torrent"));
+      const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => isAddable(f.name));
       if (files.length > 0) setAdding(files);
     };
     window.addEventListener("dragover", over);

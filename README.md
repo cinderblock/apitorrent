@@ -1,7 +1,7 @@
 # apitorrent
 
-A download client for your seedbox or home server: BitTorrent and files from links, in one
-list and one queue. It takes the best ideas from the BitTorrent clients people already love
+A download client for your seedbox or home server: BitTorrent, files from links, and Usenet, in
+one list and one queue. It takes the best ideas from the BitTorrent clients people already love
 (Deluge, qBittorrent, Transmission, and others) and builds on them, with features of its own
 for the communities that use them. It has its own Rust engine, a native desktop app, a full
 web UI with passkey sign-in, and sandboxed TypeScript plugins.
@@ -37,7 +37,7 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
-  When trackers go through the proxy, feeds, files from links, the blocklist, and what plugins fetch or email do too.
+  When trackers go through the proxy, feeds, files from links, Usenet, the blocklist, and what plugins fetch or email do too.
 - **You choose the way of each connection, and see it.** The connections to a proxy and to an I2P
   router on another computer go the way torrents do, or over a network interface of their own, or
   directly. Settings → Network has a diagram of what goes through what, with addresses, and it
@@ -95,9 +95,9 @@ Most of this is built.
   group, or one torrent), then pauses or removes the torrent. A torrent can have its own
   number of upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers
   see a piece or two at a time, so the first full copy gets out with less upload.
-- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and links to torrents or
-  files. Watch folders on the server, network drives included, add the
-  `.torrent` and `.magnet` files put in them, each with its own label, tags, download
+- **Add from anywhere.** Drop `.torrent` or `.nzb` files, or paste magnet links and links to
+  torrents or files. Watch folders on the server, network drives included, add the
+  `.torrent`, `.magnet`, and `.nzb` files put in them, each with its own label, tags, download
   folder, and other options. You can also add a list of trackers to every new torrent;
   private torrents never get it.
 - **Download files from links.** Paste an HTTP or HTTPS link to any file. It shares the queue
@@ -107,6 +107,10 @@ Most of this is built.
   and password, a bearer token, a header, or cookies. You can save those credentials for later
   downloads from the same server, and they are sent only to that server. See
   [Files from links](#files-from-links).
+- **Download from Usenet.** Add an `.nzb` file, or a link to one, and apitorrent downloads what it
+  lists from the Usenet servers you set up, over encrypted connections. Every part is checked, and
+  backup servers fill in what your main one doesn't have. Repairing with PAR2 and unpacking are
+  still to come. See [Usenet](#usenet).
 - **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
   magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
   background. Then seed the files from where they are, without copying them. You can save the
@@ -596,7 +600,7 @@ img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=im
 
 Approve and enable `notifications` on the Plugins page, open its settings, fill in the
 services you want, save, and press **Send a test**. Choose which events to hear about:
-added, finished, or an error, for torrents and for files from links. In another space, switch to it first: each has its own
+added, finished, or an error, for torrents and for other downloads. In another space, switch to it first: each has its own
 settings.
 
 - **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
@@ -664,6 +668,32 @@ downloaded as a file.
   who can add downloads can't use the server to reach the rest of your network. HTTPS links never
   downgrade to HTTP.
 
+## Usenet
+
+You need an account with a Usenet provider. In Settings → Transfers, under **Usenet servers**, a
+server admin enters the server address, username, and password, and how many connections the
+account allows. **Test connection** signs in without saving anything.
+
+Then add an `.nzb` file, which lists the parts of a post: drop it in the web UI, paste
+a link to it, put it in a watch folder, or run `apitorrent add post.nzb`. In the API, send it in
+Base64 as `"nzb"` to `POST /api/v1/downloads`.
+
+- **Queue and limits.** A post is in the same list and queue as torrents and files from links. It
+  has the same limits, labels, tags, and notifications.
+- **Where it goes.** A post gets a folder of its own, named after the `.nzb` file. The files appear
+  in it once all of them are complete.
+- **Several servers.** Turn on **Backup server** for one that should only be asked for parts the
+  others don't have, such as an account with a data limit.
+- **Resuming.** Pausing, a lost connection, and a restart continue with the parts that aren't
+  here yet.
+- **Missing parts.** If no server has some of a post's parts, the download stops and says how
+  many are missing. **Try again** asks for only those. Repairing with PAR2 comes in a later version;
+  until then, files that are only for repairs aren't downloaded.
+- **Security.** Connections use TLS, and certificates are always checked. You can turn encryption
+  off for a server without it. Passwords are never shown again once saved, and one that was saved
+  for a server is never sent to another. Connections use the space's network interfaces, and the
+  proxy when it is on for trackers or forced.
+
 ## Running a program when a download is added or finishes
 
 Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
@@ -675,14 +705,14 @@ apitorrentd --on-finished /opt/scripts/done.sh
 apitorrentd --on-finished '["/usr/bin/python3", "/opt/scripts/done.py", "--verbose"]'
 ```
 
-The program runs for torrents and files from links, and gets details from environment variables.
-Both kinds use the same variable names (including the `APITORRENT_TORRENT_` prefix), so one
-script can handle them:
+The program runs for torrents, files from links, and Usenet posts, and gets details from
+environment variables. All kinds use the same variable names (including the `APITORRENT_TORRENT_`
+prefix), so one script can handle them:
 
 | Variable | Holds |
 |---|---|
 | `APITORRENT_EVENT` | `added` or `finished` |
-| `APITORRENT_KIND` | `torrent`, or `file` for a file from a link |
+| `APITORRENT_KIND` | `torrent`, `file` for a file from a link, or `usenet` |
 | `APITORRENT_SPACE` | The space's short name, such as `default` |
 | `APITORRENT_TORRENT_ID` | Its id in the API |
 | `APITORRENT_TORRENT_NAME` | Its name |
@@ -691,7 +721,7 @@ script can handle them:
 | `APITORRENT_TORRENT_LABEL` | Its label, or empty |
 | `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
 | `APITORRENT_TORRENT_SIZE` | Its size in bytes, or 0 while unknown |
-| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty; always empty for a file from a link |
+| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty; only torrents have them |
 
 - **Names come from strangers.** apitorrent starts the program directly, never
   through a shell. In a shell script, always quote the variables, such as

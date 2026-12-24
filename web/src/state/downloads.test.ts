@@ -6,6 +6,7 @@ import { downloadOf, downloadRow, isDownloadId, isPaused, isResumable, isRunning
 const download = (over: Partial<DownloadSummary> = {}): DownloadSummary => ({
   id: "00ff00ff00ff00ff",
   space: 1,
+  kind: "link",
   name: "disc.iso",
   host: "files.example",
   state: "downloading",

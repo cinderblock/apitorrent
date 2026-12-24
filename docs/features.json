@@ -810,6 +810,12 @@
           "clients": {}
         },
         {
+          "name": "Usenet downloads from `.nzb` files",
+          "apitorrent": "partly",
+          "clients": {},
+          "notes": "From several Usenet servers, in the same queue as torrents. Repairing with PAR2 and unpacking are still to come."
+        },
+        {
           "name": "Watch folder",
           "apitorrent": "yes",
           "clients": {

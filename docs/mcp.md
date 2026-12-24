@@ -103,14 +103,14 @@ or to `~/.copilot/mcp-config.json` for all workspaces:
 | --- | --- | --- |
 | `list_torrents` | Find torrents by name, state, label, tag, or tracker | Everyone |
 | `get_torrent` | One torrent's overview, files, peers, or trackers | Everyone |
-| `list_files` | List files from links and their status | Everyone |
+| `list_files` | List files from links, and Usenet downloads, with their status | Everyone |
 | `server_status` | Speeds, connections, and free space | Everyone |
 | `get_settings` | Read the main settings | Everyone |
 | `get_log` | The server's log | Server admins |
 | `search_torrents` | Search with the search plugins | Read and control |
-| `add_torrent` | Add a torrent (magnet link, `.torrent` file, or search result), or download a file from a link | Read and control |
+| `add_torrent` | Add a torrent (magnet link, `.torrent` file, or search result), or download a file from a link or what an `.nzb` file lists | Read and control |
 | `control_torrents` | Pause, resume, recheck, or announce | Read and control |
-| `control_files` | Pause or resume files from links | Read and control |
+| `control_files` | Pause or resume files from links, and Usenet downloads | Read and control |
 | `edit_torrents` | Change labels, tags, and speed limits | Read and control |
 | `remove_torrents` | Remove torrents, with their files or without | Read and control |
 

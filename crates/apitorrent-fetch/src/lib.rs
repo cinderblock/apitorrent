@@ -46,7 +46,7 @@ pub trait Backend: Send + Sync + fmt::Debug {
 
 /// One download, for a [`Backend`].
 pub struct Work {
-    /// The unfinished file. It has all of the download when the backend is done; giving it
+    /// The unfinished file, or folder for what has several. It has all of the download when the backend is done; giving it
     /// its name is up to the caller (see [`settle`]).
     pub part: PathBuf,
     pub pace: Pace,
@@ -142,6 +142,31 @@ impl Progress {
         self.read(|n| n.saved.clone())
     }
 
+    /// For a [`Backend`]: `n` more bytes came.
+    pub fn count_received(&self, n: u64) {
+        self.received.fetch_add(n, Ordering::Relaxed);
+    }
+
+    /// For a [`Backend`]: this much of the download is here.
+    pub fn set_here(&self, n: u64) {
+        self.here.store(n, Ordering::Relaxed);
+    }
+
+    /// For a [`Backend`]: this much is on the disk for sure.
+    pub fn set_written(&self, n: u64) {
+        self.change(|now| now.saved.written = n);
+    }
+
+    /// For a [`Backend`]: how much there is.
+    pub fn set_total(&self, total: Option<u64>) {
+        self.change(|n| n.saved.total = total);
+    }
+
+    /// For a [`Backend`]: why it waits, worded for the user. `None` when it doesn't.
+    pub fn set_waiting(&self, why: Option<String>) {
+        self.change(|n| n.waiting = why);
+    }
+
     fn read<T>(&self, f: impl FnOnce(&Now) -> T) -> T {
         f(&self.now.lock().unwrap_or_else(PoisonError::into_inner))
     }
@@ -167,6 +192,12 @@ pub enum Stopped {
     /// The file came, and isn't the one that was asked for.
     #[error("{0}")]
     Checksum(String),
+    /// No news server works, or lets us in.
+    #[error("{0}")]
+    NewsServer(String),
+    /// Not all of a Usenet post can be had.
+    #[error("{0}")]
+    Incomplete(String),
     /// The unfinished file couldn't be written.
     #[error("couldn't write the file: {0}")]
     Disk(String),

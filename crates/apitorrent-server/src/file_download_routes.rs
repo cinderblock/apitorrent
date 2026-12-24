@@ -51,7 +51,9 @@ async fn list(State(s): State<AppState>, here: Here) -> Json<Vec<DownloadSummary
 /// Download what a link leads to.
 ///
 /// A file is downloaded, and goes on where it was after an interruption. A `.torrent` file or
-/// a magnet link is added as a torrent. When the server wants credentials, the answer is 422
+/// a magnet link is added as a torrent. An `.nzb` file, from the link or in `nzb`, starts a
+/// download of what it lists; with no news server set up, that is refused with 422
+/// `no_news_server`. When the server wants credentials, the answer is 422
 /// `needs_login`: send the same request with `login`. A web page is refused with 422
 /// `web_page`, unless `webPage` is true.
 #[utoipa::path(
@@ -70,7 +72,7 @@ async fn add(
     Ok((StatusCode::CREATED, Json(added)))
 }
 
-/// See what a link leads to, without downloading it.
+/// See what a link leads to, or what an NZB file lists, without downloading it.
 ///
 /// It fails as adding the link does, except that a web page is described, not refused.
 #[utoipa::path(

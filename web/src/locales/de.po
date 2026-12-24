@@ -385,6 +385,10 @@ msgstr "{copies} in {sets}: Das Zusammenführen wird {size} freigeben."
 msgid "{copies} in {sets}: merging them would free {size}."
 msgstr "{copies} in {sets}: Das Zusammenführen würde {size} freigeben."
 
+#: src/settings/NewsServersCard.tsx
+msgid "{count, plural, one {# connection} other {# connections}}"
+msgstr "{count, plural, one {# Verbindung} other {# Verbindungen}}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# error} other {# errors}}"
 msgstr "{count, plural, one {# Fehler} other {# Fehler}}"
@@ -2280,10 +2284,12 @@ msgid "Add peers"
 msgstr "Peers hinzufügen"
 
 #: src/settings/MediaCards.tsx
+#: src/settings/NewsServersCard.tsx
 msgid "Add server"
 msgstr "Server hinzufügen"
 
 #: src/desktop/ServersPage.tsx
+#: src/settings/NewsServersCard.tsx
 msgid "Add server…"
 msgstr "Server hinzufügen…"
 
@@ -2768,6 +2774,10 @@ msgstr "API-Token"
 msgid "apitorrent {latestVersion} is available (this is {currentVersion})."
 msgstr "apitorrent {latestVersion} ist verfügbar (dies ist {currentVersion})."
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "apitorrent adds the <0>.torrent</0>, <1>.magnet</1>, and <2>.nzb</2> files put in these folders, each folder with its own options. Invalid files are renamed to end in <3>.failed</3>; other file types are left alone. A <4>.magnet</4> file holds magnet links, one per line."
+msgstr "apitorrent fügt die <0>.torrent</0>-, <1>.magnet</1>- und <2>.nzb</2>-Dateien hinzu, die in diesen Ordnern abgelegt werden, jeder Ordner mit eigenen Optionen. Ungültige Dateien erhalten die Endung <3>.failed</3>; andere Dateitypen bleiben unberührt. Eine <4>.magnet</4>-Datei enthält Magnet-Links, einen pro Zeile."
+
 #: src/desktop/DesktopProblem.tsx
 msgid "apitorrent couldn't reach the server."
 msgstr "apitorrent konnte den Server nicht erreichen."
@@ -3037,6 +3047,10 @@ msgstr "Jetzt sichern"
 msgid "Background work"
 msgstr "Hintergrundaufgaben"
 
+#: src/settings/NewsServersCard.tsx
+msgid "backup"
+msgstr "Reserve"
+
 #: src/settings/NetworkCard.tsx
 msgid "Backup"
 msgstr "Reserve"
@@ -3044,6 +3058,10 @@ msgstr "Reserve"
 #: src/settings/BackupsCard.tsx
 msgid "Backup folder"
 msgstr "Backup-Ordner"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Backup server"
+msgstr "Reserveserver"
 
 #: src/settings/BackupsCard.tsx
 msgid "Backups"
@@ -3078,8 +3096,8 @@ msgid "ban peer IP addresses for the whole server"
 msgstr "IP-Adressen von Peers für den ganzen Server sperren"
 
 #: src/settings/model.ts
-msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week"
-msgstr "bandbreite geschwindigkeit download upload rate limit warteschlange aktiv langsame torrents alternativ zeitplan schildkröte zeit woche tempo drosseln speed queue schedule turtle scheduler"
+msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider"
+msgstr "bandbreite geschwindigkeit download upload rate limit warteschlange aktiv langsame torrents alternativ zeitplan schildkröte zeit woche tempo drosseln link zugangsdaten usenet newsserver nzb nntp anbieter speed queue schedule turtle scheduler credentials news server provider"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -3324,6 +3342,7 @@ msgstr "I2P kann nicht verwendet werden: {reason}. apitorrent versucht es weiter
 #: src/settings/BackupsCard.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/RestoreBackup.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/settings/TrashCard.tsx
@@ -3549,10 +3568,6 @@ msgstr "Suche nach einer neuen Version von apitorrent. Dabei wird nie etwas übe
 msgid "Checks immediately whether the files fit on the disk, and reduces fragmentation. If the file system can't reserve disk space, files use disk space as they download. If this server runs Windows, downloads can take longer."
 msgstr "Prüft sofort, ob die Dateien auf den Datenträger passen, und verringert die Fragmentierung. Kann das Dateisystem keinen Speicherplatz reservieren, belegen Dateien ihn erst beim Herunterladen. Wenn dieser Server unter Windows läuft, können Downloads länger dauern."
 
-#: src/components/AddTorrent.tsx
-msgid "Choose .torrent…"
-msgstr ".torrent auswählen…"
-
 #: src/settings/RestoreBackup.tsx
 msgid "Choose “Check folders” before restoring."
 msgstr "Wählen Sie vor dem Wiederherstellen „Ordner prüfen“."
@@ -3590,6 +3605,7 @@ msgstr "Spalten auswählen"
 msgid "Choose columns…"
 msgstr "Spalten auswählen…"
 
+#: src/components/AddTorrent.tsx
 #: src/components/Certificate.tsx
 msgid "Choose files…"
 msgstr "Dateien auswählen…"
@@ -3774,8 +3790,8 @@ msgid "Columns"
 msgstr "Spalten"
 
 #: src/settings/ServerSections.tsx
-msgid "Combined limit for all files from links. The overall download speed limit still applies."
-msgstr "Gemeinsames Limit für alle Dateien aus Links. Das allgemeine Download-Limit gilt weiterhin."
+msgid "Combined limit for all downloads from links and Usenet. The overall download speed limit still applies."
+msgstr "Gemeinsames Limit für alle Downloads aus Links und dem Usenet. Das allgemeine Download-Limit gilt weiterhin."
 
 #: src/components/DetailPane.tsx
 #: src/components/OptionsFields.tsx
@@ -3936,6 +3952,10 @@ msgstr "Im Aufbau, alle Bereiche"
 msgid "Connecting…"
 msgstr "Verbindungsaufbau…"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Connection succeeded."
+msgstr "Verbindung erfolgreich."
+
 #: src/settings/WayFields.tsx
 msgid "Connection to the proxy"
 msgstr "Verbindung zum Proxy"
@@ -3948,6 +3968,7 @@ msgstr "Verbindung zum Router"
 #: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
 #: src/components/StatusTips.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Connections"
@@ -4950,6 +4971,10 @@ msgid "Downloading the database…"
 msgstr "Datenbank wird heruntergeladen…"
 
 #: src/settings/ServerSections.tsx
+msgid "Downloads from links and Usenet share the queue and speed limits with torrents, unless you give them their own."
+msgstr "Downloads aus Links und dem Usenet teilen sich die Warteschlange und die Geschwindigkeitslimits mit den Torrents, solange Sie ihnen keine eigenen geben."
+
+#: src/settings/ServerSections.tsx
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr "Downloads auf einen Datenträger mit weniger freiem Speicherplatz warten, bis Platz ist, auch solche mit erzwungenem Start. Das Seeding geht weiter. Leer lassen zum Ausschalten."
 
@@ -4975,16 +5000,16 @@ msgid "Drag to resize; double-click to reset width"
 msgstr "Ziehen, um die Größe zu ändern; Doppelklick setzt die Breite zurück"
 
 #: src/components/AddTorrent.tsx
-msgid "Drop .torrent files here"
-msgstr ".torrent-Dateien hier ablegen"
-
-#: src/components/AddTorrent.tsx
-msgid "Drop .torrent files or paste links"
-msgstr ".torrent-Dateien ablegen oder Links einfügen"
+msgid "Drop .torrent or .nzb files here"
+msgstr ".torrent- oder .nzb-Dateien hier ablegen"
 
 #: src/components/EmptyStart.tsx
 msgid "Drop a .torrent file anywhere, use Add for a magnet link or a link to any file, or open a magnet link from your browser."
 msgstr "Eine .torrent-Datei irgendwo ablegen, für einen Magnet-Link oder einen Link zu einer beliebigen Datei „Hinzufügen“ verwenden oder einen Magnet-Link im Browser öffnen."
+
+#: src/components/AddTorrent.tsx
+msgid "Drop files or paste links"
+msgstr "Dateien ablegen oder Links einfügen"
 
 #: src/components/DetailPane.tsx
 msgid "Dropped by its tracker and replaced by <0>{name}</0>."
@@ -5044,12 +5069,17 @@ msgid "Each wanted file's first and last piece come before the rest, so a video 
 msgstr "Das erste und letzte Teil jeder gewünschten Datei kommt vor den übrigen, damit sich ein Video oder Archiv schon vor dem Abschluss zur Prüfung öffnen lässt."
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/settings/NewsServersCard.tsx
 msgid "Edit"
 msgstr "Bearbeiten"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Edit {name}"
 msgstr "{name} bearbeiten"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Edit {server}"
+msgstr "{server} bearbeiten"
 
 #: src/components/BulkEdit.tsx
 msgid "Edit {what}"
@@ -5140,6 +5170,10 @@ msgstr "Verschlüsseln, wenn der Peer es kann"
 msgid "Encrypted"
 msgstr "Verschlüsselt"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Encrypted connection"
+msgstr "Verschlüsselte Verbindung"
+
 #: src/settings/ServerSections.tsx
 msgid "Encrypted peers only"
 msgstr "Nur verschlüsselte Peers"
@@ -5201,6 +5235,10 @@ msgstr "Geben Sie den Host des I2P-Routers ein."
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
 msgstr "Geben Sie den Port des I2P-Routers ein."
+
+#: src/settings/NewsServersCard.tsx
+msgid "Enter the password again. The saved password can't be reused after changing the address, port, or encryption."
+msgstr "Geben Sie das Passwort erneut ein. Das gespeicherte Passwort kann nicht weiterverwendet werden, wenn Sie Adresse, Port oder Verschlüsselung ändern."
 
 #: src/settings/ways.ts
 msgid "Enter the port of the proxy for the I2P router."
@@ -5471,22 +5509,9 @@ msgstr "Dateien gleichzeitig"
 msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
 msgstr "Dateien können aus dem Papierkorb zurückgelegt werden; ihr Platz wird erst frei, wenn der Papierkorb geleert wird. Dateien, die ein anderer Torrent verwendet, bleiben, wo sie sind."
 
-#: src/settings/ServerSections.tsx
-msgid "Files downloaded from links share the queue and the speed limits with torrents, unless you give them their own."
-msgstr "Dateien aus Links teilen sich die Warteschlange und die Geschwindigkeitslimits mit den Torrents, solange Sie ihnen keine eigenen geben."
-
 #: src/settings/routes.ts
-msgid "Files downloaded from links, and torrents added by a link to a .torrent file."
-msgstr "Dateien aus Links und Torrents, die über einen Link zu einer .torrent-Datei hinzugefügt werden."
-
-#: src/settings/routes.ts
-#: src/settings/ServerSections.tsx
-msgid "Files from links"
-msgstr "Dateien aus Links"
-
-#: src/settings/ServerSections.tsx
-msgid "Files from links and torrents don't wait for each other."
-msgstr "Dateien aus Links und Torrents warten nicht aufeinander."
+msgid "Files downloaded from links and Usenet, and torrents added by a link to a .torrent file."
+msgstr "Aus Links und dem Usenet heruntergeladene Dateien und Torrents, die über einen Link zu einer .torrent-Datei hinzugefügt wurden."
 
 #: src/components/fileSettings.ts
 msgid "Files go straight into the save folder. Folders inside the top one stay."
@@ -6463,10 +6488,6 @@ msgstr "Nur „{name}“ untersuchen"
 msgid "Inspecting…"
 msgstr "Wird untersucht…"
 
-#: src/components/AddTorrent.tsx
-msgid "Inspects files, size, trackers, and auto-matches a space"
-msgstr "Untersucht Dateien, Größe und Tracker und ordnet automatisch einen Bereich zu"
-
 #: src/plugins/PluginsPage.tsx
 msgid "Install a plugin…"
 msgstr "Plugin installieren…"
@@ -7241,6 +7262,11 @@ msgstr "Link"
 #: src/components/FileLinks.tsx
 msgid "Link to {name}"
 msgstr "Link zu {name}"
+
+#: src/settings/routes.ts
+#: src/settings/ServerSections.tsx
+msgid "Links and Usenet"
+msgstr "Links und Usenet"
 
 #: src/auth/AccountPage.tsx
 msgid "Links to files"
@@ -8419,6 +8445,10 @@ msgstr "{time} ohne Upload"
 msgid "No upload for this many hours of seeding"
 msgstr "Kein Upload seit so vielen Stunden Seeding"
 
+#: src/auth/flow.ts
+msgid "No Usenet server is set up. An admin can add one in Settings → Transfers."
+msgstr "Es ist kein Usenet-Server eingerichtet. Ein Admin kann unter Einstellungen → Übertragungen einen hinzufügen."
+
 #: src/settings/OtherSections.tsx
 msgid "Nobody is banned."
 msgstr "Niemand ist gesperrt."
@@ -8502,6 +8532,10 @@ msgstr "Keine übernommen: Der Bereich behält seine eigenen."
 msgid "None yet."
 msgstr "Noch keine."
 
+#: src/settings/NewsServersCard.tsx
+msgid "None yet. Add one to download from Usenet."
+msgstr "Noch keine. Fügen Sie einen hinzu, um aus dem Usenet herunterzuladen."
+
 #: src/components/AddTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Normal"
@@ -8559,6 +8593,10 @@ msgstr "Noch nicht geprüft."
 #: src/components/reachability.ts
 msgid "not confirmed yet"
 msgstr "noch nicht bestätigt"
+
+#: src/settings/NewsServersCard.tsx
+msgid "not encrypted"
+msgstr "nicht verschlüsselt"
 
 #: src/components/PackForm.tsx
 msgid "not finished"
@@ -8749,6 +8787,10 @@ msgstr "Nichts: Es rechnet nur."
 msgid "Now in {distinct} folders"
 msgstr "Derzeit in {distinct} Ordnern"
 
+#: src/settings/NewsServersCard.tsx
+msgid "NZB files list what to download from these servers. Your Usenet provider gives you the server address, username, and password."
+msgstr "NZB-Dateien listen auf, was von diesen Servern heruntergeladen wird. Serveradresse, Benutzername und Passwort erhalten Sie von Ihrem Usenet-Anbieter."
+
 #: src/settings/ServerSections.tsx
 msgid "Obfuscate the handshake only"
 msgstr "Nur den Handshake verschleiern"
@@ -8758,6 +8800,7 @@ msgstr "Nur den Handshake verschleiern"
 #: src/components/StatusTips.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RulesPage.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "off"
 msgstr "aus"
@@ -8973,6 +9016,10 @@ msgstr "Nur diese Schnittstellen"
 msgid "only this space"
 msgstr "nur dieser Bereich"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Only used for parts other servers don't have. Good for an account with a data limit."
+msgstr "Wird nur für Teile verwendet, die andere Server nicht haben. Gut für ein Konto mit begrenztem Datenvolumen."
+
 #: src/components/BulkEdit.tsx
 msgid "Only what you change is applied. Everything else stays as each torrent has it."
 msgstr "Nur Ihre Änderungen werden angewendet. Alles andere bleibt bei jedem Torrent, wie es ist."
@@ -9147,6 +9194,10 @@ msgstr "Andere Apps heften dieses Zertifikat mit dem Code an, der nach dem Start
 msgid "Other spaces"
 msgstr "Andere Bereiche"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Others on the network can read your password and what you download."
+msgstr "Andere im Netzwerk können Ihr Passwort lesen und sehen, was Sie herunterladen."
+
 #: src/settings/ServerSections.tsx
 msgid "Otherwise those are downloaded."
 msgstr "Andernfalls werden diese heruntergeladen."
@@ -9267,6 +9318,7 @@ msgstr "Passkeys, API-Token und Sitzungen werden im Browser verwaltet. Die Webob
 #: src/components/OtherMachine.tsx
 #: src/components/ServerLoginFields.tsx
 #: src/components/Unpacking.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/ProxyPassword.tsx
 msgid "Password"
 msgstr "Passwort"
@@ -9651,6 +9703,7 @@ msgstr "Richtlinie"
 #: src/components/ReachabilityTip.tsx
 #: src/components/StatusTips.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WayFields.tsx
 msgid "Port"
@@ -9777,8 +9830,8 @@ msgid "Programs"
 msgstr "Programme"
 
 #: src/settings/ProgramsCard.tsx
-msgid "Programs the server runs when a torrent or a file from a link is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
-msgstr "Programme, die der Server ausführt, wenn ein Torrent oder eine Datei aus einem Link hinzugefügt wird oder fertig ist. Sie werden beim Start des Servers mit <0>--on-added</0> und <1>--on-finished</1> festgelegt und können nicht über die Weboberfläche oder die API geändert werden. Ihre Argumente werden nicht angezeigt."
+msgid "Programs the server runs when a download is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr "Programme, die der Server ausführt, wenn ein Download hinzugefügt wird oder fertig ist. Sie werden beim Start des Servers mit <0>--on-added</0> und <1>--on-finished</1> festgelegt und können nicht über die Weboberfläche oder die API geändert werden. Ihre Argumente werden nicht angezeigt."
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
@@ -10133,6 +10186,7 @@ msgstr "Fernsteuerung"
 #: src/plugins/SchemaForm.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/ProxyPassword.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/spaces/SpacesPage.tsx
@@ -10153,6 +10207,10 @@ msgstr "{name} entfernen"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Remove {name}?"
 msgstr "{name} entfernen?"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Remove {server}"
+msgstr "{server} entfernen"
 
 #: src/components/ConfirmRemove.tsx
 msgid "Remove {what}?"
@@ -10235,6 +10293,10 @@ msgstr "Ausgewählte Torrents entfernen"
 #: src/components/ShortcutsDialog.tsx
 msgid "Remove selected torrents…"
 msgstr "Ausgewählte Torrents entfernen…"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Remove server"
+msgstr "Server entfernen"
 
 #: src/components/TagField.tsx
 msgid "Remove tag: {tag}"
@@ -10757,6 +10819,7 @@ msgstr "Samstag"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
@@ -10878,6 +10941,7 @@ msgid "saved"
 msgstr "gespeichert"
 
 #: src/desktop/SavesStatus.tsx
+#: src/settings/NewsServersCard.tsx
 msgid "Saved"
 msgstr "Gespeichert"
 
@@ -11019,6 +11083,10 @@ msgstr "alle Torrents und ihre Details sehen"
 #: src/components/Jobs.tsx
 msgid "See what happened"
 msgstr "Ansehen, was passiert ist"
+
+#: src/components/AddTorrent.tsx
+msgid "See what is in them before you add them"
+msgstr "Sehen Sie sich den Inhalt an, bevor Sie sie hinzufügen"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
@@ -11212,6 +11280,10 @@ msgstr "Server"
 #: src/settings/SettingsPage.tsx
 msgid "Server · every space"
 msgstr "Server · alle Bereiche"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Server address"
+msgstr "Serveradresse"
 
 #: src/users/UsersPage.tsx
 msgid "server admin"
@@ -11871,8 +11943,8 @@ msgid "Speed limits"
 msgstr "Geschwindigkeitslimits"
 
 #: src/settings/model.ts
-msgid "Speed limits, their schedule, and how many downloads run at once"
-msgstr "Geschwindigkeitslimits, ihr Zeitplan und wie viele Downloads gleichzeitig laufen"
+msgid "Speed limits, their schedule, how many downloads run at once, saved credentials, and Usenet servers"
+msgstr "Geschwindigkeitslimits und ihr Zeitplan, wie viele Downloads gleichzeitig laufen, gespeicherte Zugangsdaten und Usenet-Server"
 
 #: src/components/chartMenuModel.tsx
 msgid "Speed units"
@@ -12305,6 +12377,14 @@ msgstr "Nur TCP"
 msgid "TCP only (proxy)"
 msgstr "Nur TCP (Proxy)"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Test connection"
+msgstr "Verbindung testen"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Testing…"
+msgstr "Wird getestet …"
+
 #: src/rules/ruleForm.ts
 msgid "Text, numbers compared as numbers"
 msgstr "Text, Zahlen als Zahlen verglichen"
@@ -12714,10 +12794,6 @@ msgstr "Dasselbe für Router, die NAT-PMP sprechen; wird vor UPnP versucht"
 msgid "The saved passwords will be removed when you save."
 msgstr "Die gespeicherten Passwörter werden beim Speichern entfernt."
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. One that isn't valid is renamed to end in <3>.failed</3>; other files are left alone."
-msgstr "Der Server fügt die <0>.torrent</0>- und <1>.magnet</1>-Dateien hinzu, die in diesen Ordnern abgelegt werden, jeder Ordner mit eigenen Optionen. Eine <2>.magnet</2>-Datei enthält Magnet-Links, einen pro Zeile. Eine ungültige Datei erhält die Endung <3>.failed</3>; andere Dateien bleiben unberührt."
-
 #: src/components/AddTorrent.tsx
 msgid "The server didn't accept these credentials."
 msgstr "Der Server hat diese Zugangsdaten nicht akzeptiert."
@@ -12920,6 +12996,10 @@ msgstr "Eine Bestätigung ist hier nicht möglich."
 #: src/settings/ServerSections.tsx
 msgid "These apply when the daemon next restarts. The daemon's --no-dht and --no-lsd turn those off whatever is set here."
 msgstr "Diese gelten ab dem nächsten Neustart des Daemons. Seine Optionen --no-dht und --no-lsd schalten das DHT und die lokale Peer-Suche aus, egal was hier eingestellt ist."
+
+#: src/settings/ServerSections.tsx
+msgid "These downloads and torrents don't wait for each other."
+msgstr "Diese Downloads und die Torrents warten nicht aufeinander."
 
 #: src/settings/SettingsPage.tsx
 msgid "These settings apply to every space on this server. Only a server admin can change them."
@@ -14049,6 +14129,10 @@ msgstr "Diesen Ordner verwenden"
 msgid "Use this name"
 msgstr "Diesen Namen verwenden"
 
+#: src/settings/NewsServersCard.tsx
+msgid "Use this server"
+msgstr "Diesen Server verwenden"
+
 #: src/settings/McpCard.tsx
 msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
 msgstr "Es gilt die Adresse des Servers mit <0>/mcp</0> am Ende. Jede Person erstellt auf ihrer Kontoseite unter „API-Token“ ein Token für KI-Assistenten."
@@ -14078,6 +14162,15 @@ msgstr "Gelten anstelle der üblichen Limits, für den ganzen Server."
 msgid "Used once, to stop them. apitorrent doesn't save it."
 msgstr "Wird einmal zum Stoppen verwendet. apitorrent speichert es nicht."
 
+#: src/components/AddTorrent.tsx
+#: src/components/DownloadDetail.tsx
+msgid "Usenet"
+msgstr "Usenet"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Usenet servers"
+msgstr "Usenet-Server"
+
 #: src/users/format.ts
 msgid "user"
 msgstr "Benutzer"
@@ -14096,6 +14189,7 @@ msgstr "Benutzer (fügt Torrents hinzu und verwaltet sie)"
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/ServerLoginFields.tsx
+#: src/settings/NewsServersCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/WayFields.tsx
 msgid "Username"
@@ -14117,6 +14211,10 @@ msgstr "Verwendet die kostenlose Datenbank von DB-IP, etwa 4 MB. Der Server läd
 #: src/settings/McpCard.tsx
 msgid "Uses the Model Context Protocol (MCP)"
 msgstr "Verwendet das Model Context Protocol (MCP)"
+
+#: src/settings/NewsServersCard.tsx
+msgid "Uses TLS and checks the server's certificate."
+msgstr "Verwendet TLS und prüft das Zertifikat des Servers."
 
 #: src/settings/peerCountries.ts
 msgid "Using {database}, made on {made}."

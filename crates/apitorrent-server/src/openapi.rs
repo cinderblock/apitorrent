@@ -102,6 +102,7 @@ const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/trash/", "id", "The item's id."),
     ("/library/", "id", "The library folder's id."),
     ("/downloads/", "id", "The download's id."),
+    ("/news-servers/", "id", "The news server's id."),
     ("/filters/", "id", "The filter's id."),
     ("/links/", "id", "The link's id, not its secret."),
     ("/links/", "secret", "The link's secret."),

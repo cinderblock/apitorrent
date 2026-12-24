@@ -134,8 +134,8 @@ export function DownloadDetail({
             label={tr`Source`}
             value={
               <>
-                {d.host}{" "}
-                {!readOnly && (
+                {d.kind === "usenet" ? <Trans>Usenet</Trans> : d.host}{" "}
+                {!readOnly && d.kind !== "usenet" && (
                   <button type="button" className="link" onClick={copyLink}>
                     <Trans>Copy link</Trans>
                   </button>

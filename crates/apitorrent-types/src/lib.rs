@@ -51,6 +51,7 @@ pub mod transfer;
 pub mod trash;
 pub mod unpack;
 pub mod update;
+pub mod usenet;
 pub mod users;
 pub mod watch;
 

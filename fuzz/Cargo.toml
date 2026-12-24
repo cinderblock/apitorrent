@@ -20,6 +20,7 @@ apitorrent-wire = { path = "../crates/apitorrent-wire" }
 apitorrent-dht = { path = "../crates/apitorrent-dht" }
 apitorrent-tracker = { path = "../crates/apitorrent-tracker" }
 apitorrent-deluge = { path = "../crates/apitorrent-deluge" }
+apitorrent-usenet = { path = "../crates/apitorrent-usenet" }
 
 [workspace]
 members = ["."]
@@ -86,6 +87,20 @@ bench = false
 [[bin]]
 name = "deluge_rpc"
 path = "fuzz_targets/deluge_rpc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nzb"
+path = "fuzz_targets/nzb.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yenc"
+path = "fuzz_targets/yenc.rs"
 test = false
 doc = false
 bench = false

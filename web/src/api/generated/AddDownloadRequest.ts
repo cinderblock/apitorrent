@@ -6,12 +6,17 @@ import type { ServerLogin } from "./ServerLogin";
  */
 export type AddDownloadRequest = { 
 /**
- * A link to a file, a `.torrent` file, or a magnet link. It may have a user name and a
- * password in it.
+ * A link to a file, a `.torrent` file, an `.nzb` file, or a magnet link. It may have a
+ * user name and a password in it. Empty with `nzb`.
  */
-url: string, 
+url?: string, 
 /**
- * Another name for the file than the server gives it. A torrent keeps its own.
+ * An `.nzb` file, in base64, instead of a link: download what it lists.
+ */
+nzb?: string, 
+/**
+ * Another name for the file than the server gives it, or for the folder of a Usenet post.
+ * A torrent keeps its own.
  */
 name?: string, 
 /**

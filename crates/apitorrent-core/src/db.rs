@@ -505,6 +505,21 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (space_id, server)
     ) WITHOUT ROWID;
     ",
+    // 39: Usenet. `files` has the names (JSON) of the files in a finished post's folder. An
+    // NZB file is kept, gzipped, until its download is done. `config` is JSON, with the
+    // password (see `usenet`).
+    "
+    ALTER TABLE downloads ADD COLUMN kind TEXT NOT NULL DEFAULT '\"link\"';
+    ALTER TABLE downloads ADD COLUMN files TEXT;
+    CREATE TABLE download_posts (
+        download_id TEXT PRIMARY KEY,
+        nzb         BLOB NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE news_servers (
+        id     TEXT PRIMARY KEY,
+        config TEXT NOT NULL
+    ) WITHOUT ROWID;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck

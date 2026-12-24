@@ -10,7 +10,6 @@
 
 use std::pin::Pin;
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use apitorrent_tracker::guarded::{Answer, OpenError, Opened, PublicFetch, describe};
@@ -575,7 +574,7 @@ impl Link {
 
     async fn pace(&self, n: usize, work: &Work) {
         let n = n as u64;
-        work.progress.received.fetch_add(n, Ordering::Relaxed);
+        work.progress.count_received(n);
         let wait = (work.pace)(n);
         if !wait.is_zero() {
             tokio::time::sleep(wait).await;
@@ -607,12 +606,6 @@ impl Backend for Link {
         work: &'a Work,
     ) -> Pin<Box<dyn Future<Output = Result<Ended, Stopped>> + Send + 'a>> {
         Box::pin(self.get(work))
-    }
-}
-
-impl Progress {
-    fn set_here(&self, n: u64) {
-        self.here.store(n, Ordering::Relaxed);
     }
 }
 

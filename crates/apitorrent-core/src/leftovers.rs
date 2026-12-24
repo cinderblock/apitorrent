@@ -612,6 +612,7 @@ impl Core {
         let library: Vec<PathBuf> = folders.into_iter().map(|f| f.path.into()).collect();
         dirs.extend(library.iter().cloned());
         dirs.extend(self.inner.unpacks.working());
+        dirs.extend(self.unfinished_posts());
         let aliases = self.inner.automation.alias_paths()?;
         let files: Vec<PathBuf> = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");

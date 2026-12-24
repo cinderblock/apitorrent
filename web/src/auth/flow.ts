@@ -91,6 +91,8 @@ export function describeCode(code: string): string | null {
       return t`Some of these files aren't finished yet.`;
     case "nothing_finished":
       return t`None of these files are finished yet.`;
+    case "no_news_server":
+      return t`No Usenet server is set up. An admin can add one in Settings → Transfers.`;
     case "too_many_downloads":
       return t`Too many files are being sent at once. Close a player, or wait for a download to finish.`;
     case "archive_password_needed":

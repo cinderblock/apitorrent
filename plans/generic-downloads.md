@@ -141,7 +141,16 @@ user didn't ask for them.
      (`add_torrent`, `list_files`, `control_files`)
    - [x] notifications (the plugin and the desktop app) and "run a program" for files, too
    - [x] README, architecture, `docs/mcp.md`, `docs/features.json`
-4. [ ] **Usenet: downloading**: the NNTP client, yEnc, NZB, servers in the settings
+4. [ ] **Usenet: downloading**
+   - [x] `apitorrent-usenet`: NZB, yEnc, NNTP, the pool of connections, resuming, and a stand-in
+     news server for tests
+   - [x] core and API: news servers (server admins), posts in the same table and queue, watch
+     folders
+   - [x] web, desktop app ("Open with" on an `.nzb` file, not registered for it), CLI, MCP
+   - [x] six languages (wording reviewed), README, architecture, `docs/mcp.md`,
+     `docs/features.json`, fuzz targets
+   - [x] full checks, a look at the UI in a browser, and landing on master
+   - [ ] a real test with a provider's account (see the open question)
 5. [ ] **Usenet: repair, unpack, tidy up**
 6. [ ] **Usenet for \*arr apps, and Newznab search**
 7. [x] Say what apitorrent is now: the README and the architecture call it a BitTorrent client.
