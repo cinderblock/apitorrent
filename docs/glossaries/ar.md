@@ -17,7 +17,7 @@ names, paths, and addresses.
 | seeding | البذر | status: "يبذر" |
 | super-seeding | البذر الفائق | |
 | web seed | باذر ويب | |
-| leecher | محمِّل، محمِّلون | a peer still downloading |
+| leecher | منزِّل، منزِّلون | a peer still downloading |
 | peer | ند، أنداد | |
 | swarm | السرب | |
 | tracker | متتبع، متتبعات | |
@@ -87,7 +87,7 @@ names, paths, and addresses.
 | member | عضو | |
 | device | جهاز | |
 | pair, pairing code | إقران، رمز الإقران | |
-| passkey | مفتاح المرور | for signing in; on private trackers: المفتاح الخاص (passkey) |
+| passkey | مفتاح المرور | for signing in; on private trackers: مفتاح المتتبع (passkey) |
 | token | رمز مميز | |
 | sign in, sign out | تسجيل الدخول، تسجيل الخروج | |
 | session | جلسة | |
@@ -100,3 +100,9 @@ names, paths, and addresses.
 | backup | نسخة احتياطية | |
 | restore | استعادة | |
 | B, KiB, MiB, GiB, TiB, PiB | the same | rates: KiB/s, MiB/s |
+| filter | عامل تصفية، عوامل التصفية | not "مرشّح", which is a candidate |
+| candidate | إصدار مرشّح | for a rule |
+| feed | خلاصة، خلاصات | |
+| router | موجّه | |
+| credentials | بيانات الدخول | |
+| edit | تعديل | |

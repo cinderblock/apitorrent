@@ -56,7 +56,7 @@ a noun before it ("в папке {dir}", "торрент «{name}»").
 | storage root | корневая папка хранилища | |
 | top folder | верхняя папка | of a torrent |
 | watch folder | отслеживаемая папка | |
-| held area | место хранения | where deselected files are kept |
+| held area | отложенные | where deselected files are kept; "Переместить в отложенные" |
 | trash, Recycle Bin | корзина | |
 | library | библиотека | |
 | cross-seed | кросс-сид | the practice: кросс-сидинг |

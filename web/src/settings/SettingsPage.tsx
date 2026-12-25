@@ -242,7 +242,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
                     <li>
                       <a href={withPrefix(location.pathname, "/spaces")} onClick={(e) => onAppLink(e, () => leave("/spaces"))}>
                         <span className="s-nav-label"><Trans>Spaces</Trans></span>
-                        <span className="s-nav-out" aria-hidden="true">
+                        <span className="s-nav-out mirrored" aria-hidden="true">
                           ↗
                         </span>
                         {narrow && <span className="s-nav-summary"><Trans>Spaces, their members and invitations</Trans></span>}
@@ -253,7 +253,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
                     <li>
                       <a href={withPrefix(location.pathname, "/users")} onClick={(e) => onAppLink(e, () => leave("/users"))}>
                         <span className="s-nav-label"><Trans>Users</Trans></span>
-                        <span className="s-nav-out" aria-hidden="true">
+                        <span className="s-nav-out mirrored" aria-hidden="true">
                           ↗
                         </span>
                         {narrow && <span className="s-nav-summary"><Trans>Everyone who can sign in to this server</Trans></span>}
@@ -402,7 +402,7 @@ function NavGroups({
                 <li>
                   <a href={withPrefix(location.pathname, "/servers")} onClick={(e) => onAppLink(e, onOpenServers)}>
                     <span className="s-nav-label"><Trans>Servers</Trans></span>
-                    <span className="s-nav-out" aria-hidden="true">
+                    <span className="s-nav-out mirrored" aria-hidden="true">
                       ↗
                     </span>
                     {detailed && <span className="s-nav-summary"><Trans>The servers this app can connect to</Trans></span>}

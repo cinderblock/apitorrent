@@ -299,9 +299,10 @@ export function IconFolder(props: IconProps) {
   );
 }
 
+/** Out of here, the way one reads. */
 export function IconExternal(props: IconProps) {
   return (
-    <Icon {...props}>
+    <Icon className="mirrored" {...props}>
       <path d="M9.5 2.75h3.75V6.5M13.25 2.75 7.5 8.5" />
       <path d="M12.25 9.25v2.5a1.5 1.5 0 0 1-1.5 1.5h-6.5a1.5 1.5 0 0 1-1.5-1.5v-6.5a1.5 1.5 0 0 1 1.5-1.5h2.5" />
     </Icon>

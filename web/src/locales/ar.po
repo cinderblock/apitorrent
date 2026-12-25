@@ -180,7 +180,7 @@ msgstr "{0, plural, zero {لا توجد تورنتات متوقفة مؤقتًا
 #. placeholder {0}: status.withoutPasskeys
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent is paused because its tracker passkey wasn't in the backup. Enter the passkey in Settings → Tracker passkeys, then resume it.} other {# torrents are paused because their tracker passkeys weren't in the backup. Enter the passkeys in Settings → Tracker passkeys, then resume them.}}"
-msgstr "{0, plural, zero {لا توجد تورنتات متوقفة مؤقتًا بسبب مفتاح خاص غير موجود.} one {تورنت واحد متوقف مؤقتًا لأن المفتاح الخاص (passkey) بمتتبعه لم يكن في النسخة الاحتياطية. أدخل المفتاح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات، ثم استأنفه.} two {تورنتان متوقفان مؤقتًا لأن المفتاحين الخاصين (passkey) بمتتبعيهما لم يكونا في النسخة الاحتياطية. أدخل المفتاحين في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات، ثم استأنفهما.} few {# تورنتات متوقفة مؤقتًا لأن المفاتيح الخاصة (passkey) بمتتبعاتها لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات، ثم استأنفها.} many {# تورنتًا متوقفة مؤقتًا لأن المفاتيح الخاصة (passkey) بمتتبعاتها لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات، ثم استأنفها.} other {# تورنت متوقفة مؤقتًا لأن المفاتيح الخاصة (passkey) بمتتبعاتها لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات، ثم استأنفها.}}"
+msgstr "{0, plural, zero {لا توجد تورنتات متوقفة مؤقتًا بسبب مفتاح متتبع غير موجود.} one {تورنت واحد متوقف مؤقتًا لأن مفتاح متتبعه (passkey) لم يكن في النسخة الاحتياطية. أدخل المفتاح في الإعدادات ← مفاتيح المتتبعات (passkey)، ثم استأنفه.} two {تورنتان متوقفان مؤقتًا لأن مفتاحي متتبعيهما (passkey) لم يكونا في النسخة الاحتياطية. أدخل المفتاحين في الإعدادات ← مفاتيح المتتبعات (passkey)، ثم استأنفهما.} few {# تورنتات متوقفة مؤقتًا لأن مفاتيح متتبعاتها (passkey) لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey)، ثم استأنفها.} many {# تورنتًا متوقفة مؤقتًا لأن مفاتيح متتبعاتها (passkey) لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey)، ثم استأنفها.} other {# تورنت متوقفة مؤقتًا لأن مفاتيح متتبعاتها (passkey) لم تكن في النسخة الاحتياطية. أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey)، ثم استأنفها.}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -195,7 +195,7 @@ msgstr "{0, plural, zero {لن يُضاف أي تورنت متوقفًا مؤق�
 #. placeholder {0}: preview.withoutPasskeys
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {# torrent will be added paused because its tracker passkey isn't in the backup. After restoring, enter the passkey in Settings → Tracker passkeys before you resume it.} other {# torrents will be added paused because their tracker passkeys aren't in the backup. After restoring, enter the passkeys in Settings → Tracker passkeys before you resume them.}}"
-msgstr "{0, plural, zero {لن يُضاف أي تورنت متوقفًا مؤقتًا بسبب مفتاح خاص غير موجود.} one {سيُضاف تورنت واحد متوقفًا مؤقتًا لأن المفتاح الخاص (passkey) بمتتبعه ليس في النسخة الاحتياطية. بعد الاستعادة، أدخل المفتاح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات قبل أن تستأنفه.} two {سيُضاف تورنتان متوقفين مؤقتًا لأن المفتاحين الخاصين (passkey) بمتتبعيهما ليسا في النسخة الاحتياطية. بعد الاستعادة، أدخل المفتاحين في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات قبل أن تستأنفهما.} few {ستُضاف # تورنتات متوقفة مؤقتًا لأن المفاتيح الخاصة (passkey) بمتتبعاتها ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات قبل أن تستأنفها.} many {سيُضاف # تورنتًا في حالة إيقاف مؤقت لأن المفاتيح الخاصة (passkey) بمتتبعاتها ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات قبل أن تستأنفها.} other {سيُضاف # تورنت في حالة إيقاف مؤقت لأن المفاتيح الخاصة (passkey) بمتتبعاتها ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← المفاتيح الخاصة (passkey) للمتتبعات قبل أن تستأنفها.}}"
+msgstr "{0, plural, zero {لن يُضاف أي تورنت متوقفًا مؤقتًا بسبب مفتاح متتبع غير موجود.} one {سيُضاف تورنت واحد متوقفًا مؤقتًا لأن مفتاح متتبعه (passkey) ليس في النسخة الاحتياطية. بعد الاستعادة، أدخل المفتاح في الإعدادات ← مفاتيح المتتبعات (passkey) قبل أن تستأنفه.} two {سيُضاف تورنتان متوقفين مؤقتًا لأن مفتاحي متتبعيهما (passkey) ليسا في النسخة الاحتياطية. بعد الاستعادة، أدخل المفتاحين في الإعدادات ← مفاتيح المتتبعات (passkey) قبل أن تستأنفهما.} few {ستُضاف # تورنتات متوقفة مؤقتًا لأن مفاتيح متتبعاتها (passkey) ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey) قبل أن تستأنفها.} many {سيُضاف # تورنتًا في حالة إيقاف مؤقت لأن مفاتيح متتبعاتها (passkey) ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey) قبل أن تستأنفها.} other {سيُضاف # تورنت في حالة إيقاف مؤقت لأن مفاتيح متتبعاتها (passkey) ليست في النسخة الاحتياطية. بعد الاستعادة، أدخل المفاتيح في الإعدادات ← مفاتيح المتتبعات (passkey) قبل أن تستأنفها.}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -207,19 +207,19 @@ msgstr "{0, plural, zero {لا تورنتات} one {تورنت واحد} two {ت
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "{0, plural, one {<0>#</0> leecher} other {<1>#</1> leechers}}"
-msgstr "{0, plural, zero {<1>#</1> محمِّل} one {<1>#</1> محمِّل} two {<1>#</1> محمِّل} few {<1>#</1> محمِّلين} many {<1>#</1> محمِّلًا} other {<1>#</1> محمِّل}}"
+msgstr "{0, plural, zero {<1>#</1> منزِّل} one {<0>#</0> منزِّل} two {<1>#</1> منزِّلان} few {<1>#</1> منزِّلين} many {<1>#</1> منزِّلًا} other {<1>#</1> منزِّل}}"
 
 #. placeholder {0}: t.maxPeers
 #: src/components/MultiDetailPane.tsx
 msgid "{0, plural, one {<0>#</0> peer} other {<1>#</1> peers}}"
-msgstr "{0, plural, zero {<1>#</1> ند} one {<0>#</0> ند} two {<1>#</1> ند} few {<1>#</1> أنداد} many {<1>#</1> ندًا} other {<1>#</1> ند}}"
+msgstr "{0, plural, zero {<1>#</1> ند} one {<0>#</0> ند} two {<1>#</1> ندّان} few {<1>#</1> أنداد} many {<1>#</1> ندًا} other {<1>#</1> ند}}"
 
 #. placeholder {0}: t.maxSeeders
 #. placeholder {0}: t.seeders
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
-msgstr "{0, plural, zero {<1>#</1> باذر} one {<1>#</1> باذر} two {<1>#</1> باذر} few {<1>#</1> باذرين} many {<1>#</1> باذرًا} other {<1>#</1> باذر}}"
+msgstr "{0, plural, zero {<1>#</1> باذر} one {<0>#</0> باذر} two {<1>#</1> باذران} few {<1>#</1> باذرين} many {<1>#</1> باذرًا} other {<1>#</1> باذر}}"
 
 #. placeholder {0}: newRules.length
 #: src/settings/RestoreBackup.tsx
@@ -294,7 +294,7 @@ msgstr "{0, plural, zero {لا ملفات قيد الحفظ} one {جارٍ حف�
 #. placeholder {0}: groups.length - SHOWN
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {Show # more} other {Show # more}}"
-msgstr "{0, plural, zero {عرض # أخرى} one {عرض مجلد آخر} two {عرض مجلدين آخرين} few {عرض # أخرى} many {عرض # أخرى} other {عرض # أخرى}}"
+msgstr "{0, plural, zero {عرض 0 مجلد} one {عرض مجلد آخر} two {عرض مجلدين آخرين} few {عرض # مجلدات أخرى} many {عرض # مجلدًا آخر} other {عرض # مجلد آخر}}"
 
 #. placeholder {0}: preview.torrents
 #: src/settings/RestoreBackup.tsx
@@ -668,7 +668,7 @@ msgstr "{count} من {total}"
 
 #: src/components/MultiDetailPane.tsx
 msgid "{count} of {total} torrents"
-msgstr "{count} من {total} تورنت"
+msgstr "التورنتات: {count} من {total}"
 
 #: src/components/MultiDetailPane.tsx
 msgid "{count} on all {total}"
@@ -942,7 +942,7 @@ msgstr "اسم مستخدم {label}"
 
 #: src/components/StatusTips.tsx
 msgid "{leechers, plural, one {# leecher} other {# leechers}}"
-msgstr "{leechers, plural, zero {لا محمِّلين} one {محمِّل واحد} two {محمِّلان} few {# محمِّلين} many {# محمِّلًا} other {# محمِّل}}"
+msgstr "{leechers, plural, zero {لا منزِّلين} one {منزِّل واحد} two {منزِّلان} few {# منزِّلين} many {# منزِّلًا} other {# منزِّل}}"
 
 #: src/settings/RestoreBackup.tsx
 msgid "{left, plural, one {# item is already here, has expired, or can't be used on this server.} other {# items are already here, have expired, or can't be used on this server.}}"
@@ -974,11 +974,11 @@ msgstr "{m} د"
 
 #: src/rules/RuleEditor.tsx
 msgid "{matching} of {considered} candidates match; every one is kept."
-msgstr "يطابق {matching} من أصل {considered} من المرشّحات؛ ويُبقى عليها كلها."
+msgstr "يطابق {matching} من أصل {considered} من الإصدارات المرشّحة؛ ويُبقى عليها كلها."
 
 #: src/rules/RuleEditor.tsx
 msgid "{matching} of {considered} candidates match; the latest {keep} are kept."
-msgstr "يطابق {matching} من أصل {considered} من المرشّحات؛ ويُبقى على أحدث {keep}."
+msgstr "يطابق {matching} من أصل {considered} من الإصدارات المرشّحة؛ ويُبقى على أحدث {keep}."
 
 #: src/components/clientImport.ts
 msgid "{maxActiveDownloading} downloading, {maxActiveSeeding} seeding, {maxActive} in all"
@@ -1372,7 +1372,7 @@ msgstr "{peers, plural, zero {لا أنداد} one {ند واحد} two {ندان
 
 #: src/components/DetailPane.tsx
 msgid "{peers, plural, one {peer} other {peers}}"
-msgstr "{peers, plural, zero {ند} one {ند} two {ند} few {أنداد} many {ندًا} other {ند}}"
+msgstr "{peers, plural, zero {ند} one {ند} two {ندّان} few {أنداد} many {ندًا} other {ند}}"
 
 #: src/components/PiecesTab.tsx
 msgid "{peers, plural, one {Rarest missing: # connected peer} other {Rarest missing: # connected peers}}"
@@ -1405,7 +1405,7 @@ msgstr "نُزّل {percent} من هذا الملف. يُنزَّل الجزء �
 
 #: src/components/storage.ts
 msgid "{percent} used"
-msgstr "المستخدم {percent}"
+msgstr "المشغول {percent}"
 
 #: src/components/PiecesTab.tsx
 msgid "{pieces, plural, one {# piece of {size}.} other {# pieces of {size} each.}}"
@@ -1660,7 +1660,7 @@ msgstr "{torrents, plural, zero {لا شيء باقٍ على {host}} one {واح
 
 #: src/components/moveModel.ts
 msgid "{torrents, plural, one {# switching} other {# switching}}"
-msgstr "{torrents, plural, zero {لا شيء ينتقل الآن} one {واحد ينتقل الآن} two {اثنان ينتقلان الآن} few {# تنتقل الآن} many {# تنتقل الآن} other {# تنتقل الآن}}"
+msgstr "{torrents, plural, zero {لا تورنتات تنتقل الآن} one {تورنت واحد ينتقل الآن} two {تورنتان ينتقلان الآن} few {# تورنتات تنتقل الآن} many {# تورنتًا ينتقل الآن} other {# تورنت ينتقل الآن}}"
 
 #: src/components/PackForm.tsx
 msgid "{torrents, plural, one {# torrent · {size}} other {# torrents · {size}}}"
@@ -1668,7 +1668,7 @@ msgstr "{torrents, plural, zero {لا تورنتات · {size}} one {تورنت 
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent announces to the trackers as edited in {client} (a new passkey, say).} other {# torrents announce to the trackers as edited in {client} (a new passkey, say).}}"
-msgstr "{torrents, plural, zero {لا تورنتات عُدّلت متتبعاتها في {client}.} one {تورنت واحد يعلن للمتتبعات كما عُدّلت في {client} (بمفتاح خاص (passkey) جديد مثلًا).} two {تورنتان يعلنان للمتتبعات كما عُدّلت في {client} (بمفتاح خاص (passkey) جديد مثلًا).} few {# تورنتات تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح خاص (passkey) جديد مثلًا).} many {# تورنتًا تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح خاص (passkey) جديد مثلًا).} other {# تورنت تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح خاص (passkey) جديد مثلًا).}}"
+msgstr "{torrents, plural, zero {لا تورنتات عُدّلت متتبعاتها في {client}.} one {تورنت واحد يعلن للمتتبعات كما عُدّلت في {client} (بمفتاح متتبع (passkey) جديد مثلًا).} two {تورنتان يعلنان للمتتبعات كما عُدّلت في {client} (بمفتاح متتبع (passkey) جديد مثلًا).} few {# تورنتات تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح متتبع (passkey) جديد مثلًا).} many {# تورنتًا تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح متتبع (passkey) جديد مثلًا).} other {# تورنت تعلن للمتتبعات كما عُدّلت في {client} (بمفتاح متتبع (passkey) جديد مثلًا).}}"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent downloads its files in order, each from start to end.} other {# torrents download their files in order, each from start to end.}}"
@@ -2717,7 +2717,7 @@ msgstr "كل الملفات متخطاة"
 
 #: src/components/FilesTreeTab.tsx
 msgid "All high"
-msgstr "الكل عالية"
+msgstr "أولوية عالية للكل"
 
 #: src/auth/DevicesSection.tsx
 msgid "all its spaces"
@@ -2725,7 +2725,7 @@ msgstr "كل مساحاته"
 
 #: src/components/FilesTreeTab.tsx
 msgid "All normal"
-msgstr "الكل عادية"
+msgstr "أولوية عادية للكل"
 
 #: src/components/memory.ts
 msgid "all of apitorrent"
@@ -2923,7 +2923,7 @@ msgstr "اختير إصدار آخر"
 
 #: src/components/SaveFilters.tsx
 msgid "Another saved filter has this name."
-msgstr "يوجد مرشّح محفوظ آخر بهذا الاسم."
+msgstr "يوجد عامل تصفية محفوظ آخر بهذا الاسم."
 
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
@@ -3314,7 +3314,7 @@ msgstr "حظر عناوين IP للأنداد على مستوى الخادم ب�
 
 #: src/settings/model.ts
 msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week link credentials usenet news server nzb nntp provider unpack extract archive rar zip 7z par2 repair"
-msgstr "سرعة سرعات معدل حد حدود تنزيل رفع قائمة الانتظار نشط بطيء تورنتات بديلة جدول جدولة وقت أسبوع رابط روابط بيانات اعتماد أخبار خادم خوادم موفر فك الضغط استخراج أرشيف إصلاح السلحفاة usenet news nzb nntp rar zip 7z par2"
+msgstr "سرعة سرعات معدل حد حدود تنزيل رفع قائمة الانتظار نشط بطيء تورنتات بديلة جدول جدولة وقت أسبوع رابط روابط بيانات دخول اعتماد أخبار خادم خوادم موفر فك الضغط استخراج أرشيف إصلاح السلحفاة usenet news nzb nntp rar zip 7z par2"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -3625,7 +3625,7 @@ msgstr "غيّر اسمًا لإعادة تسميته هنا، أو أفرغه �
 
 #: src/settings/model.ts
 msgid "Change a private tracker's passkey on every torrent"
-msgstr "تغيير المفتاح الخاص (passkey) لمتتبع خاص في كل التورنتات"
+msgstr "تغيير مفتاح متتبع خاص (passkey) في كل التورنتات"
 
 #: src/spaces/spaceMenuModel.tsx
 msgid "Change icon…"
@@ -4004,7 +4004,7 @@ msgstr "سمة الألوان"
 
 #: src/components/TorrentTable.tsx
 msgid "Column options"
-msgstr "خيارات الأعمدة"
+msgstr "خيارات العمود"
 
 #: src/components/ColumnChooser.tsx
 msgid "Columns"
@@ -4135,11 +4135,11 @@ msgstr "متصل بـ I2P"
 
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
-msgstr "متصلون، كل المساحات"
+msgstr "متصلة، كل المساحات"
 
 #: src/components/StatusTips.tsx
 msgid "Connected, this space"
-msgstr "متصلون، هذه المساحة"
+msgstr "متصلة، هذه المساحة"
 
 #: src/components/StatusTips.tsx
 msgid "Connecting"
@@ -4716,7 +4716,7 @@ msgstr "افتراضي"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Default folder (empty: its first storage root)"
-msgstr "المجلد الافتراضي (الفارغ: أول مجلد تخزين جذر لها)"
+msgstr "المجلد الافتراضي (فارغ: أول مجلد تخزين جذر لها)"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Default label (optional, auto-filled when this space matches)"
@@ -5312,7 +5312,7 @@ msgstr "تعديل {server}"
 
 #: src/components/BulkEdit.tsx
 msgid "Edit {what}"
-msgstr "تحرير {what}"
+msgstr "تعديل {what}"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Edit all…"
@@ -5325,7 +5325,7 @@ msgstr "تعديل الوصف…"
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Edit selected torrents"
-msgstr "تحرير التورنتات المحددة"
+msgstr "تعديل التورنتات المحددة"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Edit settings…"
@@ -5333,18 +5333,18 @@ msgstr "تعديل الإعدادات…"
 
 #: src/components/DetailPane.tsx
 msgid "Edit trackers"
-msgstr "تحرير المتتبعات"
+msgstr "تعديل المتتبعات"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Edit trackers…"
-msgstr "تحرير المتتبعات…"
+msgstr "تعديل المتتبعات…"
 
 #: src/App.tsx
 #: src/desktop/ServersPage.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Edit…"
-msgstr "تحرير…"
+msgstr "تعديل…"
 
 #: src/spaces/spaceSwitcherModel.ts
 msgid "Empty"
@@ -5507,7 +5507,7 @@ msgstr "أدخل كلمة المرور"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Entries from a subscribed channel become candidates from <0>channel:<id></0>; your rules decide which to take. TLS is always verified: trust the publisher's certificate through this computer, a private CA, or its pairing code (pinned)."
-msgstr "تصبح إدخالات القناة المشترَك فيها مرشّحات من <0>channel:<id></0>؛ وتحدد قواعدك ما يؤخذ منها. يُتحقق من TLS دائمًا: ثق بشهادة الناشر عبر هذا الحاسوب أو مرجع CA خاص أو رمز إقرانه (مثبَّت)."
+msgstr "تصبح إدخالات القناة المشترَك فيها إصدارات مرشّحة من <0>channel:<id></0>؛ وتحدد قواعدك ما يؤخذ منها. يُتحقق من TLS دائمًا: ثق بشهادة الناشر عبر هذا الحاسوب أو مرجع CA خاص أو رمز إقرانه (مثبَّت)."
 
 #: src/components/DetailPane.tsx
 #: src/components/multiDetailModel.ts
@@ -5634,7 +5634,7 @@ msgstr "استبعاد «{value}»"
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Exclude a sidebar filter (status, label, group, or tracker)"
-msgstr "استبعاد مرشّح من الشريط الجانبي (حالة أو تسمية أو مجموعة أو متتبع)"
+msgstr "استبعاد عامل تصفية من الشريط الجانبي (حالة أو تسمية أو مجموعة أو متتبع)"
 
 #: src/rules/RuleEditor.tsx
 msgid "Excluded title pattern"
@@ -5683,11 +5683,11 @@ msgstr "F2"
 
 #: src/components/StatusTips.tsx
 msgid "Family"
-msgstr "العائلة"
+msgstr "إصدار IP"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
-msgstr "الموجز"
+msgstr "الخلاصة"
 
 #: src/settings/routes.ts
 msgid "Feeds and plugins"
@@ -5886,7 +5886,7 @@ msgstr "عوامل التصفية"
 
 #: src/components/Sidebar.tsx
 msgid "Filters and navigation"
-msgstr "المرشّحات والتنقل"
+msgstr "عوامل التصفية والتنقل"
 
 #: src/settings/SettingsPage.tsx
 msgid "Find a setting"
@@ -5924,7 +5924,7 @@ msgstr "أصلح قبل الحفظ:"
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Flags"
-msgstr "الرموز"
+msgstr "العلامات"
 
 #: src/components/DetailPane.tsx
 msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, W over WebRTC, E encrypted."
@@ -7413,7 +7413,7 @@ msgstr "ترك الإصدارات الأقدم التي تحمل أيًا من �
 
 #: src/settings/MakeBackup.tsx
 msgid "Leave out passwords and tracker passkeys"
-msgstr "استبعاد كلمات المرور والمفاتيح الخاصة (passkey) للمتتبعات"
+msgstr "استبعاد كلمات المرور ومفاتيح المتتبعات (passkey)"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "Left {count} as they were:"
@@ -7616,7 +7616,7 @@ msgstr "جارٍ تحميل التورنتات: {received} من {total}…"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Loading files ({done} of {total} torrents)…"
-msgstr "جارٍ تحميل الملفات ({done} من {total} تورنت)…"
+msgstr "جارٍ تحميل الملفات (التورنتات: {done} من {total})…"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Loading live status ({done}/{total})…"
@@ -7624,7 +7624,7 @@ msgstr "جارٍ تحميل الحالة المباشرة ({done}/{total})…"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Loading peers ({done} of {total} torrents)…"
-msgstr "جارٍ تحميل الأنداد ({done} من {total} تورنت)…"
+msgstr "جارٍ تحميل الأنداد (التورنتات: {done} من {total})…"
 
 #: src/settings/blocklist.ts
 msgid "Loading the list for the first time."
@@ -7750,7 +7750,7 @@ msgstr "مساحة القرص منخفضة ({folder})"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Made {madeAt} by apitorrent {version}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below."
-msgstr "أُنشئت {madeAt} بواسطة apitorrent {version}. لا تزيل الاستعادة أي شيء أبدًا، ولا تغيّر أبدًا ملفاتك المنزَّلة. ولا تُستبدل إعدادات الخادم والمساحات والإضافات إلا إذا حددتها أدناه."
+msgstr "أُنشئت في {madeAt} بواسطة apitorrent {version}. لا تزيل الاستعادة أي شيء أبدًا، ولا تغيّر أبدًا ملفاتك المنزَّلة. ولا تُستبدل إعدادات الخادم والمساحات والإضافات إلا إذا حددتها أدناه."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -8138,7 +8138,7 @@ msgstr "جارٍ النقل من {client} على {host}"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Moving in from another torrent client?"
-msgstr "هل تنتقل من برنامج تورنت آخر؟"
+msgstr "هل تنتقل من عميل تورنت آخر؟"
 
 #: src/components/JobProgress.tsx
 msgid "Moving torrents here"
@@ -8193,7 +8193,7 @@ msgstr "الاسم يحتوي على"
 
 #: src/components/SaveFilters.tsx
 msgid "Name for these filters"
-msgstr "اسم لهذه المرشّحات"
+msgstr "اسم لعوامل التصفية هذه"
 
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
@@ -9424,7 +9424,7 @@ msgstr "فتح المساحة"
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Open torrent or sidebar filter menu"
-msgstr "فتح قائمة التورنت أو مرشّح الشريط الجانبي"
+msgstr "فتح قائمة التورنت أو عامل التصفية في الشريط الجانبي"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Opening browser…"
@@ -9614,7 +9614,7 @@ msgstr "اسم مفتاح المرور <0>اختياري</0>"
 
 #: src/settings/model.ts
 msgid "passkey private tracker announce token"
-msgstr "المفتاح الخاص متتبع خاص إعلان رمز مميز passkey tracker announce token"
+msgstr "مفتاح المتتبع متتبع خاص إعلان رمز مميز passkey tracker announce token"
 
 #: src/auth/AccountPage.tsx
 msgid "Passkeys"
@@ -10241,7 +10241,7 @@ msgstr "عنوان الناشر"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Publisher's channel key <0>(from its Rules page; empty: pin the first feed's key)</0>"
-msgstr "مفتاح قناة الناشر <0>(من صفحة القواعد لديه؛ فارغ: تثبيت مفتاح أول موجز)</0>"
+msgstr "مفتاح قناة الناشر <0>(من صفحة القواعد لديه؛ فارغ: تثبيت مفتاح أول خلاصة)</0>"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Publishes"
@@ -10418,7 +10418,7 @@ msgstr "جارٍ إعادة الاتصال…"
 
 #: src/auth/EnrollPage.tsx
 msgid "Recover your account"
-msgstr "استعادة حسابك"
+msgstr "استرداد حسابك"
 
 #: src/users/Invitations.tsx
 msgid "Recovery for <0>{userName}</0>"
@@ -10495,7 +10495,7 @@ msgstr "صدر <0/>."
 
 #: src/rules/RuleEditor.tsx
 msgid "Releases whose version doesn't read under the chosen scheme are left out (the dry run says why). Feed items usually have no version: compare their publication dates, or their titles as text."
-msgstr "تُستبعد الإصدارات التي لا يمكن قراءة رقمها وفق النظام المختار (ويوضح التشغيل التجريبي السبب). عناصر الموجزات بلا رقم إصدار عادةً: قارن تواريخ نشرها، أو عناوينها كنص."
+msgstr "تُستبعد الإصدارات التي لا يمكن قراءة رقمها وفق النظام المختار (ويوضح التشغيل التجريبي السبب). عناصر الخلاصات بلا رقم إصدار عادةً: قارن تواريخ نشرها، أو عناوينها كنص."
 
 #: src/components/TorrentTable.tsx
 msgid "Remaining"
@@ -11001,7 +11001,7 @@ msgstr "المراجعة والموافقة…"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Revision"
-msgstr "المراجعة"
+msgstr "التنقيح"
 
 #: src/auth/AccountPage.tsx
 #: src/components/FileLinks.tsx
@@ -11019,7 +11019,7 @@ msgstr "إبطال رابط {name}"
 
 #: src/users/format.ts
 msgid "Revoked"
-msgstr "ملغاة"
+msgstr "مُبطَلة"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Right now"
@@ -11053,7 +11053,7 @@ msgstr "وردي"
 
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
-msgstr "توجيه جهاز التوجيه"
+msgstr "التوجيه في الموجّه"
 
 #: src/settings/I2pCard.tsx
 msgid "Router host"
@@ -11065,11 +11065,11 @@ msgstr "منفذ الموجّه"
 
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
-msgstr "يذكر جهاز التوجيه العنوان {fromRouter}، وليس {externalIp}: يوجد أمامه NAT آخر (غالبًا لدى مزوّد خدمة الإنترنت)، لذا لا يمكن لتوجيه المنافذ في جهاز التوجيه أن يفتح المنفذ."
+msgstr "يذكر الموجّه العنوان {fromRouter}، وليس {externalIp}: يوجد أمامه NAT آخر (غالبًا لدى مزوّد خدمة الإنترنت)، لذا لا يمكن لتوجيه المنافذ في الموجّه أن يفتح المنفذ."
 
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, which isn't a public address: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
-msgstr "يذكر جهاز التوجيه العنوان {fromRouter}، وهو ليس عنوانًا عامًا: يوجد أمامه NAT آخر (غالبًا لدى مزوّد خدمة الإنترنت)، لذا لا يمكن لتوجيه المنافذ في جهاز التوجيه أن يفتح المنفذ."
+msgstr "يذكر الموجّه العنوان {fromRouter}، وهو ليس عنوانًا عامًا: يوجد أمامه NAT آخر (غالبًا لدى مزوّد خدمة الإنترنت)، لذا لا يمكن لتوجيه المنافذ في الموجّه أن يفتح المنفذ."
 
 #: src/rules/ChannelsSection.tsx
 msgid "Rule"
@@ -11187,11 +11187,11 @@ msgstr "حفظ"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Save .torrent file…"
-msgstr "حفظ ملف .torrent…"
+msgstr "حفظ ملف التورنت…"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Save .torrent files…"
-msgstr "حفظ ملفات .torrent…"
+msgstr "حفظ ملفات التورنت…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Save & connect"
@@ -11278,7 +11278,7 @@ msgstr "حفظ الإعدادات"
 
 #: src/components/SaveFilters.tsx
 msgid "Save these filters…"
-msgstr "حفظ هذه المرشّحات…"
+msgstr "حفظ عوامل التصفية هذه…"
 
 #: src/components/AddTorrent.tsx
 msgid "Save to"
@@ -11328,7 +11328,7 @@ msgstr "عامل تصفية محفوظ"
 
 #: src/components/Sidebar.tsx
 msgid "Saved filters"
-msgstr "المرشّحات المحفوظة"
+msgstr "عوامل التصفية المحفوظة"
 
 #: src/settings/BackupsCard.tsx
 msgid "Saved on this server, but never shown again or included in a backup. Changing it doesn't change the backups you already have."
@@ -11635,7 +11635,7 @@ msgstr "تقديم {m} {path} ضمن مسار API الخاص بها"
 
 #: src/plugins/settingsSchema.ts
 msgid "serve {m} {path} under its API path to clients that haven't signed in to apitorrent (it checks their credentials itself, and may set cookies there)"
-msgstr "تقديم {m} {path} ضمن مسار API الخاص بها لعملاء لم يسجّلوا الدخول إلى apitorrent (تتحقق من بيانات اعتمادهم بنفسها، وقد تعيّن ملفات تعريف ارتباط هناك)"
+msgstr "تقديم {m} {path} ضمن مسار API الخاص بها لعملاء لم يسجّلوا الدخول إلى apitorrent (تتحقق من بيانات دخولهم بنفسها، وقد تعيّن ملفات تعريف ارتباط هناك)"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Serve HTTPS with a self-signed certificate"
@@ -11986,11 +11986,11 @@ msgstr "يُعرض {shown} من {total}"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Showing files for the first {shown} of {total} selected torrents."
-msgstr "تُعرض ملفات أول {shown} من أصل {total} تورنت محدد."
+msgstr "تُعرض ملفات أول {shown} من التورنتات المحددة ({total})."
 
 #: src/components/MultiDetailPane.tsx
 msgid "Showing peers for the first {shown} of {total} selected torrents."
-msgstr "يُعرض أنداد أول {shown} من أصل {total} تورنت محدد."
+msgstr "يُعرض أنداد أول {shown} من التورنتات المحددة ({total})."
 
 #: src/components/ColumnChooser.tsx
 msgid "Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize."
@@ -12056,7 +12056,7 @@ msgstr "طريقة تسجيل الدخول"
 
 #: src/auth/AccountPage.tsx
 msgid "Signed in"
-msgstr "تسجيل الدخول"
+msgstr "تاريخ تسجيل الدخول"
 
 #: src/desktop/serverSwitcherModel.ts
 msgid "Signed in as {name}"
@@ -12249,11 +12249,11 @@ msgstr "المصدر {source}"
 
 #: src/rules/RulesPage.tsx
 msgid "Sources (plugins such as RSS feeds and Ubuntu releases, and channels this server follows) offer releases. A rule picks some, orders them by version, and keeps the latest as torrents: with a label, a folder and the files you want. When a newer release arrives, the rule does what you chose with the older one. Rules run every minute and whenever a source offers something new."
-msgstr "تعرض المصادر (إضافات مثل موجزات RSS وإصدارات Ubuntu، والقنوات التي يتابعها هذا الخادم) إصدارات. تختار القاعدة بعضها، وترتبها حسب رقم الإصدار، وتُبقي على أحدثها كتورنتات: بالتسمية والمجلد والملفات التي تريدها. وعند وصول إصدار أحدث، تفعل القاعدة بالأقدم ما اخترته. تعمل القواعد كل دقيقة، وكلما عرض مصدر شيئًا جديدًا."
+msgstr "تعرض المصادر (إضافات مثل خلاصات RSS وإصدارات Ubuntu، والقنوات التي يتابعها هذا الخادم) إصدارات. تختار القاعدة بعضها، وترتبها حسب رقم الإصدار، وتُبقي على أحدثها كتورنتات: بالتسمية والمجلد والملفات التي تريدها. وعند وصول إصدار أحدث، تفعل القاعدة بالأقدم ما اخترته. تعمل القواعد كل دقيقة، وكلما عرض مصدر شيئًا جديدًا."
 
 #: src/rules/RuleEditor.tsx
 msgid "Sources with candidates now:"
-msgstr "المصادر التي لديها مرشّحات الآن:"
+msgstr "المصادر التي لديها إصدارات مرشّحة الآن:"
 
 #: src/rules/RuleEditor.tsx
 msgid "Sources, one per line <0>(empty: every source)</0>"
@@ -12325,7 +12325,7 @@ msgstr "حدود السرعة"
 
 #: src/settings/model.ts
 msgid "Speed limits, their schedule, how many downloads run at once, saved credentials, and Usenet servers"
-msgstr "حدود السرعة وجدولها، وعدد التنزيلات المتزامنة، وبيانات الاعتماد المحفوظة، وخوادم Usenet"
+msgstr "حدود السرعة وجدولها، وعدد التنزيلات المتزامنة، وبيانات الدخول المحفوظة، وخوادم Usenet"
 
 #: src/components/chartMenuModel.tsx
 msgid "Speed units"
@@ -12390,7 +12390,7 @@ msgstr "بدء البذر في {spaceName} عندما يصبح جاهزًا، م
 
 #: src/components/PackForm.tsx
 msgid "Start seeding when it's ready"
-msgstr "بدء البذر عند جهوزها"
+msgstr "بدء البذر عند جاهزيتها"
 
 #: src/components/CreateTorrent.tsx
 msgid "Start seeding when it's ready, from where the files are"
@@ -12623,7 +12623,7 @@ msgstr "السرب"
 
 #: src/components/TorrentTable.tsx
 msgid "Swarm leechers"
-msgstr "محمِّلو السرب"
+msgstr "منزِّلو السرب"
 
 #: src/components/TorrentTable.tsx
 msgid "Swarm seeds"
@@ -12730,7 +12730,7 @@ msgstr "تولّيها…"
 
 #: src/rules/RulesPage.tsx
 msgid "Taken"
-msgstr "وقت الأخذ"
+msgstr "وقت الاختيار"
 
 #: src/components/ImportWizard.tsx
 #: src/components/JobProgress.tsx
@@ -12908,7 +12908,7 @@ msgstr "تبقى الملفات في مكانها، ولا يُنسخ شيء و�
 
 #: src/rules/ChannelsSection.tsx
 msgid "The first feed's key will be pinned."
-msgstr "سيُثبَّت مفتاح أول موجز."
+msgstr "سيُثبَّت مفتاح أول خلاصة."
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "The folder can't be created or opened."
@@ -13032,7 +13032,7 @@ msgstr "واجهات الشبكة المختارة للتورنتات متوقف
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
-msgstr "المفتاح الخاص (passkey) الجديد، كما يعرضه المتتبع"
+msgstr "مفتاح المتتبع (passkey) الجديد، كما يعرضه المتتبع"
 
 #: src/components/ImportWizard.tsx
 msgid "The new space"
@@ -13040,7 +13040,7 @@ msgstr "المساحة الجديدة"
 
 #: src/settings/LogSection.tsx
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
-msgstr "أحدث الأسطر في الأسفل. تُستبعد كلمات المرور والرموز المميزة والمفاتيح الخاصة (passkey) للمتتبعات."
+msgstr "أحدث الأسطر في الأسفل. تُستبعد كلمات المرور والرموز المميزة ومفاتيح المتتبعات (passkey)."
 
 #: src/settings/i2p.ts
 msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
@@ -13225,7 +13225,7 @@ msgstr "يطلب الخادم كلمة مرور، وتطبيق سطح المكت
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the .torrent file…"
-msgstr "يجري الخادم تنزيل ملف .torrent…"
+msgstr "يجري الخادم تنزيل ملف التورنت…"
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the NZB file…"
@@ -13241,7 +13241,7 @@ msgstr "يختار الخادم الاتصال، كما يفعل مع أي بر�
 
 #: src/desktop/ProfileEditor.tsx
 msgid "The server reports no storage roots."
-msgstr "لا يذكر الخادم أي مجلدات تخزين جذر."
+msgstr "لا يُبلّغ الخادم عن أي مجلدات تخزين جذر."
 
 #: src/jobs.ts
 msgid "The server restarted, so how this ended is unknown. Whatever it finished is kept."
@@ -13635,7 +13635,7 @@ msgstr "لا يمكن لهذا الخادم البحث عن التحديثات �
 
 #: src/components/StorageRootsSection.tsx
 msgid "This server reports no storage roots."
-msgstr "لا يذكر هذا الخادم أي مجلدات تخزين جذر."
+msgstr "لا يُبلّغ هذا الخادم عن أي مجلدات تخزين جذر."
 
 #: src/settings/WebNetworkCard.tsx
 msgid "This server uses plain HTTP, which others on the network could read, so only the server itself can open the web UI. To choose interfaces, start the server with HTTPS or behind a trusted proxy."
@@ -14000,7 +14000,7 @@ msgstr "يبحث الوكيل عن أسماء المتتبعات، فلا تصل
 
 #: src/settings/model.ts
 msgid "Tracker passkeys"
-msgstr "المفاتيح الخاصة (passkey) للمتتبعات"
+msgstr "مفاتيح المتتبعات (passkey)"
 
 #: src/settings/model.ts
 msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation webtorrent webrtc websocket browser stun ice proxy socks socks4 socks5 http vpn diagram picture route routes path direct anonymous force i2p i2pd sam tunnel tunnels eepsite country countries geoip geolocation flag database ai assistant assistants mcp model context protocol claude agent llm chatbot"
@@ -14039,7 +14039,7 @@ msgstr "المتتبعات"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Trackers (hostnames, domains, or announce URLs — passkeys are stripped)"
-msgstr "المتتبعات (أسماء المضيفين أو النطاقات أو عناوين URL للإعلان؛ تُحذف منها المفاتيح الخاصة)"
+msgstr "المتتبعات (أسماء المضيفين أو النطاقات أو عناوين URL للإعلان؛ تُحذف منها مفاتيح المتتبعات)"
 
 #: src/components/OptionsFields.tsx
 msgid "Trackers (one URL per line, a blank line between tiers)"
@@ -14576,7 +14576,7 @@ msgstr "استخدم عنوان خادمك مع إضافة <0>/mcp</0> في نه
 
 #: src/components/StorageStatus.tsx
 msgid "Used"
-msgstr "المستخدم"
+msgstr "المشغول"
 
 #: src/users/format.ts
 msgctxt "invitation"
@@ -15211,7 +15211,7 @@ msgstr "ستُزال"
 #: src/plugins/SchemaForm.tsx
 #: src/settings/ProxyPassword.tsx
 msgid "will be replaced"
-msgstr "سيُستبدل"
+msgstr "سيجري الاستبدال"
 
 #: src/rules/ChannelsSection.tsx
 msgid "with .torrent files"
@@ -15251,7 +15251,7 @@ msgstr "المدة دون رفع"
 
 #: src/settings/BackupsCard.tsx
 msgid "without passwords and tracker passkeys"
-msgstr "دون كلمات المرور والمفاتيح الخاصة (passkey) للمتتبعات"
+msgstr "دون كلمات المرور ومفاتيح المتتبعات (passkey)"
 
 #: src/components/DetailPane.tsx
 msgid "Working"
@@ -15259,7 +15259,7 @@ msgstr "يعمل"
 
 #: src/components/FileLinks.tsx
 msgid "Works for"
-msgstr "مدة العمل"
+msgstr "مدة الصلاحية"
 
 #: src/auth/AccountPage.tsx
 msgid "Works on"

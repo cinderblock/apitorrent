@@ -165,7 +165,7 @@ msgstr "{0, plural, one {# правило} few {# правила} many {# пра
 #. placeholder {0}: s.groups
 #: src/components/library.ts
 msgid "{0, plural, one {# set} other {# sets}}"
-msgstr "{0, plural, one {# наборе} few {# наборах} many {# наборах} other {# набора}}"
+msgstr "{0, plural, one {# наборе} few {# наборах} many {# наборах} other {# наборах}}"
 
 #. placeholder {0}: preview.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -318,7 +318,7 @@ msgstr "{0, plural, =1 {Включите его, когда проверите.}
 
 #: src/components/StatusTips.tsx
 msgid "{active} active · {inFlight} in flight"
-msgstr "активных: {active} · в пути: {inFlight}"
+msgstr "активных: {active} · ожидают ответа: {inFlight}"
 
 #: src/components/clientImport.ts
 msgid "{address} (with a password)"
@@ -504,7 +504,7 @@ msgstr "{count, plural, one {# результат} few {# результата} 
 
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
-msgstr "{count, plural, one {# выбран} few {# выбрано} many {# выбрано} other {# выбрано}}"
+msgstr "{count, plural, one {Выбрано: #} few {Выбрано: #} many {Выбрано: #} other {Выбрано: #}}"
 
 #: src/components/multiDetailModel.ts
 msgid "{count, plural, one {# slot} other {# slots}}"
@@ -1186,7 +1186,7 @@ msgstr "{n, plural, one {сохранённые учётные данные # с
 
 #: src/settings/restoreMore.ts
 msgid "{n, plural, one {watch folder history for # file} other {watch folder history for # files}}"
-msgstr "{n, plural, one {история отслеживаемых папок: # файл} few {история отслеживаемых папок: # файла} many {история отслеживаемых папок: # файлов} other {история отслеживаемых папок: # файла}}"
+msgstr "{n, plural, one {история отслеживаемых папок для # файла} few {история отслеживаемых папок для # файлов} many {история отслеживаемых папок для # файлов} other {история отслеживаемых папок для # файла}}"
 
 #: src/rules/RulesPage.tsx
 msgid "{n} from {source}"
@@ -1286,11 +1286,11 @@ msgstr "Папка настроек {name} на компьютере, где р�
 
 #: src/spaces/SpacesPage.tsx
 msgid "{name}'s role"
-msgstr "Роль: {name}"
+msgstr "Роль пользователя {name}"
 
 #: src/users/UsersPage.tsx
 msgid "{name}'s server role"
-msgstr "Роль на сервере: {name}"
+msgstr "Роль пользователя {name} на сервере"
 
 #: src/components/PiecesTab.tsx
 msgid "{number} downloading"
@@ -2673,7 +2673,7 @@ msgstr "ИИ-ассистент: только чтение"
 
 #: src/settings/McpCard.tsx
 msgid "AI assistants"
-msgstr "ИИ-помощники"
+msgstr "ИИ-ассистенты"
 
 #: src/components/MultiDetailPane.tsx
 msgid "all"
@@ -2822,7 +2822,7 @@ msgstr "Также открыть веб-интерфейс и API другим 
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Alt+Click"
-msgstr "Alt+щелчок"
+msgstr "Alt+клик"
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
@@ -2861,7 +2861,7 @@ msgstr "Янтарный"
 
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
-msgstr "ИИ-помощник может просматривать ваши торренты, добавлять новые и управлять ими. Он входит с токеном API и никогда не получает больше прав, чем у того, кто создал токен."
+msgstr "ИИ-ассистент может просматривать ваши торренты, добавлять новые и управлять ими. Он входит с токеном API и никогда не получает больше прав, чем у того, кто создал токен."
 
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
@@ -2907,7 +2907,7 @@ msgstr "Через прокси идут анонсы и scrape-запросы, 
 
 #: src/settings/routes.ts
 msgid "Announces to trackers, and the peers they answer with."
-msgstr "Анонсы на трекеры и пиры, которых они сообщают в ответ."
+msgstr "Анонсы на трекеры и пиры, полученные в ответ."
 
 #: src/components/announce.ts
 msgid "Announcing for {torrents}."
@@ -3201,7 +3201,7 @@ msgstr "Правила автовыбора"
 
 #: src/components/AddTorrent.tsx
 msgid "Auto-routing rules…"
-msgstr "Правила автораспределения…"
+msgstr "Правила автовыбора…"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Auto-routing when adding torrents"
@@ -3451,7 +3451,7 @@ msgstr "Но не если оно"
 
 #: src/rules/CleanupEditor.tsx
 msgid "But with none of these tags"
-msgstr "Но без любого из этих тегов"
+msgstr "Но ни с одним из этих тегов"
 
 #: src/plugins/PluginsPage.tsx
 msgid "by {author}"
@@ -3657,7 +3657,7 @@ msgstr "менять ограничения скорости для всего �
 
 #: src/plugins/settingsSchema.ts
 msgid "change torrents' trackers, and add peers to torrents"
-msgstr "менять трекеры торрентов и добавлять к торрентам пиры"
+msgstr "менять трекеры торрентов и добавлять к торрентам пиров"
 
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/RulesPage.tsx
@@ -3909,7 +3909,7 @@ msgstr "Метка снята с {count, plural, one {# торрента} few {#
 
 #: src/settings/OtherSections.tsx
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
-msgstr "Щёлкните по торренту, чтобы увидеть сведения о нём под списком. Двойной щелчок по-прежнему открывает окно."
+msgstr "Щёлкните по торренту, чтобы увидеть сведения о нём под списком. Двойной клик по-прежнему открывает окно."
 
 #: src/components/ThemePicker.tsx
 msgid "Click for: {next}"
@@ -3917,7 +3917,7 @@ msgstr "Нажмите, чтобы включить: {next}"
 
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
-msgstr "Щелчок только выбирает. Двойной щелчок открывает торрент в отдельном окне."
+msgstr "Клик только выбирает. Двойной клик открывает торрент в отдельном окне."
 
 #: src/components/StorageStatus.tsx
 msgid "Click to show {nextName}."
@@ -4461,7 +4461,7 @@ msgstr "Не удалось сохранить данные для входа: {
 
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
-msgstr "Не удалось сохранить правило распределения: {error}"
+msgstr "Не удалось сохранить правило автовыбора: {error}"
 
 #: src/App.tsx
 msgid "Couldn't save the .torrent: {error}"
@@ -4590,7 +4590,7 @@ msgstr "Создано в"
 
 #: src/auth/EnrollPage.tsx
 msgid "Creating a new account signs you out of that account here."
-msgstr "При создании новой учётной записи здесь будет выполнен выход из той."
+msgstr "При создании новой учётной записи здесь будет выполнен выход из той учётной записи."
 
 #: src/components/DownloadDetail.tsx
 msgid "Credentials for this download are missing or no longer work."
@@ -4620,7 +4620,7 @@ msgstr "Ctrl+A"
 
 #: src/App.tsx
 msgid "Ctrl+Click"
-msgstr "Ctrl+щелчок"
+msgstr "Ctrl+клик"
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Ctrl+F"
@@ -4765,7 +4765,7 @@ msgstr "Удалять из корзины через"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Delete held files ({heldCount}, {heldBytes})"
-msgstr "Удалить файлы на хранении ({heldCount}, {heldBytes})"
+msgstr "Удалить отложенные файлы ({heldCount}, {heldBytes})"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Delete the file"
@@ -4814,7 +4814,7 @@ msgstr "Невыбранные файлы"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Deselected files are never in the save folder. <0>Held</0> files are kept by apitorrent and come back instantly when selected again. <1>Not in folder</1> files keep only the bytes they share with wanted files."
-msgstr "Невыбранных файлов никогда нет в папке сохранения. Файлы <0>На хранении</0> держит apitorrent, и они сразу возвращаются, если выбрать их снова. От файлов <1>Не в папке</1> остаются только байты, общие с нужными файлами."
+msgstr "Невыбранных файлов никогда нет в папке сохранения. <0>Отложенные</0> файлы хранит apitorrent, и они сразу возвращаются, если выбрать их снова. От файлов <1>Не в папке</1> остаются только байты, общие с нужными файлами."
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
@@ -4847,7 +4847,7 @@ msgstr "Подробности о выбранных торрентах ({count}
 #: src/components/DetailPane.tsx
 #: src/components/DownloadDetail.tsx
 msgid "Details of {name}"
-msgstr "Сведения о «{name}»"
+msgstr "Сведения: {name}"
 
 #: src/App.tsx
 msgid "Dev"
@@ -5222,7 +5222,7 @@ msgstr "Загрузки на этот компьютер: {status}"
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Drag to resize; double-click to reset height"
-msgstr "Перетащите, чтобы изменить размер; двойной щелчок сбрасывает высоту"
+msgstr "Перетащите, чтобы изменить размер; двойной клик сбрасывает высоту"
 
 #: src/components/TorrentTable.tsx
 msgid "Drag to resize; double-click to reset width"
@@ -5475,11 +5475,11 @@ msgstr "Укажите хост прокси для I2P-роутера."
 
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's host."
-msgstr "Введите хост маршрутизатора I2P."
+msgstr "Введите хост I2P-роутера."
 
 #: src/settings/i2p.ts
 msgid "Enter the I2P router's port."
-msgstr "Введите порт маршрутизатора I2P."
+msgstr "Введите порт I2P-роутера."
 
 #: src/settings/RestoreBackup.tsx
 msgid "Enter the passphrase it was made with. Nothing changes until you choose what to restore."
@@ -5701,7 +5701,7 @@ msgstr "Ленты, запросы и письма плагинов, списо�
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Fetching metadata"
-msgstr "Получение метаданных"
+msgstr "Метаданные…"
 
 #: src/rules/RuleEditor.tsx
 msgid "field (flavor)"
@@ -5764,7 +5764,7 @@ msgstr "Файлы, скачанные по ссылкам и из Usenet, и т
 
 #: src/settings/RestoreBackup.tsx
 msgid "Files from links and Usenet. Unfinished ones come back paused if their files aren't there any more."
-msgstr "Файлы, скачанные по ссылкам и из Usenet. Незавершённые загрузки будут приостановлены, если их файлов уже нет."
+msgstr "Файлы по ссылкам и из Usenet. Незавершённые загрузки будут приостановлены, если их файлов уже нет."
 
 #: src/components/fileSettings.ts
 msgid "Files go straight into the save folder. Folders inside the top one stay."
@@ -5780,7 +5780,7 @@ msgstr "Одновременно открытых файлов"
 
 #: src/settings/ServerSections.tsx
 msgid "Files to skip"
-msgstr "Файлы, которые пропускать"
+msgstr "Пропускаемые файлы"
 
 #: src/components/ConfirmRemove.tsx
 msgid "Files used by another download in apitorrent are kept."
@@ -5906,7 +5906,7 @@ msgstr "Находит в папках хранилища файлы, котор
 
 #: src/components/torrentMenuModel.tsx
 msgid "Finished files only"
-msgstr "Только готовые файлы"
+msgstr "Только готовые"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "First admin username <0>new server only</0>"
@@ -6349,7 +6349,7 @@ msgstr "Имя заголовка"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Held"
-msgstr "На хранении"
+msgstr "Отложен"
 
 #: src/components/ImportWizardOptions.tsx
 #: src/components/PiecesTab.tsx
@@ -6431,7 +6431,7 @@ msgstr "ч"
 
 #: src/components/SeedLimitsFields.tsx
 msgid "Hours without an upload <0>(0 is none)</0>"
-msgstr "Часы без отдачи <0>(0 — нет)</0>"
+msgstr "Часы без отдачи <0>(0 — без лимита)</0>"
 
 #: src/settings/NetworkCard.tsx
 msgid "How {name} is used"
@@ -6451,7 +6451,7 @@ msgstr "Как устроены установка и одобрение"
 
 #: src/settings/I2pCard.tsx
 msgid "How many routers each tunnel passes through, 1 to 7. A longer tunnel makes you harder to trace but is slower."
-msgstr "Через сколько маршрутизаторов проходит каждый туннель, от 1 до 7. Чем длиннее туннель, тем труднее вас отследить, но тем ниже скорость."
+msgstr "Через сколько роутеров проходит каждый туннель, от 1 до 7. Чем длиннее туннель, тем труднее вас отследить, но тем ниже скорость."
 
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
@@ -6475,7 +6475,7 @@ msgstr "Как сравнивается название"
 
 #: src/settings/McpCard.tsx
 msgid "How to connect Claude, VS Code, and other assistants"
-msgstr "Как подключить Claude, VS Code и других помощников"
+msgstr "Как подключить Claude, VS Code и других ассистентов"
 
 #: src/components/ServerLoginFields.tsx
 msgid "How to sign in"
@@ -6512,7 +6512,7 @@ msgstr "При использовании обеих сетей I2P не скр�
 
 #: src/settings/I2pCard.tsx
 msgid "I2P is an anonymous network: peers and trackers on it see an I2P address instead of your IP address. You need to run an I2P router, such as i2pd or the Java I2P router, with its SAM interface turned on. While I2P is on here, new torrents with trackers on I2P use only I2P. You can change that for each torrent."
-msgstr "I2P — анонимная сеть: пиры и трекеры в ней видят адрес I2P вместо вашего IP-адреса. Нужен запущенный маршрутизатор I2P, например i2pd или Java-версия, с включённым интерфейсом SAM. Пока I2P здесь включён, новые торренты с трекерами в I2P используют только I2P. Это можно изменить для каждого торрента."
+msgstr "I2P — анонимная сеть: пиры и трекеры в ней видят адрес I2P вместо вашего IP-адреса. Нужен запущенный I2P-роутер, например i2pd или Java-версия, с включённым интерфейсом SAM. Пока I2P здесь включён, новые торренты с трекерами в I2P используют только I2P. Это можно изменить для каждого торрента."
 
 #: src/settings/i2p.ts
 msgid "I2P is turned off in Settings → Network."
@@ -6651,7 +6651,7 @@ msgstr "В apitorrent"
 
 #: src/settings/I2pCard.tsx
 msgid "In each direction, 1 to 16. More can be faster but is more work for the router."
-msgstr "В каждом направлении, от 1 до 16. Если их больше, может быть быстрее, но нагрузка на маршрутизатор выше."
+msgstr "В каждом направлении, от 1 до 16. Если их больше, может быть быстрее, но нагрузка на роутер выше."
 
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
@@ -6663,7 +6663,7 @@ msgstr "В резервной копии торренты были ограни�
 
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
-msgstr "Участвовал в слишком многих повреждённых частях"
+msgstr "Слишком много повреждённых частей с его участием"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
@@ -6946,11 +6946,11 @@ msgstr "Не удаётся показать его медиафайлы: {probl
 
 #: src/components/DetailPane.tsx
 msgid "its own"
-msgstr "своё"
+msgstr "своя настройка"
 
 #: src/settings/WayFields.tsx
 msgid "Its own"
-msgstr "Свой путь"
+msgstr "Свой маршрут"
 
 #: src/settings/ServerSections.tsx
 msgid "Its own download order"
@@ -7473,7 +7473,7 @@ msgstr "на его диске свободно меньше {size}"
 
 #: src/settings/McpCard.tsx
 msgid "Let assistants connect"
-msgstr "Разрешить помощникам подключаться"
+msgstr "Разрешить ассистентам подключаться"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Let every user on the server read it"
@@ -7733,7 +7733,7 @@ msgstr "Ищет те же файлы на ваших индексаторах. 
 
 #: src/components/StatusTips.tsx
 msgid "Lookups"
-msgstr "Поиски"
+msgstr "Поиск"
 
 #: src/components/AddTorrent.tsx
 #: src/components/FilesTreeTab.tsx
@@ -8063,7 +8063,7 @@ msgstr "В конец"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
-msgstr "Переместить в место хранения"
+msgstr "Переместить в отложенные"
 
 #: src/components/trash.ts
 msgid "Move to Recycle Bin"
@@ -8073,7 +8073,7 @@ msgstr "Переместить в корзину"
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
-msgstr "Переместить в место хранения"
+msgstr "Переместить в отложенные"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
@@ -8119,7 +8119,7 @@ msgstr "Перемещён в <0>{path}</0>, раздаётся оттуда"
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "moved to the held area"
-msgstr "перемещаются в место хранения"
+msgstr "перемещаются в отложенные"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -8435,7 +8435,7 @@ msgstr "Нет правил автоматизации для добавлени
 
 #: src/settings/OtherSections.tsx
 msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
-msgstr "Без флажков. Ctrl+щелчок (⌘ на Mac) добавляет торрент, Shift+щелчок — диапазон, Ctrl+A — все."
+msgstr "Без флажков. Ctrl+клик (⌘ на Mac) добавляет торрент, Shift+клик — диапазон, Ctrl+A — все."
 
 #: src/auth/flow.ts
 msgid "No certificate was found. Add the one the publisher gave you, in PEM format."
@@ -8573,7 +8573,7 @@ msgstr "без ограничений"
 #: src/desktop/SavesStatus.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
-msgstr "Без ограничений"
+msgstr "Без лимита"
 
 #: src/settings/ServerSections.tsx
 msgid "No limits of its own yet"
@@ -8653,7 +8653,7 @@ msgstr "Правил пока нет."
 
 #: src/settings/I2pCard.tsx
 msgid "No running torrents use I2P. apitorrent will connect to the router when one does."
-msgstr "Ни один запущенный торрент не использует I2P. apitorrent подключится к маршрутизатору, когда такой появится."
+msgstr "Ни один запущенный торрент не использует I2P. apitorrent подключится к роутеру, когда такой появится."
 
 #: src/settings/RestoreBackup.tsx
 msgid "No saved filters, library folders, or history to add"
@@ -8753,7 +8753,7 @@ msgstr "Нет элементов списка корзины для восст�
 
 #: src/rules/CleanupEditor.tsx
 msgid "No upload for {input} hours of seeding"
-msgstr "Без отдачи за {input} ч раздачи"
+msgstr "Без отдачи {input} ч раздачи"
 
 #: src/rules/cleanup.ts
 msgid "no upload for {time}"
@@ -8761,7 +8761,7 @@ msgstr "без отдачи {time}"
 
 #: src/rules/CleanupEditor.tsx
 msgid "No upload for this many hours of seeding"
-msgstr "Без отдачи за столько часов раздачи"
+msgstr "Без отдачи столько часов раздачи"
 
 #: src/auth/flow.ts
 msgid "No Usenet server is set up. An admin can add one in Settings → Transfers."
@@ -9271,7 +9271,7 @@ msgstr "Пользователями управляет только админ�
 
 #: src/spaces/SpacesPage.tsx
 msgid "Only a server admin or a space's admins manage spaces."
-msgstr "Пространствами управляют только администратор сервера и администраторы пространств."
+msgstr "Пространствами управляют только администратор сервера и администраторы пространства."
 
 #: src/rules/ChannelsSection.tsx
 msgid "Only an admin can publish channels and subscribe to other servers."
@@ -9392,7 +9392,7 @@ msgstr "Открытые файлы"
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Open focused torrent in a window"
-msgstr "Открыть торрент в фокусе в отдельном окне"
+msgstr "Открыть текущий торрент в отдельном окне"
 
 #: src/components/CopyableValue.tsx
 msgid "Open folder"
@@ -10327,7 +10327,7 @@ msgstr "рейтинг {ratio}"
 
 #: src/components/SeedLimitsFields.tsx
 msgid "Ratio <0>(0 is none)</0>"
-msgstr "Рейтинг <0>(0 — нет)</0>"
+msgstr "Рейтинг <0>(0 — без лимита)</0>"
 
 #: src/rules/CleanupEditor.tsx
 msgid "Ratio of at least"
@@ -11032,7 +11032,7 @@ msgstr "Правый клик"
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Right-click a peer for actions"
-msgstr "Щёлкните пира правой кнопкой, чтобы открыть действия"
+msgstr "Щёлкните по пиру правой кнопкой, чтобы открыть действия"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Role"
@@ -11057,11 +11057,11 @@ msgstr "Проброс на роутере"
 
 #: src/settings/I2pCard.tsx
 msgid "Router host"
-msgstr "Хост маршрутизатора"
+msgstr "Хост роутера"
 
 #: src/settings/I2pCard.tsx
 msgid "Router port"
-msgstr "Порт маршрутизатора"
+msgstr "Порт роутера"
 
 #: src/components/reachability.ts
 msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
@@ -11203,7 +11203,7 @@ msgstr "Сохранить и запустить"
 
 #: src/settings/SettingsPage.tsx
 msgid "Save and leave"
-msgstr "Сохранить и выйти"
+msgstr "Сохранить и уйти"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Save and turn on"
@@ -11228,7 +11228,7 @@ msgstr "Сохранить данные для входа на {host}"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Save files to this device"
-msgstr "Сохранить файлы на это устройство"
+msgstr "Сохранить на устройство"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Save first to use the new limits"
@@ -11409,7 +11409,7 @@ msgstr "Поиск недоступен: {sourcesError}"
 
 #: src/App.tsx
 msgid "Search names, labels, tags… (/)"
-msgstr "Поиск по названиям, меткам, тегам… (/)"
+msgstr "Поиск: названия, метки, теги… (/)"
 
 #: src/App.tsx
 msgid "Search torrents"
@@ -11508,7 +11508,7 @@ msgstr "Одновременных раздач"
 
 #: src/components/SeedLimitsFields.tsx
 msgid "Seeding hours <0>(0 is none)</0>"
-msgstr "Часы раздачи <0>(0 — нет)</0>"
+msgstr "Часы раздачи <0>(0 — без лимита)</0>"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -11570,7 +11570,7 @@ msgstr "Выбрать только {count, plural, one {# торрент} few {
 
 #: src/components/BulkEdit.tsx
 msgid "Select the failed ones"
-msgstr "Выбрать те, где не удалось"
+msgstr "Выбрать неудавшиеся"
 
 #: src/settings/OtherSections.tsx
 msgid "Selecting torrents"
@@ -12040,7 +12040,7 @@ msgstr "Войти с паролем"
 
 #: src/auth/LoginPage.tsx
 msgid "Sign in with your password"
-msgstr "Войти со своим паролем"
+msgstr "Войти с паролем"
 
 #: src/auth/AccountPage.tsx
 msgid "Sign out"
@@ -12398,7 +12398,7 @@ msgstr "Когда всё будет готово, начать раздачу �
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Start the running ones here"
-msgstr "Запустить здесь работающие"
+msgstr "Запустить здесь активные"
 
 #: src/plugins/settingsSchema.ts
 msgid "start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits"
@@ -12792,7 +12792,7 @@ msgstr "Эта папка находится вне корневых папок 
 
 #: src/settings/McpCard.tsx
 msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
-msgstr "Адрес: <0>{address}</0>. Каждый создаёт токен для ИИ-помощника на своей странице «Учётная запись», в разделе «Токены API»."
+msgstr "Адрес: <0>{address}</0>. Каждый создаёт токен для ИИ-ассистента на своей странице «Учётная запись», в разделе «Токены API»."
 
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
@@ -12964,7 +12964,7 @@ msgstr "только рукопожатие, если пир это допуск
 
 #: src/settings/I2pCard.tsx
 msgid "The host name or IP address of the router's SAM interface"
-msgstr "Имя хоста или IP-адрес интерфейса SAM маршрутизатора"
+msgstr "Имя хоста или IP-адрес интерфейса SAM роутера"
 
 #: src/settings/routes.ts
 msgid "The I2P router at {where} can't be used: {reason}."
@@ -13436,7 +13436,7 @@ msgstr "Этот адрес работает"
 
 #: src/settings/MakeBackup.tsx
 msgid "This also leaves out users, sessions, API tokens, the sign-in log, plugin settings and data, and the certificates and private keys of SSL torrents. Torrents from private trackers come back paused until you enter their tracker passkeys again."
-msgstr "Также не будут включены пользователи, сеансы, токены API, журнал входов, настройки и данные плагинов, а также сертификаты и закрытые ключи SSL-торрентов. Торренты с приватных трекеров будут приостановлены, пока вы снова не введёте их пасскеи."
+msgstr "Также не будут включены пользователи, сеансы, токены API, журнал входов, настройки и данные плагинов, сертификаты и закрытые ключи SSL-торрентов. При восстановлении торренты с приватных трекеров будут приостановлены, пока вы снова не введёте их пасскеи."
 
 #: src/auth/AccountPage.tsx
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
@@ -13622,7 +13622,7 @@ msgstr "Восстанавливается только список, без с�
 
 #: src/settings/I2pCard.tsx
 msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic."
-msgstr "Этот маршрутизатор работает не на том же компьютере, что apitorrent. Соединение с ним не шифруется, поэтому ваш трафик I2P виден всем в сети между ними."
+msgstr "Этот роутер работает не на том же компьютере, что apitorrent. Соединение с ним не шифруется, поэтому ваш трафик I2P виден всем в сети между ними."
 
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
@@ -14572,7 +14572,7 @@ msgstr "Использовать этот сервер"
 
 #: src/settings/McpCard.tsx
 msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
-msgstr "Используйте адрес своего сервера с <0>/mcp</0> на конце. Каждый создаёт токен для ИИ-помощника на своей странице «Учётная запись», в разделе «Токены API»."
+msgstr "Используйте адрес своего сервера с <0>/mcp</0> на конце. Каждый создаёт токен для ИИ-ассистента на своей странице «Учётная запись», в разделе «Токены API»."
 
 #: src/components/StorageStatus.tsx
 msgid "Used"
@@ -14794,7 +14794,7 @@ msgstr "Ожидает распаковки"
 
 #: src/components/library.ts
 msgid "Waiting to be walked."
-msgstr "Ожидает просмотра."
+msgstr "Ожидает сканирования."
 
 #: src/components/addPeersModel.ts
 msgid "Waiting until the torrent starts"
@@ -14967,7 +14967,7 @@ msgstr "Что с ними делать"
 
 #: src/components/CreateTorrent.tsx
 msgid "What to share"
-msgstr "Чем поделиться"
+msgstr "Что раздать"
 
 #: src/settings/MediaCards.tsx
 msgid "What TVs call this server"
@@ -14997,7 +14997,7 @@ msgstr "Когда начинается воспроизведение филь�
 
 #: src/settings/model.ts
 msgid "When a finished torrent has shared enough"
-msgstr "Когда завершённый торрент роздан достаточно"
+msgstr "Когда завершённый торрент отдал достаточно"
 
 #: src/rules/RuleEditor.tsx
 msgid "When a newer release replaces one"
@@ -15312,7 +15312,7 @@ msgstr "Вы одобряете, с какими адресами плагин �
 
 #: src/components/addPeersModel.ts
 msgid "You can add up to {max} peers at a time."
-msgstr "За один раз можно добавить пиров: не более {max}."
+msgstr "За один раз можно добавить не более {max} пиров."
 
 #: src/components/CrossSeedDialog.tsx
 msgid "You can search for it again after {time}."
@@ -15344,7 +15344,7 @@ msgstr "Приложение направило вас сюда, чтобы во
 
 #: src/settings/McpCard.tsx
 msgid "Your assistant connects to <0>{address}</0> with this token."
-msgstr "Ваш помощник подключается к <0>{address}</0> с этим токеном."
+msgstr "Ваш ассистент подключается к <0>{address}</0> с этим токеном."
 
 #: src/auth/AccountPage.tsx
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."

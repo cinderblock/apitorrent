@@ -58,13 +58,15 @@ In Arabic the whole interface is mirrored, and in every language a name in Arabi
 reordering the text around it. To keep that working ([`web/src/i18n/direction.ts`](../web/src/i18n/direction.ts)):
 
 - In CSS, say `start` and `end`, not `left` and `right`: `margin-inline-start`, `inset-inline-end`, `text-align: end`.
-  Multiply a sideways `translateX`, shadow, or gradient angle by `var(--dir)`.
+  Multiply a sideways `translateX`, shadow, or gradient angle by `var(--dir)`, which is 1 from left to right and -1 from
+  right to left. A diagonal gradient would also flip top to bottom, so write its angle for each direction.
 - Give an element that shows a name `dir="auto"`, or put the name in `<bdi>` when other text is beside it. Paths,
   addresses, and hashes get `dir="ltr"`; `<code>` has it already.
 - Values in a translated message are taken care of, and so are terms such as `.torrent`, `--flag`, and `/srv/media` in an
-  Arabic one: translators type no direction marks. In text joined without one, use `isolate(name)`.
-- Use `forwardArrow()` and `backArrow()` for arrows between things, and the `mirrored` class for an icon that points
-  sideways.
+  Arabic one: translators type no direction marks. In text put together without a translated message, such as
+  `names.join(", ")`, use `isolate(name)` for each name and `ltr(text)` for an amount with its unit.
+- Use `forwardArrow()` and `backArrow()` for arrows between things, and the `mirrored` class for an icon that points the way
+  one reads: a chevron, or the arrow of a link that leads elsewhere. Play, fast-forward, and refresh stay as they are.
 - Charts and the piece map run from left to right in every language.
 
 Then look at the page in Arabic. A test (`bun test`) fails on `left` and `right` in a stylesheet, unless the line says
