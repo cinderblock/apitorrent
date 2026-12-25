@@ -254,7 +254,7 @@ async fn provider(
             .any(|w| w.to_string().contains("publish DNS records")),
         "{wants:?}"
     );
-    host.approve("cloudflare-dns".into(), "1.0.1".into())
+    host.approve("cloudflare-dns".into(), "1.1.0".into())
         .await
         .unwrap();
     host.set_settings(

@@ -374,6 +374,10 @@ msgstr "{id} 的磁力链接无法使用"
 msgid "a magnet link was too long to use"
 msgstr "磁力链接过长，无法使用"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a message goes to between 1 and {most} addresses"
+msgstr "一封邮件只能发给 1 到 {most} 个地址"
+
 #: crates/apitorrent-core/src/automation/matcher.rs
 msgid "a metadata condition has no field"
 msgstr "元数据条件没有字段"
@@ -538,6 +542,10 @@ msgstr "空间短名称为 1 到 40 个小写字母、数字和连字符"
 #: crates/apitorrent-types/src/share.rs
 msgid "a storage root takes at most {most} locators"
 msgstr "每个存储根目录最多 {most} 个位置"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a subject is one line of at most {most} characters"
+msgstr "主题只能有一行，最多 {most} 个字符"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "a subscription's name must be 1 to 200 characters"
@@ -1327,6 +1335,10 @@ msgstr "无法校验文件"
 #: crates/apitorrent-server/src/plugin_credentials.rs
 msgid "could not check the token"
 msgstr "无法检查令牌"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "could not connect to port {port}: {problem}"
+msgstr "无法连接到端口 {port}：{problem}"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "could not create space {space}"
@@ -2470,6 +2482,7 @@ msgstr "拒绝了该登录"
 
 #: crates/apitorrent-core/src/search.rs
 #: crates/apitorrent-plugins/src/search.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 msgid "it took longer than {seconds} seconds"
 msgstr "用时超过 {seconds} 秒"
 
@@ -3165,6 +3178,7 @@ msgstr "没有可用于监听节点的地址"
 msgid "no addresses for the name servers of {target}: {names}"
 msgstr "{target} 的名称服务器没有地址：{names}"
 
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer"
 msgstr "没有响应"
@@ -3216,6 +3230,10 @@ msgstr "没有下载 {id}"
 #: crates/apitorrent-cli/src/show.rs
 msgid "No downloads."
 msgstr "没有下载。"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "no encrypted connection"
+msgstr "没有加密连接"
 
 #: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
@@ -4838,6 +4856,7 @@ msgid "the connection to the server broke off"
 msgstr "与服务器的连接中断"
 
 #: crates/apitorrent-import/src/machine.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the connection was lost"
 msgstr "连接已断开"
@@ -5238,6 +5257,10 @@ msgstr "磁力链接没有信息哈希"
 msgid "the magnet link has no v1 info-hash"
 msgstr "磁力链接没有 v1 信息哈希"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the mail server must be a host name, such as smtp.example.com, or an IP address, optionally with a port"
+msgstr "邮件服务器必须是主机名（如 smtp.example.com）或 IP 地址，可以带端口"
+
 #: crates/apitorrent-update/src/manifest.rs
 msgid "the manifest has no build for {target}"
 msgstr "清单中没有适用于 {target} 的构建"
@@ -5605,6 +5628,10 @@ msgstr "只读文件夹必须是完整路径：{path}"
 msgid "the read-only folder needs a path"
 msgstr "只读文件夹需要路径"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the recipient `{address}` isn't an email address"
+msgstr "收件人 `{address}` 不是电子邮件地址"
+
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "the Recycle Bin of {drive} is set to delete files at once"
 msgstr "{drive} 的回收站设置为立即删除文件"
@@ -5653,9 +5680,17 @@ msgstr "保存路径 `{path}` 必须是绝对路径，或相对于下载目录�
 msgid "the search isn't one a player would send"
 msgstr "这不是播放器会发送的搜索"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the sender `{address}` isn't an email address"
+msgstr "发件人 `{address}` 不是电子邮件地址"
+
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server allows no more connections"
 msgstr "服务器不允许更多连接"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server answered"
+msgstr "服务器回应"
 
 #: crates/apitorrent-core/src/blocklist.rs
 #: crates/apitorrent-fetch/src/http.rs
@@ -5715,6 +5750,10 @@ msgstr "服务器不接受该令牌：必须是用于播放媒体的令牌"
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't answer"
 msgstr "服务器没有响应"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
+msgstr "服务器不提供 STARTTLS，而邮件绝不会以未加密方式发送"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
@@ -5825,6 +5864,10 @@ msgstr "服务器的密钥（{key}）不是固定的密钥，其证书也不受�
 msgid "the server's key isn't the one the pairing code names"
 msgstr "服务器的密钥与配对码对应的密钥不符"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server's name wasn't found"
+msgstr "找不到该服务器名"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's name. Default: the one other commands use."
 msgstr "服务器的名称。默认：其他命令使用的服务器。"
@@ -5908,6 +5951,10 @@ msgstr "标签“{tag}”中包含逗号"
 #: crates/apitorrent-types/src/tags.rs
 msgid "the tag \"{tag}\" has a control character in it"
 msgstr "标签“{tag}”中包含控制字符"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the text is over {most} bytes"
+msgstr "文本超过 {most} 字节"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "the throttle group {name}"
@@ -6114,6 +6161,14 @@ msgstr "名为“{name}”的文件过多"
 msgid "there can be at most {most} Usenet servers"
 msgstr "最多可有 {most} 个 Usenet 服务器"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a password but no username"
+msgstr "有密码，但没有用户名"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a username but no password"
+msgstr "有用户名，但没有密码"
+
 #: crates/apitorrent-core/src/rename.rs
 msgid "there is already a file or folder at `{to}`"
 msgstr "`{to}` 处已有文件或文件夹"
@@ -6316,6 +6371,10 @@ msgstr "缺少：{option}"
 msgid "this is our own address"
 msgstr "这是本机自己的地址"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "this isn't a mail server"
+msgstr "这不是邮件服务器"
+
 #: crates/apitorrent-core/src/lib.rs
 msgid "this isn't a torrent that can be used: {why}"
 msgstr "此种子无法使用：{why}"
@@ -6498,6 +6557,10 @@ msgstr "连接超时"
 #: crates/apitorrent-server/src/lib.rs
 msgid "TLS"
 msgstr "TLS"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "TLS could not be set up"
+msgstr "无法建立 TLS 连接"
 
 #: crates/apitorrent-engine/src/ssl/stream.rs
 msgid "TLS handshake failed"
@@ -7388,6 +7451,10 @@ msgstr "{name} 重复列出"
 msgid "{name} is too large for a backup"
 msgstr "{name} 过大，无法放入备份"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} isn't a server name"
+msgstr "{name} 不是服务器名"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "{name} isn't a server you signed in to before, nor an address such as https://torrents.example.com"
 msgstr "{name} 既不是以前登录过的服务器，也不是 https://torrents.example.com 这样的地址"
@@ -7399,6 +7466,10 @@ msgstr "{name} 不是种子，而此操作仅适用于种子"
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} isn't finished: wait for it, or leave it out"
 msgstr "{name} 尚未完成：请等待其完成，或将其去掉"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} resolves only to local or private addresses; give a server on your own network by its IP address"
+msgstr "{name} 只解析到本地或私有地址；自己网络中的服务器请填写 IP 地址"
 
 #: crates/apitorrent-plugin-api/src/schema.rs
 msgid "{name}: allows at most {max, plural, one {# character} other {# characters}}"

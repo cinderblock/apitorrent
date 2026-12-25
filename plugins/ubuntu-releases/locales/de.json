@@ -8,5 +8,6 @@
   "Label (direct adds)": "Label (bei direktem Hinzufügen)",
   "Folder, relative to the download directory (direct adds)": "Ordner, relativ zum Downloadverzeichnis (bei direktem Hinzufügen)",
   "Add paused (direct adds)": "Pausiert hinzufügen (bei direktem Hinzufügen)",
-  "Check every (hours)": "Prüfen alle (Stunden)"
+  "Check every (hours)": "Prüfen alle (Stunden)",
+  "{host} answered {status}": "{host} antwortete mit {status}"
 }

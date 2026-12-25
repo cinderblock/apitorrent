@@ -4,5 +4,9 @@
   "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "Токен API (Zone > DNS > Edit и Zone > Zone > Read, только для этой зоны)",
   "Zone ID (leave empty to find the zone from the name)": "ID зоны (оставьте пустым, чтобы определить зону по имени)",
   "TTL of the records, in seconds": "TTL записей, в секундах",
-  "API address (change it only to test against a mock)": "Адрес API (меняйте только для проверки на имитации сервера)"
+  "API address (change it only to test against a mock)": "Адрес API (меняйте только для проверки на имитации сервера)",
+  "no API token is set in the plugin's settings": "в настройках плагина не задан токен API",
+  "Cloudflare answered {request} with HTTP {status} and no JSON": "Cloudflare ответил на запрос {request} кодом HTTP {status} без JSON",
+  "Cloudflare refused {request}": "Cloudflare отклонил запрос {request}",
+  "no Cloudflare zone this token can see holds {domain}; set the zone ID, or give the token Zone > Zone > Read": "среди зон Cloudflare, доступных этому токену, нет зоны для {domain}; укажите ID зоны или дайте токену право Zone > Zone > Read"
 }

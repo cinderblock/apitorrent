@@ -184,7 +184,7 @@ async fn a_tracker_link_adds_a_torrent_the_server_fetches() {
     hc.credentials = plugin_credentials(&mode);
     let host = PluginHost::start(hc, CorePluginApi::new(core.clone())).unwrap();
     host.install(bundle).await.unwrap();
-    host.approve("remote-add".into(), "1.0.1".into())
+    host.approve("remote-add".into(), "1.1.0".into())
         .await
         .unwrap();
     host.set_settings(

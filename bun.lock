@@ -17,7 +17,7 @@
     },
     "packages/plugin-sdk": {
       "name": "@apitorrent/plugin-sdk",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "bin": {
         "apitorrent-plugin-build": "./src/build.ts",
       },
@@ -28,7 +28,7 @@
     },
     "plugins/cloudflare-dns": {
       "name": "@apitorrent/plugin-cloudflare-dns",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -39,7 +39,7 @@
     },
     "plugins/notifications": {
       "name": "@apitorrent/plugin-notifications",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -61,7 +61,7 @@
     },
     "plugins/remote-add": {
       "name": "@apitorrent/plugin-remote-add",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -72,7 +72,7 @@
     },
     "plugins/rss": {
       "name": "@apitorrent/plugin-rss",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -94,7 +94,7 @@
     },
     "plugins/torznab": {
       "name": "@apitorrent/plugin-torznab",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -105,7 +105,7 @@
     },
     "plugins/ubuntu-releases": {
       "name": "@apitorrent/plugin-ubuntu-releases",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },

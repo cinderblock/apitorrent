@@ -648,6 +648,7 @@ impl PluginHost {
             store_key: key.clone(),
             version: version.clone(),
             caps,
+            manifest: manifest.clone(),
             reach: reach.clone(),
             settings,
             app,
@@ -1181,7 +1182,7 @@ impl PluginHost {
         let run = self.running(&self.key_for(id, req.space))?;
         let (reply, rx) = oneshot::channel();
         run.tx
-            .send(HostMsg::Http(req, reply))
+            .send(HostMsg::Http(req, apitorrent_text::current(), reply))
             .map_err(|_| not_running())?;
         match tokio::time::timeout(self.inner.config.http_timeout, rx).await {
             Err(_) => Err(PluginError::Timeout),

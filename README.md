@@ -635,8 +635,8 @@ img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=im
 
 Approve and enable `notifications` on the Plugins page, open its settings, fill in the
 services you want, save, and press **Send a test**. Choose which events to hear about:
-added, finished, or an error, for torrents and for other downloads. In another space, switch to it first: each has its own
-settings.
+added, finished, or an error, for torrents and for other downloads. The messages are in English until you pick another
+**Message language**. In another space, switch to it first: each has its own settings.
 
 - **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
   and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is

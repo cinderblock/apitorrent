@@ -13,5 +13,11 @@
   "Add items directly (off: only offer them to rules)": "Добавлять записи напрямую (выключено: только предлагать их правилам)",
   "Check every (minutes)": "Интервал проверки (мин)",
   "Add items already in a feed when it is added (otherwise only new ones)": "Добавлять записи, которые уже есть в ленте при её добавлении (иначе только новые)",
-  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Другие хосты, с которых можно скачивать файлы .torrent (URL или хост, например *.example.org)"
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Другие хосты, с которых можно скачивать файлы .torrent (URL или хост, например *.example.org)",
+  "a JSON feed needs an items list": "в ленте JSON должен быть список «items»",
+  "not an RSS, Atom, or JSON feed": "это не лента RSS, Atom или JSON",
+  "not an RSS, Atom, or JSON feed (it starts with {element})": "это не лента RSS, Atom или JSON (начинается с {element})",
+  "the include filter isn't a valid regular expression": "фильтр включения — недопустимое регулярное выражение",
+  "the exclude filter isn't a valid regular expression": "фильтр исключения — недопустимое регулярное выражение",
+  "the feed answered {status}": "лента ответила кодом {status}"
 }

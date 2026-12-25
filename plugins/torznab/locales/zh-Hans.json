@@ -10,5 +10,18 @@
   "API key": "API 密钥",
   "Categories": "分类",
   "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "分类编号，用逗号分隔，例如 2000,5000。留空则搜索所有分类。",
-  "Enabled": "启用"
+  "Enabled": "启用",
+  "its URL has a password in it, which isn't supported": "URL 中含有密码，不支持这种写法",
+  "its URL has the API key in it: take it out, and enter it as the API key": "URL 中含有 API 密钥：请将其移除，并填写到 API 密钥一栏",
+  "its categories must be numbers, separated by commas": "分类必须是以逗号分隔的数字",
+  "it didn't accept the API key": "API 密钥未被接受",
+  "it has nothing at this URL: check that it is an indexer's Torznab or Newznab URL": "此 URL 没有任何内容：请检查它是否为索引站的 Torznab 或 Newznab URL",
+  "it had too many requests: try again later": "请求过多：请稍后重试",
+  "it answered HTTP {status}": "返回 HTTP {status}",
+  "it didn't answer within {seconds} seconds": "{seconds} 秒内没有响应",
+  "its answer is too large": "响应过大",
+  "it was just removed from the settings": "刚刚从设置中移除",
+  "it says": "返回消息",
+  "it answered with error {code}": "返回错误 {code}",
+  "it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL": "响应不符合 Torznab 或 Newznab 格式：请检查 URL 是否为索引站的 Torznab 或 Newznab URL"
 }

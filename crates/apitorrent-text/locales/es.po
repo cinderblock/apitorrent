@@ -374,6 +374,10 @@ msgstr "no se puede usar un enlace magnet de {id}"
 msgid "a magnet link was too long to use"
 msgstr "un enlace magnet era demasiado largo para usarlo"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a message goes to between 1 and {most} addresses"
+msgstr "un mensaje se envía a entre 1 y {most} direcciones"
+
 #: crates/apitorrent-core/src/automation/matcher.rs
 msgid "a metadata condition has no field"
 msgstr "una condición de metadatos no tiene campo"
@@ -538,6 +542,10 @@ msgstr "el slug de un espacio tiene de 1 a 40 letras minúsculas, dígitos y gui
 #: crates/apitorrent-types/src/share.rs
 msgid "a storage root takes at most {most} locators"
 msgstr "una raíz de almacenamiento admite como máximo {most} localizadores"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a subject is one line of at most {most} characters"
+msgstr "un asunto es una sola línea de {most} caracteres como máximo"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "a subscription's name must be 1 to 200 characters"
@@ -1327,6 +1335,10 @@ msgstr "no se pudieron verificar los archivos"
 #: crates/apitorrent-server/src/plugin_credentials.rs
 msgid "could not check the token"
 msgstr "no se pudo comprobar el token"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "could not connect to port {port}: {problem}"
+msgstr "no se pudo conectar al puerto {port}: {problem}"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "could not create space {space}"
@@ -2470,6 +2482,7 @@ msgstr "rechazó ese inicio de sesión"
 
 #: crates/apitorrent-core/src/search.rs
 #: crates/apitorrent-plugins/src/search.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 msgid "it took longer than {seconds} seconds"
 msgstr "tardó más de {seconds} segundos"
 
@@ -3165,6 +3178,7 @@ msgstr "no hay ninguna dirección en la que escuchar a los pares"
 msgid "no addresses for the name servers of {target}: {names}"
 msgstr "no hay direcciones de los servidores de nombres de {target}: {names}"
 
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer"
 msgstr "sin respuesta"
@@ -3216,6 +3230,10 @@ msgstr "no hay ninguna descarga {id}"
 #: crates/apitorrent-cli/src/show.rs
 msgid "No downloads."
 msgstr "No hay descargas."
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "no encrypted connection"
+msgstr "sin conexión cifrada"
 
 #: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
@@ -4838,6 +4856,7 @@ msgid "the connection to the server broke off"
 msgstr "la conexión con el servidor se interrumpió"
 
 #: crates/apitorrent-import/src/machine.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the connection was lost"
 msgstr "se perdió la conexión"
@@ -5238,6 +5257,10 @@ msgstr "el enlace magnet no tiene info-hash"
 msgid "the magnet link has no v1 info-hash"
 msgstr "el enlace magnet no tiene info-hash v1"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the mail server must be a host name, such as smtp.example.com, or an IP address, optionally with a port"
+msgstr "el servidor de correo debe ser un nombre de host, como smtp.example.com, o una dirección IP, con un puerto opcional"
+
 #: crates/apitorrent-update/src/manifest.rs
 msgid "the manifest has no build for {target}"
 msgstr "el manifiesto no tiene ninguna compilación para {target}"
@@ -5605,6 +5628,10 @@ msgstr "la carpeta de solo lectura debe ser una ruta completa: {path}"
 msgid "the read-only folder needs a path"
 msgstr "la carpeta de solo lectura necesita una ruta"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the recipient `{address}` isn't an email address"
+msgstr "el destinatario `{address}` no es una dirección de correo"
+
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "the Recycle Bin of {drive} is set to delete files at once"
 msgstr "la Papelera de reciclaje de {drive} está configurada para eliminar los archivos de inmediato"
@@ -5653,9 +5680,17 @@ msgstr "la ruta de guardado `{path}` debe ser absoluta, o relativa al directorio
 msgid "the search isn't one a player would send"
 msgstr "la búsqueda no es como las que enviaría un reproductor"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the sender `{address}` isn't an email address"
+msgstr "el remitente `{address}` no es una dirección de correo"
+
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server allows no more connections"
 msgstr "el servidor no permite más conexiones"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server answered"
+msgstr "el servidor respondió"
 
 #: crates/apitorrent-core/src/blocklist.rs
 #: crates/apitorrent-fetch/src/http.rs
@@ -5715,6 +5750,10 @@ msgstr "el servidor no acepta el token: tiene que ser uno para reproducir conten
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't answer"
 msgstr "el servidor no responde"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
+msgstr "el servidor no ofrece STARTTLS, y el correo nunca se envía sin cifrar"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
@@ -5825,6 +5864,10 @@ msgstr "la clave del servidor ({key}) no es la clave fijada, y su certificado ta
 msgid "the server's key isn't the one the pairing code names"
 msgstr "la clave del servidor no es la que indica el código de vinculación"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server's name wasn't found"
+msgstr "no se encontró el nombre del servidor"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's name. Default: the one other commands use."
 msgstr "El nombre del servidor. Valor predeterminado: el que usan los demás comandos."
@@ -5908,6 +5951,10 @@ msgstr "la etiqueta “{tag}” contiene una coma"
 #: crates/apitorrent-types/src/tags.rs
 msgid "the tag \"{tag}\" has a control character in it"
 msgstr "la etiqueta “{tag}” contiene un carácter de control"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the text is over {most} bytes"
+msgstr "el texto supera los {most} bytes"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "the throttle group {name}"
@@ -6114,6 +6161,14 @@ msgstr "hay demasiados archivos llamados “{name}”"
 msgid "there can be at most {most} Usenet servers"
 msgstr "puede haber como máximo {most} servidores de Usenet"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a password but no username"
+msgstr "hay una contraseña, pero no un nombre de usuario"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a username but no password"
+msgstr "hay un nombre de usuario, pero no una contraseña"
+
 #: crates/apitorrent-core/src/rename.rs
 msgid "there is already a file or folder at `{to}`"
 msgstr "ya hay un archivo o una carpeta en `{to}`"
@@ -6316,6 +6371,10 @@ msgstr "falta indicar: {option}"
 msgid "this is our own address"
 msgstr "esta es nuestra propia dirección"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "this isn't a mail server"
+msgstr "no es un servidor de correo"
+
 #: crates/apitorrent-core/src/lib.rs
 msgid "this isn't a torrent that can be used: {why}"
 msgstr "este torrent no se puede usar: {why}"
@@ -6498,6 +6557,10 @@ msgstr "se agotó el tiempo de conexión"
 #: crates/apitorrent-server/src/lib.rs
 msgid "TLS"
 msgstr "TLS"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "TLS could not be set up"
+msgstr "no se pudo establecer TLS"
 
 #: crates/apitorrent-engine/src/ssl/stream.rs
 msgid "TLS handshake failed"
@@ -7388,6 +7451,10 @@ msgstr "{name} aparece dos veces en la lista"
 msgid "{name} is too large for a backup"
 msgstr "{name} es demasiado grande para una copia de seguridad"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} isn't a server name"
+msgstr "{name} no es un nombre de servidor"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "{name} isn't a server you signed in to before, nor an address such as https://torrents.example.com"
 msgstr "{name} no es un servidor en el que ya se inició sesión, ni una dirección como https://torrents.example.com"
@@ -7399,6 +7466,10 @@ msgstr "{name} no es un torrent, y esto es solo para torrents"
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} isn't finished: wait for it, or leave it out"
 msgstr "{name} no ha terminado: hay que esperar, o dejarlo fuera"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} resolves only to local or private addresses; give a server on your own network by its IP address"
+msgstr "{name} solo resuelve a direcciones locales o privadas; indicar un servidor de la propia red por su dirección IP"
 
 #: crates/apitorrent-plugin-api/src/schema.rs
 msgid "{name}: allows at most {max, plural, one {# character} other {# characters}}"

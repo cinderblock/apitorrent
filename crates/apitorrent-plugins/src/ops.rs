@@ -8,7 +8,7 @@
 //! Structured data crosses as JSON strings rather than through `serde_v8`, so 64-bit
 //! numbers arrive as plain numbers and the wire shape is exactly the API's JSON.
 
-use apitorrent_text::{Text, text};
+use apitorrent_text::{DETAIL, Language, Text, storing, text, with_language};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -24,7 +24,8 @@ use tokio::task::AbortHandle;
 
 use apitorrent_plugin_api::{
     AppApi, AppError, DownloadControl, PluginApiScope, PluginCaller, PluginCapabilities,
-    PluginError, PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
+    PluginError, PluginHttpResponse, PluginLogLevel, PluginManifest, PluginRole, TorrentControl,
+    VerifiedToken,
 };
 use apitorrent_types::downloads::AddDownloadRequest;
 use apitorrent_types::tags::TagEdit;
@@ -52,6 +53,8 @@ pub(crate) struct PluginCtx {
     pub store_key: String,
     pub version: String,
     pub caps: PluginCapabilities,
+    /// For the translations in it.
+    pub manifest: Arc<PluginManifest>,
     /// The manifest's grants plus those from settings; replaced when settings change.
     pub reach: Arc<std::sync::RwLock<crate::Reach>>,
     /// Settings with defaults filled in, as of the start of the run.
@@ -69,6 +72,15 @@ pub(crate) struct PluginCtx {
     pub tx: mpsc::UnboundedSender<HostMsg>,
     pub inbox: mpsc::UnboundedReceiver<HostMsg>,
     pub run: Arc<RunShared>,
+}
+
+impl PluginCtx {
+    /// A text the plugin wrote (the SDK's `Text`), if `json` is one, with its translations.
+    fn text(&self, json: &serde_json::Value, hide: &dyn Fn(&str) -> String) -> Option<Text> {
+        let all = &self.manifest.translations;
+        let said = |l: Language, english: &str| all.get(l.tag())?.get(english).cloned();
+        Text::from_plugin(json, &said, hide)
+    }
 }
 
 impl std::fmt::Debug for PluginCtx {
@@ -162,6 +174,8 @@ deno_core::extension!(
         op_at_reply_role,
         op_at_reply_error,
         op_at_settings,
+        op_at_translate,
+        op_at_event_in,
         op_at_kv_get,
         op_at_kv_set,
         op_at_kv_delete,
@@ -291,6 +305,8 @@ enum AppResult<T> {
         ok: bool,
         code: String,
         message: Text,
+        /// The message with its parts, which the plugin can have in any language.
+        text: String,
     },
 }
 
@@ -301,6 +317,7 @@ impl<T> From<Result<T, AppError>> for AppResult<T> {
             Err(e) => Self::Err {
                 ok: false,
                 code: e.code,
+                text: e.message.to_stored(),
                 message: e.message,
             },
         }
@@ -366,6 +383,8 @@ fn op_at_stopped(state: &mut OpState) {
 enum ToJs {
     Event {
         event: Box<apitorrent_plugin_api::AppEvent>,
+        /// The event with the parts of its texts, for `op_at_event_in`, when it has any.
+        stored: Option<String>,
     },
     Schedule {
         name: String,
@@ -378,6 +397,7 @@ enum ToJs {
         url: String,
         headers: Vec<(String, String)>,
         caller: Option<PluginCaller>,
+        language: Option<&'static str>,
     },
     Role {
         id: u32,
@@ -415,9 +435,13 @@ async fn op_at_next(state: Rc<RefCell<OpState>>) -> Result<Option<Next>, JsError
         id
     };
     let (msg, body) = match msg {
-        HostMsg::Event(event) => (ToJs::Event { event }, None),
+        HostMsg::Event(event) => {
+            let stored = storing(|| to_json(&event))?;
+            let stored = (stored != to_json(&event)?).then_some(stored);
+            (ToJs::Event { event, stored }, None)
+        }
         HostMsg::Schedule(name) => (ToJs::Schedule { name }, None),
-        HostMsg::Http(req, reply) => {
+        HostMsg::Http(req, language, reply) => {
             let id = add(Reply::Http(reply));
             (
                 ToJs::Http {
@@ -427,6 +451,7 @@ async fn op_at_next(state: Rc<RefCell<OpState>>) -> Result<Option<Next>, JsError
                     url: req.url,
                     headers: req.headers,
                     caller: req.caller,
+                    language: language.map(Language::tag),
                 },
                 Some(req.body),
             )
@@ -490,18 +515,69 @@ fn op_at_reply_role(state: &mut OpState, #[smi] id: u32, #[string] value: &str) 
 }
 
 #[op2(fast)]
-fn op_at_reply_error(state: &mut OpState, #[smi] id: u32, #[string] message: &str) {
+fn op_at_reply_error(
+    state: &mut OpState,
+    #[smi] id: u32,
+    #[string] message: &str,
+    #[string] written: &str,
+) {
+    let c = ctx(state);
     // Its caller sees this, and a plugin may have put a key in it, such as one in a URL.
-    let message = &ctx(state).logs.scrub(message);
+    let hide = |s: &str| c.logs.scrub(s);
+    let written = serde_json::from_str(written)
+        .ok()
+        .and_then(|json| c.text(&json, &hide));
+    let why = written.unwrap_or_else(|| Text::raw(hide(message)));
     match state.borrow_mut::<Replies>().pending.remove(&id) {
         Some(Reply::Http(tx)) => {
-            let _ = tx.send(Err(PluginError::Internal(Text::raw(message))));
+            let _ = tx.send(Err(PluginError::Internal(why)));
         }
         Some(Reply::Role(tx)) => {
-            let _ = tx.send(Err(Text::raw(message)));
+            let _ = tx.send(Err(why));
         }
         None => {}
     }
+}
+
+/// The language of a tag such as `de`; without one, English as programs read it.
+fn language_of(tag: &str) -> Result<Option<Language>, JsErrorBox> {
+    if tag.is_empty() {
+        return Ok(None);
+    }
+    match Language::from_tag(tag) {
+        Some(known) => Ok(Some(known)),
+        None => Err(type_error(format!(
+            "apitorrent doesn't have the language `{tag}`"
+        ))),
+    }
+}
+
+/// A text of the plugin's (the SDK's `Text`, as JSON) in a language.
+#[op2]
+#[string]
+fn op_at_translate(
+    state: &OpState,
+    #[string] written: &str,
+    #[string] language: &str,
+) -> Result<String, JsErrorBox> {
+    let language = language_of(language)?;
+    let json = from_json(written, "text")?;
+    let text = ctx(state)
+        .text(&json, &str::to_owned)
+        .ok_or_else(|| type_error("translate() needs a text() or a string".to_owned()))?;
+    Ok(match language {
+        Some(l) => text.in_language(l).replace(DETAIL, ""),
+        None => text.to_string(),
+    })
+}
+
+/// An event with its texts, such as a torrent's error, in a language.
+#[op2]
+#[string]
+fn op_at_event_in(#[string] stored: &str, #[string] language: &str) -> Result<String, JsErrorBox> {
+    let language = language_of(language)?;
+    let event: apitorrent_plugin_api::AppEvent = from_json(stored, "event")?;
+    Ok(with_language(language, || to_json(&event))?.replace(DETAIL, ""))
 }
 
 #[op2]
@@ -1414,7 +1490,7 @@ async fn op_at_email_send(
     let sent = match abortable(&state, abort_id, work).await? {
         Ok(()) => Ok(()),
         Err(MailError::NotCapable(m)) => return Err(not_capable(m)),
-        Err(MailError::Failed { code, message }) => Err(AppError::raw(code, message)),
+        Err(MailError::Failed { code, message }) => Err(AppError::new(code, message)),
     };
     to_json(&AppResult::from(sent))
 }

@@ -1,7 +1,7 @@
 {
   "id": "torznab",
   "name": "Torznab and Newznab search",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Searches your indexers from the Add dialog: Torznab endpoints for torrents, such as those from Prowlarr and Jackett, and Newznab endpoints for Usenet. It asks them all at once. The server downloads the .torrent and NZB files you pick, so API keys never reach the browser.",
   "author": "apitorrent",
   "apiVersion": 1,

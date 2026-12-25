@@ -211,7 +211,7 @@ async fn converse(
 
 fn code(r: Result<(), MailError>) -> (&'static str, String) {
     match r {
-        Err(MailError::Failed { code, message }) => (code, message),
+        Err(MailError::Failed { code, message }) => (code, message.to_string()),
         other => panic!("not a failure with a code: {other:?}"),
     }
 }

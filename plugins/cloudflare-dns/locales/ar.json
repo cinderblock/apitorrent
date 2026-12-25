@@ -4,5 +4,9 @@
   "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "رمز API المميز (بصلاحيتي Zone > DNS > Edit وZone > Zone > Read، لهذه المنطقة فقط)",
   "Zone ID (leave empty to find the zone from the name)": "معرّف المنطقة (اتركه فارغًا للعثور على المنطقة من الاسم)",
   "TTL of the records, in seconds": "مدة TTL للسجلات، بالثواني",
-  "API address (change it only to test against a mock)": "عنوان API (لا تغيّره إلا للاختبار مع خادم محاكاة)"
+  "API address (change it only to test against a mock)": "عنوان API (لا تغيّره إلا للاختبار مع خادم محاكاة)",
+  "no API token is set in the plugin's settings": "لم يُضبط رمز API المميز في إعدادات الإضافة",
+  "Cloudflare answered {request} with HTTP {status} and no JSON": "ردّ Cloudflare على {request} بالحالة HTTP {status} دون JSON",
+  "Cloudflare refused {request}": "رفض Cloudflare الطلب {request}",
+  "no Cloudflare zone this token can see holds {domain}; set the zone ID, or give the token Zone > Zone > Read": "لا توجد منطقة (Zone) في Cloudflare يراها هذا الرمز المميز وتحتوي على {domain}؛ أدخل معرّف المنطقة أو امنح الرمز المميز صلاحية Zone > Zone > Read"
 }

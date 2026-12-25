@@ -12,7 +12,16 @@
  * through `networkFromSettings`.
  */
 
-import { definePlugin, type Api, type ReleaseCandidate } from "@apitorrent/plugin-sdk";
+import {
+  definePlugin,
+  text,
+  TextError,
+  textOf,
+  type Api,
+  type ReleaseCandidate,
+  type StoredText,
+  type Text,
+} from "@apitorrent/plugin-sdk";
 
 import { decodeFeed, parseFeed, type FeedItem } from "./feed";
 
@@ -46,7 +55,7 @@ export interface FeedState {
   etag?: string;
   lastModified?: string;
   lastPoll?: number;
-  lastError?: string | null;
+  lastError?: StoredText | string | null;
   added: number;
   /** Items offered to the rules at the last poll that changed. */
   offered?: number;
@@ -64,18 +73,20 @@ async function feedKey(url: string): Promise<string> {
   return `feed:${(await sha256Hex(url)).slice(0, 24)}`;
 }
 
-function compile(pattern: string, what: string): RegExp | null {
+function compile(pattern: string, refused: (detail: string) => Text): RegExp | null {
   if (!pattern.trim()) return null;
   try {
     return new RegExp(pattern, "iu");
   } catch (e) {
-    throw new Error(`the ${what} filter isn't a valid regular expression: ${(e as Error).message}`);
+    throw new TextError(refused((e as Error).message));
   }
 }
 
 export function passes(title: string, feed: Pick<FeedSettings, "include" | "exclude">): boolean {
-  const include = compile(feed.include ?? "", "include");
-  const exclude = compile(feed.exclude ?? "", "exclude");
+  const include = compile(feed.include ?? "", (why) =>
+    text("the include filter isn't a valid regular expression", {}, why));
+  const exclude = compile(feed.exclude ?? "", (why) =>
+    text("the exclude filter isn't a valid regular expression", {}, why));
   return (!include || include.test(title)) && !(exclude && exclude.test(title));
 }
 
@@ -141,7 +152,9 @@ export async function pollFeed(
       state.lastError = null;
       return state;
     }
-    if (!res.ok) throw new Error(`the feed answered ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw new TextError(text("the feed answered {status}", { status: `${res.status} ${res.statusText}`.trim() }));
+    }
     const items = parseFeed(decodeFeed(await res.bytes(), res.headers.get("content-type"))).items;
     // Validate both filters before touching anything.
     passes("", feed);
@@ -185,8 +198,9 @@ export async function pollFeed(
     state.lastModified = failed ? undefined : res.headers.get("last-modified") ?? undefined;
     state.lastError = null;
   } catch (e) {
-    state.lastError = (e as Error).message;
-    console.error(`${feed.name ?? feed.url}: ${state.lastError}`);
+    const why = textOf(e);
+    state.lastError = why.toJSON();
+    console.error(`${feed.name ?? feed.url}: ${why}`);
   } finally {
     await api.kv.set(key, state);
   }
@@ -209,7 +223,7 @@ export default definePlugin<Settings>({
     schedule(api.settings.get());
     api.settings.onChange(schedule);
 
-    const status = async () => {
+    const status = async (language: string | null) => {
       const feeds = [];
       for (const feed of api.settings.get().feeds) {
         const state = await api.kv.get<FeedState>(await feedKey(feed.url));
@@ -218,7 +232,7 @@ export default definePlugin<Settings>({
           url: feed.url,
           enabled: feed.enabled,
           lastPoll: state?.lastPoll ?? null,
-          lastError: state?.lastError ?? null,
+          lastError: state?.lastError ? api.translate(state.lastError, language) : null,
           added: state?.added ?? 0,
           offered: state?.offered ?? 0,
           seen: state?.seen.length ?? 0,
@@ -226,10 +240,10 @@ export default definePlugin<Settings>({
       }
       return { feeds };
     };
-    api.http.route("GET", "/status", status);
-    api.http.route("POST", "/poll", async () => {
+    api.http.route("GET", "/status", (_request, { language }) => status(language));
+    api.http.route("POST", "/poll", async (_request, { language }) => {
       await api.schedule.runNow("poll");
-      return status();
+      return status(language);
     });
     api.roles.provide("source", {
       candidates: (limit = 100) => [...recent.values()].reverse().slice(0, limit),

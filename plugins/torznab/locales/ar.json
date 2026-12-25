@@ -10,5 +10,18 @@
   "API key": "مفتاح API",
   "Categories": "الفئات",
   "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "أرقام الفئات، مفصولة بفواصل، مثل 2000,5000. اتركه فارغًا للبحث في كل الفئات.",
-  "Enabled": "مفعّلة"
+  "Enabled": "مفعّلة",
+  "its URL has a password in it, which isn't supported": "يحتوي عنوان URL الخاص به على كلمة مرور، وهذا غير مدعوم",
+  "its URL has the API key in it: take it out, and enter it as the API key": "يحتوي عنوان URL الخاص به على مفتاح API: احذفه من العنوان وأدخله في حقل مفتاح API",
+  "its categories must be numbers, separated by commas": "يجب أن تكون فئاته أرقامًا تفصل بينها فواصل",
+  "it didn't accept the API key": "لم يقبل مفتاح API",
+  "it has nothing at this URL: check that it is an indexer's Torznab or Newznab URL": "لا يوجد شيء في عنوان URL هذا: تحقق من أنه عنوان Torznab أو Newznab لمفهرس",
+  "it had too many requests: try again later": "تلقى طلبات كثيرة جدًا: أعد المحاولة لاحقًا",
+  "it answered HTTP {status}": "ردّ بالحالة HTTP {status}",
+  "it didn't answer within {seconds} seconds": "لم يردّ خلال {seconds} ثانية",
+  "its answer is too large": "ردّه كبير جدًا",
+  "it was just removed from the settings": "أُزيل من الإعدادات للتو",
+  "it says": "يقول",
+  "it answered with error {code}": "ردّ بالخطأ {code}",
+  "it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL": "لم يردّ كما يردّ Torznab أو Newznab: تحقق من أن عنوان URL الخاص به هو عنوان Torznab أو Newznab لمفهرس"
 }

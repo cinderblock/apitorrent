@@ -10,6 +10,7 @@
 //!
 //! `lettre` writes the message and speaks SMTP, over a connection made here.
 
+use apitorrent_text::{Text, text};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
@@ -80,23 +81,20 @@ pub(crate) enum MailError {
     /// The server isn't in the plugin's settings.
     NotCapable(String),
     /// With a code a plugin can act on (see the SDK's `Email`).
-    Failed { code: &'static str, message: String },
+    Failed { code: &'static str, message: Text },
 }
 
-fn failed(code: &'static str, message: impl Into<String>) -> MailError {
-    MailError::Failed {
-        code,
-        message: message.into(),
-    }
+fn failed(code: &'static str, message: Text) -> MailError {
+    MailError::Failed { code, message }
 }
 
 /// Something wrong with the message or the settings: trying again won't help.
-fn invalid(message: impl Into<String>) -> MailError {
+fn invalid(message: Text) -> MailError {
     failed("invalid_request", message)
 }
 
 /// The server couldn't be reached or talked to: trying again may help.
-fn unreachable(message: impl Into<String>) -> MailError {
+fn unreachable(message: Text) -> MailError {
     failed("unreachable", message)
 }
 
@@ -136,17 +134,17 @@ impl Mailer {
             return Ok(config.clone());
         }
         let config = apitorrent_tracker::strict_tls(bound)
-            .map_err(|e| unreachable(format!("TLS could not be set up: {e}")))?;
+            .map_err(|e| unreachable(text!("TLS could not be set up"; e)))?;
         Ok(made.get_or_init(|| Arc::new(config)).clone())
     }
 
     /// Send one message. Done means the server has taken it, not that it arrived.
     pub async fn send(&self, granted: &MailServers, email: Email) -> Result<(), MailError> {
         let server = MailServer::parse(&email.server).ok_or_else(|| {
-            invalid(
+            invalid(text!(
                 "the mail server must be a host name, such as smtp.example.com, or an IP \
-                 address, optionally with a port",
-            )
+                 address, optionally with a port"
+            ))
         })?;
         let port = server.port.unwrap_or(match email.security {
             Security::Tls => TLS_PORT,
@@ -163,7 +161,12 @@ impl Mailer {
         let delivery = self.deliver(&server.host, port, &email, &message);
         let mut connection = tokio::time::timeout(TIMEOUT, delivery)
             .await
-            .map_err(|_| unreachable(format!("it took longer than {} s", TIMEOUT.as_secs())))??;
+            .map_err(|_| {
+                unreachable(text!(
+                    "it took longer than {seconds} seconds",
+                    seconds = TIMEOUT.as_secs()
+                ))
+            })??;
         // The server has the message, so how the goodbye goes changes nothing.
         tokio::spawn(async move {
             let _ = tokio::time::timeout(Duration::from_secs(5), connection.quit()).await;
@@ -187,7 +190,7 @@ impl Mailer {
         let state = net.state();
         let bound = state
             .link()
-            .map_err(|e| unreachable(e.to_string()))?
+            .map_err(|e| unreachable(Text::of(&e)))?
             .is_some();
         let tls = self.tls(bound)?;
         let work = async {
@@ -210,7 +213,7 @@ impl Mailer {
         };
         net.hold_from(state.generation, work)
             .await
-            .map_err(|e| unreachable(e.to_string()))?
+            .map_err(|e| unreachable(Text::of(&e)))?
     }
 
     async fn connect(
@@ -221,9 +224,10 @@ impl Mailer {
         port: u16,
     ) -> Result<Connection, MailError> {
         let local = |name: &str| {
-            invalid(format!(
+            invalid(text!(
                 "{name} resolves only to local or private addresses; give a server on your own \
-                 network by its IP address"
+                 network by its IP address",
+                name
             ))
         };
         let targets = match host {
@@ -239,7 +243,7 @@ impl Mailer {
                 let found = net
                     .resolve(name, port)
                     .await
-                    .map_err(|e| unreachable(format!("the server's name wasn't found: {e}")))?;
+                    .map_err(|e| unreachable(text!("the server's name wasn't found"; e)))?;
                 let kept = keep_reachable(name, found);
                 if kept.is_empty() {
                     return Err(local(name));
@@ -247,7 +251,7 @@ impl Mailer {
                 kept.into_iter().map(Target::Addr).collect()
             }
         };
-        let mut problem = String::new();
+        let mut problem = Text::default();
         for target in targets {
             let connecting = async {
                 match (proxy, &target) {
@@ -258,12 +262,14 @@ impl Mailer {
             };
             match tokio::time::timeout(self.connect_timeout, connecting).await {
                 Ok(Ok(stream)) => return Ok(stream),
-                Ok(Err(e)) => problem = e.to_string(),
-                Err(_) => "no answer".clone_into(&mut problem),
+                Ok(Err(e)) => problem = Text::of(&e),
+                Err(_) => problem = text!("no answer"),
             }
         }
-        Err(unreachable(format!(
-            "could not connect to port {port}: {problem}"
+        Err(unreachable(text!(
+            "could not connect to port {port}: {problem}",
+            port = port.to_string(),
+            problem
         )))
     }
 }
@@ -275,31 +281,37 @@ fn sign_in(email: &Email) -> Result<Option<(&str, &str)>, MailError> {
     match (username.is_empty(), password.is_empty()) {
         (false, false) => Ok(Some((username, password))),
         (true, true) => Ok(None),
-        (false, true) => Err(invalid("there is a username but no password")),
-        (true, false) => Err(invalid("there is a password but no username")),
+        (false, true) => Err(invalid(text!("there is a username but no password"))),
+        (true, false) => Err(invalid(text!("there is a password but no username"))),
     }
 }
 
 fn compose(email: &Email) -> Result<Message, MailError> {
     sign_in(email)?;
-    let mailbox = |what: &str, text: &str| {
-        text.trim()
-            .parse::<Mailbox>()
-            .map_err(|_| invalid(format!("the {what} `{text}` isn't an email address")))
-    };
-    let from = mailbox("sender", &email.from)?;
+    let mailbox = |address: &str| address.trim().parse::<Mailbox>().ok();
+    let from = mailbox(&email.from).ok_or_else(|| {
+        invalid(text!(
+            "the sender `{address}` isn't an email address",
+            address = email.from
+        ))
+    })?;
     if email.to.is_empty() || email.to.len() > MAX_RECIPIENTS {
-        return Err(invalid(format!(
-            "a message goes to between 1 and {MAX_RECIPIENTS} addresses"
+        return Err(invalid(text!(
+            "a message goes to between 1 and {most} addresses",
+            most = MAX_RECIPIENTS
         )));
     }
     if email.subject.chars().any(char::is_control) || email.subject.chars().count() > MAX_SUBJECT {
-        return Err(invalid(format!(
-            "a subject is one line of at most {MAX_SUBJECT} characters"
+        return Err(invalid(text!(
+            "a subject is one line of at most {most} characters",
+            most = MAX_SUBJECT
         )));
     }
     if email.text.len() > MAX_TEXT {
-        return Err(invalid(format!("the text is over {MAX_TEXT} bytes")));
+        return Err(invalid(text!(
+            "the text is over {most} bytes",
+            most = MAX_TEXT
+        )));
     }
     let id = hex::encode(rand::random::<[u8; 16]>());
     let mut message = Message::builder()
@@ -313,11 +325,17 @@ fn compose(email: &Email) -> Result<Message, MailError> {
             "auto-generated".to_owned(),
         ));
     for to in &email.to {
-        message = message.to(mailbox("recipient", to)?);
+        let recipient = mailbox(to).ok_or_else(|| {
+            invalid(text!(
+                "the recipient `{address}` isn't an email address",
+                address = to
+            ))
+        })?;
+        message = message.to(recipient);
     }
     message
         .singlepart(SinglePart::plain(email.text.clone()))
-        .map_err(|e| invalid(e.to_string()))
+        .map_err(|e| invalid(Text::of(&e)))
 }
 
 /// Encrypt the connection.
@@ -337,14 +355,14 @@ async fn secure(
     };
     let name = match host {
         Host::Domain(d) => ServerName::try_from(d.trim_end_matches('.').to_owned())
-            .map_err(|_| invalid(format!("{d} isn't a server name")))?,
+            .map_err(|_| invalid(text!("{name} isn't a server name", name = d)))?,
         Host::Ipv4(ip) => ServerName::from(IpAddr::V4(*ip)),
         Host::Ipv6(ip) => ServerName::from(IpAddr::V6(*ip)),
     };
     let tls = tokio_rustls::TlsConnector::from(tls)
         .connect(name, tcp)
         .await
-        .map_err(|e| unreachable(format!("no encrypted connection: {e}")))?;
+        .map_err(|e| unreachable(text!("no encrypted connection"; e)))?;
     Ok(Secure { tls, greeting })
 }
 
@@ -362,7 +380,7 @@ async fn start_tls(tcp: &mut Connection) -> Result<(), MailError> {
     if !offers.lines().any(is_it) {
         return Err(failed(
             "refused",
-            "the server doesn't offer STARTTLS, and email is never sent unencrypted",
+            text!("the server doesn't offer STARTTLS, and email is never sent unencrypted"),
         ));
     }
     tcp.write_all(b"STARTTLS\r\n").await.map_err(lost)?;
@@ -371,7 +389,7 @@ async fn start_tls(tcp: &mut Connection) -> Result<(), MailError> {
 
 #[allow(clippy::needless_pass_by_value)] // for `map_err`
 fn lost(e: std::io::Error) -> MailError {
-    unreachable(format!("the connection was lost: {e}"))
+    unreachable(text!("the connection was lost"; e))
 }
 
 fn expect(reply: &str, code: &str) -> Result<(), MailError> {
@@ -383,10 +401,7 @@ fn expect(reply: &str, code: &str) -> Result<(), MailError> {
     } else {
         "try_later"
     };
-    Err(failed(
-        kind,
-        format!("the server answered {}", words(reply)),
-    ))
+    Err(failed(kind, text!("the server answered"; words(reply))))
 }
 
 /// One reply, read a byte at a time: whatever somebody on the way put after it, before the
@@ -406,7 +421,7 @@ async fn plain_reply(tcp: &mut Connection) -> Result<String, MailError> {
             line = reply.len();
         }
         if reply.len() >= MAX_PLAIN_REPLY {
-            return Err(unreachable("this isn't a mail server"));
+            return Err(unreachable(text!("this isn't a mail server")));
         }
     }
 }
@@ -435,7 +450,7 @@ fn smtp_error(
     use std::error::Error as _;
     let cause = e.source().map(ToString::to_string).unwrap_or_default();
     let mut said = match e.status() {
-        Some(code) => format!("the server answered {code} {cause}"),
+        Some(code) => format!("{code} {cause}"),
         None if cause.is_empty() => e.to_string(),
         None => cause,
     };
@@ -455,7 +470,12 @@ fn smtp_error(
     } else {
         "unreachable"
     };
-    failed(code, words(&said))
+    let said = words(&said);
+    let message = match e.status() {
+        Some(_) => text!("the server answered"; said),
+        None => Text::raw(said),
+    };
+    failed(code, message)
 }
 
 /// An encrypted connection, as lettre takes it.

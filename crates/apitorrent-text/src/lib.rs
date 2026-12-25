@@ -63,7 +63,12 @@ struct Parts {
     template: Cow<'static, str>,
     values: Vec<(Cow<'static, str>, Value)>,
     detail: Option<Value>,
+    /// The template in other languages, when it isn't in our catalogs: a plugin's.
+    said: Vec<(Language, String)>,
 }
+
+/// The longest template taken from a plugin, in bytes: writing one nests as deep as its plurals.
+const MAX_FOREIGN: usize = 4096;
 
 /// What goes in a placeholder.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -118,6 +123,7 @@ impl Text {
                 .map(|(n, v)| (Cow::Borrowed(n), v))
                 .collect(),
             detail: None,
+            said: Vec::new(),
         }))
         .in_order()
     }
@@ -136,6 +142,7 @@ impl Text {
             template: Cow::Borrowed(""),
             values: Vec::new(),
             detail: Some(Value::Plain(words.to_string())),
+            said: Vec::new(),
         }))
     }
 
@@ -163,6 +170,7 @@ impl Text {
         let own =
             size_of::<Parts>() + p.values.capacity() * size_of::<(Cow<'static, str>, Value)>();
         own as u64
+            + p.said.iter().map(|(_, s)| s.len() as u64).sum::<u64>()
             + p.values.iter().map(|(_, v)| of(v)).sum::<u64>()
             + p.detail.as_ref().map_or(0, of)
     }
@@ -181,6 +189,7 @@ impl Text {
             template: p.template.clone(),
             values: p.values.iter().map(|(k, v)| (k.clone(), map(v))).collect(),
             detail: p.detail.as_ref().map(map),
+            said: p.said.clone(),
         }))
     }
 
@@ -275,10 +284,15 @@ impl Text {
             template,
             values,
             detail,
+            said,
         } = &*self.0;
-        let translated = language.and_then(|l| catalog::translation(l, template));
+        let translated = language.and_then(|l| {
+            let own = said.iter().find(|(of, _)| *of == l);
+            own.map(|(_, s)| s.as_str())
+                .or_else(|| catalog::translation(l, template))
+        });
         let (shown, language_of) = match &translated {
-            Some(t) => (&**t, language.unwrap_or(Language::English)),
+            Some(t) => (*t, language.unwrap_or(Language::English)),
             None => (&**template, Language::English),
         };
         template::write(shown, language_of, out, &mut |name, out| {
@@ -311,7 +325,10 @@ impl Text {
         match detail {
             Some(Value::Plain(words)) => details.push(words),
             Some(Value::Text(t)) => {
-                out.push_str(colon(language));
+                // Only someone's words get theirs at the end.
+                if !t.is_raw() {
+                    out.push_str(colon(language));
+                }
                 t.sentence(language, out, details);
             }
             Some(Value::Number(_)) | None => {}
@@ -335,6 +352,59 @@ impl Text {
             .unwrap_or_else(|| Self::raw(stored))
     }
 
+    /// A plugin's text, as its SDK writes one: like [`Text::to_stored`], as JSON. `translation`
+    /// has the plugin's own translations, which stay with the text; ours are there for what we
+    /// told the plugin. `hide` takes secrets out of all of it. `None` when it isn't one.
+    pub fn from_plugin(
+        json: &serde_json::Value,
+        translation: &dyn Fn(Language, &str) -> Option<String>,
+        hide: &dyn Fn(&str) -> String,
+    ) -> Option<Self> {
+        Self::from_json(json)?.adopted(translation, hide)
+    }
+
+    fn adopted(
+        mut self,
+        translation: &dyn Fn(Language, &str) -> Option<String>,
+        hide: &dyn Fn(&str) -> String,
+    ) -> Option<Self> {
+        let adopt = |v: &mut Value| {
+            match v {
+                Value::Plain(s) => *s = hide(s),
+                Value::Number(_) => {}
+                Value::Text(t) => *t = std::mem::take(t).adopted(translation, hide)?,
+            }
+            Some(())
+        };
+        let p = Arc::make_mut(&mut self.0);
+        if p.template.len() > MAX_FOREIGN {
+            return None;
+        }
+        p.said.clear();
+        if !p.template.is_empty() {
+            for l in Language::ALL {
+                match translation(l, &p.template) {
+                    Some(said) if said.len() <= MAX_FOREIGN && l.is_rtl() => {
+                        p.said.push((l, isolate::terms(&said)));
+                    }
+                    Some(said) if said.len() <= MAX_FOREIGN => p.said.push((l, said)),
+                    _ => {}
+                }
+            }
+        }
+        let shown = hide(&p.template);
+        if shown != *p.template {
+            p.template = Cow::Owned(shown);
+        }
+        for (_, v) in &mut p.values {
+            adopt(v)?;
+        }
+        if let Some(d) = &mut p.detail {
+            adopt(d)?;
+        }
+        Some(self)
+    }
+
     fn to_json(&self) -> serde_json::Value {
         let mut o = serde_json::Map::new();
         o.insert("text".to_owned(), (*self.0.template).into());
@@ -347,6 +417,13 @@ impl Text {
         }
         if let Some(d) = &self.0.detail {
             o.insert("detail".to_owned(), d.to_json());
+        }
+        if !self.0.said.is_empty() {
+            let said = (self.0.said.iter()).map(|(l, s)| (l.tag().to_owned(), s.as_str().into()));
+            o.insert(
+                "said".to_owned(),
+                said.collect::<serde_json::Map<_, _>>().into(),
+            );
         }
         o.into()
     }
@@ -364,10 +441,16 @@ impl Text {
             values.push((Cow::Owned(name.clone()), Value::from_json(v)?));
         }
         let detail = o.get("detail").and_then(Value::from_json);
+        let said = o.get("said").and_then(|v| v.as_object());
+        let said = Language::ALL.into_iter().filter_map(|l| {
+            let said = said?.get(l.tag())?.as_str()?;
+            Some((l, said.to_owned()))
+        });
         let text = Self(Arc::new(Parts {
             template: Cow::Owned(template),
             values,
             detail,
+            said: said.collect(),
         }));
         Some(text.in_order())
     }
@@ -749,6 +832,8 @@ mod tests {
         assert_eq!(Text::from_stored(&t.to_stored()), t);
         let t = text!("{who} said: {what}", who = "x", what = Text::raw("no"));
         assert_eq!(t, "x said: no");
+        let t = text!("it failed"; Text::raw("no"));
+        assert_eq!(t, "it failed: no");
     }
 
     #[test]
@@ -814,6 +899,48 @@ mod tests {
             serde_json::to_string(&t).unwrap(),
             r#"[[1,"a is gone: EIO"]]"#
         );
+    }
+
+    #[test]
+    fn a_plugins_text_brings_its_translations() {
+        let json = serde_json::json!({
+            "text": "{host} answered {why}",
+            "values": { "host": "key.example", "why": { "text": "with {n}", "values": { "n": 404 } } },
+            "detail": "EIO key",
+        });
+        let said = |l: Language, english: &str| {
+            let german = match english {
+                "{host} answered {why}" => "{host} antwortete {why}",
+                "with {n}" => "mit {n}",
+                _ => return None,
+            };
+            (l == Language::German).then(|| german.to_owned())
+        };
+        let t = Text::from_plugin(&json, &said, &|s| s.replace("key", "…")).unwrap();
+        assert_eq!(t, "….example answered with 404: EIO …");
+        let german = "….example antwortete mit 404: \u{2063}EIO …";
+        assert_eq!(t.in_language(Language::German), german);
+        // Wherever it is kept, or put.
+        let kept = Text::from_stored(&t.to_stored());
+        assert_eq!(kept, t);
+        let outer = text!("{name}: {kept}", name = "a", kept);
+        assert_eq!(outer.in_language(Language::German), format!("a: {german}"));
+        assert_eq!(
+            t.in_language(Language::French),
+            "….example answered with 404\u{a0}: \u{2063}EIO …"
+        );
+    }
+
+    #[test]
+    fn a_plugins_text_is_not_trusted() {
+        let read = |json| Text::from_plugin(&json, &|_, _| None, &str::to_owned);
+        assert_eq!(read(serde_json::json!("words")), None);
+        let deep = "{n, plural, other {".repeat(10_000);
+        assert_eq!(read(serde_json::json!({ "text": deep })), None);
+        for odd in ["{", "}", "{n", "{n, plural, other {", "#}{é", "{,}", ""] {
+            let t = read(serde_json::json!({ "text": odd, "values": { "n": 1 } })).unwrap();
+            let _ = (t.to_string(), t.in_language(Language::Arabic));
+        }
     }
 
     #[test]

@@ -8,6 +8,9 @@ the language menu on the sign-in page. Each browser or app keeps its own choice.
 The `apitorrent` command speaks them too: your terminal's language (`LC_ALL`, `LC_MESSAGES`, or `LANG`), or else your
 system's. For English, run it with `LC_ALL=C`. Its `--json` output is the same in every language.
 
+Notifications go out when nobody is looking, so they have a language of their own: **Message language**
+in the settings of the `notifications` plugin.
+
 What the system, a tracker, or another program said stays in its own words, in smaller type below the message.
 
 **The translations are machine-made.** If you speak the language, you will likely spot awkward wording, and every
@@ -24,7 +27,7 @@ correction is welcome.
   pencil icon on GitHub to edit it in your browser, or use a program such as Poedit. Leave each `msgid` (the English text)
   as it is, change the `msgstr` below it, and propose your changes. Two kinds of text are elsewhere: the server's messages
   and the `apitorrent` command's are in [`crates/apitorrent-text/locales`](../crates/apitorrent-text/locales), in the same format, and a plugin's name,
-  description, and settings are in its `locales` folder in [`plugins`](../plugins), as `"English": "translation"`.
+  description, settings, and messages are in its `locales` folder in [`plugins`](../plugins), as `"English": "translation"`.
 
 If the same term is wrong everywhere, such as the word for "seed", mention it once in an issue and name it. Shared terms
 are in each language's [glossary](#glossaries), and we update every use together.
@@ -91,10 +94,29 @@ stay in English. `y` and `yes` answer a question in every language, beside the l
 ### A plugin's texts
 
 A plugin's translations are in `locales/<language>.json` beside its `manifest.json`: `{ "<the English>": "<the
-translation>" }`, for its name, its description, and the `title` and `description` of its settings.
+translation>" }`, for its name, its description, the `title` and `description` of its settings, and the messages it writes while it runs.
 `apitorrent-plugin-build` puts them in the bundle, and the server gives each reader theirs. A text without a translation
-stays as it is in the manifest. For the plugins in this repository, the commands above write the files; give the plugin a
+stays in English. For the plugins in this repository, the commands above write the files; give the plugin a
 new version when its texts change, or servers that have it won't take them.
+
+A message is a `text` from the plugin SDK, with its values, and with someone else's words as the detail:
+
+```ts
+import { text, TextError, textOf } from "@apitorrent/plugin-sdk";
+
+throw new TextError(text("the feed answered {status}", { status }));
+const problem = text("{n, plural, one {# file is} other {# files are}} missing", { n }, String(e));
+```
+
+- The English is a literal in double quotes, so that `i18n:extract` finds it.
+- An error thrown this way, or returned with `Response.json` after `api.translate`, reaches each reader in their language.
+  When the server keeps it, it can be read in another language later. As a string, a `Text` is English: right for a log.
+- A route gets the reader's `language`, or `null` for a program that names none: `api.translate(problem, language)`.
+- An event's handler gets `{ inLanguage }` as its second argument: `inLanguage("de")` is the same event with the server's
+  messages in it, such as a torrent's error, in German.
+- `textOf(e)` turns whatever was caught into a `Text`, and `rawText` is for words that aren't ours.
+- In tests, `readTranslations` from `@apitorrent/plugin-sdk/build` reads the `locales` folder for `createTestHost`, and
+  `host.translate(e, "de")` says what a German reader sees of an error.
 
 ### Right to left
 

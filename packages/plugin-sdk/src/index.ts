@@ -33,6 +33,9 @@ import type { TopFolder } from "./generated/TopFolder";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentSummary } from "./generated/TorrentSummary";
 import type { UnregisteredQuery } from "./generated/UnregisteredQuery";
+import type { StoredText, Text } from "./text";
+
+export { rawText, Text, text, TextError, textOf, type StoredText, type TextValue } from "./text";
 
 export type { AddOutcome } from "./generated/AddOutcome";
 export type { AddPeerOutcome } from "./generated/AddPeerOutcome";
@@ -246,11 +249,19 @@ export type EventType = AppEvent["type"] | "*";
 export type EventOf<T extends EventType> = T extends "*" ? AppEvent
   : Extract<AppEvent, { type: T }>;
 
+export interface EventContext<E> {
+  /**
+   * The event with what apitorrent says in it, such as why a torrent has an error, in this
+   * language (`de`). The event itself is in English.
+   */
+  inLanguage(language: string | null): E;
+}
+
 export interface Events {
   /** Needs `events:read`. Returns a function that unsubscribes. */
   on<T extends EventType>(
     type: T,
-    handler: (event: EventOf<T>) => void | Promise<void>,
+    handler: (event: EventOf<T>, context: EventContext<EventOf<T>>) => void | Promise<void>,
   ): () => void;
 }
 
@@ -296,6 +307,11 @@ export interface RouteContext {
   caller: PluginCaller | null;
   /** The path relative to `/api/v1/plugins/<id>` (or to the plugin's own listener). */
   path: string;
+  /**
+   * The language of whoever asked, for `api.translate`: `de`, `pt-BR`, and so on. `null` when the
+   * request names none that apitorrent has, as a script's doesn't.
+   */
+  language: string | null;
 }
 
 /** About this apitorrent instance. `info` and `stats` need `torrents:read` or `downloads:read`. */
@@ -534,6 +550,14 @@ export interface Roles {
 
 export interface Api<S = Record<string, unknown>> {
   plugin: { readonly id: string; readonly version: string };
+  /**
+   * A text in a language apitorrent has (`de`), or in English for `null`. It uses the
+   * translations in the plugin's `locales`, and English where there is none. A string stays as
+   * it is, so what an older version of a plugin kept needs no care.
+   *
+   * What a route or a role throws needs no translating: throw a `TextError`.
+   */
+  translate(text: Text | StoredText | string, language: string | null): string;
   app: App;
   auth: Auth;
   torrents: Torrents;
@@ -565,6 +589,8 @@ export function definePlugin<S = Record<string, unknown>>(plugin: Plugin<S>): Pl
 export interface ApitorrentErrorLike extends Error {
   name: "ApitorrentError";
   code: string;
+  /** The message with its parts: `textOf(e)` gives it, for a translation. */
+  text?: StoredText;
 }
 
 export function isApitorrentError(e: unknown): e is ApitorrentErrorLike {

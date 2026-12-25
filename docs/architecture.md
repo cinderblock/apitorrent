@@ -1141,8 +1141,10 @@ plugins.
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
   restart), `settings` (with defaults and change notifications), `http.route`, `auth`
-  (sign-in with API tokens, below), `email.send` and `blocklist` (below), and
-  `roles.provide`. The host reaches the app through the `AppApi` trait, which the core
+  (sign-in with API tokens, below), `email.send` and `blocklist` (below), `translate`, and
+  `roles.provide`. What a plugin says to people is a `Text` from the SDK: an English template,
+  its values, and someone else's words. It crosses to the host as such, which adds the
+  translations from the plugin's manifest, so an error can be kept and read in any language later. The host reaches the app through the `AppApi` trait, which the core
   implements; those calls run on the daemon's runtime, never on a plugin's thread.
 
 ### Capabilities
@@ -1419,7 +1421,8 @@ They prove the plugin API, and they ship in the box:
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
 - **`notifications`** (built): a message through ntfy, email, Telegram, Slack, Pushover,
   Gotify, Discord, or a webhook when a torrent is added, finishes, or has an error.
-  Space-aware. Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
+  Space-aware. The messages are in the language of its settings, since nobody asks for them.
+  Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
   ntfy's topic), every token, and the mail server's
   password is a write-only setting; logs and test results name the service and its host,
   never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with

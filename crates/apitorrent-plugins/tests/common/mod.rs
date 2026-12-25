@@ -152,7 +152,12 @@ impl AppApi for FakeApp {
     }
 
     fn torrent(&self, id: TorrentId) -> BoxFuture<Result<TorrentDetail, AppError>> {
-        Box::pin(async move { Err(AppError::raw("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move {
+            Err(AppError::new(
+                "not_found",
+                apitorrent_text::text!("no torrent {id}", id),
+            ))
+        })
     }
 
     fn add_torrent(&self, req: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>> {

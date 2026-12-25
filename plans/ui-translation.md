@@ -41,6 +41,8 @@ plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins,
    messages. ✅
 6. The bundled plugins' names, descriptions, and settings, and what a plugin asks to be allowed to do. ✅
 7. The command line: its help, its output, and its errors, about 290 texts more. ✅
+8. What the bundled plugins say while they run, about 110 texts, through the plugin SDK so that anyone's plugin can do it,
+   and a language for what Notifications sends (asked 2026-12-25). ✅ Reviewed by Gemini 4 Neon, one review a language.
 
 ## How to mark text
 
@@ -101,7 +103,11 @@ plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins,
 - What is kept in the database or a file goes through `storing` (`apitorrent-text`), or it stays in the language of
   whoever happened to cause it. `ToSql` does it for a column.
 - A bundled plugin whose texts change needs a new version: servers take each version once.
-- Plugins' own messages while they run (the result of "Send a test", say) are written by the plugin, in English.
+- Plugins' own messages while they run go through `text()` in the plugin SDK, and their translations travel in the
+  manifest (`docs/translating.md`, "A plugin's texts"). The server attaches them to the stored text, so an error kept in
+  the database outlives the plugin. Notifications go out in the language of the plugin's own setting, English by default.
+- `apitorrentd`'s own messages (its log, and its command line) stay in English: the user's decision, 2026-12-25.
+- Extraction reads `text()` only in files that import it from the SDK: other packages have a `text()` of their own.
 - Merging a branch from before the conversion: keep the branch's change, mark its text, then let
   `bun run lint` and the extraction find what's left.
 

@@ -8,5 +8,6 @@
   "Label (direct adds)": "分类（直接添加）",
   "Folder, relative to the download directory (direct adds)": "文件夹，相对于下载目录（直接添加）",
   "Add paused (direct adds)": "添加后暂停（直接添加）",
-  "Check every (hours)": "检查间隔（小时）"
+  "Check every (hours)": "检查间隔（小时）",
+  "{host} answered {status}": "{host} 返回 {status}"
 }

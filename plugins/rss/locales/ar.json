@@ -13,5 +13,11 @@
   "Add items directly (off: only offer them to rules)": "إضافة العناصر مباشرةً (عند الإيقاف: تُعرض على القواعد فقط)",
   "Check every (minutes)": "التحقق كل (دقيقة)",
   "Add items already in a feed when it is added (otherwise only new ones)": "إضافة العناصر الموجودة بالفعل في الخلاصة عند إضافتها (وإلا فالجديدة فقط)",
-  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "مضيفون آخرون يمكن أن تأتي منهم روابط .torrent (عنوان URL أو مضيف، مثل *.example.org)"
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "مضيفون آخرون يمكن أن تأتي منهم روابط .torrent (عنوان URL أو مضيف، مثل *.example.org)",
+  "a JSON feed needs an items list": "تحتاج خلاصة JSON إلى قائمة «items»",
+  "not an RSS, Atom, or JSON feed": "ليست خلاصة RSS أو Atom أو JSON",
+  "not an RSS, Atom, or JSON feed (it starts with {element})": "ليست خلاصة RSS أو Atom أو JSON (تبدأ بـ {element})",
+  "the include filter isn't a valid regular expression": "عامل تصفية التضمين ليس تعبيرًا نمطيًا صالحًا",
+  "the exclude filter isn't a valid regular expression": "عامل تصفية الاستبعاد ليس تعبيرًا نمطيًا صالحًا",
+  "the feed answered {status}": "ردّت الخلاصة بالحالة {status}"
 }

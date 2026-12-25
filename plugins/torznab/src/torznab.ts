@@ -4,17 +4,17 @@
  * them, so what an item is comes from the type of its file.
  */
 
-import type { SearchHit } from "@apitorrent/plugin-sdk";
+import { text, TextError, type SearchHit, type Text } from "@apitorrent/plugin-sdk";
 import { child, childrenNamed, parseXml, textOf, type XmlElement } from "@apitorrent/plugin-sdk/xml";
 
 /** What people are told about an endpoint that didn't work. */
-export class TorznabError extends Error {
+export class TorznabError extends TextError {
   constructor(
-    message: string,
+    why: Text,
     /** The endpoint said it itself. */
     readonly fromServer = false,
   ) {
-    super(message);
+    super(why);
   }
 }
 
@@ -123,11 +123,13 @@ export function parseResults(xml: string, endpoint: URL): SearchHit[] {
   const root = parseXml(xml);
   if (root?.name === "error") {
     const why = root.attrs.description?.trim();
-    throw new TorznabError(why ? `it says: ${why}` : `it answered with error ${root.attrs.code ?? "?"}`, true);
+    throw new TorznabError(why ? text("it says", {}, why) : text("it answered with error {code}", { code: root.attrs.code ?? "?" }), true);
   }
   const channel = root?.name === "rss" ? child(root, "channel") : undefined;
   if (!channel) {
-    throw new TorznabError("it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL");
+    throw new TorznabError(
+      text("it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL"),
+    );
   }
   return childrenNamed(channel, "item").flatMap((item) => hit(item, endpoint) ?? []);
 }

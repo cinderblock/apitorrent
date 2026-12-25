@@ -10,5 +10,18 @@
   "API key": "Clé d’API",
   "Categories": "Catégories",
   "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "Numéros de catégories, séparés par des virgules, comme 2000,5000. Laissez vide pour chercher dans toutes les catégories.",
-  "Enabled": "Activé"
+  "Enabled": "Activé",
+  "its URL has a password in it, which isn't supported": "son URL contient un mot de passe, ce qui n’est pas pris en charge",
+  "its URL has the API key in it: take it out, and enter it as the API key": "son URL contient la clé d’API : retirez-la et saisissez-la comme clé d’API",
+  "its categories must be numbers, separated by commas": "ses catégories doivent être des numéros séparés par des virgules",
+  "it didn't accept the API key": "il n’a pas accepté la clé d’API",
+  "it has nothing at this URL: check that it is an indexer's Torznab or Newznab URL": "il n’y a rien à cette URL : vérifiez que c’est bien l’URL Torznab ou Newznab d’un indexeur",
+  "it had too many requests: try again later": "il a reçu trop de requêtes : réessayez plus tard",
+  "it answered HTTP {status}": "il a répondu HTTP {status}",
+  "it didn't answer within {seconds} seconds": "il n’a pas répondu dans les {seconds} secondes",
+  "its answer is too large": "sa réponse est trop volumineuse",
+  "it was just removed from the settings": "il vient d’être retiré des paramètres",
+  "it says": "il indique",
+  "it answered with error {code}": "il a répondu par l’erreur {code}",
+  "it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL": "il n’a pas répondu au format Torznab ou Newznab : vérifiez que son URL est bien l’URL Torznab ou Newznab d’un indexeur"
 }

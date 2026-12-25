@@ -8,5 +8,6 @@
   "Label (direct adds)": "Метка (при добавлении напрямую)",
   "Folder, relative to the download directory (direct adds)": "Папка относительно папки загрузок (при добавлении напрямую)",
   "Add paused (direct adds)": "Добавлять приостановленными (при добавлении напрямую)",
-  "Check every (hours)": "Интервал проверки (ч)"
+  "Check every (hours)": "Интервал проверки (ч)",
+  "{host} answered {status}": "{host} ответил кодом {status}"
 }
