@@ -26,6 +26,7 @@
 //!   apitorrent's session cookies, and may set cookies of its own, host-only and never
 //!   named like apitorrent's. Everything else about them is as above.
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::extract::{Extension, OriginalUri, Path, Query, Request, State};
@@ -85,11 +86,11 @@ impl From<PluginError> for Failure {
         };
         let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
             tracing::error!(error = %e, "plugin request failed");
-            "internal error".to_owned()
+            text!("internal error")
         } else {
-            e.to_string()
+            e.text()
         };
-        Self(Box::new(error(status, e.code(), &message).into_response()))
+        Self(Box::new(error(status, e.code(), message).into_response()))
     }
 }
 
@@ -119,7 +120,7 @@ fn service(s: &AppState) -> PluginResult<&dyn PluginService> {
             error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "plugins_disabled",
-                "plugins are turned off on this server (--no-plugins)",
+                text!("plugins are turned off on this server (--no-plugins)"),
             )
             .into_response(),
         )
@@ -129,7 +130,12 @@ fn service(s: &AppState) -> PluginResult<&dyn PluginService> {
 fn principal(ctx: &RequestCtx) -> PluginResult<&Principal> {
     ctx.principal.as_ref().ok_or_else(|| {
         Failure::from_response(
-            error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response(),
+            error(
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+                text!("sign in first"),
+            )
+            .into_response(),
         )
     })
 }
@@ -143,7 +149,7 @@ fn admin(ctx: &RequestCtx) -> PluginResult<&Principal> {
             error(
                 StatusCode::FORBIDDEN,
                 "admin_only",
-                "only an admin can manage plugins",
+                text!("only an admin can manage plugins"),
             )
             .into_response(),
         ))
@@ -188,7 +194,8 @@ async fn list(
     Extension(ctx): Extension<RequestCtx>,
 ) -> PluginResult<Json<Vec<PluginInfo>>> {
     admin_here(&ctx)?;
-    Ok(Json(service(&s)?.list()))
+    let plugins = service(&s)?.list().into_iter();
+    Ok(Json(plugins.map(PluginInfo::localized).collect()))
 }
 
 /// One plugin.
@@ -207,7 +214,7 @@ async fn detail(
     Path(id): Path<String>,
 ) -> PluginResult<Json<PluginInfo>> {
     admin_here(&ctx)?;
-    Ok(Json(service(&s)?.get(&id)?))
+    Ok(Json(service(&s)?.get(&id)?.localized()))
 }
 
 /// Install a plugin.
@@ -228,7 +235,8 @@ async fn install(
 ) -> PluginResult<(StatusCode, Json<InstallPluginResponse>)> {
     let p = recent_admin(&s, &ctx)?;
     let what = format!("{} {}", bundle.manifest.id, bundle.manifest.version);
-    let r = service(&s)?.install(bundle).await?;
+    let mut r = service(&s)?.install(bundle).await?;
+    r.plugin = r.plugin.localized();
     audit(&s, &ctx, p, "plugin_installed", &what);
     Ok((StatusCode::CREATED, Json(r)))
 }
@@ -261,7 +269,7 @@ async fn approve(
         "plugin_approved",
         &format!("{id} {}: {granted}", req.version),
     );
-    Ok(Json(info))
+    Ok(Json(info.localized()))
 }
 
 async fn set_enabled(
@@ -278,7 +286,7 @@ async fn set_enabled(
         "plugin_disabled"
     };
     audit(s, ctx, p, kind, &id);
-    Ok(Json(info))
+    Ok(Json(info.localized()))
 }
 
 /// Turn a plugin on.
@@ -436,7 +444,12 @@ async fn put_settings(
 }
 
 async fn no_action() -> Response {
-    error(StatusCode::NOT_FOUND, "not_found", "no such plugin action").into_response()
+    error(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        text!("no such plugin action"),
+    )
+    .into_response()
 }
 
 /// Request headers a plugin never sees.
@@ -572,7 +585,7 @@ async fn plugin_route(
                 error(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     "too_large",
-                    "plugin request bodies are limited to 8 MiB",
+                    text!("plugin request bodies are limited to 8 MiB"),
                 )
                 .into_response(),
             )

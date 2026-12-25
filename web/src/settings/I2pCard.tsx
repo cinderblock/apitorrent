@@ -3,6 +3,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
+import { said } from "../i18n/said";
 import type { I2pSettings } from "../api/generated/I2pSettings";
 import type { I2pState } from "../api/generated/I2pState";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
@@ -18,7 +19,7 @@ function AddressRow({ label, state }: { label: string; state: I2pState }) {
   if (!words) return null;
   return (
     <SettingRow label={label}>
-      {state.state === "up" ? <CopyableValue value={state.address} what={t`I2P address`} /> : <span className={words.problem ? "error-text" : "muted"}>{words.text}</span>}
+      {state.state === "up" ? <CopyableValue value={state.address} what={t`I2P address`} /> : <span className={words.problem ? "error-text" : "muted"}>{said(words.text)}</span>}
     </SettingRow>
   );
 }

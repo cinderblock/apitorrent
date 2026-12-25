@@ -5,6 +5,7 @@ import { t as tr } from "@lingui/core/macro";
 
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { clientName } from "./components/clients";
+import { ltr } from "./i18n/direction";
 import { formatLocale, formatNumber, formatPercentage } from "./i18n/format";
 import { downloadOf } from "./state/downloads";
 
@@ -50,17 +51,17 @@ export function formatBytes(bytes: number): string {
     unit++;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${formatNumber(value, digits)} ${UNITS[unit]}`;
+  return ltr(`${formatNumber(value, digits)} ${UNITS[unit]}`);
 }
 
 /** Empty when nothing moves. */
 export function formatRate(bytesPerSecond: number): string {
   if (bytesPerSecond <= 0) return "";
-  return tr`${{ size: formatBytes(bytesPerSecond) }}/s`;
+  return ltr(tr`${{ size: formatBytes(bytesPerSecond) }}/s`);
 }
 
 /** What a rate shows when nothing moves, where empty won't do. */
-export const NO_RATE = tr`0 B/s`;
+export const NO_RATE = ltr(tr`0 B/s`);
 
 const BIT_RATE_UNITS = [tr`bps`, tr`Kbps`, tr`Mbps`, tr`Gbps`, tr`Tbps`];
 
@@ -74,12 +75,12 @@ export function formatBitRate(bytesPerSecond: number): string {
     unit++;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${formatNumber(value, digits)} ${BIT_RATE_UNITS[unit]}`;
+  return ltr(`${formatNumber(value, digits)} ${BIT_RATE_UNITS[unit]}`);
 }
 
 /** A rate in the unit chosen for the activity chart, with a zero when nothing moves. */
 export function formatTransferRate(bytesPerSecond: number, unit: "bytes" | "bits" = "bytes"): string {
-  if (unit === "bits") return formatBitRate(bytesPerSecond) || `${formatNumber(0, 0)} ${BIT_RATE_UNITS[0]}`;
+  if (unit === "bits") return formatBitRate(bytesPerSecond) || ltr(`${formatNumber(0, 0)} ${BIT_RATE_UNITS[0]}`);
   return formatRate(bytesPerSecond) || NO_RATE;
 }
 
@@ -123,7 +124,7 @@ export function formatTime(ms: number): string {
 
 /** The same instant in UTC, for tooltips. */
 export function formatUtc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`;
+  return ltr(`${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`);
 }
 
 /** Bytes per second to whole KiB/s, for rate inputs (0 stays 0: unlimited). */

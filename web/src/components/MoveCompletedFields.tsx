@@ -5,6 +5,8 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 
+import { said } from "../i18n/said";
+import { forwardArrow } from "../i18n/direction";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
 import type { MoveWhen } from "../api/generated/MoveWhen";
@@ -33,7 +35,7 @@ export function MoveCompletedFields({
           <span><Trans>Move to</Trans></span>
           <input
             id={`${idPrefix}-to`}
-            className="mono"
+            className="mono" dir="ltr"
             value={value.to}
             placeholder={t`Leave in place`}
             spellCheck={false}
@@ -73,7 +75,7 @@ export function MoveCompletedFields({
             {value.rules.map((r, i) => (
               <li key={i} className="move-rule">
                 <input
-                  className="mono"
+                  className="mono" dir="ltr"
                   aria-label={t`Rule ${{ number: i + 1 }} pattern`}
                   value={r.pattern}
                   placeholder="*.mkv"
@@ -83,10 +85,10 @@ export function MoveCompletedFields({
                   onChange={(e) => setRule(i, { pattern: e.target.value })}
                 />
                 <span className="muted" aria-hidden="true">
-                  →
+                  {forwardArrow()}
                 </span>
                 <input
-                  className="mono"
+                  className="mono" dir="ltr"
                   aria-label={t`Rule ${{ number: i + 1 }} destination`}
                   value={r.to}
                   placeholder={t`Leave in place`}
@@ -125,7 +127,7 @@ export function MoveCompletedFields({
         <ul className="move-problems">
           {problems.map((p) => (
             <li key={p} className="error-text">
-              {p}
+              {said(p)}
             </li>
           ))}
         </ul>

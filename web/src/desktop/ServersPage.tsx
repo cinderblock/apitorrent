@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { CopyableValue } from "../components/CopyableValue";
 import { IconComputer, IconServer } from "../components/Icons";
 import { navigate } from "../router";
@@ -132,7 +133,7 @@ export function ServersPageView({
 
       {alertText && (
         <p className="error-text" role="alert">
-          {alertText}
+          {said(alertText)}
         </p>
       )}
 
@@ -185,7 +186,7 @@ export function ServersPageView({
                 </span>
                 <div className="entity-head-body">
                   <div className="entity-title-row">
-                    <strong>{p.name}</strong>
+                    <strong dir="auto">{p.name}</strong>
                     {host ? (
                       <code className="muted">{host}</code>
                     ) : (

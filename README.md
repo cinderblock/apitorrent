@@ -163,20 +163,25 @@ Most of this is built.
   number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
   used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
   so you can choose which ones go to the trash.
-- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces,
-  settings, users, automation rules, and plugin settings. Make one in Settings, or have the server make one every few days and choose how
-  many to keep. Before a restore, apitorrent shows what it would add and change. If your files
-  are in other folders now, say where, and torrents go on seeding from there. Torrents whose
-  files are missing or changed come back paused. Restoring never removes a torrent, and never
-  touches your downloaded files. Users are added and settings are replaced only if you choose to,
-  and automation rules come back turned off. Plugins themselves aren't in the file, so the page
-  names the ones to install again. Downloaded files, API tokens, HTTPS certificates, and the keys
-  of your I2P addresses aren't in it either.
-- **Encrypted backups.** A backup has your tracker passkeys, proxy password, archive passwords,
-  SSL torrents' private keys, plugin settings, and hashes of your users' passwords in it. Encrypt it
-  with a passphrase, or leave the secrets and the users out. Encrypted backups are standard
-  [age](https://age-encryption.org) files, so `age -d` opens them without apitorrent too. Nobody can
-  open one without its passphrase, so keep a copy of it somewhere other than the server.
+- **Backups.** One file holds everything the server keeps, so that a new one can take over:
+  torrents (progress, labels, tags, and limits), other downloads, spaces, settings, users with
+  their sessions, API tokens, and paired devices, automation rules, channels, and subscriptions,
+  plugins with their settings and data, Usenet and media servers, saved filters, and transfer
+  history. If you choose, it has the sign-in log and the list of what is in the trash too. Make
+  one in Settings, or have the server make one every few days and choose how many to keep.
+- **Restore what you choose.** Before a restore, apitorrent shows what it would add and change. If
+  your files are in other folders now, say where, and torrents keep seeding from there. Torrents
+  and downloads whose files are missing or changed come back paused. Restoring never removes
+  anything, and never changes your downloaded files. Users, their sessions, the sign-in log, and the
+  trash list are added, and settings are replaced, only if you choose to. Automation rules come back
+  turned off, and new plugins wait for your approval. Not in a backup: the downloaded files
+  themselves, the server's HTTPS certificate and SSH keys, and imports and file moves in progress.
+- **Encrypted backups.** A backup has passwords, tracker passkeys, private keys, and API tokens for
+  other servers, plus hashes of your users' passwords, sessions, and API tokens. Encrypt it with a
+  passphrase, or make one without secrets, users, and plugin settings and data. Encrypted backups
+  are standard [age](https://age-encryption.org) files, so `age -d` opens them without apitorrent
+  too. Nobody can open one without its passphrase, so keep a copy of the passphrase somewhere other
+  than the server.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
@@ -240,8 +245,8 @@ Most of this is built.
   filters. Moving to a new server? It copies the files over SSH too, and checks every piece.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
-- **In your language.** English, German, Spanish, French, Brazilian Portuguese, and Simplified
-  Chinese. The translations are machine-made, and
+- **In your language.** English, German, Spanish, French, Brazilian Portuguese, Russian,
+  Arabic, and Simplified Chinese, on the command line too. The translations are machine-made, and
   [corrections are welcome](docs/translating.md).
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
   Telegram, Slack, Pushover, Gotify, Discord, or a webhook when a torrent is added, finishes,
@@ -436,8 +441,8 @@ messages, tracker responses, Deluge's pickle). With nightly and `cargo install c
 on `PATH` first.
 
 The UI's text is marked for translation with [Lingui](https://lingui.dev)
-(`plans/ui-translation.md` has the conventions). After changing text, run
-`bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
+(`plans/ui-translation.md` has the conventions), and the server's with `text!`. After changing text, run
+`bun run i18n:extract` in `web/` and commit the catalogs it changes; CI checks
 that they match, and `bun run lint` finds unmarked text. New text needs its translations in the same
 change: [docs/translating.md](docs/translating.md) has the commands. To see what isn't marked, set
 `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text
@@ -1411,7 +1416,7 @@ other server doesn't need DLNA.
 4. If the media server for TVs isn't on at home yet, turn it on, as above.
 
 The connection between the servers is always encrypted, and the certificate is always checked.
-Backups leave these servers out, because of their tokens.
+Backups include these servers and their tokens, except backups made without passwords.
 
 **When the connection is slow or drops.** Turn on "Keep a copy of what plays" in Settings → Media at
 home. When a film or song starts playing, the server at home downloads all of it as fast as it can,
@@ -1518,6 +1523,8 @@ apitorrent remove 3fa9 --trash
 - **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no match or several
   matches, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
   trusted.
+- **Your language.** It speaks your terminal's or your system's, if apitorrent has it. `LC_ALL=C`
+  gives English. `--json` and the exit codes are the same in every language.
 - **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
   says where each shell's goes.
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example

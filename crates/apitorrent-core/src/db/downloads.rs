@@ -1,5 +1,6 @@
 //! Downloads that aren't torrents, and the credentials saved for servers.
 
+use apitorrent_text::Text;
 use std::io::{Read as _, Write as _};
 
 use apitorrent_fetch::{Login, Origin, Saved};
@@ -49,7 +50,7 @@ pub(crate) struct DownloadRow {
     pub password: Option<String>,
     pub saved: Saved,
     /// Why it stopped.
-    pub problem: Option<(DownloadProblem, String)>,
+    pub problem: Option<(DownloadProblem, Text)>,
 }
 
 const COLUMNS: &str = "id, space_id, url, name, save_path, file, label, tags, added_at, \
@@ -70,7 +71,7 @@ fn maybe_json<T: DeserializeOwned>(r: &Row<'_>, column: usize) -> rusqlite::Resu
 }
 
 fn to_json<T: Serialize>(v: &T) -> String {
-    serde_json::to_string(v).expect("plain data serializes")
+    apitorrent_text::storing(|| serde_json::to_string(v)).expect("plain data serializes")
 }
 
 fn row(r: &Row<'_>) -> rusqlite::Result<DownloadRow> {
@@ -314,7 +315,7 @@ mod tests {
         };
         db.save_download(&d.id, &d.saved).unwrap();
         assert_eq!(db.downloads().unwrap(), [d.clone()]);
-        d.problem = Some((DownloadProblem::NeedsLogin, "HTTP 401".into()));
+        d.problem = Some((DownloadProblem::NeedsLogin, Text::raw("HTTP 401")));
         d.completed_at = Some(9);
         d.login = None;
         d.kind = DownloadKind::Usenet;

@@ -648,6 +648,7 @@ async fn a_tracker_adapter_must_name_valid_trackers() {
             .unwrap()
             .error
             .unwrap()
+            .to_string()
             .contains("must be a host name")
     );
 }
@@ -664,7 +665,7 @@ async fn a_dns_provider_plugin_publishes_acme_records() {
     };
     // Not attached to a host: plugins are off.
     let e = provider.publish_txt(&record).await.unwrap_err();
-    assert!(e.0.contains("plugins are turned off"), "{e}");
+    assert!(e.0.to_string().contains("plugins are turned off"), "{e}");
     provider.attach(h.clone());
 
     let caps = PluginCapabilities {
@@ -692,7 +693,7 @@ async fn a_dns_provider_plugin_publishes_acme_records() {
         ..record.clone()
     };
     let e = provider.remove_txt(&failing).await.unwrap_err();
-    assert!(e.0.contains("the DNS API said no"), "{e}");
+    assert!(e.0.to_string().contains("the DNS API said no"), "{e}");
     let r = call(&h, "dns", "GET", "/probe", b"").await.unwrap();
     let v: Value = serde_json::from_slice(&r.body).unwrap();
     assert_eq!(
@@ -717,7 +718,7 @@ async fn a_dns_provider_plugin_publishes_acme_records() {
     let other = PluginDnsProvider::new("nope");
     other.attach(h.clone());
     let e = other.publish_txt(&record).await.unwrap_err();
-    assert!(e.0.contains("nope"), "{e}");
+    assert!(e.0.to_string().contains("nope"), "{e}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

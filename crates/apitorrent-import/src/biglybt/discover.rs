@@ -15,6 +15,7 @@
 //! While it runs it holds a lock on `.azlock` there. It can be controlled through a plugin,
 //! Web Remote, which speaks Transmission's older RPC.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -145,7 +146,9 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     } else {
         ClientKind::Biglybt
     };
-    const REMOTE: &'static str = "Web Remote plugin";
+    fn remote() -> Text {
+        text!("Web Remote plugin")
+    }
     /// It saves its list every few minutes, and a torrent started since looks stopped in it.
     const SAVES_STOPS: bool = false;
 
@@ -165,8 +168,8 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     }
 
     /// Every one it has may be running, whatever its files say: they are behind.
-    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
-        let listed = super::listed(&self.0).map_err(|e| e.to_string())?;
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, Text> {
+        let listed = super::listed(&self.0).map_err(Text::from)?;
         Ok(ids
             .iter()
             .filter(|id| listed.contains(*id))
@@ -181,9 +184,9 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     ) -> Result<Way, AskError> {
         Way::to(Self::KIND, login, || {
             let install = &install
-                .ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?
+                .ok_or_else(|| AskError::Other(text!("its settings weren't found")))?
                 .0;
-            let settings = Settings::read(install).map_err(|e| AskError::Other(e.to_string()))?;
+            let settings = Settings::read(install).map_err(|e| AskError::Other(Text::from(e)))?;
             install.listens(&settings)
         })
     }
@@ -365,7 +368,7 @@ impl Client for Program {
             Err(Error::Io { source, .. }) if denied(&source) => {
                 f.problem = Some(system::unreadable(self.0));
             }
-            Err(e) => f.problem = Some(e.to_string()),
+            Err(e) => f.problem = Some(Text::from(e)),
         }
         Some(f)
     }

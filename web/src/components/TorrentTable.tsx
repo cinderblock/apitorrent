@@ -1,3 +1,4 @@
+import { isolate, isRtl } from "../i18n/direction";
 import { downloadOf } from "../state/downloads";
 import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -63,8 +64,8 @@ export const COLUMNS: Column[] = [
     defaultVisible: true,
     required: true,
     render: (t) => (
-      <span className="cell-name" title={t.name}>
-        {t.leftoverIn && <span className="chip chip-leftover"><Trans>{ph({ client: clientName(t.leftoverIn.client) })} leftover</Trans></span>} {t.name}
+      <span className="cell-name" dir="auto" title={t.name}>
+        {t.leftoverIn && <bdi className="chip chip-leftover"><Trans>{ph({ client: clientName(t.leftoverIn.client) })} leftover</Trans></bdi>} {t.name}
       </span>
     ),
   },
@@ -231,9 +232,9 @@ export const COLUMNS: Column[] = [
     defaultVisible: false,
     render: (t) => ((t.libraryBytes ?? 0) > 0 ? formatBytes(t.libraryBytes) : ""),
   },
-  { id: "label", label: tr`Label`, width: 100, defaultVisible: false, render: (t) => t.label ?? "" },
-  { id: "tags", label: tr`Tags`, width: 140, defaultVisible: false, render: (t) => (t.tags ?? []).join(", ") },
-  { id: "group", label: tr`Group`, width: 100, defaultVisible: false, render: (t) => t.group ?? "" },
+  { id: "label", label: tr`Label`, width: 100, defaultVisible: false, render: (t) => isolate(t.label ?? "") },
+  { id: "tags", label: tr`Tags`, width: 140, defaultVisible: false, render: (t) => (t.tags ?? []).map(isolate).join(", ") },
+  { id: "group", label: tr`Group`, width: 100, defaultVisible: false, render: (t) => isolate(t.group ?? "") },
   {
     id: "savePath",
     label: tr`Save path`,
@@ -241,7 +242,7 @@ export const COLUMNS: Column[] = [
     flex: 0.6,
     defaultVisible: false,
     render: (t) => (
-      <span className="cell-path" title={t.savePath}>
+      <span className="cell-path" dir="ltr" title={t.savePath}>
         {t.savePath}
       </span>
     ),
@@ -270,7 +271,7 @@ export const COLUMNS: Column[] = [
       if (downloadOf(t)) return "";
       const hash = t.infoHashV1 ?? t.infoHashV2 ?? t.id;
       return (
-        <span className="cell-path" title={hash}>
+        <span className="cell-path" dir="ltr" title={hash}>
           {hash}
         </span>
       );
@@ -518,7 +519,7 @@ export function TorrentTable({
     setResizing({ id, width: latest });
 
     const move = (ev: globalThis.PointerEvent) => {
-      latest = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + (ev.clientX - startX))));
+      latest = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + (ev.clientX - startX) * (isRtl() ? -1 : 1))));
       setResizing({ id, width: latest });
     };
     const up = () => {
@@ -536,7 +537,7 @@ export function TorrentTable({
   /** Where a drop over header `index` would land: before it, or before the next one. */
   function dropTarget(e: DragEvent, index: number): string | null {
     const box = e.currentTarget.getBoundingClientRect();
-    const after = e.clientX > box.left + box.width / 2;
+    const after = e.clientX > box.left + box.width / 2 !== isRtl();
     return after ? (columns[index + 1]?.id ?? null) : columns[index]!.id;
   }
 

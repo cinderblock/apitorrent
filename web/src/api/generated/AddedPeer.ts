@@ -3,6 +3,6 @@ import type { AddPeerOutcome } from "./AddPeerOutcome";
 
 export type AddedPeer = { address: string, outcome: AddPeerOutcome, 
 /**
- * For `failed`, what went wrong, in English.
+ * For `failed`, what went wrong.
  */
 detail: string | null, };

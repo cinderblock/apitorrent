@@ -10,6 +10,7 @@
 //! What a plugin answers goes to people who may not see its settings, so secrets are taken
 //! out of everything they see: errors, titles, and links to pages.
 
+use apitorrent_text::{Text, text};
 use std::time::Duration;
 
 use apitorrent_plugin_api::{
@@ -56,27 +57,33 @@ impl PluginSearch {
         method: &str,
         args: serde_json::Value,
         timeout: Duration,
-    ) -> Result<T, String> {
+    ) -> Result<T, Text> {
         let answer = self
             .host
             .call_role_within(key, PluginRole::Search, method, args, timeout)
             .await
             .map_err(|e| match e {
                 PluginError::Timeout => {
-                    format!("it took longer than {} seconds", timeout.as_secs())
+                    text!(
+                        "it took longer than {seconds} seconds",
+                        seconds = timeout.as_secs()
+                    )
                 }
-                e => self.host.slot_logs(key).scrub(&e.to_string()),
+                e => {
+                    let logs = self.host.slot_logs(key);
+                    e.text().map_words(&|s| logs.scrub(s))
+                }
             })?;
         serde_json::from_value(answer).map_err(|e| {
             self.host.slot_logs(key).host(
                 PluginLogLevel::Warn,
                 &format!("search {method}() must return a list: {e}"),
             );
-            "the plugin's answer can't be read".to_owned()
+            text!("the plugin's answer can't be read")
         })
     }
 
-    async fn sources_of(&self, plugin: &str, key: &str) -> Result<Vec<SearchSource>, String> {
+    async fn sources_of(&self, plugin: &str, key: &str) -> Result<Vec<SearchSource>, Text> {
         let named: Vec<Named> = self
             .call(key, "sources", serde_json::json!([]), SOURCES_TIMEOUT)
             .await?;
@@ -96,7 +103,7 @@ impl PluginSearch {
         let run = self
             .host
             .running(key)
-            .map_err(|e| AppError::new("not_running", e.to_string()))?;
+            .map_err(|e| AppError::new("not_running", e.text()))?;
         if run
             .manifest
             .capabilities
@@ -105,7 +112,10 @@ impl PluginSearch {
         {
             Ok(run)
         } else {
-            Err(AppError::new("not_capable", "the plugin doesn't search"))
+            Err(AppError::new(
+                "not_capable",
+                text!("the plugin doesn't search"),
+            ))
         }
     }
 
@@ -186,27 +196,35 @@ impl TorrentSearch for PluginSearch {
     ) -> BoxFuture<Result<SearchFetch, AppError>> {
         let this = self.clone();
         Box::pin(async move {
-            let failed = |m: String| AppError::new("fetch_failed", m);
+            let failed = |m: Text| AppError::new("fetch_failed", m);
             let key = this.host.key_for(&plugin, space);
             let run = this.searcher(&key)?;
             let net = run.reach.read().expect("grants lock poisoned").net.clone();
-            let url = Url::parse(url.trim()).map_err(|e| failed(format!("invalid URL: {e}")))?;
+            let url = Url::parse(url.trim()).map_err(|e| failed(text!("invalid URL"; e)))?;
             let logs = this.host.slot_logs(&key);
             let from = origin(&url);
             let found = this.host.inner.fetcher.follow(&net, url).await;
             match found.map_err(|e| match e {
-                FetchError::NotCapable(m) | FetchError::Failed(m) => failed(logs.scrub(&m)),
+                FetchError::NotCapable(m) | FetchError::Failed(m) => {
+                    failed(m.map_words(&|s| logs.scrub(s)))
+                }
             })? {
                 Followed::Elsewhere(url) if url.scheme() == "magnet" => {
                     Ok(SearchFetch::Magnet(url.into()))
                 }
                 Followed::Elsewhere(url) => Ok(SearchFetch::Elsewhere(url.into())),
-                Followed::Answer(meta, _) if !(200..300).contains(&meta.status) => Err(failed(
-                    format!("{from} answered {} {}", meta.status, meta.status_text),
-                )),
-                Followed::Answer(_, body) if body.len() > max_bytes => {
-                    Err(failed(format!("the file is over {max_bytes} bytes")))
+                Followed::Answer(meta, _) if !(200..300).contains(&meta.status) => {
+                    Err(failed(text!(
+                        "{from} answered {status} {status_text}",
+                        from,
+                        status = meta.status,
+                        status_text = meta.status_text
+                    )))
                 }
+                Followed::Answer(_, body) if body.len() > max_bytes => Err(failed(text!(
+                    "the file is over {max_bytes} bytes",
+                    max_bytes
+                ))),
                 Followed::Answer(_, body) => {
                     logs.host(
                         PluginLogLevel::Info,

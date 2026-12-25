@@ -4,6 +4,7 @@
 //! Everything here is a server admin's: folder paths and file names are the instance's,
 //! whichever spaces' torrents use them. The dedupe numbers are aggregates.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -110,7 +111,7 @@ pub struct LibraryFolder {
     #[ts(type = "number")]
     pub hashed_bytes: u64,
     /// Why the last walk failed (the folder is gone, say).
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// `GET /api/v1/library`: dedupe and library folders.

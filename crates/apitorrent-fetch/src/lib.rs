@@ -14,6 +14,7 @@ mod name;
 mod part;
 mod verify;
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -83,8 +84,8 @@ pub struct Progress {
 #[derive(Debug, Default, Clone)]
 struct Now {
     saved: Saved,
-    waiting: Option<String>,
-    restarted: Option<&'static str>,
+    waiting: Option<Text>,
+    restarted: Option<Text>,
 }
 
 /// What a download needs to carry on after a restart, besides its unfinished file.
@@ -128,13 +129,13 @@ impl Progress {
     }
 
     /// Why it waits before it tries again, worded for the user.
-    pub fn waiting(&self) -> Option<String> {
+    pub fn waiting(&self) -> Option<Text> {
         self.read(|n| n.waiting.clone())
     }
 
     /// Why it last began again from the start, worded for the user.
-    pub fn restarted(&self) -> Option<&'static str> {
-        self.read(|n| n.restarted)
+    pub fn restarted(&self) -> Option<Text> {
+        self.read(|n| n.restarted.clone())
     }
 
     /// What to keep for carrying on later.
@@ -163,7 +164,7 @@ impl Progress {
     }
 
     /// For a [`Backend`]: why it waits, worded for the user. `None` when it doesn't.
-    pub fn set_waiting(&self, why: Option<String>) {
+    pub fn set_waiting(&self, why: Option<Text>) {
         self.change(|n| n.waiting = why);
     }
 
@@ -179,32 +180,45 @@ impl Progress {
 /// Why a download stopped for good, until the user does something. Worded for the user;
 /// a link may hold a secret, so none is quoted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Stopped {
     /// The server wants to know who asks, or refuses whoever did.
-    #[error("{0}")]
-    NeedsLogin(String),
+    NeedsLogin(Text),
     /// There is a web page where the file should be: often one for signing in.
-    #[error("the link leads to a web page, not to a file. You may need to sign in there")]
     WebPage,
     /// The server says it has no such file, or won't give it.
-    #[error("{0}")]
-    Refused(String),
+    Refused(Text),
     /// The file came, and isn't the one that was asked for.
-    #[error("{0}")]
-    Checksum(String),
+    Checksum(Text),
     /// No news server works, or lets us in.
-    #[error("{0}")]
-    NewsServer(String),
+    NewsServer(Text),
     /// Not all of a Usenet post can be had.
-    #[error("{0}")]
-    Incomplete(String),
+    Incomplete(Text),
     /// Its archives need a password that isn't known.
-    #[error("{0}")]
-    NeedsPassword(String),
+    NeedsPassword(Text),
     /// Its archives can't be unpacked.
-    #[error("couldn't unpack it: {0}")]
-    CantUnpack(String),
+    CantUnpack(Text),
     /// The unfinished file couldn't be written.
-    #[error("couldn't write the file: {0}")]
-    Disk(String),
+    Disk(Text),
 }
+
+impl Stopped {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NeedsLogin(why) => why.clone(),
+            Self::WebPage => {
+                text!("the link leads to a web page, not to a file. You may need to sign in there")
+            }
+            Self::Refused(why) => why.clone(),
+            Self::Checksum(why) => why.clone(),
+            Self::NewsServer(why) => why.clone(),
+            Self::Incomplete(why) => why.clone(),
+            Self::NeedsPassword(why) => why.clone(),
+            Self::CantUnpack(why) => text!("couldn't unpack it"; why),
+            Self::Disk(why) => text!("couldn't write the file"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(Stopped);

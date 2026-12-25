@@ -149,7 +149,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     assert!(
         wanted
             .iter()
-            .any(|c| c.contains("haven't signed in to apitorrent")),
+            .any(|c| c.to_string().contains("haven't signed in to apitorrent")),
         "{wanted:?}"
     );
     host.approve("qbittorrent-api".into(), pending.manifest.version)

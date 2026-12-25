@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { mediaApi } from "../api/client";
 import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
@@ -166,10 +167,10 @@ export function MediaView({
           <div className="s-row-text" role="status">
             {lines.map((l) => (
               <div key={l.text} className={l.problem ? "error-text" : "s-row-desc"}>
-                {l.text}
+                {said(l.text)}
               </div>
             ))}
-            {error && <div className="error-text">{error}</div>}
+            {error && <div className="error-text">{said(error)}</div>}
           </div>
         </div>
       )}
@@ -319,7 +320,7 @@ export function MediaCacheView({
           <div className="s-row-text" role="status">
             {lines.map((l) => (
               <div key={l.text} className={l.problem ? "error-text" : "s-row-desc"}>
-                {l.text}
+                {said(l.text)}
               </div>
             ))}
           </div>
@@ -472,7 +473,7 @@ export function MediaServersView({
           </SettingRow>
         </>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
   );
 }

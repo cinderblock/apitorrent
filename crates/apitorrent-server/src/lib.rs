@@ -34,6 +34,7 @@ mod file_download_routes;
 mod filter_routes;
 mod folder_routes;
 mod guard;
+mod language;
 mod library_routes;
 mod link_routes;
 mod listen;
@@ -60,6 +61,7 @@ mod user_routes;
 mod webui;
 mod zip_stream;
 
+use apitorrent_text::{Text, text};
 pub use listen::{Listen, TRIAL};
 pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
@@ -107,14 +109,14 @@ pub struct TrustedProxies(Vec<ipnet::IpNet>);
 
 impl TrustedProxies {
     /// Parse addresses (`10.0.0.1`) and networks (`10.0.0.0/8`, `fd00::/8`).
-    pub fn parse(entries: &[String]) -> Result<Self, String> {
+    pub fn parse(entries: &[String]) -> Result<Self, Text> {
         entries
             .iter()
             .map(|e| {
                 let e = e.trim();
                 e.parse::<ipnet::IpNet>()
                     .or_else(|_| e.parse::<IpAddr>().map(ipnet::IpNet::from))
-                    .map_err(|_| format!("not an IP address or network: {e}"))
+                    .map_err(|_| text!("not an IP address or network: {address}", address = e))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Self)
@@ -206,33 +208,50 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data:;
      base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum ServeError {
-    #[error(
-        "refusing to listen on {0}: authentication is disabled, so the API may only listen on a \
-         loopback address"
-    )]
+    /// The API without authentication, somewhere other than a loopback address.
     NoAuthNotLoopback(Listen),
-    #[error(
-        "refusing to disable authentication with trusted proxies configured: proxied requests \
-         would all look local"
-    )]
     NoAuthWithProxies,
-    #[error(
-        "refusing to serve plain HTTP on {0}: put the daemon behind a TLS reverse proxy and pass \
-         --trusted-proxy, or accept the risk with --allow-insecure-lan"
-    )]
     InsecureLan(Listen),
-    #[error(
-        "cannot listen on {0}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port"
-    )]
     Reserved(SocketAddr),
-    #[error("cannot listen on {0}: {1}")]
     Bind(SocketAddr, #[source] std::io::Error),
-    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("TLS: {0}")]
     Tls(String),
 }
+
+impl ServeError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NoAuthNotLoopback(on) => text!(
+                "refusing to listen on {address}: authentication is disabled, so the API may only listen on a \
+                 loopback address",
+                address = on.to_string()
+            ),
+            Self::NoAuthWithProxies => text!(
+                "refusing to disable authentication with trusted proxies configured: proxied requests \
+                 would all look local"
+            ),
+            Self::InsecureLan(on) => text!(
+                "refusing to serve plain HTTP on {address}: put the daemon behind a TLS reverse proxy and pass \
+                 --trusted-proxy, or accept the risk with --allow-insecure-lan",
+                address = on.to_string()
+            ),
+            Self::Reserved(on) => text!(
+                "cannot listen on {address}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port",
+                address = on.to_string()
+            ),
+            Self::Bind(on, e) => {
+                text!("cannot listen on {address}", address = on.to_string(); e)
+            }
+            Self::Io(e) => text!("I/O error"; e),
+            Self::Tls(why) => text!("TLS"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(ServeError);
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -290,7 +309,10 @@ pub(crate) fn build_router(
     let mut app = Router::new()
         .route("/health", get(health))
         .route("/metrics", get(metrics::handler).layer(signed_in()))
-        .merge(mcp.layer(signed_in()))
+        .merge(
+            mcp.layer(signed_in())
+                .layer(axum::middleware::from_fn(language::english)),
+        )
         // Programs look here for how to sign in. There is nothing, and the web UI's page would
         // say otherwise.
         .route("/.well-known/{*path}", any(routes::not_found))
@@ -315,6 +337,7 @@ pub(crate) fn build_router(
         app = app.layer(axum::middleware::from_fn(tls::hsts));
     }
     let app = app
+        .layer(axum::middleware::from_fn(language::layer))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CONTENT_SECURITY_POLICY,

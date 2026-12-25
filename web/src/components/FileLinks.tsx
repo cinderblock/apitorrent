@@ -5,6 +5,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { CreatedLink } from "../api/generated/CreatedLink";
 import type { FileLink } from "../api/generated/FileLink";
@@ -108,7 +109,7 @@ export function FileLinks({ to }: { to: LinkedTo }) {
       </div>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {made && (

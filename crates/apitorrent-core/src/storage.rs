@@ -7,6 +7,7 @@
 //! never touched. Folders on one filesystem are grouped by device id on Unix, and by drive
 //! or share on Windows.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -100,9 +101,9 @@ struct Probe {
 
 /// Group `locations` and `torrents` by filesystem and read each one's size and free space.
 pub(crate) fn volumes(locations: &[PathBuf], torrents: &[TorrentBytes]) -> Vec<StorageVolume> {
-    let mut probes: HashMap<PathBuf, Result<Probe, String>> = HashMap::new();
+    let mut probes: HashMap<PathBuf, Result<Probe, Text>> = HashMap::new();
     let mut by_key: HashMap<String, StorageVolume> = HashMap::new();
-    let mut lookup = |dir: &Path| -> (String, Result<PathBuf, String>) {
+    let mut lookup = |dir: &Path| -> (String, Result<PathBuf, Text>) {
         let found = probes
             .entry(dir.to_path_buf())
             .or_insert_with(|| probe(dir))
@@ -113,7 +114,7 @@ pub(crate) fn volumes(locations: &[PathBuf], torrents: &[TorrentBytes]) -> Vec<S
             Err(e) => (format!("error:{}", dir.display()), Err(e)),
         }
     };
-    let mut volume = |key: String, found: Result<PathBuf, String>, dir: &Path| -> String {
+    let mut volume = |key: String, found: Result<PathBuf, Text>, dir: &Path| -> String {
         by_key.entry(key.clone()).or_insert_with(|| match found {
             Ok(mount) => read_volume(&mount),
             Err(e) => empty_volume(dir.display().to_string(), Some(e)),
@@ -155,7 +156,7 @@ pub(crate) fn volumes(locations: &[PathBuf], torrents: &[TorrentBytes]) -> Vec<S
     out
 }
 
-fn empty_volume(mount_point: String, error: Option<String>) -> StorageVolume {
+fn empty_volume(mount_point: String, error: Option<Text>) -> StorageVolume {
     StorageVolume {
         mount_point,
         device: None,
@@ -187,14 +188,14 @@ fn read_volume(mount: &Path) -> StorageVolume {
                 ..empty_volume(name, None)
             }
         }
-        Err(e) => empty_volume(name, Some(e.to_string())),
+        Err(e) => empty_volume(name, Some(Text::from(e))),
     }
 }
 
 /// How much may still be written to the disk `dir` is (or will be) on.
-pub(crate) fn available(dir: &Path) -> Result<u64, String> {
+pub(crate) fn available(dir: &Path) -> Result<u64, Text> {
     let at = existing(dir)?;
-    fs4::available_space(&at).map_err(|e| format!("{}: {e}", at.display()))
+    fs4::available_space(&at).map_err(|e| text!("{path}", path = at.display(); e))
 }
 
 /// Whether both are (or will be) on one disk. `false` when that can't be told.
@@ -203,34 +204,37 @@ pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
 }
 
 /// Which disk `dir` is (or will be) on: the same for every folder on it.
-pub(crate) fn volume(dir: &Path) -> Result<String, String> {
+pub(crate) fn volume(dir: &Path) -> Result<String, Text> {
     probe(dir).map(|p| p.key)
 }
 
 /// `dir`, or the nearest of its parents that exists (a download folder not made yet is
 /// on its parent's filesystem).
-fn existing(dir: &Path) -> Result<PathBuf, String> {
+fn existing(dir: &Path) -> Result<PathBuf, Text> {
     let mut at = Some(dir);
     while let Some(p) = at {
         match std::fs::metadata(p) {
             Ok(_) => return Ok(p.to_path_buf()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => at = p.parent(),
-            Err(e) => return Err(format!("{}: {e}", p.display())),
+            Err(e) => return Err(text!("{path}", path = p.display(); e)),
         }
     }
-    Err(format!("{}: no part of the path exists", dir.display()))
+    Err(text!(
+        "{dir}: no part of the path exists",
+        dir = dir.display()
+    ))
 }
 
 /// The filesystem `dir` is on: the device it's on, and the topmost folder still on that
 /// device (where it's mounted). Symbolic links are followed first, so a link to another
 /// disk counts on that disk.
 #[cfg(unix)]
-fn probe(dir: &Path) -> Result<Probe, String> {
+fn probe(dir: &Path) -> Result<Probe, Text> {
     use std::os::unix::fs::MetadataExt as _;
     let at = existing(dir)?;
-    let at = std::fs::canonicalize(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+    let at = std::fs::canonicalize(&at).map_err(|e| text!("{path}", path = at.display(); e))?;
     let dev = std::fs::metadata(&at)
-        .map_err(|e| format!("{}: {e}", at.display()))?
+        .map_err(|e| text!("{path}", path = at.display(); e))?
         .dev();
     let mut mount = at.as_path();
     while let Some(parent) = mount.parent() {
@@ -248,7 +252,7 @@ fn probe(dir: &Path) -> Result<Probe, String> {
 /// The filesystem `dir` is on: its drive (`D:\`) or share (`\\nas\media\`). A volume
 /// mounted into a folder of another counts as the drive it's mounted on.
 #[cfg(windows)]
-fn probe(dir: &Path) -> Result<Probe, String> {
+fn probe(dir: &Path) -> Result<Probe, Text> {
     use std::path::Component;
     let at = existing(dir)?;
     let mut root = PathBuf::new();
@@ -259,7 +263,7 @@ fn probe(dir: &Path) -> Result<Probe, String> {
         }
     }
     if root.as_os_str().is_empty() {
-        return Err(format!("{}: not an absolute path", dir.display()));
+        return Err(text!("{path} isn't an absolute path", path = dir.display()));
     }
     // Drive letters and share names aren't case-sensitive.
     let key = format!("root:{}", root.display().to_string().to_lowercase());

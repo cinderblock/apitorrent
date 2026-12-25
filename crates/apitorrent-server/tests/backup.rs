@@ -12,7 +12,9 @@ use tower::ServiceExt as _;
 use apitorrent_auth::backup::{SavedPasskey, SavedUser};
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_server::AuthMode;
-use apitorrent_types::backup::{Backups, MakeBackupRequest, OpenedBackup, RestorePreview};
+use apitorrent_types::backup::{
+    Backups, MakeBackupRequest, OpenedBackup, RestoreKind, RestorePreview, RestoreStatus,
+};
 
 use common::{AuthFixture, PASSWORD, Req, app, core, send, torrent_json};
 
@@ -202,7 +204,7 @@ fn another_admin(f: &AuthFixture) -> String {
 }
 
 /// Users come back with their passwords, and only when a server admin who just signed in asks.
-/// Tokens and sessions never do, and who is here stays as they are.
+/// So do their tokens, if that is asked for too, and who is here stays as they are.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn users_come_back() {
     let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -229,10 +231,10 @@ async fn users_come_back() {
     let app = app(&new, AuthMode::Enabled(g.auth.clone()));
     let cookie = another_admin(&g);
     let here = g.auth.users_to_save().unwrap();
-    let open = async |file: &[u8]| {
+    let open = async |file: &[u8], cookie: &str| {
         let mut req = Req::post("/api/v1/backups/upload")
             .browser()
-            .cookie(&cookie)
+            .cookie(cookie)
             .header("content-type", "application/zip")
             .build();
         *req.body_mut() = Body::from(file.to_vec());
@@ -242,8 +244,8 @@ async fn users_come_back() {
         let opened: OpenedBackup = serde_json::from_slice(&body.unwrap()).unwrap();
         opened.preview.unwrap()
     };
-    assert!(open(&without).await.users.is_empty());
-    let preview = open(&backup).await;
+    assert!(open(&without, &cookie).await.users.is_empty());
+    let preview = open(&backup, &cookie).await;
     let shown: Vec<_> = preview
         .users
         .iter()
@@ -253,8 +255,13 @@ async fn users_come_back() {
         shown,
         [("admin", true, true, None), ("una", false, false, None)]
     );
-    let go = |users: bool| {
-        let go = json!({ "token": preview.token, "torrents": true, "users": users });
+    let tokens = |p: &RestorePreview| {
+        let of = p.more.iter().find(|m| m.kind == RestoreKind::ApiTokens);
+        of.map(|m| (m.total, m.to_add))
+    };
+    assert_eq!(tokens(&preview), Some((2, 2)));
+    let go = |token: &str, what: &str| {
+        let go = json!({ "token": token, "torrents": true, what: true });
         Req::post("/api/v1/backups/restore").json(&go)
     };
     // A token can't let anyone in, and nor can an old sign-in.
@@ -268,12 +275,17 @@ async fn users_come_back() {
     };
     let meta = ClientMeta::default();
     let token = g.auth.create_token(&p, &req, &meta).unwrap().token;
-    let resp = send(&app, go(true).bearer(&token)).await;
-    assert_eq!(resp.status, StatusCode::FORBIDDEN);
+    for what in ["users", "access", "signInLog"] {
+        let resp = send(&app, go(&preview.token, what).bearer(&token)).await;
+        assert_eq!(resp.status, StatusCode::FORBIDDEN, "{what}");
+    }
     g.advance(Duration::from_hours(1));
-    let resp = send(&app, go(true).browser().cookie(&cookie)).await;
-    assert_eq!(resp.status, StatusCode::FORBIDDEN);
-    assert_eq!(resp.code(), "reauth_required");
+    for what in ["users", "access", "signInLog"] {
+        let req = go(&preview.token, what).browser().cookie(&cookie);
+        let resp = send(&app, req).await;
+        assert_eq!(resp.status, StatusCode::FORBIDDEN, "{what}");
+        assert_eq!(resp.code(), "reauth_required");
+    }
     assert_eq!(new.backups().await.restore, None);
     assert_eq!(g.auth.users_to_save().unwrap().len(), 1);
 
@@ -283,15 +295,18 @@ async fn users_come_back() {
     let cookie = again
         .set_cookie()
         .map_or(cookie.clone(), |_| again.cookie());
-    let resp = send(&app, go(true).browser().cookie(&cookie)).await;
-    assert_eq!(resp.status, StatusCode::ACCEPTED);
-    let st = loop {
-        let st = new.backups().await.restore.unwrap();
-        if !st.running {
-            break st;
+    let restore = async |token: &str, what: &str| {
+        let resp = send(&app, go(token, what).browser().cookie(&cookie)).await;
+        assert_eq!(resp.status, StatusCode::ACCEPTED);
+        loop {
+            let st = new.backups().await.restore.unwrap();
+            if !st.running {
+                break st;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
     };
+    let st = restore(&preview.token, "users").await;
     assert_eq!((st.users_added, st.problems, st.error), (1, vec![], None));
     let now = g.auth.users_to_save().unwrap();
     let json = |u: &SavedUser| serde_json::to_value(u).unwrap();
@@ -300,10 +315,27 @@ async fn users_come_back() {
     assert_eq!(of(&now, "admin"), of(&here, "admin"));
     assert_eq!(of(&now, "una"), of(&before, "una"));
     g.auth.password_login("una", PASSWORD, &meta, None).unwrap();
-    for token in [admin_token, una_token] {
-        let resp = send(&app, Req::get("/api/v1/torrents").bearer(&token)).await;
-        assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
+    let come_in = async |token: &str| {
+        let resp = send(&app, Req::get("/api/v1/torrents").bearer(token)).await;
+        resp.status
+    };
+    for token in [&admin_token, &una_token] {
+        assert_eq!(come_in(token).await, StatusCode::UNAUTHORIZED);
     }
+    // The tokens are the ones people have.
+    let preview = open(&backup, &cookie).await;
+    assert_eq!(tokens(&preview), Some((2, 2)));
+    let st = restore(&preview.token, "access").await;
+    let of = |st: &RestoreStatus| {
+        let of = st.more.iter().find(|m| m.kind == RestoreKind::ApiTokens);
+        of.map(|m| m.added)
+    };
+    assert_eq!((of(&st), st.error), (Some(2), None));
+    for token in [&admin_token, &una_token] {
+        assert_eq!(come_in(token).await, StatusCode::OK);
+    }
+    assert_eq!(tokens(&open(&backup, &cookie).await), Some((2, 0)));
+    assert_eq!(tokens(&open(&without, &cookie).await), None);
     old.shutdown().await.unwrap();
     new.shutdown().await.unwrap();
 }

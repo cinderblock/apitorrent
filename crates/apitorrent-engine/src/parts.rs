@@ -22,6 +22,7 @@
 //! crash can only lose a slot, never leave a table entry pointing at garbage. Resume
 //! validation then notices the missing slot and drops the piece.
 
+use apitorrent_text::text;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -190,7 +191,7 @@ impl PartFile {
                 None => {
                     return Err(io::Error::new(
                         io::ErrorKind::NotFound,
-                        format!("piece {piece} is not in the part store"),
+                        text!("piece {piece} is not in the part store", piece),
                     ));
                 }
                 Some(&slot) => (self.handle()?, slot),

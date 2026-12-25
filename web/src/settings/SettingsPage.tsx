@@ -10,6 +10,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { Settings } from "../api/generated/Settings";
@@ -242,7 +243,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
                     <li>
                       <a href={withPrefix(location.pathname, "/spaces")} onClick={(e) => onAppLink(e, () => leave("/spaces"))}>
                         <span className="s-nav-label"><Trans>Spaces</Trans></span>
-                        <span className="s-nav-out" aria-hidden="true">
+                        <span className="s-nav-out mirrored" aria-hidden="true">
                           ↗
                         </span>
                         {narrow && <span className="s-nav-summary"><Trans>Spaces, their members and invitations</Trans></span>}
@@ -253,7 +254,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
                     <li>
                       <a href={withPrefix(location.pathname, "/users")} onClick={(e) => onAppLink(e, () => leave("/users"))}>
                         <span className="s-nav-label"><Trans>Users</Trans></span>
-                        <span className="s-nav-out" aria-hidden="true">
+                        <span className="s-nav-out mirrored" aria-hidden="true">
                           ↗
                         </span>
                         {narrow && <span className="s-nav-summary"><Trans>Everyone who can sign in to this server</Trans></span>}
@@ -275,7 +276,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
             )}
             <header className="s-head">
               <p className="s-scope">{scopeText(current.group, space?.current.name)}</p>
-              <h2 id="s-title">{current.title}</h2>
+              <h2 id="s-title" dir="auto">{current.title}</h2>
               <p className="muted">{current.summary}.</p>
             </header>
             {current.group === "server" && !serverAdmin && (
@@ -387,7 +388,7 @@ function NavGroups({
                       aria-current={s.id === current ? "page" : undefined}
                       onClick={(e) => onAppLink(e, () => navigate(settingsPath(s.id)))}
                     >
-                      <span className="s-nav-label">{s.title}</span>
+                      <span className="s-nav-label" dir="auto">{s.title}</span>
                       {(bad || changed) && (
                         <span className={`s-dot${bad ? " bad" : ""}`}>
                           <span className="visually-hidden">{` (${bad ? tr`needs fixing` : tr`unsaved changes`})`}</span>
@@ -402,7 +403,7 @@ function NavGroups({
                 <li>
                   <a href={withPrefix(location.pathname, "/servers")} onClick={(e) => onAppLink(e, onOpenServers)}>
                     <span className="s-nav-label"><Trans>Servers</Trans></span>
-                    <span className="s-nav-out" aria-hidden="true">
+                    <span className="s-nav-out mirrored" aria-hidden="true">
                       ↗
                     </span>
                     {detailed && <span className="s-nav-summary"><Trans>The servers this app can connect to</Trans></span>}
@@ -453,7 +454,7 @@ function SectionBody({
     default:
       break;
   }
-  if (loadError) return <p className="error-text">{loadError}</p>;
+  if (loadError) return <p className="error-text">{said(loadError)}</p>;
   if (!draft || !saved) return <p className="muted"><Trans>Loading…</Trans></p>;
   const props: DraftProps = { draft, saved, update, serverAdmin, reload };
   // A disabled fieldset makes every control read-only for those who can't change them.

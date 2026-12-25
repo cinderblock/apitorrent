@@ -88,7 +88,7 @@ const BASE: Settings = {
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
   readOnlyFolder: { enabled: false, path: "", everyone: false },
-  backup: { everyDays: 0, keep: 5, folder: "", encrypt: false, passphraseSet: false },
+  backup: { everyDays: 0, keep: 5, folder: "", encrypt: false, passphraseSet: false, includeTrash: false, includeSignInLog: false },
   media: { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: { enabled: false, folder: "", maxSize: 50 * 1024 ** 3 } },
 };
 
@@ -415,7 +415,7 @@ describe("settings sections render", () => {
       );
     const folded = view({});
     expect(folded).toContain('<span class="chip">tv</span>');
-    expect(folded).toContain("→ Films");
+    expect(folded).toContain("→ <bdi>Films</bdi>");
     expect(folded).toContain("b.torrent");
     expect(folded).toContain("not bencoded");
     expect(folded).not.toContain("a.torrent");

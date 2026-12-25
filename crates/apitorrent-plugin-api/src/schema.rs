@@ -20,6 +20,7 @@
 //!
 //! Nesting is limited to [`MAX_DEPTH`] levels.
 
+use apitorrent_text::{Text, text};
 use serde_json::{Map, Value};
 
 pub const MAX_DEPTH: usize = 8;
@@ -231,7 +232,7 @@ fn type_matches(t: &str, v: &Value) -> bool {
 
 /// Validate settings (with defaults already applied) against a checked schema. Returns
 /// every problem, each prefixed with the path of the offending value.
-pub fn validate(schema: &Value, value: &Value) -> Result<(), Vec<String>> {
+pub fn validate(schema: &Value, value: &Value) -> Result<(), Vec<Text>> {
     let mut errors = Vec::new();
     validate_into(schema, value, "", &mut errors);
     if errors.is_empty() {
@@ -241,21 +242,22 @@ pub fn validate(schema: &Value, value: &Value) -> Result<(), Vec<String>> {
     }
 }
 
-fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<String>) {
+fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<Text>) {
     let name = if path.is_empty() { "settings" } else { path };
     let Some(t) = ty(schema) else {
         return;
     };
     if !type_matches(t, value) {
-        errors.push(format!("{name}: expected {t}"));
+        errors.push(text!("{name}: expected {kind}", name, kind = t));
         return;
     }
     if let Some(list) = schema.get("enum").and_then(Value::as_array)
         && !list.contains(value)
     {
-        errors.push(format!(
-            "{name}: must be one of {}",
-            Value::Array(list.clone())
+        errors.push(text!(
+            "{name}: must be one of {list}",
+            name,
+            list = Value::Array(list.clone()).to_string()
         ));
     }
     let num = |k: &str| schema.get(k).and_then(Value::as_f64);
@@ -270,13 +272,13 @@ fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<Str
             for (k, v) in map {
                 match props.get(k) {
                     Some(sub) => validate_into(sub, v, &join(path, k), errors),
-                    None => errors.push(format!("{}: unknown setting", join(path, k))),
+                    None => errors.push(text!("{what}: unknown setting", what = join(path, k))),
                 }
             }
             if let Some(req) = schema.get("required").and_then(Value::as_array) {
                 for r in req.iter().filter_map(Value::as_str) {
                     if !map.contains_key(r) {
-                        errors.push(format!("{}: required", join(path, r)));
+                        errors.push(text!("{what}: required", what = join(path, r)));
                     }
                 }
             }
@@ -285,12 +287,20 @@ fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<Str
             if let Some(min) = count("minItems")
                 && (items.len() as u64) < min
             {
-                errors.push(format!("{name}: needs at least {min} items"));
+                errors.push(text!(
+                    "{name}: needs at least {min, plural, one {# item} other {# items}}",
+                    name,
+                    min
+                ));
             }
             if let Some(max) = count("maxItems")
                 && (items.len() as u64) > max
             {
-                errors.push(format!("{name}: allows at most {max} items"));
+                errors.push(text!(
+                    "{name}: allows at most {max, plural, one {# item} other {# items}}",
+                    name,
+                    max
+                ));
             }
             if let Some(sub) = schema.get("items") {
                 for (i, v) in items.iter().enumerate() {
@@ -303,17 +313,25 @@ fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<Str
             if let Some(min) = count("minLength")
                 && len < min
             {
-                errors.push(format!("{name}: needs at least {min} characters"));
+                errors.push(text!(
+                    "{name}: needs at least {min, plural, one {# character} other {# characters}}",
+                    name,
+                    min
+                ));
             }
             if let Some(max) = count("maxLength")
                 && len > max
             {
-                errors.push(format!("{name}: allows at most {max} characters"));
+                errors.push(text!(
+                    "{name}: allows at most {max, plural, one {# character} other {# characters}}",
+                    name,
+                    max
+                ));
             }
             let is_url =
                 || url::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
             if schema.get("format").and_then(Value::as_str) == Some("uri") && !is_url() {
-                errors.push(format!("{name}: must be an http:// or https:// URL"));
+                errors.push(text!("{name}: must be an http:// or https:// URL", name));
             }
         }
         Value::Number(n) => {
@@ -321,12 +339,20 @@ fn validate_into(schema: &Value, value: &Value, path: &str, errors: &mut Vec<Str
             if let Some(min) = num("minimum")
                 && v < min
             {
-                errors.push(format!("{name}: must be at least {min}"));
+                errors.push(text!(
+                    "{name}: must be at least {min}",
+                    name,
+                    min = min.to_string()
+                ));
             }
             if let Some(max) = num("maximum")
                 && v > max
             {
-                errors.push(format!("{name}: must be at most {max}"));
+                errors.push(text!(
+                    "{name}: must be at most {max}",
+                    name,
+                    max = max.to_string()
+                ));
             }
         }
         _ => {}
@@ -608,7 +634,7 @@ mod tests {
             "advanced.retries: expected integer",
         ] {
             assert!(
-                errors.iter().any(|e| e.starts_with(expected)),
+                errors.iter().any(|e| e.to_string().starts_with(expected)),
                 "missing {expected:?} in {errors:#?}"
             );
         }

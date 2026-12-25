@@ -6,13 +6,13 @@
 //! hands the data back to be verified and written like any other piece. Failures back off;
 //! a web seed that keeps failing, or sends data that doesn't verify, is dropped.
 
+use apitorrent_text::{Text, text};
 use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot};
 
-use apitorrent_tracker::guarded::describe;
 use apitorrent_tracker::reqwest::header::{HeaderValue, RANGE};
 use apitorrent_tracker::reqwest::{Method, Request};
 use apitorrent_tracker::{Client, RequestError, reqwest};
@@ -48,7 +48,7 @@ pub(crate) enum WebSeedEvent {
     Failed {
         key: PeerKey,
         piece: u32,
-        error: String,
+        error: Text,
     },
 }
 
@@ -115,10 +115,10 @@ pub(crate) fn spawn(
             let http = lease.uplink.http();
             let fetch = http.run(|client| fetch_piece(&url, &torrent, piece, client, &throttle));
             let fetched = match lease.hold(fetch).await {
-                Ok(done) => done.unwrap_or_else(|e| Err(e.to_string())),
+                Ok(done) => done.unwrap_or_else(|e| Err(Text::from(e))),
                 // A network interface that is gone is no fault of the web seed's.
                 Err(changed) => {
-                    let error = changed.to_string();
+                    let error = Text::raw(changed);
                     let failed = Box::new(WebSeedEvent::Failed { key, piece, error });
                     if events.send(failed).await.is_err() {
                         return;
@@ -161,7 +161,7 @@ async fn fetch_piece(
     piece: u32,
     client: Client,
     throttle: &Throttle,
-) -> Result<Bytes, String> {
+) -> Result<Bytes, Text> {
     let offset = t.layout.piece_offset(piece);
     let size = t.layout.piece_size(piece) as usize;
     let mut buf = vec![0u8; size];
@@ -171,9 +171,12 @@ async fn fetch_piece(
         }
         let url = file_url(base, &t.name, t.single_file, &t.paths[seg.file]);
         let end = seg.file_offset + seg.len as u64 - 1;
-        let failed = |e: RequestError| format!("{url}: {}", describe(&e));
-        let mut request =
-            Request::new(Method::GET, url.parse().map_err(|e| format!("{url}: {e}"))?);
+        let failed = |e: RequestError| text!("{url} can't be used", url; Text::of(&e));
+        let mut request = Request::new(
+            Method::GET,
+            url.parse()
+                .map_err(|e: url::ParseError| text!("{url} can't be used", url; e))?,
+        );
         let range = format!("bytes={}-{end}", seg.file_offset);
         let range = HeaderValue::from_str(&range).expect("digits");
         request.headers_mut().insert(RANGE, range);
@@ -184,26 +187,32 @@ async fn fetch_piece(
         let whole_file =
             seg.file_offset == 0 && t.layout.files()[seg.file].length == seg.len as u64;
         if status != reqwest::StatusCode::PARTIAL_CONTENT && !(status.is_success() && whole_file) {
-            return Err(format!("{url}: HTTP {status}"));
+            return Err(text!(
+                "{url} answered HTTP {status}",
+                url,
+                status = status.to_string()
+            ));
         }
         if resp.content_length().is_some_and(|n| n > MAX_RANGE) {
-            return Err(format!("{url}: response too large"));
+            return Err(text!("{url}: response too large", url));
         }
         let dst = &mut buf[seg.buf_offset..seg.buf_offset + seg.len];
         let mut filled = 0usize;
         let mut resp = resp;
         while let Some(chunk) = resp.chunk().await.map_err(|e| failed(e.into()))? {
             if filled + chunk.len() > dst.len() {
-                return Err(format!("{url}: more data than asked for"));
+                return Err(text!("{url}: more data than asked for", url));
             }
             dst[filled..filled + chunk.len()].copy_from_slice(&chunk);
             filled += chunk.len();
             throttle.take(Direction::Download, chunk.len() as u64).await;
         }
         if filled != dst.len() {
-            return Err(format!(
-                "{url}: short response ({filled} of {} bytes)",
-                dst.len()
+            return Err(text!(
+                "{url}: short response ({got} of {expected} bytes)",
+                url,
+                got = filled,
+                expected = dst.len()
             ));
         }
     }

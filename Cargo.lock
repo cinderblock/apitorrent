@@ -219,6 +219,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 name = "apitorrent-auth"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "apitorrent-types",
  "argon2 0.5.3",
  "data-encoding",
@@ -256,6 +257,7 @@ dependencies = [
  "apitorrent-engine",
  "apitorrent-metainfo",
  "apitorrent-server",
+ "apitorrent-text",
  "apitorrent-types",
  "base64 0.23.1",
  "clap",
@@ -266,6 +268,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
+ "sys-locale",
  "tempfile",
  "terminal_size",
  "tokio",
@@ -278,6 +281,7 @@ dependencies = [
 name = "apitorrent-client"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-types",
  "bytes",
@@ -323,6 +327,7 @@ dependencies = [
  "apitorrent-plugin-api",
  "apitorrent-portmap",
  "apitorrent-ssh",
+ "apitorrent-text",
  "apitorrent-tracker",
  "apitorrent-types",
  "apitorrent-unpack",
@@ -361,6 +366,7 @@ dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
  "apitorrent-metainfo",
+ "apitorrent-text",
  "apitorrent-types",
  "base64 0.23.1",
  "flate2",
@@ -389,6 +395,7 @@ dependencies = [
  "apitorrent-mount",
  "apitorrent-mse",
  "apitorrent-server",
+ "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-types",
  "apitorrent-update",
@@ -465,6 +472,7 @@ dependencies = [
  "apitorrent-portmap",
  "apitorrent-proxy",
  "apitorrent-rtc",
+ "apitorrent-text",
  "apitorrent-tracker",
  "apitorrent-utp",
  "apitorrent-wire",
@@ -502,6 +510,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-tracker",
  "base64 0.23.1",
  "hex",
@@ -524,6 +533,7 @@ version = "0.6.0"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "base64 0.23.1",
  "data-encoding",
  "proptest",
@@ -539,6 +549,7 @@ version = "0.6.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
+ "apitorrent-text",
  "apitorrent-types",
  "data-encoding",
  "futures-util",
@@ -591,6 +602,7 @@ name = "apitorrent-metainfo"
 version = "0.6.0"
 dependencies = [
  "apitorrent-bencode",
+ "apitorrent-text",
  "data-encoding",
  "hex",
  "percent-encoding",
@@ -607,6 +619,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-engine",
  "apitorrent-metainfo",
+ "apitorrent-text",
  "apitorrent-types",
  "base64 0.23.1",
  "fuser",
@@ -638,6 +651,7 @@ dependencies = [
 name = "apitorrent-netif"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "hickory-resolver",
  "netdev",
  "socket2",
@@ -650,6 +664,7 @@ dependencies = [
 name = "apitorrent-plugin-api"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "apitorrent-types",
  "serde",
  "serde_json",
@@ -668,6 +683,7 @@ dependencies = [
  "apitorrent-netif",
  "apitorrent-plugin-api",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-tracker",
  "apitorrent-types",
@@ -699,6 +715,7 @@ name = "apitorrent-portmap"
 version = "0.6.0"
 dependencies = [
  "apitorrent-netif",
+ "apitorrent-text",
  "igd-next",
  "netdev",
  "thiserror 2.0.21",
@@ -711,6 +728,7 @@ name = "apitorrent-proxy"
 version = "0.6.0"
 dependencies = [
  "apitorrent-netif",
+ "apitorrent-text",
  "base64 0.23.1",
  "tokio",
  "tokio-socks",
@@ -721,6 +739,7 @@ name = "apitorrent-rtc"
 version = "0.6.0"
 dependencies = [
  "apitorrent-netif",
+ "apitorrent-text",
  "proptest",
  "rand 0.10.5",
  "str0m",
@@ -741,6 +760,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-plugin-api",
+ "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-types",
  "apitorrent-usenet",
@@ -790,6 +810,7 @@ name = "apitorrent-ssh"
 version = "0.6.0"
 dependencies = [
  "apitorrent-import",
+ "apitorrent-text",
  "futures-util",
  "russh",
  "russh-sftp",
@@ -801,9 +822,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-text"
+version = "0.6.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "utoipa",
+]
+
+[[package]]
 name = "apitorrent-tls"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "bytes",
  "data-encoding",
  "hex",
@@ -836,6 +869,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-wire",
  "base64 0.23.1",
  "futures-util",
@@ -867,6 +901,7 @@ dependencies = [
 name = "apitorrent-types"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "serde",
  "serde_json",
  "ts-rs",
@@ -878,6 +913,7 @@ name = "apitorrent-unpack"
 version = "0.6.0"
 dependencies = [
  "apitorrent-metainfo",
+ "apitorrent-text",
  "rars",
  "sevenz-rust2",
  "sha2 0.11.3",
@@ -891,6 +927,7 @@ dependencies = [
 name = "apitorrent-update"
 version = "0.6.0"
 dependencies = [
+ "apitorrent-text",
  "apitorrent-types",
  "axum",
  "base64 0.23.1",
@@ -920,6 +957,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-unpack",
  "crc32fast",
  "encoding_rs",
@@ -998,6 +1036,7 @@ dependencies = [
  "apitorrent-plugin-api",
  "apitorrent-plugins",
  "apitorrent-server",
+ "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-tracker",
  "apitorrent-types",
@@ -8489,6 +8528,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

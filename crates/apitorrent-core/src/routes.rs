@@ -1,6 +1,7 @@
 //! Which way each kind of traffic goes, for the picture of it in the settings. It says what the
 //! engine does, from the engine's own state, so that the two can't disagree.
 
+use apitorrent_text::Text;
 use std::net::SocketAddr;
 
 use apitorrent_engine as engine;
@@ -102,7 +103,7 @@ struct Router {
     way: Option<Interface>,
     proxy: Option<Proxy>,
     /// Why torrents there wait.
-    problem: Option<String>,
+    problem: Option<Text>,
 }
 
 /// What torrents of a space, or of the server, go over.
@@ -150,10 +151,10 @@ impl Drawing {
         end: RouteStop,
         waits_for: &[Interface],
     ) {
-        let problem = |at: usize, why, detail: Option<&str>| RouteProblem {
+        let problem = |at: usize, why, detail: Option<&Text>| RouteProblem {
             at: u32::try_from(at).expect("few stops"),
             why,
-            detail: detail.map(str::to_owned),
+            detail: detail.cloned(),
         };
         let own = proxy.and_then(|p| p.way.as_ref());
         let interface = own.unwrap_or(over);
@@ -580,7 +581,7 @@ mod tests {
             port: 7656,
             way: None,
             proxy: Some(proxy("proxy.example", None)),
-            problem: Some("no answer".into()),
+            problem: Some(Text::raw("no answer")),
         };
         let r = draw(Some(far.clone()));
         assert_eq!(words(&r, Traffic::I2p), ["proxy.example wg0 !router"]);

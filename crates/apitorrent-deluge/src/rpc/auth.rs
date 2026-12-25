@@ -10,6 +10,7 @@
 //! The password is held only for the login call: it has no `Debug` or `Display`, and nothing
 //! here logs it.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -35,15 +36,31 @@ impl fmt::Debug for Credentials {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AuthFileError {
-    #[error("reading {path}: {source}")]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{path} has no account named {username:?}")]
-    NoAccount { path: PathBuf, username: String },
+    NoAccount {
+        path: PathBuf,
+        username: String,
+    },
 }
+
+impl AuthFileError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::NoAccount { path, username } => {
+                text!("{path} has no account named \"{username}\"", path, username)
+            }
+        }
+    }
+}
+
+apitorrent_text::told!(AuthFileError);
 
 impl Credentials {
     pub fn new(username: impl Into<String>, password: impl Into<String>) -> Self {

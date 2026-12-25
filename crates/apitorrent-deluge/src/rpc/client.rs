@@ -1,5 +1,6 @@
 //! The connection to one `deluged`, and typed calls on it.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -111,38 +112,63 @@ impl fmt::Display for RemoteError {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum RpcError {
-    #[error("connecting to Deluge at {addr}: {source}")]
     Connect {
         addr: String,
         source: std::io::Error,
     },
-    #[error("Deluge at {0} didn't answer within the connect timeout")]
     ConnectTimeout(String),
-    #[error("TLS with Deluge at {addr}: {source}")]
     Tls {
         addr: String,
         source: std::io::Error,
     },
-    #[error(transparent)]
     Cert(#[from] CertError),
-    #[error(transparent)]
     AuthFile(#[from] auth::AuthFileError),
-    #[error("talking to Deluge: {0}")]
     Io(std::io::Error),
-    #[error("Deluge didn't answer {method} within {after:?}")]
-    Timeout { method: String, after: Duration },
-    #[error("reading Deluge's reply: {0}")]
+    Timeout {
+        method: String,
+        after: Duration,
+    },
     Frame(#[from] FrameError),
-    #[error("Deluge sent something unexpected: {0}")]
     Protocol(String),
-    #[error("{0}")]
     Remote(RemoteError),
-    #[error("Deluge accepted the login but gave no access (auth level 0)")]
     NoAccess,
-    #[error("this connection failed earlier; connect again")]
     Broken,
 }
+
+impl RpcError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Connect { addr, source } => {
+                text!("couldn't connect to Deluge at {addr}", addr; source)
+            }
+            Self::ConnectTimeout(address) => text!(
+                "Deluge at {address} didn't answer within the connect timeout",
+                address
+            ),
+            Self::Tls { addr, source } => {
+                text!("couldn't set up TLS with Deluge at {addr}", addr; source)
+            }
+            Self::Cert(e) => e.text(),
+            Self::AuthFile(e) => e.text(),
+            Self::Io(why) => text!("the connection to Deluge broke"; why),
+            Self::Timeout { method, after } => text!(
+                "Deluge didn't answer {method} within {count} seconds",
+                method,
+                count = after.as_secs()
+            ),
+            Self::Frame(why) => text!("couldn't read Deluge's reply"; why),
+            Self::Protocol(why) => text!("Deluge sent something unexpected"; why),
+            Self::Remote(why) => Text::raw(why),
+            Self::NoAccess => text!("Deluge accepted the login but gave no access (auth level 0)"),
+            Self::Broken => text!("this connection failed earlier; connect again"),
+        }
+    }
+}
+
+apitorrent_text::told!(RpcError);
 
 impl RpcError {
     /// The daemon's exception, when that's what this is.

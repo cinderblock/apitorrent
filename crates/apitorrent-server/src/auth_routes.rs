@@ -1,5 +1,6 @@
 //! `/api/v1/auth/*`: setup, sign-in, re-authentication and account management.
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -45,11 +46,11 @@ impl IntoResponse for Failure {
         };
         let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
             tracing::error!(error = %self.0, "auth request failed");
-            "internal error".to_owned()
+            text!("internal error")
         } else {
-            self.0.to_string()
+            self.0.text()
         };
-        let mut resp = error(status, self.0.code(), &message).into_response();
+        let mut resp = error(status, self.0.code(), message).into_response();
         if let AuthError::RateLimited(after) = &self.0 {
             let secs = after.as_secs().max(1).to_string();
             if let Ok(v) = HeaderValue::from_str(&secs) {
@@ -65,9 +66,9 @@ pub(crate) type AuthResult<T> = Result<T, Failure>;
 pub(crate) fn enabled(s: &AppState) -> AuthResult<&Auth> {
     match &s.auth {
         AuthMode::Enabled(a) => Ok(a),
-        AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(
-            "authentication is disabled (--insecure-no-auth-loopback)".into(),
-        ))),
+        AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(text!(
+            "authentication is disabled (--insecure-no-auth-loopback)"
+        )))),
     }
 }
 

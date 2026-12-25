@@ -16,6 +16,7 @@
 //! WebRTC is UDP straight to the peer, so with a proxy in use it is off, whatever the proxy is
 //! for ([`Shared::webrtc`]). Then nothing goes to a WebSocket tracker either.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::io;
@@ -639,15 +640,15 @@ pub(crate) async fn announce(
     seeking: Option<Seeking>,
     url: &str,
     req: AnnounceRequest,
-) -> Result<Told, String> {
+) -> Result<Told, Text> {
     let uplink = lease.uplink.clone();
     let trackers = &uplink.rtc.trackers;
-    let failed = |e: apitorrent_tracker::TrackerError| e.to_string();
+    let failed = |e: apitorrent_tracker::TrackerError| e.text();
     let Some(seeking) = seeking.filter(|_| req.event != AnnounceEvent::Stopped) else {
         return uplink.say_goodbye(url, req).await;
     };
     if !seeking.wanted.holds() {
-        return Err("stopped before it was announced".to_owned());
+        return Err(text!("stopped before it was announced"));
     }
     let ends = trackers.open(url, req.peer_id).await.map_err(failed)?;
     let side = Arc::new(OurSide {
@@ -776,17 +777,17 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
                 &budget.taking
             };
             let Some(_slot) = slots.try_acquire() else {
-                return Err("meeting enough peers already".to_owned());
+                return Err(text!("meeting enough peers already"));
             };
             match introduction {
                 Introduction::Offer {
                     sdp, ends, reply, ..
                 } => {
                     // One that can't be read takes nobody's turn.
-                    let offer = TheirOffer::read(&sdp).map_err(|e| e.to_string())?;
+                    let offer = TheirOffer::read(&sdp).map_err(|e| e.text())?;
                     // Anyone can make offers, as fast as they like.
                     if !meeting.post.may_take() || !budget.take_rate.try_take(1) {
-                        return Err("too many offers at once".to_owned());
+                        return Err(text!("too many offers at once"));
                     }
                     take_offer(&shared, &side, &meeting, offer, ends, reply).await
                 }
@@ -796,7 +797,7 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
                         return Ok(());
                     };
                     let channel = pending.offer.accept(&sdp, CONNECT_WITHIN).await;
-                    let channel = channel.map_err(|e| e.to_string())?;
+                    let channel = channel.map_err(|e| e.text())?;
                     shake_hands(&shared, &pending.side, &meeting, channel, true).await
                 }
             }
@@ -809,7 +810,7 @@ fn introduce(shared: &Arc<Shared>, side: &Arc<OurSide>, post: &Post, introductio
     });
 }
 
-fn report(result: Result<Result<(), String>, apitorrent_netif::Changed>) {
+fn report(result: Result<Result<(), Text>, apitorrent_netif::Changed>) {
     match result {
         Ok(Ok(())) => {}
         Ok(Err(reason)) => tracing::debug!(%reason, "WebRTC peer not reached"),
@@ -824,15 +825,15 @@ async fn take_offer(
     offer: TheirOffer,
     ends: Ends,
     reply: Reply,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let uplink = &side.lease.uplink;
     let hub = hub_soon(shared, uplink).await;
-    let hub = hub.ok_or("the peer port isn't open")?;
+    let hub = hub.ok_or_else(|| text!("the peer port isn't open"))?;
     let reach = reach(shared, uplink, &hub, ends).await;
-    let (ours, answer) = hub.answer(offer, &reach).map_err(|e| e.to_string())?;
+    let (ours, answer) = hub.answer(offer, &reach).map_err(Text::from)?;
     reply.send(ours);
     let channel = answer.connect(CONNECT_WITHIN).await;
-    let channel = channel.map_err(|e| e.to_string())?;
+    let channel = channel.map_err(Text::from)?;
     shake_hands(shared, side, meeting, channel, false).await
 }
 
@@ -843,7 +844,7 @@ async fn shake_hands(
     meeting: &Meeting,
     channel: Channel,
     offered: bool,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let uplink = &side.lease.uplink;
     let mut stream: BoxIo = Box::new(channel.stream);
     let dht = shared.config.dht.is_some();
@@ -853,12 +854,11 @@ async fn shake_hands(
         stream.write_all(&ours.encode()).await?;
         stream.flush().await
     };
-    sent.await
-        .map_err(|e| format!("handshake write failed: {e}"))?;
+    sent.await.map_err(|e| text!("handshake write failed"; e))?;
     let theirs = peer::read_handshake(&mut stream, transport.handshake_timeout()).await?;
     peer::check_answer(&ours, &theirs, side.upgrade)?;
     if uplink.dialer.is_ours(&theirs.peer_id) {
-        return Err("connected to ourselves".to_owned());
+        return Err(text!("connected to ourselves"));
     }
     let incoming = Incoming {
         stream,

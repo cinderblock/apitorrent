@@ -155,11 +155,11 @@ async fn a_login_is_used_once_and_ended() {
     save(&m, A, false);
 
     let e = m.pause(&[A], None).await.unwrap_err();
-    assert!(e.contains("asks for a login"), "{e}");
+    assert!(e.to_string().contains("asks for a login"), "{e}");
     // One refusal is all it risks: more would have this address banned.
     let e = m.pause(&[A], Some(&login("wrong"))).await.unwrap_err();
-    assert!(e.contains("refused"), "{e}");
-    assert!(!e.contains("wrong"), "{e}");
+    assert!(e.to_string().contains("refused"), "{e}");
+    assert!(!e.to_string().contains("wrong"), "{e}");
     assert_eq!(fake.lock().unwrap().logins, 1);
     assert_eq!(fake.lock().unwrap().torrents[A], "stalledUP");
 
@@ -178,7 +178,7 @@ async fn a_banned_address_is_told_so() {
     let m = with_web_ui(serve(fake).await, "");
     save(&m, A, false);
     let e = m.pause(&[A], Some(&login("s&cret"))).await.unwrap_err();
-    assert!(e.contains("banned"), "{e}");
+    assert!(e.to_string().contains("banned"), "{e}");
 }
 
 /// Its own API key goes to its own address, and nowhere else.
@@ -198,7 +198,7 @@ async fn its_own_api_key_lets_us_in() {
         ..ClientLogin::default()
     };
     let e = m.pause(&[A], Some(&elsewhere)).await.unwrap_err();
-    assert!(e.contains("asks for a login"), "{e}");
+    assert!(e.to_string().contains("asks for a login"), "{e}");
 }
 
 #[tokio::test]
@@ -228,7 +228,7 @@ async fn another_qbittorrent_is_not_believed() {
         m.pause(&[A], None).await.unwrap_err(),
         m.recheck(&[A]).await.unwrap_err(),
     ] {
-        assert!(e.contains("another qBittorrent"), "{e}");
+        assert!(e.to_string().contains("another qBittorrent"), "{e}");
     }
 }
 
@@ -256,7 +256,10 @@ async fn without_a_web_ui_its_files_answer() {
         m.pause(&[A], None).await.unwrap_err(),
         m.recheck(&[A]).await.unwrap_err(),
     ] {
-        assert!(e.contains("Web UI") && e.contains("is off"), "{e}");
+        assert!(
+            e.to_string().contains("Web UI") && e.to_string().contains("is off"),
+            "{e}"
+        );
     }
     save(&m, A, true);
     assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::Paused));
@@ -295,7 +298,7 @@ async fn it_says_up_front_whether_it_can_be_asked() {
     assert_eq!(machine("", false).reach().await, ClientReach::NotRunning);
     assert!(matches!(
         machine("", true).reach().await,
-        ClientReach::Unreachable { message } if message.contains("is off")
+        ClientReach::Unreachable { message } if message.to_string().contains("is off")
     ));
     for (door, want) in [
         (Door::Open, ClientReach::Ready),
@@ -334,14 +337,18 @@ async fn where_it_cannot_be_asked_its_files_there_answer() {
     save(&m, A, false);
     let e = pause::<Install>(&there, &m.dir, &ids, None).await;
     let e = e.unwrap_err();
-    assert!(e.contains("doesn't allow connections"), "{e}");
+    assert!(e.to_string().contains("doesn't allow connections"), "{e}");
     // At an address the user gave it is asked from here, but here is another machine.
     let given = ClientLogin {
         url: Some(format!("http://127.0.0.1:{port}")),
         ..ClientLogin::default()
     };
     let e = pause::<Install>(&there, &m.dir, &ids, Some(&given)).await;
-    assert!(e.unwrap_err().contains("doesn't allow connections"));
+    assert!(
+        e.unwrap_err()
+            .to_string()
+            .contains("doesn't allow connections")
+    );
     save(&m, A, true);
     let done = pause::<Install>(&there, &m.dir, &ids, None).await;
     assert_eq!(done, Ok(TakeOver::Paused));
@@ -358,7 +365,7 @@ async fn one_that_may_run_there_is_not_taken_over() {
     save(&m, A, false);
     assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::NotRunning));
     let e = m.pause_there(&[A], None).await.unwrap_err();
-    assert!(e.contains("nothing answers"), "{e}");
+    assert!(e.to_string().contains("nothing answers"), "{e}");
 }
 
 #[cfg(target_os = "linux")]
@@ -372,5 +379,5 @@ async fn a_lost_connection_is_no_answer() {
         .lost
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let e = pause::<Install>(&host, &m.dir, &[A.to_owned()], None).await;
-    assert!(e.unwrap_err().contains("connection was lost"));
+    assert!(e.unwrap_err().to_string().contains("connection was lost"));
 }

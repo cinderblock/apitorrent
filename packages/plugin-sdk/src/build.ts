@@ -6,13 +6,14 @@
  *   apitorrent-plugin-build [plugin dir] [--entry src/index.ts] [--out dist]
  *
  * The plugin directory has `manifest.json` (see `PluginManifest`) and, by default, its
- * entry point at `src/index.ts`. Everything it imports is bundled; the bundle is built for
+ * entry point at `src/index.ts`. Its texts in other languages can be in `locales/<tag>.json`
+ * (`{ "<the text in the manifest>": "<the translation>" }`). Everything it imports is bundled; the bundle is built for
  * a browser-like target, so npm packages that need Node built-ins fail here rather than at
  * run time.
  */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 
 import type { PluginManifest } from "./index";
 
@@ -28,9 +29,21 @@ export interface BuiltPlugin {
   bundle: { format: 1; manifest: PluginManifest; code: string };
 }
 
+async function readTranslations(dir: string): Promise<PluginManifest["translations"]> {
+  const files = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  });
+  if (files.length === 0) return undefined;
+  const read = files.sort().map(async f => [basename(f, ".json"), JSON.parse(await readFile(join(dir, f), "utf8"))] as const);
+  return Object.fromEntries(await Promise.all(read));
+}
+
 export async function buildPlugin(dir = ".", options: BuildOptions = {}): Promise<BuiltPlugin> {
   const root = resolve(dir);
   const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8")) as PluginManifest;
+  const translations = await readTranslations(join(root, "locales"));
+  if (translations) manifest.translations = translations;
   const entry = resolve(root, options.entry ?? "src/index.ts");
   const result = await Bun.build({
     entrypoints: [entry],

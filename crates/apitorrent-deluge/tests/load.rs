@@ -261,7 +261,7 @@ fn certificates_of_ssl_torrents() {
             let c = t.certificate.clone()?;
             Some((c.certificate, c.private_key.unwrap(), c.dh_params))
         };
-        let warned = state.warnings.iter().any(|w| w.starts_with(B));
+        let warned = state.warnings.iter().any(|w| w.to_string().starts_with(B));
         assert_eq!(of(A), None, "not an SSL torrent");
         (of(B), warned)
     };
@@ -344,7 +344,8 @@ fn reads_the_proxy() {
     );
     // I2P, and a proxy without a host, can't come over, and say so.
     let (p, notes) = load(&full(6));
-    assert_eq!((p, notes), (None, vec!["the I2P proxy".to_owned()]));
+    assert_eq!(p, None);
+    assert_eq!(notes, ["the I2P proxy"]);
     let (p, notes) = load(r#"{"type": 2, "hostname": "", "port": 1080, "anonymous_mode": true}"#);
     assert_eq!(p, None);
     assert_eq!(notes, ["anonymous mode", "the proxy (no host or port set)"]);

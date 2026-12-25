@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
 import type { InvitationInfo } from "../api/generated/InvitationInfo";
@@ -109,7 +110,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {(inviting || created) && (
@@ -175,7 +176,7 @@ function UserCard({
     <section className="account-section user-card">
       <div className="user-head">
         <div className="grow">
-          <strong>{u.displayName}</strong> <span className="muted">({u.name})</span>
+          <strong dir="auto">{u.displayName}</strong> <span className="muted">(<bdi>{u.name}</bdi>)</span>
           {u.role === "admin" && <span className="badge"><Trans>server admin</Trans></span>}
           {u.role === "viewer" && <span className="badge"><Trans>viewer</Trans></span>}
           {u.disabled && <span className="badge badge-danger"><Trans>disabled</Trans></span>}
@@ -197,7 +198,7 @@ function UserCard({
         <ul className="user-spaces">
           {u.spaces.map((s) => (
             <li key={s.space}>
-              {s.name} <span className="muted">({SPACE_ROLE_WORD[s.role]})</span>
+              <bdi>{s.name}</bdi> <span className="muted">({SPACE_ROLE_WORD[s.role]})</span>
             </li>
           ))}
         </ul>

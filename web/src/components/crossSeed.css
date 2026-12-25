@@ -49,7 +49,7 @@
 
 /* A path fills its lines instead of breaking after a space in a folder's name. */
 .cross-seed-missing > li {
-  padding-left: 1em;
+  padding-inline-start: 1em;
   text-indent: -1em;
   word-break: break-all;
 }
@@ -62,7 +62,7 @@
 
 .cross-seed-problems {
   margin: 0 0 12px;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
   overflow-wrap: anywhere;
 }
 

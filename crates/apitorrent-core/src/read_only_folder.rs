@@ -1,6 +1,7 @@
 //! The setting for the read-only folder, and how the folder is doing. `apitorrent-mount` shows
 //! it: that crate reads files through this one, so it follows the setting from outside.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -19,19 +20,19 @@ pub(crate) struct FolderState {
 }
 
 /// Tidy and check the setting, as far as that goes without the disk.
-fn clean(f: &mut ReadOnlyFolder) -> Result<(), String> {
+fn clean(f: &mut ReadOnlyFolder) -> Result<(), Text> {
     f.path = f.path.trim().to_owned();
     if f.path.is_empty() {
         return if f.enabled {
-            Err("the read-only folder needs a path".into())
+            Err(text!("the read-only folder needs a path"))
         } else {
             Ok(())
         };
     }
     if !Path::new(&f.path).is_absolute() {
-        return Err(format!(
-            "the read-only folder must be a full path: {}",
-            f.path
+        return Err(text!(
+            "the read-only folder must be a full path: {path}",
+            path = f.path
         ));
     }
     Ok(())
@@ -46,9 +47,9 @@ impl Core {
             return Ok(());
         }
         if !self.read_only_folder_status().supported {
-            return Err(CoreError::InvalidRequest(
-                "this server can't show a read-only folder: that works on Linux only".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "this server can't show a read-only folder: that works on Linux only"
+            )));
         }
         // Whatever looks through the downloads would find every file a second time.
         let path = Path::new(&f.path);
@@ -57,9 +58,9 @@ impl Core {
             .iter()
             .find(|t| path.starts_with(t) || t.starts_with(path))
         {
-            return Err(CoreError::InvalidRequest(format!(
-                "the read-only folder can't be in {0}, nor {0} in it: use a folder of its own",
-                taken.display()
+            return Err(CoreError::InvalidRequest(text!(
+                "the read-only folder can't be in {taken}, nor {taken} in it: use a folder of its own",
+                taken = taken.display()
             )));
         }
         Ok(())

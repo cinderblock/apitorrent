@@ -152,7 +152,7 @@ describe("the card", () => {
 
   test("a new one is chosen from what there is, or typed", () => {
     const html = render(set(newChoice("wg0"), newChoice()), [ETH0_THERE, WG0_THERE], [UP]);
-    expect(html).toContain("<strong>eth0</strong>");
+    expect(html).toContain("<strong dir=\"auto\">eth0</strong>");
     expect(html).not.toContain("<strong>wg0</strong>");
     expect(html).toMatch(/id="s-net-1-name"[^>]*value=""/);
     expect(html).not.toContain("+ Add interface");

@@ -5,6 +5,7 @@
 //! runs, every torrent on its list counts as running. One that isn't on the list any more was
 //! removed there.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 
 use apitorrent_import::system::{Places, Running};
@@ -23,7 +24,7 @@ pub async fn pause(
     kind: ClientKind,
     dir: &Path,
     ids: &[String],
-) -> Result<TakeOver, String> {
+) -> Result<TakeOver, Text> {
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
@@ -65,7 +66,7 @@ pub async fn recheck(
     kind: ClientKind,
     dir: &Path,
     ids: &[String],
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Text> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -88,13 +89,13 @@ enum Held {
     None,
 }
 
-async fn held(host: &Host, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, String> {
+async fn held(host: &Host, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, Text> {
     let (dir, ids) = (dir.to_path_buf(), ids.to_vec());
     host.read(move |places| held_on(&places(kind), kind, &dir, &ids))
         .await?
 }
 
-fn held_on(places: &Places, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, String> {
+fn held_on(places: &Places, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, Text> {
     if !is_running(places, kind, dir) {
         tracing::info!(
             client = %kind,
@@ -109,7 +110,7 @@ fn held_on(places: &Places, kind: ClientKind, dir: &Path, ids: &[String]) -> Res
         .map_or(Ok(true), |install| {
             utorrent::listed(&install, ids).map(|listed| !listed.is_empty())
         })
-        .map_err(|e| format!("couldn't read what {kind} has: {e}"))?;
+        .map_err(|e| text!("couldn't read what {kind} has", kind; e))?;
     if has_some {
         Err(close_it(places, kind, dir))
     } else {
@@ -121,12 +122,13 @@ fn is_running(places: &Places, kind: ClientKind, dir: &Path) -> bool {
     !matches!(discover::running(kind, places, dir), Running::No)
 }
 
-fn close_it(places: &Places, kind: ClientKind, dir: &Path) -> String {
+fn close_it(places: &Places, kind: ClientKind, dir: &Path) -> Text {
     let dir: PathBuf =
         Install::locate(&places.files, dir).map_or_else(|| dir.to_path_buf(), |i| i.dir);
-    format!(
-        "{kind} runs with {}. Close it, so that only one of the two runs these torrents",
-        dir.display()
+    text!(
+        "{kind} runs with {dir}. Close it, so that only one of the two runs these torrents",
+        kind,
+        dir = dir.display()
     )
 }
 
@@ -185,11 +187,11 @@ mod tests {
             std::fs::write(process.join("cmdline"), command).unwrap();
         }
 
-        async fn pause(&self, id: &str) -> Result<TakeOver, String> {
+        async fn pause(&self, id: &str) -> Result<TakeOver, Text> {
             pause(&self.host(), KIND, &self.dir(), &[id.to_owned()]).await
         }
 
-        async fn recheck(&self, id: &str) -> Result<Vec<String>, String> {
+        async fn recheck(&self, id: &str) -> Result<Vec<String>, Text> {
             recheck(&self.host(), KIND, &self.dir(), &[id.to_owned()]).await
         }
     }
@@ -215,8 +217,8 @@ mod tests {
         let m = Machine::new();
         m.start();
         let e = m.pause(A).await.unwrap_err();
-        assert!(e.starts_with("µTorrent runs with "), "{e}");
-        assert!(e.contains(". Close it, "), "{e}");
+        assert!(e.to_string().starts_with("µTorrent runs with "), "{e}");
+        assert!(e.to_string().contains(". Close it, "), "{e}");
         assert_eq!(m.recheck(A).await, Err(e.clone()));
         assert_eq!(
             probe(&m.host(), KIND, &m.dir()).await,

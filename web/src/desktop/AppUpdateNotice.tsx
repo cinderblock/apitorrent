@@ -6,6 +6,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { desktop, type AppUpdateView } from "./bridge";
 import { describe } from "./util";
 
@@ -45,7 +46,7 @@ export function AppUpdateNotice() {
           <Trans>apitorrent {ph({ latestVersion: view.latestVersion ?? "" })} is available (this is {ph({ currentVersion: view.currentVersion })}).</Trans>
         </div>
         {!view.installsEnabled && <div className="hint muted">{view.installsDisabledReason}.</div>}
-        {error && <div className="error-text">{error}</div>}
+        {error && <div className="error-text">{said(error)}</div>}
       </div>
       <div className="app-update-actions">
         {view.installsEnabled && (

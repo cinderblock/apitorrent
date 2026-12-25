@@ -5,6 +5,7 @@
 //! nothing to do with either. New names must work on every system, since a folder is often
 //! shared with others, and they never replace anything.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,48 +27,53 @@ const WAIT_FOR_MOVE: Duration = Duration::from_secs(5);
 /// The longest name a torrent can be given, in characters.
 const MAX_TORRENT_NAME: usize = 1000;
 
-fn refuse<T>(why: impl Into<String>) -> Result<T, CoreError> {
-    Err(CoreError::InvalidRequest(why.into()))
+fn refuse<T>(why: Text) -> Result<T, CoreError> {
+    Err(CoreError::InvalidRequest(why))
 }
 
 /// Why `name` can't be the name of a file or folder, on any system.
-pub(crate) fn name_problem(name: &str) -> Option<String> {
+pub(crate) fn name_problem(name: &str) -> Option<Text> {
     const FORBIDDEN: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
     if name.trim().is_empty() {
-        return Some("a name can't be empty".into());
+        return Some(text!("a name can't be empty"));
     }
     if name == "." || name == ".." {
-        return Some(format!(
-            "`{name}` isn't a valid name: it leads to another folder"
+        return Some(text!(
+            "`{name}` isn't a valid name: it leads to another folder",
+            name
         ));
     }
     if let Some(c) = name.chars().find(|c| FORBIDDEN.contains(c)) {
-        return Some(format!(
-            "`{name}` can't be used: Windows doesn't allow `{c}` in a name"
+        return Some(text!(
+            "`{name}` can't be used: Windows doesn't allow `{character}` in a name",
+            name,
+            character = c
         ));
     }
     if name.chars().any(char::is_control) {
-        return Some("a name can't have control characters".into());
+        return Some(text!("a name can't have control characters"));
     }
     if name.ends_with([' ', '.']) {
-        return Some(format!(
-            "`{name}` can't be used: Windows doesn't allow a name to end in a space or a dot"
+        return Some(text!(
+            "`{name}` can't be used: Windows doesn't allow a name to end in a space or a dot",
+            name
         ));
     }
     if name.len() > sanitize::MAX_COMPONENT_BYTES {
-        return Some(format!(
-            "the name is too long: {} bytes, and the limit is {}",
-            name.len(),
-            sanitize::MAX_COMPONENT_BYTES
+        return Some(text!(
+            "the name is too long: {name} bytes, and the limit is {most}",
+            name = name.len(),
+            most = sanitize::MAX_COMPONENT_BYTES
         ));
     }
     if name.contains(".apitorrent-") {
-        return Some(format!(
-            "`{name}` can't be used: apitorrent keeps `.apitorrent-` for its temporary files"
+        return Some(text!(
+            "`{name}` can't be used: apitorrent keeps `.apitorrent-` for its temporary files",
+            name
         ));
     }
     if sanitize::component(name.as_bytes()) != name {
-        return Some(format!("`{name}` can't be used: Windows reserves it"));
+        return Some(text!("`{name}` can't be used: Windows reserves it", name));
     }
     None
 }
@@ -94,7 +100,7 @@ fn plan(
 ) -> Result<(Vec<Change>, bool), CoreError> {
     let (old, new) = (split(from), split(to));
     if from.is_empty() {
-        return refuse("say which file or folder to rename");
+        return refuse(text!("say which file or folder to rename"));
     }
     if old == new {
         return Ok((Vec::new(), false));
@@ -111,13 +117,13 @@ fn plan(
         })
         .collect();
     if changes.is_empty() {
-        return refuse(format!("the torrent has no file or folder `{from}`"));
+        return refuse(text!("the torrent has no file or folder `{from}`", from));
     }
     let folder = !changes
         .iter()
         .any(|c| layout[c.file].as_deref() == Some(old.as_slice()));
     if folder && new.starts_with(&old) {
-        return refuse("a folder can't be moved inside itself");
+        return refuse(text!("a folder can't be moved inside itself"));
     }
     // Names it has already are fine, wherever they came from.
     for (i, name) in new.iter().enumerate() {
@@ -151,8 +157,9 @@ fn plan(
         files.insert(p);
     }
     let taken = || {
-        refuse(format!(
-            "this torrent already has a file or folder at `{to}`"
+        refuse(text!(
+            "this torrent already has a file or folder at `{to}`",
+            to
         ))
     };
     if folder && folders.contains(&fold(&new)) {
@@ -271,11 +278,12 @@ impl Core {
         let name = name.map(str::trim).filter(|n| !n.is_empty());
         if let Some(n) = name {
             if n.chars().any(char::is_control) {
-                return refuse("a name can't have control characters");
+                return refuse(text!("a name can't have control characters"));
             }
             if n.chars().count() > MAX_TORRENT_NAME {
-                return refuse(format!(
-                    "the name is too long: the limit is {MAX_TORRENT_NAME} characters"
+                return refuse(text!(
+                    "the name is too long: the limit is {most} characters",
+                    most = MAX_TORRENT_NAME
                 ));
             }
         }
@@ -317,13 +325,15 @@ impl Core {
             .expect("pending lock poisoned")
             .contains_key(key)
         {
-            return refuse("its files can be renamed once its metadata has arrived");
+            return refuse(text!(
+                "its files can be renamed once its metadata has arrived"
+            ));
         }
         let lock = self.files_lock(&key.id);
         let Ok(_turn) = tokio::time::timeout(WAIT_FOR_MOVE, lock.lock()).await else {
-            return Err(CoreError::Busy(
-                "its files are being moved; try again when that is done".into(),
-            ));
+            return Err(CoreError::Busy(text!(
+                "its files are being moved; try again when that is done"
+            )));
         };
         let primary = self.is_primary(key);
         let Some(planned) = self.plan_rename(key, from, to)? else {
@@ -406,7 +416,7 @@ impl Core {
         }
         if let Some(e) = failed {
             self.refresh();
-            return refuse(format!("couldn't rename it, so nothing changed: {e}"));
+            return refuse(text!("couldn't rename it, so nothing changed"; e));
         }
         tracing::info!(torrent = %key, from, to, files = moves.len(), "renamed");
         let _ = tokio::task::spawn_blocking(move || {
@@ -455,14 +465,14 @@ impl Core {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let e = torrents.get(key).ok_or(CoreError::NotFound)?;
         if e.moving {
-            return Err(CoreError::Busy(
-                "its files are being moved; try again when that is done".into(),
-            ));
+            return Err(CoreError::Busy(text!(
+                "its files are being moved; try again when that is done"
+            )));
         }
         if let Some(origin) = &e.waiting_in {
-            return refuse(format!(
-                "{} still has it; its files can be renamed once it runs here",
-                origin.client
+            return refuse(text!(
+                "{client} still has it; its files can be renamed once it runs here",
+                client = origin.client
             ));
         }
         let names = Self::layout_of(e);
@@ -480,17 +490,19 @@ impl Core {
         if let Some(ending) = ending
             && finished_name(last, ending).is_some()
         {
-            return refuse(format!(
-                "`{last}` can't be used: `{ending}` marks the files that aren't finished yet"
+            return refuse(text!(
+                "`{last}` can't be used: `{ending}` marks the files that aren't finished yet",
+                last,
+                ending
             ));
         }
         let at = |p: &[String]| p.iter().fold(e.save_path.clone(), |a, c| a.join(c));
         let mut moves = Vec::with_capacity(changes.len());
         for c in changes {
             if e.files.stray_at(c.file).is_some() {
-                return Err(CoreError::Busy(
-                    "its files are being moved; try again when that is done".into(),
-                ));
+                return Err(CoreError::Busy(text!(
+                    "its files are being moved; try again when that is done"
+                )));
             }
             let old = &names[c.file];
             // An unfinished file keeps its ending.
@@ -502,7 +514,9 @@ impl Core {
             {
                 name.push_str(ending);
                 if name.len() > sanitize::MAX_COMPONENT_BYTES {
-                    return refuse("the name is too long for a file that isn't finished yet");
+                    return refuse(text!(
+                        "the name is too long for a file that isn't finished yet"
+                    ));
                 }
             }
             let unfinished = e.files.unfinished_at(c.file).map(PathBuf::from);
@@ -512,9 +526,9 @@ impl Core {
                 None if unfinished.is_some() => {
                     // Nothing may be where it goes later, either.
                     if moves::taken(&at(&c.to)) {
-                        return refuse(format!(
-                            "there is already a file or folder at `{}`",
-                            c.to.join("/")
+                        return refuse(text!(
+                            "there is already a file or folder at `{to}`",
+                            to = c.to.join("/")
                         ));
                     }
                     let from = unfinished.expect("just looked");
@@ -543,7 +557,7 @@ impl Core {
         let recase = (folder && from != to && from.to_lowercase() == to.to_lowercase())
             .then(|| (at(&split(from)), at(&split(to))));
         if folder && recase.is_none() && moves::taken(&at(&split(to))) {
-            return refuse(format!("there is already a file or folder at `{to}`"));
+            return refuse(text!("there is already a file or folder at `{to}`", to));
         }
         Ok(Some(Planned {
             moves,
@@ -577,7 +591,10 @@ impl Core {
                     && let Some(at) = wanted.get(&fold(&p))
                 {
                     tracing::debug!(torrent = %key, other = %k, at = %at.display(), "a rename onto another torrent's file");
-                    return refuse(format!("another torrent has a file at `{}`", at.display()));
+                    return refuse(text!(
+                        "another torrent has a file at `{path}`",
+                        path = at.display()
+                    ));
                 }
             }
         }
@@ -603,7 +620,7 @@ impl Core {
         match taken {
             Some(p) => {
                 tracing::debug!(torrent = %key, at = %p.display(), "a rename onto something that exists");
-                refuse(format!("{} already exists", p.display()))
+                refuse(text!("{path} already exists", path = p.display()))
             }
             None => Ok(()),
         }

@@ -12,6 +12,7 @@ mod remove;
 mod text;
 mod tools;
 
+use apitorrent_text::text;
 use std::sync::Arc;
 
 use axum::Router;
@@ -87,7 +88,7 @@ async fn gate(State(s): State<AppState>, req: Request, next: Next) -> Response {
         return error(
             StatusCode::NOT_FOUND,
             "mcp_off",
-            "the MCP server is off: a server admin can turn it on in the settings",
+            text!("the MCP server is off: a server admin can turn it on in the settings"),
         )
         .into_response();
     }
@@ -100,7 +101,7 @@ async fn gate(State(s): State<AppState>, req: Request, next: Next) -> Response {
         return error(
             StatusCode::FORBIDDEN,
             "token_needed",
-            "use an API token: `Authorization: Bearer <token>`",
+            text!("use an API token: `Authorization: Bearer <token>`"),
         )
         .into_response();
     }

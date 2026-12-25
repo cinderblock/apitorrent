@@ -4,6 +4,7 @@
 //! long as whoever made it is enabled and may use the space. As with every secret here, only
 //! its SHA-256 is stored.
 
+use apitorrent_text::text;
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
@@ -81,17 +82,18 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<(String, FileLink)> {
         if matches!(p.credential, Credential::Local) {
-            return Err(AuthError::Unavailable(
-                "links need an account on the server".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "links need an account on the server"
+            )));
         }
         if p.read_only_credential() {
-            return Err(AuthError::Forbidden("this credential may only read"));
+            return Err(AuthError::Forbidden(text!("this credential may only read")));
         }
         let hours = hours.unwrap_or(DEFAULT_HOURS);
         if !(1..=MAX_HOURS).contains(&hours) {
-            return Err(AuthError::InvalidRequest(format!(
-                "a link works for 1 to {MAX_HOURS} hours"
+            return Err(AuthError::InvalidRequest(text!(
+                "a link works for 1 to {most} hours",
+                most = MAX_HOURS
             )));
         }
         let now = self.now();
@@ -115,8 +117,9 @@ impl Auth {
         let conn = self.db();
         conn.execute("DELETE FROM file_links WHERE expires_at <= ?1", [now])?;
         if of_user(&conn, now, &p.user.id)?.len() >= MAX_LINKS {
-            return Err(AuthError::Conflict(format!(
-                "you have {MAX_LINKS} links already; revoke some first"
+            return Err(AuthError::Conflict(text!(
+                "you have {most} links already; revoke some first",
+                most = MAX_LINKS
             )));
         }
         conn.execute(

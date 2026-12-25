@@ -3,22 +3,34 @@
 //! trailer how long it is and what its checksum is. See
 //! <http://www.yenc.org/yenc-draft.1.3.txt>.
 
+use apitorrent_text::{Text, text};
 use memchr::{memchr, memmem};
 
 /// Why an article can't be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Damaged {
-    #[error("the article holds no yEnc data")]
     NotYenc,
-    #[error("the article's yEnc header is damaged")]
     Header,
-    #[error("the article ends in the middle")]
     Short,
-    #[error("the article isn't as long as it says")]
     Length,
-    #[error("the article's checksum doesn't match")]
     Checksum,
 }
+
+impl Damaged {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotYenc => text!("the article holds no yEnc data"),
+            Self::Header => text!("the article's yEnc header is damaged"),
+            Self::Short => text!("the article ends in the middle"),
+            Self::Length => text!("the article isn't as long as it says"),
+            Self::Checksum => text!("the article's checksum doesn't match"),
+        }
+    }
+}
+
+apitorrent_text::told!(Damaged);
 
 /// A piece of a file, decoded and checked.
 #[derive(Debug, Clone, PartialEq, Eq)]

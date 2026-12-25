@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_plugin_api::{
-    BoxFuture, InstallPluginResponse, PluginBundle, PluginCapabilities, PluginError,
+    BoxFuture, InstallPluginResponse, PluginBundle, PluginCapabilities, PluginData, PluginError,
     PluginHttpRequest, PluginHttpResponse, PluginInfo, PluginLogEntry, PluginRouteAuth,
     PluginService, PluginSettings, PluginStatus,
 };
@@ -51,6 +51,11 @@ impl PluginService for Fake {
         Vec::new()
     }
     fn backup(&self) -> Result<Vec<apitorrent_plugin_api::PluginBackup>, PluginError> {
+        let manifest = json!({
+            "id": "elsewhere", "name": "ELSEWHERE", "version": "1.2.3", "apiVersion": 1,
+        });
+        let bundle = json!({ "format": 1, "manifest": manifest, "code": "export default {}" });
+        let bundle: PluginBundle = serde_json::from_value(bundle).unwrap();
         let of = |id: &str, settings, spaces| apitorrent_plugin_api::PluginBackup {
             id: id.into(),
             name: id.to_uppercase(),
@@ -58,11 +63,22 @@ impl PluginService for Fake {
             enabled: true,
             settings,
             spaces,
+            bundle: (id == "elsewhere").then(|| bundle.clone()),
+            data: vec![PluginData {
+                space: 1,
+                entries: vec![("seen".into(), "[1]".into())],
+                jobs: Vec::new(),
+            }],
         };
         Ok(vec![
             of("rss", json!({ "token": "S3CR3T" }), vec![(7, json!({}))]),
             of("elsewhere", json!({ "a": 1 }), Vec::new()),
         ])
+    }
+    fn restore_data(&self, id: String, data: PluginData) -> BoxFuture<Result<bool, PluginError>> {
+        let call = format!("data {id} {} {}", data.space, data.entries.len());
+        self.calls.lock().unwrap().push(call);
+        Box::pin(async { Ok(true) })
     }
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError> {
         if id == "rss" {
@@ -797,9 +813,10 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
     core.shutdown().await.unwrap();
 }
 
-/// A backup says which plugins there were, and brings the settings back of those that are here.
+/// A backup has the plugins there were. Those that aren't here are installed if that is asked
+/// for, and wait for approval.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_backup_has_the_settings_of_plugins() {
+async fn a_backup_has_plugins() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;
     let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
@@ -822,25 +839,50 @@ async fn a_backup_has_the_settings_of_plugins() {
             open["preview"]["plugins"],
             json!([
                 { "id": "rss", "name": "RSS", "version": "1.2.3", "installed": true,
-                  "settings": settings },
+                  "settings": settings, "code": false, "data": settings },
                 { "id": "elsewhere", "name": "ELSEWHERE", "version": "1.2.3",
-                  "installed": false, "settings": settings },
+                  "installed": false, "settings": settings, "code": true, "data": settings },
             ])
         );
         assert!(!open.to_string().contains("S3CR3T"));
-        fake.settings.lock().unwrap().clear();
-        let go = json!({ "token": open["token"], "torrents": false, "pluginSettings": true });
-        let go = Req::post("/api/v1/backups/restore").json(&go);
-        let go = send(&app, go.bearer(&token)).await;
-        assert_eq!(go.status, StatusCode::ACCEPTED);
-        let st = loop {
-            let st = core.backups().await.restore.unwrap();
-            if !st.running {
-                break st;
+        let restore = async |go: Value| {
+            fake.settings.lock().unwrap().clear();
+            fake.calls.lock().unwrap().clear();
+            let go = Req::post("/api/v1/backups/restore").json(&go);
+            let go = send(&app, go.bearer(&token)).await;
+            assert_eq!(go.status, StatusCode::ACCEPTED);
+            loop {
+                let st = core.backups().await.restore.unwrap();
+                if !st.running {
+                    assert_eq!((st.problems.len(), &st.error), (0, &None));
+                    break st;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
         };
-        assert_eq!((st.plugins_restored, st.error), (restored, None));
+        let go = json!({ "token": open["token"], "torrents": false, "plugins": true });
+        let st = restore(go).await;
+        assert_eq!(
+            (st.plugins_installed, st.plugins_restored),
+            (1, 2 * restored)
+        );
+        let calls = fake.calls.lock().unwrap().clone();
+        let set = fake.settings.lock().unwrap().clone();
+        if without_secrets {
+            assert_eq!(calls, ["install elsewhere"]);
+            assert!(set.is_empty());
+        } else {
+            let all = ["data rss 1 1", "install elsewhere", "data elsewhere 1 1"];
+            assert_eq!(calls, all);
+            assert_eq!(set, [r#"elsewhere 1 {"a":1}"#], "not those of `rss`");
+        }
+
+        let open = Req::post(format!("/api/v1/backups/{}/open", made.name));
+        let open = send(&app, open.bearer(&token)).await.json();
+        let go = json!({ "token": open["token"], "torrents": false, "pluginSettings": true });
+        let st = restore(go).await;
+        assert_eq!((st.plugins_installed, st.plugins_restored), (0, restored));
+        assert!(fake.calls.lock().unwrap().is_empty());
         let set = fake.settings.lock().unwrap().clone();
         assert_eq!(set.len(), restored as usize, "{set:?}");
         assert!(set.iter().all(|s| s == r#"rss 1 {"token":"S3CR3T"}"#));

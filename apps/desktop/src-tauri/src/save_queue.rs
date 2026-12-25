@@ -4,6 +4,7 @@
 //! is lost then. They wait their turn, go on where they were when the connection comes back, and
 //! are kept in a file, so that they also go on after the app was restarted.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -46,13 +47,13 @@ const KEEP_DONE: usize = 20;
 pub struct Problem {
     status: u16,
     code: String,
-    message: String,
+    message: Text,
 }
 
 impl Problem {
-    fn new(message: impl Into<String>) -> Self {
+    fn new(message: Text) -> Self {
         Self {
-            message: message.into(),
+            message,
             ..Self::default()
         }
     }
@@ -249,7 +250,7 @@ pub enum NoAnswer {
     Away,
     /// The connection was removed.
     Removed,
-    Failed(String),
+    Failed(Text),
 }
 
 type Answering = Pin<Box<dyn Future<Output = Result<Answer, NoAnswer>> + Send>>;
@@ -336,18 +337,25 @@ impl Saves {
         (profile, path): (String, String),
         name: String,
         to: PathBuf,
-    ) -> Result<(), String> {
+    ) -> Result<(), Text> {
         if to.to_str().is_none() {
-            return Err(format!("{} isn't a name that can be kept", to.display()));
+            return Err(text!(
+                "{path} isn't a name that can be kept",
+                path = to.display()
+            ));
         }
         {
             let state = self.state();
             let mut open = state.list.iter().filter(|e| e.phase != Phase::Done);
             if open.any(|e| e.save.to == to) {
-                return Err(format!("{} is already being downloaded", to.display()));
+                return Err(text!(
+                    "{path} is already being downloaded",
+                    path = to.display()
+                ));
             }
         }
-        let part = new_part(&to).map_err(|e| format!("can't write {}: {e}", to.display()))?;
+        let part =
+            new_part(&to).map_err(|e| text!("can't write {path}", path = to.display(); e))?;
         self.state().list.push(Entry::new(Save {
             id,
             profile,
@@ -454,7 +462,8 @@ impl Saves {
                     .map(|e| e.save.clone())
                     .collect(),
             };
-            let kept = serde_json::to_vec_pretty(&kept).expect("serialises");
+            let kept =
+                apitorrent_text::storing(|| serde_json::to_vec_pretty(&kept)).expect("serialises");
             // Under the lock, so that an older list never replaces a newer one.
             if let Err(e) = write_atomically(&self.0.file, &kept) {
                 tracing::error!(error = %e, "couldn't keep the list of downloads");
@@ -577,7 +586,7 @@ impl Saves {
             return Err(Trouble::End(End::Told(Signal::Drop)));
         };
         let failed = |e: io::Error| {
-            let why = format!("can't write {}: {e}", save.to.display());
+            let why = text!("can't write {path}", path = save.to.display(); e);
             Trouble::End(End::Failed(Problem::new(why)))
         };
         let mut out = tokio::fs::OpenOptions::new()
@@ -621,10 +630,10 @@ impl Saves {
         told: &mut watch::Receiver<Signal>,
     ) -> Result<(), Trouble> {
         let failed = |e: io::Error| {
-            let why = format!("can't write {}: {e}", save.to.display());
+            let why = text!("can't write {path}", path = save.to.display(); e);
             Trouble::End(End::Failed(Problem::new(why)))
         };
-        let again = |why: &str| Trouble::Again(Problem::new(why));
+        let again = |why: Text| Trouble::Again(Problem::new(why));
         let stopped = |signal| Trouble::End(End::Told(signal));
 
         let links = self.0.links.get().expect("set before any starts");
@@ -639,11 +648,11 @@ impl Saves {
             Ok(Ok(answer)) => answer,
             Ok(Err(NoAnswer::Away)) => return Err(stopped(Signal::Away)),
             Ok(Err(NoAnswer::Removed)) => {
-                let why = "the connection it came from was removed from the app";
+                let why = text!("the connection it came from was removed from the app");
                 return Err(Trouble::End(End::Failed(Problem::new(why))));
             }
-            Ok(Err(NoAnswer::Failed(why))) => return Err(again(&why)),
-            Err(_) => return Err(again("the server didn't answer")),
+            Ok(Err(NoAnswer::Failed(why))) => return Err(again(why)),
+            Err(_) => return Err(again(text!("the server didn't answer"))),
         };
 
         let mut at = from;
@@ -661,17 +670,21 @@ impl Saves {
                 let range = answer.header("content-range").unwrap_or_default();
                 if !range.starts_with(&format!("bytes {from}-")) {
                     self.forget(save.id);
-                    return Err(again("the server sent another part than it was asked for"));
+                    return Err(again(text!(
+                        "the server sent another part than it was asked for"
+                    )));
                 }
                 range.rsplit_once('/').and_then(|(_, n)| n.parse().ok())
             }
             416 => {
                 self.forget(save.id);
-                return Err(again("the file on the server is shorter than it was"));
+                return Err(again(text!(
+                    "the file on the server is shorter than it was"
+                )));
             }
             status => {
                 let why = unless_told(told, refusal(answer)).await.map_err(stopped)?;
-                let why = why.map_err(|e| again(&e))?.into();
+                let why = why.map_err(again)?.into();
                 // A server that starts, is busy, or is behind a proxy that can't reach it.
                 return Err(if matches!(status, 408 | 425 | 429 | 500..) {
                     Trouble::Again(why)
@@ -692,8 +705,8 @@ impl Saves {
             let chunk = match unless_told(told, next).await.map_err(stopped)? {
                 Ok(Ok(Some(chunk))) => chunk,
                 Ok(Ok(None)) => break,
-                Ok(Err(why)) => return Err(again(&why)),
-                Err(_) => return Err(again("the server stopped answering")),
+                Ok(Err(why)) => return Err(again(why)),
+                Err(_) => return Err(again(text!("the server stopped answering"))),
             };
             // Never cut short: what is in the file is always the start of it.
             out.write_all(&chunk).await.map_err(failed)?;
@@ -709,10 +722,12 @@ impl Saves {
         }
         out.flush().await.map_err(failed)?;
         match total {
-            Some(total) if at < total => Err(again("the connection to the server broke off")),
+            Some(total) if at < total => {
+                Err(again(text!("the connection to the server broke off")))
+            }
             Some(total) if at > total => {
                 self.forget(save.id);
-                Err(again("the server sent more than the file holds"))
+                Err(again(text!("the server sent more than the file holds")))
             }
             _ => Ok(()),
         }
@@ -932,7 +947,7 @@ mod tests {
         std::fs::write(&to, "old").unwrap();
         let (links, asks) = answers(vec![
             Ok(whole(&[b"abc"], "8")),
-            Err(NoAnswer::Failed("no route".to_owned())),
+            Err(NoAnswer::Failed(Text::raw("no route"))),
             Ok(Answer::of(502, &[b"bad gateway"])),
             Ok(rest(b"de", "bytes 3-7/8")),
             Ok(rest(b"fgh", "bytes 5-7/8")),

@@ -7,6 +7,7 @@
 //! without a `/` matches the file's name in any folder (`*.iso`), and one with a `/`
 //! matches the whole path inside the torrent (`ubuntu-*/casper/*`).
 
+use apitorrent_text::{Text, text};
 use regex::{Regex, RegexBuilder};
 
 use apitorrent_types::automation::{
@@ -18,18 +19,18 @@ use apitorrent_types::automation::{
 const REGEX_SIZE_LIMIT: usize = 1 << 20;
 const MAX_PATTERN: usize = 1000;
 
-fn build(pattern: &str) -> Result<Regex, String> {
+fn build(pattern: &str) -> Result<Regex, Text> {
     RegexBuilder::new(pattern)
         .case_insensitive(true)
         .size_limit(REGEX_SIZE_LIMIT)
         .build()
-        .map_err(|e| format!("`{pattern}`: {e}"))
+        .map_err(|e| text!("`{pattern}`", pattern; e))
 }
 
 /// A glob as an anchored regular expression. `path` globs keep `*` within a segment.
-pub fn glob_regex(glob: &str, path: bool) -> Result<Regex, String> {
+pub fn glob_regex(glob: &str, path: bool) -> Result<Regex, Text> {
     if glob.len() > MAX_PATTERN {
-        return Err("the pattern is too long".to_owned());
+        return Err(text!("the pattern is too long"));
     }
     let mut re = String::from("^");
     let mut chars = glob.chars().peekable();
@@ -70,7 +71,7 @@ pub fn glob_regex(glob: &str, path: bool) -> Result<Regex, String> {
                     class.push(c);
                 }
                 if !closed {
-                    return Err(format!("`{glob}`: a `[` has no closing `]`"));
+                    return Err(text!("`{glob}`: a `[` has no closing `]`", glob));
                 }
                 re.push('[');
                 re.push_str(&class);
@@ -80,35 +81,35 @@ pub fn glob_regex(glob: &str, path: bool) -> Result<Regex, String> {
         }
     }
     re.push('$');
-    build(&re).map_err(|e| format!("`{glob}`: {e}"))
+    build(&re).map_err(|e| text!("`{glob}`", glob; e))
 }
 
 /// A compiled [`TextMatch`].
 #[derive(Debug, Clone)]
-pub enum Text {
+pub enum TextMatcher {
     Contains(String),
     Equals(String),
     Pattern(Regex),
 }
 
-impl Text {
-    pub fn compile(m: &TextMatch) -> Result<Self, String> {
+impl TextMatcher {
+    pub fn compile(m: &TextMatch) -> Result<Self, Text> {
         if m.pattern.len() > MAX_PATTERN {
-            return Err("a pattern is too long".to_owned());
+            return Err(text!("a pattern is too long"));
         }
         Ok(match m.mode {
-            MatchMode::Contains => Text::Contains(m.pattern.to_lowercase()),
-            MatchMode::Equals => Text::Equals(m.pattern.to_lowercase()),
-            MatchMode::Glob => Text::Pattern(glob_regex(&m.pattern, false)?),
-            MatchMode::Regex => Text::Pattern(build(&m.pattern)?),
+            MatchMode::Contains => TextMatcher::Contains(m.pattern.to_lowercase()),
+            MatchMode::Equals => TextMatcher::Equals(m.pattern.to_lowercase()),
+            MatchMode::Glob => TextMatcher::Pattern(glob_regex(&m.pattern, false)?),
+            MatchMode::Regex => TextMatcher::Pattern(build(&m.pattern)?),
         })
     }
 
     pub fn is_match(&self, text: &str) -> bool {
         match self {
-            Text::Contains(p) => text.to_lowercase().contains(p.as_str()),
-            Text::Equals(p) => text.to_lowercase() == *p,
-            Text::Pattern(re) => re.is_match(text),
+            TextMatcher::Contains(p) => text.to_lowercase().contains(p.as_str()),
+            TextMatcher::Equals(p) => text.to_lowercase() == *p,
+            TextMatcher::Pattern(re) => re.is_match(text),
         }
     }
 }
@@ -116,12 +117,12 @@ impl Text {
 #[derive(Debug, Clone)]
 struct Meta {
     field: String,
-    text: Text,
+    text: TextMatcher,
 }
 
 impl Meta {
     fn is_match(&self, metadata: &serde_json::Map<String, serde_json::Value>) -> bool {
-        fn one(text: &Text, v: &serde_json::Value) -> bool {
+        fn one(text: &TextMatcher, v: &serde_json::Value) -> bool {
             match v {
                 serde_json::Value::String(s) => text.is_match(s),
                 serde_json::Value::Array(items) => items.iter().any(|i| one(text, i)),
@@ -139,26 +140,30 @@ impl Meta {
 #[derive(Debug, Clone)]
 pub struct Filter {
     sources: Vec<String>,
-    title: Option<Text>,
-    exclude_title: Option<Text>,
+    title: Option<TextMatcher>,
+    exclude_title: Option<TextMatcher>,
     metadata: Vec<Meta>,
 }
 
 impl Filter {
-    pub fn compile(f: &CandidateFilter) -> Result<Self, String> {
-        let meta = |m: &MetadataMatch| -> Result<Meta, String> {
+    pub fn compile(f: &CandidateFilter) -> Result<Self, Text> {
+        let meta = |m: &MetadataMatch| -> Result<Meta, Text> {
             if m.field.trim().is_empty() {
-                return Err("a metadata condition has no field".to_owned());
+                return Err(text!("a metadata condition has no field"));
             }
             Ok(Meta {
                 field: m.field.clone(),
-                text: Text::compile(&m.matches)?,
+                text: TextMatcher::compile(&m.matches)?,
             })
         };
         Ok(Self {
             sources: f.sources.iter().map(|s| s.trim().to_owned()).collect(),
-            title: f.title.as_ref().map(Text::compile).transpose()?,
-            exclude_title: f.exclude_title.as_ref().map(Text::compile).transpose()?,
+            title: f.title.as_ref().map(TextMatcher::compile).transpose()?,
+            exclude_title: f
+                .exclude_title
+                .as_ref()
+                .map(TextMatcher::compile)
+                .transpose()?,
             metadata: f.metadata.iter().map(meta).collect::<Result<_, _>>()?,
         })
     }
@@ -186,7 +191,7 @@ pub struct FileGlob {
 }
 
 impl FileGlob {
-    pub fn compile(glob: &str) -> Result<Self, String> {
+    pub fn compile(glob: &str) -> Result<Self, Text> {
         let glob = glob.trim();
         Ok(Self {
             re: glob_regex(glob, true)?,
@@ -212,8 +217,8 @@ pub struct Files {
 }
 
 impl Files {
-    pub fn compile(f: &FileSelection) -> Result<Self, String> {
-        let all = |gs: &[String]| -> Result<Vec<FileGlob>, String> {
+    pub fn compile(f: &FileSelection) -> Result<Self, Text> {
+        let all = |gs: &[String]| -> Result<Vec<FileGlob>, Text> {
             gs.iter()
                 .filter(|g| !g.trim().is_empty())
                 .map(|g| FileGlob::compile(g))
@@ -270,7 +275,7 @@ mod tests {
     #[test]
     fn text_matches() {
         let t = |mode, p: &str| {
-            Text::compile(&TextMatch {
+            TextMatcher::compile(&TextMatch {
                 mode,
                 pattern: p.into(),
             })
@@ -282,7 +287,7 @@ mod tests {
         assert!(t(MatchMode::Glob, "ubuntu-*-desktop-*").is_match("Ubuntu-26.04-desktop-amd64"));
         assert!(t(MatchMode::Regex, r"\d+\.04").is_match("ubuntu 26.04"));
         assert!(
-            Text::compile(&TextMatch {
+            TextMatcher::compile(&TextMatch {
                 mode: MatchMode::Regex,
                 pattern: "(".into()
             })

@@ -47,7 +47,7 @@
 }
 
 .profile-editor .indent {
-  margin-left: 24px;
+  margin-inline-start: 24px;
 }
 
 .profile-editor .url-field {
@@ -184,7 +184,7 @@
 .path-actions {
   display: inline-flex;
   gap: 10px;
-  margin-left: 10px;
+  margin-inline-start: 10px;
 }
 
 .path-unavailable {
@@ -194,7 +194,7 @@
 
 .desktop-notices {
   position: fixed;
-  right: 16px;
+  inset-inline-end: 16px;
   bottom: 40px;
   display: grid;
   gap: 8px;

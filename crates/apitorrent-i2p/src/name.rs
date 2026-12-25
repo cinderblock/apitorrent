@@ -4,6 +4,7 @@
 //! It is usually named by its SHA-256, which is what trackers and peer exchange hand out, and
 //! which people see as a `.b32.i2p` name. See <https://i2p.net/en/docs/specs/common-structures/>.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::str::FromStr;
 
@@ -56,8 +57,17 @@ pub(crate) fn encode(bytes: &[u8]) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not an I2P address")]
+#[error("{}", self.text())]
 pub struct BadName;
+
+impl BadName {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        text!("not an I2P address")
+    }
+}
+
+apitorrent_text::told!(BadName);
 
 /// The SHA-256 of a destination.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

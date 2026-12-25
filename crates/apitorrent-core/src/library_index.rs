@@ -2,6 +2,7 @@
 //! background passes, the admin actions, and keeping a removed torrent's files as
 //! candidates.
 
+use apitorrent_text::text;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -19,7 +20,7 @@ use crate::fingerprint::{self, Fingerprint};
 use crate::{Core, CoreError, EngineState, Key, dedupe, folders, now_ms};
 
 /// The meta key of the dedupe totals over the instance's life (JSON `[bytes, files]`).
-const TOTALS_KEY: &str = "library_dedupe_totals";
+pub(crate) const TOTALS_KEY: &str = "library_dedupe_totals";
 /// How often a dedupe pass runs (report or merge), the first a few minutes after start.
 const DEDUPE_EVERY: Duration = Duration::from_hours(1);
 const DEDUPE_FIRST: Duration = Duration::from_mins(3);
@@ -103,6 +104,25 @@ impl Core {
         tokio::spawn(self.clone().dedupe_loop());
         tokio::spawn(self.clone().scan_loop());
         tokio::spawn(self.clone().hash_loop());
+    }
+
+    /// Go on counting what deduplicating saved from where a backup's count was, if nothing was
+    /// counted here.
+    pub(crate) async fn restore_dedupe_totals(&self, json: String) -> Result<(), CoreError> {
+        let Ok((bytes, files)) = serde_json::from_str::<(u64, u64)>(&json) else {
+            return Err(CoreError::InvalidRequest(text!(
+                "the totals of deduplicating can't be read"
+            )));
+        };
+        {
+            let mut s = self.lib().status.lock().expect("library lock poisoned");
+            if s.reclaimed_files > 0 {
+                return Ok(());
+            }
+            s.reclaimed_bytes = bytes;
+            s.reclaimed_files = files;
+        }
+        self.db(move |db| db.set_meta(TOTALS_KEY, &json)).await
     }
 
     /// Wait for `d`, a wake-up, or shutdown. False on shutdown.
@@ -208,14 +228,14 @@ impl Core {
     /// is off, and while another pass runs.
     pub async fn dedupe_now(&self) -> Result<DedupeStatus, CoreError> {
         if self.settings().library.dedupe == DedupeMode::Off {
-            return Err(CoreError::InvalidRequest(
-                "dedupe is off in the library settings".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "dedupe is off in the library settings"
+            )));
         }
         if self.lib().running.load(Ordering::Acquire) {
-            return Err(CoreError::InvalidRequest(
-                "a dedupe pass is already running".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "a dedupe pass is already running"
+            )));
         }
         Ok(self.dedupe_pass(Pass::All).await)
     }
@@ -229,9 +249,9 @@ impl Core {
     /// Start [`Self::dedupe_now`] in the background.
     pub fn start_dedupe(&self) -> Result<(), CoreError> {
         if self.settings().library.dedupe == DedupeMode::Off {
-            return Err(CoreError::InvalidRequest(
-                "dedupe is off in the library settings".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "dedupe is off in the library settings"
+            )));
         }
         if self.lib().running.load(Ordering::Acquire) {
             return Ok(());
@@ -530,7 +550,7 @@ impl Core {
         target: &dedupe::Copy,
         rate: u64,
     ) -> Result<crate::library::Linked, dedupe::SwapError> {
-        let busy = || dedupe::SwapError::Io(std::io::Error::other("the torrent is busy"));
+        let busy = || dedupe::SwapError::Io(std::io::Error::other(text!("the torrent is busy")));
         let handle = self.idle_handle(&target.owner.0).ok_or_else(busy)?;
         let mut keeper_handles = Vec::new();
         for (id, file) in keeper_owners {
@@ -546,7 +566,7 @@ impl Core {
             let swapped = handle.replace_file(file, &mut |at| {
                 let r = dedupe::link_over(&kp, at, ts, &mut || {
                     if handle.state() == EngineState::Checking {
-                        return Err(std::io::Error::other("the torrent started a check"));
+                        return Err(std::io::Error::other(text!("the torrent started a check")));
                     }
                     for (h, f) in &keeper_handles {
                         h.mark_linked(&[*f]);
@@ -559,7 +579,7 @@ impl Core {
                         Ok(())
                     }
                     Err(e) => {
-                        let msg = e.to_string();
+                        let msg = e.text();
                         swap_err = Some(e);
                         Err(std::io::Error::other(msg))
                     }
@@ -612,15 +632,15 @@ impl Core {
     pub async fn add_library_folder(&self, path: &str) -> Result<LibraryFolder, CoreError> {
         let p = Path::new(path.trim());
         if !p.is_absolute() {
-            return Err(CoreError::InvalidRequest(
-                "a library folder must be an absolute path".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "a library folder must be an absolute path"
+            )));
         }
         let p = std::path::absolute(p)?;
         if !p.is_dir() {
-            return Err(CoreError::InvalidRequest(format!(
-                "{} is not a folder on the server",
-                p.display()
+            return Err(CoreError::InvalidRequest(text!(
+                "{path} is not a folder on the server",
+                path = p.display()
             )));
         }
         let s = p.to_string_lossy().into_owned();
@@ -629,7 +649,7 @@ impl Core {
             .db(move |db| db.add_library_folder(&s, at))
             .await?
             .ok_or_else(|| {
-                CoreError::InvalidRequest("that folder is already a library folder".into())
+                CoreError::InvalidRequest(text!("that folder is already a library folder"))
             })?;
         self.rescan_library_folder(id);
         let rows = self.db(|db| db.library_folders()).await?;
@@ -704,9 +724,9 @@ impl Core {
             .expect("library lock poisoned")
             .insert(id)
         {
-            return Err(CoreError::InvalidRequest(
-                "the folder is being walked".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the folder is being walked"
+            )));
         }
         let (root, stop) = (PathBuf::from(&row.path), self.inner.stopping.clone());
         let walked = tokio::task::spawn_blocking(move || folders::walk(&root, &stop)).await;
@@ -740,12 +760,13 @@ impl Core {
             }
             Ok(Err(folders::WalkError::Stopped)) => Ok(0),
             Ok(Err(folders::WalkError::Io(e))) => {
-                let msg = e.to_string();
+                let e = CoreError::Io(e);
+                let msg = e.text();
                 tracing::warn!(folder = %row.path, error = %msg, "could not walk a library folder");
                 let _ = self
                     .db(move |db| db.set_folder_scanned(id, now_ms(), Some(&msg)))
                     .await;
-                Err(CoreError::Io(e))
+                Err(e)
             }
             Err(e) => Err(CoreError::Io(std::io::Error::other(e.to_string()))),
         };

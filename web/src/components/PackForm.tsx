@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId } from "react";
 
+import { said } from "../i18n/said";
 import type { PackPreview } from "../api/generated/PackPreview";
 import type { PackTorrent } from "../api/generated/PackTorrent";
 import { FolderInput } from "../desktop/FolderInput";
@@ -52,7 +53,7 @@ export function PackForm({
       <>
         {error ? (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         ) : (
           <p className="muted">
@@ -109,7 +110,7 @@ export function PackForm({
         <span>
           <Trans>Name of the pack and its folder</Trans>
         </span>
-        <input required spellCheck={false} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+        <input required dir="auto" spellCheck={false} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
       </label>
       <div className="field">
         <label htmlFor={`${id}-folder`}>
@@ -177,7 +178,7 @@ export function PackForm({
       )}
       {error ? (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       ) : (
         problem && <p className="hint">{problem}</p>
@@ -217,7 +218,7 @@ function PackRow({
     <label className="check">
       <input type="checkbox" checked={checked} disabled={!torrent.complete} onChange={onToggle} />
       {label !== "" && <span className="pack-episode">{label}</span>}
-      <span className="pack-name">{torrent.name}</span>
+      <span className="pack-name" dir="auto">{torrent.name}</span>
       <span className="muted">{note}</span>
     </label>
   );

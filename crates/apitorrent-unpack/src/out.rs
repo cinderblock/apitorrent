@@ -1,5 +1,6 @@
 //! Writing what comes out of an archive, held to what the archive said about it.
 
+use apitorrent_text::text;
 use std::cell::RefCell;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
@@ -72,8 +73,9 @@ impl Out {
                 place.parent()
             };
             if let Some(dir) = dir {
-                std::fs::create_dir_all(dir)
-                    .map_err(|e| Error::io(format!("couldn't make {}", dir.display()), e))?;
+                std::fs::create_dir_all(dir).map_err(|e| {
+                    Error::io(text!("couldn't make {folder}", folder = dir.display()), e)
+                })?;
             }
         }
         Ok(())
@@ -88,7 +90,7 @@ impl Out {
             .create_new(true)
             .open(&path)
             .map_err(|e| {
-                let doing = format!("couldn't make {}", path.display());
+                let doing = text!("couldn't make {path}", path);
                 self.state.borrow_mut().fail(Error::io(doing, e))
             })?;
         Ok(Output {
@@ -154,7 +156,7 @@ impl Write for Output {
             }
         }
         let n = self.file.write(buf).map_err(|e| {
-            let doing = format!("couldn't write {}", self.path.display());
+            let doing = text!("couldn't write {path}", path = self.path);
             state.fail(Error::io(doing, e))
         })?;
         self.left -= n as u64;
@@ -178,7 +180,7 @@ impl Write for Output {
             let _ = self.file.set_modified(at);
         }
         self.file.sync_all().map_err(|e| {
-            let doing = format!("couldn't write {}", self.path.display());
+            let doing = text!("couldn't write {path}", path = self.path);
             state.fail(Error::io(doing, e))
         })?;
         self.finished = true;

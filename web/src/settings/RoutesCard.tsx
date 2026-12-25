@@ -5,6 +5,8 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
+import { forwardArrow } from "../i18n/direction";
 import type { NetworkOverview } from "../api/generated/NetworkOverview";
 import type { NetworkRoutes } from "../api/generated/NetworkRoutes";
 import type { RouteStop } from "../api/generated/RouteStop";
@@ -157,7 +159,7 @@ function Diagram(props: Shown) {
       <div className="routes-wide" style={{ "--row": `${ROW}px`, "--box": `${BOX}px` } as CSSProperties}>
         <div className="routes-heads" aria-hidden="true">
           {p.columns.map((c, i) => (
-            <span key={c} style={{ left: `${columnAt(p, i).left}%` }}>
+            <span key={c} style={{ insetInlineStart: `${columnAt(p, i).left}%` }}>
               {columnTitle(c)}
             </span>
           ))}
@@ -171,7 +173,7 @@ function Diagram(props: Shown) {
               id={n.id}
               picked={n.id === picked}
               dim={lit !== null && !trafficAt(routes, n.id).some((k) => lit.has(k))}
-              style={{ left: `${columnAt(p, n.column).left}%`, width: `${columnAt(p, n.column).width}%`, top: n.row * ROW }}
+              style={{ insetInlineStart: `${columnAt(p, n.column).left}%`, width: `${columnAt(p, n.column).width}%`, top: n.row * ROW }}
               onPick={() => pick(n.id)}
             />
           ))}
@@ -219,7 +221,7 @@ function Lines({ picture: p, lit }: { picture: Picture; lit: ReadonlySet<Traffic
       dim: lit !== null && !l.traffic.some((k) => lit.has(k)),
       // oxlint-disable-next-line lingui/no-unlocalized-strings -- an SVG path
       d: y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${turn}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`,
-      middle: { left: `${middle}%`, top: (y1 + y2) / 2 },
+      middle: { insetInlineStart: `${middle}%`, top: (y1 + y2) / 2 },
     };
   });
   return (
@@ -310,7 +312,7 @@ function Box({ id, picked, dim, style, onPick, ...shown }: Shown & { id: NodeId;
         trigger={
           <>
             <span className="routes-icon">{a.icon}</span>
-            <span className="routes-title">{a.title}</span>
+            <span className="routes-title" dir="auto">{a.title}</span>
             {good && <span className="routes-dot" />}
             {stopped && <Bad />}
           </>
@@ -333,7 +335,7 @@ function AddressButton({ address: a, others }: { address: Address; others: numbe
   const text = (
     <>
       <span className="routes-address-text">{a.text}</span>
-      {others > 0 && <span className="muted">+{others}</span>}
+      {others > 0 && <span className="muted" dir="ltr">+{others}</span>}
     </>
   );
   const address = a.text;
@@ -385,10 +387,10 @@ function Details({ about: a, routes, children }: Shown & { about: About; childre
         {a.title}
         {protocol && <span className="muted"> {protocol}</span>}
       </strong>
-      {a.problem && <span className="error-text">{a.problem}</span>}
+      {a.problem && <span className="error-text">{said(a.problem)}</span>}
       <span>{a.words}</span>
       {a.off && <span className="muted">{a.off}</span>}
-      {a.traffic && waysOf(routes, a.traffic).map((w, i) => <span key={i}>{w.stops.map((s) => stopWords(s.stop)).join(" → ")}</span>)}
+      {a.traffic && waysOf(routes, a.traffic).map((w, i) => <span key={i}>{w.stops.map((s) => stopWords(s.stop)).join(` ${forwardArrow()} `)}</span>)}
       {a.addresses.map((x) =>
         x.href ? (
           <a key={x.text} href={x.href} rel="noreferrer" {...(isDesktop() ? {} : { target: "_blank" })} onClick={(e) => e.stopPropagation()}>

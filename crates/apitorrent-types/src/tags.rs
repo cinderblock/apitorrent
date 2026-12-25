@@ -4,6 +4,7 @@
 //! describe, so a torrent can have many. Like labels they belong to a torrent in one space,
 //! compare exactly (`HD` isn't `hd`), and exist while a torrent has them.
 
+use apitorrent_text::{Text, text};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -53,7 +54,7 @@ impl TagEdit {
     ///
     /// # Errors
     /// What is wrong with a tag it puts on, or that there would be too many.
-    pub fn apply(&self, current: &[String]) -> Result<Vec<String>, String> {
+    pub fn apply(&self, current: &[String]) -> Result<Vec<String>, Text> {
         let mut tags = match &self.set {
             Some(set) => checked(set)?,
             None => current.to_vec(),
@@ -68,28 +69,37 @@ impl TagEdit {
 ///
 /// # Errors
 /// What is wrong with one of them, or that there are too many.
-pub fn checked(tags: &[String]) -> Result<Vec<String>, String> {
+pub fn checked(tags: &[String]) -> Result<Vec<String>, Text> {
     let mut out = Vec::with_capacity(tags.len());
     for tag in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
         if tag.contains(',') {
-            return Err(format!("the tag {tag:?} has a comma in it"));
+            return Err(text!("the tag \"{tag}\" has a comma in it", tag));
         }
         if tag.chars().any(char::is_control) {
-            return Err(format!("the tag {tag:?} has a control character in it"));
+            return Err(text!(
+                "the tag \"{tag}\" has a control character in it",
+                tag
+            ));
         }
         if tag.chars().count() > MAX_TAG_CHARS {
-            return Err(format!("a tag is longer than {MAX_TAG_CHARS} characters"));
+            return Err(text!(
+                "a tag is longer than {most} characters",
+                most = MAX_TAG_CHARS
+            ));
         }
         out.push(tag.to_owned());
     }
     sorted(out)
 }
 
-fn sorted(mut tags: Vec<String>) -> Result<Vec<String>, String> {
+fn sorted(mut tags: Vec<String>) -> Result<Vec<String>, Text> {
     tags.sort();
     tags.dedup();
     if tags.len() > MAX_TAGS {
-        return Err(format!("a torrent can have at most {MAX_TAGS} tags"));
+        return Err(text!(
+            "a torrent can have at most {most} tags",
+            most = MAX_TAGS
+        ));
     }
     Ok(tags)
 }

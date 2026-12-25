@@ -15,6 +15,7 @@
 //!   `Authorization` is dropped when a redirect leaves the origin.
 //! - Request and response bodies are capped.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -22,8 +23,8 @@ use std::time::Duration;
 use apitorrent_netif::Net;
 use apitorrent_proxy::{Proxy, ProxyKind};
 use apitorrent_tracker::guarded::{
-    LocalOnly, PublicOnly, describe, is_local_host, is_local_name, is_near_proxy, is_redirect,
-    next_hop, read_capped,
+    LocalOnly, PublicOnly, is_local_host, is_local_name, is_near_proxy, is_redirect, next_hop,
+    read_capped,
 };
 use apitorrent_tracker::{Http, Rules, Strict, reqwest};
 use serde::{Deserialize, Serialize};
@@ -32,8 +33,9 @@ use url::{Host, Url};
 use apitorrent_plugin_api::network::NetworkGrants;
 
 /// Why a granted name that leads to the network is refused.
-const LOCAL_NEEDS_A_GRANT: &str =
-    "; a plugin reaches those only through a grant that names the IP address";
+fn local_needs_a_grant() -> Text {
+    text!("a plugin reaches those only through a grant that names the IP address")
+}
 
 /// Says which proxy requests to public addresses go through, as the settings are now.
 #[derive(Clone)]
@@ -139,14 +141,25 @@ pub(crate) struct FetchMeta {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub(crate) enum FetchError {
     /// The plugin wasn't granted this URL.
-    #[error("{0}")]
-    NotCapable(String),
+    NotCapable(Text),
     /// What `fetch` reports as a `TypeError`: bad input, network failures, limits.
-    #[error("{0}")]
-    Failed(String),
+    Failed(Text),
 }
+
+impl FetchError {
+    /// What to tell a person.
+    pub(crate) fn text(&self) -> Text {
+        match self {
+            Self::NotCapable(why) => why.clone(),
+            Self::Failed(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(FetchError);
 
 #[derive(Debug)]
 pub(crate) struct Fetcher {
@@ -193,7 +206,7 @@ fn client(
     net: &Net,
     names: Arc<dyn reqwest::dns::Resolve>,
     proxy: Option<Proxy>,
-) -> Result<Http, String> {
+) -> Result<Http, Text> {
     let strict = Strict {
         user_agent: &config.user_agent,
         timeout: config.timeout,
@@ -205,12 +218,12 @@ fn client(
         names: Some(names),
         ..Rules::default()
     };
-    Http::with_rules(net.clone(), strict, rules).map_err(|e| e.to_string())
+    Http::with_rules(net.clone(), strict, rules).map_err(Text::from)
 }
 
 /// A client that only reaches public addresses.
-fn public_client(config: &FetchConfig, net: &Net, proxy: Option<Proxy>) -> Result<Http, String> {
-    let names = PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT);
+fn public_client(config: &FetchConfig, net: &Net, proxy: Option<Proxy>) -> Result<Http, Text> {
+    let names = PublicOnly::new(net.clone(), Some(local_needs_a_grant()));
     client(config, net, Arc::new(names), proxy)
 }
 
@@ -221,7 +234,7 @@ fn looks_names_up(proxy: &Proxy) -> bool {
 }
 
 impl Fetcher {
-    pub fn new(config: FetchConfig) -> Result<Self, String> {
+    pub fn new(config: FetchConfig) -> Result<Self, Text> {
         let unbound = Net::unbound();
         let local_names = Arc::new(LocalOnly::new(unbound.clone()));
         Ok(Self {
@@ -234,7 +247,7 @@ impl Fetcher {
     }
 
     /// Which way a granted URL is asked.
-    async fn way(&self, grants: &NetworkGrants, url: &Url) -> Result<Way, String> {
+    async fn way(&self, grants: &NetworkGrants, url: &Url) -> Result<Way, Text> {
         if is_local(url) {
             return Ok(Way::Local);
         }
@@ -258,14 +271,16 @@ impl Fetcher {
         if let Some(proxy) = &proxy
             && is_near_proxy(name, &proxy.host)
         {
-            return Err(format!(
-                "{name} is a name on a local network{LOCAL_NEEDS_A_GRANT}"
+            return Err(text!(
+                "{name} is a name on a local network; {advice}",
+                name,
+                advice = local_needs_a_grant()
             ));
         }
         Ok(Way::Public(proxy))
     }
 
-    fn client_for(&self, way: Way) -> Result<Http, String> {
+    fn client_for(&self, way: Way) -> Result<Http, Text> {
         let proxy = match way {
             Way::Local => return Ok(self.local.clone()),
             Way::Near => return Ok(self.near.clone()),
@@ -307,7 +322,7 @@ impl Fetcher {
                 None => return Ok(Followed::Answer(meta, body)),
             }
         }
-        Err(FetchError::Failed("too many redirects".to_owned()))
+        Err(FetchError::Failed(text!("too many redirects")))
     }
 
     /// Run one `fetch`. The body arrives whole; responses over the size limit fail.
@@ -321,9 +336,9 @@ impl Fetcher {
         tokio::time::timeout_at(deadline, self.fetch_inner(grants, args, body))
             .await
             .map_err(|_| {
-                FetchError::Failed(format!(
-                    "the request took longer than {} s",
-                    self.config.timeout.as_secs()
+                FetchError::Failed(text!(
+                    "the request took longer than {seconds} s",
+                    seconds = self.config.timeout.as_secs()
                 ))
             })?
     }
@@ -336,22 +351,24 @@ impl Fetcher {
     ) -> Result<(FetchMeta, Vec<u8>), FetchError> {
         let mut url = Url::parse(&args.url)
             // Without the URL, as in every error here: it may hold a key.
-            .map_err(|e| FetchError::Failed(format!("invalid URL: {e}")))?;
-        let mut method =
-            reqwest::Method::from_bytes(args.method.to_ascii_uppercase().as_bytes())
-                .map_err(|_| FetchError::Failed(format!("invalid method {}", args.method)))?;
+            .map_err(|e| FetchError::Failed(text!("invalid URL"; e)))?;
+        let mut method = reqwest::Method::from_bytes(args.method.to_ascii_uppercase().as_bytes())
+            .map_err(|_| {
+            FetchError::Failed(text!("invalid method {method}", method = args.method))
+        })?;
         if matches!(method.as_str(), "CONNECT" | "TRACE" | "TRACK") {
-            return Err(FetchError::Failed(format!(
-                "method {method} is not allowed"
+            return Err(FetchError::Failed(text!(
+                "method {method} is not allowed",
+                method = method.as_str()
             )));
         }
         if body
             .as_ref()
             .is_some_and(|b| b.len() > self.config.max_request_bytes)
         {
-            return Err(FetchError::Failed(format!(
-                "the request body is over {} bytes",
-                self.config.max_request_bytes
+            return Err(FetchError::Failed(text!(
+                "the request body is over {limit} bytes",
+                limit = self.config.max_request_bytes
             )));
         }
         let mut headers = reqwest::header::HeaderMap::new();
@@ -359,25 +376,27 @@ impl Fetcher {
             if FORBIDDEN_HEADERS.contains(&k.to_ascii_lowercase().as_str()) {
                 continue;
             }
-            let name = reqwest::header::HeaderName::from_bytes(k.as_bytes())
-                .map_err(|_| FetchError::Failed(format!("invalid header name {k:?}")))?;
-            let value = reqwest::header::HeaderValue::from_str(v)
-                .map_err(|_| FetchError::Failed(format!("invalid value for header {k}")))?;
+            let name = reqwest::header::HeaderName::from_bytes(k.as_bytes()).map_err(|_| {
+                FetchError::Failed(text!("invalid header name \"{name}\"", name = k))
+            })?;
+            let value = reqwest::header::HeaderValue::from_str(v).map_err(|_| {
+                FetchError::Failed(text!("invalid value for header {name}", name = k))
+            })?;
             headers.append(name, value);
         }
         let mut redirected = false;
         let mut hops = 0;
         loop {
             if !matches!(url.scheme(), "http" | "https") {
-                return Err(FetchError::Failed(format!(
-                    "only http and https URLs can be fetched, not {}",
-                    url.scheme()
+                return Err(FetchError::Failed(text!(
+                    "only http and https URLs can be fetched, not {scheme}",
+                    scheme = url.scheme()
                 )));
             }
             if !grants.allows(&url) {
-                return Err(FetchError::NotCapable(format!(
-                    "fetch to {} is not allowed: the plugin has no network grant for it",
-                    origin(&url)
+                return Err(FetchError::NotCapable(text!(
+                    "fetch to {origin} is not allowed: the plugin has no network grant for it",
+                    origin = origin(&url)
                 )));
             }
             let http = self
@@ -387,7 +406,7 @@ impl Fetcher {
                 .map_err(FetchError::Failed)?;
             let (generation, client) = http
                 .client()
-                .map_err(|e| FetchError::Failed(e.to_string()))?;
+                .map_err(|e| FetchError::Failed(Text::of(&e)))?;
             let mut req = reqwest::Request::new(method.clone(), url.clone());
             *req.headers_mut() = headers.clone();
             *req.body_mut() = body.clone().map(Into::into);
@@ -395,8 +414,8 @@ impl Fetcher {
                 .net()
                 .hold_from(generation, client.send(req))
                 .await
-                .map_err(|e| FetchError::Failed(e.to_string()))?
-                .map_err(|e| FetchError::Failed(describe(&e)))?;
+                .map_err(|e| FetchError::Failed(Text::of(&e)))?
+                .map_err(|e| FetchError::Failed(Text::of(&e)))?;
             let status = resp.status().as_u16();
             let location = resp
                 .headers()
@@ -408,14 +427,14 @@ impl Fetcher {
                 && args.redirect != RedirectMode::Manual
             {
                 if args.redirect == RedirectMode::Error {
-                    return Err(FetchError::Failed(format!(
-                        "{} redirected, and the request said redirect: \"error\"",
-                        origin(&url)
+                    return Err(FetchError::Failed(text!(
+                        "{origin} redirected, and the request said redirect: \"error\"",
+                        origin = origin(&url)
                     )));
                 }
                 hops += 1;
                 if hops > self.config.max_redirects {
-                    return Err(FetchError::Failed("too many redirects".to_owned()));
+                    return Err(FetchError::Failed(text!("too many redirects")));
                 }
                 let next = next_hop(&url, &location).map_err(FetchError::Failed)?;
                 // The method change browsers make (fetch spec, "HTTP-redirect fetch").
@@ -466,7 +485,7 @@ impl Fetcher {
                 .net()
                 .hold_from(generation, body)
                 .await
-                .map_err(|e| FetchError::Failed(e.to_string()))?
+                .map_err(|e| FetchError::Failed(Text::of(&e)))?
                 .map_err(FetchError::Failed)?;
             return Ok((meta, body));
         }

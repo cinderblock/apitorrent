@@ -1,6 +1,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { useSyncExternalStore } from "react";
 
+import { said } from "../i18n/said";
 import { IconX } from "./Icons";
 import "./toast.css";
 
@@ -93,7 +94,7 @@ export function ToastHost() {
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.tone}`}>
           <span className="toast-dot" aria-hidden="true" />
-          <span className="toast-text">{t.text}</span>
+          <span className="toast-text">{said(t.text)}</span>
           <button type="button" className="toast-close" aria-label={tr`Dismiss notification`} onClick={() => dismissToast(t.id)}>
             <IconX size={13} />
           </button>

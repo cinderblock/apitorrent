@@ -5,6 +5,7 @@
 //! torrent of that folder, as [`crate::create`] does for any other. When that fails or is
 //! cancelled, what was put in the folder goes again.
 
+use apitorrent_text::text;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -155,8 +156,9 @@ fn lay_out(members: &[Member], extras: bool) -> Result<Files, CoreError> {
     let files: Files = members.iter().flat_map(|m| taken(m, false)).collect();
     match clash(&files) {
         None => Ok(files),
-        Some(path) => Err(invalid(format!(
-            "two of the torrents have a file named {path}: leave one of them out"
+        Some(path) => Err(invalid(text!(
+            "two of the torrents have a file named {path}: leave one of them out",
+            path
         ))),
     }
 }
@@ -301,8 +303,8 @@ impl Drop for PackFolder {
     }
 }
 
-fn cannot(what: &str, path: &Path, e: &io::Error) -> CoreError {
-    invalid(format!("can't {what} {}: {e}", path.display()))
+fn cannot_read(path: &Path, e: &io::Error) -> CoreError {
+    invalid(text!("can't read {path}", path = path.display(); e))
 }
 
 impl PackFolder {
@@ -326,7 +328,7 @@ impl PackFolder {
         for (from, path, length) in files {
             let to = at(path);
             // A link to the file, not to a symlink that leads to it.
-            let from = std::fs::canonicalize(from).map_err(|e| cannot("read", from, &e))?;
+            let from = std::fs::canonicalize(from).map_err(|e| cannot_read(from, &e))?;
             if folder.linked.contains(&to) {
                 continue;
             }
@@ -352,21 +354,21 @@ impl PackFolder {
         planned: &HashMap<PathBuf, &Path>,
     ) -> Result<(), CoreError> {
         let exists = || {
-            invalid(format!(
-                "{} already exists: choose another name or folder",
-                dir.display()
+            invalid(text!(
+                "{dir} already exists: choose another name or folder",
+                dir = dir.display()
             ))
         };
         match std::fs::symlink_metadata(dir) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(cannot("read", dir, &e)),
+            Err(e) => return Err(cannot_read(dir, &e)),
             Ok(m) if !m.is_dir() => return Err(exists()),
             Ok(_) => {}
         }
         let mut stack = vec![dir.to_path_buf()];
         while let Some(d) = stack.pop() {
-            for entry in std::fs::read_dir(&d).map_err(|e| cannot("read", &d, &e))? {
-                let entry = entry.map_err(|e| cannot("read", &d, &e))?;
+            for entry in std::fs::read_dir(&d).map_err(|e| cannot_read(&d, &e))? {
+                let entry = entry.map_err(|e| cannot_read(&d, &e))?;
                 let path = entry.path();
                 if entry.file_type().is_ok_and(|t| t.is_dir()) {
                     stack.push(path);
@@ -391,7 +393,8 @@ impl PackFolder {
         if let Some(parent) = dir.parent() {
             self.make_dir(parent)?;
         }
-        std::fs::create_dir(dir).map_err(|e| cannot("create", dir, &e))?;
+        std::fs::create_dir(dir)
+            .map_err(|e| invalid(text!("can't create {path}", path = dir.display(); e)))?;
         self.dirs.push(dir.to_path_buf());
         Ok(())
     }
@@ -406,7 +409,7 @@ impl PackFolder {
         if self.to_copy.is_empty() {
             return Ok(());
         }
-        progress.bytes_phase("Copying", self.unlinked());
+        progress.bytes_phase(text!("Copying"), self.unlinked());
         for (from, to, _) in std::mem::take(&mut self.to_copy) {
             progress.working_on(&to.file_name().unwrap_or_default().to_string_lossy());
             // Listed first, so a copy that stops halfway goes too.
@@ -429,7 +432,7 @@ impl PackFolder {
 }
 
 fn copy(from: &Path, to: &Path, progress: &Progress, until: &Until) -> Result<(), Stop> {
-    let failed = |e: io::Error| Stop::Failed(format!("can't copy {}: {e}", from.display()));
+    let failed = |e: io::Error| Stop::Failed(text!("can't copy {from}", from = from.display(); e));
     let mut source = File::open(from).map_err(failed)?;
     let mut target = File::create_new(to).map_err(failed)?;
     let mut buffer = vec![0; COPY_BUFFER];
@@ -504,11 +507,12 @@ impl Core {
         siblings: bool,
     ) -> Result<Vec<Member>, CoreError> {
         if ids.is_empty() {
-            return Err(invalid("no torrents given"));
+            return Err(invalid(text!("no torrents given")));
         }
         if ids.len() > MAX_TORRENTS {
-            return Err(invalid(format!(
-                "a pack can have at most {MAX_TORRENTS} torrents"
+            return Err(invalid(text!(
+                "a pack can have at most {most} torrents",
+                most = MAX_TORRENTS
             )));
         }
         let mut wanted: Vec<TorrentId> = Vec::new();
@@ -611,20 +615,20 @@ impl Core {
         })?;
         let members = self.pack_members(space, &req.torrents, false).await?;
         if members.len() < 2 {
-            return Err(invalid("a pack needs at least two torrents"));
+            return Err(invalid(text!("a pack needs at least two torrents")));
         }
         if let Some(m) = members.iter().find(|m| !m.complete()) {
-            return Err(invalid(format!(
-                "{} isn't finished: wait for it, or leave it out",
-                m.name()
+            return Err(invalid(text!(
+                "{name} isn't finished: wait for it, or leave it out",
+                name = m.name()
             )));
         }
         if req.extras
             && let Some(m) = members.iter().find(|m| m.parts.iter().any(|p| !p.present))
         {
-            return Err(invalid(format!(
-                "{} doesn't have all its files: leave it out, or leave out the extra files",
-                m.name()
+            return Err(invalid(text!(
+                "{name} doesn't have all its files: leave it out, or leave out the extra files",
+                name = m.name()
             )));
         }
         let files = lay_out(&members, req.extras)?;
@@ -641,9 +645,9 @@ impl Core {
 
         let _starting = self.inner.pack_starting.lock().await;
         if self.inner.jobs.runs(JobKind::Pack, space) {
-            return Err(CoreError::Busy(
-                "another pack is being made in this space: try again when it is done".into(),
-            ));
+            return Err(CoreError::Busy(text!(
+                "another pack is being made in this space: try again when it is done"
+            )));
         }
         let floor = self.settings().min_free_space;
         let copying = req.copy;
@@ -651,20 +655,13 @@ impl Core {
             let folder = PackFolder::link(&dir, &files)?;
             let size = folder.unlinked();
             if size > 0 && !copying {
-                return Err(CoreError::NeedsCopy(format!(
-                    "{} of these files can't be linked into {}, which may be on another disk: \
-                     choose a folder on the same disk, or copy the files instead",
-                    shown_size(size),
-                    save_path.display()
-                )));
+                return Err(CoreError::NeedsCopy(text!("{size} of these files can't be linked into {save_path}, which may be on another disk: \
+                     choose a folder on the same disk, or copy the files instead", size = shown_size(size), save_path = save_path.display())));
             }
             if size > 0
                 && storage::available(&dir).is_ok_and(|free| free < size.saturating_add(floor))
             {
-                return Err(invalid(format!(
-                    "there isn't enough free disk space to copy {}: free some, or choose another folder",
-                    shown_size(size)
-                )));
+                return Err(invalid(text!("there isn't enough free disk space to copy {size}: free some, or choose another folder", size = shown_size(size))));
             }
             Ok(folder)
         })

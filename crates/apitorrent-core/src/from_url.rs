@@ -2,6 +2,7 @@
 //! network interface and the proxy torrent traffic uses, and only from public addresses (see
 //! [`apitorrent_tracker::guarded`]).
 
+use apitorrent_text::{Text, text};
 use std::time::Duration;
 
 use apitorrent_tracker::Strict;
@@ -42,7 +43,7 @@ impl Core {
             strict,
             self.tracker_proxy(),
         )
-        .map_err(|e| CoreError::Fetch(e.to_string()))?;
+        .map_err(|e| CoreError::Fetch(Text::from(e)))?;
         match http
             .get(url, MAX_METAINFO)
             .await
@@ -58,15 +59,14 @@ impl Core {
 pub(crate) fn torrent_file(bytes: &[u8]) -> Result<AddSource, CoreError> {
     if bytes.first() != Some(&b'd') {
         let page = bytes.trim_ascii_start().first() == Some(&b'<');
-        return Err(CoreError::Fetch(
-            if page {
+        return Err(CoreError::Fetch(if page {
+            text!(
                 "the URL leads to a web page, not a .torrent file. You may need to sign in \
-                 there: download the file in your browser and add it here"
-            } else {
-                "the URL doesn't lead to a .torrent file"
-            }
-            .into(),
-        ));
+                     there: download the file in your browser and add it here"
+            )
+        } else {
+            text!("the URL doesn't lead to a .torrent file")
+        }));
     }
     Ok(AddSource::TorrentFile {
         data: base64::engine::general_purpose::STANDARD.encode(bytes),

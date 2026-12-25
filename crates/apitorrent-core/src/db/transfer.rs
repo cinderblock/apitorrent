@@ -52,6 +52,10 @@ impl Tier {
         }
     }
 
+    pub fn with_width(width: i64) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.width() == width)
+    }
+
     /// The start of the row that a moment (Unix seconds) is in. Days are UTC's.
     pub fn start_of(self, at: i64) -> i64 {
         at.div_euclid(self.width()) * self.width()

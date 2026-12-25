@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use apitorrent_client::{Remote, Token, Trust};
+use apitorrent_text::{Text, text};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::api::Api;
 use crate::args::Global;
+use crate::output::{self, labeled};
 use crate::private_file;
 use crate::problem::{Problem, Result};
 
@@ -42,33 +44,41 @@ pub(crate) fn file(global: &Global) -> Result<PathBuf> {
     }
     directories::ProjectDirs::from("", "", "apitorrent")
         .map(|d| d.config_dir().join("servers.json"))
-        .ok_or_else(|| Problem::Failed("this user has no home folder to keep sign-ins in".into()))
+        .ok_or_else(|| Problem::Failed(say!("this user has no home folder to keep sign-ins in")))
 }
 
-pub(crate) fn at(path: &Path, e: impl std::fmt::Display) -> Problem {
-    Problem::Failed(format!("{}: {e}", path.display()))
+/// What went wrong with the file at `path`.
+pub(crate) fn at(path: &Path, e: &(dyn std::error::Error + 'static)) -> Problem {
+    let why = output::text(&Text::of(e));
+    Problem::Failed(format!("{} {why}", labeled(path.display())))
+}
+
+fn not_signed_in() -> Problem {
+    let command = "apitorrent login ADDRESS";
+    Problem::SignIn(say!(
+        "not signed in to any server. Sign in with: {command}",
+        command
+    ))
 }
 
 impl Servers {
     pub(crate) fn load(path: &Path) -> Result<Self> {
-        match private_file::read(path).map_err(|e| at(path, e))? {
-            Some(data) => serde_json::from_slice(&data).map_err(|e| at(path, e)),
+        match private_file::read(path).map_err(|e| at(path, &e))? {
+            Some(data) => serde_json::from_slice(&data).map_err(|e| at(path, &e)),
             None => Ok(Self::default()),
         }
     }
 
     pub(crate) fn save(&self, path: &Path) -> Result<()> {
-        let mut data = serde_json::to_vec_pretty(self).map_err(|e| at(path, e))?;
+        let mut data = serde_json::to_vec_pretty(self).map_err(|e| at(path, &e))?;
         data.push(b'\n');
-        private_file::write(path, &data).map_err(|e| at(path, e))
+        private_file::write(path, &data).map_err(|e| at(path, &e))
     }
 
     /// The server called `wanted`, or at that address; without `wanted`, the default one.
     pub(crate) fn find(&self, wanted: Option<&str>) -> Result<(&str, &Server)> {
         let Some(wanted) = wanted.or(self.default.as_deref()) else {
-            return Err(Problem::SignIn(
-                "not signed in to any server. Sign in with: apitorrent login ADDRESS".into(),
-            ));
+            return Err(not_signed_in());
         };
         let address = address(wanted);
         self.servers
@@ -78,8 +88,10 @@ impl Servers {
             })
             .map(|(name, s)| (name.as_str(), s))
             .ok_or_else(|| {
-                Problem::SignIn(format!(
-                    "not signed in to {wanted}. Sign in with: apitorrent login ADDRESS"
+                Problem::SignIn(say!(
+                    "not signed in to {server}. Sign in with: {command}",
+                    server = wanted,
+                    command = "apitorrent login ADDRESS"
                 ))
             })
     }
@@ -111,10 +123,10 @@ pub(crate) fn connect(global: &Global) -> Result<Api> {
     };
     // Whoever made this file chose who can read it: a container's secrets are often readable to
     // all in it.
-    let text = std::fs::read_to_string(token_file).map_err(|e| at(token_file, e))?;
+    let text = std::fs::read_to_string(token_file).map_err(|e| at(token_file, &e))?;
     let token = text.trim();
     if token.is_empty() {
-        return Err(at(token_file, "the file is empty"));
+        return Err(at(token_file, &text!("the file is empty")));
     }
     // A server known here keeps how it is trusted; any other needs a certificate that this
     // computer trusts.
@@ -123,10 +135,9 @@ pub(crate) fn connect(global: &Global) -> Result<Api> {
         (Err(_), Some(new)) if address(new).is_some() => (new.to_owned(), Trust::Os),
         (Err(e), Some(_)) => return Err(e),
         (Err(_), None) => {
-            return Err(Problem::Usage(
+            return Err(Problem::Usage(say!(
                 "say which server the token is for: --server https://…, or APITORRENT_SERVER"
-                    .into(),
-            ));
+            )));
         }
     };
     Api::new(Remote::new(&url, &trust, Some(Token::new(token)))?, space)

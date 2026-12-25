@@ -1,0 +1,14 @@
+{
+  "Torznab and Newznab search": "Torznab 和 Newznab 搜索",
+  "Searches your indexers from the Add dialog: Torznab endpoints for torrents, such as those from Prowlarr and Jackett, and Newznab endpoints for Usenet. It asks them all at once. The server downloads the .torrent and NZB files you pick, so API keys never reach the browser.": "从“添加”对话框搜索你的索引站：种子使用 Torznab 端点，例如 Prowlarr 和 Jackett 提供的端点；Usenet 使用 Newznab 端点。所有端点会同时搜索。你选择的 .torrent 和 NZB 文件由服务器下载，因此 API 密钥绝不会传到浏览器。",
+  "Torznab and Newznab endpoints": "Torznab 和 Newznab 端点",
+  "One for each indexer. In Prowlarr and Jackett, each indexer has its own URL, and one API key works for all of them. For a Usenet indexer, enter the address of its website or its API, and the key from your account there. Endpoints can be on your own network.": "每个索引站一个。在 Prowlarr 和 Jackett 中，每个索引站都有自己的 URL，而同一个 API 密钥适用于所有索引站。对于 Usenet 索引站，请填写其网站或 API 的地址，以及你在该站账号中的密钥。端点可以位于自己的网络中。",
+  "Endpoint": "端点",
+  "Name": "名称",
+  "URL": "URL",
+  "Without the API key.": "不含 API 密钥。",
+  "API key": "API 密钥",
+  "Categories": "分类",
+  "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "分类编号，用逗号分隔，例如 2000,5000。留空则搜索所有分类。",
+  "Enabled": "启用"
+}

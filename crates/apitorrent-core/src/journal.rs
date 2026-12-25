@@ -8,6 +8,7 @@
 //! strays. A stray is used where it is, and the mover brings it to its place while the
 //! torrent runs (see `files`).
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +145,7 @@ impl Core {
     /// `recording` until the record is closed; nothing new is begun once the server stops.
     pub(crate) async fn begin_move(&self, key: &Key, record: Record) -> Result<(), CoreError> {
         if self.stopping() {
-            return Err(CoreError::Busy("the server is stopping".into()));
+            return Err(CoreError::Busy(text!("the server is stopping")));
         }
         let record = tokio::task::spawn_blocking(move || {
             let mut record = record;
@@ -154,7 +155,7 @@ impl Core {
         .await
         .expect("reading the files panicked");
         let json = serde_json::to_string(&record)
-            .map_err(|e| CoreError::InvalidRequest(format!("a path can't be stored: {e}")))?;
+            .map_err(|e| CoreError::InvalidRequest(text!("a path can't be stored"; e)))?;
         let k = key.clone();
         self.db(move |db| db.begin_file_move(&k, &json)).await
     }
@@ -309,7 +310,7 @@ impl Core {
             Err(err) if err.kind() == std::io::ErrorKind::Interrupted => return false,
             Err(err) => {
                 tracing::warn!(torrent = %key, from = %job.from.display(), to = %job.to.display(), error = %err, "could not move a file");
-                e.move_errors.insert(job.file, err.to_string());
+                e.move_errors.insert(job.file, Text::from(err));
             }
         }
         true

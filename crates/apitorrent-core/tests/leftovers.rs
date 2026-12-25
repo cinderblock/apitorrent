@@ -179,7 +179,8 @@ async fn only_files_nothing_uses_are_listed() {
     assert_eq!(l.folders, [dir.to_string_lossy()]);
     assert!(
         l.notes
-            .contains(&"1 file that changed in the last hour is left out.".to_owned()),
+            .iter()
+            .any(|n| n == "1 file that changed in the last hour is left out."),
         "{:?}",
         l.notes
     );
@@ -193,7 +194,11 @@ async fn only_files_nothing_uses_are_listed() {
         .unwrap();
     let l = core.find_leftovers_now(HOUR).await;
     assert!(listed(&l, &dir).is_empty());
-    assert!(l.notes.iter().any(|n| n.contains("library folder")));
+    assert!(
+        l.notes
+            .iter()
+            .any(|n| n.to_string().contains("library folder"))
+    );
     core.shutdown().await.unwrap();
 }
 

@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import type { SavedFilter } from "../api/generated/SavedFilter";
 import { describeError } from "../auth/flow";
 import { filtersOf, savedFor, type SavedFilters } from "../state/savedFilters";
@@ -121,7 +122,7 @@ function SavedAs({
         <>
           <span>
             <Trans>
-              Delete <b>{name}</b>? The torrents stay.
+              Delete <b dir="auto">{name}</b>? The torrents stay.
             </Trans>
           </span>
           <button type="button" className="link" onClick={() => onForm(null)}>
@@ -135,7 +136,7 @@ function SavedAs({
         <>
           <span>
             <Trans>
-              Saved as <b>{name}</b>
+              Saved as <b dir="auto">{name}</b>
             </Trans>
           </span>
           <button type="button" className="link" onClick={() => onForm("rename")}>
@@ -146,7 +147,7 @@ function SavedAs({
           </button>
         </>
       )}
-      {error && <span className="error-text" role="alert">{error}</span>}
+      {error && <span className="error-text" role="alert">{said(error)}</span>}
     </span>
   );
 }
@@ -214,7 +215,7 @@ function NameForm({
         <Trans>Cancel</Trans>
       </button>
       {clash && <span className="error-text" role="alert"><Trans>Another saved filter has this name.</Trans></span>}
-      {error && <span className="error-text" role="alert">{error}</span>}
+      {error && <span className="error-text" role="alert">{said(error)}</span>}
     </form>
   );
 }

@@ -1,0 +1,12 @@
+{
+  "Ubuntu releases": "Lançamentos do Ubuntu",
+  "Offers the torrents of supported Ubuntu releases (LTS only, or all) for the flavors and architecture you choose to the server's rules as they come out; a rule keeps the latest and can keep a stable \"latest\" path. Can also add them directly.": "Oferece às regras do servidor, à medida que saem, os torrents dos lançamentos do Ubuntu com suporte (só LTS ou todos), nos sabores e na arquitetura que você escolher. Uma regra mantém o mais recente e pode manter um caminho “latest” estável. Também pode adicioná-los diretamente.",
+  "Images": "Imagens",
+  "Architecture": "Arquitetura",
+  "Releases": "Lançamentos",
+  "Also add every torrent directly, without a rule": "Adicionar também todos os torrents diretamente, sem uma regra",
+  "Label (direct adds)": "Rótulo (adições diretas)",
+  "Folder, relative to the download directory (direct adds)": "Pasta, relativa à pasta de download (adições diretas)",
+  "Add paused (direct adds)": "Adicionar pausado (adições diretas)",
+  "Check every (hours)": "Verificar a cada (horas)"
+}

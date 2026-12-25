@@ -3,6 +3,7 @@
 //! A `.torrent` holds its space's tracker passkeys, so it is always the one of the space asked
 //! about, never that of the same torrent in another space.
 
+use apitorrent_text::text;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Seek as _, SeekFrom, Write as _};
@@ -27,7 +28,7 @@ impl Core {
     /// All of them or none: one without a `.torrent` fails the whole.
     pub async fn export_torrents(&self, keys: &[Key]) -> Result<File, CoreError> {
         if keys.is_empty() {
-            return Err(CoreError::InvalidRequest("no torrents were named".into()));
+            return Err(CoreError::InvalidRequest(text!("no torrents were named")));
         }
         let mut seen = HashSet::new();
         let mut keys = keys.to_vec();
@@ -96,8 +97,9 @@ impl Core {
                 let bytes = match changed {
                     None => bytes,
                     Some(tiers) => import::with_trackers(&bytes, &tiers).ok_or_else(|| {
-                        CoreError::InvalidTorrent(format!(
-                            "the stored .torrent of {name} is broken"
+                        CoreError::InvalidTorrent(text!(
+                            "the stored .torrent of {name} is broken",
+                            name
                         ))
                     })?,
                 };
@@ -109,11 +111,13 @@ impl Core {
 
 fn no_metadata(waiting: usize, of: usize) -> CoreError {
     CoreError::InvalidRequest(if of == 1 {
-        "it has no .torrent file yet: the magnet link is still waiting for its metadata".into()
+        text!("it has no .torrent file yet: the magnet link is still waiting for its metadata")
     } else {
-        format!(
-            "{waiting} of the {of} have no .torrent file yet: their magnet links are still \
-             waiting for metadata"
+        text!(
+            "{waiting} of the {total} have no .torrent file yet: their magnet links are still \
+             waiting for metadata",
+            waiting,
+            total = of
         )
     })
 }

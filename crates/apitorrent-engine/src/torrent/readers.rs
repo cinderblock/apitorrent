@@ -8,6 +8,7 @@
 //! Every byte comes through the torrent's storage, which knows where each file is: renamed,
 //! moved, or in the folder for unfinished files.
 
+use apitorrent_text::{Text, text};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -29,35 +30,46 @@ const OVERDUE: Duration = Duration::from_secs(3);
 
 /// Why a range of a file can't be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum CantRead {
     /// The torrent's files are being checked: what is here isn't known yet.
-    #[error("the torrent's files are being checked")]
     Checking,
     /// Some of it isn't downloaded, and the torrent doesn't run.
-    #[error("the torrent is stopped")]
     Stopped,
     /// Some of it isn't downloaded, and the torrent waits for free disk space.
-    #[error("the disk is too full to download more")]
     NoSpace,
     /// The file isn't downloaded, because nobody wants it.
-    #[error("the file is skipped")]
     Skipped,
     /// Some of it isn't downloaded, and no peer is connected.
-    #[error("no peer is connected")]
     NoPeers,
     /// Some of it isn't downloaded, and none of the connected peers sends it.
-    #[error("no connected peer sends this part")]
     Stalled,
     /// There is no such range in the torrent.
-    #[error("not a part of the file")]
     OutOfRange,
     /// The torrent stopped with an error, or its files can't be read.
-    #[error("{0}")]
-    Failed(String),
+    Failed(Text),
     /// The torrent isn't running here any more: removed, or restarted on other files.
-    #[error("the torrent is gone")]
     Gone,
 }
+
+impl CantRead {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Checking => text!("the torrent's files are being checked"),
+            Self::Stopped => text!("the torrent is stopped"),
+            Self::NoSpace => text!("the disk is too full to download more"),
+            Self::Skipped => text!("the file is skipped"),
+            Self::NoPeers => text!("no peer is connected"),
+            Self::Stalled => text!("no connected peer sends this part"),
+            Self::OutOfRange => text!("not a part of the file"),
+            Self::Failed(why) => why.clone(),
+            Self::Gone => text!("the torrent is gone"),
+        }
+    }
+}
+
+apitorrent_text::told!(CantRead);
 
 /// Reads one file of a torrent (see the module docs).
 #[derive(Debug)]
@@ -142,8 +154,8 @@ impl FileReader {
             storage.read(at, &mut buf).map(|()| Bytes::from(buf))
         })
         .await
-        .map_err(|e| CantRead::Failed(e.to_string()))?
-        .map_err(|e| CantRead::Failed(format!("the file can't be read: {e}")))
+        .map_err(|e| CantRead::Failed(Text::raw(e)))?
+        .map_err(|e| CantRead::Failed(text!("the file can't be read"; e)))
     }
 }
 

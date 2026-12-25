@@ -8,6 +8,7 @@
 //! I2P is one too (see [`crate::i2p`]). It has an [`Overlay`] in place of sockets, so none of
 //! the above is ever open there.
 
+use apitorrent_text::Text;
 use std::collections::HashSet;
 use std::io;
 use std::net::IpAddr;
@@ -240,12 +241,12 @@ impl Uplink {
     }
 
     /// Announce to a tracker on this network.
-    pub(crate) async fn announce(&self, url: &str, req: &AnnounceRequest) -> Result<Told, String> {
+    pub(crate) async fn announce(&self, url: &str, req: &AnnounceRequest) -> Result<Told, Text> {
         if let Some(overlay) = &self.dialer.overlay {
             overlay.announce(url, req).await
         } else {
             let told = self.tracker.announce(url, req).await;
-            told.map(Told::from).map_err(|e| e.to_string())
+            told.map(Told::from).map_err(Text::from)
         }
     }
 
@@ -290,13 +291,13 @@ impl Uplink {
         &self,
         url: &str,
         stopped: AnnounceRequest,
-    ) -> Result<Told, String> {
+    ) -> Result<Told, Text> {
         if !is_websocket(url) {
             return self.announce(url, &stopped).await;
         }
         let trackers = &self.rtc.trackers;
         let told = trackers.announce(url, stopped, Seek::nobody()).await;
-        told.map(Told::from).map_err(|e| e.to_string())
+        told.map(Told::from).map_err(Text::from)
     }
 
     /// Whether a peer can be reached this way now, going by its kind of address.
@@ -348,14 +349,14 @@ impl Uplink {
         struct Nowhere;
         impl Overlay for Nowhere {
             fn connect<'a>(&'a self, _: &'a PeerAddr) -> crate::peer::Connecting<'a> {
-                Box::pin(async { Err("nowhere".to_owned()) })
+                Box::pin(async { Err(Text::raw("nowhere")) })
             }
             fn announce<'a>(
                 &'a self,
                 _: &'a str,
                 _: &'a AnnounceRequest,
             ) -> crate::peer::Announcing<'a> {
-                Box::pin(async { Err("nowhere".to_owned()) })
+                Box::pin(async { Err(Text::raw("nowhere")) })
             }
         }
         let common = Common {

@@ -254,7 +254,13 @@ async fn an_error_stops_it_and_resuming_tries_again() {
         })
         .unwrap();
     let stats = wait(&h, "the error", |s| s.state == TorrentState::Error).await;
-    assert!(stats.error.unwrap().contains("could not reserve space"));
+    assert!(
+        stats
+            .error
+            .unwrap()
+            .to_string()
+            .contains("could not reserve space")
+    );
     assert_eq!(std::fs::read(&pack).unwrap(), b"in the way");
     std::fs::remove_file(&pack).unwrap();
     h.resume().await;

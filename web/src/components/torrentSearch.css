@@ -85,7 +85,7 @@
 .search-table th,
 .search-table td {
   padding: 5px 8px;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -127,7 +127,7 @@
 .search-table .search-size,
 .search-table .search-seeders,
 .search-table .search-published {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -172,6 +172,6 @@
   }
 
   .search-table tbody .search-size {
-    margin-left: 30px;
+    margin-inline-start: 30px;
   }
 }

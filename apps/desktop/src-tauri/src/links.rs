@@ -1,6 +1,7 @@
 //! Magnet links, and `.torrent` and `.nzb` files, handed to the app by the OS: on the command line (at
 //! launch, or forwarded from a second instance) or as URLs (macOS "open" events).
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -27,7 +28,7 @@ pub enum IncomingLink {
     },
     /// Something was handed over but couldn't be used; shown to the user.
     Problem {
-        message: String,
+        message: Text,
     },
 }
 
@@ -105,7 +106,7 @@ fn from_arg(arg: &str, cwd: &Path) -> Option<IncomingLink> {
 fn magnet(uri: &str) -> IncomingLink {
     if uri.len() > MAX_MAGNET {
         return IncomingLink::Problem {
-            message: "a magnet link was too long to use".into(),
+            message: text!("a magnet link was too long to use"),
         };
     }
     IncomingLink::Magnet {
@@ -118,21 +119,21 @@ fn read_file(path: &Path, most: u64) -> IncomingLink {
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    let problem = |why: String| IncomingLink::Problem {
-        message: format!("couldn't open {name}: {why}"),
+    let problem = |why: Text| IncomingLink::Problem {
+        message: text!("couldn't open {name}: {why}", name, why),
     };
     match std::fs::metadata(path) {
-        Ok(m) if !m.is_file() => return problem("not a file".into()),
-        Ok(m) if m.len() > most => return problem("too large for a file of its kind".into()),
+        Ok(m) if !m.is_file() => return problem(text!("not a file")),
+        Ok(m) if m.len() > most => return problem(text!("too large for a file of its kind")),
         Ok(_) => {}
-        Err(e) => return problem(e.to_string()),
+        Err(e) => return problem(e.into()),
     }
     match std::fs::read(path) {
         Ok(bytes) => IncomingLink::TorrentFile {
             name,
             data: base64::engine::general_purpose::STANDARD.encode(bytes),
         },
-        Err(e) => problem(e.to_string()),
+        Err(e) => problem(e.into()),
     }
 }
 
@@ -177,7 +178,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(
-            matches!(&links[2], IncomingLink::Problem { message } if message.contains("missing.torrent"))
+            matches!(&links[2], IncomingLink::Problem { message } if message.to_string().contains("missing.torrent"))
         );
     }
 

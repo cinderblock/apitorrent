@@ -22,7 +22,7 @@
 }
 
 .file-rename {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   font-family: var(--font);
   font-size: 13px;
 }

@@ -47,7 +47,7 @@ jobs:
       - name: Message catalogs match the source
         run: |
           bun run i18n:extract
-          git diff --exit-code -- src/locales
+          git diff --exit-code -- src/locales ../crates/apitorrent-text/locales
       - run: bun run build
       # The desktop app and release builds embed the built UI.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,5 +1,6 @@
 //! Getting a kept file from its server: one request at a time, for the part needed next.
 
+use apitorrent_text::{Text, text};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,19 +31,19 @@ const SAVE_EVERY: u64 = 256 * 1024 * 1024;
 #[derive(Debug)]
 enum End {
     /// It may go on later.
-    Lost(String),
+    Lost(Text),
     /// The server says it has no such file.
     Missing,
     /// It isn't the file it was.
     Other,
-    Disk(String),
+    Disk(Text),
 }
 
 impl From<MediaError> for End {
     fn from(e: MediaError) -> Self {
         match e {
             MediaError::NotFound => Self::Missing,
-            e => Self::Lost(e.to_string()),
+            e => Self::Lost(Text::from(e)),
         }
     }
 }
@@ -127,9 +128,9 @@ async fn part(cache: &Cache, film: &Arc<Film>, goal: Range<u64>) -> Result<(), E
         let next = tokio::time::timeout(SILENT, answer.chunk()).await;
         let (chunk, lost) = match next {
             Ok(Ok(Some(chunk))) => (chunk, None),
-            Ok(Ok(None)) => (Bytes::new(), Some("it ended early".to_owned())),
-            Ok(Err(e)) => (Bytes::new(), Some(e.to_string())),
-            Err(_) => (Bytes::new(), Some("nothing came for a while".to_owned())),
+            Ok(Ok(None)) => (Bytes::new(), Some(text!("it ended early"))),
+            Ok(Err(e)) => (Bytes::new(), Some(Text::from(e))),
+            Err(_) => (Bytes::new(), Some(text!("nothing came for a while"))),
         };
         let room = goal.end - at - buffer.len() as u64;
         let room = usize::try_from(room).unwrap_or(usize::MAX);
@@ -144,7 +145,7 @@ async fn part(cache: &Cache, film: &Arc<Film>, goal: Range<u64>) -> Result<(), E
                 apitorrent_engine::storage::write_all_at(&file, &bytes, at)
             })
             .await
-            .map_err(|e| End::Disk(e.to_string()))?;
+            .map_err(|e| End::Disk(Text::from(e)))?;
             film.add(at..at + length);
             at += length;
             unsaved += length;
@@ -219,10 +220,10 @@ impl Direct {
         };
         while d.left.is_empty() {
             let next = tokio::time::timeout(SILENT, d.answer.chunk()).await;
-            let lost = |why: String| MediaError::Unreachable(why);
+            let lost = |why: Text| MediaError::Unreachable(why);
             let next = next
-                .map_err(|_| lost("nothing came for a while".to_owned()))?
-                .map_err(|e| lost(e.to_string()))?;
+                .map_err(|_| lost(text!("nothing came for a while")))?
+                .map_err(|e| lost(Text::from(e)))?;
             match next {
                 Some(bytes) => d.left = bytes,
                 None => return Ok(None),

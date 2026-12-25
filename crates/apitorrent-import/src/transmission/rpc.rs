@@ -9,6 +9,7 @@
 //! the same things. Its first answer says which: a 409 with the session id that requests
 //! must carry, and from 4.1 on the version of the protocol.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -164,9 +165,9 @@ impl Way {
     ) -> Result<Self, AskError> {
         Self::to(ClientKind::Transmission, login, || {
             let install =
-                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
+                install.ok_or_else(|| AskError::Other(text!("its settings weren't found")))?;
             let settings = Settings::read(&install.files, &install.dir)
-                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+                .map_err(|e| AskError::Other(text!("its settings can't be read"; e)))?;
             listens(&settings, is_daemon(Some(&install.dir), run), run).ok_or(AskError::Off)
         })
     }
@@ -208,7 +209,7 @@ impl Way {
             client,
             endpoint: base
                 .join("rpc")
-                .map_err(|e| AskError::Other(e.to_string()))?,
+                .map_err(|e| AskError::Other(Text::raw(e)))?,
             socket,
             address,
             given: given.is_some(),
@@ -267,7 +268,7 @@ impl Rpc {
             return Err(rpc.refusal(status));
         }
         if !rpc.has_session() {
-            return Err(rpc.unexpected(&format!("what answers isn't {client}")));
+            return Err(rpc.unexpected(&text!("what answers isn't {client}", client)));
         }
         let major = version
             .as_deref()
@@ -312,7 +313,7 @@ impl Rpc {
                 .await?;
             match answer["torrents"].take() {
                 Value::Array(list) => out.extend(list),
-                _ => return Err(self.unexpected("its answer has no torrents")),
+                _ => return Err(self.unexpected(&text!("its answer has no torrents"))),
             }
         }
         Ok(out)
@@ -336,8 +337,8 @@ impl Rpc {
             return Err(self.refusal(status));
         }
         let mut answer: Value = serde_json::from_slice(&body)
-            .map_err(|e| self.unexpected(&format!("its answer can't be read: {e}")))?;
-        let failed = |why: &str| self.unexpected(&format!("it said: {why}"));
+            .map_err(|e| self.unexpected(&text!("its answer can't be read"; e)))?;
+        let failed = |why: &str| self.unexpected(&text!("it refused"; why));
         match self.protocol {
             Protocol::JsonRpc => {
                 if let Some(e) = answer.get("error") {
@@ -394,27 +395,28 @@ impl Rpc {
         match status {
             StatusCode::UNAUTHORIZED if self.login.is_some() => AskError::Refused,
             StatusCode::UNAUTHORIZED => AskError::NeedsLogin,
-            StatusCode::FORBIDDEN if self.is_plugin() => self.unexpected(&format!(
+            StatusCode::FORBIDDEN if self.is_plugin() => self.unexpected(&text!(
                 "it doesn't accept this address: add it to the access list in the plugin's \
-                 settings in {client}"
+                 settings in {client}",
+                client
             )),
-            StatusCode::FORBIDDEN => self.unexpected(
+            StatusCode::FORBIDDEN => self.unexpected(&text!(
                 "it doesn't accept this address: add it to Transmission's whitelist, or restart \
-                 Transmission if it has refused too many logins",
-            ),
-            StatusCode::MISDIRECTED_REQUEST => self.unexpected(
+                 Transmission if it has refused too many logins"
+            )),
+            StatusCode::MISDIRECTED_REQUEST => self.unexpected(&text!(
                 "it doesn't accept that host name: use its IP address, or add the name to \
-                 Transmission's host whitelist",
-            ),
+                 Transmission's host whitelist"
+            )),
             s if s.is_redirection() || s == StatusCode::NOT_FOUND => {
-                self.unexpected(&format!("there is no {client} at that path"))
+                self.unexpected(&text!("there is no {client} at that path", client))
             }
-            s => self.unexpected(&format!("it answered {s}")),
+            s => self.unexpected(&text!("it answered HTTP {status}", status = s.to_string())),
         }
     }
 
-    fn unexpected(&self, what: &str) -> AskError {
-        AskError::Other(format!("at {}, {what}", self.address))
+    fn unexpected(&self, what: &Text) -> AskError {
+        AskError::Other(text!("at {address}, {what}", address = self.address, what))
     }
 }
 
@@ -432,7 +434,9 @@ impl Remote for Rpc {
             .iter()
             .map(|t| {
                 let (Some(id), Some(status)) = (t[&id].as_str(), t[status].as_i64()) else {
-                    return Err(self.unexpected("its answer lacks a torrent's id or status"));
+                    return Err(
+                        self.unexpected(&text!("its answer lacks a torrent's id or status"))
+                    );
                 };
                 Ok(Listed {
                     id: id.to_ascii_lowercase(),

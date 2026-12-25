@@ -20,6 +20,7 @@ mod files;
 pub mod settings;
 mod tags;
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -39,17 +40,39 @@ const ARCHIVED: &str = "dlarchive.config";
 const MAGNETS: &[u8] = b"MagnetPlugin.active.magnets";
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error("{} isn't a {kind} folder: give the one with {DOWNLOADS} in it", dir.display())]
-    NotIts { kind: ClientKind, dir: PathBuf },
-    #[error("reading {}: {source}", path.display())]
+    NotIts {
+        kind: ClientKind,
+        dir: PathBuf,
+    },
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("reading {}: {why}", path.display())]
-    Format { path: PathBuf, why: String },
+    Format {
+        path: PathBuf,
+        why: Text,
+    },
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotIts { kind, dir } => text!(
+                "{dir} isn't a {kind} folder: give the one with {file} in it",
+                dir,
+                kind,
+                file = DOWNLOADS
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::Format { path, why } => text!("couldn't read {path}", path; why),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 /// Its settings as it starts with, for telling which were changed.
 #[must_use]
@@ -92,16 +115,15 @@ pub fn load_on(
     })?;
     let mut out = ClientState::new(kind);
     let settings = Settings::read(&install).unwrap_or_else(|e| {
-        out.warnings.push(format!(
-            "{kind}'s own settings and limits are taken as its defaults: {e}"
-        ));
+        out.warnings
+            .push(text!("{kind}'s own settings and limits are taken as its defaults", kind; e));
         Settings::default()
     });
     out.settings = settings.neutral();
     out.label_options = settings.notes();
     let tags = Tags::read(&install).unwrap_or_else(|e| {
         out.warnings
-            .push(format!("its tags and categories are left out: {e}"));
+            .push(text!("its tags and categories are left out"; e));
         Tags::default()
     });
     out.label_options.extend(tags.notes());
@@ -131,13 +153,11 @@ pub fn load_on(
         }
         Err(e) => out
             .warnings
-            .push(format!("its archived downloads are left out: {e}")),
+            .push(text!("its archived downloads are left out"; e)),
     }
     if its_own > 0 {
-        out.warnings.push(format!(
-            "{its_own} of {kind}'s own downloads (updates, for example) {} left out",
-            if its_own == 1 { "is" } else { "are" }
-        ));
+        out.warnings.push(text!(
+            "{count, plural, one {# of {kind}'s own downloads (updates, for example) is} other {# of {kind}'s own downloads (updates, for example) are}} left out", count = its_own, kind        ));
     }
     out.torrents.sort_by_key(|t| {
         (
@@ -189,11 +209,11 @@ fn read(files: &Files, dir: &Path, name: &str) -> Result<Option<Vec<u8>>, Error>
     failed.map_or(Ok(None), Err)
 }
 
-fn dictionary(bytes: &[u8]) -> Result<Dict<'_>, String> {
+fn dictionary(bytes: &[u8]) -> Result<Dict<'_>, Text> {
     match apitorrent_bencode::decode_with(bytes, &DecodeOptions::lenient()) {
         Ok(Value::Dict(d)) => Ok(d),
-        Ok(_) => Err("it isn't a dictionary".to_owned()),
-        Err(e) => Err(e.to_string()),
+        Ok(_) => Err(text!("it isn't a dictionary")),
+        Err(e) => Err(Text::raw(e)),
     }
 }
 
@@ -343,7 +363,7 @@ impl Reader<'_> {
         };
         let Some(id) = &id else {
             out.warnings
-                .push(format!("{}: it has no info-hash", name()));
+                .push(text!("{name}: it has no info-hash", name = name()));
             return;
         };
         if !which.has(id) || out.torrents.iter().any(|t| &t.id == id) {
@@ -352,7 +372,7 @@ impl Reader<'_> {
         match self.torrent(id, item, folder, stub) {
             Ok(Some(t)) => out.torrents.push(t),
             Ok(None) => *its_own += 1,
-            Err(e) => out.warnings.push(format!("{}: {e}", name())),
+            Err(e) => out.warnings.push(text!("{name}", name = name(); e)),
         }
     }
 
@@ -363,7 +383,7 @@ impl Reader<'_> {
         item: &Dict<'_>,
         folder: &str,
         stub: Option<&Dict<'_>>,
-    ) -> Result<Option<ClientTorrent>, String> {
+    ) -> Result<Option<ClientTorrent>, Text> {
         let folder = self.install.dir.join(folder);
         let name = format!("{}.dat", id.to_ascii_uppercase());
         let saved_at = self.install.files.written_at(&folder.join(&name));
@@ -393,9 +413,9 @@ impl Reader<'_> {
         let trackers = current.as_ref().map(|(t, _)| trackers(t));
         let Some((torrent, bytes)) = original.or(current) else {
             return Err(match dat {
-                Err(e) => e.to_string(),
-                Ok(None) => "its .torrent file isn't there".to_owned(),
-                Ok(Some(_)) => "its .torrent file is for another torrent".to_owned(),
+                Err(e) => Text::from(e),
+                Ok(None) => text!("its .torrent file isn't there"),
+                Ok(Some(_)) => text!("its .torrent file is for another torrent"),
             });
         };
         let mut t = ClientTorrent::new(id.to_owned(), bytes);
@@ -447,19 +467,19 @@ impl Reader<'_> {
         if stub.is_some() {
             t.paused = true;
             t.not_carried
-                .push("that it is in the archive, so it comes in paused".to_owned());
+                .push(text!("that it is in the archive, so it comes in paused"));
         } else if int(Some(item), b"errorType") != 0 {
             t.paused = true;
-            t.not_carried.push(format!(
-                "its state: {} stopped it with an error, so it comes in paused",
-                self.kind
+            t.not_carried.push(text!(
+                "its state: {kind} stopped it with an error, so it comes in paused",
+                kind = self.kind
             ));
         } else if STOPPED.contains(&int(Some(item), b"state")) {
             t.paused = true;
         } else if int(Some(item), b"forceStart") != 0 {
-            t.not_carried.push(
-                "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),
-            );
+            t.not_carried.push(text!(
+                "started outside the queue (apitorrent's queue manages every torrent)"
+            ));
         }
         self.label(t, own, stub);
         Self::not_carried(t, item, own);
@@ -488,67 +508,77 @@ impl Reader<'_> {
             if !others.is_empty() && others.len() == networks.len() {
                 // Here it would show this machine's address to everyone.
                 t.paused = true;
-                notes.push(format!(
-                    "using only {}, so it comes in paused",
-                    others.join(" and ")
+                notes.push(text!(
+                    "using only {others}, so it comes in paused",
+                    others = apitorrent_text::all_of(others.iter().map(Text::raw).collect())
                 ));
             }
         }
         if let Some(sources) = own.texts(b"peersources") {
-            let off: Vec<&str> = [
-                ("Tracker", "its trackers"),
-                ("DHT", "DHT"),
-                ("PeerExchange", "peer exchange"),
+            let off: Vec<Text> = [
+                ("Tracker", text!("its trackers")),
+                ("DHT", text!("DHT")),
+                ("PeerExchange", text!("peer exchange")),
             ]
-            .iter()
+            .into_iter()
             .filter(|(key, _)| !sources.iter().any(|s| s == key))
-            .map(|(_, what)| *what)
+            .map(|(_, what)| what)
             .collect();
             // A private torrent has none of the others anyway.
             if !off.is_empty() && sources.iter().any(|s| s != "Tracker")
-                || off.contains(&"its trackers")
+                || !sources.iter().any(|s| s == "Tracker")
             {
-                notes.push(format!("{} turned off for it", off.join(" and ")));
+                notes.push(text!(
+                    "{off} turned off for it",
+                    off = apitorrent_text::all_of(off)
+                ));
             }
         }
         if own.has(flag::NO_IP_FILTER) {
-            notes.push("the IP filter turned off for it".to_owned());
+            notes.push(text!("the IP filter turned off for it"));
         }
         let n = own.parameter(b"sr.min");
         if n > 0 {
-            notes.push(format!("seeding first until a ratio of {}", thousandths(n)));
+            notes.push(text!(
+                "seeding first until a ratio of {ratio}",
+                ratio = thousandths(n)
+            ));
         }
         let n = own.parameter(b"max.seeds");
         if n > 0 {
-            notes.push(format!("at most {n} seeds"));
+            notes.push(text!("at most {n} seeds", n));
         }
         let n = own.parameter(b"max.upload.when.busy");
         if n > 0 {
-            notes.push(format!(
-                "its upload rate when other torrents are busy ({n} B/s)"
+            notes.push(text!(
+                "its upload rate when other torrents are busy ({n} B/s)",
+                n
             ));
         }
         if own.parameter(b"up.pri") > 0 {
-            notes.push("its upload priority".to_owned());
+            notes.push(text!("its upload priority"));
         }
         // Renaming one can set both, and the name of its files comes over.
         if let Some(name) = own
             .text(b"displayname")
             .filter(|n| text(item, b"save_file").as_ref() != Some(n))
         {
-            notes.push(format!("its display name: {name}"));
+            notes.push(text!("its display name: {name}", name));
         }
         if own.text(b"comment").is_some() {
-            notes.push("your comment on it".to_owned());
+            notes.push(text!("your comment on it"));
         }
         if let Some(prefix) = own.text(b"dnd_pfx") {
-            notes.push(format!("adding {prefix} before the names of skipped files"));
+            notes.push(text!(
+                "adding {prefix} before the names of skipped files",
+                prefix
+            ));
         }
     }
 
     /// The magnet link one of its downloads stands in for.
-    fn stand_in(id: &str, state: Option<&Dict<'_>>) -> Result<ClientTorrent, String> {
-        let mut magnet = magnet_for(id).ok_or("it has no info-hash")?;
+    fn stand_in(id: &str, state: Option<&Dict<'_>>) -> Result<ClientTorrent, Text> {
+        let mut magnet = magnet_for(id).ok_or(text!("it has no info-hash"))?;
         let tiers = state
             .and_then(|s| Torrent::from_bytes(&metadata(s)).ok())
             .map(|t| trackers(&t));
@@ -587,7 +617,7 @@ impl Reader<'_> {
                 plain.to_uri()
             } else {
                 out.warnings
-                    .push(format!("a magnet link for {id} can't be used"));
+                    .push(text!("a magnet link for {id} can't be used", id));
                 continue;
             };
             let mut t = ClientTorrent::new(id, Vec::new());

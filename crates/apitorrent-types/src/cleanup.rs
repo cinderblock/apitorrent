@@ -2,6 +2,7 @@
 //! [`RuleSpec`](crate::automation::RuleSpec) with a [`CleanupSpec`] looks at torrents instead of
 //! release candidates.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -159,7 +160,7 @@ pub enum CleanupHold {
     /// Its trackers have said so for only this long.
     TrackerRecent { minutes: u32, of: u32 },
     /// The free space on its drive can't be told.
-    FreeSpaceUnknown { error: String },
+    FreeSpaceUnknown { error: Text },
     /// Files go to the system's own trash, and what that holds can't be told.
     SystemTrash,
     /// Removing its files would free nothing: they have other names on the drive, or another
@@ -170,7 +171,7 @@ pub enum CleanupHold {
     /// The rule has acted on it already.
     Done,
     /// Acting on it failed a moment ago; the rule tries again in a few minutes.
-    Failed { error: String },
+    Failed { error: Text },
 }
 
 /// One torrent in a dry run of a clean-up rule.
@@ -200,5 +201,5 @@ pub struct CleanupLogEntry {
     pub action: CleanupAction,
     pub reasons: Vec<CleanupReason>,
     /// Why it couldn't; the torrent is as it was, and the rule tries again later.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }

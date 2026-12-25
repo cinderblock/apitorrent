@@ -14,6 +14,7 @@
 //! - It expires, and the client keeps serving it. As with any pinned key, the dates and the
 //!   host name are not checked: the pinned bytes are the identity.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -42,17 +43,28 @@ impl fmt::Debug for PinnedCert {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum CertError {
-    #[error("reading {path}: {source}")]
     Io {
         path: std::path::PathBuf,
         source: std::io::Error,
     },
-    #[error("{0} holds no PEM certificate")]
     NoCertificate(std::path::PathBuf),
-    #[error("its certificate can't be parsed: {0}")]
     Parse(String),
 }
+
+impl CertError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::NoCertificate(path) => text!("{path} holds no PEM certificate", path),
+            Self::Parse(why) => text!("its certificate can't be parsed"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(CertError);
 
 impl PinnedCert {
     /// The first certificate in a PEM file.

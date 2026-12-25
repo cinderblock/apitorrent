@@ -71,7 +71,7 @@
 
 /* Icon-only shortcuts trigger pinned to the right edge of the status bar. */
 .statusbar-shortcuts-wrap {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
 }
@@ -155,7 +155,7 @@
 }
 
 .status-row > span:last-child {
-  text-align: right;
+  text-align: end;
   color: var(--text);
 }
 
@@ -182,7 +182,7 @@
 
 .status-dht-th-num,
 .status-dht-num {
-  text-align: right;
+  text-align: end;
 }
 
 .status-dht-fam {
@@ -194,7 +194,7 @@
   font-family: var(--mono);
   font-size: 11.5px;
   color: var(--muted);
-  text-align: right;
+  text-align: end;
   display: inline-flex;
   justify-content: flex-end;
 }
@@ -215,7 +215,7 @@
 
 .status-kbd {
   display: inline-block;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 4px;

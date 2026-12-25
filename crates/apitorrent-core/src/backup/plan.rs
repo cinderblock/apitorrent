@@ -1,6 +1,7 @@
 //! What becomes of one torrent of a backup: where its files are now, and whether what the
 //! backup says about them still holds. Only looks at files, never changes one.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -74,24 +75,24 @@ pub(super) fn move_completed_here(m: &mut MoveCompleted, map: &[(String, String)
 
 impl Target {
     /// `path` from the backup, if the space's torrents may use it.
-    fn place(&self, path: &str, map: &[(String, String)]) -> Result<PathBuf, String> {
+    pub(super) fn place(&self, path: &str, map: &[(String, String)]) -> Result<PathBuf, Text> {
         let at = here(path, map);
         if !at.is_absolute() {
-            return Err(format!("{path} isn't a full path on this server"));
+            return Err(text!("{path} isn't a full path on this server", path));
         }
         if !spaces::plain(&at) || trash::inside(&at) {
-            return Err(format!(
-                "{} can't be used because it contains \"..\" or is in the trash",
-                at.display()
+            return Err(text!(
+                "{path} can't be used because it contains \"..\" or is in the trash",
+                path = at.display()
             ));
         }
         if client_import::root_of(&self.roots, &at).is_none()
             && !self.unfinished.iter().any(|u| at.starts_with(u))
         {
-            return Err(format!(
-                "{} is outside the storage roots of space {}",
-                at.display(),
-                self.slug
+            return Err(text!(
+                "{path} is outside the storage roots of space {slug}",
+                path = at.display(),
+                slug = self.slug
             ));
         }
         Ok(at)
@@ -104,7 +105,7 @@ impl Target {
         mut extras: Extras,
         map: &[(String, String)],
         made_at: i64,
-    ) -> Result<Planned, String> {
+    ) -> Result<Planned, Text> {
         row.space = self.space;
         if let Some(i) = &mut extras.imported {
             i.key.space = self.space;
@@ -149,10 +150,12 @@ impl Target {
             return waiting(row, files, extras);
         }
         let torrent = Torrent::from_bytes(&row.torrent)
-            .map_err(|e| format!("its .torrent in the backup is broken: {e}"))?;
+            .map_err(|e| text!("its .torrent in the backup is broken"; e))?;
         let hashes = torrent.info.info_hashes();
         if hashes.id_string() != row.id {
-            return Err("its .torrent in the backup belongs to another torrent".into());
+            return Err(text!(
+                "its .torrent in the backup belongs to another torrent"
+            ));
         }
         row.info_hash_v1 = hashes.get_v1().map(|h| h.to_hex());
         row.info_hash_v2 = hashes.get_v2().map(|h| h.to_hex());
@@ -186,7 +189,7 @@ impl Target {
         files: &mut FileOptions,
         count: usize,
         map: &[(String, String)],
-    ) -> Result<(), String> {
+    ) -> Result<(), Text> {
         for list in [&mut files.moved, &mut files.strays, &mut files.unfinished] {
             list.retain(|(f, _)| (*f as usize) < count);
             for (_, at) in list {
@@ -208,14 +211,14 @@ impl Target {
 }
 
 /// A magnet link that waits for its metadata.
-fn waiting(mut row: TorrentRow, mut files: FileOptions, extras: Extras) -> Result<Planned, String> {
+fn waiting(mut row: TorrentRow, mut files: FileOptions, extras: Extras) -> Result<Planned, Text> {
     let same = row
         .magnet
         .as_deref()
         .and_then(|uri| Magnet::parse(uri).ok())
         .is_some_and(|m| m.info_hashes.id_string() == row.id);
     if !same {
-        return Err("its magnet link in the backup is broken".into());
+        return Err(text!("its magnet link in the backup is broken"));
     }
     files.moved.clear();
     files.strays.clear();
@@ -261,7 +264,7 @@ struct There {
 
 impl Planned {
     /// Look for every file it had, and see whether it is still as it was.
-    fn look(&mut self, made_at: i64) -> Result<(), String> {
+    fn look(&mut self, made_at: i64) -> Result<(), Text> {
         let torrent = self.torrent.clone().expect("only with its metadata");
         let list = &torrent.info.files;
         let own_names = || {
@@ -273,14 +276,14 @@ impl Planned {
         let mut names: Vec<Vec<String>> = match self.row.file_paths.as_deref() {
             None => own_names(),
             Some(json) => serde_json::from_str(json)
-                .map_err(|e| format!("its file names in the backup can't be read: {e}"))?,
+                .map_err(|e| text!("its file names in the backup can't be read"; e))?,
         };
         if names.len() != list.len()
             || names
                 .iter()
                 .any(|n| n.is_empty() || !n.iter().all(|c| usable(c)))
         {
-            return Err("its file names in the backup can't be used".into());
+            return Err(text!("its file names in the backup can't be used"));
         }
         let made_at = UNIX_EPOCH + Duration::from_millis(u64::try_from(made_at).unwrap_or(0));
         let before = made_at.checked_sub(LEEWAY).unwrap_or(UNIX_EPOCH);

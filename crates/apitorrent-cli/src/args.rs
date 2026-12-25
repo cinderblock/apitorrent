@@ -7,6 +7,7 @@ use clap_complete::Shell;
 
 use crate::output::parse_speed;
 
+// Its paragraphs, and those of the `///` comments below, are in the catalogs like any `say!`.
 const AFTER_HELP: &str = "\
 Name a torrent or a file by its id (the first 4 characters or more), a torrent's info-hash, or its \
 whole name. \
@@ -115,7 +116,7 @@ pub(crate) enum Command {
     Completions { shell: Shell },
 }
 
-/// The downloads a command is for.
+// The downloads a command is for.
 #[derive(Debug, Args)]
 pub(crate) struct Torrents {
     /// Ids, or whole names; `-` reads ids from standard input.
@@ -157,7 +158,7 @@ pub(crate) struct List {
     pub(crate) ids: bool,
 }
 
-/// A download's state.
+// A download's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum State {
     Downloading,
@@ -340,7 +341,7 @@ pub(crate) struct Link {
     pub(crate) hours: u32,
 }
 
-/// With no options, show the limits.
+// With no options, show the limits.
 #[derive(Debug, Args)]
 pub(crate) struct Limits {
     /// Ids, or whole names; `-` reads ids from standard input. Without any: the whole server's
@@ -348,11 +349,11 @@ pub(crate) struct Limits {
     #[arg(value_name = "TORRENT")]
     pub(crate) torrents: Vec<String>,
 
-    /// Download speed, such as 500K or 2M (KiB or MiB a second), or none.
+    /// Download speed, such as 500K or 2M (KiB or MiB a second), or `none`.
     #[arg(long, value_parser = parse_speed, value_name = "SPEED")]
     pub(crate) down: Option<u64>,
 
-    /// Upload speed, or none.
+    /// Upload speed, or `none`.
     #[arg(long, value_parser = parse_speed, value_name = "SPEED")]
     pub(crate) up: Option<u64>,
 
@@ -375,8 +376,8 @@ pub(crate) enum OnOff {
     Off,
 }
 
-/// By default you approve this computer in your browser, where you are signed in. It can be
-/// removed again under Account → Paired devices.
+// By default you approve this computer in your browser, where you are signed in. It can be
+// removed again under Account → Paired devices.
 #[derive(Debug, Args)]
 pub(crate) struct Login {
     /// The server's address, such as `https://torrents.example.com`, or the name of a server you

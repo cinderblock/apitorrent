@@ -18,6 +18,7 @@
 //! (sign-out, revocation, rotation on sign-in) and on every ping, which catches expiry. A
 //! credential that is no longer valid closes the socket with code 4401.
 
+use apitorrent_text::{Language, text};
 use std::time::Duration;
 
 use std::io::Write as _;
@@ -55,6 +56,9 @@ pub(crate) struct SyncQuery {
     chunks: Option<String>,
     /// `1`: send the downloads that aren't torrents, too.
     downloads: Option<String>,
+    /// The language of the messages, such as `de`: a browser can't set the `Accept-Language` of
+    /// a WebSocket, which is what counts otherwise.
+    lang: Option<String>,
 }
 
 /// Close code: the credential the socket was opened with is no longer valid.
@@ -89,7 +93,7 @@ pub(crate) async fn handler(
                 return crate::routes::error(
                     axum::http::StatusCode::NOT_FOUND,
                     "no_such_space",
-                    "no such space",
+                    text!("no such space"),
                 )
                 .into_response();
             }
@@ -99,7 +103,13 @@ pub(crate) async fn handler(
     let gzip = q.compress.as_deref() == Some("gzip");
     let chunks = q.chunks.as_deref() == Some("1");
     let downloads = q.downloads.as_deref() == Some("1");
-    ws.on_upgrade(move |socket| run(socket, s, principal, space, gzip, chunks, downloads))
+    let language = (q.lang.as_deref())
+        .and_then(Language::from_tag)
+        .or_else(apitorrent_text::current);
+    ws.on_upgrade(move |socket| {
+        let sync = run(socket, s, principal, space, gzip, chunks, downloads);
+        apitorrent_text::in_language(language, sync)
+    })
 }
 
 /// A snapshot as messages: one, or (`chunks`) newest-added first in parts.

@@ -1,6 +1,7 @@
 //! The connections to the news servers, which all downloads share: a provider counts them per
 //! account, whatever they are for.
 
+use apitorrent_text::{Text, text};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -154,21 +155,25 @@ impl Pool {
     }
 
     /// What is wrong with the first of `servers` that has a problem, worded for the user.
-    pub(crate) fn why(&self, servers: u64) -> Option<String> {
+    pub(crate) fn why(&self, servers: u64) -> Option<Text> {
         let lines = self.lines.iter().enumerate();
         lines
             .filter(|(n, _)| servers >> n & 1 == 1)
             .find_map(|(_, line)| {
                 let why = lock(&line.health).down.as_ref()?.why.clone();
-                Some(format!("{}: {why}", line.account.server.host))
+                Some(text!(
+                    "{server}: {why}",
+                    server = line.account.server.host,
+                    why
+                ))
             })
     }
 
     /// Why a server isn't used now, worded for the user.
-    pub fn problem(&self, server: usize) -> Option<String> {
+    pub fn problem(&self, server: usize) -> Option<Text> {
         let line = self.lines.get(server)?;
         let health = lock(&line.health);
-        health.down.as_ref().map(|d| d.why.to_string())
+        health.down.as_ref().map(|d| d.why.text())
     }
 
     /// Ask every server again, those that refused included: someone wants to try.

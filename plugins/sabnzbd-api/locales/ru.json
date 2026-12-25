@@ -1,0 +1,8 @@
+{
+  "SABnzbd API": "API SABnzbd",
+  "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.": "Поддерживает API SABnzbd, поэтому Sonarr, Radarr, Prowlarr и другие клиенты SABnzbd могут передавать apitorrent свои загрузки из Usenet. Укажите в них /api/v1/plugins/sabnzbd-api как базовый URL (или порт из --plugin-listen), а как ключ API — токен API apitorrent. Категории соответствуют меткам.",
+  "Categories": "Категории",
+  "The categories clients can choose. Labels your Usenet downloads already have are always listed.": "Категории, которые могут выбирать клиенты. Метки, которые уже есть у ваших загрузок из Usenet, всегда входят в список.",
+  "Allowed NZB hosts": "Разрешённые хосты NZB",
+  "Where NZB files may be fetched from when a client adds by URL. Enter a URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696.": "Откуда можно скачивать файлы NZB, когда клиент добавляет загрузку по URL. Укажите URL или хост, например prowlarr.lan:9696 или http://192.168.1.5:9696."
+}

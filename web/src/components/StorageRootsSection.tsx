@@ -6,6 +6,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api, ApiRequestError } from "../api/client";
 import type { LocatorCheck } from "../api/generated/LocatorCheck";
 import type { StorageRoot } from "../api/generated/StorageRoot";
@@ -86,7 +87,7 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
             {plural({ count: web.length }, { one: "Check web address", other: "Check web addresses" })}
           </button>
         )}
-        {message && <span className={message.ok ? "ok-text" : "error-text"}>{message.text}</span>}
+        {message && <span className={message.ok ? "ok-text" : "error-text"}>{said(message.text)}</span>}
       </div>
       {checks.length > 0 && (
         <ul className="locator-checks">
@@ -115,7 +116,7 @@ export function StorageRoots() {
         <RootRow key={r.id} root={r} onSaved={(saved) => setRoots(roots.map((x) => (x.id === saved.id ? saved : x)))} />
       ))}
       {roots?.length === 0 && <Empty><Trans>This server reports no storage roots.</Trans></Empty>}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </>
   );
 }

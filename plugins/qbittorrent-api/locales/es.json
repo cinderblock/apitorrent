@@ -1,0 +1,6 @@
+{
+  "qBittorrent API": "API de qBittorrent",
+  "Speaks qBittorrent's Web API (v2), so Sonarr, Radarr, Prowlarr, autobrr, cross-seed, and other qBittorrent clients work with apitorrent. Point them at /api/v1/plugins/qbittorrent-api as the URL base (or at a --plugin-listen port). Sign in with any username, and an apitorrent API token as the password. Categories are labels, and tags are tags.": "Implementa la API web de qBittorrent (v2), de modo que Sonarr, Radarr, Prowlarr, autobrr, cross-seed y otros clientes de qBittorrent funcionan con apitorrent. En ellos hay que indicar /api/v1/plugins/qbittorrent-api como URL base (o un puerto de --plugin-listen). Se inicia sesión con cualquier nombre de usuario y un token de API de apitorrent como contraseña. Las categorías y las etiquetas son las mismas que en apitorrent.",
+  "Hosts .torrent links may be fetched from, when a client adds by URL (URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696)": "Hosts de los que se pueden obtener enlaces .torrent cuando un cliente añade por URL (URL o host, como prowlarr.lan:9696 o http://192.168.1.5:9696)",
+  "Save torrents in their category's folder when the client names no folder": "Guardar los torrents en la carpeta de su categoría cuando el cliente no indica ninguna"
+}

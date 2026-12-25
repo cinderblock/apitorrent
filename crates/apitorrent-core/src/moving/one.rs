@@ -3,6 +3,7 @@
 //!
 //! Each step can be cut short, and is then done again from what the database and the disk say.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -39,24 +40,24 @@ pub(super) enum Failure {
     /// Someone asked for that.
     Stopped,
     /// The connection broke: go on with a new one.
-    Lost(String),
+    Lost(Text),
     /// Something about this torrent, for the user. The others can go on.
-    Torrent(String),
+    Torrent(Text),
 }
 
 impl From<CopyError> for Failure {
     fn from(e: CopyError) -> Self {
         match e {
             CopyError::Stopped => Self::Stopped,
-            CopyError::Lost(e) => Self::Lost(e.to_string()),
-            e @ CopyError::Here(_) => Self::Torrent(e.to_string()),
+            CopyError::Lost(e) => Self::Lost(Text::from(e)),
+            e @ CopyError::Here(_) => Self::Torrent(Text::from(e)),
         }
     }
 }
 
 impl From<CoreError> for Failure {
     fn from(e: CoreError) -> Self {
-        Self::Torrent(e.to_string())
+        Self::Torrent(Text::of(&e))
     }
 }
 
@@ -140,7 +141,7 @@ impl Mover<'_> {
         // Stopping apitorrent waits for this.
         let _recording = self.core.inner.recording.read().await;
         self.stopping()?;
-        self.progress.phase("Starting it here", 0);
+        self.progress.phase(text!("Starting it here"), 0);
         self.place(&seen, &folder).await?;
         self.start(t, *seen, have).await?;
         self.save(t, Step::Here).await
@@ -167,7 +168,7 @@ impl Mover<'_> {
     }
 
     /// Why something about the client didn't work, for the user.
-    fn failed(&self, why: String) -> Failure {
+    fn failed(&self, why: Text) -> Failure {
         if self.machine.connected() {
             Failure::Torrent(why)
         } else {
@@ -176,10 +177,10 @@ impl Mover<'_> {
     }
 
     fn gone(&self) -> Failure {
-        Failure::Torrent(format!(
-            "{} on {} doesn't have it any more",
-            self.row.client,
-            self.machine.name()
+        Failure::Torrent(text!(
+            "{client} on {name} doesn't have it any more",
+            client = self.row.client,
+            name = self.machine.name()
         ))
     }
 
@@ -208,9 +209,9 @@ impl Mover<'_> {
             .clone()
             .or_else(|| state.settings.download_location.clone())
             .ok_or_else(|| {
-                Failure::Torrent(format!(
-                    "{} doesn't say where its files are",
-                    self.row.client
+                Failure::Torrent(text!(
+                    "{client} doesn't say where its files are",
+                    client = self.row.client
                 ))
             })?;
         tokio::task::spawn_blocking(move || {
@@ -243,7 +244,7 @@ impl Mover<'_> {
             let Some(mut planned) = plan.torrents.pop() else {
                 let why = plan.skipped.pop().map(|s| s.reason);
                 return Err(Failure::Torrent(
-                    why.unwrap_or_else(|| "it can't be read there".to_owned()),
+                    why.unwrap_or_else(|| text!("it can't be read there")),
                 ));
             };
             if let Some(to) = &planned.files.move_completed
@@ -283,14 +284,17 @@ impl Mover<'_> {
         };
         if space != self.row.space {
             let slug = self.core.space(space)?.slug;
-            return Err(Failure::Torrent(format!("it is already in space {slug}")));
+            return Err(Failure::Torrent(text!(
+                "it is already in space {slug}",
+                slug
+            )));
         }
         let key = Key::new(space, t.id.clone());
         let imported = self.core.db(move |db| db.imported_one(&key)).await?;
         if imported.is_some_and(|r| r.origin == self.origin()) && t.stopped_at.is_some() {
             return Ok(true);
         }
-        Err(Failure::Torrent("it is already in this space".to_owned()))
+        Err(Failure::Torrent(text!("it is already in this space")))
     }
 
     /// Copy what the client has of it, while it may still run there. Returns the pieces that
@@ -302,8 +306,9 @@ impl Mover<'_> {
         folder: &Path,
     ) -> Result<(Bitfield, bool), Failure> {
         if let Some(there) = first.unverifiable() {
-            return Err(Failure::Torrent(format!(
-                "its .torrent file lacks the hashes to check {there} of its pieces with"
+            return Err(Failure::Torrent(text!(
+                "its .torrent file lacks the hashes to check {count} of its pieces with",
+                count = there
             )));
         }
         let save = PathBuf::from(&first.planned.row.save_path);
@@ -318,20 +323,24 @@ impl Mover<'_> {
         };
         if taken > 0 {
             if taken < of {
-                return Err(Failure::Torrent(format!(
-                    "{taken} of its {of} files are in {} already. Move them away, or put the \
+                return Err(Failure::Torrent(text!(
+                    "{taken} of its {total} files are in {save} already. Move them away, or put the \
                      others there too",
-                    save.display()
+                    taken,
+                    total = of,
+                    save = save.display()
                 )));
             }
-            self.progress.phase("Checking the files that are here", 0);
+            self.progress
+                .phase(text!("Checking the files that are here"), 0);
             let have = self.check(&first.in_place(folder), &first.pieces).await?;
             let wrong = first.pieces.count_ones() - have.count_ones();
             if wrong > 0 && first.says_what_it_has() {
-                return Err(Failure::Torrent(format!(
-                    "files with its names are in {} already, and {wrong} of its pieces aren't \
+                return Err(Failure::Torrent(text!(
+                    "files with its names are in {save} already, and {wrong} of its pieces aren't \
                      right there. Move them away to have it copied",
-                    save.display()
+                    save = save.display(),
+                    wrong
                 )));
             }
             return Ok((have, true));
@@ -350,7 +359,7 @@ impl Mover<'_> {
                 .filter(|&p| !have.get(p))
                 .map(|p| u64::from(seen.layout.piece_size(p)))
                 .sum();
-            self.progress.bytes_phase("Copying", left);
+            self.progress.bytes_phase(text!("Copying"), left);
             self.progress.working_on(&t.name);
             let have = Mutex::new(have);
             let copied = |n| {
@@ -380,18 +389,26 @@ impl Mover<'_> {
         let wanted = seen.wanted_files();
         let missing = wanted.iter().filter(|&&i| found[i].is_none()).count();
         Failure::Torrent(if missing > 0 && missing == wanted.len() {
-            format!("its files aren't in {} on {machine}", seen.save)
+            text!(
+                "its files aren't in {save} on {machine}",
+                save = seen.save,
+                machine
+            )
         } else if missing > 0 {
-            format!(
-                "{missing} of its {} files aren't in {} on {machine}",
-                wanted.len(),
-                seen.save
+            text!(
+                "{missing} of its {wanted} files aren't in {save} on {machine}",
+                missing,
+                wanted = wanted.len(),
+                save = seen.save,
+                machine
             )
         } else {
-            format!(
+            text!(
                 "{pieces} of its pieces are damaged on {machine}, or this account may not read \
-                 them. Check it in {} there, then try again",
-                self.row.client
+                 them. Check it in {client} there, then try again",
+                pieces,
+                machine,
+                client = self.row.client
             )
         })
     }
@@ -413,11 +430,11 @@ impl Mover<'_> {
         let free = blocking(move || storage::available(&dir)).await;
         let free = free.map_err(Failure::Torrent)?;
         if needed > free {
-            return Err(Failure::Torrent(format!(
-                "it needs {} more, and {} has {} free",
-                size(needed),
-                save.display(),
-                size(free)
+            return Err(Failure::Torrent(text!(
+                "it needs {needed} more, and {save} has {free} free",
+                needed = size(needed),
+                save = save.display(),
+                free = size(free)
             )));
         }
         Ok(())
@@ -427,7 +444,7 @@ impl Mover<'_> {
     async fn theirs(&self, seen: &Copying, folder: &Path) -> Result<(Theirs, Vec<Found>), Failure> {
         let found = seen.look_for_files(&*self.machine).await.map_err(|e| {
             let lost = matches!(e, MachineError::Lost(_));
-            let e = e.to_string();
+            let e = e.text();
             if lost {
                 Failure::Lost(e)
             } else {
@@ -468,8 +485,10 @@ impl Mover<'_> {
         if t.stopped_at.is_some() {
             return Ok(());
         }
-        self.progress
-            .phase(&format!("Stopping it in {}", self.row.client), 0);
+        self.progress.phase(
+            text!("Stopping it in {client}", client = self.row.client),
+            0,
+        );
         if leftover {
             // The client doesn't list it.
             t.ran = Some(false);
@@ -484,10 +503,10 @@ impl Mover<'_> {
                     .await
                     .contains(&t.source_id)
             {
-                return Err(Failure::Torrent(format!(
-                    "{} is still fetching this magnet link's metadata, and can't stop that. \
+                return Err(Failure::Torrent(text!(
+                    "{client} is still fetching this magnet link's metadata, and can't stop that. \
                      Close it, or wait until it has the metadata",
-                    self.row.client
+                    client = self.row.client
                 )));
             }
             let asked_before = t.ran == Some(true);
@@ -532,7 +551,8 @@ impl Mover<'_> {
         }
         let (theirs, found) = self.theirs(now, folder).await?;
         let have = Mutex::new(before);
-        self.progress.phase("Copying what it got meanwhile", 0);
+        self.progress
+            .phase(text!("Copying what it got meanwhile"), 0);
         let quiet = |_| {};
         let failed = fetch_all(&ours, &theirs, &now.pieces, &have, &self.stop, &quiet).await?;
         if !failed.is_empty() {
@@ -570,11 +590,11 @@ impl Mover<'_> {
             for (from, to) in moves {
                 if from.exists() {
                     move_new(&from, &to, &|| false)
-                        .map_err(|e| format!("couldn't put {} in place: {e}", to.display()))?;
+                        .map_err(|e| text!("couldn't put {to} in place", to = to.display(); e))?;
                 }
             }
             clear(&folder);
-            Ok(())
+            Ok::<_, Text>(())
         });
         placed.await.map_err(Failure::Torrent)
     }

@@ -1,6 +1,7 @@
 //! Alternative speed limits (see [`apitorrent_types::speeds`]): when the schedule has them on,
 //! and the switch that overrules it until its next change.
 
+use apitorrent_text::{Text, text};
 use std::sync::{Mutex, MutexGuard};
 
 use apitorrent_types::Settings;
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Core, CoreError, now_ms};
 
 /// Where the switch is stored, so it outlasts a restart.
-const SWITCH_KEY: &str = "alt-speeds-switch";
+pub(crate) const SWITCH_KEY: &str = "alt-speeds-switch";
 const DAY_MINUTES: u16 = 24 * 60;
 /// Far more than a week of distinct changes needs.
 const MAX_PERIODS: usize = 100;
@@ -39,18 +40,21 @@ struct State {
 pub(crate) struct AltSpeedsState(Mutex<State>);
 
 /// Reject alternative limits that make no sense.
-pub(crate) fn validate(alt: &AltSpeeds) -> Result<(), String> {
+pub(crate) fn validate(alt: &AltSpeeds) -> Result<(), Text> {
     if alt.schedule.periods.len() > MAX_PERIODS {
-        return Err(format!(
-            "the speed schedule can have at most {MAX_PERIODS} periods"
+        return Err(text!(
+            "the speed schedule can have at most {most} periods",
+            most = MAX_PERIODS
         ));
     }
     for p in &alt.schedule.periods {
         if p.days.is_empty() {
-            return Err("each period of the speed schedule needs a day".into());
+            return Err(text!("each period of the speed schedule needs a day"));
         }
         if p.start >= DAY_MINUTES || p.end >= DAY_MINUTES {
-            return Err("a time in the speed schedule must be from 00:00 to 23:59".into());
+            return Err(text!(
+                "a time in the speed schedule must be from 00:00 to 23:59"
+            ));
         }
     }
     Ok(())
@@ -211,6 +215,16 @@ impl Core {
         let json = serde_json::to_string(&switch).expect("the switch serializes");
         self.db(move |db| db.set_meta(SWITCH_KEY, &json)).await?;
         self.alt_speeds().switch = switch;
+        Ok(())
+    }
+
+    /// Set the switch as a backup has it, after its settings.
+    pub(crate) async fn restore_switch(&self, json: &str) -> Result<(), CoreError> {
+        let switch = serde_json::from_str(json).map_err(|e| {
+            CoreError::InvalidRequest(text!("the alternative speeds switch can't be read"; e))
+        })?;
+        self.store_switch(switch).await?;
+        self.apply_speeds();
         Ok(())
     }
 

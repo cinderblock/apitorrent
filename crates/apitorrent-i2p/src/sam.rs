@@ -4,6 +4,7 @@
 //! then carries the stream's bytes. A session is a destination of ours on the network. It lasts
 //! as long as the connection that made it.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -146,42 +147,71 @@ impl From<&str> for Refusal {
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::DuplicatedDest => "another program uses this I2P address",
-            Self::InvalidKey => "the I2P address isn't valid",
-            Self::InvalidId => "the I2P session is over",
-            Self::AlreadyAccepting => "the I2P router takes one incoming connection at a time",
-            Self::CantReachPeer => "can't be reached over I2P",
-            Self::Timeout => "didn't answer over I2P",
-            Self::Other(code) => return write!(f, "the I2P router said {code}"),
-        })
+        self.text().fmt(f)
     }
 }
 
+impl Refusal {
+    pub fn text(&self) -> Text {
+        match self {
+            Self::DuplicatedDest => text!("another program uses this I2P address"),
+            Self::InvalidKey => text!("the I2P address isn't valid"),
+            Self::InvalidId => text!("the I2P session is over"),
+            Self::AlreadyAccepting => {
+                text!("the I2P router takes one incoming connection at a time")
+            }
+            Self::CantReachPeer => text!("can't be reached over I2P"),
+            Self::Timeout => text!("didn't answer over I2P"),
+            Self::Other(code) => text!("the I2P router said {code}", code),
+        }
+    }
+}
+
+apitorrent_text::named!(Router);
+
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum SamError {
-    #[error("can't reach an I2P router's SAM interface at {router}: {error}")]
-    Unreachable { router: Router, error: io::Error },
-    #[error("what answers at {0} isn't an I2P router's SAM interface")]
+    Unreachable {
+        router: Router,
+        error: io::Error,
+    },
     NotSam(Router),
-    #[error("{why}{}", detail(.message.as_deref()))]
     Refused {
         why: Refusal,
         message: Option<String>,
     },
-    #[error("the I2P router didn't answer in time")]
     TimedOut,
-    #[error("the I2P router closed the connection")]
     Closed,
-    #[error("the connection to the I2P router broke: {0}")]
     Broken(#[from] io::Error),
-    #[error(transparent)]
     BadName(#[from] BadName),
 }
 
-fn detail(message: Option<&str>) -> String {
-    message.map_or_else(String::new, |m| format!(" ({m})"))
+impl SamError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Unreachable { router, error } => {
+                text!("can't reach an I2P router's SAM interface at {router}", router; error)
+            }
+            Self::NotSam(router) => text!(
+                "what answers at {router} isn't an I2P router's SAM interface",
+                router
+            ),
+            Self::Refused {
+                why,
+                message: Some(message),
+            } => text!("{why}", why = why.text(); message),
+            Self::Refused { why, message: None } => why.text(),
+            Self::TimedOut => text!("the I2P router didn't answer in time"),
+            Self::Closed => text!("the I2P router closed the connection"),
+            Self::Broken(why) => text!("the connection to the I2P router broke"; why),
+            Self::BadName(e) => e.text(),
+        }
+    }
 }
+
+apitorrent_text::told!(SamError);
 
 impl From<SamError> for io::Error {
     fn from(e: SamError) -> Self {
@@ -443,7 +473,7 @@ async fn line(io: &mut BufReader<Connection>) -> Result<String, SamError> {
         out.extend_from_slice(&got[..take]);
         io.consume(end.map_or(take, |e| e + 1));
         if out.len() > MAX_LINE {
-            let e = io::Error::new(io::ErrorKind::InvalidData, "a line without an end");
+            let e = io::Error::new(io::ErrorKind::InvalidData, text!("a line without an end"));
             return Err(SamError::Broken(e));
         }
         if end.is_some() {
@@ -551,7 +581,7 @@ mod tests {
         assert_eq!(r.get("EMPTY"), Some(""));
         assert_eq!(r.get("A"), Some("b=c"));
         let e = r.ok().unwrap_err().to_string();
-        assert_eq!(e, "the I2P router said I2P_ERROR (no \"tunnels\" yet)");
+        assert_eq!(e, "the I2P router said I2P_ERROR: no \"tunnels\" yet");
         assert_eq!(Reply::parse("HELLO"), None);
         let open = Reply::parse("A B MESSAGE=\"never closed").unwrap();
         assert_eq!(open.get("MESSAGE"), Some("never closed"));

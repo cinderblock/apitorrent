@@ -5,6 +5,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
 import { CopyableValue } from "../components/CopyableValue";
@@ -91,7 +92,7 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
           ))}
         </ul>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
   );
 }

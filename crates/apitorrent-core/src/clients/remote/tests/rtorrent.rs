@@ -248,7 +248,7 @@ async fn another_rtorrent_is_not_believed() {
     let m = listening(serve_scgi(shared(Fake::new(&[(B, 1, 1)]))).await);
     save(&m, A);
     let e = m.pause(&[A], None).await.unwrap_err();
-    assert!(e.contains("another rTorrent"), "{e}");
+    assert!(e.to_string().contains("another rTorrent"), "{e}");
 }
 
 /// What it saved can be 20 minutes old, so it never says that a torrent is stopped.
@@ -260,9 +260,12 @@ async fn its_files_never_answer_for_it() {
         m.pause(&[A], None).await.unwrap_err(),
         m.recheck(&[A]).await.unwrap_err(),
     ] {
-        assert!(e.contains("(SCGI)") && e.contains("is off"), "{e}");
         assert!(
-            e.contains("or close rTorrent") && !e.contains("yourself"),
+            e.to_string().contains("(SCGI)") && e.to_string().contains("is off"),
+            "{e}"
+        );
+        assert!(
+            e.to_string().contains("Or close rTorrent") && !e.to_string().contains("yourself"),
             "{e}"
         );
     }
@@ -290,7 +293,7 @@ async fn an_old_lock_is_named_when_nothing_answers() {
     save(&m, A);
     std::fs::write(m.dir.join("rtorrent.lock"), "some-container:+7\n").unwrap();
     let e = m.pause(&[A], None).await.unwrap_err();
-    assert!(e.contains("rtorrent.lock: remove that"), "{e}");
+    assert!(e.to_string().contains("rtorrent.lock: remove that"), "{e}");
 }
 
 /// Through a web server, which may ask for a login.
@@ -307,12 +310,12 @@ async fn it_is_reached_over_http() {
         ..login(password)
     };
     let e = m.pause(&[A], Some(&at("/", "s&cret"))).await.unwrap_err();
-    assert!(e.contains("/RPC2"), "{e}");
+    assert!(e.to_string().contains("/RPC2"), "{e}");
     let e = m
         .pause(&[A], Some(&at("/RPC2", "wrong")))
         .await
         .unwrap_err();
-    assert!(e.contains("refused"), "{e}");
+    assert!(e.to_string().contains("refused"), "{e}");
     assert_eq!(
         m.pause(&[A], Some(&at("/RPC2", "s&cret"))).await,
         Ok(TakeOver::Paused)
@@ -325,7 +328,7 @@ async fn it_says_up_front_whether_it_can_be_asked() {
     assert_eq!(machine("", false).reach().await, ClientReach::NotRunning);
     assert!(matches!(
         machine("", true).reach().await,
-        ClientReach::Unreachable { message } if message.contains("is off")
+        ClientReach::Unreachable { message } if message.to_string().contains("is off")
     ));
     let m = listening(serve_scgi(shared(Fake::new(&[]))).await);
     assert_eq!(m.reach().await, ClientReach::Ready);

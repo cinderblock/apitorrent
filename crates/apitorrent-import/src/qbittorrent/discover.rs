@@ -15,6 +15,7 @@
 //!
 //! A running qBittorrent keeps `lockfile` in its config directory locked.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -164,14 +165,14 @@ impl Install {
         there && (chosen || !self.files.is_dir(&data.join("BT_backup")))
     }
 
-    pub(super) fn categories(&self) -> Result<BTreeMap<String, Category>, String> {
+    pub(super) fn categories(&self) -> Result<BTreeMap<String, Category>, Text> {
         let bytes = match self.files.read(&self.config.join("categories.json")) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(Text::of(&e)),
         };
         let json: BTreeMap<String, serde_json::Value> =
-            serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&bytes).map_err(|e| Text::of(&e))?;
         Ok(json
             .into_iter()
             .map(|(name, c)| {
@@ -230,7 +231,9 @@ impl Installation for Install {
     type Way = Way;
 
     const KIND: ClientKind = ClientKind::Qbittorrent;
-    const REMOTE: &'static str = "Web UI";
+    fn remote() -> Text {
+        text!("Web UI")
+    }
 
     fn locate(places: &Places, dir: &Path) -> Option<Self> {
         Self::locate(&places.files, dir)
@@ -247,8 +250,8 @@ impl Installation for Install {
         self.data.is_some()
     }
 
-    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
-        super::saved_states(self, ids).map_err(|e| e.to_string())
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, Text> {
+        super::saved_states(self, ids).map_err(Text::from)
     }
 
     fn way(

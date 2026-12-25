@@ -8,6 +8,7 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { FolderListing } from "../api/generated/FolderListing";
 import { formatBytes } from "../format";
@@ -112,7 +113,7 @@ export function ServerFolderPicker({
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <ul

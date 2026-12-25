@@ -16,6 +16,7 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
@@ -46,7 +47,12 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 }
 
 fn not_found() -> Response {
-    error(StatusCode::NOT_FOUND, "no_such_space", "no such space").into_response()
+    error(
+        StatusCode::NOT_FOUND,
+        "no_such_space",
+        text!("no such space"),
+    )
+    .into_response()
 }
 
 fn auth_failure(e: apitorrent_auth::AuthError) -> Response {
@@ -106,7 +112,12 @@ fn view(
 
 pub(crate) fn principal(ctx: &RequestCtx) -> Result<&Principal, Response> {
     ctx.principal.as_ref().ok_or_else(|| {
-        error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response()
+        error(
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+            text!("sign in first"),
+        )
+        .into_response()
     })
 }
 
@@ -212,7 +223,7 @@ fn member_space(s: &AppState, ctx: &RequestCtx, slug: &str) -> Result<Space, Res
         Some(_) => Err(error(
             StatusCode::FORBIDDEN,
             "space_role",
-            "only an admin of this space can do that",
+            text!("only an admin of this space can do that"),
         )
         .into_response()),
         None => Err(not_found()),
@@ -399,7 +410,7 @@ fn enabled(s: &AppState) -> Result<&apitorrent_auth::Auth, Response> {
         AuthMode::DisabledOnLoopback => Err(error(
             StatusCode::CONFLICT,
             "auth_disabled",
-            "authentication is disabled, so there are no members",
+            text!("authentication is disabled, so there are no members"),
         )
         .into_response()),
     }

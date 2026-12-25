@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::{self, BufRead as _, IsTerminal as _, Read as _};
 use std::path::Path;
 
+use apitorrent_text::Text;
 use apitorrent_types::announce::{AnnounceReport, AnnounceRequest};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkLimits, BulkReport};
 use apitorrent_types::downloads::{
@@ -23,7 +24,7 @@ use url::Url;
 use crate::api::Api;
 use crate::args::{Add, Label, Move, Remove, Start, Tag, Torrents};
 use crate::item::{self, Item, Named};
-use crate::output::{self, Output, clean, downloads};
+use crate::output::{self, Output, clean, labeled, text};
 use crate::problem::{Problem, Result};
 use crate::sign_in::confirm;
 
@@ -31,16 +32,20 @@ use crate::sign_in::confirm;
 const SHORTEST_ID: usize = 4;
 
 fn could_not_read(e: &io::Error) -> Problem {
-    Problem::Failed(format!("couldn't read standard input: {e}"))
+    Problem::Failed(say!("couldn't read standard input"; e))
+}
+
+fn could_not_open(path: &str, e: &io::Error) -> Problem {
+    Problem::Failed(format!("{} {e}", labeled(clean(path))))
 }
 
 /// The torrents `wanted` names, each once.
 pub(crate) async fn find(api: &Api, wanted: &[String]) -> Result<Vec<TorrentSummary>> {
     let only_torrents = |item| match item {
         Item::Torrent(t) => Ok(*t),
-        Item::File(d) => Err(Problem::Usage(format!(
-            "{} isn't a torrent, and this is only for torrents",
-            clean(&d.name)
+        Item::File(d) => Err(Problem::Usage(say!(
+            "{name} isn't a torrent, and this is only for torrents",
+            name = clean(&d.name)
         ))),
     };
     let found = find_any(api, wanted).await?;
@@ -82,9 +87,10 @@ fn one<'a, T: Named>(all: &'a [T], wanted: &str) -> Result<&'a T> {
     }
     match matches[..] {
         [t] => Ok(t),
-        [] => Err(Problem::NotFound(format!(
-            "nothing here has the id or the name `{}`. See what there is with: apitorrent list",
-            clean(wanted)
+        [] => Err(Problem::NotFound(say!(
+            "nothing here has the id or the name `{text}`. See what there is with: {command}",
+            text = clean(wanted),
+            command = "apitorrent list"
         ))),
         _ => {
             let which: Vec<String> = matches
@@ -93,9 +99,13 @@ fn one<'a, T: Named>(all: &'a [T], wanted: &str) -> Result<&'a T> {
                 .map(|t| format!("  {}  {}", t.id(), clean(t.name())))
                 .collect();
             Err(Problem::NotFound(format!(
-                "`{}` could be any of {}. Use the id, or more of it:\n{}",
-                clean(wanted),
-                downloads(matches.len()),
+                "{}\n{}",
+                say!(
+                    "`{text}` could be any of {count, plural, one {# download} other {# downloads}}. \
+                     Use the id, or more of it:",
+                    text = clean(wanted),
+                    count = matches.len()
+                ),
                 which.join("\n")
             )))
         }
@@ -106,12 +116,17 @@ fn name_of<'a>(found: &'a [impl Named], id: &'a str) -> &'a str {
     found.iter().find(|t| t.id() == id).map_or(id, Named::name)
 }
 
-/// Say what was done to each, and fail if anything wasn't.
-fn report(out: Output, found: &[impl Named], done: &str, r: &BulkReport) -> Result<()> {
+/// Say what was done to each, and fail if anything wasn't. `done` is the sentence for a name.
+fn report(
+    out: Output,
+    found: &[impl Named],
+    done: impl Fn(&str) -> String,
+    r: &BulkReport,
+) -> Result<()> {
     out.show(r, || {
         let mut text = String::new();
         for id in &r.updated {
-            let _ = writeln!(text, "{done} {}", clean(name_of(found, id)));
+            let _ = writeln!(text, "{}", done(&clean(name_of(found, id))));
         }
         text
     })?;
@@ -124,7 +139,10 @@ fn failures(found: &[impl Named], failed: &[BulkFailure]) -> Result<()> {
     }
     let lines: Vec<String> = failed
         .iter()
-        .map(|f| format!("{}: {}", clean(name_of(found, &f.id)), f.message))
+        .map(|f| {
+            let name = labeled(clean(name_of(found, &f.id)));
+            format!("{name} {}", text(&f.message))
+        })
         .collect();
     Err(Problem::Failed(lines.join("\n")))
 }
@@ -139,7 +157,7 @@ async fn each<T: Named>(found: &[T], act: impl AsyncFn(&T) -> Result<()>) -> Res
                 r.failed.push(BulkFailure {
                     id: t.id().to_owned(),
                     code: "failed".into(),
-                    message,
+                    message: Text::raw(message),
                 });
             }
             // Signed out, or gone: the rest would fail the same way.
@@ -165,7 +183,7 @@ pub(crate) async fn start(api: &Api, args: &Start, out: Output) -> Result<()> {
         api.call("POST", &resume).await
     })
     .await?;
-    report(out, &found, "Started", &r)
+    report(out, &found, |name| say!("Started {name}", name), &r)
 }
 
 pub(crate) async fn stop(api: &Api, args: &Torrents, out: Output) -> Result<()> {
@@ -174,7 +192,7 @@ pub(crate) async fn stop(api: &Api, args: &Torrents, out: Output) -> Result<()> 
         api.call("POST", &format!("{}/pause", t.path())).await
     })
     .await?;
-    report(out, &found, "Stopped", &r)
+    report(out, &found, |name| say!("Stopped {name}", name), &r)
 }
 
 pub(crate) async fn recheck(api: &Api, args: &Torrents, out: Output) -> Result<()> {
@@ -184,7 +202,7 @@ pub(crate) async fn recheck(api: &Api, args: &Torrents, out: Output) -> Result<(
             .await
     })
     .await?;
-    report(out, &found, "Checking", &r)
+    report(out, &found, |name| say!("Checking {name}", name), &r)
 }
 
 pub(crate) async fn announce(api: &Api, args: &Torrents, out: Output) -> Result<()> {
@@ -198,14 +216,18 @@ pub(crate) async fn announce(api: &Api, args: &Torrents, out: Output) -> Result<
         for t in &r.torrents {
             let name = clean(name_of(&found, &t.id));
             if t.announcing > 0 {
-                let _ = writeln!(text, "Announcing {name}");
+                let _ = writeln!(text, "{}", say!("Announcing {name}", name));
             }
             for w in &t.waiting {
                 let _ = writeln!(
                     text,
-                    "{name}: {} asked to wait. Next announce: {}",
-                    clean(&w.tracker),
-                    output::until(w.at)
+                    "{} {}",
+                    labeled(&name),
+                    say!(
+                        "{tracker} asked to wait. Next announce: {time}",
+                        tracker = clean(&w.tracker),
+                        time = output::until(w.at)
+                    )
                 );
             }
         }
@@ -219,16 +241,19 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
     if args.delete_files && !args.yes {
         // Ids from a pipe leave nobody to ask.
         if !io::stdin().is_terminal() {
-            return Err(Problem::Usage(
-                "nobody is here to ask: add --yes to delete files for good".into(),
-            ));
+            return Err(Problem::Usage(say!(
+                "nobody is here to ask: add --yes to delete files for good"
+            )));
         }
         for t in &found {
             eprintln!("  {}  {}", clean(t.name()), output::bytes(t.size()));
         }
-        let which = downloads(found.len());
-        if !confirm(&format!("Remove {which} and delete the files for good?"))? {
-            return Err(Problem::Failed("nothing was removed".into()));
+        let question = say!(
+            "Remove {count, plural, one {# download} other {# downloads}} and delete the files for good?",
+            count = found.len()
+        );
+        if !confirm(&question)? {
+            return Err(Problem::Failed(say!("nothing was removed")));
         }
     }
     let query = match (args.trash, args.delete_files) {
@@ -240,10 +265,10 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
         api.call("DELETE", &format!("{}{query}", t.path())).await
     })
     .await?;
-    let done = match (args.trash, args.delete_files) {
-        (true, _) => "Removed, and its files moved to the trash:",
-        (_, true) => "Removed, and its files deleted:",
-        _ => "Removed",
+    let done = |name: &str| match (args.trash, args.delete_files) {
+        (true, _) => say!("Removed {name}, and moved its files to the trash", name),
+        (_, true) => say!("Removed {name}, and deleted its files", name),
+        _ => say!("Removed {name}", name),
     };
     report(out, &found, done, &r)
 }
@@ -251,7 +276,7 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
 /// The part of an edit that a file from a link can have.
 fn file_edit(edit: &BulkEdit) -> Result<EditDownloadRequest> {
     if edit.save_path.is_some() {
-        return Err(Problem::Failed("only torrents can be moved here".into()));
+        return Err(Problem::Failed(say!("only torrents can be moved here")));
     }
     let rate_limit = edit.limits.as_ref().and_then(|l| l.download_rate);
     let changes = EditDownloadRequest {
@@ -260,7 +285,7 @@ fn file_edit(edit: &BulkEdit) -> Result<EditDownloadRequest> {
         rate_limit,
     };
     if changes == EditDownloadRequest::default() {
-        return Err(Problem::Failed("only torrents have an upload limit".into()));
+        return Err(Problem::Failed(say!("only torrents have an upload limit")));
     }
     Ok(changes)
 }
@@ -270,7 +295,7 @@ async fn change(
     api: &Api,
     wanted: &Torrents,
     out: Output,
-    done: &str,
+    done: impl Fn(&str) -> String,
     edit: BulkEdit,
 ) -> Result<()> {
     let found = find_any(api, &wanted.torrents).await?;
@@ -285,10 +310,10 @@ async fn change(
     if !torrents.is_empty() {
         let ids = torrents.iter().map(|t| t.id().to_owned()).collect();
         let edit = BulkEdit { ids, ..edit };
-        let mut done: BulkReport = api.ask("PATCH", "/torrents", &edit).await?;
-        done.updated.append(&mut r.updated);
-        done.failed.append(&mut r.failed);
-        r = done;
+        let mut all: BulkReport = api.ask("PATCH", "/torrents", &edit).await?;
+        all.updated.append(&mut r.updated);
+        all.failed.append(&mut r.failed);
+        r = all;
     }
     report(out, &found, done, &r)
 }
@@ -298,7 +323,8 @@ pub(crate) async fn relocate(api: &Api, args: &Move, out: Output) -> Result<()> 
         save_path: Some(args.to.clone()),
         ..BulkEdit::default()
     };
-    change(api, &args.torrents, out, "Moving", edit).await
+    let done = |name: &str| say!("Moving {name}", name);
+    change(api, &args.torrents, out, done, edit).await
 }
 
 pub(crate) async fn label(api: &Api, args: &Label, out: Output) -> Result<()> {
@@ -306,7 +332,8 @@ pub(crate) async fn label(api: &Api, args: &Label, out: Output) -> Result<()> {
         label: Some(args.to.set.clone().unwrap_or_default()),
         ..BulkEdit::default()
     };
-    change(api, &args.torrents, out, "Changed the label of", edit).await
+    let done = |name: &str| say!("Changed the label of {name}", name);
+    change(api, &args.torrents, out, done, edit).await
 }
 
 pub(crate) async fn tag(api: &Api, args: &Tag, out: Output) -> Result<()> {
@@ -318,7 +345,8 @@ pub(crate) async fn tag(api: &Api, args: &Tag, out: Output) -> Result<()> {
         }),
         ..BulkEdit::default()
     };
-    change(api, &args.torrents, out, "Changed the tags of", edit).await
+    let done = |name: &str| say!("Changed the tags of {name}", name);
+    change(api, &args.torrents, out, done, edit).await
 }
 
 pub(crate) async fn set_limits(
@@ -331,7 +359,8 @@ pub(crate) async fn set_limits(
         limits: Some(limits),
         ..BulkEdit::default()
     };
-    change(api, wanted, out, "Changed the limits of", edit).await
+    let done = |name: &str| say!("Changed the limits of {name}", name);
+    change(api, wanted, out, done, edit).await
 }
 
 /// Something to add, and how to call it without giving away a passkey in it.
@@ -385,7 +414,7 @@ fn link(text: &str) -> Option<Source> {
         "http" | "https" => {
             let host = url.host_str().unwrap_or_default();
             let url = text.to_owned();
-            (format!("the link to {host}"), AddSource::Url { url })
+            (say!("the link to {host}", host), AddSource::Url { url })
         }
         _ => return None,
     };
@@ -400,7 +429,7 @@ fn from_input(data: &[u8]) -> Result<Vec<Source>> {
         || std::str::from_utf8(data).is_err()
         || is_nzb(data)
     {
-        return Ok(vec![file("standard input".into(), data, None)]);
+        return Ok(vec![file(say!("standard input"), data, None)]);
     }
     let mut sources = Vec::new();
     for (i, line) in String::from_utf8_lossy(data).lines().enumerate() {
@@ -409,14 +438,14 @@ fn from_input(data: &[u8]) -> Result<Vec<Source>> {
             continue;
         }
         sources.push(link(line).ok_or_else(|| {
-            Problem::Usage(format!(
-                "line {} of standard input is neither a magnet link nor a web address",
-                i + 1
+            Problem::Usage(say!(
+                "line {number} of standard input is neither a magnet link nor a web address",
+                number = i + 1
             ))
         })?);
     }
     if sources.is_empty() {
-        return Err(Problem::Usage("standard input is empty".into()));
+        return Err(Problem::Usage(say!("standard input is empty")));
     }
     Ok(sources)
 }
@@ -432,8 +461,7 @@ fn sources(wanted: &[String]) -> Result<Vec<Source>> {
         } else if let Some(l) = link(w) {
             sources.push(l);
         } else {
-            let data =
-                std::fs::read(w).map_err(|e| Problem::Failed(format!("{}: {e}", clean(w))))?;
+            let data = std::fs::read(w).map_err(|e| could_not_open(w, &e))?;
             let name = Path::new(w).file_stem();
             let name = name.map(|n| n.to_string_lossy().into_owned());
             sources.push(file(w.clone(), &data, name));
@@ -532,8 +560,7 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
     });
     // Everything is read before anything is added.
     let read = |path: &Path| {
-        std::fs::read_to_string(path)
-            .map_err(|e| Problem::Failed(format!("{}: {e}", clean(&path.to_string_lossy()))))
+        std::fs::read_to_string(path).map_err(|e| could_not_open(&path.to_string_lossy(), &e))
     };
     let certificate = match (&args.certificate, &args.key) {
         (Some(certificate), Some(key)) => Some(CertificateFiles {
@@ -572,12 +599,13 @@ pub(crate) async fn add(api: &Api, args: &Add, out: Output) -> Result<()> {
                     // A person wants the name.
                     let name = added_name(api, &path, &id).await;
                     let name = name.unwrap_or_else(|| called.clone());
-                    let _ = writeln!(lines, "Added {}  {}", &id[..id.len().min(8)], clean(&name));
+                    let added = say!("Added {id}", id = &id[..id.len().min(8)]);
+                    let _ = writeln!(lines, "{added}  {}", clean(&name));
                 }
                 added.push(json!({ "source": called, "id": id }));
             }
             Err(Problem::Failed(m) | Problem::NotFound(m)) => {
-                problems.push(format!("{}: {m}", clean(&called)));
+                problems.push(format!("{} {m}", labeled(clean(&called))));
                 failed.push(json!({ "source": called, "message": m }));
             }
             Err(e) => {

@@ -6,6 +6,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, libraryApi } from "../api/client";
 import type { LibraryStatus } from "../api/generated/LibraryStatus";
 import { formatDateTime } from "../format";
@@ -89,7 +90,7 @@ export function DedupeStatus({ savedOff }: { savedOff: boolean }) {
         </button>
         {savedOff && <span className="muted"><Trans>Pick Report or On and save first.</Trans></span>}
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </div>
   );
 }
@@ -108,7 +109,7 @@ export function LibraryFolders() {
             <li key={f.id}>
               <div className="s-list-main">
                 <CopyableValue value={f.path} what={tr`folder path`} openFolder />
-                <span className={f.error ? "error-text" : "muted"}>{folderProgress(f)}</span>
+                <span className={f.error ? "error-text" : "muted"}>{said(folderProgress(f))}</span>
               </div>
               <div className="s-list-actions">
                 <button type="button" disabled={busy || f.scanning} onClick={() => void act(() => libraryApi.rescanFolder(f.id))}>
@@ -137,8 +138,8 @@ export function LibraryFolders() {
           <Trans>Add folder</Trans>
         </button>
       </form>
-      {problem && <p className="error-text">{problem}</p>}
-      {error && <p className="error-text">{error}</p>}
+      {problem && <p className="error-text">{said(problem)}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </>
   );
 }

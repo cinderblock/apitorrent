@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { said } from "../i18n/said";
 import type { ConnectionStatus } from "../api/sync";
 import { IconCheck, IconChevronDown, IconComputer, IconSearch, IconServer, IconSettings } from "../components/Icons";
 import { Tooltip } from "../components/Tooltip";
@@ -244,7 +245,7 @@ export function ServerSwitcherControl({
             {isLocal ? <IconComputer size={12} /> : <IconServer size={12} />}
             {triggerDot && <span className={`space-activity-dot space-activity-dot-sm space-activity-${triggerDot}`} />}
           </span>
-          <span className="space-switcher-name">{label}</span>
+          <span className="space-switcher-name" dir="auto">{label}</span>
           <IconChevronDown size={14} className="space-switcher-chevron" />
         </button>
       </Tooltip>
@@ -324,7 +325,7 @@ export function ServerSwitcherControl({
 
                     <span className="space-option-body">
                       <span className="space-option-top">
-                        <span className="space-option-name">{p.name}</span>
+                        <span className="space-option-name" dir="auto">{p.name}</span>
                         {host ? (
                           <code className="space-option-slug">{host}</code>
                         ) : (
@@ -359,7 +360,7 @@ export function ServerSwitcherControl({
 
           {errorText && (
             <p className="error-text switcher-error" role="alert">
-              {errorText}
+              {said(errorText)}
             </p>
           )}
 

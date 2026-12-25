@@ -184,7 +184,7 @@ async fn too_much_is_missing() {
     let Err(Stopped::Incomplete(why)) = test.get().await else {
         panic!("it can't be repaired");
     };
-    assert!(why.contains("recovery data"), "{why}");
+    assert!(why.to_string().contains("recovery data"), "{why}");
     // They turn up after all.
     test.news.add(&test.post);
     assert_eq!(test.get().await, Ok(Ended::Complete));
@@ -248,7 +248,7 @@ async fn a_damaged_archive_without_par2_says_so() {
     let Err(Stopped::CantUnpack(why)) = test.get().await else {
         panic!("it can't be unpacked");
     };
-    assert!(why.contains("film.part2.rar"), "{why}");
+    assert!(why.to_string().contains("film.part2.rar"), "{why}");
 }
 
 #[test]

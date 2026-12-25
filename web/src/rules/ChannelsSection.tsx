@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError } from "../api/client";
 import type { ChannelInfo } from "../api/generated/ChannelInfo";
 import type { ChannelSelector } from "../api/generated/ChannelSelector";
@@ -80,7 +81,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
         )}
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
         {channels?.length === 0 && <p className="muted"><Trans>No channels yet.</Trans></p>}
@@ -99,7 +100,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
               {channels.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <strong>{c.channel.name}</strong> <span className="muted">{c.id}</span>
+                    <strong dir="auto">{c.channel.name}</strong> <span className="muted">{c.id}</span>
                     {!c.channel.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     {c.channel.description && <div className="muted">{c.channel.description}</div>}
                   </td>
@@ -165,7 +166,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
               {subs.map((s) => (
                 <tr key={s.id}>
                   <td>
-                    <strong>{s.name}</strong> <span className="muted">channel:{s.id}</span>
+                    <strong dir="auto">{s.name}</strong> <span className="muted">channel:{s.id}</span>
                     {!s.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     <div className="muted">
                       <Trans>{ph({ channel: s.channel })} at {ph({ url: s.url })}</Trans>
@@ -186,7 +187,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                   </td>
                   <td>
                     {s.lastChecked ? <When ms={s.lastChecked} /> : <span className="muted"><Trans>not yet</Trans></span>}
-                    {s.lastError && <div className="error-text">{s.lastError}</div>}
+                    {s.lastError && <div className="error-text">{said(s.lastError)}</div>}
                   </td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void act(() => rulesApi.refresh(s.id))}>

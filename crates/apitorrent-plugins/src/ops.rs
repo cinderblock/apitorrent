@@ -8,6 +8,7 @@
 //! Structured data crosses as JSON strings rather than through `serde_v8`, so 64-bit
 //! numbers arrive as plain numbers and the wire shape is exactly the API's JSON.
 
+use apitorrent_text::{Text, text};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -86,7 +87,7 @@ struct Inbox(Rc<tokio::sync::Mutex<mpsc::UnboundedReceiver<HostMsg>>>);
 
 enum Reply {
     Http(oneshot::Sender<Result<PluginHttpResponse, PluginError>>),
-    Role(oneshot::Sender<Result<serde_json::Value, String>>),
+    Role(oneshot::Sender<Result<serde_json::Value, Text>>),
 }
 
 #[derive(Default)]
@@ -289,7 +290,7 @@ enum AppResult<T> {
     Err {
         ok: bool,
         code: String,
-        message: String,
+        message: Text,
     },
 }
 
@@ -483,7 +484,7 @@ fn op_at_reply_http(
 #[op2(fast)]
 fn op_at_reply_role(state: &mut OpState, #[smi] id: u32, #[string] value: &str) {
     if let Some(Reply::Role(tx)) = state.borrow_mut::<Replies>().pending.remove(&id) {
-        let v = serde_json::from_str(value).map_err(|e| format!("bad role result: {e}"));
+        let v = serde_json::from_str(value).map_err(|e| text!("bad role result"; e));
         let _ = tx.send(v);
     }
 }
@@ -494,10 +495,10 @@ fn op_at_reply_error(state: &mut OpState, #[smi] id: u32, #[string] message: &st
     let message = &ctx(state).logs.scrub(message);
     match state.borrow_mut::<Replies>().pending.remove(&id) {
         Some(Reply::Http(tx)) => {
-            let _ = tx.send(Err(PluginError::Internal(message.to_owned())));
+            let _ = tx.send(Err(PluginError::Internal(Text::raw(message))));
         }
         Some(Reply::Role(tx)) => {
-            let _ = tx.send(Err(message.to_owned()));
+            let _ = tx.send(Err(Text::raw(message)));
         }
         None => {}
     }
@@ -898,7 +899,9 @@ async fn op_at_auth_login(
     let Some(creds) = c.config.credentials.clone() else {
         return to_json(&AppResult::<()>::from(Err(AppError::new(
             "unavailable",
-            "authentication is turned off on this server, so there are no API tokens to check",
+            text!(
+                "authentication is turned off on this server, so there are no API tokens to check"
+            ),
         ))));
     };
     // A token works in its own space only: the instance's (`default` for a global plugin).
@@ -1355,7 +1358,7 @@ async fn op_at_fetch(
             meta: to_json(&meta)?,
             body: body.into(),
         }),
-        Err(FetchError::NotCapable(m)) => Err(not_capable(m)),
+        Err(FetchError::NotCapable(m)) => Err(not_capable(m.to_string())),
         Err(FetchError::Failed(m)) => Err(type_error(format!("fetch failed: {m}"))),
     }
 }
@@ -1411,7 +1414,7 @@ async fn op_at_email_send(
     let sent = match abortable(&state, abort_id, work).await? {
         Ok(()) => Ok(()),
         Err(MailError::NotCapable(m)) => return Err(not_capable(m)),
-        Err(MailError::Failed { code, message }) => Err(AppError::new(code, message)),
+        Err(MailError::Failed { code, message }) => Err(AppError::raw(code, message)),
     };
     to_json(&AppResult::from(sent))
 }

@@ -4,6 +4,7 @@
 mod readers;
 mod to_tcp;
 
+use apitorrent_text::{Text, text};
 pub use readers::{CantRead, FileReader};
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -181,7 +182,7 @@ pub enum TorrentState {
 pub enum ByHand {
     /// Being dialed, or next in line. Says how that ends: connected, or why not. A peer that
     /// can't be reached is tried again later, like any other.
-    Dialing(oneshot::Receiver<Result<(), String>>),
+    Dialing(oneshot::Receiver<Result<(), Text>>),
     AlreadyConnected,
     /// Kept for when the torrent runs: it is paused, being checked, or stopped by an error.
     NotRunning,
@@ -233,7 +234,7 @@ pub struct TorrentStats {
     pub upload_rate: u64,
     pub peers: u32,
     pub seeds: u32,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub space: SpaceState,
     /// Each entry's own share, oldest first (see [`EntryParams`]).
     pub entries: Vec<EntryStats>,
@@ -383,7 +384,7 @@ pub enum Offered {
     /// isn't running (checking, or gone).
     NotNeeded,
     /// It verified, but writing it failed.
-    Failed(String),
+    Failed(Text),
 }
 
 /// Why [`TorrentHandle::adopt_file`] didn't replace a file.
@@ -393,7 +394,7 @@ pub enum AdoptRefused {
     /// verified bytes; or the file isn't wanted; or the torrent is still checking.
     InUse,
     /// The link, clone or copy failed.
-    Io(String),
+    Io(Text),
 }
 
 /// What [`TorrentHandle::adopt_file`] did.
@@ -620,15 +621,15 @@ pub(crate) enum ActorMsg {
     /// The TCP connection to move a peer to is open, or why not.
     TcpOpened {
         peer: PeerKey,
-        result: Result<Box<to_tcp::OpenTcp>, String>,
+        result: Result<Box<to_tcp::OpenTcp>, Text>,
     },
     /// The check of the files on disk: the pieces that verified, or why it couldn't run.
-    Checked(Result<Bitfield, String>),
+    Checked(Result<Bitfield, Text>),
     /// The pieces started before the last stop, read back.
     StartedLoaded(Vec<Started>),
     PieceWritten {
         piece: u32,
-        result: Result<Verdict, String>,
+        result: Result<Verdict, Text>,
         /// SHA-1 of each block, when asked for or when the piece failed.
         digests: Option<Vec<Sha1Hash>>,
     },
@@ -636,7 +637,7 @@ pub(crate) enum ActorMsg {
     BlocksRead {
         peer: PeerKey,
         blocks: Vec<BlockRef>,
-        result: Result<Bytes, String>,
+        result: Result<Bytes, Text>,
     },
     Announced {
         entry: EntryKey,
@@ -646,18 +647,18 @@ pub(crate) enum ActorMsg {
     /// A batch of placement changes finished.
     Moved {
         files: Vec<usize>,
-        result: Result<(), String>,
+        result: Result<(), Text>,
     },
     /// An offered piece was hashed (and written, if it verified).
     OfferWritten {
         piece: u32,
-        result: Result<Verdict, String>,
+        result: Result<Verdict, Text>,
         reply: oneshot::Sender<Offered>,
     },
     /// A file was adopted (or not), and the pieces touching it re-hashed.
     FileAdopted {
         file: usize,
-        result: Result<(Adopted, Vec<u32>), String>,
+        result: Result<(Adopted, Vec<u32>), Text>,
         reply: oneshot::Sender<Result<Adoption, AdoptRefused>>,
     },
     /// The files' space was reserved, or not. `round` is the [`TorrentActor::space_round`] it
@@ -671,10 +672,10 @@ pub(crate) enum ActorMsg {
     /// A bookend piece's blocks were read from the library's files.
     Prefilled {
         piece: u32,
-        result: Result<Vec<(u32, Vec<u8>)>, String>,
+        result: Result<Vec<(u32, Vec<u8>)>, Text>,
     },
     /// The info dictionary was read back, for the peers in [`TorrentActor::info_wanted`].
-    InfoRead(Result<Arc<RawInfo>, String>),
+    InfoRead(Result<Arc<RawInfo>, Text>),
 }
 
 const _: () = assert!(size_of::<ActorMsg>() <= 96);
@@ -718,17 +719,21 @@ pub struct TorrentHandle {
     pub(crate) heap: Arc<HeapCounters>,
 }
 
-/// What a torrent holds on the heap besides its pieces and metadata. Its task writes it about
-/// once a tick; the handles read it.
+/// What a torrent holds on the heap besides its metadata. Its task writes it about once a
+/// tick; the handles read it.
 #[derive(Debug, Default)]
 pub(crate) struct HeapCounters {
+    pieces: AtomicU64,
     state: AtomicU64,
     connections: AtomicU64,
 }
 
-/// A torrent's heap memory besides its pieces and metadata (see [`TorrentHandle::heap`]).
+/// A torrent's heap memory besides its metadata (see [`TorrentHandle::heap`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TorrentHeap {
+    /// Pieces partly here or being written. Less than [`TorrentHandle::memory_used`], which
+    /// counts a piece from when it is first asked for.
+    pub pieces: u64,
     /// Its live state: the piece picker, hashes, file table, trackers, and the peers it
     /// knows of but isn't connected to.
     pub state: u64,
@@ -737,16 +742,18 @@ pub struct TorrentHeap {
 }
 
 impl TorrentHandle {
-    /// Bytes of piece data this torrent holds in memory right now: its share of
-    /// [`crate::Session::memory_used`].
+    /// Bytes set aside for the pieces this torrent has started: its share of
+    /// [`crate::Session::memory_used`]. A piece takes up memory once its first block is here.
     pub fn memory_used(&self) -> u64 {
         self.memory.load(Ordering::Relaxed)
     }
 
-    /// Heap memory the torrent holds besides its pieces and metadata, as of its last tick
+    /// Heap memory the torrent holds besides its metadata, as of its last tick
     /// (every second while active, every 30 while idle).
     pub fn heap(&self) -> TorrentHeap {
         TorrentHeap {
+            // What is set aside is always current: nothing is held once it is 0.
+            pieces: (self.heap.pieces.load(Ordering::Relaxed)).min(self.memory_used()),
             state: self.heap.state.load(Ordering::Relaxed),
             connections: self.heap.connections.load(Ordering::Relaxed),
         }
@@ -1503,7 +1510,7 @@ pub(crate) struct TorrentActor {
     /// PEX or LSD, so the oldest running entry's).
     candidates: VecDeque<(PeerAddr, Option<EntryKey>)>,
     /// Who wants to know how dialing a peer added by hand ends.
-    by_hand: HashMap<PeerAddr, oneshot::Sender<Result<(), String>>>,
+    by_hand: HashMap<PeerAddr, oneshot::Sender<Result<(), Text>>>,
     /// The peer that moves from uTP to TCP now.
     to_tcp: Option<to_tcp::Move>,
     /// How moving to TCP went, so that each address is tried once.
@@ -1534,7 +1541,7 @@ pub(crate) struct TorrentActor {
     entries: Vec<Entry>,
     /// The wire info-hashes the torrent is announced under.
     keys: Vec<Sha1Hash>,
-    error: Option<String>,
+    error: Option<Text>,
     downloaded: u64,
     uploaded: u64,
     last_downloaded: u64,
@@ -1618,32 +1625,56 @@ pub(crate) struct TorrentActor {
     /// Requests for pieces of the info dictionary, waiting for it to be read. Not empty only
     /// while a read is under way.
     info_wanted: Vec<(PeerKey, u32)>,
-    /// Files just completed, for [`spawn_flusher`].
-    flusher: mpsc::UnboundedSender<Vec<usize>>,
+    /// What to flush, for [`spawn_flusher`].
+    flusher: mpsc::UnboundedSender<Flush>,
+}
+
+/// What [`spawn_flusher`] is asked to flush.
+#[derive(Debug)]
+enum Flush {
+    /// Files just completed.
+    Files(Vec<usize>),
+    /// Everything written: the download finished.
+    All,
 }
 
 /// Flushes completed files to disk off the torrent's task, in the order they completed,
 /// and sends each one's [`FileEvent`] once it is flushed, so nobody moves a file whose
 /// bytes are only in the OS's cache. On the torrent's task, each flush stalled every
-/// peer of the torrent. Ends when the torrent drops its sender.
+/// peer of the torrent, and a finished download took seconds to say so. Ends when the
+/// torrent drops its sender.
 fn spawn_flusher(
     storage: Arc<dyn Storage>,
     events: tokio::sync::broadcast::Sender<FileEvent>,
     torrent: InfoHashes,
-) -> mpsc::UnboundedSender<Vec<usize>> {
-    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<usize>>();
+) -> mpsc::UnboundedSender<Flush> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<Flush>();
     tokio::spawn(async move {
-        while let Some(mut files) = rx.recv().await {
-            // Files that completed during the last flush go in this one.
-            while let Ok(more) = rx.try_recv() {
-                files.extend(more);
+        while let Some(first) = rx.recv().await {
+            let mut files = Vec::new();
+            let mut all = false;
+            // What was asked for during the last flush goes in this one.
+            let mut next = Some(first);
+            while let Some(flush) = next {
+                match flush {
+                    Flush::Files(more) => files.extend(more),
+                    Flush::All => all = true,
+                }
+                next = rx.try_recv().ok();
             }
             let storage = storage.clone();
             let these = files.clone();
-            match tokio::task::spawn_blocking(move || storage.sync_files(&these)).await {
+            let flushed = tokio::task::spawn_blocking(move || {
+                if all {
+                    storage.sync()
+                } else {
+                    storage.sync_files(&these)
+                }
+            });
+            match flushed.await {
                 Ok(Ok(())) => {}
-                Ok(Err(e)) => tracing::warn!(error = %e, "could not flush completed files"),
-                Err(e) => tracing::warn!(error = %e, "flushing completed files failed"),
+                Ok(Err(e)) => tracing::warn!(error = %e, "could not flush the download"),
+                Err(e) => tracing::warn!(error = %e, "flushing the download failed"),
             }
             for file in files {
                 let _ = events.send(FileEvent { torrent, file });
@@ -1894,7 +1925,7 @@ impl TorrentActor {
         tokio::task::spawn_blocking(move || {
             let pieces = pieces.unwrap_or_else(|| (0..layout.piece_count()).collect());
             let have = check_existing(storage.as_ref(), &hashes, &layout, known, &pieces)
-                .map_err(|e| format!("could not check the files: {e}"));
+                .map_err(|e| text!("could not check the files"; e));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
     }
@@ -2628,16 +2659,12 @@ impl TorrentActor {
             }
             Ok(Reservation::NoRoom { needed, free, .. }) => {
                 self.space = SpaceState::None;
-                self.fail(format!(
-                    "not enough free space to reserve the files: they need {}, and the disk has {} free",
-                    reserve::size(needed),
-                    reserve::size(free)
-                ));
+                self.fail(text!("not enough free space to reserve the files: they need {needed}, and the disk has {free} free", needed = reserve::size(needed), free = reserve::size(free)));
                 return;
             }
             Err(e) => {
                 self.space = SpaceState::None;
-                self.fail(format!("could not reserve space for the files: {e}"));
+                self.fail(text!("could not reserve space for the files"; e));
                 return;
             }
         }
@@ -2694,12 +2721,12 @@ impl TorrentActor {
             let result = jobs
                 .iter()
                 .try_for_each(|(file, to, keep)| storage.set_placement(*file, *to, keep))
-                .map_err(|e| format!("moving files failed: {e}"));
+                .map_err(|e| text!("the files couldn't be moved"; e));
             let _ = tx.blocking_send(ActorMsg::Moved { files, result });
         });
     }
 
-    fn on_moved(&mut self, files: &[usize], result: Result<(), String>) {
+    fn on_moved(&mut self, files: &[usize], result: Result<(), Text>) {
         for f in files {
             self.moving.remove(f);
         }
@@ -3374,7 +3401,7 @@ impl TorrentActor {
             Some(Err(e)) => {
                 tracing::debug!(
                     url = %apitorrent_tracker::passkey::redact(&job.url),
-                    error = %apitorrent_tracker::passkey::redact_text(&e),
+                    error = %apitorrent_tracker::passkey::redact_text(&e.to_string()),
                     "announce failed"
                 );
                 entry.voices.on_failure(voice, job, &e, now);
@@ -3763,10 +3790,7 @@ impl TorrentActor {
                 self.dial_on.remove(&addr);
             }
             // Only for a download: uploads stay on uTP.
-            if !complete
-                && hint != peer::UtpHint::Only
-                && self.tcp_tries.get(&addr) == Some(&to_tcp::Outcome::Faster)
-            {
+            if !complete && hint != peer::UtpHint::Only && self.dials_tcp_first(&addr, &mut peer) {
                 hint = peer::UtpHint::No;
             }
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
@@ -4085,7 +4109,7 @@ impl TorrentActor {
                 if self.finish_move(key) {
                     return;
                 }
-                let refused = self.move_failed(key);
+                let refused = self.move_failed(key, &reason);
                 if let Some(p) = self.peers.get(&key) {
                     tracing::debug!(key, addr = %p.addr, %reason, "peer closed");
                     if p.outbound && p.addr.dialable() {
@@ -4094,7 +4118,7 @@ impl TorrentActor {
                         }
                         let candidate = (p.addr.clone(), Some(p.entry));
                         if refused {
-                            // It was fine with uTP, so back to that at once.
+                            // It was fine with uTP, so no wait.
                             self.retry_at.remove(&p.addr);
                             self.candidates.push_front(candidate);
                         } else {
@@ -4269,7 +4293,7 @@ impl TorrentActor {
         self.publish_stats();
     }
 
-    fn on_message(&mut self, key: PeerKey, m: Message) -> Result<(), String> {
+    fn on_message(&mut self, key: PeerKey, m: Message) -> Result<(), Text> {
         let n = self.layout.piece_count();
         let Some(picker) = self.picker.as_mut() else {
             return Ok(());
@@ -4280,7 +4304,8 @@ impl TorrentActor {
         match m {
             Message::KeepAlive | Message::Suggest(_) | Message::Unknown { .. } => {}
             Message::Bitfield(bytes) => {
-                let has = Bitfield::from_bytes(&bytes, n).ok_or("invalid bitfield")?;
+                let has =
+                    Bitfield::from_bytes(&bytes, n).ok_or_else(|| text!("invalid bitfield"))?;
                 set_peer_has(picker, peer, has);
                 // Offers made before the bitfield came may be pieces it already had.
                 let had = peer.has.clone();
@@ -4290,7 +4315,7 @@ impl TorrentActor {
             }
             Message::HaveAll => {
                 if !peer.fast {
-                    return Err("have_all without the fast extension".into());
+                    return Err(text!("have_all without the fast extension"));
                 }
                 set_peer_has(picker, peer, Bitfield::full(n));
                 peer.offered.clear();
@@ -4298,12 +4323,16 @@ impl TorrentActor {
             }
             Message::HaveNone => {
                 if !peer.fast {
-                    return Err("have_none without the fast extension".into());
+                    return Err(text!("have_none without the fast extension"));
                 }
             }
             Message::Have(piece) => {
                 if piece >= n {
-                    return Err(format!("have for piece {piece} of {n}"));
+                    return Err(text!(
+                        "have for piece {piece} of {pieces}",
+                        piece,
+                        pieces = n
+                    ));
                 }
                 if !peer.is_seed && peer.has.set(piece) {
                     picker.peer_has(piece);
@@ -4364,7 +4393,7 @@ impl TorrentActor {
             }
             Message::Reject(block) => {
                 if !peer.fast {
-                    return Err("reject without the fast extension".into());
+                    return Err(text!("reject without the fast extension"));
                 }
                 if peer.requests.remove(&block) {
                     picker.request_failed(key, &block);
@@ -4386,7 +4415,7 @@ impl TorrentActor {
             }
             Message::Extended { id: 0, payload } => {
                 let ext = ExtensionHandshake::decode(&payload)
-                    .map_err(|e| format!("bad extension handshake: {e}"))?;
+                    .map_err(|e| text!("bad extension handshake"; e))?;
                 if let (Some(theirs), Some(ours)) = (peer.addr.ip(), ext.your_ip) {
                     peer.on.uplink.sources();
                     peer.on.uplink.reach.peer_says(theirs, ours);
@@ -4400,7 +4429,7 @@ impl TorrentActor {
                 payload,
             } => {
                 peer.upload_only = extended::decode_upload_only(&payload)
-                    .map_err(|e| format!("bad upload_only message: {e}"))?;
+                    .map_err(|e| text!("bad upload_only message"; e))?;
                 self.update_interest(key);
             }
             Message::Extended {
@@ -4408,7 +4437,7 @@ impl TorrentActor {
                 payload,
             } => {
                 let msg = HolepunchMessage::decode(&payload)
-                    .map_err(|e| format!("bad ut_holepunch message: {e}"))?;
+                    .map_err(|e| text!("bad ut_holepunch message"; e))?;
                 self.on_holepunch(key, msg);
             }
             Message::Extended {
@@ -4416,9 +4445,13 @@ impl TorrentActor {
                 payload,
             } => {
                 let piece = extended::decode_dont_have(&payload)
-                    .map_err(|e| format!("bad lt_donthave message: {e}"))?;
+                    .map_err(|e| text!("bad lt_donthave message"; e))?;
                 if piece >= n {
-                    return Err(format!("lt_donthave for piece {piece} of {n}"));
+                    return Err(text!(
+                        "lt_donthave for piece {piece} of {pieces}",
+                        piece,
+                        pieces = n
+                    ));
                 }
                 self.peer_lost_piece(key, piece);
             }
@@ -4427,7 +4460,7 @@ impl TorrentActor {
                 payload,
             } => {
                 let msg = MetadataMessage::decode(&payload)
-                    .map_err(|e| format!("bad ut_metadata message: {e}"))?;
+                    .map_err(|e| text!("bad ut_metadata message"; e))?;
                 self.on_metadata_message(key, &msg);
             }
             // Peers pass on only peers of their own network. Otherwise one could have us connect
@@ -4444,7 +4477,7 @@ impl TorrentActor {
                 };
                 if room > 0 {
                     let pex = I2pPexMessage::decode(&payload)
-                        .map_err(|e| format!("bad i2p_pex message: {e}"))?;
+                        .map_err(|e| text!("bad i2p_pex message"; e))?;
                     let added = pex.added.into_iter().map(|(a, _)| DestHash(a).into());
                     let new = added.filter(|a| !self.known.contains(a));
                     let new: Vec<PeerAddr> = new.take(room.min(MOST_IN_I2P_PEX)).collect();
@@ -4459,8 +4492,8 @@ impl TorrentActor {
                 payload,
             } => {
                 if !self.torrent.info.private && !peer.addr.is_i2p() {
-                    let pex = PexMessage::decode(&payload)
-                        .map_err(|e| format!("bad ut_pex message: {e}"))?;
+                    let pex =
+                        PexMessage::decode(&payload).map_err(|e| text!("bad ut_pex message"; e))?;
                     let mut added = Vec::with_capacity(pex.added.len());
                     for (addr, flags) in pex.added {
                         // Kept only for peers we haven't dialed yet, and dropped at the dial.
@@ -4517,13 +4550,13 @@ impl TorrentActor {
         if self.info_wanted.len() == 1 {
             let (torrent, tx) = (self.torrent.clone(), self.tx.clone());
             tokio::task::spawn_blocking(move || {
-                let raw = torrent.info.raw().map_err(|e| e.to_string());
+                let raw = torrent.info.raw().map_err(Text::from);
                 let _ = tx.blocking_send(ActorMsg::InfoRead(raw));
             });
         }
     }
 
-    fn on_info_read(&mut self, result: &Result<Arc<RawInfo>, String>) {
+    fn on_info_read(&mut self, result: &Result<Arc<RawInfo>, Text>) {
         if let Err(e) = result {
             tracing::error!(torrent = %self.info_hashes.id_string(), error = %e, "could not read the metadata a peer asked for");
         }
@@ -4944,6 +4977,9 @@ impl TorrentActor {
         );
         let blocks = if self.reputation.on_parole(&peer.addr.host()) {
             picker.pick_exclusive(key, &peer.has, want, max_new)
+        } else if peer.rate_down * secs >= self.layout.piece_length() {
+            // It sends a whole piece within the time its queue covers, so it needs no help.
+            picker.pick_leading(key, &peer.has, want, max_new)
         } else {
             picker.pick(key, &peer.has, want, max_new)
         };
@@ -5047,8 +5083,8 @@ impl TorrentActor {
                 Ok(Verdict::Valid) => storage
                     .write(offset, &data)
                     .map(|()| Verdict::Valid)
-                    .map_err(|e| format!("write failed: {e}")),
-                other => other.map_err(|e| e.to_string()),
+                    .map_err(|e| text!("couldn't write to the disk"; e)),
+                other => other.map_err(Text::from),
             };
             let _ = tx.blocking_send(ActorMsg::PieceWritten {
                 piece,
@@ -5100,7 +5136,7 @@ impl TorrentActor {
     fn on_piece_written(
         &mut self,
         piece: u32,
-        result: Result<Verdict, String>,
+        result: Result<Verdict, Text>,
         digests: Option<&[Sha1Hash]>,
     ) {
         let prefilled = self.prefilled.remove(&piece);
@@ -5191,11 +5227,12 @@ impl TorrentActor {
             .unwrap_or_default();
         if !completed.is_empty() {
             // The flusher reports them once they are on disk.
-            let _ = self.flusher.send(completed);
+            let _ = self.flusher.send(Flush::Files(completed));
         }
         if !self.finished && self.picker.as_ref().is_some_and(Picker::is_finished) {
             self.finished = true;
-            let _ = self.storage.sync();
+            // Off this task: gigabytes may still be only in the OS's cache.
+            let _ = self.flusher.send(Flush::All);
             tracing::info!(torrent = %self.info_hashes.id_string(), "download complete");
             let now = Instant::now();
             for e in &mut self.entries {
@@ -5245,8 +5282,8 @@ impl TorrentActor {
                 Ok(Verdict::Valid) => storage
                     .write(offset, &data)
                     .map(|()| Verdict::Valid)
-                    .map_err(|e| format!("write failed: {e}")),
-                other => other.map_err(|e| e.to_string()),
+                    .map_err(|e| text!("couldn't write to the disk"; e)),
+                other => other.map_err(Text::from),
             };
             let _ = tx.blocking_send(ActorMsg::OfferWritten {
                 piece,
@@ -5259,7 +5296,7 @@ impl TorrentActor {
     fn on_offer_written(
         &mut self,
         piece: u32,
-        result: Result<Verdict, String>,
+        result: Result<Verdict, Text>,
         reply: oneshot::Sender<Offered>,
     ) {
         self.offered.remove(&piece);
@@ -5339,7 +5376,7 @@ impl TorrentActor {
                         verify_pieces(storage.as_ref(), &hashes, &layout, &pieces)?,
                     ))
                 })
-                .map_err(|e| e.to_string());
+                .map_err(Text::from);
             let _ = tx.blocking_send(ActorMsg::FileAdopted {
                 file,
                 result,
@@ -5351,7 +5388,7 @@ impl TorrentActor {
     fn on_file_adopted(
         &mut self,
         file: usize,
-        result: Result<(Adopted, Vec<u32>), String>,
+        result: Result<(Adopted, Vec<u32>), Text>,
         reply: oneshot::Sender<Result<Adoption, AdoptRefused>>,
     ) {
         let pieces: Vec<u32> = self.layout.file_pieces(file).collect();
@@ -5487,13 +5524,13 @@ impl TorrentActor {
                             .map(|()| (b, buf))
                     })
                     .collect::<std::io::Result<Vec<_>>>()
-                    .map_err(|e| e.to_string());
+                    .map_err(Text::from);
                 let _ = tx.blocking_send(ActorMsg::Prefilled { piece, result });
             });
         }
     }
 
-    fn on_prefilled(&mut self, piece: u32, result: Result<Vec<(u32, Vec<u8>)>, String>) {
+    fn on_prefilled(&mut self, piece: u32, result: Result<Vec<(u32, Vec<u8>)>, Text>) {
         self.prefilling.remove(&piece);
         let blocks = match result {
             Ok(b) => b,
@@ -5534,7 +5571,7 @@ impl TorrentActor {
 
     // ----- uploading ----------------------------------------------------------------------
 
-    fn on_request(&mut self, key: PeerKey, block: BlockRef) -> Result<(), String> {
+    fn on_request(&mut self, key: PeerKey, block: BlockRef) -> Result<(), Text> {
         let n = self.layout.piece_count();
         let picker = self.picker.as_ref().expect("running");
         let peer = self.peers.get_mut(&key).expect("peer exists");
@@ -5544,7 +5581,7 @@ impl TorrentActor {
             || u64::from(block.offset) + u64::from(block.length)
                 > u64::from(self.layout.piece_size(block.piece))
         {
-            return Err(format!("invalid request {block:?}"));
+            return Err(text!("invalid request"; format!("{block:?}")));
         }
         // A super-seed serves only the pieces it showed this peer.
         let hidden =
@@ -5595,7 +5632,7 @@ impl TorrentActor {
                 let result = storage
                     .read(offset, &mut buf)
                     .map(|()| Bytes::from(buf))
-                    .map_err(|e| format!("read failed: {e}"));
+                    .map_err(|e| text!("couldn't read from the disk"; e));
                 let _ = tx.blocking_send(ActorMsg::BlocksRead {
                     peer: key,
                     blocks,
@@ -5605,7 +5642,7 @@ impl TorrentActor {
         }
     }
 
-    fn on_blocks_read(&mut self, key: PeerKey, blocks: &[BlockRef], result: Result<Bytes, String>) {
+    fn on_blocks_read(&mut self, key: PeerKey, blocks: &[BlockRef], result: Result<Bytes, Text>) {
         let Some(peer) = self.peers.get_mut(&key) else {
             return;
         };
@@ -6032,15 +6069,18 @@ impl TorrentActor {
             + layer_fetches
             + webseeds
             + library
-            + self.error.as_ref().map_or(0, heap::string)
+            + self.error.as_ref().map_or(0, Text::heap_size)
             + heap::path(&self.started_path);
+        let pieces = self.buffers.values().map(heap::vec).sum::<u64>()
+            + self.writing as u64 * self.layout.piece_length();
+        self.heap.pieces.store(pieces, Ordering::Relaxed);
         self.heap.state.store(state, Ordering::Relaxed);
         self.heap.connections.store(connections, Ordering::Relaxed);
     }
 
     /// Stops the torrent after a storage error: every further transfer would be wasted (or,
     /// for uploads, fail too). It stays stopped until the user resumes it.
-    fn fail(&mut self, error: String) {
+    fn fail(&mut self, error: Text) {
         if self.error.is_some() {
             return;
         }

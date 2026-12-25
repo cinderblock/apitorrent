@@ -1,4 +1,5 @@
 use apitorrent_bencode::OwnedValue;
+use apitorrent_text::Text;
 use data_encoding::BASE32_NOPAD;
 
 use super::*;
@@ -138,7 +139,7 @@ impl Home {
 
     fn one(&self) -> ClientTorrent {
         let s = self.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let [t] = &s.torrents[..] else {
             panic!("{:?}", s.torrents)
         };
@@ -237,7 +238,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.save_path.as_deref(), Some("/data/films"));
     assert_eq!(t.label.as_deref(), Some("movies"));
     assert_eq!(t.tags, ["old", "hd"]);
-    assert_eq!(t.not_carried, Vec::<String>::new());
+    assert_eq!(t.not_carried, Vec::<Text>::new());
     assert_eq!(t.queue, None);
     assert_eq!(
         (t.added_at, t.completed_at),
@@ -367,7 +368,11 @@ fn renamed_and_moved_files_are_followed() {
     let apart = links(&["0\n/data/films/film/a.bin\n/other/a.bin"]);
     let t = read_one(entry(), apart.clone(), &[1, 1, 1]);
     assert!(t.paused && t.pieces.is_none());
-    assert!(t.not_carried[0].starts_with("1 of its files is in a folder apart"));
+    assert!(
+        t.not_carried[0]
+            .to_string()
+            .starts_with("1 of its files is in a folder apart")
+    );
     // It makes no difference for a skipped one.
     let skipped = entry().insert("file_priorities_c", OwnedValue::dict().insert("0", "0"));
     let t = read_one(skipped, apart, &[1, 1, 1]);
@@ -512,7 +517,7 @@ fn archived_downloads_and_magnet_links_come_too() {
     home.settings(OwnedValue::dict().insert("MagnetPlugin.active.magnets", active));
 
     let s = home.load();
-    assert_eq!(s.warnings, Vec::<String>::new());
+    assert_eq!(s.warnings, Vec::<Text>::new());
     let by_id = |id: &str| s.torrents.iter().find(|t| t.id == id).unwrap();
     let old = by_id(&id);
     assert!(old.paused && old.complete());
@@ -618,7 +623,7 @@ fn settings_are_read() {
     };
     let s = read(OwnedValue::dict());
     assert_eq!(s.settings, default_settings());
-    assert_eq!(s.label_options, Vec::<String>::new());
+    assert_eq!(s.label_options, Vec::<Text>::new());
     assert_eq!(s.settings.discovery, [true, true, true, false]);
     assert_eq!(s.settings.encryption, ClientEncryption::default());
 
@@ -629,7 +634,7 @@ fn settings_are_read() {
         .insert("Max Uploads", 6i64);
     let s = read(fast.clone());
     assert_eq!(s.settings, default_settings());
-    assert_eq!(s.label_options, Vec::<String>::new());
+    assert_eq!(s.label_options, Vec::<Text>::new());
     let s = read(fast.insert("Auto Adjust Transfer Defaults", 0i64));
     assert_eq!(s.settings.max_connections, Some(400));
     assert_eq!(s.label_options.len(), 2);

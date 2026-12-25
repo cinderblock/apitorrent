@@ -1,5 +1,6 @@
 //! What the HTTP server asks of the plugin host.
 
+use apitorrent_text::{Text, text};
 use apitorrent_types::plugins::{
     InstallPluginResponse, PluginBundle, PluginCaller, PluginInfo, PluginLogEntry, PluginRouteAuth,
     PluginSettings,
@@ -10,28 +11,39 @@ use apitorrent_types::spaces::SpaceId;
 use crate::BoxFuture;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum PluginError {
-    #[error("no such plugin")]
     NotFound,
-    #[error("{0}")]
-    InvalidRequest(String),
-    #[error("{0}")]
-    Conflict(String),
+    InvalidRequest(Text),
+    Conflict(Text),
     /// The plugin isn't running, so it can't answer.
-    #[error("{0}")]
-    NotRunning(String),
+    NotRunning(Text),
     /// The plugin has no route for this method and path.
-    #[error("the plugin has no such route")]
     NoRoute,
     /// The plugin took too long to answer.
-    #[error("the plugin did not answer in time")]
     Timeout,
     /// The route needs apitorrent's sign-in and the request had none.
-    #[error("sign in first")]
     Unauthenticated,
-    #[error("{0}")]
-    Internal(String),
+    Internal(Text),
 }
+
+impl PluginError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotFound => text!("no such plugin"),
+            Self::InvalidRequest(why) => why.clone(),
+            Self::Conflict(why) => why.clone(),
+            Self::NotRunning(why) => why.clone(),
+            Self::NoRoute => text!("the plugin has no such route"),
+            Self::Timeout => text!("the plugin did not answer in time"),
+            Self::Unauthenticated => text!("sign in first"),
+            Self::Internal(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(PluginError);
 
 impl PluginError {
     /// A stable code for API clients.
@@ -93,7 +105,30 @@ pub struct InstanceMemory {
     pub rust: u64,
 }
 
-/// What a backup has of a plugin: not its code, and not the data it keeps.
+/// What an instance of a plugin keeps.
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginData {
+    /// Of a space-aware plugin. The default one is also that of a plugin's only instance.
+    pub space: SpaceId,
+    /// Its key-value data. Each value is JSON.
+    pub entries: Vec<(String, String)>,
+    /// When its scheduled jobs ran last (Unix milliseconds).
+    #[serde(default)]
+    pub jobs: Vec<(String, i64)>,
+}
+
+/// It may hold secrets.
+impl std::fmt::Debug for PluginData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginData")
+            .field("space", &self.space)
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a backup has of a plugin.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginBackup {
@@ -107,6 +142,11 @@ pub struct PluginBackup {
     /// Those of a space-aware plugin's instances in other spaces than the default one.
     #[serde(default)]
     pub spaces: Vec<(SpaceId, serde_json::Value)>,
+    /// What installs it.
+    #[serde(default)]
+    pub bundle: Option<PluginBundle>,
+    #[serde(default)]
+    pub data: Vec<PluginData>,
 }
 
 impl std::fmt::Debug for PluginBackup {
@@ -124,8 +164,12 @@ pub trait PluginService: Send + Sync + 'static {
     /// What each running instance holds in memory.
     fn memory(&self) -> Vec<InstanceMemory>;
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError>;
-    /// The approved plugins with their settings, for a backup.
+    /// The plugins with their code, settings, and data, for a backup. Of one with two versions,
+    /// the approved one.
     fn backup(&self) -> Result<Vec<PluginBackup>, PluginError>;
+    /// Give an instance what it kept when a backup was made. `Ok(false)` if it keeps something
+    /// already: nothing changes.
+    fn restore_data(&self, id: String, data: PluginData) -> BoxFuture<Result<bool, PluginError>>;
     /// Install a new plugin, or a new version of an installed one. A new plugin, or a
     /// version that asks for more than was granted, waits for [`Self::approve`].
     fn install(

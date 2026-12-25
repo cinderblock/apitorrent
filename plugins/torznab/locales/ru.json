@@ -1,0 +1,14 @@
+{
+  "Torznab and Newznab search": "Поиск Torznab и Newznab",
+  "Searches your indexers from the Add dialog: Torznab endpoints for torrents, such as those from Prowlarr and Jackett, and Newznab endpoints for Usenet. It asks them all at once. The server downloads the .torrent and NZB files you pick, so API keys never reach the browser.": "Ищет на ваших индексаторах из окна добавления: через конечные точки Torznab для торрентов, например из Prowlarr и Jackett, и конечные точки Newznab для Usenet. Запросы ко всем отправляются одновременно. Выбранные вами файлы .torrent и NZB скачивает сервер, поэтому ключи API никогда не попадают в браузер.",
+  "Torznab and Newznab endpoints": "Конечные точки Torznab и Newznab",
+  "One for each indexer. In Prowlarr and Jackett, each indexer has its own URL, and one API key works for all of them. For a Usenet indexer, enter the address of its website or its API, and the key from your account there. Endpoints can be on your own network.": "По одной на каждый индексатор. В Prowlarr и Jackett у каждого индексатора свой URL, а ключ API один для всех. Для индексатора Usenet укажите адрес его сайта или API и ключ из вашей учётной записи на нём. Конечные точки могут находиться в вашей собственной сети.",
+  "Endpoint": "Конечная точка",
+  "Name": "Название",
+  "URL": "URL",
+  "Without the API key.": "Без ключа API.",
+  "API key": "Ключ API",
+  "Categories": "Категории",
+  "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "Номера категорий через запятую, например 2000,5000. Оставьте пустым, чтобы искать во всех категориях.",
+  "Enabled": "Включено"
+}

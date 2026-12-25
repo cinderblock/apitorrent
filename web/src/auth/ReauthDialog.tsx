@@ -2,6 +2,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { authApi } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import { describeError } from "./flow";
@@ -84,7 +85,7 @@ export function ReauthDialog({ status, onDone, onCancel, reason }: Props) {
         )}
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
         <div className="actions">

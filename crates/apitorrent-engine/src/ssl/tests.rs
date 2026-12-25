@@ -243,6 +243,12 @@ async fn an_expired_root_ends_it() {
     let certificate = certificate(&publisher, Order::torrent(&[NAME]));
     let problem = certificate_problem(&torrent, Some(&certificate), SystemTime::now());
     assert_eq!(problem, Some(CertificateProblem::RootExpired));
+    // Also when it ended before the certificate began.
+    let gone = Publisher::until(SystemTime::now() - 3 * HOUR);
+    let theirs = info(NAME, Some(&gone.root));
+    let late = self::certificate(&gone, Order::torrent(&[NAME]));
+    let problem = certificate_problem(&theirs, Some(&late), SystemTime::now());
+    assert_eq!(problem, Some(CertificateProblem::RootExpired));
     let tls = Arc::new(Tls::build(Root::of(&torrent).unwrap().unwrap(), &certificate).unwrap());
     assert_eq!(meet(tls.client.clone(), tls.clone()).await, (false, false));
 }

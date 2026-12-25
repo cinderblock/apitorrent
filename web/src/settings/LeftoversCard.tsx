@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, trashApi } from "../api/client";
 import type { Leftovers } from "../api/generated/Leftovers";
 import { toTrashLabel, trashProblems } from "../components/trash";
@@ -118,7 +119,7 @@ export function LeftoversView({
             </span>
           )}
         </div>
-        {last?.state === "failed" && last.error && <p className="error-text">{last.error}</p>}
+        {last?.state === "failed" && last.error && <p className="error-text">{said(last.error)}</p>}
         {last?.state === "done" && found > 0 && (
           <p>
             {plural(found, { one: `# file, ${{ size: formatBytes(last.foundBytes) }}`, other: `# files, ${{ size: formatBytes(last.foundBytes) }}` })}
@@ -158,7 +159,7 @@ export function LeftoversView({
           </div>
         </>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
   );
 }
@@ -188,7 +189,7 @@ function Group({
       <label className="check s-list-main">
         <input ref={box} type="checkbox" checked={all} disabled={disabled} onChange={() => onPick(group.files, !all)} />
         <span>
-          {group.name}{" "}
+          <bdi>{group.name}</bdi>{" "}
           <span className="muted">
             {one ? formatBytes(group.bytes) : plural(group.files.length, { one: `# file, ${{ size: formatBytes(group.bytes) }}`, other: `# files, ${{ size: formatBytes(group.bytes) }}` })}
           </span>

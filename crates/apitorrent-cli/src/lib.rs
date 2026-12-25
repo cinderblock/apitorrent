@@ -4,15 +4,20 @@
 //! paired device or with an API token. `apitorrentd` is this command too when it is started
 //! under the name `apitorrent`, so a server's own copy is always the version it runs.
 //!
-//! Text is for people and may change. `--json` is the API's own types, and the exit codes are
-//! those of [`problem::Problem`].
+//! Text is for people: it is in their language, and may change. `--json` is the API's own types,
+//! with its messages in English, and the exit codes are those of [`problem::Problem`].
+
+// First, for its `say!`.
+#[macro_use]
+mod output;
 
 mod api;
 mod args;
+mod help;
 mod item;
+mod language;
 mod links;
 mod mcp;
-mod output;
 mod private_file;
 mod problem;
 mod servers;
@@ -22,8 +27,6 @@ mod torrents;
 
 use std::process::ExitCode;
 
-use clap::{CommandFactory as _, Parser as _};
-
 pub use args::Cli;
 use args::Command;
 use output::Output;
@@ -31,7 +34,12 @@ use problem::Result;
 
 /// Run the command this process was started with.
 pub async fn main() -> ExitCode {
-    run(Cli::parse()).await
+    language::use_theirs();
+    let cli = help::parse();
+    if cli.global.json || matches!(cli.command, Command::Mcp) {
+        language::use_plain_english();
+    }
+    run(cli).await
 }
 
 /// Run a command, and say on standard error what went wrong.
@@ -69,7 +77,7 @@ async fn act(Cli { global, command }: Cli) -> Result<()> {
         Command::Servers(a) => sign_in::servers(a, &global, out),
         Command::Completions { shell } => {
             let mut script = Vec::new();
-            clap_complete::generate(*shell, &mut Cli::command(), "apitorrent", &mut script);
+            clap_complete::generate(*shell, &mut help::command(), "apitorrent", &mut script);
             output::print(&String::from_utf8_lossy(&script))
         }
     }

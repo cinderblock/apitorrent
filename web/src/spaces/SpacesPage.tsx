@@ -7,6 +7,8 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
+import { isolate } from "../i18n/direction";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
 import type { InvitationInfo } from "../api/generated/InvitationInfo";
@@ -219,7 +221,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {editing && (
@@ -403,7 +405,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                 </span>
                 <div className="entity-head-body">
                   <div className="entity-title-row">
-                    <strong>{s.name}</strong>
+                    <strong dir="auto">{s.name}</strong>
                     <code className="muted">{s.slug}</code>
                     {isCurrent && <span className="badge badge-current"><Trans>Current</Trans></span>}
                   </div>
@@ -706,7 +708,7 @@ function Members({
         {list?.map((m) => (
           <li key={m.userId}>
             <span className="grow">
-              {m.displayName} <span className="muted">({m.name})</span>
+              <bdi>{m.displayName}</bdi> <span className="muted">(<bdi>{m.name}</bdi>)</span>
             </span>
             <select
               aria-label={tr`${{ name: m.name }}'s role`}
@@ -731,7 +733,7 @@ function Members({
             <option value=""><Trans>Add a user…</Trans></option>
             {outside.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.displayName} ({u.name})
+                {isolate(u.displayName)} ({isolate(u.name)})
               </option>
             ))}
           </select>

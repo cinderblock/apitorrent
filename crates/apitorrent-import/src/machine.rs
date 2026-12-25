@@ -8,6 +8,7 @@
 //! Paths are as that machine writes them, with `/`. A name there that isn't UTF-8 is left out
 //! of [`Machine::list`], and can't be asked for.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::pin::Pin;
@@ -97,25 +98,38 @@ impl fmt::Display for Listener {
     }
 }
 
+apitorrent_text::named!(Listener);
+
 /// Why a machine didn't do it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum MachineError {
-    #[error("{0} isn't there")]
     NotThere(String),
-    #[error("this account may not read {0}")]
     NoAccess(String),
     /// OpenSSH says the same of a socket when it doesn't allow connections to sockets.
-    #[error("nothing answers at {0} there")]
     NothingListens(Listener),
     /// It never lets this account through to what listens there.
-    #[error("it doesn't allow connections to what runs there")]
     NoDialing,
     /// The connection broke. Trying again on a new one can work.
-    #[error("the connection was lost: {0}")]
-    Lost(String),
-    #[error("{0}")]
-    Other(String),
+    Lost(Text),
+    Other(Text),
 }
+
+impl MachineError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotThere(path) => text!("{path} isn't there", path),
+            Self::NoAccess(path) => text!("this account may not read {path}", path),
+            Self::NothingListens(address) => text!("nothing answers at {address} there", address),
+            Self::NoDialing => text!("it doesn't allow connections to what runs there"),
+            Self::Lost(why) => text!("the connection was lost"; why),
+            Self::Other(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(MachineError);
 
 impl MachineError {
     /// What a machine said, when that is what is behind an error in reading a file.

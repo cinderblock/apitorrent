@@ -33,7 +33,7 @@ describe("SaveFilters", () => {
 
   test("saved ones show their name, with rename and delete", () => {
     const html = show(VIEW, null, list);
-    expect(html).toContain("Saved as <b>Seeding TV</b>");
+    expect(html).toContain("Saved as <b dir=\"auto\">Seeding TV</b>");
     expect(html).toContain("Rename…");
     expect(html).toContain("Delete…");
     expect(html).not.toContain("Save these filters…");
@@ -41,7 +41,7 @@ describe("SaveFilters", () => {
 
   test("deleting asks first", () => {
     const html = show(VIEW, "delete", list);
-    expect(html).toContain("Delete <b>Seeding TV</b>? The torrents stay.");
+    expect(html).toContain("Delete <b dir=\"auto\">Seeding TV</b>? The torrents stay.");
     expect(html).toContain("Keep it");
   });
 

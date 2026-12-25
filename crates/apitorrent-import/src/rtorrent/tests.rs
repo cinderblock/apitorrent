@@ -3,6 +3,7 @@ use super::*;
 use crate::system::Running;
 use crate::system::{Invocation, Places};
 use crate::{ClientEncryption, ClientProxyKind};
+use apitorrent_text::Text;
 
 /// Three pieces: `a.bin` is the first two, and `b.txt` the last.
 fn metadata(name: &str) -> OwnedValue {
@@ -112,7 +113,7 @@ impl Home {
     /// The only torrent there is.
     fn one(&self) -> ClientTorrent {
         let s = self.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let [t] = &s.torrents[..] else {
             panic!("{:?}", s.torrents)
         };
@@ -189,7 +190,7 @@ fn an_older_torrent_reads_the_same() {
     }
     let t = home.one();
     assert!(t.paused);
-    assert!(t.not_carried[0].starts_with("its state"));
+    assert!(t.not_carried[0].to_string().starts_with("its state"));
 
     let whole = metadata("film")
         .insert("rtorrent", state().insert("state", 0i64))
@@ -204,7 +205,7 @@ fn an_older_torrent_reads_the_same() {
     assert_eq!(t.completed_at, Some(1_700_000_100));
     // From when it finished until it was stopped.
     assert_eq!(t.seeding_secs, 400);
-    assert_eq!(t.not_carried, Vec::<String>::new());
+    assert_eq!(t.not_carried, Vec::<Text>::new());
 }
 
 /// Its files were there already: it finished when they were checked, and was never started.
@@ -403,7 +404,11 @@ fn what_cannot_be_read_is_said() {
     std::fs::remove_file(home.root.path().join(".rtorrent.rc")).unwrap();
     let s = load(&home.session()).unwrap();
     assert_eq!(s.torrents.len(), 1);
-    assert!(s.warnings[0].contains("rtorrent.rc wasn't found"));
+    assert!(
+        s.warnings[0]
+            .to_string()
+            .contains("rtorrent.rc wasn't found")
+    );
 }
 
 #[test]
@@ -414,7 +419,7 @@ fn its_defaults() {
     assert_eq!(s.encryption, ClientEncryption::default());
     assert!(!s.discovery[0]);
     assert!(s.proxy.is_none());
-    assert_eq!(Config::default().notes(), Vec::<String>::new());
+    assert_eq!(Config::default().notes(), Vec::<Text>::new());
 }
 
 /// As its own template writes it, and as it was before 0.9.
@@ -455,7 +460,7 @@ fn its_settings_in_either_spelling() {
     for text in [now, before] {
         let home = Home::new(text);
         let s = home.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let n = &s.settings;
         assert_eq!(
             n.download_location.as_deref().map(Path::new),
@@ -530,7 +535,7 @@ fn a_strange_configuration_is_read() {
         "import = ~/.rtorrent.rc\n((((\n= x\na = (b,(c\nd = {e,{f\ng = \"h\ni = \"\\\n\
          j = ),},\nk = $\nl = $cat=$\nm = é\\",
     );
-    assert_eq!(home.load().warnings, Vec::<String>::new());
+    assert_eq!(home.load().warnings, Vec::<Text>::new());
 }
 
 #[test]

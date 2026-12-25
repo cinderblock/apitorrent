@@ -5,10 +5,12 @@
 //! strictly verified TLS with a token from the OS keychain, or to the core running in this
 //! process. The webview itself never talks to the network.
 
+use apitorrent_text::{Text, text};
 mod app_update;
 mod backend;
 mod commands;
 mod finish;
+mod language;
 mod links;
 mod local;
 mod mapping;
@@ -160,22 +162,22 @@ fn page_window_label(path: &str) -> Option<String> {
 // Tauri hands commands their arguments by value.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-fn window_title<R: Runtime>(window: WebviewWindow<R>, title: &str) -> Result<(), String> {
+fn window_title<R: Runtime>(window: WebviewWindow<R>, title: &str) -> Result<(), Text> {
     let trimmed = title.trim();
     let next = if trimmed.is_empty() {
         "apitorrent"
     } else {
         trimmed
     };
-    window.set_title(next).map_err(|e| e.to_string())
+    window.set_title(next).map_err(Text::raw)
 }
 
 /// Open an app page (a torrent's details) in a window of its own, or bring its window
 /// forward. These windows don't depend on the main one: closing the main window (which only
 /// hides it) leaves them open. Async, as Windows deadlocks building a window in a sync command.
 #[tauri::command]
-async fn window_open<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
-    let label = page_window_label(&path).ok_or("not one of the app's pages")?;
+async fn window_open<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), Text> {
+    let label = page_window_label(&path).ok_or(text!("not one of the app's pages"))?;
     if let Some(w) = app.get_webview_window(&label) {
         let _ = w.unminimize();
         let _ = w.show();
@@ -191,7 +193,7 @@ async fn window_open<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), 
         (900.0, 680.0),
         (480.0, 360.0),
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(Text::raw)?;
     Ok(())
 }
 
@@ -210,11 +212,26 @@ fn dirs() -> Dirs {
     }
 }
 
+const TRAY: &str = "main";
+
+fn tray_menu<R: Runtime>(app: &impl tauri::Manager<R>) -> tauri::Result<Menu<R>> {
+    let show = text!("Show apitorrent").shown();
+    let show = MenuItem::with_id(app, "show", show, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", text!("Quit").shown(), true, None::<&str>)?;
+    Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])
+}
+
+/// The tray menu again, in the language that the app has now.
+pub(crate) fn translate_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    match app.tray_by_id(TRAY) {
+        Some(tray) => tray.set_menu(Some(tray_menu(app)?)),
+        None => Ok(()),
+    }
+}
+
 fn tray<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Show apitorrent", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let mut builder = TrayIconBuilder::with_id("main")
+    let menu = tray_menu(app)?;
+    let mut builder = TrayIconBuilder::with_id(TRAY)
         .tooltip("apitorrent")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -264,6 +281,8 @@ fn save_links<R: Runtime>(app: &AppHandle<R>) -> save_queue::Links {
 }
 
 pub fn run() {
+    let dirs = dirs();
+    apitorrent_text::set_default(language::load(&dirs.config));
     if single_instance::preflight() == single_instance::StartupAction::Exit {
         return;
     }
@@ -288,7 +307,7 @@ pub fn run() {
         // Only for `commands`, which ask where files are and go: the page has no dialog permission of its own.
         .plugin(tauri_plugin_dialog::init())
         .plugin(app_update::plugin())
-        .manage(AppState::new(dirs(), Arc::new(profiles::Keychain)))
+        .manage(AppState::new(dirs, Arc::new(profiles::Keychain)))
         .manage(app_update::AppUpdates::default())
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -332,6 +351,7 @@ pub fn run() {
             commands::device_pair_cancel,
             commands::browser_sign_in,
             theme::theme_set,
+            language::language_set,
             window_open,
             window_title,
             app_update::app_update_check,

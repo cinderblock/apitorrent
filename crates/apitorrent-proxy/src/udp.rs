@@ -1,6 +1,7 @@
 //! SOCKS5 UDP associations (RFC 1928 §7): datagrams to and from any target, relayed by
 //! the proxy. The association lasts as long as its TCP control connection.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -36,7 +37,7 @@ impl Proxy {
         if self.kind != ProxyKind::Socks5 {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                "only SOCKS5 proxies carry UDP",
+                text!("only SOCKS5 proxies carry UDP"),
             ));
         }
         let mut control = self.reach(net).await?;
@@ -57,17 +58,19 @@ impl Proxy {
         let mut reply = [0u8; 3];
         control.read_exact(&mut reply).await?;
         if reply[0] != VERSION {
-            return Err(invalid("proxy: not a SOCKS5 reply"));
+            return Err(invalid(text!("proxy: not a SOCKS5 reply")));
         }
         if reply[1] != 0 {
-            return Err(io::Error::other(format!(
-                "proxy: refused the UDP association (code {})",
-                reply[1]
+            return Err(io::Error::other(text!(
+                "proxy: refused the UDP association (code {code})",
+                code = reply[1]
             )));
         }
         let relay = match read_addr(&mut control).await? {
             Target::Addr(a) => a,
-            Target::Name(..) => return Err(invalid("proxy: gave a name as its relay address")),
+            Target::Name(..) => {
+                return Err(invalid(text!("proxy: gave a name as its relay address")));
+            }
         };
         // A relay on the unspecified address means "the address you reached me on".
         let relay = if relay.ip().is_unspecified() {
@@ -95,7 +98,7 @@ impl Proxy {
         let mut chosen = [0u8; 2];
         control.read_exact(&mut chosen).await?;
         if chosen[0] != VERSION {
-            return Err(invalid("proxy: not a SOCKS5 server"));
+            return Err(invalid(text!("proxy: not a SOCKS5 server")));
         }
         match (chosen[1], &self.credentials) {
             (NO_AUTH, _) => Ok(()),
@@ -105,7 +108,7 @@ impl Proxy {
                 else {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
-                        "proxy: the username and password must each be at most 255 bytes",
+                        text!("proxy: the username and password must each be at most 255 bytes"),
                     ));
                 };
                 let mut msg = vec![1, ulen];
@@ -120,15 +123,18 @@ impl Proxy {
                 } else {
                     Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
-                        "proxy: refused the username and password",
+                        text!("proxy: refused the username and password"),
                     ))
                 }
             }
             (NO_ACCEPTABLE | PASSWORD, _) => Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "proxy: wants a username and password",
+                text!("proxy: wants a username and password"),
             )),
-            (m, _) => Err(invalid(&format!("proxy: chose unknown method {m}"))),
+            (m, _) => Err(invalid(text!(
+                "proxy: chose unknown method {method}",
+                method = m
+            ))),
         }
     }
 }
@@ -159,8 +165,8 @@ impl UdpAssociation {
     }
 }
 
-fn invalid(msg: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, msg.to_owned())
+fn invalid(msg: Text) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, msg)
 }
 
 /// Append a SOCKS5 address (`ATYP`, address, port).
@@ -177,8 +183,9 @@ pub(crate) fn encode_addr(out: &mut Vec<u8>, target: &Target) -> io::Result<()> 
             out.extend_from_slice(&a.port().to_be_bytes());
         }
         Target::Name(host, port) => {
-            let len = u8::try_from(host.len())
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "host name too long"))?;
+            let len = u8::try_from(host.len()).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidInput, text!("host name too long"))
+            })?;
             out.push(ATYP_NAME);
             out.push(len);
             out.extend_from_slice(host.as_bytes());
@@ -207,10 +214,11 @@ pub(crate) async fn read_addr(stream: &mut (impl AsyncRead + Unpin)) -> io::Resu
             let mut name = vec![0u8; usize::from(len)];
             stream.read_exact(&mut name).await?;
             let port = stream.read_u16().await?;
-            let name = String::from_utf8(name).map_err(|_| invalid("proxy: bad host name"))?;
+            let name =
+                String::from_utf8(name).map_err(|_| invalid(text!("proxy: bad host name")))?;
             return Ok(Target::Name(name, port));
         }
-        _ => return Err(invalid("proxy: unknown address type")),
+        _ => return Err(invalid(text!("proxy: unknown address type"))),
     };
     let port = stream.read_u16().await?;
     Ok(Target::Addr(SocketAddr::new(ip, port)))

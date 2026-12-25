@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "oxlint --deny-warnings src",
-    "i18n:extract": "lingui extract --clean",
+    "i18n:extract": "lingui extract --clean && bun i18n/cli.ts extract-rest",
     "i18n:todo": "bun i18n/cli.ts todo",
     "i18n:fill": "bun i18n/cli.ts fill"
   },

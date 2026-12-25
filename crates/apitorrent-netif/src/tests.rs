@@ -353,9 +353,9 @@ fn i2p_hosts_end_in_i2p() {
 async fn i2p_names_are_never_looked_up() {
     for net in [Net::unbound(), net(&[wg0()])] {
         let e = net.resolve("Tracker.I2P", 80).await.unwrap_err();
-        assert_eq!(e.to_string(), ONLY_OVER_I2P);
+        assert_eq!(e.to_string(), only_over_i2p().to_string());
         let e = net.connect_host("a.b32.i2p.", 80).await.unwrap_err();
-        assert_eq!(e.to_string(), ONLY_OVER_I2P);
+        assert_eq!(e.to_string(), only_over_i2p().to_string());
     }
 }
 

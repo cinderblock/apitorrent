@@ -2,6 +2,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api, authApi } from "../api/client";
 import type { ApiTokenInfo } from "../api/generated/ApiTokenInfo";
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -142,9 +143,9 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       </AccountHeader>
       <InsecureBanner status={status} />
       <section className="account-section">
-        <h2>{user.displayName}</h2>
+        <h2 dir="auto">{user.displayName}</h2>
         <p className="muted">
-          <strong>{user.name}</strong> ({ROLE_TEXT[user.role]}).
+          <strong dir="auto">{user.name}</strong> ({ROLE_TEXT[user.role]}).
           {session && (
             <>
               {" "}
@@ -158,7 +159,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
 
@@ -468,7 +469,7 @@ function TokensSection({
         <tbody>
           {tokens.map((t) => (
             <tr key={t.id}>
-              <td>{t.name}</td>
+              <td dir="auto">{t.name}</td>
               {spaces && <td>{spaceName(t.space)}</td>}
               <td>{tokenAccess(t)}</td>
               <td>
@@ -569,7 +570,7 @@ function LinksSection({ links, busy, change }: { links: FileLink[]; busy: boolea
         <tbody>
           {links.map((l) => (
             <tr key={l.id}>
-              <td className="cell-path">
+              <td className="cell-path" dir="ltr">
                 {l.name}
                 {l.folder !== null && "/"}
               </td>
@@ -719,7 +720,7 @@ function BrowserSignInSection({ device }: { device: DeviceInfo | undefined }) {
           </Trans>
         </p>
       )}
-      {message && <p className={message.ok ? "ok-text" : "error-text"}>{message.text}</p>}
+      {message && <p className={message.ok ? "ok-text" : "error-text"}>{said(message.text)}</p>}
     </section>
   );
 }

@@ -8,6 +8,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { BulkEdit } from "../api/generated/BulkEdit";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
@@ -257,7 +258,7 @@ function BucketValue<T>({
             }
             onClick={() => onSelectSubset?.(b.ids)}
           >
-            <span className="multi-chip-label">{b.label}</span>
+            <span className="multi-chip-label" dir="auto">{b.label}</span>
             <span className="multi-chip-count">{b.count}</span>
           </button>
         ))}
@@ -306,7 +307,7 @@ function SetMemberChips({
           }
           onClick={() => onSelectSubset?.(m.ids)}
         >
-          <span className="multi-chip-label">{m.label}</span>
+          <span className="multi-chip-label" dir="auto">{m.label}</span>
           <span className="multi-chip-count">{m.all ? tr`all` : m.count}</span>
         </button>
       ))}
@@ -424,7 +425,7 @@ function BulkLabelInline({
       <button type="button" disabled={busy} onClick={() => setEditing(false)}>
         <Trans>Cancel</Trans>
       </button>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </form>
   );
 }
@@ -582,7 +583,7 @@ function BulkLimitsInline({
       <span className="muted">
         <Trans>KiB/s; empty keeps each torrent&apos;s own, 0 removes limit.</Trans>
       </span>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </form>
   );
 }
@@ -1318,7 +1319,7 @@ export function MultiGeneralTab({
                         {t.name}
                       </button>
                     ) : (
-                      <span className="compare-torrent-name" title={t.name}>
+                      <span className="compare-torrent-name" dir="auto" title={t.name}>
                         {t.name}
                       </span>
                     )}
@@ -1490,7 +1491,7 @@ export function MultiTrackersTab({
                       </button>
                     </div>
                     {t.url !== t.parsed.host && (
-                      <div className="tracker-raw-url" title={t.url}>
+                      <div className="tracker-raw-url" dir="ltr" title={t.url}>
                         <CopyableValue value={t.url} what={tr`tracker URL`} copyable={false} />
                       </div>
                     )}
@@ -1730,7 +1731,7 @@ export function MultiPeersTab({
                   onClick={() => onSelectSubset?.(p.torrentIds)}
                 >
                   {p.torrentIds.length === 1 ? (
-                    <span className="multi-chip-label">{p.torrentNames[0]}</span>
+                    <span className="multi-chip-label" dir="auto">{p.torrentNames[0]}</span>
                   ) : (
                     plural({ count: p.torrentIds.length }, { one: "# torrent", other: "# torrents" })
                   )}
@@ -2028,8 +2029,8 @@ export function MultiDetailPane({
       </div>
 
       <div className="tab-body" role="tabpanel">
-        {settingsError && <p className="error-text">{settingsError}</p>}
-        {detailsError && needsDetails && <p className="error-text">{detailsError}</p>}
+        {settingsError && <p className="error-text">{said(settingsError)}</p>}
+        {detailsError && needsDetails && <p className="error-text">{said(detailsError)}</p>}
 
         {tab === "general" && (
           <MultiGeneralTab

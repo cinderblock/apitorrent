@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, authApi, backupApi, backupPath, backupUploadPath } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { BackupFile } from "../api/generated/BackupFile";
@@ -78,7 +79,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
     <>
       <SettingCard
         title={t`Backups`}
-        description={t`A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves.`}
+        description={t`A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users and their sessions, automation rules, plugins, and everything else the server keeps. It doesn't include downloaded files, the server's HTTPS certificate, or its SSH keys.`}
       >
         <SettingRow label={t`Back up every`} description={t`Leave blank to turn off automatic backups.`} htmlFor="s-backup-days">
           <AmountInput
@@ -121,6 +122,22 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
             </SettingRow>
           </ToggleRow>
         )}
+        {draft.backup.everyDays > 0 && (
+          <>
+            <ToggleRow
+              label={t`Include the trash list in automatic backups`}
+              description={t`The list of what's in the trash, not the files.`}
+              checked={draft.backup.includeTrash}
+              onChange={(includeTrash) => set({ includeTrash })}
+            />
+            <ToggleRow
+              label={t`Include the sign-in log in automatic backups`}
+              description={t`Who signed in, when, and from which IP address.`}
+              checked={draft.backup.includeSignInLog}
+              onChange={(includeSignInLog) => set({ includeSignInLog })}
+            />
+          </>
+        )}
         <SettingRow
           label={t`Backup folder`}
           description={t`A folder on the server. Leave blank to use apitorrent's data folder. A folder on another drive also protects against a drive failure.`}
@@ -140,8 +157,9 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
         </SettingRow>
         <Note tone="warn">
           <Trans>
-            A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents&apos; private keys, plugin settings, and scrambled copies (hashes) of your
-            users&apos; passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out.
+            A backup contains your tracker passkeys, passwords and tokens for proxies, Usenet, and other servers, archive passwords, private keys, plugin settings and data, and hashes
+            (one-way copies) of your users&apos; passwords, sessions, and API tokens. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can
+            also leave these out.
           </Trans>
         </Note>
         <BackupList
@@ -151,6 +169,8 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           encryptionChanged={draft.backup.encrypt !== saved.backup.encrypt || draft.backup.passphrase !== undefined}
           encrypt={saved.backup.encrypt}
           passphraseSet={saved.backup.passphraseSet}
+          includeTrash={saved.backup.includeTrash}
+          includeSignInLog={saved.backup.includeSignInLog}
           onMake={(req) => void act(() => backupApi.make(req))}
           onRestoreFile={(file) => void act(async () => setOpened(await backupApi.upload(file)))}
           onRestorePicked={() =>
@@ -163,7 +183,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           onSave={(name) => void act(async () => void (await desktop.saveBackup(backupPath(name))))}
           onDelete={(name) => void act(() => backupApi.remove(name))}
         />
-        {error && !(opened && !restoring) && <p className="error-text">{error}</p>}
+        {error && !(opened && !restoring) && <p className="error-text">{said(error)}</p>}
       </SettingCard>
       {opened && !opened.preview && !restoring && (
         <UnlockView
@@ -194,7 +214,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
       {reauth && (
         <ReauthDialog
           status={reauth.status}
-          reason={t`Restoring users needs a fresh sign-in.`}
+          reason={t`Sign in again to restore users, sessions, API tokens, or the sign-in log.`}
           onDone={() => {
             reauth.resolve();
             setReauth(null);
@@ -216,6 +236,8 @@ export function BackupList({
   encryptionChanged,
   encrypt,
   passphraseSet,
+  includeTrash,
+  includeSignInLog,
   onMake,
   onRestoreFile,
   onRestorePicked,
@@ -233,6 +255,9 @@ export function BackupList({
   encrypt: boolean;
   /** The server has a passphrase saved. */
   passphraseSet: boolean;
+  /** What automatic backups have. */
+  includeTrash: boolean;
+  includeSignInLog: boolean;
   onMake: (req: MakeBackupRequest) => void;
   /** A file from this device, in a browser. */
   onRestoreFile: (file: File) => void;
@@ -288,6 +313,8 @@ export function BackupList({
           <MakeBackup
             encrypt={encrypt}
             passphraseSet={passphraseSet}
+            includeTrash={includeTrash}
+            includeSignInLog={includeSignInLog}
             busy={cannot}
             onMake={(req) => {
               setChoosing(false);
@@ -296,7 +323,7 @@ export function BackupList({
             onCancel={() => setChoosing(false)}
           />
         )}
-        {now?.error && <p className="error-text">{now.error}</p>}
+        {now?.error && <p className="error-text">{said(now.error)}</p>}
       </div>
       {now && !now.error && !now.making && now.files.length === 0 && (
         <Empty>

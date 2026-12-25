@@ -58,18 +58,15 @@ impl Reader<'_> {
         let reordered = !t.complete()
             && stored(own).any(|(i, how)| matches!(how, 'R' | 'X' | 'C') && !skipped(t, i));
         if elsewhere > 0 {
-            t.not_carried.push(format!(
-                "{elsewhere} of its files {} in a folder apart from the others, so it comes in \
-                 paused",
-                if elsewhere == 1 { "is" } else { "are" }
-            ));
+            t.not_carried.push(text!(
+                "{count, plural, one {# of its files is} other {# of its files are}} in a folder apart from \
+ the others, so it comes in paused", count = elsewhere            ));
         }
         if reordered {
-            t.not_carried.push(
+            t.not_carried.push(text!(
                 "the pieces it has: their order in its files is the client's own until it \
                  finishes, so it comes in paused"
-                    .to_owned(),
-            );
+            ));
         }
         if elsewhere > 0 || reordered {
             // They would look missing or wrong here, and be fetched again.

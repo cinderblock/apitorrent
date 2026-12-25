@@ -3,6 +3,7 @@
 //! Requests go to the gateway's UDP port 5351. A request is retried after 250 ms, then
 //! twice that, and so on ([`TRIES`] times), as the RFC asks.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -26,16 +27,27 @@ const OP_TCP: u8 = 2;
 const RESPONSE: u8 = 128;
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum NatPmpError {
-    #[error("{0}")]
     Io(#[from] io::Error),
-    #[error("no answer from {0}")]
     NoAnswer(SocketAddr),
-    #[error("the gateway refused: {0}")]
     Refused(&'static str),
-    #[error("malformed answer")]
     Malformed,
 }
+
+impl NatPmpError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io(why) => Text::from(why),
+            Self::NoAnswer(address) => text!("no answer from {address}", address),
+            Self::Refused(why) => text!("the gateway refused"; why),
+            Self::Malformed => text!("malformed answer"),
+        }
+    }
+}
+
+apitorrent_text::told!(NatPmpError);
 
 /// The result codes of section 3.5.
 fn result_text(code: u16) -> &'static str {

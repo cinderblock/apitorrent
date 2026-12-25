@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { BulkReport } from "../api/generated/BulkReport";
 import type { SeedLimits } from "../api/generated/SeedLimits";
@@ -178,7 +179,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                     const removing = form.removeTags.has(tag);
                     return (
                       <li key={tag} className={removing ? "bulk-removed" : ""}>
-                        <span className="bulk-tracker-url">{tag}</span>
+                        <span className="bulk-tracker-url" dir="ltr">{tag}</span>
                         <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
                         <button
                           type="button"
@@ -269,7 +270,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                     const replacing = form.replace.has(url);
                     return (
                       <li key={url} className={removing ? "bulk-removed" : ""}>
-                        <span className="bulk-tracker-url">{url}</span>
+                        <span className="bulk-tracker-url" dir="ltr">{url}</span>
                         <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
                         {!removing && !replacing && (
                           <button type="button" className="link" onClick={() => set({ replace: new Map(form.replace).set(url, url) })}>
@@ -367,7 +368,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
             </fieldset>
           </>
         )}
-        {saveError && <p className="error-text">{saveError}</p>}
+        {saveError && <p className="error-text">{said(saveError)}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>
             <Trans>Cancel</Trans>
@@ -405,7 +406,7 @@ export function BulkResult({
       <ul className="outcomes">
         {report.failed.map((f) => (
           <li key={f.id}>
-            <strong>{names.get(f.id) ?? f.id}</strong>: {f.message}
+            <strong dir="auto">{names.get(f.id) ?? f.id}</strong>: {said(f.message)}
           </li>
         ))}
       </ul>

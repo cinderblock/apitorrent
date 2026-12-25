@@ -14,9 +14,10 @@ path = "src/main.rs"
 
 [dependencies]
 apitorrent-client.workspace = true
+apitorrent-text.workspace = true
 apitorrent-types.workspace = true
 base64.workspace = true
-clap = { workspace = true, features = ["wrap_help"] }
+clap = { workspace = true, features = ["string", "wrap_help"] }
 clap_complete = "4"
 directories.workspace = true
 jiff = "1"
@@ -24,6 +25,8 @@ jiff = "1"
 rpassword = "7"
 serde.workspace = true
 serde_json.workspace = true
+# The language that the system is in.
+sys-locale = "0.3"
 terminal_size = "0.4"
 tokio = { workspace = true, features = ["io-std"] }
 unicode-width = "0.2"

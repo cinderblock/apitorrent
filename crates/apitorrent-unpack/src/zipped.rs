@@ -2,6 +2,7 @@
 
 pub(crate) mod place;
 
+use apitorrent_text::text;
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,10 +29,11 @@ fn failed(e: ZipError) -> Error {
         ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => Error::PasswordNeeded,
         ZipError::InvalidPassword => Error::WrongPassword,
         ZipError::UnsupportedArchive(why) => {
-            Error::Unsupported(format!("this kind of ZIP archive can't be read: {why}"))
+            Error::Unsupported(text!("this kind of ZIP archive can't be read: {why}", why))
         }
-        ZipError::CompressionMethodNotSupported(method) => Error::Unsupported(format!(
-            "it is compressed with a method that can't be read ({method})"
+        ZipError::CompressionMethodNotSupported(method) => Error::Unsupported(text!(
+            "it is compressed with a method that can't be read ({method})",
+            method
         )),
         ZipError::InvalidArchive(why) => Error::Damaged(why.to_string()),
         ZipError::Io(e) => read_failed(e),

@@ -5,6 +5,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { ArchiveFile } from "../api/generated/ArchiveFile";
 import { describeCode, describeError } from "../auth/flow";
@@ -51,7 +52,7 @@ export function WantedBox({ name, files, onChange }: { name: string; files: read
 }
 
 function indent(depth: number) {
-  return { paddingLeft: `${depth * 18}px` };
+  return { paddingInlineStart: `${depth * 18}px` };
 }
 
 /** What can be done with a file now; null for what can't. */
@@ -81,7 +82,7 @@ export function InnerFile({
           </span>
           <div className="tree-cell-body">
             <div className="tree-cell-main">
-              <span className="tree-name">{name}</span>
+              <span className="tree-name" dir="auto">{name}</span>
               {actions.play && (
                 <button type="button" className="link file-action" aria-label={tr`Play ${{ path: name }}`} onClick={actions.play}>
                   <Trans>Play</Trans>
@@ -128,7 +129,7 @@ export function InnerFolder({
           </span>
           <div className="tree-cell-body">
             <div className="tree-cell-main">
-              <button type="button" className="tree-folder-btn" onClick={onToggle}>
+              <button type="button" className="tree-folder-btn" dir="auto" onClick={onToggle}>
                 {name}
               </button>
               <span className="tree-folder-meta muted">{plural({ files: files.length }, { one: "# file", other: "# files" })}</span>
@@ -282,7 +283,7 @@ function Password({ torrentId, onSaved }: { torrentId: string; onSaved: () => vo
       <button type="submit" disabled={busy || password === ""}>
         <Trans>Open</Trans>
       </button>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </form>
   );
 }

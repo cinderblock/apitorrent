@@ -1,3 +1,4 @@
+use apitorrent_text::Text;
 use std::collections::HashMap;
 
 use apitorrent_bencode::OwnedValue;
@@ -113,7 +114,7 @@ impl Home {
     /// The only torrent there is.
     fn one(&self) -> ClientTorrent {
         let s = self.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let [t] = &s.torrents[..] else {
             panic!("{:?}", s.torrents)
         };
@@ -421,7 +422,11 @@ fn what_cant_be_read_is_said() {
     );
 
     std::fs::remove_file(home.dir().join("settings.dat")).unwrap();
-    assert!(home.load().warnings[0].starts_with("settings.dat couldn't be read"));
+    assert!(
+        home.load().warnings[0]
+            .to_string()
+            .starts_with("settings.dat couldn't be read")
+    );
     home.write("resume.dat", b"d3:");
     let e = load(KIND, home.dir()).unwrap_err().to_string();
     assert!(e.contains("resume.dat"), "{e}");

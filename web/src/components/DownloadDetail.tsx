@@ -4,6 +4,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { DownloadSummary } from "../api/generated/DownloadSummary";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
@@ -86,7 +87,7 @@ function Problem({ d, readOnly }: { d: DownloadSummary; readOnly: boolean }) {
           </button>
         )
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }
@@ -139,7 +140,7 @@ export function DownloadDetail({
           <button type="button" onClick={onClose}>
             <Trans>← Back</Trans>
           </button>
-          <span className="sheet-title">{d.name}</span>
+          <span className="sheet-title" dir="auto">{d.name}</span>
         </div>
       ) : (
         <div className="tabs">
@@ -154,7 +155,7 @@ export function DownloadDetail({
       <div className="tab-body">
         {d.state === "error" && <Problem key={d.id} d={d} readOnly={readOnly} />}
         <dl className="facts">
-          <Row label={tr`Name`} value={d.name} />
+          <Row label={tr`Name`} value={<bdi>{d.name}</bdi>} />
           <Row label={tr`Status`} value={d.state !== "error" && d.message ? `${step}: ${d.message}` : step} />
           <Row label={tr`Size`} value={d.size === null ? tr`Unknown` : formatBytes(d.size)} />
           <Row label={tr`Downloaded`} value={!d.size || d.state === "complete" ? done : `${done} (${formatPercent(Math.min(1, d.done / d.size))})`} />

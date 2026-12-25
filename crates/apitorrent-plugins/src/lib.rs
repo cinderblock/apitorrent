@@ -40,6 +40,7 @@ mod store;
 pub mod tracker;
 mod watchdog;
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -52,10 +53,11 @@ use tokio::sync::{mpsc, oneshot, watch};
 use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
-    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
-    PluginApiScope, PluginBackup, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
-    PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole,
-    PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
+    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PLUGIN_BUNDLE_FORMAT,
+    PendingPlugin, PluginApiScope, PluginBackup, PluginBundle, PluginCapabilities, PluginData,
+    PluginError, PluginHttpRequest, PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel,
+    PluginManifest, PluginRole, PluginRouteAuth, PluginService, PluginSettings, PluginStatus,
+    capabilities, schema, validate,
 };
 
 pub use fetch::{CurrentProxy, FetchConfig};
@@ -148,7 +150,7 @@ pub enum HostError {
 impl From<StoreError> for PluginError {
     fn from(e: StoreError) -> Self {
         tracing::error!(error = %e, "plugin store error");
-        Self::Internal("the plugin store failed".to_owned())
+        Self::Internal(text!("the plugin store failed"))
     }
 }
 
@@ -215,7 +217,8 @@ impl PluginHost {
         let main = tokio::runtime::Handle::try_current()
             .map_err(|_| HostError::Startup("the plugin host needs a tokio runtime".into()))?;
         let store = Store::open(&config.dir).map_err(|e| HostError::Store(e.to_string()))?;
-        let fetcher = fetch::Fetcher::new(config.fetch.clone()).map_err(HostError::Startup)?;
+        let fetcher = fetch::Fetcher::new(config.fetch.clone())
+            .map_err(|e| HostError::Startup(e.to_string()))?;
         let mailer = smtp::Mailer::new(&config.fetch);
         #[cfg(test)]
         let mailer = match &config.mail_tls {
@@ -283,8 +286,9 @@ impl PluginHost {
     ) -> Result<serde_json::Value, PluginError> {
         let run = self.running(id)?;
         if !run.manifest.capabilities.roles.contains(&role) {
-            return Err(PluginError::InvalidRequest(format!(
-                "plugin {id} doesn't have that role"
+            return Err(PluginError::InvalidRequest(text!(
+                "plugin {id} doesn't have that role",
+                id
             )));
         }
         let role = serde_json::to_value(role)
@@ -341,15 +345,15 @@ impl PluginHost {
                     let hopeless = !info.enabled || info.status == PluginStatus::Failed;
                     if hopeless || tokio::time::Instant::now() >= deadline {
                         return Err(match info.status {
-                            PluginStatus::AwaitingApproval => PluginError::NotRunning(
-                                "the plugin is waiting for approval".to_owned(),
-                            ),
-                            PluginStatus::Disabled => {
-                                PluginError::NotRunning("the plugin is disabled".to_owned())
+                            PluginStatus::AwaitingApproval => {
+                                PluginError::NotRunning(text!("the plugin is waiting for approval"))
                             }
-                            PluginStatus::Failed => PluginError::NotRunning(format!(
-                                "the plugin stopped on an error: {}",
-                                info.error.unwrap_or_default()
+                            PluginStatus::Disabled => {
+                                PluginError::NotRunning(text!("the plugin is disabled"))
+                            }
+                            PluginStatus::Failed => PluginError::NotRunning(text!(
+                                "the plugin stopped on an error: {error}",
+                                error = info.error.unwrap_or_default()
                             )),
                             _ => e,
                         });
@@ -448,9 +452,9 @@ impl PluginHost {
     fn running(&self, id: &str) -> Result<Run, PluginError> {
         match self.current_run(id) {
             Some(r) if r.shared.started.load(Ordering::Acquire) => Ok(r),
-            Some(_) => Err(PluginError::NotRunning(
-                "the plugin is still starting".to_owned(),
-            )),
+            Some(_) => Err(PluginError::NotRunning(text!(
+                "the plugin is still starting"
+            ))),
             None => Err(not_running()),
         }
     }
@@ -464,7 +468,7 @@ impl PluginHost {
             .inner
             .store
             .version(id, version)?
-            .ok_or_else(|| PluginError::Internal(format!("version {version} is missing")))?
+            .ok_or_else(|| PluginError::Internal(text!("version {version} is missing", version)))?
             .manifest)
     }
 
@@ -530,7 +534,8 @@ impl PluginHost {
     /// The spaces a plugin runs instances in: one per space for a space-aware plugin (when
     /// the app has spaces), else `None`, its single global instance.
     fn instance_spaces(&self, row: &PluginRow) -> Result<Vec<Option<SpaceId>>, PluginError> {
-        let Some(version) = &row.active_version else {
+        // Before approval none runs, but it can have settings and data.
+        let Some(version) = row.active_version.as_ref().or(row.pending_version.as_ref()) else {
             return Ok(vec![None]);
         };
         if self.manifest(&row.id, version)?.space_aware {
@@ -554,6 +559,7 @@ impl PluginHost {
         self.row(id).is_ok_and(|row| {
             row.active_version
                 .as_ref()
+                .or(row.pending_version.as_ref())
                 .and_then(|v| self.manifest(id, v).ok())
                 .is_some_and(|m| m.space_aware)
         })
@@ -598,12 +604,11 @@ impl PluginHost {
         let version = row
             .active_version
             .clone()
-            .ok_or_else(|| PluginError::Conflict("no version has been approved yet".into()))?;
-        let stored = self
-            .inner
-            .store
-            .version(id, &version)?
-            .ok_or_else(|| PluginError::Internal(format!("version {version} is missing")))?;
+            .ok_or_else(|| PluginError::Conflict(text!("no version has been approved yet")))?;
+        let stored =
+            self.inner.store.version(id, &version)?.ok_or_else(|| {
+                PluginError::Internal(text!("version {version} is missing", version))
+            })?;
         let code = self.inner.store.read_code(&stored.sha256)?;
         let manifest = Arc::new(stored.manifest);
         let raw = self.instance_settings(&row, space)?;
@@ -627,7 +632,7 @@ impl PluginHost {
                 PluginLogLevel::Warn,
                 &format!(
                     "its settings don't match its schema; fix them in the settings: {}",
-                    errors.join("; ")
+                    apitorrent_text::in_a_row(errors)
                 ),
             );
         }
@@ -683,7 +688,7 @@ impl PluginHost {
             buffers: self.inner.config.buffer_limit,
         };
         let isolate = runtime::spawn(ctx, code, limits, on_exit).map_err(|e| {
-            let msg = format!("could not start its thread: {e}");
+            let msg = text!("could not start its thread"; e);
             let _ = self.inner.store.set_error(id, Some(&msg));
             PluginError::Internal(msg)
         })?;
@@ -734,7 +739,7 @@ impl PluginHost {
                 logs.host(PluginLogLevel::Warn, &format!("stopped: {reason}"));
             }
             Err(reason) => {
-                let reason = logs.scrub(&reason);
+                let reason = reason.map_words(&|s| logs.scrub(s));
                 logs.host(PluginLogLevel::Error, &format!("stopped: {reason}"));
                 if let Err(e) = self.inner.store.set_error(id, Some(&reason)) {
                     tracing::error!(plugin = id, error = %e, "could not record a plugin failure");
@@ -806,8 +811,10 @@ impl PluginHost {
             .await
             .is_err()
         {
-            run.shared
-                .set_kill_reason(format!("it didn't stop within {} s", STOP_GRACE.as_secs()));
+            run.shared.set_kill_reason(text!(
+                "it didn't stop within {seconds} s",
+                seconds = STOP_GRACE.as_secs()
+            ));
             run.shared.finish_stop();
             run.isolate.terminate_execution();
             let _ = tokio::time::timeout(Duration::from_secs(5), exited.wait_for(|e| *e)).await;
@@ -863,7 +870,9 @@ impl PluginHost {
         &self,
         bundle: PluginBundle,
     ) -> Result<InstallPluginResponse, PluginError> {
-        validate::bundle(&bundle).map_err(|e| PluginError::InvalidRequest(e.to_string()))?;
+        validate::bundle(&bundle).map_err(|e| {
+            PluginError::InvalidRequest(text!("this isn't a valid plugin"; e.0.join("; ")))
+        })?;
         let _lock = self.inner.lifecycle.lock().await;
         let m = &bundle.manifest;
         let sha = store::sha256_hex(bundle.code.as_bytes());
@@ -878,10 +887,11 @@ impl PluginHost {
                             needs_approval: pending,
                         });
                     }
-                    return Err(PluginError::Conflict(format!(
-                        "version {} of {} is already installed with different contents; give \
+                    return Err(PluginError::Conflict(text!(
+                        "version {version} of {id} is already installed with different contents; give \
                          the new build a new version",
-                        m.version, m.id
+                        version = m.version,
+                        id = m.id
                     )));
                 }
             }
@@ -914,7 +924,10 @@ impl PluginHost {
                         &format!(
                             "version {} is waiting for approval: it asks for more ({})",
                             m.version,
-                            more.join("; ")
+                            more.iter()
+                                .map(Text::to_string)
+                                .collect::<Vec<_>>()
+                                .join("; ")
                         ),
                     );
                     true
@@ -947,10 +960,17 @@ impl PluginHost {
         let _lock = self.inner.lifecycle.lock().await;
         let row = self.row(id)?;
         if row.pending_version.as_deref() != Some(version) {
-            return Err(PluginError::Conflict(match &row.pending_version {
-                Some(p) => format!("version {version} isn't pending; {p} is"),
-                None => "nothing is waiting for approval".to_owned(),
-            }));
+            return Err(PluginError::Conflict(
+                if let Some(p) = &row.pending_version {
+                    text!(
+                        "version {version} isn't pending; {pending} is",
+                        version,
+                        pending = p
+                    )
+                } else {
+                    text!("nothing is waiting for approval")
+                },
+            ));
         }
         let manifest = self.manifest(id, version)?;
         // The grants become exactly what this version declares.
@@ -970,9 +990,9 @@ impl PluginHost {
         let _lock = self.inner.lifecycle.lock().await;
         let row = self.row(id)?;
         if enabled && row.active_version.is_none() {
-            return Err(PluginError::Conflict(
-                "approve the plugin before enabling it".to_owned(),
-            ));
+            return Err(PluginError::Conflict(text!(
+                "approve the plugin before enabling it"
+            )));
         }
         self.inner.store.set_enabled(id, enabled)?;
         if enabled {
@@ -1008,6 +1028,39 @@ impl PluginHost {
     /// The instance (`None`: the global or `default` one) a request in `space` means.
     fn settings_space(&self, id: &str, space: SpaceId) -> Option<SpaceId> {
         (self.space_aware_id(id) && space != DEFAULT_SPACE).then_some(space)
+    }
+
+    async fn restore_data_inner(&self, id: &str, data: PluginData) -> Result<bool, PluginError> {
+        let _lock = self.inner.lifecycle.lock().await;
+        let row = self.row(id)?;
+        let space = self.space_aware_id(id).then_some(data.space);
+        if space.is_none() && data.space != DEFAULT_SPACE {
+            return Err(PluginError::InvalidRequest(text!(
+                "it no longer keeps data for each space"
+            )));
+        }
+        let size = data.entries.iter().map(|(k, v)| k.len() + v.len());
+        if size.sum::<usize>() > self.inner.config.kv_quota {
+            return Err(PluginError::InvalidRequest(text!(
+                "its data takes more room than a plugin has"
+            )));
+        }
+        let json = |v: &String| serde_json::from_str::<serde::de::IgnoredAny>(v).is_ok();
+        if !data.entries.iter().all(|(_, v)| json(v)) {
+            return Err(PluginError::InvalidRequest(text!("its data can't be read")));
+        }
+        let key = instance_key(id, space);
+        if self.inner.store.keeps_data(&key)? {
+            return Ok(false);
+        }
+        // One that runs may have read that there is nothing.
+        self.stop_instance(&key).await;
+        let kept = (data.entries, data.jobs);
+        let restored = self.inner.store.restore_data(&key, &kept);
+        if row.enabled && row.active_version.is_some() {
+            self.start_instance(&row, space)?;
+        }
+        Ok(restored?)
     }
 
     fn settings_inner(&self, id: &str, space: SpaceId) -> Result<PluginSettings, PluginError> {
@@ -1053,11 +1106,11 @@ impl PluginHost {
         let stored = self.instance_settings(&row, instance)?;
         let schema = self
             .settings_schema(&row)?
-            .ok_or_else(|| PluginError::InvalidRequest("this plugin has no settings".to_owned()))?;
+            .ok_or_else(|| PluginError::InvalidRequest(text!("this plugin has no settings")))?;
         let serde_json::Value::Object(mut incoming) = values else {
-            return Err(PluginError::InvalidRequest(
-                "settings must be an object".to_owned(),
-            ));
+            return Err(PluginError::InvalidRequest(text!(
+                "settings must be an object"
+            )));
         };
         // Secrets the client left out keep their value; `null` clears them.
         for k in schema::secrets(&schema) {
@@ -1081,14 +1134,14 @@ impl PluginHost {
             .map_err(PluginError::InvalidRequest)?;
         if serde_json::to_vec(&merged).map_or(usize::MAX, |v| v.len()) > schema::MAX_SETTINGS_BYTES
         {
-            return Err(PluginError::InvalidRequest(format!(
-                "settings are limited to {} bytes",
-                schema::MAX_SETTINGS_BYTES
+            return Err(PluginError::InvalidRequest(text!(
+                "settings are limited to {most} bytes",
+                most = schema::MAX_SETTINGS_BYTES
             )));
         }
         let effective = schema::with_defaults(&schema, &merged);
         schema::validate(&schema, &effective)
-            .map_err(|errors| PluginError::InvalidRequest(errors.join("; ")))?;
+            .map_err(|errors| PluginError::InvalidRequest(apitorrent_text::in_a_row(errors)))?;
         match instance {
             Some(s) => self.inner.store.set_space_settings(id, s, &merged)?,
             None => self.inner.store.set_settings(id, &merged)?,
@@ -1199,7 +1252,7 @@ fn instance_key(id: &str, space: Option<SpaceId>) -> String {
 }
 
 fn not_running() -> PluginError {
-    PluginError::NotRunning("the plugin isn't running".to_owned())
+    PluginError::NotRunning(text!("the plugin isn't running"))
 }
 
 /// Await futures concurrently (a small `join_all`, to avoid a dependency for one call).
@@ -1238,7 +1291,7 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
         let from =
             url::Url::parse(&url).map_or_else(|_| "the link".to_owned(), |u| fetch::origin(&u));
         Box::pin(async move {
-            let run = run.map_err(|e| AppError::new("not_running", e.to_string()))?;
+            let run = run.map_err(|e| AppError::new("not_running", e.text()))?;
             if !run
                 .manifest
                 .capabilities
@@ -1247,7 +1300,7 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
             {
                 return Err(AppError::new(
                     "not_capable",
-                    "the plugin isn't a release source",
+                    text!("the plugin isn't a release source"),
                 ));
             }
             let net = run.reach.read().expect("grants lock poisoned").net.clone();
@@ -1264,13 +1317,22 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
             if !(200..300).contains(&meta.status) {
                 return Err(AppError::new(
                     "fetch_failed",
-                    format!("{from} answered {} {}", meta.status, meta.status_text),
+                    text!(
+                        "{from} answered {status} {status_text}",
+                        from,
+                        status = meta.status,
+                        status_text = meta.status_text
+                    ),
                 ));
             }
             if body.len() > max_bytes {
                 return Err(AppError::new(
                     "fetch_failed",
-                    format!("the file from {from} is larger than {max_bytes} bytes"),
+                    text!(
+                        "the file from {from} is larger than {max_bytes} bytes",
+                        from,
+                        max_bytes
+                    ),
                 ));
             }
             logs.host(
@@ -1294,7 +1356,7 @@ impl PluginService for PluginHost {
                 let run = slot.run.as_ref()?;
                 Some(InstanceMemory {
                     plugin: run.manifest.id.clone(),
-                    name: run.manifest.name.clone(),
+                    name: PluginManifest::clone(&run.manifest).localized().name,
                     space: run.space,
                     engine: run.shared.engine_bytes.load(Ordering::Relaxed),
                     rust: run.shared.buffer_bytes() + slot.logs.heap_bytes(),
@@ -1329,12 +1391,36 @@ impl PluginService for PluginHost {
     fn backup(&self) -> Result<Vec<PluginBackup>, PluginError> {
         let mut out = Vec::new();
         for row in self.inner.store.plugins()? {
-            let Some(version) = &row.active_version else {
+            let Some(version) = row.active_version.as_ref().or(row.pending_version.as_ref()) else {
                 continue;
             };
-            let manifest = self.manifest(&row.id, version)?;
-            let mut spaces = Vec::new();
-            for space in self.instance_spaces(&row)?.into_iter().flatten() {
+            let stored = self.inner.store.version(&row.id, version)?.ok_or_else(|| {
+                PluginError::Internal(text!("version {version} is missing", version))
+            })?;
+            let manifest = stored.manifest;
+            let bundle = match self.inner.store.read_code(&stored.sha256) {
+                Ok(code) => Some(PluginBundle {
+                    format: PLUGIN_BUNDLE_FORMAT,
+                    manifest: manifest.clone(),
+                    code,
+                }),
+                // It doesn't start here either. That shouldn't cost everything else its backup.
+                Err(e) => {
+                    tracing::error!(plugin = %row.id, error = %e, "a plugin's code can't be backed up");
+                    None
+                }
+            };
+            let (mut spaces, mut data) = (Vec::new(), Vec::new());
+            for space in self.instance_spaces(&row)? {
+                let (entries, jobs) = self.inner.store.data(&instance_key(&row.id, space))?;
+                let space = space.unwrap_or(DEFAULT_SPACE);
+                if !(entries.is_empty() && jobs.is_empty()) {
+                    data.push(PluginData {
+                        space,
+                        entries,
+                        jobs,
+                    });
+                }
                 if space != DEFAULT_SPACE
                     && let Some(settings) = self.inner.store.space_settings(&row.id, space)?
                 {
@@ -1347,10 +1433,17 @@ impl PluginService for PluginHost {
                 enabled: row.enabled,
                 settings: row.settings,
                 spaces,
+                bundle,
+                data,
                 id: row.id,
             });
         }
         Ok(out)
+    }
+
+    fn restore_data(&self, id: String, data: PluginData) -> BoxFuture<Result<bool, PluginError>> {
+        let host = self.clone();
+        Box::pin(async move { host.restore_data_inner(&id, data).await })
     }
 
     fn route_auth(&self, id: &str, method: &str, path: &str) -> Option<PluginRouteAuth> {

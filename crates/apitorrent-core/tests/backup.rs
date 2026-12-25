@@ -8,18 +8,22 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use apitorrent_core::backup::BackupSources;
+use apitorrent_core::trash::RemovedFiles;
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_types::automation::RuleSpec;
 use apitorrent_types::backup::{
-    BackupSettings, FolderMapping, MakeBackupRequest, PreviewRestoreRequest, RestorePreview,
-    RestoreRequest, RestoreStatus, UnlockBackupRequest,
+    BackupSettings, FolderMapping, MakeBackupRequest, PreviewRestoreRequest, RestoreKind,
+    RestorePreview, RestoreRequest, RestoreStatus, UnlockBackupRequest,
 };
+use apitorrent_types::downloads::ServerLogin;
+use apitorrent_types::filters::SaveFilterRequest;
 use apitorrent_types::network::{NetworkChoice, NetworkSettings, SpaceNetworks};
 use apitorrent_types::spaces::{
     CreateSpaceRequest, DEFAULT_SPACE, SpaceSettings, UpdateSpaceRequest,
 };
+use apitorrent_types::usenet::SaveNewsServer;
 use apitorrent_types::{
     AddSource, AddTorrentRequest, ReplacePasskeyRequest, RootMarker, TorrentLimits, TorrentState,
     TorrentSummary,
@@ -183,13 +187,8 @@ async fn back_up(core: &Core) -> File {
 fn all(preview: &RestorePreview) -> RestoreRequest {
     RestoreRequest {
         token: preview.token.clone(),
-        folders: Vec::new(),
         torrents: true,
-        paused: false,
-        settings: false,
-        rules: false,
-        users: false,
-        plugin_settings: false,
+        ..RestoreRequest::default()
     }
 }
 
@@ -204,6 +203,16 @@ async fn restore(core: &Core, req: RestoreRequest) -> RestoreStatus {
         assert!(tokio::time::Instant::now() < deadline, "{st:?}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+}
+
+/// Whether a backup that isn't encrypted has this in any of its files.
+fn has(backup: &File, what: &str) -> bool {
+    let mut zip = zip::ZipArchive::new(backup.try_clone().unwrap()).unwrap();
+    (0..zip.len()).any(|i| {
+        let mut bytes = Vec::new();
+        zip.by_index(i).unwrap().read_to_end(&mut bytes).unwrap();
+        bytes.windows(what.len()).any(|w| w == what.as_bytes())
+    })
 }
 
 /// The parts of a backup: its description, and its database in a file of its own.
@@ -622,7 +631,8 @@ async fn never_outside_the_storage_roots() {
     assert_eq!((preview.to_add, preview.skipped_total), (0, 1));
     let why = &preview.skipped[0].reason;
     assert!(
-        why.contains("outside the storage roots of space tv"),
+        why.to_string()
+            .contains("outside the storage roots of space tv"),
         "{why}"
     );
     let st = restore(&core, all(&preview)).await;
@@ -801,6 +811,8 @@ async fn only_what_belongs_in_it() {
         "superseded",
         "imported",
         "meta",
+        "transfer_totals",
+        "transfer_history",
     ];
     for t in tables {
         let n: u32 = conn
@@ -944,7 +956,7 @@ fn encrypted() -> MakeBackupRequest {
     MakeBackupRequest {
         encrypt: Some(true),
         passphrase: Some(PASSPHRASE.into()),
-        without_secrets: false,
+        ..MakeBackupRequest::default()
     }
 }
 
@@ -967,7 +979,7 @@ async fn an_encrypted_backup() {
         let req = MakeBackupRequest {
             encrypt: Some(true),
             passphrase,
-            without_secrets: false,
+            ..MakeBackupRequest::default()
         };
         let e = core.start_backup(req.clone()).unwrap_err();
         assert!(matches!(e, CoreError::InvalidRequest(_)), "{e:?}");
@@ -975,7 +987,12 @@ async fn an_encrypted_backup() {
     }
     let st = core.backups().await;
     assert!(st.files.is_empty());
-    assert!(st.error.unwrap().contains("at least 8 characters"));
+    assert!(
+        st.error
+            .unwrap()
+            .to_string()
+            .contains("at least 8 characters")
+    );
 
     let made = core.make_backup(false, encrypted()).await.unwrap();
     assert!(made.encrypted && made.name.ends_with("Z.zip.age"));
@@ -1093,9 +1110,9 @@ async fn rules_come_back_switched_off() {
     let far = root.path().join("far").to_string_lossy().into_owned();
     let far = json!({ "name": "Far", "savePath": far });
     core.create_rule(DEFAULT_SPACE, rule(&far)).await.unwrap();
+    let db = rusqlite::Connection::open(cfg.data_dir.join("automation.db")).unwrap();
+    db.busy_timeout(Duration::from_secs(10)).unwrap();
     {
-        let db = rusqlite::Connection::open(cfg.data_dir.join("automation.db")).unwrap();
-        db.busy_timeout(Duration::from_secs(10)).unwrap();
         for (candidate, torrent, state) in [
             ("here", one.id.as_str(), "active"),
             ("elsewhere", "00", "active"),
@@ -1111,7 +1128,28 @@ async fn rules_come_back_switched_off() {
             .unwrap();
         }
     }
-    let backup = back_up(&core).await;
+    let backup = loop {
+        // The rules are at work, and may have found out by now that this one isn't there.
+        let active = "UPDATE rule_items SET state = 'active' WHERE candidate_id = 'elsewhere'";
+        db.execute(active, []).unwrap();
+        let backup = back_up(&core).await;
+        let mut zip = zip::ZipArchive::new(backup.try_clone().unwrap()).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_reader(zip.by_name("rules.json").unwrap()).unwrap();
+        let mut items = saved
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|r| r["items"].as_array());
+        let is = json!("active");
+        if items.any(|i| {
+            i.iter()
+                .any(|i| i["candidateId"] == "elsewhere" && i["state"] == is)
+        }) {
+            break backup;
+        }
+    };
+    drop(db);
     core.shutdown().await.unwrap();
 
     let mut cfg = config(root.path(), "new");
@@ -1174,9 +1212,9 @@ async fn rules_come_back_switched_off() {
     let mut items: Vec<_> = rules[0]
         .items
         .iter()
-        .map(|i| (i.candidate_id.as_str(), i.error.as_deref()))
+        .map(|i| (i.candidate_id.as_str(), i.error.as_ref()))
         .collect();
-    items.sort_unstable();
+    items.sort_unstable_by_key(|i| i.0);
     assert_eq!(items, [("here", None), ("removed", None)]);
     // The space came with its rule.
     let tv = new.space_by_slug("tv").unwrap();
@@ -1258,14 +1296,6 @@ async fn without_passwords_and_passkeys() {
     core.set_settings(daily).await.unwrap();
     assert!(core.back_up_when_due(made.created_at + 1).await.unwrap());
     let file = core.open_backup(&made.name).await.unwrap();
-    let has = |file: &File, what: &str| {
-        let mut zip = zip::ZipArchive::new(file.try_clone().unwrap()).unwrap();
-        (0..zip.len()).any(|i| {
-            let mut bytes = Vec::new();
-            zip.by_index(i).unwrap().read_to_end(&mut bytes).unwrap();
-            bytes.windows(what.len()).any(|w| w == what.as_bytes())
-        })
-    };
     let whole = back_up(&core).await;
     for secret in SECRETS {
         assert!(has(&whole, secret), "the test looks for the wrong {secret}");
@@ -1313,5 +1343,412 @@ async fn without_passwords_and_passkeys() {
     let trackers = new.detail(&private).await.unwrap().trackers;
     let trackers = format!("{trackers:?}");
     assert!(!trackers.contains("LEFTOUT"), "{trackers}");
+    new.shutdown().await.unwrap();
+}
+
+/// The key of `meta` for how TVs know a server.
+const MEDIA_IDENTITY: &str = "media_identity";
+
+/// A server with one of everything that isn't a torrent or a setting. What would need another
+/// server is written to its database.
+async fn with_everything(root: &Path) -> Core {
+    let cfg = config(root, "data");
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let one = seed(&core, &cfg, "One").await;
+    let trashed = seed(&core, &cfg, "Trashed").await;
+    core.remove_with(&trashed, RemovedFiles::Trash)
+        .await
+        .unwrap();
+    let music = CreateSpaceRequest {
+        slug: "music".into(),
+        name: "Music".into(),
+        description: String::new(),
+        settings: SpaceSettings::default(),
+    };
+    let music = core.create_space(music).await.unwrap().id;
+    let login = ServerLogin::Basic {
+        username: "me".into(),
+        password: "login-pw-5ecret".into(),
+    };
+    core.save_login(music, "https://files.example", login)
+        .await
+        .unwrap();
+    let news = SaveNewsServer {
+        host: "news.example".into(),
+        username: "me".into(),
+        password: Some("news-pw-5ecret".into()),
+        ..SaveNewsServer::default()
+    };
+    core.add_news_server(news).await.unwrap();
+    let channel = json!({
+        "id": "films", "name": "Films", "selector": { "kind": "label", "label": "films" },
+    });
+    core.create_channel(DEFAULT_SPACE, serde_json::from_value(channel).unwrap())
+        .await
+        .unwrap();
+    let subscription = json!({
+        "name": "A friend", "url": "https://seedbox.example", "channel": "films",
+        "token": "subscription-5ecret", "trust": { "kind": "os" }, "enabled": false,
+    });
+    core.create_subscription(music, serde_json::from_value(subscription).unwrap())
+        .await
+        .unwrap();
+    let filter = SaveFilterRequest {
+        name: "Mine".into(),
+        filters: serde_json::from_value(json!({ "search": "one" })).unwrap(),
+    };
+    core.save_filter(music, "local", filter).await.unwrap();
+    let library = root.join("library");
+    std::fs::create_dir_all(&library).unwrap();
+    core.add_library_folder(&library.to_string_lossy())
+        .await
+        .unwrap();
+    core.shutdown().await.unwrap();
+
+    let db = rusqlite::Connection::open(cfg.data_dir.join("apitorrent.db")).unwrap();
+    let id = one.id.clone();
+    let media = json!([{
+        "id": "0123abcd", "name": "Living room", "url": "https://tv.example",
+        "token": "media-5ecret", "key": null,
+    }]);
+    let identity = json!({ "device": "11111111-2222-4333-8444-555555555555", "secret": "aa" });
+    for (key, value) in [
+        ("media_servers", media.to_string()),
+        (MEDIA_IDENTITY, identity.to_string()),
+        ("i2p_keys", "A".repeat(600)),
+        ("library_dedupe_totals", "[5000,3]".into()),
+    ] {
+        db.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            [key, &value],
+        )
+        .unwrap();
+    }
+    let record = json!({
+        "id": "f".repeat(40), "name": "One", "indexer": "Example",
+        "details": "https://tracker.example/5", "private": true, "size": 140_000,
+        "here": 140_000, "missing": [], "missingCount": 0, "foundAt": 5,
+        "obstacle": null, "added": false,
+    });
+    let AddSource::TorrentFile { data: file } = request("One").source else {
+        unreachable!()
+    };
+    let file = base64::engine::general_purpose::STANDARD
+        .decode(file)
+        .unwrap();
+    for table in ["cross_seed_searches", "cross_seed_compared"] {
+        let sql = format!("INSERT INTO {table} VALUES (1, ?1, 'what', 5)");
+        db.execute(&sql, [&id]).unwrap();
+    }
+    db.execute(
+        "INSERT INTO cross_seed_matches VALUES (1, ?1, 'm1', ?2, ?3)",
+        rusqlite::params![id, record.to_string(), file],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO file_reuse VALUES (?1, 0, ?2, 'a.mkv', 1, 100000)",
+        [&id, &*library.join("a.mkv").to_string_lossy()],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE transfer_totals SET since = 1000000, downloaded = 7000, uploaded = 8000",
+        [],
+    )
+    .unwrap();
+    // Ten hours ago: much older ones are cleared away.
+    db.execute(
+        "INSERT INTO transfer_history
+         SELECT 3600, space_id, (unixepoch() / 3600 - 10) * 3600, 70, 80 FROM transfer_totals",
+        [],
+    )
+    .unwrap();
+    add_downloads(&db, &cfg.download_dir);
+    drop(db);
+    Core::start(cfg).await.unwrap()
+}
+
+/// One that is half here, one whose half is gone, one that went on after the backup, and one
+/// that was done.
+fn add_downloads(db: &rusqlite::Connection, dir: &Path) {
+    let all = [
+        ("half.iso", false),
+        ("lost.iso", false),
+        ("later.iso", false),
+        ("done.iso", true),
+    ];
+    for (n, (name, done)) in all.into_iter().enumerate() {
+        let id = format!("{n}").repeat(16);
+        let part = dir.join(format!("{name}.{}.part", &id[..8]));
+        match name {
+            "lost.iso" => {}
+            "half.iso" => write(&part, &data(1000, 1)),
+            _ => write(&dir.join(name), &data(3000, 1)),
+        }
+        let file = if done { dir.join(name) } else { part };
+        let written = if done { 3000 } else { 1000 };
+        db.execute(
+            "INSERT INTO downloads (id, space_id, url, name, save_path, file, added_at,
+                 completed_at, paused, queue_position, login, saved)
+             VALUES (?1, 1, ?2, ?3, ?4, ?5, 5, ?6, ?7, ?8, ?9, ?10)",
+            rusqlite::params![
+                id,
+                format!("http://127.0.0.1:9/{name}"),
+                name,
+                dir.to_string_lossy(),
+                file.to_string_lossy(),
+                done.then_some(6),
+                !done,
+                i64::try_from(n).unwrap(),
+                (!done).then_some(r#"{"kind":"bearer","token":"download-5ecret"}"#),
+                json!({ "written": written, "total": 3000 }).to_string(),
+            ],
+        )
+        .unwrap();
+    }
+}
+
+/// Every row of a table, for comparing.
+fn rows(db: &rusqlite::Connection, table: &str, columns: &str) -> Vec<String> {
+    let mut q = db
+        .prepare(&format!("SELECT {columns} FROM {table}"))
+        .unwrap();
+    let n = q.column_count();
+    let read = q.query_map([], |r| {
+        let cells: Result<Vec<_>, _> = (0..n)
+            .map(|i| {
+                r.get::<_, rusqlite::types::Value>(i)
+                    .map(|v| format!("{v:?}"))
+            })
+            .collect();
+        cells.map(|c| c.join(" | "))
+    });
+    let mut all: Vec<String> = read.unwrap().map(Result::unwrap).collect();
+    all.sort_unstable();
+    all
+}
+
+/// Whatever else the server keeps comes back as it was, and restoring again changes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn everything_else_comes_back() {
+    let root = tempfile::tempdir().unwrap();
+    let core = with_everything(root.path()).await;
+    let with_trash = MakeBackupRequest {
+        include_trash: Some(true),
+        ..MakeBackupRequest::default()
+    };
+    let made = core.make_backup(false, with_trash).await.unwrap();
+    let whole = core.open_backup(&made.name).await.unwrap();
+    let usual = back_up(&core).await;
+    let key = core.channels(DEFAULT_SPACE).await.unwrap()[0]
+        .publisher_key
+        .clone();
+    core.shutdown().await.unwrap();
+
+    let new = Core::start(config(root.path(), "new")).await.unwrap();
+    let open = async |file: &File| {
+        let file = file.try_clone().unwrap();
+        new.read_backup(file).await.unwrap().preview.unwrap()
+    };
+    let usual = open(&usual).await;
+    assert!(
+        usual.more.iter().all(|m| m.kind != RestoreKind::Trash),
+        "only if it was asked for"
+    );
+    let preview = open(&whole).await;
+    let shown: Vec<(RestoreKind, u32, u32)> = preview
+        .more
+        .iter()
+        .map(|m| (m.kind, m.total, m.to_add))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (RestoreKind::Downloads, 4, 4),
+            (RestoreKind::UsenetServers, 1, 1),
+            (RestoreKind::ServerLogins, 1, 1),
+            (RestoreKind::MediaServers, 1, 1),
+            (RestoreKind::Channels, 1, 1),
+            (RestoreKind::Subscriptions, 1, 1),
+            (RestoreKind::Identities, 2, 2),
+            (RestoreKind::SavedFilters, 1, 1),
+            (RestoreKind::LibraryFolders, 1, 1),
+            (RestoreKind::TransferTotals, 3, 3),
+            (RestoreKind::CrossSeeds, 1, 1),
+            (RestoreKind::FileReuse, 1, 1),
+            (RestoreKind::Trash, 1, 1),
+        ]
+    );
+    assert_eq!(new.spaces().len(), 1, "a preview changes nothing");
+    let everything = |p: &RestorePreview| RestoreRequest {
+        downloads: true,
+        services: true,
+        extras: true,
+        trash: true,
+        ..all(p)
+    };
+    let st = restore(&new, everything(&preview)).await;
+    assert_eq!((st.added, st.error), (1, None));
+    for (kind, _, n) in shown {
+        let of: Vec<u32> = st
+            .more
+            .iter()
+            .filter(|m| m.kind == kind)
+            .map(|m| m.added)
+            .collect();
+        assert_eq!(of, [n], "{kind:?}: as the preview said");
+    }
+    let problems: Vec<&str> = st.problems.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(problems, ["lost.iso"], "{:?}", st.problems);
+    let channel = new.channels(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert_eq!(channel.publisher_key, key, "its subscribers still know it");
+
+    // Again, there is nothing to add.
+    let preview = open(&whole).await;
+    let left: Vec<_> = preview.more.iter().filter(|m| m.to_add > 0).collect();
+    assert!(left.is_empty(), "{left:?}");
+    let st = restore(&new, everything(&preview)).await;
+    assert_eq!((st.added, st.error), (0, None));
+    assert!(st.more.iter().all(|m| m.added == 0), "{:?}", st.more);
+    new.shutdown().await.unwrap();
+
+    let db = |name: &str| {
+        rusqlite::Connection::open(root.path().join(name).join("apitorrent.db")).unwrap()
+    };
+    let (old, new) = (db("data"), db("new"));
+    let meta = format!("meta WHERE key IN ('media_servers', 'i2p_keys', '{MEDIA_IDENTITY}')");
+    for (table, columns) in [
+        ("saved_filters", "space_id, user_id, name, filters"),
+        ("server_logins", "*"),
+        ("news_servers", "*"),
+        ("library_folders", "path"),
+        ("cross_seed_searches", "*"),
+        ("cross_seed_compared", "*"),
+        ("cross_seed_matches", "*"),
+        ("file_reuse", "*"),
+        ("transfer_totals", "space_id, since, downloaded, uploaded"),
+        ("transfer_history WHERE downloaded = 70", "*"),
+        (
+            "trash",
+            "space_id, name, reason, source, folders, files, file_count, bytes, done",
+        ),
+        (&*meta, "*"),
+        (
+            "downloads WHERE name IN ('half.iso', 'done.iso')",
+            "id, space_id, url, name, save_path, file, added_at, completed_at, paused, login",
+        ),
+        (
+            "downloads WHERE name IN ('half.iso')",
+            "json_extract(saved, '$.written')",
+        ),
+    ] {
+        let before = rows(&old, table, columns);
+        assert!(!before.is_empty(), "{table}");
+        assert_eq!(rows(&new, table, columns), before, "{table}");
+    }
+    let totals = rows(&new, "meta WHERE key = 'library_dedupe_totals'", "value");
+    assert_eq!(totals, [r#"Text("[5000,3]")"#]);
+    let get = |name: &str| {
+        let what = "paused, completed_at IS NULL, json_extract(saved, '$.written'), login IS NULL";
+        rows(&new, &format!("downloads WHERE name = '{name}'"), what)
+    };
+    assert_eq!(
+        get("lost.iso"),
+        ["Integer(1) | Integer(1) | Integer(0) | Integer(0)"]
+    );
+    assert!(get("later.iso")[0].starts_with("Integer(1) | Integer(0)"));
+}
+
+/// A copy without secrets has none of these either, and says what has to be entered again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn everything_else_without_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let core = with_everything(root.path()).await;
+    let without = MakeBackupRequest {
+        without_secrets: true,
+        include_trash: Some(true),
+        ..MakeBackupRequest::default()
+    };
+    let without = core.make_backup(false, without).await.unwrap();
+    let without = core.open_backup(&without.name).await.unwrap();
+    let whole = back_up(&core).await;
+    core.shutdown().await.unwrap();
+    for secret in [
+        "login-pw-5ecret",
+        "news-pw-5ecret",
+        "subscription-5ecret",
+        "media-5ecret",
+        "download-5ecret",
+        "11111111-2222-4333-8444-555555555555",
+        &"A".repeat(600),
+    ] {
+        assert!(has(&whole, secret), "the test looks for the wrong {secret}");
+        assert!(!has(&without, secret), "{secret} is in it");
+    }
+    let new = Core::start(config(root.path(), "new")).await.unwrap();
+    let preview = new.read_backup(without).await.unwrap().preview.unwrap();
+    let req = RestoreRequest {
+        services: true,
+        ..all(&preview)
+    };
+    let st = restore(&new, req).await;
+    assert_eq!(st.error, None);
+    let mut problems: Vec<&str> = st.problems.iter().map(|p| p.name.as_str()).collect();
+    problems.sort_unstable();
+    assert_eq!(problems, ["A friend", "Films", "news.example"]);
+    assert!(!new.news_servers().await.unwrap()[0].enabled);
+    new.shutdown().await.unwrap();
+}
+
+/// A backup from elsewhere can't make the server delete what isn't its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn odd_downloads_and_trash() {
+    let root = tempfile::tempdir().unwrap();
+    let core = with_everything(root.path()).await;
+    let made = MakeBackupRequest {
+        include_trash: Some(true),
+        ..MakeBackupRequest::default()
+    };
+    let made = core.make_backup(false, made).await.unwrap();
+    let backup = core.open_backup(&made.name).await.unwrap();
+    core.shutdown().await.unwrap();
+    let mine = root.path().join("downloads/mine/photo.jpg");
+    write(&mine, b"mine");
+    let path = mine.to_string_lossy();
+    let bad = format!(
+        "UPDATE downloads SET file = '{path}' WHERE name IN ('done.iso', 'half.iso');
+         UPDATE downloads SET id = '../../../../x' WHERE name = 'lost.iso';
+         UPDATE downloads SET save_path = 'etc' WHERE name = 'later.iso';
+         UPDATE trash SET files = json_replace(files,
+             '$[0].at', '{path}', '$[1].at', '{path}');"
+    );
+    let bad = tampered(&backup, root.path(), &bad);
+    let new = Core::start(config(root.path(), "new")).await.unwrap();
+    let preview = new.read_backup(bad).await.unwrap().preview.unwrap();
+    let of = |kind: RestoreKind| {
+        let m = preview.more.iter().find(|m| m.kind == kind).unwrap();
+        (m.total, m.to_add)
+    };
+    assert_eq!(of(RestoreKind::Downloads), (4, 1));
+    assert_eq!(of(RestoreKind::Trash), (1, 0));
+    let req = RestoreRequest {
+        downloads: true,
+        trash: true,
+        ..all(&preview)
+    };
+    let st = restore(&new, req).await;
+    // The three, the item in the trash, and `half.iso`, whose file isn't its own.
+    assert_eq!(
+        (st.problems.len(), st.error),
+        (5, None),
+        "{:?}",
+        st.problems
+    );
+    let there = new.downloads(None);
+    assert_eq!(there.len(), 1);
+    assert_eq!(there[0].name, "half.iso");
+    new.remove_download(DEFAULT_SPACE, &there[0].id, RemovedFiles::Delete)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
     new.shutdown().await.unwrap();
 }

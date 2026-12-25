@@ -1,6 +1,7 @@
 //! Connections to a client's remote control: from this machine, or from another one the
 //! client is on, so that one which listens only there can be reached too.
 
+use apitorrent_text::{Text, text};
 use std::sync::Arc;
 
 use tokio::net::TcpStream;
@@ -11,13 +12,24 @@ use crate::remote::{AskError, CONNECT_TIMEOUT};
 
 /// Why there is no connection.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum LineError {
     /// It is reached, and nothing listens there.
-    #[error("nothing answers")]
     NoAnswer,
-    #[error("{0}")]
-    Other(String),
+    Other(Text),
 }
+
+impl LineError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NoAnswer => text!("nothing answers"),
+            Self::Other(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(LineError);
 
 /// Where connections are made from.
 #[derive(Debug, Clone, Default)]
@@ -51,9 +63,12 @@ impl Line {
         match timeout(CONNECT_TIMEOUT, self.dial(to, given)).await {
             Ok(Ok(s)) => Ok(s),
             Ok(Err(LineError::NoAnswer)) => Err(AskError::NoAnswer(address.to_owned())),
-            Ok(Err(LineError::Other(why))) => Err(AskError::Other(format!("at {address}, {why}"))),
-            Err(_) => Err(AskError::Other(format!(
-                "at {address}, it can't be reached in time"
+            Ok(Err(LineError::Other(why))) => {
+                Err(AskError::Other(text!("at {address}, {why}", address, why)))
+            }
+            Err(_) => Err(AskError::Other(text!(
+                "at {address}, it can't be reached in time",
+                address
             ))),
         }
     }
@@ -71,7 +86,7 @@ impl Line {
         let Some(machine) = &self.0 else {
             return from_here(to).await;
         };
-        let failed = |e: MachineError| LineError::Other(e.to_string());
+        let failed = |e: MachineError| LineError::Other(Text::from(e));
         match (machine.dial(to).await, to) {
             (Ok(s), _) => Ok(s),
             (Err(MachineError::NothingListens(_)), _) => Err(LineError::NoAnswer),
@@ -94,7 +109,7 @@ async fn from_here(to: &Listener) -> Result<Box<dyn Stream>, LineError> {
     use std::io::ErrorKind::{ConnectionRefused, NotFound};
     let failed = |e: std::io::Error| match (e.kind(), to) {
         (ConnectionRefused, _) | (NotFound, Listener::Unix { .. }) => LineError::NoAnswer,
-        _ => LineError::Other(e.to_string()),
+        _ => LineError::Other(Text::from(e)),
     };
     match to {
         Listener::Tcp { host, port } => {
@@ -110,8 +125,9 @@ async fn from_here(to: &Listener) -> Result<Box<dyn Stream>, LineError> {
             Ok(Box::new(s.map_err(failed)?))
         }
         #[cfg(not(unix))]
-        Listener::Unix { path } => Err(LineError::Other(format!(
-            "it listens on {path}, a socket that can't be used on this system"
+        Listener::Unix { path } => Err(LineError::Other(text!(
+            "it listens on {path}, a socket that can't be used on this system",
+            path
         ))),
     }
 }

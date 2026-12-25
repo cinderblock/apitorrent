@@ -68,7 +68,7 @@ const refCfg = (cell: Cell): ClientConfig => ({
 });
 
 /** What apitorrent logs about moving a peer from uTP to TCP. */
-const MOVE_LOG = /a window seems to hold this uTP download back|tried TCP|no TCP connection; the peer stays|the open TCP connection failed/;
+const MOVE_LOG = /a window seems to hold this uTP download back|tried TCP|no TCP connection; the peer stays|the open TCP connection failed|a peer that moved to TCP closed/;
 
 export interface Ctx {
   host: Host;

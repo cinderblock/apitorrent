@@ -1,5 +1,6 @@
 //! Loading PEM certificates and keys, and what we need to know about a certificate.
 
+use apitorrent_text::{Text, text};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -117,9 +118,9 @@ pub fn pairing_code(spki_sha256: &[u8; 32]) -> String {
 pub fn read_pem_certificates(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>, TlsError> {
     let certs = CertificateDer::pem_slice_iter(pem)
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| TlsError::Pem(e.to_string()))?;
+        .map_err(|e| TlsError::Pem(Text::of(&e)))?;
     if certs.is_empty() {
-        return Err(TlsError::Pem("no CERTIFICATE blocks".into()));
+        return Err(TlsError::Pem(text!("no CERTIFICATE blocks")));
     }
     Ok(certs)
 }
@@ -136,19 +137,19 @@ pub struct LoadedCert {
 pub fn load_pem(chain_pem: &[u8], key_pem: &[u8]) -> Result<LoadedCert, TlsError> {
     let chain = CertificateDer::pem_slice_iter(chain_pem)
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| TlsError::Pem(format!("certificate chain: {e}")))?;
+        .map_err(|e| TlsError::Pem(text!("certificate chain"; e)))?;
     let Some(leaf) = chain.first() else {
-        return Err(TlsError::Pem(
-            "no CERTIFICATE block in the certificate file".into(),
-        ));
+        return Err(TlsError::Pem(text!(
+            "no CERTIFICATE block in the certificate file"
+        )));
     };
     let info = CertInfo::from_der(leaf)?;
     let key = PrivateKeyDer::from_pem_slice(key_pem)
-        .map_err(|e| TlsError::Pem(format!("private key: {e}")))?;
+        .map_err(|e| TlsError::Pem(text!("private key"; e)))?;
     let signing = crate::provider()
         .key_provider
         .load_private_key(key)
-        .map_err(|e| TlsError::Pem(format!("private key: {e}")))?;
+        .map_err(|e| TlsError::Pem(text!("private key"; e)))?;
     let certified = CertifiedKey::new(chain, signing);
     match certified.keys_match() {
         Ok(()) => {}

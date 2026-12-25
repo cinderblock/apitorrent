@@ -8,8 +8,8 @@
 .tr.drop-below::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 2px;
   background: var(--accent);
   pointer-events: none;
@@ -27,7 +27,7 @@
 .queue-drag-label {
   position: fixed;
   top: -100px;
-  left: 0;
+  inset-inline-start: 0;
   padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;

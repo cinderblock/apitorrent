@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 
+import { backArrow, forwardArrow } from "../i18n/direction";
 import { moveColumn, normalize, toggleColumn, type ColumnPrefs } from "../state/columns";
 
 interface ChooserColumn {
@@ -67,7 +68,7 @@ export function ColumnChooser({
               </label>
               <span className="column-moves">
                 <button type="button" aria-label={t`Move ${{ label: c.label }} left`} disabled={!shown || at === 0} onClick={() => onChange(moveColumn(columns, prefs, id, -1))}>
-                  ←
+                  {backArrow()}
                 </button>
                 <button
                   type="button"
@@ -75,7 +76,7 @@ export function ColumnChooser({
                   disabled={!shown || at === visible.length - 1}
                   onClick={() => onChange(moveColumn(columns, prefs, id, 1))}
                 >
-                  →
+                  {forwardArrow()}
                 </button>
               </span>
             </li>

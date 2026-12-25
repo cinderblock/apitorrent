@@ -3,6 +3,7 @@
 
 import { plural, t as tr } from "@lingui/core/macro";
 
+import { isolate } from "../i18n/direction";
 import type { DryRunVerdict } from "../api/generated/DryRunVerdict";
 import type { MatchMode } from "../api/generated/MatchMode";
 import type { RuleItemState } from "../api/generated/RuleItemState";
@@ -96,7 +97,7 @@ export function describeRule(r: RuleSpec): string {
   const parts = [r.keepLatest === 0 ? tr`Keeps every match` : tr`Keeps the latest ${{ keepLatest: r.keepLatest }}`];
   if (r.match.sources.length) parts.push(tr`from ${{ sources: r.match.sources.join(", ") }}`);
   if (r.label) parts.push(tr`label ${{ label: r.label }}`);
-  const tags = r.tags.join(", ");
+  const tags = r.tags.map(isolate).join(", ");
   if (tags) parts.push(plural({ count: r.tags.length }, { one: `tag ${tags}`, other: `tags ${tags}` }));
   if (r.keepLatest > 0) {
     parts.push(tr`older ones: ${{ superseded: describeSuperseded(r.superseded) }}`);

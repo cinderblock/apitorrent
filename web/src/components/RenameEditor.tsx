@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import { describeError } from "../auth/flow";
 import { renamedTo, splitPath, stemLength } from "./renameModel";
@@ -85,7 +86,7 @@ export function RenameEditor({ torrentId, path, folder = false, nameOnly = false
       </button>
       {error && (
         <p id={errorId} className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
     </form>

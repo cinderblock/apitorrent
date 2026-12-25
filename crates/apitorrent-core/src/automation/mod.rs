@@ -24,9 +24,11 @@ mod cleanup;
 pub(crate) mod db;
 pub mod matcher;
 mod plan;
-mod rules;
+pub(crate) mod rules;
+pub(crate) mod saved;
 pub mod version;
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -61,7 +63,9 @@ pub const MAX_METAINFO: usize = 16 * 1024 * 1024;
 /// The automation state a [`Core`] holds.
 pub(crate) struct Automation {
     db: Arc<Mutex<AutoDb>>,
-    key: ChannelKey,
+    /// Replaced only by the one in a backup, when there are no channels.
+    key: RwLock<ChannelKey>,
+    key_file: PathBuf,
     fetcher: RwLock<Option<Arc<dyn SourceFetcher>>>,
     /// Run a pass now.
     wake: Notify,
@@ -91,7 +95,7 @@ impl From<DbError> for CoreError {
             DbError::Sqlite(e) => CoreError::Database(e),
             DbError::Json(e) => CoreError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                format!("automation.db: {e}"),
+                text!("automation.db"; e),
             )),
         }
     }
@@ -101,10 +105,12 @@ impl Automation {
     /// Open `automation.db` and the channel key in `data_dir`.
     pub(crate) fn open(data_dir: &Path) -> Result<Self, CoreError> {
         let db = AutoDb::open(&data_dir.join("automation.db"))?;
-        let key = ChannelKey::load_or_create(&data_dir.join("automation").join("channel-key.p8"))?;
+        let key_file = data_dir.join("automation").join("channel-key.p8");
+        let key = RwLock::new(ChannelKey::load_or_create(&key_file)?);
         Ok(Self {
             db: Arc::new(Mutex::new(db)),
             key,
+            key_file,
             fetcher: RwLock::new(None),
             wake: Notify::new(),
             poll_wake: Notify::new(),
@@ -151,33 +157,33 @@ fn valid_slug(id: &str) -> bool {
 }
 
 /// A candidate's problems, if any.
-fn check_candidate(c: &ReleaseCandidate) -> Result<(), String> {
+fn check_candidate(c: &ReleaseCandidate) -> Result<(), Text> {
     if c.id.trim().is_empty() || c.id.len() > 512 {
-        return Err("`id` must be 1 to 512 characters".into());
+        return Err(text!("`id` must be 1 to 512 characters"));
     }
     if c.title.trim().is_empty() || c.title.len() > 1000 {
-        return Err("`title` must be 1 to 1000 characters".into());
+        return Err(text!("`title` must be 1 to 1000 characters"));
     }
     if c.version.as_ref().is_some_and(|v| v.len() > 200) {
-        return Err("`version` is longer than 200 characters".into());
+        return Err(text!("`version` is longer than 200 characters"));
     }
     if c.published.as_ref().is_some_and(|v| v.len() > 100) {
-        return Err("`published` is longer than 100 characters".into());
+        return Err(text!("`published` is longer than 100 characters"));
     }
     if let Some(m) = &c.links.magnet {
-        apitorrent_metainfo::Magnet::parse(m).map_err(|e| format!("`links.magnet`: {e}"))?;
+        apitorrent_metainfo::Magnet::parse(m).map_err(|e| text!("`links.magnet`"; e))?;
     }
     for (name, link) in [("torrent", &c.links.torrent), ("webseed", &c.links.webseed)] {
         if let Some(l) = link {
-            let u = url::Url::parse(l).map_err(|e| format!("`links.{name}`: {e}"))?;
+            let u = url::Url::parse(l).map_err(|e| text!("`links.{name}`", name; e))?;
             if !matches!(u.scheme(), "https" | "http") {
-                return Err(format!("`links.{name}` must be an http(s) URL"));
+                return Err(text!("`links.{name}` must be an http(s) URL", name));
             }
         }
     }
-    let meta = serde_json::to_vec(&c.metadata).map_err(|e| e.to_string())?;
+    let meta = serde_json::to_vec(&c.metadata).map_err(|e| Text::of(&e))?;
     if meta.len() > 16 * 1024 {
-        return Err("`metadata` is larger than 16 KiB".into());
+        return Err(text!("`metadata` is larger than 16 KiB"));
     }
     Ok(())
 }
@@ -217,7 +223,11 @@ impl Core {
 
     /// The instance's channel signing key (Ed25519, base64): what subscribers pin.
     pub fn channel_public_key(&self) -> String {
-        self.auto().key.public_base64()
+        self.auto()
+            .key
+            .read()
+            .expect("channel key lock poisoned")
+            .public_base64()
     }
 
     /// Store candidates from a source (`plugin:<id>`, or `channel:<id>` internally), for one
@@ -245,8 +255,9 @@ impl Core {
         candidates: Vec<(ReleaseCandidate, Option<Vec<u8>>)>,
     ) -> Result<SubmitCandidatesOutcome, CoreError> {
         if candidates.len() > MAX_SUBMISSION {
-            return Err(CoreError::InvalidRequest(format!(
-                "at most {MAX_SUBMISSION} candidates at a time"
+            return Err(CoreError::InvalidRequest(text!(
+                "at most {most} candidates at a time",
+                most = MAX_SUBMISSION
             )));
         }
         let mut outcome = SubmitCandidatesOutcome::default();
@@ -348,14 +359,14 @@ impl Core {
 
     /// A rule's save path: absolute as given, or under its space's download folder (where
     /// aliases are relative to, too).
-    fn rule_save_path(&self, space: SpaceId, p: Option<&str>) -> Result<Option<PathBuf>, String> {
+    fn rule_save_path(&self, space: SpaceId, p: Option<&str>) -> Result<Option<PathBuf>, Text> {
         let Some(p) = p.map(str::trim).filter(|p| !p.is_empty()) else {
             return Ok(None);
         };
         let path = Path::new(p);
         if path.is_absolute() {
             self.check_save_path(space, path)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| Text::of(&e))?;
             return Ok(Some(path.to_path_buf()));
         }
         let plain = path
@@ -363,9 +374,10 @@ impl Core {
             .all(|c| matches!(c, std::path::Component::Normal(_)))
             && !p.contains(':');
         if !plain {
-            return Err(format!(
-                "the save path `{p}` must be absolute, or relative to the download directory \
-                 with no `..`"
+            return Err(text!(
+                "the save path `{path}` must be absolute, or relative to the download directory \
+                 with no `..`",
+                path = p
             ));
         }
         Ok(Some(self.download_dir(space).join(path)))

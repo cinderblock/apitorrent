@@ -5,14 +5,18 @@
 //! A server admin (the instance's `admin` role) and the local owner act as `admin` in every
 //! space without a membership. An API token works only in the space it was made in.
 
+use apitorrent_text::{Text, text};
 use rusqlite::{OptionalExtension, params};
 
 use apitorrent_types::spaces::{SpaceId, SpaceMember, SpaceRole};
 
 use crate::{Auth, AuthError, ClientMeta, Credential, Principal, Result, Role, UserInfo, store};
 
-const ADMINS_ONLY: AuthError =
-    AuthError::Forbidden("only a server admin or the space's admins manage its members");
+fn admins_only() -> AuthError {
+    AuthError::Forbidden(text!(
+        "only a server admin or the space's admins manage its members"
+    ))
+}
 
 impl Principal {
     /// The instance's admin: every space, its members, new spaces, instance settings.
@@ -132,13 +136,13 @@ impl Auth {
     ) -> Result<()> {
         if !actor.server_admin() {
             if !self.manages_members(actor, space)? {
-                return Err(ADMINS_ONLY);
+                return Err(admins_only());
             }
             if !self.is_member(space, user_id)? {
                 return Err(AuthError::NotFound);
             }
             if role != SpaceRole::Admin {
-                self.not_last_admin(actor, space, user_id, "step down")?;
+                self.not_last_admin(actor, space, user_id, text!("you are this space's last admin; make someone else its admin before you step down"))?;
             }
         }
         let conn = self.db();
@@ -168,7 +172,7 @@ impl Auth {
         actor: &Principal,
         space: SpaceId,
         user_id: &str,
-        what: &str,
+        refusal: Text,
     ) -> Result<()> {
         if actor.server_admin() || actor.user.id != user_id {
             return Ok(());
@@ -181,9 +185,7 @@ impl Auth {
             |r| r.get(0),
         )?;
         if others == 0 {
-            return Err(AuthError::Conflict(format!(
-                "you are this space's last admin; make someone else its admin before you {what}"
-            )));
+            return Err(AuthError::Conflict(refusal));
         }
         Ok(())
     }
@@ -198,10 +200,17 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<()> {
         if !self.manages_members(actor, space)? {
-            return Err(ADMINS_ONLY);
+            return Err(admins_only());
         }
         if !actor.server_admin() {
-            self.not_last_admin(actor, space, user_id, "leave")?;
+            self.not_last_admin(
+                actor,
+                space,
+                user_id,
+                text!(
+                    "you are this space's last admin; make someone else its admin before you leave"
+                ),
+            )?;
         }
         let conn = self.db();
         let removed = conn.execute(

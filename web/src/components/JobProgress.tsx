@@ -80,7 +80,7 @@ export function JobProgress({ job }: { job: Job }) {
       </div>
       <div className="job-progress-line muted">
         <span>{label}…</span>
-        {current && <span className="job-progress-current">{current}</span>}
+        {current && <span className="job-progress-current" dir="auto">{current}</span>}
       </div>
     </div>
   );

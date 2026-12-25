@@ -6,6 +6,8 @@ use std::process::ExitCode;
 use apitorrent_client::ClientError;
 use apitorrent_types::ApiError;
 
+use crate::output::text;
+
 /// A failed command. The message is for a person; scripts go by the exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Problem {
@@ -37,13 +39,17 @@ impl Problem {
     /// What an answer that isn't a success means.
     pub(crate) fn from_answer(status: u16, body: &[u8]) -> Self {
         let Ok(ApiError { code, message }) = serde_json::from_slice(body) else {
-            return Self::Failed(format!(
-                "the server answered {status}, and not as apitorrent does: check the address"
+            return Self::Failed(say!(
+                "the server answered {status}, and not as apitorrent does: check the address",
+                status
             ));
         };
+        let message = text(&message);
         match (status, code.as_str()) {
-            (401, _) => Self::SignIn(format!(
-                "{message}. Sign in again with `apitorrent login ADDRESS`, or check the API token"
+            (401, _) => Self::SignIn(say!(
+                "{message}. Sign in again with `{command}`, or check the API token",
+                message,
+                command = "apitorrent login"
             )),
             (403, _) => Self::SignIn(message),
             (404, "not_found") => Self::NotFound(message),
@@ -65,12 +71,13 @@ impl fmt::Display for Problem {
 
 impl From<ClientError> for Problem {
     fn from(e: ClientError) -> Self {
+        let message = text(&e.text());
         match e {
-            ClientError::Url(m) => Self::Usage(m),
+            ClientError::Url(_) => Self::Usage(message),
             ClientError::Trust(_) | ClientError::PinMismatch(_) | ClientError::Connect(_) => {
-                Self::Unreachable(e.to_string())
+                Self::Unreachable(message)
             }
-            e => Self::Failed(e.to_string()),
+            _ => Self::Failed(message),
         }
     }
 }

@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import { AuthHeader } from "../auth/AuthHeader";
 import { readSetupToken } from "../auth/flow";
@@ -53,7 +54,7 @@ export function KeepNetworkView({ outcome }: { outcome: Outcome }) {
           ) : outcome === "kept" ? (
             <Trans>The change is kept. Use this address from now on. You may need to sign in here.</Trans>
           ) : (
-            <span className="error-text">{outcome.problem}</span>
+            <span className="error-text">{said(outcome.problem)}</span>
           )}
         </p>
         {outcome !== "asking" && (

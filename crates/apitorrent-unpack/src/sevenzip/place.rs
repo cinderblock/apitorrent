@@ -1,5 +1,6 @@
 //! Files of a 7z archive, read in place.
 
+use apitorrent_text::text;
 use std::io::{self, BufReader, Read};
 use std::sync::Arc;
 
@@ -163,9 +164,9 @@ fn key(properties: &[u8], password: &str) -> Result<Cipher, Error> {
     let rounds = first & 0x3f;
     // More only comes from someone who wants to keep this machine busy.
     if rounds > 24 {
-        return Err(Error::Unsupported(
-            "its password takes too long to check".to_owned(),
-        ));
+        return Err(Error::Unsupported(text!(
+            "its password takes too long to check"
+        )));
     }
     let password = Password::from(password);
     let mut hash = Sha256::new();

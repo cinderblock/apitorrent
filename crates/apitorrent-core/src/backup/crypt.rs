@@ -1,6 +1,7 @@
 //! Encrypting a backup with a passphrase, as an age file (<https://age-encryption.org/v1>): the
 //! `age` program opens one, too.
 
+use apitorrent_text::{Text, text};
 use std::io::{self, BufReader, Read, Seek as _, Write};
 
 use age::secrecy::SecretString;
@@ -23,15 +24,17 @@ pub(super) enum Locked {
     Broken(String),
 }
 
-pub(super) fn check(passphrase: &str) -> Result<(), String> {
+pub(super) fn check(passphrase: &str) -> Result<(), Text> {
     if passphrase.chars().count() < MIN_PASSPHRASE {
-        return Err(format!(
-            "a backup's passphrase needs at least {MIN_PASSPHRASE} characters"
+        return Err(text!(
+            "a backup's passphrase needs at least {least} characters",
+            least = MIN_PASSPHRASE
         ));
     }
     if passphrase.len() > MAX_PASSPHRASE {
-        return Err(format!(
-            "a backup's passphrase can be at most {MAX_PASSPHRASE} bytes"
+        return Err(text!(
+            "a backup's passphrase can be at most {most} bytes",
+            most = MAX_PASSPHRASE
         ));
     }
     Ok(())

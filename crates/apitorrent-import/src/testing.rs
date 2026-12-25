@@ -2,6 +2,7 @@
 
 #![allow(clippy::missing_panics_doc, reason = "tests are meant to")]
 
+use apitorrent_text::Text;
 use std::fmt::Debug;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -97,7 +98,7 @@ impl Folder {
             n => self.requests_left.store(n - 1, Ordering::Relaxed),
         }
         if self.lost.load(Ordering::Relaxed) {
-            return Err(MachineError::Lost("pulled the plug".to_owned()));
+            return Err(MachineError::Lost(Text::raw("pulled the plug")));
         }
         Ok(())
     }
@@ -112,7 +113,7 @@ fn failed(path: &str, e: &io::Error) -> MachineError {
     match e.kind() {
         ErrorKind::NotFound => MachineError::NotThere(path.to_owned()),
         ErrorKind::PermissionDenied => MachineError::NoAccess(path.to_owned()),
-        _ => MachineError::Other(e.to_string()),
+        _ => MachineError::Other(Text::raw(e)),
     }
 }
 
@@ -197,7 +198,7 @@ impl Machine for Folder {
             if bytes.len() > left {
                 self.lost.store(true, Ordering::Relaxed);
                 bytes.truncate(left);
-                let e = MachineError::Lost("pulled the plug".to_owned());
+                let e = MachineError::Lost(Text::raw("pulled the plug"));
                 return Ok(Box::new(io::Cursor::new(bytes).chain(Broken(Some(e)))) as Contents);
             }
             if left != usize::MAX {

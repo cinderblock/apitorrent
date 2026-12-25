@@ -5,6 +5,7 @@
 //! on the network, exactly like the daemon: everyone there must sign in, and plain HTTP on
 //! a LAN address needs a trusted reverse proxy or an explicit acceptance of the risk.
 
+use apitorrent_text::{Text, text};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -35,7 +36,7 @@ fn dht_port(peer_port: u16) -> u16 {
 pub struct LanStatus {
     pub listen: SocketAddr,
     /// Set when the listener failed (the port is taken, say).
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// While no user exists: the link that creates the first one. Open it from a browser
     /// on the network (or here).
     pub setup_link: Option<String>,
@@ -48,7 +49,7 @@ struct Lan {
     settings: LanSettings,
     pairing_code: Option<String>,
     stop: Option<oneshot::Sender<()>>,
-    error: Arc<Mutex<Option<String>>>,
+    error: Arc<Mutex<Option<Text>>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -83,11 +84,11 @@ impl LocalNode {
         default_data_dir: PathBuf,
         default_download_dir: PathBuf,
         web_ui: WebUi,
-    ) -> Result<Arc<Self>, String> {
+    ) -> Result<Arc<Self>, Text> {
         let data_dir = profile.data_dir.clone().unwrap_or(default_data_dir);
         let download_dir = profile.download_dir.clone().unwrap_or(default_download_dir);
         std::fs::create_dir_all(&data_dir)
-            .map_err(|e| format!("can't create {}: {e}", data_dir.display()))?;
+            .map_err(|e| text!("can't create {path}", path = data_dir.display(); e))?;
 
         let setup: Arc<Mutex<Option<SetupToken>>> = Arc::default();
         let hook = setup.clone();
@@ -111,8 +112,7 @@ impl LocalNode {
         config.on_setup_token = Some(Arc::new(move |t: &SetupToken| {
             *hook.lock().expect("not poisoned") = Some(t.clone());
         }));
-        let auth =
-            Auth::open(config).map_err(|e| format!("can't open the sign-in database: {e}"))?;
+        let auth = Auth::open(config).map_err(|e| text!("can't open the sign-in database"; e))?;
         let ticker = auth.clone();
         let housekeeping = tokio::spawn(async move {
             let mut every = tokio::time::interval(Duration::from_secs(30));
@@ -143,11 +143,11 @@ impl LocalNode {
         };
         apitorrent_core::ports::apply_discovery(&data_dir, &mut session).map_err(|e| {
             housekeeping.abort();
-            format!("couldn't read the discovery settings: {e}")
+            text!("couldn't read the discovery settings"; e)
         })?;
         apitorrent_core::ports::resolve(&data_dir, &mut session).map_err(|e| {
             housekeeping.abort();
-            format!("couldn't choose the peer port: {e}")
+            text!("couldn't choose the peer port"; e)
         })?;
         // Torrents keep files open; systemd's default soft limit (1,024) runs out first.
         match apitorrent_engine::filepool::raise_open_file_limit() {
@@ -165,7 +165,7 @@ impl LocalNode {
         .await
         .map_err(|e| {
             housekeeping.abort();
-            format!("the torrent engine couldn't start: {e}")
+            text!("the torrent engine couldn't start"; e)
         })?;
 
         #[cfg(any(windows, target_os = "macos"))]
@@ -210,7 +210,7 @@ impl LocalNode {
             .filter_map(|u| u.host_str().map(str::to_owned))
             .collect();
         public_hosts.push(settings.listen.ip().to_string());
-        let error: Arc<Mutex<Option<String>>> = Arc::default();
+        let error: Arc<Mutex<Option<Text>>> = Arc::default();
         let base_paths = match apitorrent_server::BasePaths::new(&public_urls) {
             Ok(p) => p,
             Err(e) => {
@@ -265,7 +265,7 @@ impl LocalNode {
             };
             if let Err(e) = result {
                 tracing::error!(error = %e, "the network listener stopped");
-                *failed.lock().expect("not poisoned") = Some(e.to_string());
+                *failed.lock().expect("not poisoned") = Some(e.text());
             }
         });
         self.set_lan(settings, pairing_code, error, Some(stop), task);
@@ -275,7 +275,7 @@ impl LocalNode {
         &self,
         settings: LanSettings,
         pairing_code: Option<String>,
-        error: Arc<Mutex<Option<String>>>,
+        error: Arc<Mutex<Option<Text>>>,
         stop: Option<oneshot::Sender<()>>,
         task: tokio::task::JoinHandle<()>,
     ) {
@@ -293,7 +293,7 @@ impl LocalNode {
         &self,
         settings: &LanSettings,
         public_hosts: &[String],
-    ) -> Result<TlsServe, String> {
+    ) -> Result<TlsServe, Text> {
         let mut names = vec![
             "localhost".to_owned(),
             "127.0.0.1".to_owned(),
@@ -308,7 +308,7 @@ impl LocalNode {
         names.dedup();
         let dir = self.data_dir.join("tls").join("self-signed");
         let loaded = apitorrent_tls::ensure_self_signed(&dir, &names, std::time::SystemTime::now())
-            .map_err(|e| format!("couldn't make a certificate: {e}"))?;
+            .map_err(|e| text!("couldn't make a certificate"; e))?;
         let store = apitorrent_tls::CertStore::new();
         store.install(loaded, apitorrent_tls::CertSource::SelfSigned);
         apitorrent_tls::spawn_self_signed_renewer(store.clone(), dir, names);

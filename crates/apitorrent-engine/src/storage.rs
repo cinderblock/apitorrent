@@ -13,6 +13,7 @@
 //! save directory, say, once it is complete). The torrent keeps reading and writing it
 //! there.
 
+use apitorrent_text::text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -161,7 +162,7 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
     ) -> io::Result<()> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "this storage can't replace files",
+            text!("this storage can't replace files"),
         ))
     }
 
@@ -339,6 +340,9 @@ pub struct FileStorage {
     foreign_parts: Vec<ForeignParts>,
     /// Placement changes run one at a time. Only its holder changes where a file is.
     moving: Mutex<()>,
+    /// Flushes run one at a time: a file counts as flushed from when its flush starts, so
+    /// another caller must wait for it to end.
+    flushing: Mutex<()>,
     /// Copies to other volumes stop (see [`Storage::stop_moves`]).
     stop_moves: AtomicBool,
     /// Files get their whole space before they are written.
@@ -399,6 +403,7 @@ impl FileStorage {
             reserves: false,
             cant_reserve: AtomicBool::new(false),
             stop_filling: AtomicBool::new(false),
+            flushing: Mutex::new(()),
         }
     }
 
@@ -722,7 +727,7 @@ impl FileStorage {
             if moves::taken(to) {
                 return Err(io::Error::new(
                     io::ErrorKind::AlreadyExists,
-                    format!("{} already exists", to.display()),
+                    text!("{path} already exists", path = to.display()),
                 ));
             }
             if self.layout.files()[file].length == 0 {
@@ -1043,7 +1048,7 @@ impl Storage for FileStorage {
                 None => {
                     return Err(io::Error::new(
                         io::ErrorKind::NotFound,
-                        format!("{} does not exist", path().display()),
+                        text!("{path} does not exist", path = path().display()),
                     ));
                 }
             }
@@ -1268,7 +1273,7 @@ impl Storage for FileStorage {
         let slot = self
             .files
             .get(file)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))?;
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, text!("no such file")))?;
         let placement = slot
             .placement
             .read()
@@ -1277,7 +1282,7 @@ impl Storage for FileStorage {
         if placement != Placement::Save || self.layout.files()[file].pad {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "only a file in the save directory can be relocated",
+                text!("only a file in the save directory can be relocated"),
             ));
         }
         self.shift(file, &long_path(to), None)
@@ -1288,7 +1293,7 @@ impl Storage for FileStorage {
         let slot = self
             .files
             .get(file)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))?;
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, text!("no such file")))?;
         let (save, held) = (long_path(save), long_path(held));
         let mut spot = slot.placement.write().expect("placement lock poisoned");
         if spot.placement == Placement::Save && !self.layout.files()[file].pad {
@@ -1409,12 +1414,14 @@ impl Storage for FileStorage {
     }
 
     fn sync(&self) -> io::Result<()> {
+        let _one = self.flushing.lock().expect("flush lock poisoned");
         let all: Vec<usize> = (0..self.files.len()).collect();
         self.flush(&all)?;
         self.parts.sync()
     }
 
     fn sync_files(&self, files: &[usize]) -> io::Result<()> {
+        let _one = self.flushing.lock().expect("flush lock poisoned");
         let parts = files.iter().any(|&i| {
             self.files[i]
                 .placement
@@ -1449,7 +1456,7 @@ impl Storage for FileStorage {
         let slot = self
             .files
             .get(file)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))?;
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, text!("no such file")))?;
         // Every read and write of the file holds the placement lock for reading, so holding
         // it for writing keeps them all out; the unshare lock keeps out a write that is
         // breaking a link.
@@ -1457,7 +1464,7 @@ impl Storage for FileStorage {
         if spot.placement != Placement::Save {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "the file isn't in the save directory",
+                text!("the file isn't in the save directory"),
             ));
         }
         let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
@@ -1480,7 +1487,7 @@ impl Storage for FileStorage {
         if spot.placement != Placement::Save || self.layout.files()[file].pad {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "only a file in the save directory can be adopted",
+                text!("only a file in the save directory can be adopted"),
             ));
         }
         let _one_writer = self.files[file]
@@ -1509,7 +1516,7 @@ impl Storage for FileStorage {
         } else {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                "neither a link nor a clone works here, and copies are off",
+                text!("neither a link nor a clone works here, and copies are off"),
             ));
         };
         if let Err(e) = std::fs::rename(&tmp, path) {

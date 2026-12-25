@@ -25,10 +25,12 @@ mod limit;
 mod links;
 mod password;
 mod registration;
+pub mod saved_access;
 mod secret;
 mod spaces;
 mod store;
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 use std::fmt;
 use std::net::IpAddr;
@@ -427,23 +429,31 @@ fn build_rps(name: &str, public_urls: &[Url]) -> Result<Vec<Rp>> {
         let host = match url.host() {
             Some(url::Host::Domain(d)) => d.to_ascii_lowercase(),
             Some(_) => {
-                return Err(AuthError::InvalidRequest(format!(
-                    "{url}: an IP address can't be a passkey relying party; use a host name"
+                return Err(AuthError::InvalidRequest(text!(
+                    "{url}: an IP address can't be a passkey relying party; use a host name",
+                    url = url.as_str()
                 )));
             }
-            None => return Err(AuthError::InvalidRequest(format!("{url}: no host"))),
+            None => {
+                return Err(AuthError::InvalidRequest(text!(
+                    "{url}: no host",
+                    url = url.as_str()
+                )));
+            }
         };
         if host == "localhost" {
             continue;
         }
         if url.scheme() != "https" {
-            return Err(AuthError::InvalidRequest(format!(
-                "{url}: public URLs must be https; browsers only allow passkeys on secure origins"
+            return Err(AuthError::InvalidRequest(text!(
+                "{url}: public URLs must be https; browsers only allow passkeys on secure origins",
+                url = url.as_str()
             )));
         }
         if rps.iter().any(|r| r.id == host) {
-            return Err(AuthError::InvalidRequest(format!(
-                "{url}: host listed twice"
+            return Err(AuthError::InvalidRequest(text!(
+                "{url}: host listed twice",
+                url = url.as_str()
             )));
         }
         let origin = Url::parse(&url.origin().ascii_serialization()).map_err(internal)?;
@@ -476,29 +486,28 @@ fn normalize_username(name: &str) -> Result<String> {
     if ok {
         Ok(n)
     } else {
-        Err(AuthError::InvalidRequest(
+        Err(AuthError::InvalidRequest(text!(
             "usernames are 1 to 64 lowercase letters, digits, '.', '_' or '-', starting with a \
              letter or digit"
-                .to_owned(),
-        ))
+        )))
     }
 }
 
 /// A label for display: trimmed, 1 to 64 characters, no control characters.
-fn clean_label(label: &str, what: &str) -> Result<String> {
+fn clean_label(label: &str) -> Result<String> {
     let l = label.trim();
     if l.is_empty() || l.chars().count() > 64 || l.chars().any(char::is_control) {
-        return Err(AuthError::InvalidRequest(format!(
-            "{what} must be 1 to 64 characters without control characters"
+        return Err(AuthError::InvalidRequest(text!(
+            "a name must be 1 to 64 characters without control characters"
         )));
     }
     Ok(l.to_owned())
 }
 
-fn optional_label(label: Option<&str>, default: &str, what: &str) -> Result<String> {
+fn optional_label(label: Option<&str>, default: &str) -> Result<String> {
     match label.map(str::trim) {
         None | Some("") => Ok(default.to_owned()),
-        Some(l) => clean_label(l, what),
+        Some(l) => clean_label(l),
     }
 }
 
@@ -533,7 +542,7 @@ fn authentication_options(rcr: &RequestChallengeResponse) -> Result<Value> {
 
 fn parse<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
     serde_json::from_value(v.clone())
-        .map_err(|e| AuthError::InvalidRequest(format!("malformed credential: {e}")))
+        .map_err(|e| AuthError::InvalidRequest(text!("malformed credential"; e)))
 }
 
 fn load_user(conn: &Connection, id: &str) -> Result<UserRow> {
@@ -545,10 +554,10 @@ fn load_user(conn: &Connection, id: &str) -> Result<UserRow> {
 fn account_session(p: &Principal) -> Result<&SessionCredential> {
     match p.session() {
         Some(s) if !s.pending_second_factor => Ok(s),
-        Some(_) => Err(AuthError::Forbidden("finish signing in first")),
-        None => Err(AuthError::Forbidden(
-            "account changes need a signed-in browser session, not an API token",
-        )),
+        Some(_) => Err(AuthError::Forbidden(text!("finish signing in first"))),
+        None => Err(AuthError::Forbidden(text!(
+            "account changes need a signed-in browser session, not an API token"
+        ))),
     }
 }
 
@@ -635,9 +644,10 @@ impl Auth {
     fn rp(&self, host: &str) -> Result<&Rp> {
         let host = host_without_port(host);
         self.inner.rps.iter().find(|r| r.id == host).ok_or_else(|| {
-            AuthError::Unavailable(format!(
+            AuthError::Unavailable(text!(
                 "passkeys aren't available on {host}; open this page through localhost or \
-                     the configured public URL"
+                     the configured public URL",
+                host
             ))
         })
     }
@@ -815,12 +825,12 @@ impl Auth {
             .expect("ceremony lock")
             .remove(id)
             .ok_or_else(|| {
-                AuthError::InvalidRequest("unknown or expired ceremony; start again".into())
+                AuthError::InvalidRequest(text!("unknown or expired ceremony; start again"))
             })?;
         if c.expires_at <= now || c.rp_id != rp_id {
-            return Err(AuthError::InvalidRequest(
-                "unknown or expired ceremony; start again".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "unknown or expired ceremony; start again"
+            )));
         }
         Ok(c.pending)
     }
@@ -1040,7 +1050,7 @@ impl Auth {
         let generation = self.check_setup_token(token, meta)?;
         let rp = self.rp(host)?;
         let username = normalize_username(username)?;
-        let display_name = optional_label(display_name, &username, "display names")?;
+        let display_name = optional_label(display_name, &username)?;
         let user_id = Uuid::new_v4();
         let (ccr, reg) = rp
             .webauthn
@@ -1081,9 +1091,9 @@ impl Auth {
             generation,
         } = self.take_ceremony(ceremony_id, &rp.id)?
         else {
-            return Err(AuthError::InvalidRequest("not a setup ceremony".into()));
+            return Err(AuthError::InvalidRequest(text!("not a setup ceremony")));
         };
-        let name = optional_label(passkey_name, "Passkey", "passkey names")?;
+        let name = optional_label(passkey_name, "Passkey")?;
         let cred: RegisterPublicKeyCredential = parse(credential)?;
         let passkey = rp
             .webauthn
@@ -1149,14 +1159,14 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<NewSession> {
         if self.inner.password_mode != PasswordMode::Fallback {
-            return Err(AuthError::Unavailable(
-                "password sign-in is disabled on this instance".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "password sign-in is disabled on this instance"
+            )));
         }
         self.limit_address(meta)?;
         let generation = self.check_setup_token(token, meta)?;
         let username = normalize_username(username)?;
-        let display_name = optional_label(display_name, &username, "display names")?;
+        let display_name = optional_label(display_name, &username)?;
         let hash = self.hash_password(password)?;
         let user = UserRow {
             id: Uuid::new_v4().to_string(),
@@ -1221,7 +1231,7 @@ impl Auth {
         self.limit_address(meta)?;
         let rp = self.rp(host)?;
         let Pending::Login { auth } = self.take_ceremony(ceremony_id, &rp.id)? else {
-            return Err(AuthError::InvalidRequest("not a login ceremony".into()));
+            return Err(AuthError::InvalidRequest(text!("not a login ceremony")));
         };
         let cred: PublicKeyCredential = parse(credential)?;
         let (user_id, cred_id) = rp
@@ -1285,9 +1295,9 @@ impl Auth {
         replaces: Option<&Principal>,
     ) -> Result<NewSession> {
         if self.inner.password_mode != PasswordMode::Fallback {
-            return Err(AuthError::Unavailable(
-                "password sign-in is disabled on this instance".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "password sign-in is disabled on this instance"
+            )));
         }
         self.limit_address(meta)?;
         // An invalid name still costs a hash, so timing doesn't tell them apart.
@@ -1333,7 +1343,7 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<NewSession> {
         if !p.pending_second_factor() {
-            return Err(AuthError::Forbidden("no second factor is pending"));
+            return Err(AuthError::Forbidden(text!("no second factor is pending")));
         }
         self.limit_address(meta)?;
         let account = limit::account_key(&p.user.name);
@@ -1383,9 +1393,9 @@ impl Auth {
         let rp = self.rp(host)?;
         let rows = store::passkeys_for_user(&self.db(), &p.user.id, Some(&rp.id))?;
         if rows.is_empty() {
-            return Err(AuthError::Unavailable(
-                "you have no passkey for this host".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "you have no passkey for this host"
+            )));
         }
         let passkeys = rows
             .iter()
@@ -1421,14 +1431,14 @@ impl Auth {
         let s = account_session(p)?;
         let rp = self.rp(host)?;
         let Pending::Reauth { auth, session } = self.take_ceremony(ceremony_id, &rp.id)? else {
-            return Err(AuthError::InvalidRequest(
-                "not a re-authentication ceremony".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "not a re-authentication ceremony"
+            )));
         };
         if !secret::digests_equal(&session, &s.hash) {
-            return Err(AuthError::InvalidRequest(
-                "that ceremony belongs to another session".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "that ceremony belongs to another session"
+            )));
         }
         let cred: PublicKeyCredential = parse(credential)?;
         let result = rp
@@ -1463,9 +1473,9 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<NewSession> {
         if self.inner.password_mode != PasswordMode::Fallback {
-            return Err(AuthError::Unavailable(
-                "re-authenticate with your passkey".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "re-authenticate with your passkey"
+            )));
         }
         self.limit_address(meta)?;
         let s = account_session(p)?;
@@ -1535,21 +1545,21 @@ impl Auth {
         let s = self.recent_session(p)?;
         let rp = self.rp(host)?;
         let Pending::AddPasskey { reg, session } = self.take_ceremony(ceremony_id, &rp.id)? else {
-            return Err(AuthError::InvalidRequest(
-                "not a registration ceremony".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "not a registration ceremony"
+            )));
         };
         if !secret::digests_equal(&session, &s.hash) {
-            return Err(AuthError::InvalidRequest(
-                "that ceremony belongs to another session".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "that ceremony belongs to another session"
+            )));
         }
-        let name = optional_label(name, "Passkey", "passkey names")?;
+        let name = optional_label(name, "Passkey")?;
         let cred: RegisterPublicKeyCredential = parse(credential)?;
         let passkey = rp
             .webauthn
             .finish_passkey_registration(&cred, &reg)
-            .map_err(|e| AuthError::InvalidRequest(format!("registration failed: {e}")))?;
+            .map_err(|e| AuthError::InvalidRequest(text!("registration failed"; e)))?;
         let now = self.now();
         let row = PasskeyRow {
             id: secret::public_id(),
@@ -1566,9 +1576,9 @@ impl Auth {
             Err(rusqlite::Error::SqliteFailure(e, _))
                 if e.code == rusqlite::ErrorCode::ConstraintViolation =>
             {
-                return Err(AuthError::Conflict(
-                    "that passkey is already registered".into(),
-                ));
+                return Err(AuthError::Conflict(text!(
+                    "that passkey is already registered"
+                )));
             }
             Err(e) => return Err(e.into()),
         }
@@ -1578,7 +1588,7 @@ impl Auth {
 
     pub fn rename_passkey(&self, p: &Principal, id: &str, name: &str) -> Result<()> {
         account_session(p)?;
-        let name = clean_label(name, "passkey names")?;
+        let name = clean_label(name)?;
         if store::rename_passkey(&self.db(), &p.user.id, id, &name)? {
             Ok(())
         } else {
@@ -1597,9 +1607,9 @@ impl Auth {
         let password_signs_in =
             user.password_hash.is_some() && self.inner.password_mode == PasswordMode::Fallback;
         if all.len() == 1 && !password_signs_in {
-            return Err(AuthError::Conflict(
-                "that is your only way to sign in; add another passkey first".into(),
-            ));
+            return Err(AuthError::Conflict(text!(
+                "that is your only way to sign in; add another passkey first"
+            )));
         }
         store::delete_passkey(&conn, &p.user.id, id)?;
         self.log_with(&conn, "passkey_removed", Some(&p.user.id), meta, id);
@@ -1610,9 +1620,9 @@ impl Auth {
 
     pub fn set_password(&self, p: &Principal, password: &str, meta: &ClientMeta) -> Result<()> {
         if self.inner.password_mode == PasswordMode::Off {
-            return Err(AuthError::Unavailable(
-                "passwords are disabled on this instance".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "passwords are disabled on this instance"
+            )));
         }
         self.recent_session(p)?;
         let hash = self.hash_password(password)?;
@@ -1626,9 +1636,9 @@ impl Auth {
         self.recent_session(p)?;
         let conn = self.db();
         if store::passkeys_for_user(&conn, &p.user.id, None)?.is_empty() {
-            return Err(AuthError::Conflict(
-                "your password is your only way to sign in; add a passkey first".into(),
-            ));
+            return Err(AuthError::Conflict(text!(
+                "your password is your only way to sign in; add a passkey first"
+            )));
         }
         store::set_password_hash(&conn, &p.user.id, None)?;
         self.log_with(&conn, "password_removed", Some(&p.user.id), meta, "");
@@ -1667,14 +1677,14 @@ impl Auth {
         if !p.device_may_manage_account() {
             self.recent_session(p)?;
         }
-        let name = clean_label(&req.name, "token names")?;
+        let name = clean_label(&req.name)?;
         if req
             .expires_in_days
             .is_some_and(|d| !(1..=3650).contains(&d))
         {
-            return Err(AuthError::InvalidRequest(
-                "tokens expire after 1 to 3650 days, or never".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "tokens expire after 1 to 3650 days, or never"
+            )));
         }
         let now = self.now();
         let token = format!("{TOKEN_PREFIX}{}", secret::token256());

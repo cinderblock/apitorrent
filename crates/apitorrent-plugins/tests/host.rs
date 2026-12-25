@@ -11,6 +11,7 @@ use apitorrent_plugin_api::{
     PluginStatus,
 };
 use apitorrent_types::TorrentState;
+use apitorrent_types::plugins::InstallPluginResponse;
 
 use common::{FakeApp, bundle, call, host, manifest, probe, probe_route, run, serve, wait_status};
 
@@ -36,6 +37,15 @@ fn attempt(body: &str) -> String {
     format!(
         "try {{ {body}; return {{ ok: true }}; }} catch (e) {{ return {{ ok: false, name: e.name, message: String(e.message) }}; }}"
     )
+}
+
+fn asks_for(r: &InstallPluginResponse) -> Vec<String> {
+    let pending = r.plugin.pending.as_ref().unwrap();
+    pending
+        .new_capabilities
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -371,7 +381,7 @@ async fn the_watchdog_stops_a_runaway_plugin() {
     wait_status(&h, "spinner", PluginStatus::Failed).await;
     let info = h.get("spinner").unwrap();
     let error = info.error.unwrap();
-    assert!(error.contains("watchdog"), "{error}");
+    assert!(error.to_string().contains("watchdog"), "{error}");
     let logs = h.logs("spinner", 1, None).unwrap();
     assert!(
         logs.iter()
@@ -394,6 +404,7 @@ async fn the_watchdog_stops_a_runaway_plugin() {
             .unwrap()
             .error
             .unwrap()
+            .to_string()
             .contains("watchdog")
     );
 
@@ -446,7 +457,7 @@ async fn memory_limits_hold() {
     wait_status(&h, "hog", PluginStatus::Failed).await;
     let error = h.get("hog").unwrap().error.unwrap();
     assert!(
-        error.contains("memory") || error.contains("watchdog"),
+        error.to_string().contains("memory") || error.to_string().contains("watchdog"),
         "{error}"
     );
     // Other plugins carry on.
@@ -589,7 +600,7 @@ async fn install_approve_and_upgrade() {
     assert!(r.needs_approval);
     assert_eq!(r.plugin.status, PluginStatus::AwaitingApproval);
     assert_eq!(
-        r.plugin.pending.as_ref().unwrap().new_capabilities,
+        asks_for(&r),
         [
             "serve GET /probe under its API path",
             "serve POST /probe under its API path"
@@ -641,7 +652,7 @@ async fn install_approve_and_upgrade() {
     assert!(r.needs_approval);
     assert_eq!(r.plugin.status, PluginStatus::Running);
     assert_eq!(
-        r.plugin.pending.as_ref().unwrap().new_capabilities,
+        asks_for(&r),
         ["connect to https://*.example.org", "store its own data"]
     );
     assert_eq!(probe(&h, "upg").await["version"], "1.1.0");
@@ -816,6 +827,7 @@ async fn errors_are_logged_not_fatal() {
             .unwrap()
             .error
             .unwrap()
+            .to_string()
             .contains("no config")
     );
 }
@@ -1026,7 +1038,7 @@ async fn secrets_in_lists_stay_with_the_plugin() {
     ] {
         assert!(matches!(
             set(json!({ "servers": [bad] })).await,
-            Err(PluginError::InvalidRequest(m)) if m.contains("isn't there any more")
+            Err(PluginError::InvalidRequest(m)) if m.to_string().contains("isn't there any more")
         ));
     }
 
@@ -1038,4 +1050,38 @@ async fn secrets_in_lists_stay_with_the_plugin() {
         assert!(!logs.contains(secret), "{secret}: {logs}");
     }
     assert!(!format!("{failed:?}").contains("tok-tok"), "{failed:?}");
+}
+
+/// A plugin moves to another server with what it stored, and runs there only once approved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_from_a_backup() {
+    let caps = || PluginCapabilities {
+        kv: true,
+        ..probe_caps()
+    };
+    let count = "const n = (await api.kv.get('n') ?? 0) + 1; await api.kv.set('n', n); return n;";
+    let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let h = host(old.path(), FakeApp::new());
+    run(&h, probing("counter", caps(), count)).await;
+    assert_eq!(probe(&h, "counter").await, 1);
+    assert_eq!(probe(&h, "counter").await, 2);
+    let saved = h.backup().unwrap().remove(0);
+    assert_eq!(saved.data.len(), 1);
+
+    let h = host(new.path(), FakeApp::new());
+    let there = h.install(saved.bundle.unwrap()).await.unwrap();
+    assert!(there.needs_approval);
+    let restore = || h.restore_data("counter".into(), saved.data[0].clone());
+    assert!(restore().await.unwrap());
+    assert_eq!(
+        h.get("counter").unwrap().status,
+        PluginStatus::AwaitingApproval
+    );
+    h.approve("counter".into(), "1.0.0".into()).await.unwrap();
+    h.set_enabled("counter".into(), true).await.unwrap();
+    wait_status(&h, "counter", PluginStatus::Running).await;
+    assert_eq!(probe(&h, "counter").await, 3);
+    // It has data of its own now, which stays.
+    assert!(!restore().await.unwrap());
+    assert_eq!(probe(&h, "counter").await, 4);
 }

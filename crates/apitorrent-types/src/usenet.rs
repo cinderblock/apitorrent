@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -27,7 +28,7 @@ pub struct NewsServer {
     pub priority: u32,
     pub enabled: bool,
     /// Why it isn't used right now.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// `POST /news-servers` and `PUT /news-servers/{id}`.
@@ -93,7 +94,7 @@ pub struct TestNewsServer {
 #[ts(export)]
 pub struct NewsServerTest {
     /// Why it doesn't work. `null` when it does.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// What happens to posts once they are downloaded. They are always checked and repaired when

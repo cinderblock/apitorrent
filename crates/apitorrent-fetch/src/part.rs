@@ -1,5 +1,6 @@
 //! The unfinished file.
 
+use apitorrent_text::text;
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -93,7 +94,7 @@ pub fn settle(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        format!("there are too many files called {name:?}"),
+        text!("there are too many files called \"{name}\"", name),
     ))
 }
 

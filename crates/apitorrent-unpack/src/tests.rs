@@ -2,6 +2,7 @@
 
 mod place;
 
+use apitorrent_text::Text;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,11 +33,11 @@ impl Watch for Meter {
         self.done.store(done, Relaxed);
     }
 
-    fn room(&self, more: u64) -> Result<(), String> {
+    fn room(&self, more: u64) -> Result<(), Text> {
         if more <= self.room {
             Ok(())
         } else {
-            Err("the disk is too full".to_owned())
+            Err(Text::raw("the disk is too full"))
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Creating torrents: v1, v2 or hybrid.
 
+use apitorrent_text::{Text, text};
 use std::io::{self, Read};
 
 use apitorrent_bencode::OwnedValue;
@@ -41,18 +42,29 @@ impl FileSource {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum CreateError {
-    #[error("no files")]
     NoFiles,
-    #[error("piece length must be a power of two of at least 16 KiB")]
     BadPieceLength,
-    #[error("every file in a multi-file torrent needs a path")]
     MissingPath,
-    #[error("`{0}` was shorter than its declared length")]
     ShortRead(String),
-    #[error("reading input: {0}")]
     Io(#[from] io::Error),
 }
+
+impl CreateError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NoFiles => text!("no files"),
+            Self::BadPieceLength => text!("piece length must be a power of two of at least 16 KiB"),
+            Self::MissingPath => text!("every file in a multi-file torrent needs a path"),
+            Self::ShortRead(file) => text!("`{file}` was shorter than its declared length", file),
+            Self::Io(why) => text!("couldn't read the files"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(CreateError);
 
 /// Builds a `.torrent` file.
 #[derive(Debug)]

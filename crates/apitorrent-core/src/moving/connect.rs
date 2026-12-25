@@ -1,5 +1,6 @@
 //! Signing in to other machines, and staying signed in for a move.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
@@ -46,8 +47,17 @@ impl fmt::Debug for Connection {
 
 /// Why there is no connection.
 #[derive(Debug, thiserror::Error)]
-#[error(transparent)]
+#[error("{}", self.text())]
 pub(crate) struct NoConnection(ConnectError);
+
+impl NoConnection {
+    /// What to tell a person.
+    pub(crate) fn text(&self) -> Text {
+        self.0.text()
+    }
+}
+
+apitorrent_text::told!(NoConnection);
 
 impl NoConnection {
     /// Whether trying again by itself makes sense.
@@ -121,9 +131,9 @@ fn cleaned(m: &RemoteMachine) -> Result<RemoteMachine, CoreError> {
     let username = m.username.trim();
     let bad = |s: &str| s.is_empty() || s.contains(|c: char| c.is_whitespace() || c.is_control());
     if bad(host) || bad(username) || m.port == 0 {
-        return Err(CoreError::InvalidRequest(
-            "give the machine's address, a port, and a username there".into(),
-        ));
+        return Err(CoreError::InvalidRequest(text!(
+            "give the machine's address, a port, and a username there"
+        )));
     }
     Ok(RemoteMachine {
         host: host.to_owned(),
@@ -144,7 +154,7 @@ impl Core {
         let login = match req.password {
             Some(password) => Login::Password(password),
             None => Login::Key(self.stored_key(space, &target).await?.ok_or_else(|| {
-                CoreError::InvalidRequest("give a password, or make a key first".into())
+                CoreError::InvalidRequest(text!("give a password, or make a key first"))
             })?),
         };
         let known = req.fingerprint;
@@ -152,7 +162,7 @@ impl Core {
             match apitorrent_ssh::connect(&ssh_target(&target), known.as_deref(), &login).await {
                 Ok(ssh) => ssh,
                 Err(e) => {
-                    let message = e.to_string();
+                    let message = e.text();
                     return Ok(match e {
                         ConnectError::NewHost { fingerprint } => {
                             ConnectMachineAnswer::NewHost { fingerprint }
@@ -220,19 +230,25 @@ impl Core {
             .expect("connections lock poisoned");
         let one = all.get(id).filter(|c| c.space == space);
         one.cloned().ok_or_else(|| {
-            CoreError::InvalidRequest(
-                "apitorrent isn't signed in to that machine any more. Sign in again".into(),
-            )
+            CoreError::InvalidRequest(text!(
+                "apitorrent isn't signed in to that machine any more. Sign in again"
+            ))
         })
     }
 
     /// Where the clients there are read and asked.
     pub(crate) async fn host_of(&self, connection: &Connection) -> Result<Host, CoreError> {
-        let failed = |e: String| CoreError::InvalidRequest(format!("{}: {e}", connection.target));
+        let failed = |e: Text| {
+            CoreError::InvalidRequest(text!(
+                "{target}: {why}",
+                target = connection.target.to_string(),
+                why = e
+            ))
+        };
         let machine = connection
             .machine()
             .await
-            .map_err(|e| failed(e.to_string()))?;
+            .map_err(|e| failed(Text::from(e)))?;
         Host::other(machine, &self.inner.config.data_dir)
             .await
             .map_err(failed)

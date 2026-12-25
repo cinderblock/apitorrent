@@ -10,6 +10,7 @@
 //! A fingerprint is tied to the file's size and modification time. If either changes it is
 //! stale, and it is neither used nor kept.
 
+use apitorrent_text::{Text, text};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,15 +52,26 @@ impl Fingerprint {
 
 /// Why fingerprinting a file stopped short.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     /// It changed while being read; try again later.
-    #[error("the file changed while it was read")]
     Changed,
-    #[error("stopped")]
     Stopped,
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io(why) => text!("couldn't read or write a file"; why),
+            Self::Changed => text!("the file changed while it was read"),
+            Self::Stopped => text!("stopped"),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 const CHUNK: usize = 1024 * 1024;
 

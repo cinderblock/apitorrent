@@ -18,6 +18,7 @@
 //! more people than the data directory (the `adm` group), and a token there would make any
 //! of them an admin's device.
 
+use apitorrent_text::text;
 use std::path::Path;
 use std::time::Duration;
 
@@ -98,9 +99,10 @@ fn registrant(conn: &Connection, username: Option<&str>) -> Result<UserRow> {
         let name = normalize_username(name)?;
         return match user_by_name(conn, &name)? {
             Some(u) if !u.disabled => Ok(u),
-            Some(_) => Err(AuthError::InvalidRequest(format!("{name} is disabled"))),
-            None => Err(AuthError::InvalidRequest(format!(
-                "there is no user {name}"
+            Some(_) => Err(AuthError::InvalidRequest(text!("{name} is disabled", name))),
+            None => Err(AuthError::InvalidRequest(text!(
+                "there is no user {name}",
+                name
             ))),
         };
     }
@@ -114,18 +116,18 @@ fn registrant(conn: &Connection, username: Option<&str>) -> Result<UserRow> {
     }
     match admins.len() {
         1 => Ok(admins.remove(0)),
-        0 if store::user_count(conn)? == 0 => Err(AuthError::InvalidRequest(
-            "there are no users yet: use the setup token the daemon prints when it starts".into(),
-        )),
-        0 => Err(AuthError::InvalidRequest(
-            "there is no enabled server admin: name the user with --user".into(),
-        )),
+        0 if store::user_count(conn)? == 0 => Err(AuthError::InvalidRequest(text!(
+            "there are no users yet: use the setup token the daemon prints when it starts"
+        ))),
+        0 => Err(AuthError::InvalidRequest(text!(
+            "there is no enabled server admin: name the user with --user"
+        ))),
         _ => {
             let mut names: Vec<String> = admins.into_iter().map(|u| u.name).collect();
             names.sort();
-            Err(AuthError::InvalidRequest(format!(
-                "there are several server admins ({}): name one with --user",
-                names.join(", ")
+            Err(AuthError::InvalidRequest(text!(
+                "there are several server admins ({names}): name one with --user",
+                names = names.join(", ")
             )))
         }
     }
@@ -179,11 +181,11 @@ impl Auth {
     fn register_first_admin(&self, reg: &DeviceRegistration, meta: &ClientMeta) -> Result<String> {
         let generation = self.check_setup_token(&reg.token, meta)?;
         let username = normalize_username(reg.username.as_deref().ok_or_else(|| {
-            AuthError::InvalidRequest(
-                "this server has no users yet: choose a username for its first admin".into(),
-            )
+            AuthError::InvalidRequest(text!(
+                "this server has no users yet: choose a username for its first admin"
+            ))
         })?)?;
-        let display_name = optional_label(reg.display_name.as_deref(), &username, "display names")?;
+        let display_name = optional_label(reg.display_name.as_deref(), &username)?;
         let user = UserRow {
             id: Uuid::new_v4().to_string(),
             name: username,

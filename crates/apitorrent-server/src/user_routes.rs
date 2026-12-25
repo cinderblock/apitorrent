@@ -13,6 +13,7 @@
 //!
 //! The auth crate decides who may do what; this module names spaces and builds links.
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -55,10 +56,9 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 fn enabled(s: &AppState) -> R<&Auth> {
     match &s.auth {
         AuthMode::Enabled(a) => Ok(a),
-        AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(
+        AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(text!(
             "authentication is disabled (--insecure-no-auth-loopback), so there are no users"
-                .into(),
-        ))),
+        )))),
     }
 }
 
@@ -296,7 +296,7 @@ async fn invite(
             return Err(Failure(if p.server_admin() {
                 AuthError::NotFound
             } else {
-                AuthError::Forbidden("you can only invite into spaces you administer")
+                AuthError::Forbidden(text!("you can only invite into spaces you administer"))
             }));
         };
         spaces.push((space.id, want.role));
@@ -359,7 +359,12 @@ async fn space_invitations(
 }
 
 fn no_space() -> Response {
-    error(StatusCode::NOT_FOUND, "no_such_space", "no such space").into_response()
+    error(
+        StatusCode::NOT_FOUND,
+        "no_such_space",
+        text!("no such space"),
+    )
+    .into_response()
 }
 
 /// Revoke an invitation.

@@ -2,6 +2,7 @@
 
 import { plural, t } from "@lingui/core/macro";
 
+import { isolate } from "../i18n/direction";
 import type { EnrollmentState } from "../api/generated/EnrollmentState";
 import type { InvitationInfo } from "../api/generated/InvitationInfo";
 import type { Role } from "../api/generated/Role";
@@ -39,7 +40,7 @@ export const LIFETIMES = [1, 3, 7, 14, 30] as const;
 /** "tv (user), movies (viewer)": what an invitation grants. */
 export function describeGrants(inv: Pick<InvitationInfo, "spaces">): string {
   if (inv.spaces.length === 0) return t`no spaces`;
-  return inv.spaces.map((s) => `${s.name} (${SPACE_ROLE_WORD[s.role]})`).join(", ");
+  return inv.spaces.map((s) => `${isolate(s.name)} (${SPACE_ROLE_WORD[s.role]})`).join(", ");
 }
 
 /** "in 3 days", "in 5 hours", "expired": how long a link has left, from `now`. */

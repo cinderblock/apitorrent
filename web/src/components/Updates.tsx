@@ -6,6 +6,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api, updateApi } from "../api/client";
 import type { UpdateSettings } from "../api/generated/UpdateSettings";
 import type { UpdateStatus } from "../api/generated/UpdateStatus";
@@ -122,7 +123,7 @@ function UpdateDetails({ status }: { status: UpdateStatus }) {
         </p>
       )}
       {busy === "restart" && <p className="hint muted"><Trans>The page reloads when the new version answers.</Trans></p>}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </div>
   );
 }
@@ -215,8 +216,8 @@ export function UpdatesSection() {
             <button type="button" disabled={checking} onClick={() => void check()}>
               {checking ? t`Checking…` : t`Check now`}
             </button>
-            {status.lastError && <span className="error-text">{status.lastError}</span>}
-            {error && <span className="error-text">{error}</span>}
+            {status.lastError && <span className="error-text">{said(status.lastError)}</span>}
+            {error && <span className="error-text">{said(error)}</span>}
           </div>
         }
       >

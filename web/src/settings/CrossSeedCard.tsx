@@ -6,6 +6,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { crossSeedApi } from "../api/client";
 import type { CrossSeedOverview } from "../api/generated/CrossSeedOverview";
 import { describeError } from "../auth/flow";
@@ -113,7 +114,7 @@ export function CrossSeedCard({ draft, update, saved, serverAdmin }: DraftProps)
           onDismiss={(torrent, match) => void act(() => crossSeedApi.dismiss(torrent, match))}
         />
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
   );
 }

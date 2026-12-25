@@ -172,7 +172,7 @@ function MemoryGroupRows({ group, usage, bytes }: { group: MemoryGroup; usage: M
       </span>
       {items.map((i) => (
         <span key={i.name} className="memory-row memory-item" role="row">
-          <span role="rowheader">{i.name}</span>
+          <span role="rowheader" dir="auto">{i.name}</span>
           <span role="cell">{formatBytes(i.bytes)}</span>
         </span>
       ))}

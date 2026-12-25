@@ -27,6 +27,7 @@ pub mod discover;
 pub mod pickle;
 pub mod rpc;
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -40,17 +41,34 @@ use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum DelugeError {
-    #[error("{0} is not a Deluge config directory (no state/ inside)")]
     NotDeluge(PathBuf),
-    #[error("reading {path}: {source}")]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("reading {path}: {reason}")]
-    Resume { path: PathBuf, reason: String },
+    Resume {
+        path: PathBuf,
+        reason: Text,
+    },
 }
+
+impl DelugeError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotDeluge(path) => text!(
+                "{path} is not a Deluge config directory (no state/ inside)",
+                path
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::Resume { path, reason } => text!("couldn't read {path}", path; reason),
+        }
+    }
+}
+
+apitorrent_text::told!(DelugeError);
 
 /// Deluge 2's defaults, for telling which settings were changed in Deluge.
 #[must_use]
@@ -107,13 +125,13 @@ pub fn load_on(
     match files.read(&resume_path) {
         Ok(bytes) => match parse_fastresume(&bytes) {
             Ok(r) => resume = r,
-            Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
+            Err(e) => out.warnings.push(text!("torrents.fastresume"; e)),
         },
-        Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
+        Err(e) => out.warnings.push(text!("torrents.fastresume"; e)),
     }
 
     let deluge = read_state(files, &state_dir).unwrap_or_else(|e| {
-        out.warnings.push(format!("torrents.state: {e}"));
+        out.warnings.push(text!("torrents.state"; e));
         HashMap::new()
     });
 
@@ -132,7 +150,8 @@ pub fn load_on(
         names.sort();
         for name in names {
             for note in label_notes(&options[name]) {
-                out.label_options.push(format!("label {name}: {note}"));
+                out.label_options
+                    .push(text!("label {name}: {note}", name, note));
             }
         }
     }
@@ -164,7 +183,7 @@ pub fn load_on(
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !have.contains(id) => Vec::new(),
             Err(e) => {
-                out.warnings.push(format!("{}: {e}", path.display()));
+                out.warnings.push(text!("{what}", what = path.display(); e));
                 continue;
             }
         };
@@ -179,7 +198,7 @@ pub fn load_on(
         if let Some(r) = resume.get(id)
             && let Err(e) = apply_resume(&mut t, r)
         {
-            out.warnings.push(format!("{id}: resume data: {e}"));
+            out.warnings.push(text!("{id}: resume data", id; e));
         }
         if let Some(d) = deluge.get(id) {
             apply_deluge_state(&mut t, d);
@@ -193,9 +212,10 @@ pub fn load_on(
         {
             t.certificate = certificate(files, dir, id);
             if t.certificate.is_none() {
-                out.warnings.push(format!(
-                    "{id}: this SSL torrent has no certificate in {}",
-                    dir.display()
+                out.warnings.push(text!(
+                    "{id}: this SSL torrent has no certificate in {dir}",
+                    id,
+                    dir = dir.display()
                 ));
             }
         }
@@ -208,11 +228,11 @@ pub fn load_on(
 }
 
 /// What Deluge keeps for each torrent it has, by its id.
-fn read_state(files: &Files, state_dir: &Path) -> Result<HashMap<String, pickle::Value>, String> {
+fn read_state(files: &Files, state_dir: &Path) -> Result<HashMap<String, pickle::Value>, Text> {
     let bytes = files
         .read(&state_dir.join("torrents.state"))
-        .map_err(|e| e.to_string())?;
-    let v = pickle::load(&bytes).map_err(|e| e.to_string())?;
+        .map_err(Text::from)?;
+    let v = pickle::load(&bytes).map_err(Text::raw)?;
     Ok(v.get("torrents")
         .and_then(pickle::Value::as_list)
         .unwrap_or_default()
@@ -265,10 +285,10 @@ pub fn completed_times(config_dir: &Path) -> Result<HashMap<String, i64>, Deluge
 }
 
 /// `torrents.fastresume`: info-hash to a bencoded resume dictionary (stored as a string).
-fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
+fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, Text> {
     let v = apitorrent_bencode::decode_with(bytes, &apitorrent_bencode::DecodeOptions::lenient())
-        .map_err(|e| e.to_string())?;
-    let dict = v.as_dict().ok_or("not a dictionary")?;
+        .map_err(Text::raw)?;
+    let dict = v.as_dict().ok_or_else(|| text!("not a dictionary"))?;
     let mut out = HashMap::new();
     for (k, v) in dict.iter() {
         let id = String::from_utf8_lossy(k).to_ascii_lowercase();
@@ -283,10 +303,10 @@ fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     Ok(out)
 }
 
-fn apply_resume(t: &mut ClientTorrent, data: &[u8]) -> Result<(), String> {
+fn apply_resume(t: &mut ClientTorrent, data: &[u8]) -> Result<(), Text> {
     let v = apitorrent_bencode::decode_with(data, &apitorrent_bencode::DecodeOptions::lenient())
-        .map_err(|e| e.to_string())?;
-    let d = v.as_dict().ok_or("not a dictionary")?;
+        .map_err(Text::raw)?;
+    let d = v.as_dict().ok_or_else(|| text!("not a dictionary"))?;
     apitorrent_import::libtorrent::apply(t, d);
     Ok(())
 }
@@ -378,7 +398,7 @@ fn apply_deluge_state(t: &mut ClientTorrent, d: &pickle::Value) {
 }
 
 /// The options of a torrent in `torrents.state` that apitorrent has no equivalent for.
-fn torrent_notes(d: &pickle::Value) -> Vec<String> {
+fn torrent_notes(d: &pickle::Value) -> Vec<Text> {
     use pickle::Value;
     let on = |key: &str| d.get(key).and_then(Value::as_bool) == Some(true);
     let mut out = Vec::new();
@@ -387,18 +407,18 @@ fn torrent_notes(d: &pickle::Value) -> Vec<String> {
             .and_then(Value::as_str)
             .is_none_or(|p| p.trim().is_empty())
     {
-        out.push("move completed downloads, to no folder".to_owned());
+        out.push(text!("move completed downloads, to no folder"));
     }
     if d.get("auto_managed").and_then(Value::as_bool) == Some(false) {
-        out.push(
-            "kept out of Deluge's queue (apitorrent's queue manages every torrent)".to_owned(),
-        );
+        out.push(text!(
+            "kept out of Deluge's queue (apitorrent's queue manages every torrent)"
+        ));
     }
     out
 }
 
 /// A Label plugin label's options that apitorrent has no equivalent for.
-fn label_notes(o: &serde_json::Value) -> Vec<String> {
+fn label_notes(o: &serde_json::Value) -> Vec<Text> {
     let on = |key: &str| o.get(key).and_then(serde_json::Value::as_bool) == Some(true);
     let mut out = Vec::new();
     if on("move_completed") {
@@ -406,8 +426,9 @@ fn label_notes(o: &serde_json::Value) -> Vec<String> {
             .get("move_completed_path")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("?");
-        out.push(format!(
-            "move completed downloads to {to} (set it on a group in apitorrent's settings)"
+        out.push(text!(
+            "move completed downloads to {to} (set it on a group in apitorrent's settings)",
+            to
         ));
     }
     if on("apply_max") {
@@ -416,23 +437,23 @@ fn label_notes(o: &serde_json::Value) -> Vec<String> {
                 .and_then(serde_json::Value::as_f64)
                 .filter(|&v| v > 0.0)
         };
-        let parts: Vec<String> = [
-            ("download KiB/s", n("max_download_speed")),
-            ("upload KiB/s", n("max_upload_speed")),
-            ("connections", n("max_connections")),
+        let parts: Vec<Text> = [
+            n("max_download_speed").map(|n| text!("download {n} KiB/s", n)),
+            n("max_upload_speed").map(|n| text!("upload {n} KiB/s", n)),
+            n("max_connections").map(|n| text!("connections {n}", n)),
         ]
         .into_iter()
-        .filter_map(|(what, v)| v.map(|v| format!("{v} {what}")))
+        .flatten()
         .collect();
         if !parts.is_empty() {
-            out.push(format!(
-                "limits for the label ({}); set them as a group in apitorrent's settings",
-                parts.join(", ")
+            out.push(text!(
+                "limits for the label ({limits}); set them as a group in apitorrent's settings",
+                limits = apitorrent_text::all_of(parts)
             ));
         }
     }
     if on("auto_add") {
-        out.push("adds torrents from trackers it names automatically".to_owned());
+        out.push(text!("adds torrents from trackers it names automatically"));
     }
     out
 }
@@ -501,7 +522,7 @@ pub fn read_config(files: &Files, path: &Path) -> std::io::Result<serde_json::Va
 /// Deluge's proxy, when it has one apitorrent can use, and notes on what of it can't come
 /// over. libtorrent's types: 0 none, 1 SOCKS4, 2 SOCKS5, 3 SOCKS5 with a password, 4 HTTP,
 /// 5 HTTP with a password, 6 I2P.
-fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<String>) {
+fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<Text>) {
     let Some(p) = core.get("proxy").filter(|p| p.is_object()) else {
         return (None, Vec::new());
     };
@@ -518,7 +539,7 @@ fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<String>) {
     };
     let mut notes = Vec::new();
     if flag("anonymous_mode", false) {
-        notes.push("anonymous mode".to_owned());
+        notes.push(text!("anonymous mode"));
     }
     let (kind, auth) = match p.get("type").and_then(serde_json::Value::as_i64) {
         None | Some(0) => return (None, notes),
@@ -528,11 +549,11 @@ fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<String>) {
         Some(4) => (ClientProxyKind::Http, false),
         Some(5) => (ClientProxyKind::Http, true),
         Some(6) => {
-            notes.push("the I2P proxy".to_owned());
+            notes.push(text!("the I2P proxy"));
             return (None, notes);
         }
         Some(n) => {
-            notes.push(format!("the proxy (unknown type {n})"));
+            notes.push(text!("the proxy (unknown type {n})", n));
             return (None, notes);
         }
     };
@@ -543,7 +564,7 @@ fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<String>) {
         .and_then(|n| u16::try_from(n).ok())
         .filter(|&n| n != 0);
     let Some(port) = port.filter(|_| !hostname.is_empty()) else {
-        notes.push("the proxy (no host or port set)".to_owned());
+        notes.push(text!("the proxy (no host or port set)"));
         return (None, notes);
     };
     let proxy = ClientProxy {

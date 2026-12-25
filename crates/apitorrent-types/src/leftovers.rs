@@ -1,5 +1,6 @@
 //! Files in the storage folders that no torrent uses.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -14,7 +15,7 @@ pub struct Leftovers {
     #[ts(type = "number | null")]
     pub finished_at: Option<i64>,
     /// Why it failed.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// The folders it looked in.
     pub folders: Vec<String>,
     /// How many files it has looked at.
@@ -28,7 +29,7 @@ pub struct Leftovers {
     #[ts(type = "number")]
     pub found_bytes: u64,
     /// What it left out, and what it couldn't find out, one sentence each.
-    pub notes: Vec<String>,
+    pub notes: Vec<Text>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]

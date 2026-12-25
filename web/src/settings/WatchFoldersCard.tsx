@@ -5,6 +5,8 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
+import { forwardArrow } from "../i18n/direction";
 import { api } from "../api/client";
 import type { AddOptions } from "../api/generated/AddOptions";
 import type { AfterAdding } from "../api/generated/AfterAdding";
@@ -111,7 +113,7 @@ export function WatchFoldersView({
         </button>
       }
     >
-      {error && <p className="error-text s-watch-error">{error}</p>}
+      {error && <p className="error-text s-watch-error">{said(error)}</p>}
       {folders.map((f, i) => (
         <WatchFolderEditor
           key={i}
@@ -183,7 +185,7 @@ function WatchFolderEditor({
                 {c}
               </span>
             ))}
-            {spaces.length > 1 && space && <span className="muted">→ {space.name}</span>}
+            {spaces.length > 1 && space && <span className="muted">{forwardArrow()} <bdi>{space.name}</bdi></span>}
           </span>
         </button>
       </div>
@@ -281,11 +283,11 @@ function WatchState({ status, all }: { status: WatchFolderStatus; all: boolean }
         <ul>
           {files.map((f) => (
             <li key={f.name}>
-              <span className="s-watch-file">{f.name}</span>{" "}
+              <span className="s-watch-file" dir="auto">{f.name}</span>{" "}
               <span className={f.state === "added" || f.state === "alreadyHere" ? "muted" : "error-text"}>
                 {t`${{ status: WATCHED_WORDS[f.state] }}, ${{ when: formatDateTime(f.at) }}`}
               </span>
-              {f.message && <div className="s-row-desc">{f.message}</div>}
+              {f.message && <div className="s-row-desc">{said(f.message)}</div>}
             </li>
           ))}
         </ul>

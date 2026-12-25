@@ -348,4 +348,5 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
             login: a.login.login()?,
         },
     )
+    .map_err(|e| e.to_string())
 }

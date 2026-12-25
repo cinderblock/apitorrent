@@ -3,6 +3,7 @@
 //! Its keys were spelled with dashes (`download-dir`) and later versions use underscores;
 //! either is found by the name with underscores.
 
+use apitorrent_text::{Text, text};
 use std::path::Path;
 
 use apitorrent_types::{SeedLimitAction, SeedLimits};
@@ -178,10 +179,10 @@ impl Settings {
     }
 
     /// The proxy its trackers go through, when it has one, or why it can't come over.
-    fn proxy(&self) -> Option<Result<ClientProxy, String>> {
+    fn proxy(&self) -> Option<Result<ClientProxy, Text>> {
         let address = self.text("proxy_url")?;
         // Nothing of the address: it can hold a password.
-        let wrong = || "its proxy (the address can't be read)".to_owned();
+        let wrong = || text!("its proxy (the address can't be read)");
         let with_scheme = if address.contains("://") {
             address
         } else {
@@ -196,7 +197,7 @@ impl Settings {
             "socks4a" => (ClientProxyKind::Socks4, true, 1080),
             "socks5" => (ClientProxyKind::Socks5, false, 1080),
             "socks5h" => (ClientProxyKind::Socks5, true, 1080),
-            other => return Some(Err(format!("its proxy (of type {other})"))),
+            other => return Some(Err(text!("its proxy (of type {kind})", kind = other))),
         };
         let Some(host) = url.host_str() else {
             return Some(Err(wrong()));
@@ -222,63 +223,63 @@ impl Settings {
 
     /// Settings that are on and have no equivalent here, in plain words.
     #[must_use]
-    pub fn notes(&self) -> Vec<String> {
+    pub fn notes(&self) -> Vec<Text> {
         let mut notes = Vec::new();
         if let Some(minutes) = self.idle_limit() {
             notes.push(idle_note(minutes));
         }
         if let Some(dir) = self.incomplete_dir() {
-            notes.push(format!("keeps unfinished downloads in {dir}"));
+            notes.push(text!("keeps unfinished downloads in {dir}", dir));
         }
         if self.is_on("alt_speed_enabled", false) || self.is_on("alt_speed_time_enabled", false) {
             let speed = |key: &str| self.count(key, 50);
-            notes.push(format!(
-                "its alternative rates ({} kB/s down, {} kB/s up) and their schedule",
-                speed("alt_speed_down"),
-                speed("alt_speed_up"),
+            notes.push(text!(
+                "its alternative rates ({down} kB/s down, {up} kB/s up) and their schedule",
+                down = speed("alt_speed_down"),
+                up = speed("alt_speed_up")
             ));
         }
         if self.peers_per_torrent() != Self::default().peers_per_torrent() {
-            notes.push(format!(
-                "at most {} peers for each torrent",
-                self.peers_per_torrent()
+            notes.push(text!(
+                "at most {n} peers for each torrent",
+                n = self.peers_per_torrent()
             ));
         }
-        for (key, any, what) in [
-            ("bind_address_ipv4", "0.0.0.0", "address"),
-            ("bind_address_ipv6", "::", "address"),
+        for (key, any) in [
+            ("bind_address_ipv4", "0.0.0.0"),
+            ("bind_address_ipv6", "::"),
         ] {
             if let Some(a) = self.text(key).filter(|a| a != any) {
-                notes.push(format!("using only the {what} {a}"));
+                notes.push(text!("using only the address {address}", address = a));
             }
         }
         if self.is_on("blocklist_enabled", false) {
-            notes.push("its blocklist".to_owned());
+            notes.push(text!("its blocklist"));
         }
         if self.text("default_trackers").is_some() {
-            notes.push("trackers it adds to public torrents".to_owned());
+            notes.push(text!("trackers it adds to public torrents"));
         }
         if self.is_on("watch_dir_enabled", false)
             && let Some(dir) = self.text("watch_dir")
         {
-            notes.push(format!("watching {dir} for .torrent files"));
+            notes.push(text!("watching {dir} for .torrent files", dir));
         }
         for (key, what) in [
             (
                 "script_torrent_added_enabled",
-                "a script it runs when a torrent is added",
+                text!("a script it runs when a torrent is added"),
             ),
             (
                 "script_torrent_done_enabled",
-                "a script it runs when a torrent finishes",
+                text!("a script it runs when a torrent finishes"),
             ),
             (
                 "script_torrent_done_seeding_enabled",
-                "a script it runs when a torrent is done seeding",
+                text!("a script it runs when a torrent is done seeding"),
             ),
         ] {
             if self.is_on(key, false) {
-                notes.push(what.to_owned());
+                notes.push(what);
             }
         }
         if let Some(Err(why)) = self.proxy() {
@@ -307,6 +308,6 @@ pub(super) fn ratio_limit(ratio: f64) -> SeedLimits {
     }
 }
 
-pub(super) fn idle_note(minutes: i64) -> String {
-    format!("stop after {minutes} minutes without activity")
+pub(super) fn idle_note(minutes: i64) -> Text {
+    text!("stop after {minutes} minutes without activity", minutes)
 }

@@ -11,6 +11,7 @@
 //! [`Settings::min_free_space`]: apitorrent_types::Settings::min_free_space
 //! [`Settings::reserve_space`]: apitorrent_types::Settings::reserve_space
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -186,7 +187,7 @@ impl Core {
                 let at = dir.clone();
                 let available = tokio::task::spawn_blocking(move || storage::available(&at))
                     .await
-                    .unwrap_or_else(|e| Err(e.to_string()));
+                    .unwrap_or_else(|e| Err(Text::raw(e)));
                 let floor = core.settings().min_free_space;
                 if let Some(f) = core
                     .inner
@@ -280,7 +281,7 @@ impl Core {
         &self,
         pairs: Vec<(PathBuf, PathBuf)>,
         dir: &Path,
-    ) -> Option<String> {
+    ) -> Option<Text> {
         let floor = self.settings().min_free_space;
         if floor == 0 {
             return None;
@@ -289,7 +290,7 @@ impl Core {
         let fits = tokio::task::spawn_blocking(move || room_to_move(&pairs, &dir, floor))
             .await
             .unwrap_or(true);
-        (!fits).then(|| "the disk it goes to would have too little free space left".into())
+        (!fits).then(|| text!("the disk it goes to would have too little free space left"))
     }
 
     /// The same for one file, which is tried again later.
@@ -299,7 +300,7 @@ impl Core {
         file: usize,
         from: &Path,
         to: &Path,
-    ) -> Option<String> {
+    ) -> Option<Text> {
         let why = self
             .no_room_for(vec![(from.to_path_buf(), to.to_path_buf())], to.parent()?)
             .await?;

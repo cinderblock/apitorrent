@@ -21,6 +21,7 @@ mod hub;
 mod sdp;
 mod stun;
 
+use apitorrent_text::{Text, text};
 use std::io;
 
 pub use conn::{Answer, Channel, Offer, Stream, TheirOffer};
@@ -29,19 +30,30 @@ pub use sdp::MAX_SDP;
 
 /// Why there is no connection.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error("the other side's description can't be used: {0}")]
     Sdp(&'static str),
-    #[error("too many WebRTC connections are open or being made")]
     TooMany,
-    #[error("the other side couldn't be reached in time")]
     Timeout,
-    #[error("the other side closed the connection")]
     Closed,
-    #[error("the port is closed")]
     PortClosed,
-    #[error("{0}")]
     Protocol(#[from] str0m::RtcError),
-    #[error(transparent)]
     Io(#[from] io::Error),
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Sdp(why) => text!("the other side's description can't be used"; why),
+            Self::TooMany => text!("too many WebRTC connections are open or being made"),
+            Self::Timeout => text!("the other side couldn't be reached in time"),
+            Self::Closed => text!("the other side closed the connection"),
+            Self::PortClosed => text!("the port is closed"),
+            Self::Protocol(why) => Text::of(why),
+            Self::Io(e) => Text::from(e),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);

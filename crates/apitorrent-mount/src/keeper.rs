@@ -1,5 +1,6 @@
 //! Shows the folder while the setting says so, and says how that goes.
 
+use apitorrent_text::Text;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
@@ -46,7 +47,7 @@ impl Keeper {
     }
 }
 
-fn say(core: &Core, state: State, failed: Option<(Problem, String)>) {
+fn say(core: &Core, state: State, failed: Option<(Problem, Text)>) {
     let (problem, error) = failed.unzip();
     core.set_read_only_folder_status(Status {
         supported: true,
@@ -59,7 +60,7 @@ fn say(core: &Core, state: State, failed: Option<(Problem, String)>) {
 async fn keep(core: Core, mut stopped: oneshot::Receiver<()>) {
     let mut shown: Option<(ReadOnlyFolder, Mounted)> = None;
     // What was in the log already.
-    let mut logged: Option<String> = None;
+    let mut logged: Option<Text> = None;
     loop {
         let wanted = Some(core.settings().read_only_folder).filter(|f| f.enabled);
         let over = shown.take_if(|(f, m)| Some(&*f) != wanted.as_ref() || m.ended());
@@ -80,7 +81,7 @@ async fn keep(core: Core, mut stopped: oneshot::Receiver<()>) {
                     say(&core, State::On, None);
                 }
                 Err(e) => {
-                    let why = e.to_string();
+                    let why = e.text();
                     if logged.as_ref() != Some(&why) {
                         tracing::warn!(folder = %f.path, error = %why, "could not show the read-only folder");
                         logged = Some(why.clone());

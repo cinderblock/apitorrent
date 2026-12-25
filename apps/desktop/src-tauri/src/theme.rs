@@ -6,6 +6,7 @@
 //! tells the app through [`theme_set`]; the app keeps its own copy in `theme.json` so the
 //! window opens in the right colours, before any page has loaded.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -96,12 +97,12 @@ pub fn theme_set<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, AppState>,
     theme: ThemePreference,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     if load(&state.dirs.config) != theme {
-        save(&state.dirs.config, theme).map_err(|e| format!("couldn't save the theme: {e}"))?;
+        save(&state.dirs.config, theme).map_err(|e| text!("couldn't save the theme"; e))?;
     }
     for window in app.webview_windows().values() {
-        apply(window, theme).map_err(|e| e.to_string())?;
+        apply(window, theme).map_err(Text::raw)?;
     }
     Ok(())
 }

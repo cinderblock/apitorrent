@@ -13,6 +13,7 @@ repository.workspace = true
 testing = []
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-netif.workspace = true
 base64.workspace = true
 tokio.workspace = true

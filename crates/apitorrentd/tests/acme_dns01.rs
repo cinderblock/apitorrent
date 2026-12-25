@@ -63,16 +63,16 @@ impl AppApi for NoApp {
         Vec::new()
     }
     fn torrent(&self, _: TorrentId) -> BoxFuture<Result<TorrentDetail, AppError>> {
-        Box::pin(async { Err(AppError::new("not_found", "none")) })
+        Box::pin(async { Err(AppError::raw("not_found", "none")) })
     }
     fn add_torrent(&self, _: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>> {
-        Box::pin(async { Err(AppError::new("unsupported", "none")) })
+        Box::pin(async { Err(AppError::raw("unsupported", "none")) })
     }
     fn control(&self, _: TorrentId, _: TorrentControl) -> BoxFuture<Result<(), AppError>> {
-        Box::pin(async { Err(AppError::new("unsupported", "none")) })
+        Box::pin(async { Err(AppError::raw("unsupported", "none")) })
     }
     fn remove(&self, _: TorrentId, _: bool) -> BoxFuture<Result<(), AppError>> {
-        Box::pin(async { Err(AppError::new("unsupported", "none")) })
+        Box::pin(async { Err(AppError::raw("unsupported", "none")) })
     }
     fn events(&self) -> tokio::sync::broadcast::Receiver<AppEvent> {
         self.0.subscribe()
@@ -249,10 +249,12 @@ async fn provider(
     let r = host.install(bundle).await.unwrap();
     let wants = r.plugin.pending.unwrap().new_capabilities;
     assert!(
-        wants.iter().any(|w| w.contains("publish DNS records")),
+        wants
+            .iter()
+            .any(|w| w.to_string().contains("publish DNS records")),
         "{wants:?}"
     );
-    host.approve("cloudflare-dns".into(), "1.0.0".into())
+    host.approve("cloudflare-dns".into(), "1.0.1".into())
         .await
         .unwrap();
     host.set_settings(
@@ -316,7 +318,7 @@ async fn cloudflare_plugin_publishes_through_the_host() {
     let dir = tempfile::tempdir().unwrap();
     let (host, p) = provider(dir.path(), &base, "wrong").await;
     let e = p.publish_txt(&rec("three")).await.unwrap_err();
-    assert!(e.0.contains("Authentication error"), "{e}");
+    assert!(e.0.to_string().contains("Authentication error"), "{e}");
     host.shutdown().await;
 }
 

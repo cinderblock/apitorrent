@@ -1,6 +1,7 @@
 //! Desktop notifications when a torrent or a file from a link finishes, from a sync socket of
 //! the app's own (so they arrive while the window is hidden in the tray, too).
 
+use apitorrent_text::text;
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
@@ -40,7 +41,7 @@ pub fn watch<R: Runtime>(app: &AppHandle<R>, state: &AppState, backend: Backend)
                             let shown = app
                                 .notification()
                                 .builder()
-                                .title("Download finished")
+                                .title(text!("Download finished").shown())
                                 .body(name)
                                 .show();
                             if let Err(e) = shown {

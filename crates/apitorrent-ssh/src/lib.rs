@@ -12,6 +12,7 @@
 mod key;
 mod sftp;
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -76,28 +77,47 @@ impl fmt::Debug for Login {
 
 /// Why there is no connection.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum ConnectError {
     /// Nobody has confirmed this machine's key yet. The login wasn't sent.
-    #[error("its key hasn't been confirmed yet: {fingerprint}")]
-    NewHost { fingerprint: String },
+    NewHost {
+        fingerprint: String,
+    },
     /// It has another key than the one confirmed before. The login wasn't sent.
-    #[error(
-        "its key isn't the one confirmed before (it is {fingerprint} now). It may have been set \
-         up again, or this may be another machine"
-    )]
-    ChangedHost { fingerprint: String },
-    #[error("it refused that login")]
+    ChangedHost {
+        fingerprint: String,
+    },
     Refused,
-    #[error("it doesn't take a password from this account, only a key")]
     NoPasswords,
     /// It wants something more than the login, such as a one-time code.
-    #[error("it asks for more than a password or a key")]
     NeedsMore,
-    #[error("it lets this account in, but not to its files (SFTP): {0}")]
-    NoFiles(String),
-    #[error("couldn't connect: {0}")]
-    Unreachable(String),
+    NoFiles(Text),
+    Unreachable(Text),
 }
+
+impl ConnectError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NewHost { fingerprint } => {
+                text!("its key hasn't been confirmed yet"; fingerprint)
+            }
+            Self::ChangedHost { fingerprint } => text!(
+                "its key isn't the one confirmed before (it is {fingerprint} now). It may have been set up again, or this may be another machine",
+                fingerprint
+            ),
+            Self::Refused => text!("it refused that login"),
+            Self::NoPasswords => text!("it doesn't take a password from this account, only a key"),
+            Self::NeedsMore => text!("it asks for more than a password or a key"),
+            Self::NoFiles(why) => {
+                text!("it lets this account in, but not to its files (SFTP)"; why)
+            }
+            Self::Unreachable(why) => text!("couldn't connect"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(ConnectError);
 
 /// A connection to a machine, signed in.
 pub struct Ssh {
@@ -142,17 +162,17 @@ pub async fn connect(
         client::connect(Arc::new(config), address, checker),
     )
     .await
-    .map_err(|_| ConnectError::Unreachable("no answer".to_owned()))?
+    .map_err(|_| ConnectError::Unreachable(text!("no answer")))?
     .map_err(|e| match e {
         CheckError::Key(e) => e,
-        CheckError::Ssh(e) => ConnectError::Unreachable(e.to_string()),
+        CheckError::Ssh(e) => ConnectError::Unreachable(Text::of(&e)),
     })?;
     timeout(LOGIN_TIMEOUT, sign_in(&mut handle, target, login))
         .await
-        .map_err(|_| ConnectError::Unreachable("no answer to the login".to_owned()))??;
+        .map_err(|_| ConnectError::Unreachable(text!("no answer to the login")))??;
     let files = timeout(CONNECT_TIMEOUT, Files::open(&handle))
         .await
-        .map_err(|_| ConnectError::NoFiles("no answer".to_owned()))?
+        .map_err(|_| ConnectError::NoFiles(text!("no answer")))?
         .map_err(ConnectError::NoFiles)?;
     Ok(Ssh {
         name: target.to_string(),
@@ -167,7 +187,7 @@ async fn sign_in(
     target: &Target,
     login: &Login,
 ) -> Result<(), ConnectError> {
-    let broke = |e: russh::Error| ConnectError::Unreachable(e.to_string());
+    let broke = |e: russh::Error| ConnectError::Unreachable(Text::of(&e));
     let user = target.username.as_str();
     let answer = match login {
         Login::Key(key) => {
@@ -310,7 +330,7 @@ impl Machine for Ssh {
             };
             let channel = timeout(DIAL_TIMEOUT, open)
                 .await
-                .map_err(|_| self.told(MachineError::Other(format!("no answer from {to}"))))?
+                .map_err(|_| self.told(MachineError::Other(text!("no answer from {to}", to))))?
                 .map_err(|e| match e {
                     russh::Error::ChannelOpenFailure(ChannelOpenFailure::ConnectFailed) => {
                         MachineError::NothingListens(to.clone())
@@ -319,7 +339,7 @@ impl Machine for Ssh {
                         ChannelOpenFailure::AdministrativelyProhibited
                         | ChannelOpenFailure::UnknownChannelType,
                     ) => MachineError::NoDialing,
-                    e => self.told(MachineError::Other(e.to_string())),
+                    e => self.told(MachineError::Other(Text::of(&e))),
                 })?;
             let stream: Box<dyn Stream> = Box::new(channel.into_stream());
             Ok(stream)

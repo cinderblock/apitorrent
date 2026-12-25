@@ -14,6 +14,7 @@
 
 pub mod natpmp;
 
+use apitorrent_text::{Text, text};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,7 +74,7 @@ pub struct Status {
     pub external_ip: Option<IpAddr>,
     pub forwards: Vec<Forward>,
     /// Why there are none, after the last attempt.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// Keeps the forwards in place until [`PortMapper::stop`].
@@ -135,7 +136,7 @@ async fn run(
         let attempt = net
             .hold_from(generation, attempt(&net, &config, &requests))
             .await;
-        let wait = match attempt.unwrap_or_else(|changed| Err(changed.to_string())) {
+        let wait = match attempt.unwrap_or_else(|changed| Err(Text::raw(changed))) {
             Ok((h, status)) => {
                 tracing::info!(
                     method = ?status.method,
@@ -171,71 +172,70 @@ async fn run(
 }
 
 /// The router's IPv4 address: the bound interface's, or else the default gateway.
-async fn gateway(net: &Net) -> Result<Ipv4Addr, String> {
-    if let Some(link) = net.state().link().map_err(|e| e.to_string())? {
-        return link
-            .gateway
-            .ok_or_else(|| format!("{} has no router to ask", link.interface));
+async fn gateway(net: &Net) -> Result<Ipv4Addr, Text> {
+    if let Some(link) = net.state().link().map_err(Text::from)? {
+        return link.gateway.ok_or_else(|| {
+            text!(
+                "{interface} has no router to ask",
+                interface = link.interface
+            )
+        });
     }
     tokio::task::spawn_blocking(|| {
         netdev::get_default_gateway()
-            .map_err(|e| format!("no default gateway: {e}"))?
+            .map_err(|e| text!("this machine's network has no router"; e))?
             .ipv4
             .first()
             .copied()
-            .ok_or_else(|| "the default gateway has no IPv4 address".to_owned())
+            .ok_or_else(|| text!("the router has no IPv4 address"))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(Text::raw)?
 }
 
 /// The address this machine reaches `peer` from.
-async fn local_ip_towards(peer: IpAddr) -> Result<IpAddr, String> {
+async fn local_ip_towards(peer: IpAddr) -> Result<IpAddr, Text> {
     let s = tokio::net::UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], 0)))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(Text::from)?;
     s.connect(SocketAddr::new(peer, 9))
         .await
-        .map_err(|e| e.to_string())?;
-    Ok(s.local_addr().map_err(|e| e.to_string())?.ip())
+        .map_err(Text::from)?;
+    Ok(s.local_addr().map_err(Text::from)?.ip())
 }
 
 /// Make (or renew) every forward: NAT-PMP, then UPnP.
-async fn attempt(
-    net: &Net,
-    config: &Config,
-    requests: &[Request],
-) -> Result<(Held, Status), String> {
+async fn attempt(net: &Net, config: &Config, requests: &[Request]) -> Result<(Held, Status), Text> {
     let mut errors = Vec::new();
     if config.natpmp {
         match try_natpmp(net, requests).await {
             Ok(r) => return Ok(r),
-            Err(e) => errors.push(format!("NAT-PMP: {e}")),
+            Err(e) => errors.push(text!("NAT-PMP: {why}", why = e)),
         }
     }
     if config.upnp && net.is_bound() {
-        errors.push("UPnP: not used while bound to a network interface".into());
+        errors.push(text!("UPnP isn't used while bound to a network interface"));
     } else if config.upnp {
         match try_upnp(config, requests).await {
             Ok(r) => return Ok(r),
-            Err(e) => errors.push(format!("UPnP: {e}")),
+            Err(e) => errors.push(text!("UPnP: {why}", why = e)),
         }
     }
-    Err(errors.join("; "))
+    Err(apitorrent_text::in_a_row(errors))
 }
 
-async fn try_natpmp(net: &Net, requests: &[Request]) -> Result<(Held, Status), String> {
+async fn try_natpmp(net: &Net, requests: &[Request]) -> Result<(Held, Status), Text> {
     let gateway = gateway(net).await?;
     let server = SocketAddr::from((gateway, natpmp::PORT));
     let external = natpmp::external_address(net, server)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(Text::from)?;
     let lease = u32::try_from(LEASE.as_secs()).unwrap_or(u32::MAX);
     let mut granted = Vec::new();
     for r in requests {
         let g = natpmp::map(net, server, r.protocol, r.port, r.port, lease)
             .await
-            .map_err(|e| format!("port {} {:?}: {e}", r.port, r.protocol))?;
+            .map_err(|e| text!("port {port} ({protocol}) couldn\'t be forwarded", port = r.port, protocol = format!("{:?}", r.protocol).to_uppercase(); e))?;
         granted.push((r.protocol, g));
     }
     let status = Status {
@@ -255,13 +255,13 @@ async fn try_natpmp(net: &Net, requests: &[Request]) -> Result<(Held, Status), S
     Ok((Held::NatPmp { server, granted }, status))
 }
 
-async fn try_upnp(config: &Config, requests: &[Request]) -> Result<(Held, Status), String> {
+async fn try_upnp(config: &Config, requests: &[Request]) -> Result<(Held, Status), Text> {
     use igd_next::PortMappingProtocol as P;
     let mut search = igd_next::SearchOptions::default();
     search.timeout = Some(UPNP_SEARCH);
     let gateway = igd_next::aio::tokio::search_gateway(search)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(Text::raw)?;
     let local = local_ip_towards(gateway.addr.ip()).await?;
     let lease = u32::try_from(LEASE.as_secs()).unwrap_or(u32::MAX);
     let mut forwards = Vec::new();
@@ -279,7 +279,7 @@ async fn try_upnp(config: &Config, requests: &[Request]) -> Result<(Held, Status
                 &config.description,
             )
             .await
-            .map_err(|e| format!("port {} {:?}: {e}", r.port, r.protocol))?;
+            .map_err(|e| text!("port {port} ({protocol}) couldn\'t be forwarded", port = r.port, protocol = format!("{:?}", r.protocol).to_uppercase(); e))?;
         forwards.push(Forward {
             protocol: r.protocol,
             internal: r.port,

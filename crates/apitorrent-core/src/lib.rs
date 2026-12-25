@@ -73,6 +73,7 @@ mod unpack;
 mod usenet;
 pub mod watch_folders;
 
+use apitorrent_text::{Text, text};
 pub use jobs::Progress;
 pub use memory::process_memory;
 
@@ -174,51 +175,62 @@ pub struct CoreConfig {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum CoreError {
-    #[error("invalid torrent: {0}")]
-    InvalidTorrent(String),
-    #[error("the torrent is already added")]
+    InvalidTorrent(Text),
     Duplicate,
-    #[error("no such torrent")]
     NotFound,
-    #[error("not supported yet: {0}")]
-    Unsupported(String),
-    #[error("invalid request: {0}")]
-    InvalidRequest(String),
+    Unsupported(Text),
+    InvalidRequest(Text),
     /// The client it was imported from still runs it, and couldn't be made to stop.
-    #[error("{0}")]
-    OtherOwner(String),
+    OtherOwner(Text),
     /// Its peers come from its trackers alone (see `by_hand`).
-    #[error("peers can't be added to a private torrent: they come from its tracker alone")]
     Private,
     /// The same work is already running (an import into the space, say).
-    #[error("{0}")]
-    Busy(String),
+    Busy(Text),
     /// A certificate or its key can't be used (see `certificates`).
-    #[error("{0}")]
     Certificate(apitorrent_engine::ssl::BadCertificate),
     /// A certificate for a torrent that takes none, or that doesn't say so yet.
-    #[error("{0}")]
-    NotSsl(&'static str),
+    NotSsl(Text),
     /// Files couldn't go to the trash (see `trash`).
-    #[error("{0}")]
-    Trash(String),
+    Trash(Text),
     /// A URL didn't lead to a torrent.
-    #[error("couldn't download the torrent: {0}")]
-    Fetch(String),
+    Fetch(Text),
     /// A link gave no file (see `downloads`).
-    #[error("{1}")]
-    Link(DownloadProblem, String),
+    Link(DownloadProblem, Text),
     /// A pack's files can't be linked where it goes, and copying them wasn't asked for.
-    #[error("{0}")]
-    NeedsCopy(String),
-    #[error("database error: {0}")]
+    NeedsCopy(Text),
     Database(#[from] rusqlite::Error),
-    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }
 
 impl CoreError {
+    /// What to tell the person who asked.
+    pub fn text(&self) -> Text {
+        match self {
+            CoreError::InvalidTorrent(why) => {
+                text!("this isn't a torrent that can be used: {why}", why)
+            }
+            CoreError::Duplicate => text!("the torrent is already added"),
+            CoreError::NotFound => text!("no such torrent"),
+            CoreError::Unsupported(what) => text!("not supported yet: {what}", what),
+            CoreError::Private => {
+                text!("peers can't be added to a private torrent: they come from its tracker alone")
+            }
+            CoreError::Certificate(e) => e.text(),
+            CoreError::Fetch(why) => text!("couldn't download the torrent: {why}", why),
+            CoreError::InvalidRequest(why)
+            | CoreError::OtherOwner(why)
+            | CoreError::Busy(why)
+            | CoreError::NotSsl(why)
+            | CoreError::Trash(why)
+            | CoreError::Link(_, why)
+            | CoreError::NeedsCopy(why) => why.clone(),
+            CoreError::Database(e) => text!("the server's database had a problem"; e),
+            CoreError::Io(e) => text!("the server couldn't read or write a file"; e),
+        }
+    }
+
     /// The stable error code used in API responses.
     pub fn code(&self) -> &'static str {
         match self {
@@ -261,7 +273,7 @@ impl apitorrent_metainfo::TorrentSource for StoredTorrent {
             .expect("database lock poisoned")
             .torrent_file(&self.id)
             .map_err(std::io::Error::other)?
-            .ok_or_else(|| std::io::Error::other("the torrent is no longer in the database"))
+            .ok_or_else(|| std::io::Error::other(text!("the torrent is no longer in the database")))
     }
 }
 
@@ -325,12 +337,12 @@ struct Entry {
     /// `files`).
     files: crate::files::FileOptions,
     /// Why moving a completed file failed, by file, until a move of it succeeds.
-    move_errors: HashMap<usize, String>,
+    move_errors: HashMap<usize, Text>,
     /// Its files are being moved to another save path, or waiting their turn (see
     /// [`Core::move_storage`]).
     moving: bool,
     /// Why its last move to another save path failed.
-    move_error: Option<String>,
+    move_error: Option<Text>,
     /// What an SSL torrent's peers are shown (see `certificates`).
     certificate: Option<Box<apitorrent_engine::ssl::PeerCertificate>>,
     /// The engine's stats as `refresh` last saw them: it rebuilds a summary only when
@@ -874,9 +886,9 @@ impl Core {
                 .iter()
                 .find(|f| std::path::Path::new(&f.path).starts_with(&folder))
         {
-            return Err(CoreError::InvalidRequest(format!(
-                "{} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others",
-                f.path
+            return Err(CoreError::InvalidRequest(text!(
+                "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others",
+                path = f.path
             )));
         }
         let json = serde_json::to_string(&new).expect("settings serialize");
@@ -1156,9 +1168,9 @@ impl Core {
             .expect("pending lock poisoned")
             .contains_key(key)
         {
-            return Err(CoreError::InvalidRequest(
-                "its trackers can be changed once its metadata has arrived".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "its trackers can be changed once its metadata has arrived"
+            )));
         }
         let (handle, own) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
@@ -1223,7 +1235,7 @@ impl Core {
         };
         for (_, _, tiers) in &using {
             if let Some(why) = passkeys::unacceptable(tiers, &old, new) {
-                return Err(CoreError::InvalidRequest(why.into()));
+                return Err(CoreError::InvalidRequest(why));
             }
         }
         let mut report = apitorrent_types::ReplacePasskeyReport::default();
@@ -1241,7 +1253,7 @@ impl Core {
                 })
                 .map(|(k, p)| apitorrent_types::ImportSkip {
                     name: p.name(&k.id).to_owned(),
-                    reason: "still fetching its metadata; change it once that arrives".into(),
+                    reason: text!("still fetching its metadata; change it once that arrives"),
                 }),
         );
         for (key, name, tiers) in using {
@@ -1252,7 +1264,9 @@ impl Core {
                 Ok(()) => report.changed += 1,
                 Err(e) => report.skipped.push(apitorrent_types::ImportSkip {
                     name,
-                    reason: apitorrent_tracker::passkey::redact_text(&e.to_string()).into_owned(),
+                    reason: e
+                        .text()
+                        .map_words(&|s| apitorrent_tracker::passkey::redact_text(s).into_owned()),
                 }),
             }
         }
@@ -1320,9 +1334,9 @@ impl Core {
                     message: match e {
                         CoreError::Database(_) | CoreError::Io(_) => {
                             tracing::error!(torrent = %id, error = %e, "bulk edit failed");
-                            "internal error".to_owned()
+                            text!("internal error")
                         }
-                        e => e.to_string(),
+                        e => Text::of(&e),
                     },
                 }),
             }
@@ -2161,10 +2175,10 @@ impl Core {
                     !roots.is_empty() && !roots.iter().any(|r| s.save_path.starts_with(r.as_str()));
                 let problem = s.error.clone().or_else(|| {
                     outside.then(|| {
-                        format!(
-                            "{} is outside space {}'s storage roots",
-                            s.save_path.display(),
-                            target_space.slug
+                        text!(
+                            "{folder} is outside space {space}'s storage roots",
+                            folder = s.save_path.display(),
+                            space = target_space.slug
                         )
                     })
                 });
@@ -2248,7 +2262,7 @@ impl Core {
             .jobs
             .start(apitorrent_types::JobKind::Import, Some(client), space)
             .ok_or_else(|| {
-                CoreError::Busy("an import into this space is already running".into())
+                CoreError::Busy(text!("an import into this space is already running"))
             })?;
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
@@ -2256,7 +2270,7 @@ impl Core {
             let outcome = match core.import_client_with(space, client, req, &progress).await {
                 Ok(report) => apitorrent_types::JobOutcome::Import { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
-                    message: e.to_string(),
+                    message: Text::of(&e),
                 },
             };
             progress.finish(outcome);
@@ -2277,7 +2291,7 @@ impl Core {
             .jobs
             .start(apitorrent_types::JobKind::TakeOver, None, space)
             .ok_or_else(|| {
-                CoreError::Busy("a take-over in this space is already running".into())
+                CoreError::Busy(text!("a take-over in this space is already running"))
             })?;
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
@@ -2285,7 +2299,7 @@ impl Core {
             let outcome = match core.take_over_with(space, &req, &progress).await {
                 Ok(report) => apitorrent_types::JobOutcome::TakeOver { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
-                    message: e.to_string(),
+                    message: Text::of(&e),
                 },
             };
             progress.finish(outcome);
@@ -2314,9 +2328,9 @@ impl Core {
         if job.outcome.is_some() || self.inner.jobs.cancel(id) {
             return Ok(());
         }
-        Err(CoreError::InvalidRequest(
-            "this kind of job can't be cancelled".into(),
-        ))
+        Err(CoreError::InvalidRequest(text!(
+            "this kind of job can't be cancelled"
+        )))
     }
 
     /// Forget one of `space`'s finished jobs. What it did stays done.
@@ -2325,7 +2339,7 @@ impl Core {
         if self.inner.jobs.forget(id) {
             Ok(())
         } else {
-            Err(CoreError::Busy("the job is still running".into()))
+            Err(CoreError::Busy(text!("the job is still running")))
         }
     }
 
@@ -2341,7 +2355,7 @@ impl Core {
         /// isn't held long at a time.
         const BATCH: usize = 64;
         let target_space = self.space(space)?;
-        progress.phase(&format!("Reading {client}'s state"), 0);
+        progress.phase(text!("Reading {client}'s state", client), 0);
         let origin = ImportOrigin::here(client, req.config_dir.clone());
         let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
@@ -2363,7 +2377,7 @@ impl Core {
         };
         let download_dir = self.download_dir(space);
         let first_position = self.next_queue_position(space);
-        progress.phase("Reading the torrents", 0);
+        progress.phase(text!("Reading the torrents"), 0);
         let choices = catch_up::ImportChoices {
             path_map: map,
             options: req.options.clone(),
@@ -2413,7 +2427,7 @@ impl Core {
         let mut warnings = state.warnings.clone();
         // Nothing starts here while the other client still runs it.
         if !client_import::running_ids(&plan).is_empty() {
-            progress.phase(&format!("Pausing them in {client}"), 0);
+            progress.phase(text!("Pausing them in {client}", client), 0);
         }
         let stopped =
             client_import::take_over_running(&mut plan, &origin, req.login.as_ref(), &mut warnings)
@@ -2437,10 +2451,10 @@ impl Core {
             .skipped
             .extend(plan.already.iter().map(|name| ImportSkip {
                 name: name.clone(),
-                reason: "already in this space".into(),
+                reason: text!("already in this space"),
             }));
         let total = u32::try_from(plan.torrents.len() + plan.magnets.len()).unwrap_or(u32::MAX);
-        progress.phase("Adding torrents", total);
+        progress.phase(text!("Adding torrents"), total);
         let mut added_ids = Vec::new();
         for m in plan.magnets {
             progress.working_on(&m.name);
@@ -2478,7 +2492,7 @@ impl Core {
                 }
                 Err(e) => report.skipped.push(ImportSkip {
                     name: m.name,
-                    reason: e.to_string(),
+                    reason: Text::of(&e),
                 }),
             }
             progress.step(None);
@@ -2540,7 +2554,7 @@ impl Core {
                 if let Err(e) = stored {
                     report.skipped.push(ImportSkip {
                         name: t.name,
-                        reason: e.to_string(),
+                        reason: Text::raw(e),
                     });
                     progress.step(None);
                     continue;
@@ -2553,7 +2567,7 @@ impl Core {
                     }
                     Err(e) => report.skipped.push(ImportSkip {
                         name,
-                        reason: e.to_string(),
+                        reason: Text::of(&e),
                     }),
                 }
                 progress.step(None);
@@ -2582,12 +2596,13 @@ impl Core {
             match Box::pin(self.take_over_with(space, &these, progress)).await {
                 Ok(moved) => report.take_over = Some(moved),
                 // What was imported stays, waiting: no reason to call the import failed.
-                Err(e) => report.warnings.push(format!(
-                    "{e}. What isn't running here yet is paused here, and can still be moved over."
+                Err(e) => report.warnings.push(text!(
+                    "{why}. What isn't running here yet is paused here, and can still be moved over.",
+                    why = e.text()
                 )),
             }
         }
-        progress.phase("Starting them", total);
+        progress.phase(text!("Starting them"), total);
         self.apply_queue().await;
         self.refresh();
         Ok(report)
@@ -2788,9 +2803,9 @@ impl Core {
         let parsed = apitorrent_types::share::ShareLocator::parse(locator)
             .map_err(CoreError::InvalidRequest)?;
         if !parsed.protocol.is_web() {
-            return Err(CoreError::InvalidRequest(
-                "only http:// and https:// locators can be checked from the server".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "only http:// and https:// locators can be checked from the server"
+            )));
         }
         Ok(roots::check_web_locator(id, &parsed).await)
     }
@@ -2841,9 +2856,9 @@ impl Core {
         };
         // Not guessed at: that could open the web UI to a network it was kept from.
         serde_json::from_str(&stored).map(Some).map_err(|e| {
-            CoreError::InvalidRequest(format!(
-                "the stored network interfaces of the web UI can't be read: {e}"
-            ))
+            CoreError::InvalidRequest(
+                text!("the stored network interfaces of the web UI can't be read"; e),
+            )
         })
     }
 
@@ -2888,7 +2903,7 @@ impl Core {
     pub fn ban(&self, ip: &str) -> Result<(), CoreError> {
         let ip = ip
             .parse()
-            .map_err(|_| CoreError::InvalidRequest(format!("not an IP address: {ip}")))?;
+            .map_err(|_| CoreError::InvalidRequest(text!("not an IP address: {ip}", ip)))?;
         self.inner.session.ban(&ip);
         Ok(())
     }
@@ -2896,7 +2911,7 @@ impl Core {
     pub fn unban(&self, ip: &str) -> Result<(), CoreError> {
         let ip = ip
             .parse()
-            .map_err(|_| CoreError::InvalidRequest(format!("not an IP address: {ip}")))?;
+            .map_err(|_| CoreError::InvalidRequest(text!("not an IP address: {ip}", ip)))?;
         if self.inner.session.unban(&ip) {
             Ok(())
         } else {
@@ -3276,7 +3291,7 @@ impl Core {
             &magnet.web_seeds,
         );
         let torrent = Arc::new(
-            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
+            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(Text::from(e)))?,
         );
         let mut prios = select_only_priorities(&torrent, magnet.select_only.as_deref());
         let skipped = self.skip_files(&torrent, skip, false, &mut prios);
@@ -3577,9 +3592,9 @@ impl Core {
         if let Some(l) = req.seed_limits
             && (!l.ratio.is_finite() || l.ratio < 0.0)
         {
-            return Err(CoreError::InvalidRequest(
-                "the ratio must be a number, 0 or more".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the ratio must be a number, 0 or more"
+            )));
         }
         if let Some(m) = &req.move_completed {
             crate::files::validate_move(m).map_err(CoreError::InvalidRequest)?;
@@ -3596,7 +3611,7 @@ impl Core {
             (file_count, &req.file_order)
             && let Some(bad) = files.iter().find(|&&f| f as usize >= count)
         {
-            return Err(CoreError::InvalidRequest(format!("no file {bad}")));
+            return Err(CoreError::InvalidRequest(text!("no file {bad}", bad)));
         }
         Ok(())
     }
@@ -3638,9 +3653,9 @@ impl Core {
                 .await;
         }
         if writable_spaces.is_empty() {
-            return Err(CoreError::InvalidRequest(
-                "only those who can add torrents can have the server download one".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "only those who can add torrents can have the server download one"
+            )));
         }
         let led_to = match source {
             AddSource::Search { search, result } => {
@@ -3739,14 +3754,14 @@ impl Core {
             AddSource::TorrentFile { data } => {
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(data.trim())
-                    .map_err(|e| CoreError::InvalidRequest(format!("bad base64: {e}")))?;
+                    .map_err(|e| CoreError::InvalidRequest(text!("bad base64"; e)))?;
                 let torrent = Torrent::from_bytes(&bytes)
-                    .map_err(|e| CoreError::InvalidTorrent(e.to_string()))?;
+                    .map_err(|e| CoreError::InvalidTorrent(Text::from(e)))?;
                 Ok(preview_from_torrent(&torrent, &[]))
             }
             AddSource::Magnet { uri } => {
                 let magnet =
-                    Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+                    Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(Text::from(e)))?;
                 let id = magnet.info_hashes.id_string();
                 let known = {
                     let id = id.clone();
@@ -3783,7 +3798,7 @@ impl Core {
                 })
             }
             AddSource::Url { .. } | AddSource::Search { .. } => {
-                Err(CoreError::Fetch("it leads to another URL".into()))
+                Err(CoreError::Fetch(text!("it leads to another URL")))
             }
         }
     }
@@ -3796,7 +3811,7 @@ impl Core {
         uri: &str,
         req: AddTorrentRequest,
     ) -> Result<TorrentId, CoreError> {
-        let magnet = Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        let magnet = Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(Text::from(e)))?;
         let id = magnet.info_hashes.id_string();
         let key = Key::new(space, id.clone());
         if self.taken(&key) {
@@ -4181,13 +4196,13 @@ impl Core {
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
                 .decode(data.trim())
-                .map_err(|e| CoreError::InvalidRequest(format!("bad base64: {e}")))?,
+                .map_err(|e| CoreError::InvalidRequest(text!("bad base64"; e)))?,
             AddSource::Magnet { uri } => {
                 let uri = uri.clone();
                 return self.add_magnet(space, &uri, req).await;
             }
             AddSource::Url { .. } | AddSource::Search { .. } => {
-                return Err(CoreError::Fetch("it leads to another URL".into()));
+                return Err(CoreError::Fetch(text!("it leads to another URL")));
             }
         };
         self.add_bytes(space, bytes, req, None).await
@@ -4202,7 +4217,7 @@ impl Core {
         cross_seed: Option<cross_seed::Adding>,
     ) -> Result<TorrentId, CoreError> {
         let torrent = Arc::new(
-            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
+            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(Text::from(e)))?,
         );
         let id = torrent.info.info_hashes().id_string();
         let key = Key::new(space, id.clone());
@@ -4217,9 +4232,10 @@ impl Core {
         let mut prios = match req.file_priorities {
             Some(p) if p.len() == files => p,
             Some(p) => {
-                return Err(CoreError::InvalidRequest(format!(
-                    "{} file priorities for {files} files",
-                    p.len()
+                return Err(CoreError::InvalidRequest(text!(
+                    "{count} file priorities for {files} files",
+                    count = p.len(),
+                    files
                 )));
             }
             None => vec![4; files],
@@ -4400,9 +4416,9 @@ impl Core {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let e = torrents.get(key).ok_or(CoreError::NotFound)?;
         if e.moving {
-            return Err(CoreError::InvalidRequest(
-                "its files are being moved; try again when that is done".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "its files are being moved; try again when that is done"
+            )));
         }
         Ok(e.handle.clone())
     }
@@ -4471,7 +4487,7 @@ impl Core {
         origin: &ImportOrigin,
         rows: &[db::ImportedRow],
         login: Option<&apitorrent_types::ClientLogin>,
-    ) -> Result<StoppedThere, String> {
+    ) -> Result<StoppedThere, Text> {
         let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
         let seen = clients::look(&clients::Host::here(), origin, &ids, login).await?;
         let held =
@@ -4492,7 +4508,7 @@ impl Core {
         if !running.is_empty() {
             self.db(move |db| db.set_there(&running, db::There::AskedToStop))
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| Text::of(&e))?;
         }
         clients::pause(&clients::Host::here(), origin, &ids, login).await?;
         // Not before they have stopped: it saves what it downloaded then.
@@ -4721,7 +4737,10 @@ impl Core {
         progress.restart();
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
         for (origin, rows) in groups {
-            progress.phase(&format!("Pausing them in {}", origin.client), total);
+            progress.phase(
+                text!("Pausing them in {client}", client = origin.client),
+                total,
+            );
             let login = req
                 .logins
                 .iter()
@@ -4740,7 +4759,7 @@ impl Core {
                     continue;
                 }
             };
-            progress.phase("Starting them here", total);
+            progress.phase(text!("Starting them here"), total);
             let at = now_ms();
             for r in rows {
                 progress.working_on(&name(&r.key));
@@ -4757,7 +4776,7 @@ impl Core {
                 let left = self
                     .finish_take_over(&r.key, there.saved.as_ref(), ran, at, start)
                     .await
-                    .unwrap_or_else(|e| Some(e.to_string()));
+                    .unwrap_or_else(|e| Some(e.text()));
                 if let Some(reason) = left {
                     report.skipped.push(apitorrent_types::ImportSkip {
                         name: name(&r.key),
@@ -4775,7 +4794,7 @@ impl Core {
                     Ok(()) => report.taken_over += 1,
                     Err(e) => report.skipped.push(apitorrent_types::ImportSkip {
                         name: name(&r.key),
-                        reason: e.to_string(),
+                        reason: Text::of(&e),
                     }),
                 }
                 progress.step(None);
@@ -4831,9 +4850,9 @@ impl Core {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
             if e.moving {
-                return Err(CoreError::InvalidRequest(
-                    "its files are already being moved".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "its files are already being moved"
+                )));
             }
             if e.save_path == new {
                 return Ok(());
@@ -4852,11 +4871,10 @@ impl Core {
             (from, to, theirs)
         };
         if from.iter().chain(&to).any(|p| theirs.contains(p)) {
-            return Err(CoreError::InvalidRequest(
+            return Err(CoreError::InvalidRequest(text!(
                 "the same torrent in another space uses files there; move that one instead, or \
                  choose another folder"
-                    .into(),
-            ));
+            )));
         }
         let probe = to.clone();
         let taken = tokio::task::spawn_blocking(move || {
@@ -4867,18 +4885,18 @@ impl Core {
         .await
         .expect("path check panicked");
         if let Some(p) = taken {
-            return Err(CoreError::InvalidRequest(format!(
-                "{} already exists",
-                p.display()
+            return Err(CoreError::InvalidRequest(text!(
+                "{path} already exists",
+                path = p.display()
             )));
         }
         {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
             let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
             if e.moving {
-                return Err(CoreError::InvalidRequest(
-                    "its files are already being moved".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "its files are already being moved"
+                )));
             }
             e.moving = true;
             e.move_error = None;
@@ -4916,17 +4934,17 @@ impl Core {
     /// torrent first and starts it again on the moved files, carrying over what it has,
     /// so nothing is checked again; the same torrent in other spaces rejoins it. Another
     /// space's copy just moves its own files.
-    async fn run_move(&self, key: &Key, new: &std::path::Path) -> Result<(), String> {
+    async fn run_move(&self, key: &Key, new: &std::path::Path) -> Result<(), Text> {
         self.ensure_taken_over(key)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Text::of(&e))?;
         let lock = self.files_lock(&key.id);
         let _files = lock.lock().await;
         let primary = self.is_primary(key);
         let others = self.other_entries(key);
         let (old, handle, from, to, places) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let e = torrents.get(key).ok_or("it was removed")?;
+            let e = torrents.get(key).ok_or_else(|| text!("it was removed"))?;
             (
                 e.save_path.clone(),
                 e.handle.clone(),
@@ -4937,7 +4955,7 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
         };
-        let old_held = self.held_area(key, &old).await.map_err(|e| e.to_string())?;
+        let old_held = self.held_area(key, &old).await.map_err(|e| Text::of(&e))?;
         let data_dir = self.inner.config.data_dir.clone();
         let (id, new2) = (key.id.clone(), new.to_path_buf());
         let new_held = tokio::task::spawn_blocking(move || held_path_for(&data_dir, &new2, &id))
@@ -4966,7 +4984,7 @@ impl Core {
         if let Some((_, to)) = &held_move
             && apitorrent_engine::moves::taken(to)
         {
-            return Err(format!("{} already exists", to.display()));
+            return Err(text!("{path} already exists", path = to.display()));
         }
         let mut pairs: Vec<(PathBuf, PathBuf)> = files
             .iter()
@@ -4989,14 +5007,14 @@ impl Core {
         };
         if let Err(e) = self.begin_move(key, record).await {
             if self.stopping() {
-                return Err(e.to_string());
+                return Err(Text::of(&e));
             }
             let resume = resume.map(|r| SwarmResume {
                 held_path: old_held,
                 ..r
             });
             self.restart_after_move(key, primary, &others, resume);
-            return Err(format!("could not write down what is about to move: {e}"));
+            return Err(text!("could not write down what is about to move"; e));
         }
         let stopping = self.inner.stopping.clone();
         let moved = tokio::task::spawn_blocking(move || {
@@ -5140,9 +5158,9 @@ impl Core {
             .expect("pending lock poisoned")
             .contains_key(key)
         {
-            return Err(CoreError::InvalidRequest(
-                "it can be checked once its metadata has arrived".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "it can be checked once its metadata has arrived"
+            )));
         }
         self.handle(key)?.recheck().await;
         Ok(())
@@ -5166,7 +5184,7 @@ impl Core {
             Some(None) => Err(apitorrent_engine::AnnounceRefused::NotRunning),
             None => self.handle(key)?.announce_now(key.engine()).await,
         }
-        .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        .map_err(|e| CoreError::InvalidRequest(Text::from(e)))?;
         Ok(apitorrent_types::announce::TorrentAnnounce {
             id: key.id.clone(),
             announcing: u32::try_from(done.announcing.len()).unwrap_or(u32::MAX),
@@ -5196,7 +5214,7 @@ impl Core {
                 Err(e) => report.failed.push(BulkFailure {
                     id: id.clone(),
                     code: e.code().to_owned(),
-                    message: e.to_string(),
+                    message: Text::of(&e),
                 }),
             }
         }
@@ -5327,12 +5345,15 @@ impl Core {
                     .get(i)
                     .is_none_or(apitorrent_metainfo::FileEntry::is_pad)
                 {
-                    return Err(CoreError::InvalidRequest(format!("no file {}", u.index)));
+                    return Err(CoreError::InvalidRequest(text!(
+                        "no file {index}",
+                        index = u.index
+                    )));
                 }
                 if u.priority > 7 {
-                    return Err(CoreError::InvalidRequest(format!(
-                        "priority {} is above the maximum of 7",
-                        u.priority
+                    return Err(CoreError::InvalidRequest(text!(
+                        "priority {priority} is above the maximum of 7",
+                        priority = u.priority
                     )));
                 }
                 prios[i] = u.priority;
@@ -6142,9 +6163,9 @@ impl Core {
         if let Some(l) = limits
             && (!l.ratio.is_finite() || l.ratio < 0.0)
         {
-            return Err(CoreError::InvalidRequest(
-                "the ratio must be a number, 0 or more".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the ratio must be a number, 0 or more"
+            )));
         }
         let state = {
             let mut map = self.inner.seeding.lock().expect("seeding lock poisoned");
@@ -6360,12 +6381,12 @@ impl Core {
             .check_port(checker, Some(&engine_space(space)))
             .await
             .map_err(|e| match e {
-                PortCheckError::TooSoon { .. } => CoreError::Busy(e.to_string()),
+                PortCheckError::TooSoon { .. } => CoreError::Busy(Text::from(e)),
                 PortCheckError::ForceProxy | PortCheckError::NotListening => {
-                    CoreError::InvalidRequest(e.to_string())
+                    CoreError::InvalidRequest(Text::from(e))
                 }
             })?;
-        let answer = |a: Option<Result<bool, String>>| {
+        let answer = |a: Option<Result<bool, Text>>| {
             a.map(|a| match a {
                 Ok(open) => apitorrent_types::PortCheckAnswer {
                     open: Some(open),
@@ -6918,7 +6939,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         network: e.network,
         error: stats
             .error
-            .or_else(|| mine.certificate.map(|p| p.to_string()))
+            .or_else(|| mine.certificate.map(|p| p.text()))
             .or_else(|| e.move_error.clone()),
         certificate_problem: mine.certificate.map(certificates::problem),
         queue_position: e.queue_position,
@@ -7334,12 +7355,16 @@ fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
                         && u.host().is_some()
                 });
             if !ok {
-                return Err(CoreError::InvalidRequest(format!(
-                    "{url:?} is not an http, https, udp, ws, or wss tracker URL"
+                return Err(CoreError::InvalidRequest(text!(
+                    "\"{url}\" is not an http, https, udp, ws, or wss tracker URL",
+                    url
                 )));
             }
             if !seen.insert(url.clone()) {
-                return Err(CoreError::InvalidRequest(format!("{url} is listed twice")));
+                return Err(CoreError::InvalidRequest(text!(
+                    "{url} is listed twice",
+                    url
+                )));
             }
             urls.push(url);
         }
@@ -7348,8 +7373,9 @@ fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
         }
     }
     if seen.len() > MAX_TRACKERS {
-        return Err(CoreError::InvalidRequest(format!(
-            "at most {MAX_TRACKERS} trackers"
+        return Err(CoreError::InvalidRequest(text!(
+            "at most {most} trackers",
+            most = MAX_TRACKERS
         )));
     }
     Ok(out)

@@ -12,6 +12,7 @@
 //! The app checks once a day while it runs, and tells the window with an
 //! `apitorrent://app-update` event. Installing only happens when the user asks.
 
+use apitorrent_text::{Text, text};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -35,8 +36,8 @@ pub struct AppUpdateView {
     pub available: bool,
     pub notes: Option<String>,
     pub installs_enabled: bool,
-    pub installs_disabled_reason: Option<String>,
-    pub error: Option<String>,
+    pub installs_disabled_reason: Option<Text>,
+    pub error: Option<Text>,
 }
 
 /// The last check, so a reloaded window doesn't ask GitHub again.
@@ -51,7 +52,9 @@ fn key() -> Option<UpdateKey> {
     UpdateKey::embedded()
 }
 
-const NO_KEY: &str = "this build has no update signing key, so it can only report new versions";
+fn no_key() -> Text {
+    text!("this build has no update signing key, so it can only report new versions")
+}
 
 /// The plugin makes its own HTTP client, which takes rustls's process-wide provider and panics
 /// without one. Everything else here passes the provider explicitly.
@@ -79,11 +82,11 @@ async fn check_now<R: Runtime>(app: &AppHandle<R>) -> AppUpdateView {
         available: false,
         notes: None,
         installs_enabled: key().is_some(),
-        installs_disabled_reason: key().is_none().then(|| NO_KEY.to_owned()),
+        installs_disabled_reason: key().is_none().then(no_key),
         error: None,
     };
     if key().is_some() {
-        match app.updater().map_err(|e| e.to_string()) {
+        match app.updater().map_err(Text::raw) {
             Ok(u) => match u.check().await {
                 Ok(Some(update)) => {
                     view.latest_version = Some(update.version.clone());
@@ -91,7 +94,7 @@ async fn check_now<R: Runtime>(app: &AppHandle<R>) -> AppUpdateView {
                     view.notes.clone_from(&update.body);
                 }
                 Ok(None) => view.latest_version = Some(current),
-                Err(e) => view.error = Some(e.to_string()),
+                Err(e) => view.error = Some(Text::of(&e)),
             },
             Err(e) => view.error = Some(e),
         }
@@ -106,7 +109,7 @@ async fn check_now<R: Runtime>(app: &AppHandle<R>) -> AppUpdateView {
                 view.notes = r.notes;
             }
             Ok(None) => {}
-            Err(e) => view.error = Some(e.to_string()),
+            Err(e) => view.error = Some(e.text()),
         }
     }
     view
@@ -118,7 +121,7 @@ pub async fn app_update_check<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, AppUpdates>,
     force: bool,
-) -> Result<AppUpdateView, String> {
+) -> Result<AppUpdateView, Text> {
     if !force
         && let Some((at, v)) = updates.last.lock().expect("not poisoned").as_ref()
         && at.elapsed() < CHECK_EVERY
@@ -138,31 +141,28 @@ pub async fn app_update_install<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, AppUpdates>,
     state: State<'_, crate::state::AppState>,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     if key().is_none() {
-        return Err(NO_KEY.to_owned());
+        return Err(no_key());
     }
     let _busy = updates
         .busy
         .try_lock()
-        .map_err(|_| "an update is already being checked or installed".to_owned())?;
+        .map_err(|_| text!("an update is already being checked or installed"))?;
     let update = app
         .updater()
-        .map_err(|e| e.to_string())?
+        .map_err(Text::raw)?
         .check()
         .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "there is no newer version".to_owned())?;
+        .map_err(Text::raw)?
+        .ok_or_else(|| text!("there is no newer version"))?;
     tracing::info!(version = %update.version, "downloading the app update");
     // The plugin checks the signature against the compiled-in key.
-    let bytes = update
-        .download(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(Text::raw)?;
     // Installing may end this process (Windows runs the installer and exits), so save a
     // Local profile's state first.
     crate::state::disconnect(&state).await;
-    update.install(bytes).map_err(|e| e.to_string())?;
+    update.install(bytes).map_err(Text::raw)?;
     tracing::info!(version = %update.version, "app update installed; restarting");
     app.restart();
 }

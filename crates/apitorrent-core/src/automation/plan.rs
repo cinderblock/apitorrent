@@ -1,6 +1,7 @@
 //! What a rule makes of the current candidates: which match, how they rank, and what
 //! should happen to each. Pure: the dry run shows this plan, and a pass carries it out.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 
 use apitorrent_types::automation::{
@@ -21,7 +22,7 @@ pub struct Compiled {
 }
 
 impl Compiled {
-    pub fn new(spec: &RuleSpec) -> Result<Self, String> {
+    pub fn new(spec: &RuleSpec) -> Result<Self, Text> {
         let alias_file = match spec.alias.as_ref().and_then(|a| a.file.as_deref()) {
             Some(g) if !g.trim().is_empty() => Some(super::matcher::FileGlob::compile(g)?),
             _ => None,
@@ -42,7 +43,7 @@ pub struct Planned<'a> {
     /// 1 for the newest; `None` when unusable.
     pub rank: Option<u32>,
     pub verdict: DryRunVerdict,
-    pub reason: Option<String>,
+    pub reason: Option<Text>,
 }
 
 /// The text a candidate's version is read from.
@@ -75,14 +76,11 @@ pub fn plan<'a>(
         }
         let reason = if usable(s) {
             match version_text(&s.candidate, order.field) {
-                None => Some(format!(
-                    "it has no {}",
-                    match order.field {
-                        VersionField::Version => "version",
-                        VersionField::Title => "title",
-                        VersionField::Published => "publication date",
-                    }
-                )),
+                None => Some(match order.field {
+                    VersionField::Version => text!("it has no version"),
+                    VersionField::Title => text!("it has no title"),
+                    VersionField::Published => text!("it has no publication date"),
+                }),
                 Some(text) => match version::key(order.scheme, text) {
                     Ok(key) => {
                         let published = s
@@ -97,7 +95,7 @@ pub fn plan<'a>(
                 },
             }
         } else {
-            Some("it has no .torrent or magnet link".to_owned())
+            Some(text!("it has no .torrent or magnet link"))
         };
         if let Some(reason) = reason {
             unusable.push(Planned {
@@ -163,7 +161,7 @@ pub fn keep_tagged(
         let tags = tags_of(p.stored);
         if let Some(tag) = rule.keep_tagged.iter().find(|t| tags.contains(t)) {
             p.verdict = DryRunVerdict::Keep;
-            p.reason = Some(format!("it is tagged \"{tag}\""));
+            p.reason = Some(text!("it is tagged \"{tag}\"", tag));
         }
     }
 }
@@ -261,7 +259,14 @@ mod tests {
             ]
         );
         assert_eq!(p[0].rank, Some(1));
-        assert!(p[4].reason.as_deref().unwrap().contains("link"));
+        assert!(
+            p[4].reason
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref()
+                .unwrap()
+                .contains("link")
+        );
     }
 
     #[test]
@@ -315,7 +320,10 @@ mod tests {
         assert_eq!(old(&r, "Keep"), (DryRunVerdict::Supersede, None));
         assert_eq!(
             old(&r, "keep"),
-            (DryRunVerdict::Keep, Some("it is tagged \"keep\"".into()))
+            (
+                DryRunVerdict::Keep,
+                Some(text!("it is tagged \"{tag}\"", tag = "keep"))
+            )
         );
     }
 

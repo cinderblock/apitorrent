@@ -20,6 +20,7 @@ pub mod discover;
 pub mod rpc;
 pub mod settings;
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -43,19 +44,29 @@ const BLOCK: u64 = 16 * 1024;
 const SAVED_WITHIN: Duration = Duration::from_mins(7);
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error(
-        "{} isn't a Transmission folder: give the one with settings.json and the torrents and \
-         resume folders in it",
-        .0.display()
-    )]
     NotTransmission(PathBuf),
-    #[error("reading {}: {source}", path.display())]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotTransmission(path) => text!(
+                "{path} isn't a Transmission folder: give the one with settings.json and the torrents and resume folders in it",
+                path
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 /// Transmission's settings as it starts with, for telling which were changed.
 #[must_use]
@@ -95,21 +106,18 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
     let settings = match Settings::read(files, dir) {
         Ok(s) => s,
         Err(e) => {
-            out.warnings.push(format!(
-                "Transmission's settings couldn't be read, so its own settings and limits are \
-                 taken as its defaults: {e}"
-            ));
+            out.warnings.push(text!("Transmission's settings couldn't be read, so its own settings and limits are \
+                 taken as its defaults"; e));
             Settings::default()
         }
     };
     if dir.ends_with("Application Support/Transmission")
         && !files.exists(&dir.join("settings.json"))
     {
-        out.warnings.push(
+        out.warnings.push(text!(
             "Transmission for Mac keeps its settings in the system's preferences, which aren't \
              read: its own settings and limits are taken as its defaults"
-                .to_owned(),
-        );
+        ));
     }
     out.settings = settings.neutral();
     out.label_options = settings.notes();
@@ -134,7 +142,7 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
                     .copied();
                 out.torrents.push(t);
             }
-            Err(e) => out.warnings.push(format!("{}: {e}", name_of(&file))),
+            Err(e) => out.warnings.push(text!("{what}", what = name_of(&file); e)),
         }
     }
     out.torrents.sort_by_key(|t| {
@@ -246,20 +254,20 @@ fn stem_is(stem: &str, id: &str) -> bool {
 }
 
 /// Each file's place in the queue.
-fn queue(files: &Files, dir: &Path, warnings: &mut Vec<String>) -> HashMap<String, u32> {
+fn queue(files: &Files, dir: &Path, warnings: &mut Vec<Text>) -> HashMap<String, u32> {
     let path = dir.join("queue.json");
     let bytes = match files.read(&path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return HashMap::new(),
         Err(e) => {
-            warnings.push(format!("queue.json: {e}"));
+            warnings.push(text!("queue.json"; e));
             return HashMap::new();
         }
     };
     match serde_json::from_slice::<Vec<String>>(&bytes) {
         Ok(names) => names.into_iter().zip(0..).collect(),
         Err(e) => {
-            warnings.push(format!("queue.json: {e}"));
+            warnings.push(text!("queue.json"; e));
             HashMap::new()
         }
     }
@@ -335,8 +343,8 @@ fn torrent(
     dir: &Path,
     file: &Path,
     settings: &Settings,
-) -> Result<ClientTorrent, String> {
-    let bytes = files.read(file).map_err(|e| e.to_string())?;
+) -> Result<ClientTorrent, Text> {
+    let bytes = files.read(file).map_err(Text::from)?;
     let (mut t, info) = if file.extension().is_some_and(|x| x == "magnet") {
         let uri = String::from_utf8_lossy(&bytes).trim().to_owned();
         (magnet(&uri)?, None)
@@ -346,32 +354,33 @@ fn torrent(
                 let id = info
                     .info_hashes()
                     .get_v1()
-                    .ok_or("it has no v1 info-hash, which Transmission names it by")?
+                    .ok_or_else(|| text!("it has no v1 info-hash, which Transmission names it by"))?
                     .to_hex();
                 (ClientTorrent::new(id, bytes), Some(info))
             }
             Err(e) => match old_magnet(&bytes) {
                 Some(uri) => (magnet(&uri)?, None),
-                None => return Err(e.to_string()),
+                None => return Err(Text::from(e)),
             },
         }
     };
-    let resume = read_resume(files, dir, &stem_of(file), &t.id)
-        .map_err(|e| format!("its resume file: {e}"))?;
+    let resume =
+        read_resume(files, dir, &stem_of(file), &t.id).map_err(|e| text!("its resume file"; e))?;
     let Some((path, resume)) = resume else {
         // It would be checked there before anything else. Nothing says it was running.
         t.paused = true;
         t.seed_limits = settings.seed_limits();
-        t.not_carried
-            .push("its state: Transmission has none saved, so it comes in paused".to_owned());
+        t.not_carried.push(text!(
+            "its state: Transmission has none saved, so it comes in paused"
+        ));
         return Ok(t);
     };
     let resume = apitorrent_bencode::decode_with(&resume, &DecodeOptions::lenient())
-        .map_err(|e| format!("its resume file: {e}"))?;
+        .map_err(|e| text!("its resume file"; e))?;
     let d = Keys(
         resume
             .as_dict()
-            .ok_or("its resume file isn't a dictionary")?,
+            .ok_or_else(|| text!("its resume file isn't a dictionary"))?,
     );
     t.saved_at = files.written_at(&path);
     apply(&mut t, &d, settings);
@@ -382,12 +391,12 @@ fn torrent(
     Ok(t)
 }
 
-fn magnet(uri: &str) -> Result<ClientTorrent, String> {
-    let m = Magnet::parse(uri).map_err(|e| e.to_string())?;
+fn magnet(uri: &str) -> Result<ClientTorrent, Text> {
+    let m = Magnet::parse(uri).map_err(Text::from)?;
     let id = m
         .info_hashes
         .get_v1()
-        .ok_or("the magnet link has no v1 info-hash")?
+        .ok_or_else(|| text!("the magnet link has no v1 info-hash"))?
         .to_hex();
     let mut t = ClientTorrent::new(id, Vec::new());
     t.magnet = Some(uri.to_owned());
@@ -448,19 +457,24 @@ fn apply(t: &mut ClientTorrent, d: &Keys<'_, '_>, settings: &Settings) {
     }
     t.tags = labels.into_iter().map(str::to_owned).collect();
     if let Some(group) = d.text("group") {
-        t.not_carried.push(format!("the bandwidth group {group}"));
+        t.not_carried
+            .push(text!("the bandwidth group {group}", group));
     }
     match d.int("bandwidth_priority") {
-        Some(n) if n > 0 => t.not_carried.push("high bandwidth priority".to_owned()),
-        Some(n) if n < 0 => t.not_carried.push("low bandwidth priority".to_owned()),
+        Some(n) if n > 0 => t.not_carried.push(text!("high bandwidth priority")),
+        Some(n) if n < 0 => t.not_carried.push(text!("low bandwidth priority")),
         _ => {}
     }
 
     let down = d.dict("speed_limit_down");
     let up = d.dict("speed_limit_up");
-    for (limit, way, own) in [
-        (&down, "download", &mut t.max_download_rate),
-        (&up, "upload", &mut t.max_upload_rate),
+    for (limit, none, own) in [
+        (
+            &down,
+            text!("a download limit of 0"),
+            &mut t.max_download_rate,
+        ),
+        (&up, text!("an upload limit of 0"), &mut t.max_upload_rate),
     ] {
         let Some(limit) = limit.as_ref().filter(|l| l.flag("use_speed_limit")) else {
             continue;
@@ -470,7 +484,7 @@ fn apply(t: &mut ClientTorrent, d: &Keys<'_, '_>, settings: &Settings) {
             |n| u64::try_from(n).ok().filter(|&n| n > 0),
         );
         if own.is_none() {
-            t.not_carried.push(format!("a {way} limit of 0"));
+            t.not_carried.push(none);
         }
     }
     if [&down, &up].iter().any(|l| {
@@ -479,7 +493,7 @@ fn apply(t: &mut ClientTorrent, d: &Keys<'_, '_>, settings: &Settings) {
             .is_some_and(|n| n == 0)
     }) {
         t.not_carried
-            .push("going over the global speed limits".to_owned());
+            .push(text!("going over the global speed limits"));
     }
 
     // 0 follows the setting, 1 is its own, 2 is none. The dictionary's first key was

@@ -7,6 +7,7 @@
 //! Until the torrent starts here, its files are in a folder of their own, named after their
 //! places in the torrent: names there can still change.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -36,15 +37,26 @@ const TRIES: u32 = 3;
 
 /// Why copying stopped.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub(crate) enum CopyError {
-    #[error("stopped")]
     Stopped,
     /// The connection broke: go on with a new one.
-    #[error(transparent)]
     Lost(MachineError),
-    #[error("couldn't write it here: {0}")]
     Here(io::Error),
 }
+
+impl CopyError {
+    /// What to tell a person.
+    pub(crate) fn text(&self) -> Text {
+        match self {
+            Self::Stopped => text!("stopped"),
+            Self::Lost(e) => e.text(),
+            Self::Here(why) => text!("couldn't write it here"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(CopyError);
 
 /// Where a torrent's data is on the other machine.
 #[derive(Debug)]

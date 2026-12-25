@@ -408,6 +408,11 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
     let hash = hidden.torrent.info.info_hashes().primary_short();
     assert_eq!(knock(a.listen_addr(), hash).await, 0);
 
+    // Before the ordinary torrent below starts: whatever reaches some of these counts, whichever
+    // torrent it is about.
+    let of_hidden = world.heard_of(&hidden.torrent);
+    assert_eq!(of_hidden, BTreeSet::new(), "before the comparison");
+
     // A torrent on the ordinary network, for comparison: all of it was there to be used.
     let open = sample(&world, "open.bin", &[]);
     let plain = open.fetch(&b, Via::Internet);
@@ -421,8 +426,6 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
         "local discovery",
         "peer",
     ]);
-    let of_hidden = world.heard_of(&hidden.torrent);
-    assert_eq!(of_hidden, BTreeSet::new(), "before the comparison");
     // On a busy machine the DHT's first query can go unanswered. It asks again after 30 s.
     let deadline = tokio::time::Instant::now() + 2 * PATIENCE;
     loop {
@@ -959,7 +962,7 @@ async fn refused(s: &Session) -> String {
     let mut why = String::new();
     eventually("the router to be out of reach", || match s.i2p().alone {
         I2pState::Problem(detail) => {
-            why = detail;
+            why = detail.to_string();
             true
         }
         _ => false,

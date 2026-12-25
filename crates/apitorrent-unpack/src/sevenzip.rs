@@ -2,6 +2,7 @@
 
 pub(crate) mod place;
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 use std::io::BufReader;
 use std::path::PathBuf;
@@ -24,14 +25,13 @@ fn failed(e: sevenz_rust2::Error) -> Error {
     match e {
         E::PasswordRequired => Error::PasswordNeeded,
         E::MaybeBadPassword(_) => Error::WrongPassword,
-        E::UnsupportedCompressionMethod(method) => Error::Unsupported(format!(
-            "it is compressed with a method that can't be read ({method})"
+        E::UnsupportedCompressionMethod(method) => Error::Unsupported(text!(
+            "it is compressed with a method that can't be read ({method})",
+            method
         )),
-        E::MaxMemLimited { .. } => {
-            Error::Unsupported("it needs too much memory to unpack".to_owned())
-        }
+        E::MaxMemLimited { .. } => Error::Unsupported(text!("it needs too much memory to unpack")),
         E::UnsupportedVersion { .. } | E::ExternalUnsupported | E::Unsupported(_) => {
-            Error::Unsupported(format!("this kind of 7z archive can't be read: {e}"))
+            Error::Unsupported(text!("this kind of 7z archive can't be read"; e))
         }
         E::Io(e, _) => read_failed(e),
         e => Error::Damaged(e.to_string()),

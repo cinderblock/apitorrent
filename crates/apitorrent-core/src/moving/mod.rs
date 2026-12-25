@@ -12,6 +12,7 @@ mod one;
 #[cfg(test)]
 mod tests;
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -57,7 +58,7 @@ enum End {
     Done,
     Cancelled,
     /// It can't go on, and why.
-    Broken(String),
+    Broken(Text),
 }
 
 impl Core {
@@ -141,16 +142,16 @@ impl Core {
         let connection = self.connection(space, &req.connection)?;
         let destination = PathBuf::from(req.destination.trim());
         if !destination.is_absolute() {
-            return Err(CoreError::InvalidRequest(
-                "the folder for the files must be a full path".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the folder for the files must be a full path"
+            )));
         }
         let roots = &target.settings.storage_roots;
         if client_import::root_of(roots, &destination).is_none() {
-            return Err(CoreError::InvalidRequest(format!(
-                "{} is outside space {}'s storage roots",
-                destination.display(),
-                target.slug
+            return Err(CoreError::InvalidRequest(text!(
+                "{folder} is outside space {space}'s storage roots",
+                folder = destination.display(),
+                space = target.slug
             )));
         }
         let host = self.host_of(&connection).await?;
@@ -177,7 +178,7 @@ impl Core {
         .await
         .expect("reading a client's torrents panicked");
         if summaries.is_empty() {
-            return Err(CoreError::InvalidRequest("no torrents to move".into()));
+            return Err(CoreError::InvalidRequest(text!("no torrents to move")));
         }
         let torrents: Vec<MoveTorrentRow> = (0..)
             .zip(summaries)
@@ -226,9 +227,10 @@ impl Core {
         let (row, _) = self.move_row(space, id).await?;
         let connection = self.connection(space, &req.connection)?;
         if connection.target != row.machine {
-            return Err(CoreError::InvalidRequest(format!(
-                "these torrents are on {}, not on {}",
-                row.machine, connection.target
+            return Err(CoreError::InvalidRequest(text!(
+                "these torrents are on {machine}, not on {target}",
+                machine = row.machine.to_string(),
+                target = connection.target.to_string()
             )));
         }
         if self.inner.jobs.runs(JobKind::Move, space) {
@@ -255,7 +257,7 @@ impl Core {
     pub async fn forget_move(&self, space: SpaceId, id: i64) -> Result<(), CoreError> {
         let (row, torrents) = self.move_row(space, id).await?;
         if self.inner.moving.job(id).is_some() {
-            return Err(CoreError::Busy("the move is still running".into()));
+            return Err(CoreError::Busy(text!("the move is still running")));
         }
         let folders: Vec<PathBuf> = torrents
             .iter()
@@ -417,7 +419,7 @@ impl Drop for Ended<'_> {
 }
 
 fn busy() -> CoreError {
-    CoreError::Busy("torrents are already moving into this space".into())
+    CoreError::Busy(text!("torrents are already moving into this space"))
 }
 
 /// Whether there is something to do for it, without trying again what failed.
@@ -462,7 +464,7 @@ impl Run<'_> {
                             continue;
                         }
                         losses = 0;
-                        format!("the connection broke every time: {why}")
+                        text!("the connection broke every time: {why}", why)
                     }
                     Err(Failure::Torrent(why)) => why,
                 };
@@ -473,7 +475,7 @@ impl Run<'_> {
                 t.reason = Some(why);
                 let (id, row) = (self.row.id, t.clone());
                 if let Err(e) = self.core.db(move |db| db.set_move_torrent(id, &row)).await {
-                    return End::Broken(e.to_string());
+                    return End::Broken(e.text());
                 }
                 break;
             }
@@ -511,19 +513,22 @@ impl Run<'_> {
                         }
                     }
                 }
-                Err(e) if e.can_change() => e.to_string(),
+                Err(e) if e.can_change() => e.text(),
                 // Trying a refused login again gets addresses banned.
                 Err(e) => {
-                    return Err(End::Broken(format!(
-                        "couldn't sign in to {} again: {e}",
-                        self.row.machine
-                    )));
+                    return Err(End::Broken(
+                        text!("couldn't sign in to {machine} again", machine = self.row.machine.to_string(); e),
+                    ));
                 }
             };
             wait = *waits.next().unwrap_or(&wait);
             tracing::info!(machine = %self.row.machine, error = %why, wait, "couldn't connect; trying again");
-            let phase = format!("Waiting for {}: {why}", self.row.machine);
-            self.progress.phase(&phase, 0);
+            let phase = text!(
+                "Waiting for {machine}: {why}",
+                machine = self.row.machine.to_string(),
+                why
+            );
+            self.progress.phase(phase, 0);
             for _ in 0..wait * 2 {
                 if self.stop.load(Ordering::Relaxed) {
                     return Err(End::Cancelled);

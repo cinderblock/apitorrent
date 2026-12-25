@@ -1,0 +1,9 @@
+{
+  "Remote add": "Hinzufügen per Link",
+  "Add a torrent by opening a link: GET /api/v1/plugins/remote-add/add?key=<key>&url=<.torrent link>. apitorrent fetches the .torrent itself, so it never passes through the browser. Made for links injected into a tracker's pages, which can only open a URL. The key only adds torrents, and only from the hosts you list. In another space, use /s/<space>/api/v1/plugins/remote-add/add with that space's key.": "Einen Torrent durch Öffnen eines Links hinzufügen: GET /api/v1/plugins/remote-add/add?key=<Schlüssel>&url=<.torrent-Link>. apitorrent ruft die .torrent-Datei selbst ab, sie läuft also nie über den Browser. Gedacht für Links, die in die Seiten eines Trackers eingefügt werden und nur eine URL öffnen können. Mit dem Schlüssel lassen sich nur Torrents hinzufügen, und nur von den Hosts, die Sie auflisten. In einem anderen Bereich /s/<Bereich>/api/v1/plugins/remote-add/add mit dem Schlüssel dieses Bereichs verwenden.",
+  "Key (goes in the link; generate one, at least 32 characters)": "Schlüssel (steht im Link; generieren Sie einen mit mindestens 32 Zeichen)",
+  "Hosts .torrent links may be fetched from (your tracker, such as tracker.example or https://tracker.example:8443)": "Hosts, von denen .torrent-Links abgerufen werden dürfen (Ihr Tracker, etwa tracker.example oder https://tracker.example:8443)",
+  "Label for added torrents": "Label für hinzugefügte Torrents",
+  "Folder, relative to the download directory (empty: the default)": "Ordner, relativ zum Downloadverzeichnis (leer: Standardordner)",
+  "Add paused": "Pausiert hinzufügen"
+}

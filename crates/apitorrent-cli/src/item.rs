@@ -195,14 +195,14 @@ impl Item {
 /// A file's state, as the web UI words it.
 pub(crate) fn file_state(d: &DownloadSummary) -> String {
     let word = match d.state {
-        DownloadState::Downloading => "Downloading",
-        DownloadState::Retrying => "Retrying",
-        DownloadState::Checking => "Checking",
-        DownloadState::Unpacking => "Unpacking",
-        DownloadState::Queued => "Queued",
-        DownloadState::Paused => "Paused",
-        DownloadState::Complete => "Complete",
-        DownloadState::Error => "Error",
+        DownloadState::Downloading => say!("Downloading"),
+        DownloadState::Retrying => say!("Retrying"),
+        DownloadState::Checking => say!("Checking"),
+        DownloadState::Unpacking => say!("Unpacking"),
+        DownloadState::Queued => say!("Queued"),
+        DownloadState::Paused => say!("Paused"),
+        DownloadState::Complete => say!("Complete"),
+        DownloadState::Error => say!("Error"),
     };
     let runs = matches!(
         d.state,
@@ -213,8 +213,8 @@ pub(crate) fn file_state(d: &DownloadSummary) -> String {
             | DownloadState::Queued
     );
     if d.forced && runs {
-        format!("{word} (forced)")
+        say!("{state} (forced)", state = word)
     } else {
-        word.to_owned()
+        word
     }
 }

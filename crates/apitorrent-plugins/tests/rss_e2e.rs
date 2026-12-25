@@ -115,7 +115,7 @@ async fn rss_plugin_polls_a_local_feed() {
     assert!(r.needs_approval);
     let wants = &r.plugin.pending.as_ref().unwrap().new_capabilities;
     assert!(
-        wants.iter().any(|w| w.contains("feeds[].url")),
+        wants.iter().any(|w| w.to_string().contains("feeds[].url")),
         "approval shows the settings-based grant: {wants:?}"
     );
     let version = r.plugin.pending.as_ref().unwrap().manifest.version.clone();

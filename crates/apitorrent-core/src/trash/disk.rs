@@ -1,6 +1,7 @@
 //! The trash on disk: which folder a file goes to, moving it there, putting it back, and
 //! deleting it for good. Nothing here ever copies a file, or replaces one.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -175,7 +176,7 @@ fn top_for(
             }
         }
     }
-    let why = why.unwrap_or_else(|| io::Error::other("no folder above it is on its drive"));
+    let why = why.unwrap_or_else(|| io::Error::other(text!("no folder above it is on its drive")));
     Err(io::Error::new(
         why.kind(),
         format!("files in {} can't go to a trash: {why}", dir.display()),
@@ -192,9 +193,9 @@ fn make(folder: &Path) -> io::Result<()> {
         Err(e) => return Err(e),
     }
     if !is_own_folder(trash) {
-        return Err(io::Error::other(format!(
-            "{} isn't a folder",
-            trash.display()
+        return Err(io::Error::other(text!(
+            "{folder} isn't a folder",
+            folder = trash.display()
         )));
     }
     std::fs::create_dir(folder)
@@ -239,7 +240,7 @@ fn probe(dir: &Path, folder: &Path) -> io::Result<()> {
 /// Files that couldn't move, and why.
 #[derive(Debug)]
 pub(crate) struct Failed {
-    pub error: String,
+    pub error: Text,
     /// Files that did move and couldn't go back.
     pub stuck: Vec<Trashed>,
 }
@@ -253,7 +254,7 @@ pub(crate) fn move_in(files: &[Trashed]) -> Result<(), Failed> {
             Err(e) if is_gone(&e) && !moves::taken(&f.from) => {}
             Err(e) => {
                 return Err(Failed {
-                    error: about(&f.from, &e).to_string(),
+                    error: about(&f.from, &e).into(),
                     stuck: move_back(&files[..i]).into_iter().map(|(f, _)| f).collect(),
                 });
             }
@@ -264,14 +265,14 @@ pub(crate) fn move_in(files: &[Trashed]) -> Result<(), Failed> {
 
 /// Put files back where they were. Returns those that stay in the trash, and why. A file that
 /// isn't in the trash is none of these.
-pub(crate) fn move_back(files: &[Trashed]) -> Vec<(Trashed, String)> {
+pub(crate) fn move_back(files: &[Trashed]) -> Vec<(Trashed, Text)> {
     let mut stuck = Vec::new();
     for f in files.iter().rev() {
         if !moves::taken(&f.at) {
             continue;
         }
         if let Err(e) = rename(&f.at, &f.from) {
-            stuck.push((f.clone(), about(&f.from, &e).to_string()));
+            stuck.push((f.clone(), about(&f.from, &e).into()));
         }
     }
     stuck.reverse();
@@ -287,7 +288,7 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
 /// Delete files of an item for good. Only the files listed, and only in the item's own
 /// `folders`: if one of those was replaced by a link, nothing in it is touched. Returns the
 /// files that stay, and why.
-pub(crate) fn delete(files: &[Trashed], folders: &[PathBuf]) -> Vec<(Trashed, String)> {
+pub(crate) fn delete(files: &[Trashed], folders: &[PathBuf]) -> Vec<(Trashed, Text)> {
     let mut stay = Vec::new();
     // Whether each folder is really where it seems to be.
     let mut real: HashMap<&Path, bool> = HashMap::new();
@@ -299,15 +300,39 @@ pub(crate) fn delete(files: &[Trashed], folders: &[PathBuf]) -> Vec<(Trashed, St
         let result = match std::fs::symlink_metadata(&f.at) {
             Err(e) if is_gone(&e) => continue,
             Err(e) => Err(e),
-            Ok(_) if !ok => Err(io::Error::other("it isn't in the trash's own folder")),
-            Ok(m) if m.is_dir() => Err(io::Error::other("a folder is in its place")),
+            Ok(_) if !ok => Err(io::Error::other(text!(
+                "it isn't in the trash's own folder"
+            ))),
+            Ok(m) if m.is_dir() => Err(io::Error::other(text!("a folder is in its place"))),
             Ok(_) => std::fs::remove_file(&f.at),
         };
         if let Err(e) = result {
-            stay.push((f.clone(), about(&f.at, &e).to_string()));
+            stay.push((f.clone(), about(&f.at, &e).into()));
         }
     }
     stay
+}
+
+/// The item's folder that `f` is in, if it is really in a trash below one of `tops`, and would
+/// go back to where that trash's files are from.
+pub(crate) fn folder_of(f: &Trashed, tops: &[PathBuf]) -> Option<PathBuf> {
+    if !(crate::spaces::plain(&f.at) && crate::spaces::plain(&f.from)) {
+        return None;
+    }
+    let trash =
+        f.at.ancestors()
+            .filter(|a| a.file_name().is_some_and(|n| n == FOLDER))
+            .last()?;
+    let top = trash.parent()?;
+    let mut below = f.at.strip_prefix(trash).ok()?.components();
+    let folder = trash.join(below.next()?);
+    let below = below.as_path();
+    let there = std::fs::symlink_metadata(&f.at).is_ok_and(|m| !m.is_dir() && m.len() == f.bytes);
+    let ok = there
+        && f.from == top.join(below)
+        && tops.iter().any(|t| top.starts_with(t))
+        && really_in(f.at.parent()?, &folder);
+    ok.then_some(folder)
 }
 
 /// Whether `dir` is in an item's `folder` with no link on the way there from the trash.

@@ -8,8 +8,9 @@
 
 mod cache;
 mod index;
-mod servers;
+pub(crate) mod servers;
 
+use apitorrent_text::{Text, text};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -32,7 +33,7 @@ use crate::content::{is_here, split, wanted};
 use crate::{Core, CoreError, Key};
 
 /// Where this server's id for TVs, and the secret behind the ids of what it shares, are.
-const IDENTITY_KEY: &str = "media_identity";
+pub(crate) const IDENTITY_KEY: &str = "media_identity";
 /// How long what was found stays good, at least.
 const FRESH: Duration = Duration::from_secs(5);
 /// The same, when no torrent changed since.
@@ -50,15 +51,26 @@ const MAX_SHARES: usize = 100;
 const MAX_NAME: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum MediaError {
-    #[error("no such folder or file in the shared media")]
     NotFound,
-    #[error("the search isn't one a player would send")]
     BadSearch,
     /// It is on another server, which can't be asked now.
-    #[error("{0}")]
-    Unreachable(String),
+    Unreachable(Text),
 }
+
+impl MediaError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotFound => text!("no such folder or file in the shared media"),
+            Self::BadSearch => text!("the search isn't one a player would send"),
+            Self::Unreachable(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(MediaError);
 
 impl MediaError {
     /// What the API calls it.
@@ -72,22 +84,24 @@ impl MediaError {
 }
 
 /// Whether these settings can be used.
-pub fn validate(s: &MediaSettings) -> Result<(), String> {
+pub fn validate(s: &MediaSettings) -> Result<(), Text> {
     if s.shared.len() > MAX_SHARES {
-        return Err(format!(
-            "at most {MAX_SHARES} spaces and labels can be shared"
+        return Err(text!(
+            "at most {most} spaces and labels can be shared",
+            most = MAX_SHARES
         ));
     }
     if s.tvs.name.chars().count() > MAX_NAME || s.tvs.name.chars().any(char::is_control) {
-        return Err(format!(
-            "the name TVs see can have at most {MAX_NAME} characters, all of them printable"
+        return Err(text!(
+            "the name TVs see can have at most {most} characters, all of them printable",
+            most = MAX_NAME
         ));
     }
     if s.tvs.port == 0 {
-        return Err("the media server for TVs needs a port".into());
+        return Err(text!("the media server for TVs needs a port"));
     }
     if s.tvs.enabled && s.tvs.interface.trim().is_empty() {
-        return Err("the media server for TVs needs a network interface".into());
+        return Err(text!("the media server for TVs needs a network interface"));
     }
     cache::validate(&s.cache)
 }
@@ -106,6 +120,11 @@ impl std::fmt::Debug for Identity {
             .field("device", &self.device)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether this is a stored [`Identity`] that can be read.
+pub(crate) fn is_identity(stored: &str) -> bool {
+    serde_json::from_str::<Identity>(stored).is_ok()
 }
 
 impl Identity {
@@ -213,6 +232,12 @@ impl Core {
             servers,
             cache,
         })
+    }
+
+    /// Its identity, if it ever needed one.
+    async fn stored_media_identity(&self) -> Result<Option<Identity>, CoreError> {
+        let stored = self.db(|db| db.meta(IDENTITY_KEY)).await?;
+        Ok(stored.and_then(|s| serde_json::from_str(&s).ok()))
     }
 
     pub async fn media_identity(&self) -> Result<Identity, CoreError> {
@@ -477,9 +502,9 @@ impl Core {
         let mut seen: Vec<MediaShare> = Vec::new();
         for share in std::mem::take(&mut s.shared) {
             if self.space(share.space).is_err() {
-                return Err(CoreError::InvalidRequest(
-                    "a space whose media is shared doesn't exist".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "a space whose media is shared doesn't exist"
+                )));
             }
             if !seen.contains(&share) {
                 seen.push(share);

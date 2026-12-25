@@ -1,0 +1,17 @@
+{
+  "RSS feeds": "RSS-ленты",
+  "Polls RSS, Atom, and JSON feeds, offers the items whose titles pass each feed's filters to the server's rules, and adds their torrents and magnet links (each item once) unless a feed is set to leave that to the rules.": "Опрашивает ленты RSS, Atom и JSON, предлагает правилам сервера записи, названия которых проходят фильтры ленты, и добавляет их торренты и magnet-ссылки (каждую запись один раз), если в настройках ленты это не оставлено правилам.",
+  "Feeds": "Ленты",
+  "Name": "Название",
+  "Feed URL": "URL ленты",
+  "Enabled": "Включено",
+  "Include titles matching (regular expression, empty for all)": "Включать названия, соответствующие регулярному выражению (пусто: все)",
+  "Exclude titles matching (regular expression)": "Исключать названия, соответствующие регулярному выражению",
+  "Label": "Метка",
+  "Folder, relative to the download directory": "Папка относительно папки загрузок",
+  "Add paused": "Добавлять приостановленными",
+  "Add items directly (off: only offer them to rules)": "Добавлять записи напрямую (выключено: только предлагать их правилам)",
+  "Check every (minutes)": "Интервал проверки (мин)",
+  "Add items already in a feed when it is added (otherwise only new ones)": "Добавлять записи, которые уже есть в ленте при её добавлении (иначе только новые)",
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Другие хосты, с которых можно скачивать файлы .torrent (URL или хост, например *.example.org)"
+}

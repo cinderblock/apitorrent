@@ -92,7 +92,7 @@ fn state(core: &Core, name: &str) -> Option<(WatchedState, Option<String>)> {
         .files
         .iter()
         .find(|f| f.name == name)
-        .map(|f| (f.state, f.message.clone()))
+        .map(|f| (f.state, f.message.as_ref().map(ToString::to_string)))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

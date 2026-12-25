@@ -96,3 +96,4 @@ possível …". Terms that Brazilian torrent users say in English (seed, peer, t
 | leftover | sobra | A .torrent file that another client left behind |
 | B, KiB, MiB, GiB, TiB, PiB | B, KiB, MiB, GiB, TiB, PiB | |
 | KiB/s, MiB/s | KiB/s, MiB/s | |
+| locator (of a storage root) | localizador | where other computers reach the folder, such as `smb://…` |

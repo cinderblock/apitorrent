@@ -101,7 +101,7 @@ export function TorrentCards({ rows, selected, sort, onSort, onSelect, focus, on
                     <input type="checkbox" className="card-check" aria-label={tr`Select ${{ name: t.name }}`} checked={isSelected} onChange={() => toggle(t.id)} />
                   )}
                   <button type="button" className="card-main" onClick={() => onOpen(t.id)}>
-                    <span className="card-name">{t.name}</span>
+                    <span className="card-name" dir="auto">{t.name}</span>
                     <StatusCell torrent={t} inline />
                     <span className="card-meta">
                       <span>{formatBytes(t.size)}</span>

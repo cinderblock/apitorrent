@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { ProgramsStatus } from "../api/generated/ProgramsStatus";
 import { SettingCard, SettingRow } from "./controls";
@@ -32,7 +33,7 @@ export function ProgramsView({ programs, error }: { programs: ProgramsStatus | n
         </Trans>
       }
     >
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {programs?.onAdded && (
         <SettingRow label={t`When a download is added`} wide>
           <code>{programs.onAdded}</code>

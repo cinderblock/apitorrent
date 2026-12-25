@@ -20,6 +20,7 @@ mod windows_bin {
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use apitorrent_core::trash::SystemTrash;
+    use apitorrent_text::{Text, text};
     use windows::Win32::Foundation::{E_ABORT, ERROR_SUCCESS, RPC_E_CHANGED_MODE};
     use windows::Win32::Storage::FileSystem::{
         GetDiskFreeSpaceExW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
@@ -41,13 +42,13 @@ mod windows_bin {
     pub struct RecycleBin;
 
     impl SystemTrash for RecycleBin {
-        fn trash(&self, paths: &[PathBuf]) -> Result<(), String> {
+        fn trash(&self, paths: &[PathBuf]) -> Result<(), Text> {
             recycle(paths).map(|_| ())
         }
     }
 
     /// Move files and folders to the Recycle Bin; returns where they are in it.
-    pub(super) fn recycle(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    pub(super) fn recycle(paths: &[PathBuf]) -> Result<Vec<PathBuf>, Text> {
         check_room(paths)?;
         let _com = Com::start()?;
         let log = Arc::new(Mutex::new(Log::default()));
@@ -57,7 +58,7 @@ mod windows_bin {
         if let Some(why) = log.refused {
             return Err(why);
         }
-        done.map_err(|e| e.message())?;
+        done.map_err(|e| Text::raw(e.message()))?;
         Ok(log.now_at)
     }
 
@@ -65,13 +66,13 @@ mod windows_bin {
     struct Com(bool);
 
     impl Com {
-        fn start() -> Result<Self, String> {
+        fn start() -> Result<Self, Text> {
             // SAFETY: balanced by `CoUninitialize` when this is dropped, on the same thread.
             let r = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             if r == RPC_E_CHANGED_MODE {
                 return Ok(Self(false)); // It runs already, in the other mode; that works too.
             }
-            r.ok().map_err(|e| e.message())?;
+            r.ok().map_err(|e| Text::raw(e.message()))?;
             Ok(Self(true))
         }
     }
@@ -109,7 +110,7 @@ mod windows_bin {
 
     #[derive(Debug, Default)]
     struct Log {
-        refused: Option<String>,
+        refused: Option<Text>,
         now_at: Vec<PathBuf>,
     }
 
@@ -123,9 +124,13 @@ mod windows_bin {
     struct Sink(Arc<Mutex<Log>>);
 
     impl Sink {
-        fn refuse(&self, item: &Ref<IShellItem>, why: &str) {
-            let name = path_of(item).map_or_else(String::new, |p| format!("{}: ", p.display()));
-            lock(&self.0).refused.get_or_insert(format!("{name}{why}"));
+        fn refuse(&self, item: &Ref<IShellItem>, why: Text) {
+            lock(&self.0)
+                .refused
+                .get_or_insert_with(|| match path_of(item) {
+                    Some(path) => text!("{path}: {why}", path, why),
+                    None => why,
+                });
         }
     }
 
@@ -143,7 +148,7 @@ mod windows_bin {
     impl IFileOperationProgressSink_Impl for Sink_Impl {
         fn PreDeleteItem(&self, flags: u32, item: Ref<IShellItem>) -> WinResult<()> {
             if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0.cast_unsigned() == 0 {
-                self.refuse(&item, "there is no Recycle Bin for it");
+                self.refuse(&item, text!("there is no Recycle Bin for it"));
                 return Err(E_ABORT.into());
             }
             Ok(())
@@ -156,7 +161,7 @@ mod windows_bin {
             now: Ref<IShellItem>,
         ) -> WinResult<()> {
             if result.is_err() {
-                self.refuse(&item, &result.message());
+                self.refuse(&item, Text::raw(result.message()));
             } else if let Some(at) = path_of(&now) {
                 lock(&self.0).now_at.push(at);
             }
@@ -252,29 +257,35 @@ mod windows_bin {
 
     /// Windows deletes for good what doesn't fit in a drive's Recycle Bin, and makes room for
     /// what does by deleting what is oldest in it. So all of it has to fit.
-    fn check_room(paths: &[PathBuf]) -> Result<(), String> {
+    fn check_room(paths: &[PathBuf]) -> Result<(), Text> {
         let mut drives: HashMap<PathBuf, u64> = HashMap::new();
         for path in paths {
             let path = plain(path);
-            let size = size_of(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let size =
+                size_of(&path).map_err(|e| text!("can't read {path}", path = path.display(); e))?;
             let on = volume_path(&path)
-                .ok_or_else(|| format!("{}: its drive can't be found", path.display()))?;
+                .ok_or_else(|| text!("{path}: its drive can't be found", path = path.display()))?;
             *drives.entry(on).or_default() += size;
         }
         for (drive, size) in drives {
             let shown = drive.display();
             let Some(room) = capacity(&drive) else {
-                return Err(format!("there is no Recycle Bin for files on {shown}"));
+                return Err(text!(
+                    "there is no Recycle Bin for files on {drive}",
+                    drive = shown
+                ));
             };
             if room == 0 {
-                return Err(format!(
-                    "the Recycle Bin of {shown} is set to delete files at once"
+                return Err(text!(
+                    "the Recycle Bin of {drive} is set to delete files at once",
+                    drive = shown
                 ));
             }
             if size > room {
-                return Err(format!(
-                    "they are bigger than the Recycle Bin of {shown}, which holds {} MB",
-                    room >> 20
+                return Err(text!(
+                    "they are bigger than the Recycle Bin of {drive}, which holds {size} MB",
+                    drive = shown,
+                    size = room >> 20
                 ));
             }
         }
@@ -419,7 +430,7 @@ mod windows_bin {
             f.set_len(room + 1).unwrap();
             drop(f);
             let e = recycle(&[small.clone(), big.clone()]).unwrap_err();
-            assert!(e.contains("bigger than the Recycle Bin"), "{e}");
+            assert!(e.to_string().contains("bigger than the Recycle Bin"), "{e}");
             assert!(small.exists() && big.exists());
         }
 
@@ -454,27 +465,28 @@ mod mac {
     use std::path::{Path, PathBuf};
 
     use apitorrent_core::trash::SystemTrash;
+    use apitorrent_text::{Text, text};
     use objc2_foundation::{NSFileManager, NSURL};
 
     #[derive(Debug)]
     pub struct Trash;
 
     impl SystemTrash for Trash {
-        fn trash(&self, paths: &[PathBuf]) -> Result<(), String> {
+        fn trash(&self, paths: &[PathBuf]) -> Result<(), Text> {
             paths.iter().try_for_each(|p| trash(p).map(|_| ()))
         }
     }
 
     /// Move a file or folder to the Trash; returns where it is in it. Fails on a drive that
     /// has none.
-    pub(super) fn trash(path: &Path) -> Result<Option<PathBuf>, String> {
-        let failed = |why: String| format!("{}: {why}", path.display());
+    pub(super) fn trash(path: &Path) -> Result<Option<PathBuf>, Text> {
+        let failed = |why: Text| text!("{path}: {why}", path, why);
         let url = NSURL::from_file_path(path)
-            .ok_or_else(|| failed("it isn't a path the system can use".into()))?;
+            .ok_or_else(|| failed(text!("it isn't a path the system can use")))?;
         let mut now = None;
         NSFileManager::defaultManager()
             .trashItemAtURL_resultingItemURL_error(&url, Some(&mut now))
-            .map_err(|e| failed(e.localizedDescription().to_string()))?;
+            .map_err(|e| failed(Text::raw(e.localizedDescription())))?;
         Ok(now.and_then(|u| u.to_file_path()))
     }
 

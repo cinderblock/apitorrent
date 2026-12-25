@@ -9,6 +9,7 @@
 //! `autoindex` listing, say). The web UI links files to their URLs there; the first web
 //! locator of a root is the one it uses.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 
 /// At most this many locators per root.
@@ -60,32 +61,35 @@ fn bad_char(c: char) -> bool {
     c.is_control() || matches!(c, '/' | '\\' | '"' | '<' | '>' | '|' | '?' | '*')
 }
 
-fn check_component(c: &str) -> Result<(), String> {
+fn check_component(c: &str) -> Result<(), Text> {
     if c.is_empty() || c == "." || c == ".." {
-        return Err("the path can't have empty, `.` or `..` parts".into());
+        return Err(text!("the path can't have empty, `.` or `..` parts"));
     }
     if c.chars().any(|ch| bad_char(ch) || ch == ':') {
-        return Err(format!("`{c}` has a character paths can't contain"));
+        return Err(text!(
+            "`{name}` has a character paths can't contain",
+            name = c
+        ));
     }
     Ok(())
 }
 
-fn check_host(h: &str) -> Result<(), String> {
+fn check_host(h: &str) -> Result<(), Text> {
     if h.is_empty() {
-        return Err("the locator has no host".into());
+        return Err(text!("the locator has no host"));
     }
     if h.len() > 253
         || h.chars()
             .any(|c| bad_char(c) || c.is_whitespace() || c == '@')
     {
-        return Err(format!("`{h}` isn't a host name or address"));
+        return Err(text!("`{host}` isn't a host name or address", host = h));
     }
     Ok(())
 }
 
 /// Undo `%XX` escapes in a URL path component. Invalid escapes and non-UTF-8 results are
 /// refused rather than guessed at.
-fn percent_decode(s: &str) -> Result<String, String> {
+fn percent_decode(s: &str) -> Result<String, Text> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -95,7 +99,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
                 .get(i + 1..i + 3)
                 .and_then(|h| std::str::from_utf8(h).ok())
                 .and_then(|h| u8::from_str_radix(h, 16).ok())
-                .ok_or_else(|| format!("`{s}` has a broken %-escape"))?;
+                .ok_or_else(|| text!("`{path}` has a broken %-escape", path = s))?;
             out.push(hex);
             i += 3;
         } else {
@@ -103,7 +107,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
             i += 1;
         }
     }
-    String::from_utf8(out).map_err(|_| format!("`{s}` doesn't decode to text"))
+    String::from_utf8(out).map_err(|_| text!("`{path}` doesn't decode to text", path = s))
 }
 
 /// Escape what a URL path component can't hold literally.
@@ -124,21 +128,24 @@ impl ShareLocator {
     /// Parse a locator: `\\host\share[\folder…]` (or with `/`), `smb://host[:port]/share[/…]`
     /// `nfs://host[:port]/export[/…]` or `http(s)://host[:port][/folder…]`. Credentials,
     /// queries and fragments are refused: every signed-in user can read a root's locators.
-    pub fn parse(input: &str) -> Result<Self, String> {
+    pub fn parse(input: &str) -> Result<Self, Text> {
         let s = input.trim();
         if s.len() > MAX_LOCATOR_LEN {
-            return Err("the locator is too long".into());
+            return Err(text!("the locator is too long"));
         }
         if s.starts_with("\\\\") || s.starts_with("//") {
             let mut parts = s[2..].split(['\\', '/']).filter(|p| !p.is_empty());
             let host = parts.next().unwrap_or_default().to_owned();
             check_host(&host)?;
             if host.contains(':') {
-                return Err("a UNC path has no port; use an smb:// URL for that".into());
+                return Err(text!("a UNC path has no port; use an smb:// URL for that"));
             }
             let path: Vec<String> = parts.map(str::to_owned).collect();
             if path.is_empty() {
-                return Err(format!("{s} names a server but no share (\\\\host\\share)"));
+                return Err(text!(
+                    "{address} names a server but no share (\\\\host\\share)",
+                    address = s
+                ));
             }
             for c in &path {
                 check_component(c)?;
@@ -151,34 +158,43 @@ impl ShareLocator {
                 path,
             });
         }
-        let (scheme, rest) = s
-            .split_once("://")
-            .ok_or_else(|| format!("{s} isn't a UNC path or an smb://, nfs:// or https:// URL"))?;
+        let (scheme, rest) = s.split_once("://").ok_or_else(|| {
+            text!(
+                "{address} isn't a UNC path or an smb://, nfs:// or https:// URL",
+                address = s
+            )
+        })?;
         let protocol = match scheme.to_ascii_lowercase().as_str() {
             "smb" | "cifs" => ShareProtocol::Smb,
             "nfs" => ShareProtocol::Nfs,
             "http" => ShareProtocol::Http,
             "https" => ShareProtocol::Https,
             other => {
-                return Err(format!(
-                    "`{other}://` isn't supported; use a UNC path, smb://, nfs:// or https://"
+                return Err(text!(
+                    "`{scheme}://` isn't supported; use a UNC path, smb://, nfs:// or https://",
+                    scheme = other
                 ));
             }
         };
         if rest.contains(['?', '#']) {
-            return Err("a locator can't have a query or fragment".into());
+            return Err(text!("a locator can't have a query or fragment"));
         }
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
         if authority.contains('@') {
-            return Err("don't put credentials in a locator; each client signs in itself".into());
+            return Err(text!(
+                "don't put credentials in a locator; each client signs in itself"
+            ));
         }
         let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
             let (h, after) = v6
                 .split_once(']')
-                .ok_or_else(|| format!("{authority}: unclosed `[`"))?;
+                .ok_or_else(|| text!("{authority}: unclosed `[`", authority))?;
             let port = match after {
                 "" => None,
-                p => Some(p.strip_prefix(':').ok_or("junk after the address")?),
+                p => Some(
+                    p.strip_prefix(':')
+                        .ok_or_else(|| text!("junk after the address"))?,
+                ),
             };
             (h.to_owned(), port)
         } else {
@@ -189,11 +205,14 @@ impl ShareLocator {
         };
         if authority.starts_with('[') {
             if host.parse::<std::net::Ipv6Addr>().is_err() {
-                return Err(format!("`{host}` isn't an IPv6 address"));
+                return Err(text!("`{host}` isn't an IPv6 address", host));
             }
         } else {
             if host.contains(':') {
-                return Err(format!("{authority}: put an IPv6 address in brackets"));
+                return Err(text!(
+                    "{authority}: put an IPv6 address in brackets",
+                    authority
+                ));
             }
             check_host(&host)?;
         }
@@ -202,7 +221,7 @@ impl ShareLocator {
                 p.parse::<u16>()
                     .ok()
                     .filter(|p| *p != 0)
-                    .ok_or_else(|| format!("`{p}` isn't a port"))
+                    .ok_or_else(|| text!("`{port}` isn't a port", port = p))
             })
             .transpose()?;
         let path = path
@@ -212,8 +231,18 @@ impl ShareLocator {
             .collect::<Result<Vec<_>, _>>()?;
         match protocol {
             _ if !path.is_empty() => {}
-            ShareProtocol::Smb => return Err(format!("{s} names no share (smb://host/share)")),
-            ShareProtocol::Nfs => return Err(format!("{s} names no export (nfs://host/export)")),
+            ShareProtocol::Smb => {
+                return Err(text!(
+                    "{address} names no share (smb://host/share)",
+                    address = s
+                ));
+            }
+            ShareProtocol::Nfs => {
+                return Err(text!(
+                    "{address} names no export (nfs://host/export)",
+                    address = s
+                ));
+            }
             // A root served at the top of its host.
             ShareProtocol::Http | ShareProtocol::Https => {}
         }
@@ -287,7 +316,7 @@ impl fmt::Display for ShareLocator {
 
 /// Check and normalise a root's locators: each parsed and written in its normal form,
 /// duplicates dropped, at most [`MAX_LOCATORS`].
-pub fn normalise_locators(input: &[String]) -> Result<Vec<String>, String> {
+pub fn normalise_locators(input: &[String]) -> Result<Vec<String>, Text> {
     let mut out: Vec<String> = Vec::new();
     for l in input.iter().map(|l| l.trim()).filter(|l| !l.is_empty()) {
         let locator = ShareLocator::parse(l)?;
@@ -305,8 +334,9 @@ pub fn normalise_locators(input: &[String]) -> Result<Vec<String>, String> {
         }
     }
     if out.len() > MAX_LOCATORS {
-        return Err(format!(
-            "a storage root takes at most {MAX_LOCATORS} locators"
+        return Err(text!(
+            "a storage root takes at most {most} locators",
+            most = MAX_LOCATORS
         ));
     }
     Ok(out)

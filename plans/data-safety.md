@@ -55,9 +55,8 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
   users with their password hashes and passkeys, automation rules, and the list of plugins with
   their settings. Tracker passkeys and the proxy's password are part of those, and the page says
   so.
-- Not in: sessions, API tokens, paired devices, invitations, TLS keys, and the plugins' code. A
-  restored backup must not bring back a token that was taken away.
-- Not in yet either: Usenet servers, saved filters, channels, and subscriptions.
+- Everything else that is stored is in too, unless a reason below says otherwise (the user,
+  2026-12-24): see "Everything is in a backup".
 - Server admins only, and a read-only token can't download one.
 - Restoring adds: torrents and spaces that aren't here. Those that are stay as they are.
   Settings are replaced only if asked. The network interfaces stay this server's, and those of
@@ -82,9 +81,9 @@ The user asked for these five on 2026-12-23 ("build them").
 - **Users** are added only if "Add users" is ticked, after a recent sign-in. The page names each
   one, and who is a server admin. Users who are here stay as they are. Someone who was disabled
   stays disabled. An API token can't restore users.
-- **Automation rules** come back turned off, with their history left behind.
-- **Plugins:** the page names those that aren't installed; their settings can be restored once
-  they are. Settings of installed ones are replaced only if asked.
+- **Automation rules** come back turned off, with what they took and did.
+- **Plugins** that aren't here are installed with their settings and data, and wait for approval.
+  Settings of installed ones are replaced only if asked.
 - **"Leave out passwords and tracker passkeys"** is off at first. Passkeys in tracker addresses become a
   placeholder, and those torrents come back paused until "Tracker passkeys" has the real one.
   Users and plugin settings are left out whole, since any plugin setting may be a secret, and so
@@ -94,6 +93,33 @@ The user asked for these five on 2026-12-23 ("build them").
 - A full backup has password hashes, so an admin's API token with full access can download them.
   The page says what is in a backup and suggests encrypting it.
 - The format is version 2. Backups of version 1 still open.
+
+### Everything is in a backup
+
+The user, 2026-12-24: a backup includes everything unless there is a very good reason. This
+replaces the earlier decision to leave out sessions and tokens.
+
+- **In as well:** Usenet servers, saved filters, channels with the key that signs them,
+  subscriptions, link and Usenet downloads, saved logins for download servers, library folders,
+  which watch-folder files were handled, transfer totals and history, cross-seed results and
+  searches, where reused files came from, the clean-up rules' log, and the plugins with their code,
+  data, and schedule.
+- **Access is in:** sessions, API tokens, paired devices, invitations, and file links. Only their
+  hashes are stored, so only whoever has the real one can use it. Restoring them is a choice of its
+  own, and needs a recent sign-in, as users do.
+- **Options, off at first:** the trash list, and the sign-in log.
+- **Also in, found on the way:** connected media servers with their tokens, how TVs know this server,
+  its I2P address keys, the alternative-speed switch, and the library's dedupe totals. Restoring
+  never replaces an identity that is here. A server makes its media identity only when it first
+  needs one, so a new one can take over the backup's.
+- **Out:** TLS keys (issued again), SSH keys for moves from other machines (made again), file moves and imports under way (the files may have changed
+  since), and caches (blocklist, scanned library files, fingerprints, releases already seen).
+- The trash list restores only entries whose files are in our own trash folders right now, since
+  emptying the trash deletes what the list says.
+- Downloads come back paused if their files aren't there. Plugins that weren't here come back
+  switched off, until an admin approves them.
+- A copy without passwords leaves out every new secret too.
+- A test fails when a table is neither in backups nor listed with a reason.
 
 ### Sharing a format with "Import from another machine"
 
@@ -128,9 +154,17 @@ stay a way back for one server.
    passkeys" and passkeys for signing in are told apart, "Back up now…" waits while encryption
    changes are unsaved, and plugins without settings aren't asked for. Instead of a second box for
    a new passphrase, it shows as it is typed.
+9. [x] Everything else that is stored: see "Everything is in a backup". A test
+   (`someone_decided_about_every_table`) fails when a table is added and nobody decided whether it
+   belongs in a backup. The text went through a Gemini review: restoring access warns that what was
+   revoked since works again, and the parts are grouped by what they are for.
 
 ## Findings
 
+- Every new server made itself an identity for sharing media at startup, even with sharing off, so
+  one from a backup was never used. It is made when first needed now.
+- Counting of transfers begins at a whole second, so a server started in the same second as the
+  backup looked older than it, and its totals weren't added. Whole seconds are compared now.
 - Removing a torrent with its files also deleted files that another torrent uses (two torrents
   saving to one folder, as when seeding one release on two trackers). Only the same torrent in
   another space was looked at.

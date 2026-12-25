@@ -14,6 +14,7 @@ mod discovery;
 mod events;
 mod http;
 
+use apitorrent_text::{Text, text};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
 
@@ -84,19 +85,20 @@ struct Running {
 }
 
 impl Running {
-    async fn start(core: &Core, place: Place) -> Result<Self, String> {
-        let identity = core.media_identity().await.map_err(|e| e.to_string())?;
+    async fn start(core: &Core, place: Place) -> Result<Self, Text> {
+        let identity = core.media_identity().await.map_err(|e| e.text())?;
         let (mut door, incoming) = Door::new(None);
         let on = SocketAddr::V4(place.on);
-        let opened = door.open_now(on, &[]).map_err(|e| e.to_string())?;
+        let opened = door.open_now(on, &[]).map_err(|e| e.text())?;
         let server = ssdp::Server {
             id: identity.device.clone(),
             location: format!("http://{opened}{}", path::DEVICE),
         };
         let sockets = discovery::Sockets::open(*place.on.ip()).map_err(|e| {
-            format!(
-                "TVs can't find it, because port {} can't be used: {e}",
-                ssdp::PORT
+            text!(
+                "TVs can't find it, because port {port} can't be used",
+                port = ssdp::PORT;
+                e
             )
         })?;
         let slots = Slots::new(MOST, MOST_EACH);

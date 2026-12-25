@@ -1,6 +1,7 @@
 import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
+import { isolate } from "../i18n/direction";
 import type { ImportOptions } from "../api/generated/ImportOptions";
 import type { ImportPreview } from "../api/generated/ImportPreview";
 import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
@@ -155,7 +156,7 @@ export function ImportWizardOptions({
           c.tags.length === 0
             ? none
             : o.tags
-              ? c.tags.map(([tag, n]) => `${tag} (${n})`).join(", ")
+              ? c.tags.map(([tag, n]) => `${isolate(tag)} (${n})`).join(", ")
               : t`Left behind: the torrents come over without tags.`
         }
       />

@@ -383,7 +383,7 @@ async fn a_removed_tracker_that_refused_is_left() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let error = peer.handle.trackers().await[0].error.clone();
-    assert!(error.unwrap().contains("go away"));
+    assert!(error.unwrap().to_string().contains("go away"));
     peer.handle.set_trackers(0, Vec::new()).await;
     let left = || tracker.log().last().unwrap()["event"] == "stopped";
     eventually("the goodbye", left).await;

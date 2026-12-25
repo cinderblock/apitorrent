@@ -1,5 +1,6 @@
 //! Checking a file against the checksum its publisher gives.
 
+use apitorrent_text::{Text, text};
 use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
@@ -13,8 +14,19 @@ use sha2::{Digest, Sha256, Sha512};
 pub struct Checksum(Vec<u8>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits")]
+#[error("{}", self.text())]
 pub struct BadChecksum;
+
+impl BadChecksum {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        text!(
+            "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
+        )
+    }
+}
+
+apitorrent_text::told!(BadChecksum);
 
 impl FromStr for Checksum {
     type Err = BadChecksum;

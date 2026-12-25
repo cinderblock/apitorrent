@@ -9,6 +9,6 @@ export type I2pState = { "state": "off" } | { "state": "unused" } | { "state": "
  */
 address: string, } | { "state": "problem", 
 /**
- * Why, in English.
+ * Why.
  */
 detail: string, };

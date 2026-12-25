@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { crossSeedApi } from "../api/client";
 import type { CrossSeedState } from "../api/generated/CrossSeedState";
 import { describeError } from "../auth/flow";
@@ -73,7 +74,7 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
       <h2 id="cross-seed-title">
         <Trans>Cross-seed</Trans>
       </h2>
-      <p>{name}</p>
+      <p dir="auto">{name}</p>
       <p className="hint muted">
         <Trans>
           Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never
@@ -122,7 +123,7 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
       )}
       {(error ?? loadError) && (
         <p className="error-text" role="alert">
-          {error ?? loadError}
+          {said(error ?? loadError)}
         </p>
       )}
       <div className="actions">

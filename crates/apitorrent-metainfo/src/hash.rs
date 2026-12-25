@@ -1,3 +1,4 @@
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::str::FromStr;
 
@@ -102,8 +103,17 @@ hex_impls!(Sha1Hash, 20);
 hex_impls!(Sha256Hash, 32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not a valid hex digest of the expected length")]
+#[error("{}", self.text())]
 pub struct ParseHashError;
+
+impl ParseHashError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        text!("not a valid hex digest of the expected length")
+    }
+}
+
+apitorrent_text::told!(ParseHashError);
 
 /// The identity of a torrent: its v1 info-hash, its v2 info-hash, or both (a hybrid torrent).
 ///

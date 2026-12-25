@@ -87,7 +87,7 @@ async fn a_failed_refresh_keeps_the_last_good_list() {
         let s = status_when(&running, |s| s.error.is_some()).await;
         assert_eq!((s.ranges, s.updated_at), (2, updated_at));
         let error = s.error.unwrap();
-        assert!(!error.contains("1234"), "{error}");
+        assert!(!error.to_string().contains("1234"), "{error}");
         // A good answer clears the error, for the next round.
         *answer.lock().unwrap() = ("200 OK", "1.2.3.0/24\n5.6.7.8\n");
         running.refresh_blocklist().unwrap();

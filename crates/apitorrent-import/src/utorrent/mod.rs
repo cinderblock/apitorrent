@@ -16,6 +16,7 @@
 pub mod discover;
 pub mod settings;
 
+use apitorrent_text::{Text, text};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
@@ -30,17 +31,38 @@ pub use discover::Install;
 use settings::{Goal, Settings};
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error("{} isn't a {kind} folder: give the one with resume.dat in it", dir.display())]
-    NotIts { kind: ClientKind, dir: PathBuf },
-    #[error("reading {}: {source}", path.display())]
+    NotIts {
+        kind: ClientKind,
+        dir: PathBuf,
+    },
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("reading {}: {why}", path.display())]
-    Format { path: PathBuf, why: String },
+    Format {
+        path: PathBuf,
+        why: Text,
+    },
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotIts { kind, dir } => text!(
+                "{dir} isn't a {kind} folder: give the one with resume.dat in it",
+                dir,
+                kind
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::Format { path, why } => text!("couldn't read {path}", path; why),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 /// Its settings as it starts with, for telling which were changed.
 #[must_use]
@@ -92,10 +114,10 @@ pub fn load_on(
     })?;
     let mut out = ClientState::new(kind);
     let settings = Settings::read(&install.files, &install.dir).unwrap_or_else(|e| {
-        out.warnings.push(format!(
-            "settings.dat couldn't be read, so {kind}'s own settings and limits are taken as \
-             its defaults: {e}"
-        ));
+        out.warnings.push(
+            text!("settings.dat couldn't be read, so {kind}'s own settings and limits are taken as \
+             its defaults", kind; e),
+        );
         Settings::default()
     });
     out.settings = settings.neutral();
@@ -125,7 +147,7 @@ pub fn load_on(
             Err(e) => {
                 // A magnet link can be long, and what it is for is at its start.
                 let name: String = key.chars().take(100).collect();
-                out.warnings.push(format!("{name}: {e}"));
+                out.warnings.push(text!("{name}", name; e));
             }
         }
     }
@@ -181,14 +203,14 @@ fn read_resume(install: &Install) -> Result<Vec<u8>, Error> {
 
 /// The dictionary in `resume.dat`.
 fn entries<'a>(install: &Install, bytes: &'a [u8]) -> Result<Dict<'a>, Error> {
-    let wrong = |why: String| Error::Format {
+    let wrong = |why: Text| Error::Format {
         path: install.resume(),
         why,
     };
     match apitorrent_bencode::decode_with(bytes, &DecodeOptions::lenient()) {
         Ok(Value::Dict(d)) => Ok(d),
-        Ok(_) => Err(wrong("it isn't a dictionary".to_owned())),
-        Err(e) => Err(wrong(e.to_string())),
+        Ok(_) => Err(wrong(text!("it isn't a dictionary"))),
+        Err(e) => Err(wrong(Text::raw(e))),
     }
 }
 
@@ -214,7 +236,7 @@ fn id_by_key(install: &Install, key: &str) -> Option<String> {
 }
 
 /// A torrent's `.torrent` file. `key` is its name, or its path where it is kept apart.
-fn torrent_file(install: &Install, settings: &Settings, key: &str) -> Result<Vec<u8>, String> {
+fn torrent_file(install: &Install, settings: &Settings, key: &str) -> Result<Vec<u8>, Text> {
     let name = split(key).1;
     let mut places = vec![install.dir.join(key), install.dir.join(name)];
     if let Some(dir) = settings.torrent_files() {
@@ -224,10 +246,10 @@ fn torrent_file(install: &Install, settings: &Settings, key: &str) -> Result<Vec
         match install.files.read(path) {
             Ok(b) => return Ok(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("its .torrent file: {e}")),
+            Err(e) => return Err(text!("its .torrent file"; e)),
         }
     }
-    Err("its .torrent file isn't there".to_owned())
+    Err(text!("its .torrent file isn't there"))
 }
 
 /// Text as it writes it: UTF-8, except that a character outside the basic plane (an emoji)
@@ -286,16 +308,16 @@ impl Reader<'_, '_> {
         Some(t.trim().to_owned()).filter(|t| !t.is_empty())
     }
 
-    fn torrent(&self, key: &str) -> Result<ClientTorrent, String> {
+    fn torrent(&self, key: &str) -> Result<ClientTorrent, Text> {
         let id = self.item.get_bytes(b"info").map(hex::encode);
         if key.starts_with("magnet:") && !is_torrent_file(key) {
-            let magnet = Magnet::parse(key).map_err(|e| e.to_string())?;
+            let magnet = Magnet::parse(key).map_err(Text::from)?;
             let id = magnet
                 .info_hashes
                 .get_v1()
                 .map(|h| h.to_hex())
                 .or(id)
-                .ok_or("the magnet link has no info-hash")?;
+                .ok_or_else(|| text!("the magnet link has no info-hash"))?;
             let mut t = ClientTorrent::new(id, Vec::new());
             t.magnet = Some(key.to_owned());
             self.apply(&mut t);
@@ -303,14 +325,16 @@ impl Reader<'_, '_> {
             return Ok(t);
         }
         let bytes = torrent_file(self.install, self.settings, key)?;
-        let torrent = Torrent::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        let torrent = Torrent::from_bytes(&bytes).map_err(Text::from)?;
         let hashes = torrent.info_hashes();
         let v1 = hashes.get_v1().map(|h| h.to_hex());
         let v2 = hashes.get_v2().map(|h| h.to_hex());
-        let id = id.or_else(|| v1.clone()).ok_or("it has no info-hash")?;
+        let id = id
+            .or_else(|| v1.clone())
+            .ok_or_else(|| text!("it has no info-hash"))?;
         // A v2 hash may be cut short, to the length of a v1 one.
         if v1.as_ref() != Some(&id) && !v2.is_some_and(|v2| v2.starts_with(&id)) {
-            return Err("its .torrent file is for another torrent".to_owned());
+            return Err(text!("its .torrent file is for another torrent"));
         }
         let mut t = ClientTorrent::new(id, bytes);
         self.apply(&mut t);
@@ -343,15 +367,15 @@ impl Reader<'_, '_> {
 
         match self.int("started") {
             0 | 3 => t.paused = true,
-            1 => t.not_carried.push(
-                "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),
-            ),
+            1 => t.not_carried.push(text!(
+                "started outside the queue (apitorrent's queue manages every torrent)"
+            )),
             2 => {}
             _ => {
                 t.paused = true;
-                t.not_carried.push(format!(
-                    "its state: {} stopped it with an error, so it comes in paused",
-                    self.kind
+                t.not_carried.push(text!(
+                    "its state: {kind} stopped it with an error, so it comes in paused",
+                    kind = self.kind
                 ));
             }
         }
@@ -391,7 +415,7 @@ impl Reader<'_, '_> {
         }
         if self.text("run_program").is_some() {
             t.not_carried
-                .push("a program it runs when it finishes".to_owned());
+                .push(text!("a program it runs when it finishes"));
         }
     }
 
@@ -425,9 +449,9 @@ impl Reader<'_, '_> {
         } else {
             // Nothing is fetched that was skipped there.
             t.paused = true;
-            t.not_carried.push(
-                "which files it skips: they can't be told apart, so it comes in paused".to_owned(),
-            );
+            t.not_carried.push(text!(
+                "which files it skips: they can't be told apart, so it comes in paused"
+            ));
             None
         };
     }
@@ -528,11 +552,9 @@ impl Reader<'_, '_> {
             // They would look missing here, and be fetched again.
             t.paused = true;
             t.pieces = None;
-            t.not_carried.push(format!(
-                "{elsewhere} of its files {} in a folder apart from the others, so it comes in \
-                 paused",
-                if elsewhere == 1 { "is" } else { "are" }
-            ));
+            t.not_carried.push(text!(
+                "{count, plural, one {# of its files is} other {# of its files are}} in a folder apart from \
+ the others, so it comes in paused", count = elsewhere            ));
         }
         self.unfinished(t, torrent, &names);
         if !t.complete() {

@@ -4,6 +4,7 @@
 //! they send. Whoever connects names the torrent it wants in the TLS handshake (SNI), by its
 //! info hash in hex, so the other side knows which certificate to show.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -81,27 +82,28 @@ pub(crate) async fn accept(
     io: BoxIo,
     patience: Duration,
     find: impl FnOnce(&Sha1Hash) -> Option<Arc<Tls>>,
-) -> Result<(BoxIo, Sha1Hash, Arc<Tls>), String> {
+) -> Result<(BoxIo, Sha1Hash, Arc<Tls>), Text> {
     let handshake = async {
         let hello = LazyConfigAcceptor::new(Acceptor::default(), io)
             .await
-            .map_err(|e| format!("TLS handshake failed: {e}"))?;
+            .map_err(|e| text!("TLS handshake failed"; e))?;
         let hash = hello
             .client_hello()
             .server_name()
             .and_then(named)
-            .ok_or("the TLS handshake names no torrent")?;
+            .ok_or_else(|| text!("the TLS handshake names no torrent"))?;
         // The same silence for one that isn't here and one that isn't an SSL torrent.
-        let tls = find(&hash).ok_or("the TLS handshake names no SSL torrent of ours")?;
+        let tls =
+            find(&hash).ok_or_else(|| text!("the TLS handshake names no SSL torrent of ours"))?;
         let stream = hello
             .into_stream(tls.server.clone())
             .await
-            .map_err(|e| format!("TLS handshake failed: {e}"))?;
+            .map_err(|e| text!("TLS handshake failed"; e))?;
         Ok((Box::new(stream) as BoxIo, hash, tls))
     };
     timeout(patience, handshake)
         .await
-        .map_err(|_| "TLS handshake timed out".to_owned())?
+        .map_err(|_| text!("TLS handshake timed out"))?
 }
 
 /// The torrent a server name stands for. More after the hash is ignored, as libtorrent does: a
@@ -118,13 +120,12 @@ pub(crate) async fn connect(
     patience: Duration,
     config: Arc<ClientConfig>,
     torrent: Sha1Hash,
-) -> Result<BoxIo, String> {
-    let name =
-        ServerName::try_from(torrent.to_hex()).map_err(|e| format!("TLS is impossible: {e}"))?;
+) -> Result<BoxIo, Text> {
+    let name = ServerName::try_from(torrent.to_hex()).map_err(|e| text!("TLS is impossible"; e))?;
     let stream = timeout(patience, TlsConnector::from(config).connect(name, io))
         .await
-        .map_err(|_| "TLS handshake timed out".to_owned())?
-        .map_err(|e| format!("TLS handshake failed: {e}"))?;
+        .map_err(|_| text!("TLS handshake timed out"))?
+        .map_err(|e| text!("TLS handshake failed"; e))?;
     Ok(Box::new(stream))
 }
 

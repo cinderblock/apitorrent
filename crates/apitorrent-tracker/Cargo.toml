@@ -13,6 +13,7 @@ repository.workspace = true
 testing = []
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-i2p.workspace = true
 apitorrent-metainfo.workspace = true

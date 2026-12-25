@@ -1,6 +1,7 @@
 //! Cross-seeding: finding the same content on other indexers, and seeding it there too from the
 //! files that are already here.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -123,7 +124,7 @@ pub struct CrossSeedMatch {
 #[ts(export)]
 pub struct CrossSeedProblem {
     pub indexer: String,
-    pub error: String,
+    pub error: Text,
 }
 
 /// `GET /torrents/{id}/cross-seed`: what searching for one torrent found.

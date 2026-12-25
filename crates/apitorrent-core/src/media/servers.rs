@@ -9,6 +9,7 @@
 //! asking anyone; an answer is waited for only a few seconds, and after a failure the server
 //! isn't asked again for a while.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
 use apitorrent_dlna::{Criteria, Kind, media_type};
+use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::media::{
     AddMediaServerRequest, MediaEntry, MediaKind, MediaPage, MediaServer,
 };
@@ -26,10 +28,11 @@ use tokio::sync::OnceCell;
 
 use super::cache::Cached;
 use super::{MOST_ENTRIES, MediaError, ROOT, View};
+use crate::backup::Tally;
 use crate::{Core, CoreError};
 
 /// Where the servers are kept, tokens included, as other secrets of this database are.
-const SERVERS_KEY: &str = "media_servers";
+pub(crate) const SERVERS_KEY: &str = "media_servers";
 /// How long a server may take to list something.
 const ANSWER_WITHIN: Duration = Duration::from_secs(6);
 /// How long it may take to start sending a file: it may have to download that part first.
@@ -73,7 +76,7 @@ pub(super) struct Server {
 
 #[derive(Debug, Default)]
 struct Health {
-    problem: Option<String>,
+    problem: Option<Text>,
     rests_until: Option<Instant>,
     /// It didn't accept the token, and nothing it said since tells otherwise.
     refuses: bool,
@@ -119,7 +122,7 @@ impl Passing {
             return Err(MediaError::NotFound);
         }
         let next = self.answer.chunk().await;
-        next.map_err(|e| MediaError::Unreachable(e.to_string()))
+        next.map_err(|e| MediaError::Unreachable(Text::from(e)))
     }
 }
 
@@ -220,7 +223,7 @@ impl Server {
         }
     }
 
-    fn failed(&self, why: String) -> MediaError {
+    fn failed(&self, why: Text) -> MediaError {
         let mut health = self.health();
         if health.problem.as_ref() != Some(&why) {
             tracing::warn!(server = %self.stored.name, problem = %why, "another server's media can't be had");
@@ -241,16 +244,16 @@ impl Server {
             400 => MediaError::BadSearch,
             401 | 403 => {
                 self.health().refuses = true;
-                self.failed(REFUSED.to_owned())
+                self.failed(refused())
             }
-            _ => self.failed(format!("the server answered with status {status}")),
+            _ => self.failed(text!("the server answered with status {status}", status)),
         }
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, MediaError> {
         let read = |body: &[u8]| {
             serde_json::from_slice(body)
-                .map_err(|_| self.failed("the server's answer can't be read".to_owned()))
+                .map_err(|_| self.failed(text!("the server's answer can't be read")))
         };
         let known = {
             let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
@@ -262,7 +265,7 @@ impl Server {
         }
         self.rests()?;
         let answer = tokio::time::timeout(ANSWER_WITHIN, self.ask(path)).await;
-        let body = answer.map_err(|_| self.failed("the server doesn't answer".to_owned()))??;
+        let body = answer.map_err(|_| self.failed(text!("the server doesn't answer")))??;
         let value = read(&body)?;
         self.works();
         let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
@@ -273,7 +276,7 @@ impl Server {
     }
 
     async fn ask(&self, path: &str) -> Result<Bytes, MediaError> {
-        let lost = |e: ClientError| self.failed(e.to_string());
+        let lost = |e: ClientError| self.failed(Text::from(e));
         let mut answer = self.remote.open(path, None, None).await.map_err(lost)?;
         if answer.status() != 200 {
             return Err(self.refused(answer.status()));
@@ -281,7 +284,7 @@ impl Server {
         let mut body = Vec::new();
         while let Some(chunk) = answer.chunk().await.map_err(lost)? {
             if body.len() + chunk.len() > MAX_ANSWER {
-                return Err(self.failed("the server's answer is too long".to_owned()));
+                return Err(self.failed(text!("the server's answer is too long")));
             }
             body.extend_from_slice(&chunk);
         }
@@ -324,17 +327,17 @@ impl Server {
         let path = format!("{SHARED}/{id}/content");
         let answer = tokio::time::timeout(SEND_WITHIN, self.remote.open(&path, range, if_range))
             .await
-            .map_err(|_| MediaError::Unreachable("the server doesn't answer".to_owned()))?
-            .map_err(|e| self.failed(e.to_string()))?;
+            .map_err(|_| MediaError::Unreachable(text!("the server doesn't answer")))?
+            .map_err(|e| self.failed(Text::from(e)))?;
         match answer.status() {
             200 | 206 | 416 => {
                 self.works();
                 Ok(answer)
             }
             // It has the file, and can't send it now.
-            409 | 429 | 503 => Err(MediaError::Unreachable(format!(
-                "the server answered with status {}",
-                answer.status()
+            409 | 429 | 503 => Err(MediaError::Unreachable(text!(
+                "the server answered with status {status}",
+                status = answer.status()
             ))),
             status => Err(self.refused(status)),
         }
@@ -412,10 +415,12 @@ fn listing(folder: Option<&str>, search: Option<&str>, from: usize, most: usize)
 }
 
 const SHARED: &str = "/api/v1/media/shared";
-const REFUSED: &str = "the server doesn't accept the token (any more)";
+fn refused() -> Text {
+    text!("the server doesn't accept the token (any more)")
+}
 
-fn invalid(message: impl Into<String>) -> CoreError {
-    CoreError::InvalidRequest(message.into())
+fn invalid(message: Text) -> CoreError {
+    CoreError::InvalidRequest(message)
 }
 
 impl Core {
@@ -424,12 +429,12 @@ impl Core {
             let stored = self.db(|db| db.meta(SERVERS_KEY)).await?;
             let stored: Vec<Stored> = match stored {
                 Some(s) => serde_json::from_str(&s)
-                    .map_err(|e| invalid(format!("the other servers can't be read: {e}")))?,
+                    .map_err(|e| invalid(text!("the other servers can't be read"; e)))?,
                 None => Vec::new(),
             };
             let mut all = Vec::new();
             for s in stored {
-                let server = Server::new(s).map_err(|e| invalid(e.to_string()))?;
+                let server = Server::new(s).map_err(|e| invalid(Text::from(e)))?;
                 all.push(Arc::new(server));
             }
             Ok::<_, CoreError>(Mutex::new(all))
@@ -456,16 +461,17 @@ impl Core {
         let name = req.name.trim();
         if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control)
         {
-            return Err(invalid(format!(
-                "a server's name must be 1 to {MAX_NAME} printable characters"
+            return Err(invalid(text!(
+                "a server's name must be 1 to {most} printable characters",
+                most = MAX_NAME
             )));
         }
         let token = req.token.trim();
         if token.is_empty() || token.len() > 500 {
-            return Err(invalid("that isn't an API token"));
+            return Err(invalid(text!("that isn't an API token")));
         }
         let url = apitorrent_client::remote::parse_base_url(&req.url)
-            .map_err(|e| invalid(e.to_string()))?
+            .map_err(|e| invalid(Text::from(e)))?
             .to_string();
         let code = req.pairing_code.as_deref().map(str::trim);
         let key = match code.filter(|c| !c.is_empty()) {
@@ -479,16 +485,15 @@ impl Core {
             token: token.to_owned(),
             key: key.map(|k| k.to_hex()),
         })
-        .map_err(|e| invalid(e.to_string()))?;
+        .map_err(|e| invalid(Text::from(e)))?;
         if let Err(e) = server.page(None, None, 0, 1).await {
             return Err(invalid(match e {
-                MediaError::Unreachable(why) if why == REFUSED => {
-                    "the server doesn't accept the token: it has to be one for playing media"
-                        .to_owned()
+                MediaError::Unreachable(why) if why == refused() => {
+                    text!("the server doesn't accept the token: it has to be one for playing media")
                 }
-                MediaError::Unreachable(why) => format!("the server can't be asked: {why}"),
+                MediaError::Unreachable(why) => text!("the server can't be asked: {why}", why),
                 MediaError::NotFound | MediaError::BadSearch => {
-                    "the server doesn't share media: it may need an update".to_owned()
+                    text!("the server doesn't share media: it may need an update")
                 }
             }));
         }
@@ -496,13 +501,66 @@ impl Core {
         let adding = server.clone();
         self.change_media_servers(move |all| {
             if all.len() >= MAX_SERVERS {
-                return Err(invalid(format!("at most {MAX_SERVERS} servers")));
+                return Err(invalid(text!("at most {most} servers", most = MAX_SERVERS)));
             }
             all.push(adding);
             Ok(())
         })
         .await?;
         Ok(server.shown())
+    }
+
+    /// Add the servers from a backup that aren't here. `stored` is what it has under
+    /// [`SERVERS_KEY`]. `dry`: only count them.
+    pub(crate) async fn add_saved_media_servers(
+        &self,
+        stored: &str,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::MediaServers);
+        let saved: Vec<Stored> = serde_json::from_str(stored)
+            .map_err(|e| invalid(text!("the backup's media servers can't be read"; e)))?;
+        let mut here = self.media_server_list().await?;
+        let mut new = Vec::new();
+        for s in saved {
+            out.total += 1;
+            let same = |h: &Arc<Server>| {
+                h.stored.id == s.id || (&h.stored.url, &h.stored.token) == (&s.url, &s.token)
+            };
+            if here.iter().any(same) {
+                continue;
+            }
+            let name = s.name.clone();
+            let id_ok = s.id.len() == 8 && s.id.bytes().all(|b| b.is_ascii_hexdigit());
+            let name_ok = (1..=MAX_NAME).contains(&name.chars().count())
+                && !name.chars().any(char::is_control);
+            let url_ok = apitorrent_client::remote::parse_base_url(&s.url).is_ok();
+            if !(id_ok && name_ok && url_ok) {
+                out.problem(name, text!("apitorrent didn't write it"));
+                continue;
+            }
+            if here.len() >= MAX_SERVERS {
+                out.problem(name, text!("at most {most} servers", most = MAX_SERVERS));
+                continue;
+            }
+            match Server::new(s) {
+                Ok(server) => {
+                    let server = Arc::new(server);
+                    here.push(server.clone());
+                    new.push(server);
+                    out.added += 1;
+                }
+                Err(e) => out.problem(name, Text::from(e)),
+            }
+        }
+        if !dry && !new.is_empty() {
+            self.change_media_servers(move |all| {
+                all.extend(new);
+                Ok(())
+            })
+            .await?;
+        }
+        Ok(out)
     }
 
     /// Show a server's media no longer, and forget its token.
@@ -661,15 +719,15 @@ impl Core {
 async fn presented_key(url: &str, code: &str) -> Result<SpkiHash, CoreError> {
     let probe = tokio::time::timeout(ANSWER_WITHIN * 2, apitorrent_client::probe(url, &Trust::Os))
         .await
-        .map_err(|_| invalid("the server doesn't answer"))?
-        .map_err(|e| invalid(e.to_string()))?;
+        .map_err(|_| invalid(text!("the server doesn't answer")))?
+        .map_err(|e| invalid(Text::from(e)))?;
     let presented = probe
         .presented
-        .ok_or_else(|| invalid("the server didn't present a certificate"))?;
+        .ok_or_else(|| invalid(text!("the server didn't present a certificate")))?;
     if !presented.matches_code(code) {
-        return Err(invalid(
-            "the server's key isn't the one the pairing code names",
-        ));
+        return Err(invalid(text!(
+            "the server's key isn't the one the pairing code names"
+        )));
     }
     Ok(presented)
 }
@@ -763,16 +821,23 @@ pub(super) mod tests {
     fn a_failed_server_rests() {
         let s = server();
         assert!(s.rests().is_ok());
-        s.failed("gone".into());
-        assert_eq!(s.rests(), Err(MediaError::Unreachable("gone".into())));
-        assert_eq!(s.shown().problem.as_deref(), Some("gone"));
+        s.failed(Text::raw("gone"));
+        assert_eq!(s.rests(), Err(MediaError::Unreachable(Text::raw("gone"))));
+        assert_eq!(
+            s.shown()
+                .problem
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("gone")
+        );
         s.works();
         assert!(s.rests().is_ok() && s.shown().problem.is_none());
 
         // Being unreachable doesn't undo that it takes the token no longer.
         assert!(!s.refuses());
         s.refused(401);
-        s.failed("gone".into());
+        s.failed(Text::raw("gone"));
         assert!(s.refuses());
         s.works();
         assert!(!s.refuses());

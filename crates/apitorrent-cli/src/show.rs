@@ -18,7 +18,8 @@ use crate::api::Api;
 use crate::args::{Limits, List, OnOff, Show, Sort, Torrents};
 use crate::item::{self, Item, Named, file_state};
 use crate::output::{
-    self, Column, Output, bytes, date, duration, facts, limit, percent, ratio, speed, table,
+    self, Column, Output, bytes, date, duration, facts, labeled, limit, listed, percent, rate,
+    ratio, speed, table,
 };
 use crate::problem::{Problem, Result};
 use crate::torrents;
@@ -26,31 +27,31 @@ use crate::torrents;
 /// A torrent's state, as the web UI words it.
 fn state(t: &TorrentSummary) -> String {
     if let Some(origin) = &t.waiting_in {
-        return format!("In {}", origin.client);
+        return say!("In {client}", client = origin.client.to_string());
     }
     if t.all_skipped {
-        return "All files skipped".to_owned();
+        return say!("All files skipped");
     }
     let word = match t.state {
-        _ if t.low_space_on.is_some() => "Low space",
-        _ if t.reservation == Some(Reservation::Reserving) => "Reserving space",
-        TorrentState::Metadata => "Fetching metadata",
-        TorrentState::Checking => "Checking",
-        TorrentState::Downloading => "Downloading",
-        TorrentState::Seeding => "Seeding",
-        TorrentState::Paused => "Paused",
-        TorrentState::Queued => "Queued",
-        TorrentState::Error => "Error",
-        TorrentState::Moving => "Moving",
+        _ if t.low_space_on.is_some() => say!("Low space"),
+        _ if t.reservation == Some(Reservation::Reserving) => say!("Reserving disk space"),
+        TorrentState::Metadata => say!("Fetching metadata"),
+        TorrentState::Checking => say!("Checking"),
+        TorrentState::Downloading => say!("Downloading"),
+        TorrentState::Seeding => say!("Seeding"),
+        TorrentState::Paused => say!("Paused"),
+        TorrentState::Queued => say!("Queued"),
+        TorrentState::Error => say!("Error"),
+        TorrentState::Moving => say!("Moving"),
     };
     let quiet = matches!(
         t.state,
         TorrentState::Paused | TorrentState::Error | TorrentState::Moving
     );
     if t.forced && !quiet {
-        format!("{word} (forced)")
+        say!("{state} (forced)", state = word)
     } else {
-        word.to_owned()
+        word
     }
 }
 
@@ -114,18 +115,18 @@ pub(crate) async fn list(api: &Api, args: &List, out: Output) -> Result<()> {
 
 fn rows(shown: &[Item], id_length: usize, fit: Option<usize>) -> String {
     if shown.is_empty() {
-        return "No downloads.\n".to_owned();
+        return say!("No downloads.") + "\n";
     }
     let columns = [
-        Column::Left("ID"),
-        Column::Shrinks("NAME"),
-        Column::Left("STATE"),
-        Column::Right("DONE"),
-        Column::Right("SIZE"),
-        Column::Right("DOWN"),
-        Column::Right("UP"),
-        Column::Right("RATIO"),
-        Column::Left("LABEL"),
+        Column::Left(say!("ID")),
+        Column::Shrinks(say!("NAME")),
+        Column::Left(say!("STATE")),
+        Column::Right(say!("DONE")),
+        Column::Right(say!("SIZE")),
+        Column::Right(say!("DOWN")),
+        Column::Right(say!("UP")),
+        Column::Right(say!("RATIO")),
+        Column::Left(say!("LABEL")),
     ];
     let rows: Vec<Vec<String>> = shown
         .iter()
@@ -151,11 +152,14 @@ fn rows(shown: &[Item], id_length: usize, fit: Option<usize>) -> String {
     let sum = |f: fn(&Item) -> u64| shown.iter().map(f).sum::<u64>();
     let _ = writeln!(
         text,
-        "\n{}, {}, down {}/s, up {}/s",
-        output::downloads(shown.len()),
-        bytes(sum(Item::size)),
-        bytes(sum(Item::download_rate)),
-        bytes(sum(Item::upload_rate)),
+        "\n{}",
+        say!(
+            "{count, plural, one {# download} other {# downloads}}, {size}, down {down}, up {up}",
+            count = shown.len(),
+            size = bytes(sum(Item::size)),
+            down = rate(sum(Item::download_rate)),
+            up = rate(sum(Item::upload_rate))
+        )
     );
     text
 }
@@ -168,7 +172,7 @@ fn tracker(url: &str) -> String {
         .and_then(|u| Some((u.scheme(), u.host_str()?)))
     {
         Some((scheme, host)) => format!("{scheme}://{host}"),
-        None => "(not an address)".to_owned(),
+        None => say!("(not an address)"),
     }
 }
 
@@ -177,7 +181,7 @@ pub(crate) async fn one(api: &Api, args: &Show, out: Output) -> Result<()> {
     let t = match &found[..] {
         [Item::Torrent(t)] => t,
         [file @ Item::File(d)] => return out.show(&file.json(), || file_details(d, file)),
-        _ => return Err(Problem::Usage("name one torrent or file".into())),
+        _ => return Err(Problem::Usage(say!("name one torrent or file"))),
     };
     let detail: TorrentDetail = api.get(&format!("/torrents/{}", t.id)).await?;
     out.show(&detail, || details(&detail, args.peers, output::width()))
@@ -190,26 +194,38 @@ fn from(d: &DownloadSummary) -> String {
     }
 }
 
+/// `25.0% of 4.00 KiB`.
+fn done_of(progress: f64, size: u64) -> String {
+    let done = percent(progress);
+    say!("{done} of {size}", done, size = bytes(size))
+}
+
 fn file_details(d: &DownloadSummary, item: &Item) -> String {
     let done = match d.size {
-        Some(size) => format!("{} of {}", percent(item.progress()), bytes(size)),
+        Some(size) => done_of(item.progress(), size),
         None if d.state == DownloadState::Complete => percent(1.0),
-        None => "unknown: the server didn't say how large it is".to_owned(),
+        None => say!("unknown: the server didn't say how large it is"),
     };
     facts(&[
-        ("Name", d.name.clone()),
-        ("Id", d.id.clone()),
-        ("State", file_state(d)),
-        ("Message", d.message.clone().unwrap_or_default()),
-        ("Done", done),
-        ("Downloaded", with_speed(d.done, d.download_rate)),
-        ("From", from(d)),
-        ("Folder", d.save_path.clone()),
-        ("Label", d.label.clone().unwrap_or_default()),
-        ("Tags", d.tags.join(", ")),
-        ("Limit", limit(d.rate_limit)),
-        ("Added", date(d.added_at)),
-        ("Finished", d.completed_at.map(date).unwrap_or_default()),
+        (say!("Name"), d.name.clone()),
+        (say!("Id"), d.id.clone()),
+        (say!("State"), file_state(d)),
+        (
+            say!("Message"),
+            output::text(&d.message.clone().unwrap_or_default()),
+        ),
+        (say!("Done"), done),
+        (say!("Downloaded"), with_speed(d.done, d.download_rate)),
+        (say!("From"), from(d)),
+        (say!("Folder"), d.save_path.clone()),
+        (say!("Label"), d.label.clone().unwrap_or_default()),
+        (say!("Tags"), d.tags.join(", ")),
+        (say!("Limit"), limit(d.rate_limit)),
+        (say!("Added"), date(d.added_at)),
+        (
+            say!("Finished"),
+            d.completed_at.map(date).unwrap_or_default(),
+        ),
     ])
 }
 
@@ -217,34 +233,50 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
     let t = &d.summary;
     let limits = shown_limits(&d.limits);
     let mut text = facts(&[
-        ("Name", t.name.clone()),
-        ("Id", t.id.clone()),
-        ("State", state(t)),
-        ("Error", t.error.clone().unwrap_or_default()),
+        (say!("Name"), t.name.clone()),
+        (say!("Id"), t.id.clone()),
+        (say!("State"), state(t)),
         (
-            "Done",
-            format!("{} of {}", percent(t.progress), bytes(t.size)),
+            say!("Error"),
+            output::text(&t.error.clone().unwrap_or_default()),
         ),
-        ("Downloaded", with_speed(t.downloaded, t.download_rate)),
-        ("Uploaded", with_speed(t.uploaded, t.upload_rate)),
-        ("Ratio", ratio(t.uploaded, t.downloaded)),
-        ("Peers", format!("{} ({} of them seeds)", t.peers, t.seeds)),
-        ("Folder", t.save_path.clone()),
-        ("Label", t.label.clone().unwrap_or_default()),
-        ("Tags", t.tags.join(", ")),
-        ("Limits", limits),
-        ("Added", date(t.added_at)),
-        ("Finished", t.completed_at.map(date).unwrap_or_default()),
-        ("Seeded for", duration(d.seeding_secs)),
-        ("Private", if t.private { "yes" } else { "no" }.to_owned()),
-        ("Comment", d.comment.clone().unwrap_or_default()),
+        (say!("Done"), done_of(t.progress, t.size)),
+        (
+            say!("Downloaded"),
+            with_speed(t.downloaded, t.download_rate),
+        ),
+        (say!("Uploaded"), with_speed(t.uploaded, t.upload_rate)),
+        (say!("Ratio"), ratio(t.uploaded, t.downloaded)),
+        (
+            say!("Peers"),
+            say!(
+                "{peers} ({seeds} of them seeds)",
+                peers = t.peers,
+                seeds = t.seeds
+            ),
+        ),
+        (say!("Folder"), t.save_path.clone()),
+        (say!("Label"), t.label.clone().unwrap_or_default()),
+        (say!("Tags"), t.tags.join(", ")),
+        (say!("Limits"), limits),
+        (say!("Added"), date(t.added_at)),
+        (
+            say!("Finished"),
+            t.completed_at.map(date).unwrap_or_default(),
+        ),
+        (say!("Seeded for"), duration(d.seeding_secs)),
+        (
+            say!("Private"),
+            if t.private { say!("yes") } else { say!("no") },
+        ),
+        (say!("Comment"), d.comment.clone().unwrap_or_default()),
     ]);
     let files: Vec<Vec<String>> = d
         .files
         .iter()
         .map(|f| {
             let done = if f.priority == 0 {
-                "skipped".to_owned()
+                say!("skipped")
             } else {
                 percent(f.progress)
             };
@@ -253,9 +285,9 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
         .collect();
     if !files.is_empty() {
         let columns = [
-            Column::Shrinks("FILE"),
-            Column::Right("SIZE"),
-            Column::Right("DONE"),
+            Column::Shrinks(say!("FILE")),
+            Column::Right(say!("SIZE")),
+            Column::Right(say!("DONE")),
         ];
         text.push('\n');
         text += &table(&columns, &files, fit);
@@ -265,7 +297,11 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
         .tracker_status
         .iter()
         .map(|s| {
-            let problem = s.error.clone().or_else(|| s.warning.clone());
+            let problem = s
+                .error
+                .as_ref()
+                .map(output::text)
+                .or_else(|| s.warning.clone());
             let next = s.next_announce_at.map(output::until).unwrap_or_default();
             vec![
                 tracker(&s.url),
@@ -278,23 +314,23 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
         .collect();
     if !trackers.is_empty() {
         let columns = [
-            Column::Left("TRACKER"),
-            Column::Right("SEEDS"),
-            Column::Right("LEECHERS"),
-            Column::Right("NEXT"),
-            Column::Left("PROBLEM"),
+            Column::Left(say!("TRACKER")),
+            Column::Right(say!("SEEDS")),
+            Column::Right(say!("LEECHERS")),
+            Column::Right(say!("NEXT")),
+            Column::Left(say!("PROBLEM")),
         ];
         text.push('\n');
         text += &table(&columns, &trackers, None);
     }
     if peers && !d.peers.is_empty() {
         let columns = [
-            Column::Left("PEER"),
-            Column::Shrinks("CLIENT"),
-            Column::Right("DONE"),
-            Column::Right("DOWN"),
-            Column::Right("UP"),
-            Column::Left("FLAGS"),
+            Column::Left(say!("PEER")),
+            Column::Shrinks(say!("CLIENT")),
+            Column::Right(say!("DONE")),
+            Column::Right(say!("DOWN")),
+            Column::Right(say!("UP")),
+            Column::Left(say!("FLAGS")),
         ];
         let rows: Vec<Vec<String>> = d
             .peers
@@ -319,24 +355,32 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
 fn with_speed(total: u64, rate: u64) -> String {
     match rate {
         0 => bytes(total),
-        rate => format!("{}, {}", bytes(total), speed(rate)),
+        rate => listed(&[bytes(total), speed(rate)]),
     }
 }
 
 /// A torrent's own limits in a line; nothing when it has none.
 fn shown_limits(l: &TorrentLimits) -> String {
-    let speeds = [("down", l.download_rate), ("up", l.upload_rate)];
-    let speeds = speeds.into_iter().filter(|(_, rate)| *rate > 0);
-    let counts = [
-        ("connections", l.max_connections),
-        ("upload slots", l.upload_slots),
-    ];
-    let counts = counts.into_iter().filter_map(|(what, n)| Some((what, n?)));
-    speeds
-        .map(|(way, rate)| format!("{way} {}", speed(rate)))
-        .chain(counts.map(|(what, n)| format!("{n} {what}")))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let mut own = Vec::new();
+    if l.download_rate > 0 {
+        own.push(say!("down {speed}", speed = speed(l.download_rate)));
+    }
+    if l.upload_rate > 0 {
+        own.push(say!("up {speed}", speed = speed(l.upload_rate)));
+    }
+    if let Some(count) = l.max_connections {
+        own.push(say!(
+            "{count, plural, one {# connection} other {# connections}}",
+            count
+        ));
+    }
+    if let Some(count) = l.upload_slots {
+        own.push(say!(
+            "{count, plural, one {# upload slot} other {# upload slots}}",
+            count
+        ));
+    }
+    listed(&own)
 }
 
 pub(crate) async fn stats(api: &Api, out: Output) -> Result<()> {
@@ -362,37 +406,42 @@ pub(crate) async fn stats(api: &Api, out: Output) -> Result<()> {
     out.show(&value, || {
         let states: Vec<String> = states
             .iter()
-            .map(|(s, n)| format!("{n} {}", s.to_lowercase()))
+            .map(|(s, n)| format!("{} {n}", labeled(s)))
             .collect();
         let torrents = if states.is_empty() {
-            "none".to_owned()
+            "0".to_owned()
         } else {
-            format!("{} ({})", all.len(), states.join(", "))
+            format!("{} ({})", all.len(), listed(&states))
         };
         let connections = match session.connection_stats {
-            Some(c) if c.max > 0 => format!("{} of {}", session.connections, c.max),
+            Some(c) if c.max > 0 => {
+                say!("{open} of {most}", open = session.connections, most = c.max)
+            }
             _ => session.connections.to_string(),
         };
-        let since = date(totals.since);
         facts(&[
-            ("Down", format!("{}/s", bytes(down))),
-            ("Up", format!("{}/s", bytes(up))),
-            ("Torrents", torrents),
+            (say!("Down"), rate(down)),
+            (say!("Up"), rate(up)),
+            (say!("Torrents"), torrents),
             (
-                "Downloaded",
-                format!("{} since {since}", bytes(totals.downloaded)),
+                say!("Downloaded"),
+                say!(
+                    "{size} since {date}",
+                    size = bytes(totals.downloaded),
+                    date = date(totals.since)
+                ),
             ),
-            ("Uploaded", bytes(totals.uploaded)),
-            ("Ratio", ratio(totals.uploaded, totals.downloaded)),
-            ("Connections", connections),
+            (say!("Uploaded"), bytes(totals.uploaded)),
+            (say!("Ratio"), ratio(totals.uploaded, totals.downloaded)),
+            (say!("Connections"), connections),
             (
-                "DHT nodes",
+                say!("DHT nodes"),
                 session
                     .dht_nodes
-                    .map_or_else(|| "off".into(), |n| n.to_string()),
+                    .map_or_else(|| say!("none: DHT is off"), |n| n.to_string()),
             ),
-            ("Peer port", port(&session)),
-            ("Speed limits", alternative(&session.alt_speeds)),
+            (say!("Peer port"), port(&session)),
+            (say!("Speed limits"), alternative(&session.alt_speeds)),
         ])
     })
 }
@@ -406,26 +455,26 @@ fn port(s: &SessionStats) -> String {
         .into_iter()
         .filter_map(|(family, r)| {
             let state = match r.tcp.as_ref()?.state {
-                PortState::Open => "open",
-                PortState::Waiting => "not known yet",
-                PortState::ProbablyClosed => "probably closed",
-                PortState::Closed => "closed",
+                PortState::Open => say!("open"),
+                PortState::Waiting => say!("not known yet"),
+                PortState::ProbablyClosed => say!("probably closed"),
+                PortState::Closed => say!("closed"),
             };
-            Some(format!("{family} {state}"))
+            Some(format!("{} {state}", labeled(family)))
         })
         .collect();
     if seen.is_empty() {
         s.peer_port.to_string()
     } else {
-        format!("{} ({})", s.peer_port, seen.join(", "))
+        format!("{} ({})", s.peer_port, listed(&seen))
     }
 }
 
 fn alternative(s: &AltSpeedsStatus) -> String {
     if s.on {
-        "the alternative ones".to_owned()
+        say!("the alternative ones")
     } else {
-        "the usual ones".to_owned()
+        say!("the usual ones")
     }
 }
 
@@ -469,21 +518,21 @@ async fn server_limits(api: &Api, out: Output) -> Result<()> {
         "downloadRate": down, "uploadRate": up, "maxConnections": connections, "altSpeeds": alt,
     });
     out.show(&value, || {
-        let on = if alt.on { "on" } else { "off" };
-        let alternative = format!(
-            "{on} (down {}, up {})",
-            limit(alt.download_rate),
-            limit(alt.upload_rate)
-        );
+        let (down_then, up_then) = (limit(alt.download_rate), limit(alt.upload_rate));
+        let alternative = if alt.on {
+            say!("on (down {down}, up {up})", down = down_then, up = up_then)
+        } else {
+            say!("off (down {down}, up {up})", down = down_then, up = up_then)
+        };
         let connections = match connections {
-            0 => "any number".to_owned(),
+            0 => say!("any number"),
             n => n.to_string(),
         };
         facts(&[
-            ("Down", limit(down)),
-            ("Up", limit(up)),
-            ("Alternative", alternative),
-            ("Connections", connections),
+            (say!("Down"), limit(down)),
+            (say!("Up"), limit(up)),
+            (say!("Alternative"), alternative),
+            (say!("Connections"), connections),
         ])
     })
 }
@@ -523,7 +572,7 @@ async fn torrent_limits(api: &Api, args: &Limits, out: Output) -> Result<()> {
         .map(|(t, (_, limits))| json!({ "id": t.id, "name": t.name, "limits": limits }))
         .collect();
     out.show(&value, || {
-        let number = |n: Option<u32>| n.map_or_else(|| "default".to_owned(), |n| n.to_string());
+        let number = |n: Option<u32>| n.map_or_else(|| say!("default"), |n| n.to_string());
         let rows: Vec<Vec<String>> = all
             .iter()
             .map(|(name, l)| {
@@ -537,11 +586,11 @@ async fn torrent_limits(api: &Api, args: &Limits, out: Output) -> Result<()> {
             })
             .collect();
         let columns = [
-            Column::Shrinks("NAME"),
-            Column::Right("DOWN"),
-            Column::Right("UP"),
-            Column::Right("CONNECTIONS"),
-            Column::Right("UPLOAD SLOTS"),
+            Column::Shrinks(say!("NAME")),
+            Column::Right(say!("DOWN")),
+            Column::Right(say!("UP")),
+            Column::Right(say!("CONNECTIONS")),
+            Column::Right(say!("UPLOAD SLOTS")),
         ];
         table(&columns, &rows, output::width())
     })

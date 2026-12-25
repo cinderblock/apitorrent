@@ -3,6 +3,7 @@
 import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { PeerCountriesSettings } from "../api/generated/PeerCountriesSettings";
 import type { PeerCountriesStatus } from "../api/generated/PeerCountriesStatus";
@@ -82,7 +83,7 @@ function CountriesState({ saved }: { saved: PeerCountriesSettings }) {
   return (
     <div className="s-row s-state">
       <div className="s-row-text" role="status">
-        {(problem ?? error) && <div className="error-text">{problem ?? error}</div>}
+        {(problem ?? error) && <div className="error-text">{said(problem ?? error)}</div>}
         {text && <div className="s-row-desc">{text}</div>}
       </div>
     </div>

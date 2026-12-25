@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { isRtl } from "../i18n/direction";
+
 export interface ContextMenuHeader {
   title: string;
   subtitle?: string;
@@ -117,12 +119,15 @@ export function lastEnabledIndex(entries: readonly ContextMenuEntry[]): number {
 
 /**
  * Place a context menu near `anchor` without overflowing `viewport`.
- * Flips left/up when the menu would extend past the right/bottom edge, then clamps to `margin`.
+ * Opens towards the end of the line and down, flips when it would extend past that edge, then clamps
+ * to `margin`.
  */
 export function clampMenuPosition(anchor: Point, menu: Size, viewport: Size, margin = 8): Point {
   const maxX = Math.max(margin, viewport.width - menu.width - margin);
   const maxY = Math.max(margin, viewport.height - menu.height - margin);
-  const rawX = anchor.x + menu.width + margin > viewport.width ? anchor.x - menu.width : anchor.x;
+  const fitsRight = anchor.x + menu.width + margin <= viewport.width;
+  const fitsLeft = anchor.x - menu.width - margin >= 0;
+  const rawX = (isRtl() ? !fitsLeft : fitsRight) ? anchor.x : anchor.x - menu.width;
   const rawY = anchor.y + menu.height + margin > viewport.height ? anchor.y - menu.height : anchor.y;
   return {
     x: Math.round(Math.min(maxX, Math.max(margin, rawX))),
@@ -131,15 +136,17 @@ export function clampMenuPosition(anchor: Point, menu: Size, viewport: Size, mar
 }
 
 /**
- * Place a submenu beside `itemRect`: to its right by default, flipping to its left if
- * there isn't room on the right, and clamping vertically within `viewport`.
+ * Place a submenu beside `itemRect`: to its right by default (its left from right to left),
+ * flipping if there isn't room there, and clamping vertically within `viewport`.
  */
 export function submenuPosition(itemRect: Rect, submenu: Size, viewport: Size, margin = 8): Point {
   const overlap = 2;
   const rightX = itemRect.right - overlap;
   const leftX = itemRect.left - submenu.width + overlap;
   let x = rightX;
-  if (rightX + submenu.width + margin > viewport.width) {
+  if (isRtl()) {
+    x = leftX >= margin ? leftX : Math.min(rightX, Math.max(margin, viewport.width - submenu.width - margin));
+  } else if (rightX + submenu.width + margin > viewport.width) {
     x = leftX >= margin ? leftX : Math.max(margin, viewport.width - submenu.width - margin);
   }
   const maxY = Math.max(margin, viewport.height - submenu.height - margin);

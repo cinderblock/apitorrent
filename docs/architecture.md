@@ -1118,6 +1118,9 @@ plugins.
   harness plays the host and enforces the same capabilities), and bundle with
   `apitorrent-plugin-build` into `<id>-<version>.plugin.json`: the manifest plus one ES
   module. npm packages work as long as they bundle to plain JS without Node built-ins.
+- **A plugin's texts can have translations** (`locales/<language>.json`, bundled as the
+  manifest's `translations`). The server answers each reader with the manifest in their
+  language and leaves the rest out (`PluginManifest::localized`).
 - **Each plugin runs in its own V8 isolate on its own thread**, with a JavaScript heap limit
   (64 MiB) and a separate budget for `ArrayBuffer` memory (64 MiB), which the heap limit
   doesn't cover: a counting allocator refuses allocations past it and the plugin gets a

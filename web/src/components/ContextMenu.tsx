@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
+import { isRtl } from "../i18n/direction";
 import {
   clampMenuPosition,
   cleanEntries,
@@ -76,7 +77,7 @@ function SubmenuPanel({ parentRect, ariaLabel, entries, onCloseAll, onCloseSub, 
       e.preventDefault();
       e.stopPropagation();
       setActive(lastEnabledIndex(entries));
-    } else if (e.key === "ArrowLeft") {
+    } else if (isRtl() ? e.key === "ArrowRight" : e.key === "ArrowLeft") {
       e.preventDefault();
       e.stopPropagation();
       onCloseSub();
@@ -144,7 +145,7 @@ function SubmenuPanel({ parentRect, ariaLabel, entries, onCloseAll, onCloseSub, 
             <span className="ctx-icon" aria-hidden="true">
               {entry.checked ? <IconCheck size={14} /> : entry.icon ?? null}
             </span>
-            <span className="ctx-label">{entry.label}</span>
+            <span className="ctx-label" dir="auto">{entry.label}</span>
             {entry.hint && <span className="ctx-hint">{entry.hint}</span>}
             {entry.shortcut && <kbd className="ctx-shortcut">{entry.shortcut}</kbd>}
           </button>
@@ -261,7 +262,7 @@ export function ContextMenuPanel({ anchor, ariaLabel, header, entries, onClose }
       e.stopPropagation();
       setOpenSub(null);
       setActive(lastEnabledIndex(cleaned));
-    } else if (e.key === "ArrowRight") {
+    } else if (isRtl() ? e.key === "ArrowLeft" : e.key === "ArrowRight") {
       const entry = active >= 0 ? cleaned[active] : undefined;
       if (entry && entry.kind === "submenu" && !entry.disabled) {
         e.preventDefault();
@@ -300,7 +301,7 @@ export function ContextMenuPanel({ anchor, ariaLabel, header, entries, onClose }
       >
         {header && (
           <div className="ctx-header">
-            <div className="ctx-header-title" title={header.title}>
+            <div className="ctx-header-title" dir="auto" title={header.title}>
               {header.title}
             </div>
             {header.subtitle && (
@@ -347,7 +348,7 @@ export function ContextMenuPanel({ anchor, ariaLabel, header, entries, onClose }
                 <span className="ctx-icon" aria-hidden="true">
                   {entry.icon ?? null}
                 </span>
-                <span className="ctx-label">{entry.label}</span>
+                <span className="ctx-label" dir="auto">{entry.label}</span>
                 {entry.hint && <span className="ctx-hint">{entry.hint}</span>}
                 <span className="ctx-chevron" aria-hidden="true">
                   <IconChevronRight size={13} />
@@ -384,7 +385,7 @@ export function ContextMenuPanel({ anchor, ariaLabel, header, entries, onClose }
               <span className="ctx-icon" aria-hidden="true">
                 {entry.checked ? <IconCheck size={14} /> : entry.icon ?? null}
               </span>
-              <span className="ctx-label">{entry.label}</span>
+              <span className="ctx-label" dir="auto">{entry.label}</span>
               {entry.hint && <span className="ctx-hint">{entry.hint}</span>}
               {entry.shortcut && <kbd className="ctx-shortcut">{entry.shortcut}</kbd>}
             </button>

@@ -6,6 +6,7 @@
 //! terminates a turn that runs too long, and the heap-limit callback terminates a plugin
 //! that runs out of memory, each recording why.
 
+use apitorrent_text::{Text, text};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -33,7 +34,7 @@ pub(crate) enum HostMsg {
         role: String,
         method: String,
         args: serde_json::Value,
-        reply: oneshot::Sender<Result<serde_json::Value, String>>,
+        reply: oneshot::Sender<Result<serde_json::Value, Text>>,
     },
     Settings(serde_json::Value),
     Stop,
@@ -53,7 +54,7 @@ pub(crate) struct RunShared {
     /// When the current event-loop turn began (`mono_ms`), or 0 between turns.
     pub busy_since: AtomicU64,
     /// Why the host terminated this run, if it did.
-    pub kill_reason: Mutex<Option<String>>,
+    pub kill_reason: Mutex<Option<Text>>,
     /// The plugin's `start` resolved.
     pub started: AtomicBool,
     /// The plugin finished its `stop` hook, or the host gave up waiting.
@@ -92,14 +93,14 @@ impl RunShared {
     }
 
     /// Record why the run is being killed; the first reason wins.
-    pub fn set_kill_reason(&self, reason: String) {
+    pub fn set_kill_reason(&self, reason: Text) {
         let mut k = self.kill_reason.lock().expect("kill reason lock poisoned");
         if k.is_none() {
             *k = Some(reason);
         }
     }
 
-    pub fn kill_reason(&self) -> Option<String> {
+    pub fn kill_reason(&self) -> Option<Text> {
         self.kill_reason
             .lock()
             .expect("kill reason lock poisoned")
@@ -145,7 +146,7 @@ pub(crate) struct Limits {
 }
 
 /// How a run ended.
-pub(crate) type Exit = Result<(), String>;
+pub(crate) type Exit = Result<(), Text>;
 
 /// Start a plugin's thread. Returns once its isolate exists, with the handle the watchdog
 /// and the host use to terminate it. `on_exit` runs on the plugin's thread when it ends.
@@ -171,13 +172,13 @@ pub(crate) fn spawn(
                     .map(|s| (*s).to_owned())
                     .or_else(|| p.downcast_ref::<String>().cloned())
                     .unwrap_or_else(|| "unknown panic".to_owned());
-                Err(format!("the plugin host panicked: {msg}"))
+                Err(text!("the plugin host panicked: {msg}", msg))
             });
             on_exit(result);
         })?;
-    handle_rx
-        .recv()
-        .map_err(|_| std::io::Error::other("the plugin thread ended before creating its isolate"))
+    handle_rx.recv().map_err(|_| {
+        std::io::Error::other(text!("the plugin thread ended before creating its isolate"))
+    })
 }
 
 fn run(
@@ -189,7 +190,7 @@ fn run(
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| format!("could not start the plugin's runtime: {e}"))?;
+        .map_err(|e| text!("could not start the plugin's runtime"; e))?;
     // V8 posts delayed tasks to the runtime that is current when the isolate is created.
     let _guard = rt.enter();
     let shared = ctx.run.clone();
@@ -210,7 +211,7 @@ fn run(
         create_params: Some(params),
         ..Default::default()
     })
-    .map_err(|e| format!("could not create the isolate: {e}"))?;
+    .map_err(|e| text!("could not create the isolate"; e))?;
     let isolate = js.v8_isolate().thread_safe_handle();
     {
         let isolate = isolate.clone();
@@ -222,8 +223,9 @@ fn run(
             if budget.take_refusal() {
                 return current;
             }
-            shared.set_kill_reason(format!(
-                "it used up its memory ({heap_mib} MiB JavaScript heap limit)"
+            shared.set_kill_reason(text!(
+                "it used up its memory ({heap_mib} MiB JavaScript heap limit)",
+                heap_mib
             ));
             isolate.terminate_execution();
             // Room to unwind; the run ends right after.
@@ -234,27 +236,27 @@ fn run(
 
     let result = rt.block_on(async {
         let spec = ModuleSpecifier::parse(&format!("plugin://{id}/{version}/plugin.js"))
-            .map_err(|e| format!("bad module name: {e}"))?;
+            .map_err(|e| text!("bad module name"; e))?;
         let module = {
             let _turn = Turn::begin(&shared.busy_since);
             js.load_main_es_module_from_code(&spec, code)
                 .await
-                .map_err(|e| format!("the plugin's code doesn't load: {e}"))?
+                .map_err(|e| text!("the plugin's code doesn't load"; e))?
         };
         let evaluated = {
             let _turn = Turn::begin(&shared.busy_since);
             js.mod_evaluate(module)
         };
         settled(drive(&mut js, &shared, Some(Box::pin(evaluated))).await)
-            .map_err(|e| format!("the plugin's code failed: {e}"))?;
+            .map_err(|e| text!("the plugin's code failed"; e))?;
         let namespace = js
             .get_module_namespace(module)
-            .map_err(|e| format!("the plugin's module has no namespace: {e}"))?;
+            .map_err(|e| text!("the plugin's module has no namespace"; e))?;
         let start = js
             .op_state()
             .borrow_mut()
             .try_take::<StartFn>()
-            .ok_or("the plugin runtime didn't initialise")?;
+            .ok_or_else(|| text!("the plugin runtime didn't initialise"))?;
         let namespace: v8::Global<v8::Value> = {
             deno_core::scope!(scope, &mut js);
             let local: v8::Local<v8::Value> = v8::Local::new(scope, &namespace).into();
@@ -265,12 +267,12 @@ fn run(
             js.call_with_args(&start.0, &[namespace])
         };
         settled(drive(&mut js, &shared, Some(Box::pin(started))).await)
-            .map_err(|e| format!("start() failed: {e}"))?;
+            .map_err(|e| text!("start() failed"; e))?;
         // From here the plugin waits for messages until it is told to stop.
-        match drive::<std::future::Pending<Result<(), String>>>(&mut js, &shared, None).await {
+        match drive::<std::future::Pending<Result<(), Text>>>(&mut js, &shared, None).await {
             Ok(_) | Err(_) if shared.stop_done.load(Ordering::Acquire) => Ok(()),
             Err(e) => Err(e),
-            Ok(_) => Err("the plugin stopped on its own".to_owned()),
+            Ok(_) => Err(text!("the plugin stopped on its own")),
         }
     });
     // A terminated isolate reports only "execution terminated"; say why.
@@ -282,11 +284,11 @@ fn run(
 
 /// The outcome of driving a JavaScript future to completion: its own error, the event
 /// loop's, or a stop that came first.
-fn settled<T, E: std::fmt::Display>(r: Result<Option<Result<T, E>>, String>) -> Result<(), String> {
+fn settled<T, E: std::fmt::Display>(r: Result<Option<Result<T, E>>, Text>) -> Result<(), Text> {
     match r? {
         Some(Ok(_)) => Ok(()),
-        Some(Err(e)) => Err(e.to_string()),
-        None => Err("it was stopped before it finished starting".to_owned()),
+        Some(Err(e)) => Err(Text::raw(e)),
+        None => Err(text!("it was stopped before it finished starting")),
     }
 }
 
@@ -316,7 +318,7 @@ async fn drive<F>(
     js: &mut JsRuntime,
     shared: &Arc<RunShared>,
     mut until: Option<std::pin::Pin<Box<F>>>,
-) -> Result<Option<F::Output>, String>
+) -> Result<Option<F::Output>, Text>
 where
     F: Future,
 {
@@ -334,12 +336,12 @@ where
             return Poll::Ready(Ok(Some(out)));
         }
         match js.poll_event_loop(cx, PollEventLoopOptions::default()) {
-            Poll::Ready(Err(e)) => Poll::Ready(Err(e.to_string())),
+            Poll::Ready(Err(e)) => Poll::Ready(Err(Text::raw(e))),
             Poll::Ready(Ok(())) => match until.as_mut().map(|f| f.as_mut().poll(cx)) {
                 Some(Poll::Ready(out)) => Poll::Ready(Ok(Some(out))),
-                Some(Poll::Pending) => Poll::Ready(Err(
-                    "the plugin is waiting on a promise that can never settle".to_owned(),
-                )),
+                Some(Poll::Pending) => Poll::Ready(Err(text!(
+                    "the plugin is waiting on a promise that can never settle"
+                ))),
                 None => Poll::Ready(Ok(None)),
             },
             Poll::Pending => Poll::Pending,

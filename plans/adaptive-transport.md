@@ -128,9 +128,10 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
-- [ ] 10. Idea 1, one more try: log why a moved peer closes, find out in Transmission's source what it waits
-      for, and fix the handover, with loopback tests. **Next.**
+- [x] 10. Idea 1, one more try: log why a moved peer closes, find out in Transmission's source what it waits
+      for, and fix the handover, with loopback tests (see "The handover, from the source").
 - [ ] 11. Fewer acknowledgements: every 2nd, 4th, or 8th packet, set by a hidden option, with simulator tests.
+      **Next.**
 - [ ] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with each acknowledgement rate.
 
 ## The run
@@ -195,10 +196,39 @@ different results:
 - With the switch off, the peer stayed on uTP in all 6 runs.
 - The decision itself (`held_back.rs`) was right in all 6.
 
-Likely cause, not confirmed: Transmission still counted the old uTP connection when the TCP handshake came,
+Guess at the time, corrected in "The handover, from the source": Transmission still counted the old uTP connection when the TCP handshake came,
 and closed the new one as a duplicate. The 100 ms we wait after the close would then be too short, by an
 amount that varies. The client didn't log that TCP failed to open or shake hands, which fits. But the run
 kept only the lines about moving, not the reason a peer closed, so the records can't prove it.
+
+## The handover, from the source
+
+Read on 2026-12-25 in the versions the benchmark builds: Transmission 4.1.4 and libtorrent 2.0.16.
+
+**Transmission** (`libtransmission/peer-mgr.cc`):
+
+- It doesn't refuse a second inbound connection at the handshake. `on_handshake_done` makes a new
+  `tr_peer_info` for each one, so its "already connected" check never applies.
+- The duplicate shows up right after that. Our extension handshake names our listening port
+  (`peer-msgs.cc`, `GotPort`). `on_got_port` looks that address up, finds the old uTP connection's entry, and,
+  if that still counts as connected, `on_got_port_duplicate_connection` marks one of the two to be closed.
+- When uTP closes (`peer-io.cc`, `on_utp_state_change`, `UTP_STATE_EOF`), the old peer is only marked, with
+  `disconnect_soon`. `reconnect_pulse` removes marked peers, and runs from `bandwidth_pulse` every 500 ms.
+- So the old peer stays for 0–500 ms after it acknowledges our close. We waited 100 ms, so a move would fail
+  up to about 80% of the time. It failed in 4 of 6 runs.
+- The pulse that closes our new connection also removes the old one, so a new try right after that is safe.
+
+**libtorrent** (`src/peer_list.cpp`, `new_connection`) compares by IP address, and drops the second of two
+inbound connections. When a connection closes, it is taken off that list at once, not on a timer.
+
+**The fix** (step 10):
+
+- `SETTLE` is 600 ms instead of 100 ms: one Transmission pulse, and a little more.
+- A peer that shakes hands over TCP and closes before it sends any piece data gets one more try over TCP at
+  once (`Outcome::Refused`). If that ends the same way, the address is `Unreachable`, and the next dial is uTP
+  first, also at once.
+- The log says why a moved peer closed and how long after uTP closed ("a peer that moved to TCP closed"), and
+  the benchmark keeps that line. So step 12 can show whether this was the cause.
 
 ## Where uTP's CPU goes
 
@@ -271,16 +301,16 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
   - The next peer waits until the last one that moved is unchoked again or gone.
   - The moved peer keeps its connection slot and its totals. It isn't moved again
     (`Peer.moved`), and neither is a later connection to the same address (step 5b).
-  - After the peer acknowledges the close, we wait 100 ms more before the handshake. Its uTP layer
-    acknowledges before its torrent has dropped the old connection.
+  - After the peer acknowledges the close, we wait 600 ms more before the handshake (100 ms until step 10).
+    Its uTP layer acknowledges before its torrent has dropped the old connection.
 - Step 5b remembers how the move went, per address and torrent (`tcp_tries`, 2,000 at most; when it
   is full, no more peers move). A network change forgets it.
   - The rate over uTP (the mean of the last 5 s before the move) is compared with 5 s over TCP, after
     5 s to warm up. It starts over if the peer chokes us or a download limit applies.
   - 1.25 times as fast or more: the next dial tries TCP first, but only while we download.
   - No faster, or unreachable: later connections to that address aren't watched.
-  - A peer that shakes hands over TCP and closes before it sends any piece data counts as unreachable,
-    and is dialed again at once, uTP first.
+  - A peer that shakes hands over TCP and closes before it sends any piece data gets one more try
+    over TCP (since step 10). Then it counts as unreachable, and is dialed again at once, uTP first.
 - In the loopback test of a network change, the seeder has to drop its old uTP connection by hand.
   Without that, the leecher wasn't connected again within 30 s. Likely cause, not traced: the old
   connection only falls silent, and the leecher comes back from the same address, so it is refused

@@ -3,6 +3,7 @@
 //! Answers are short. Torrents' own words go through [`text`], and an answer that has any says
 //! in `notice` where they are.
 
+use apitorrent_text::Text;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -355,7 +356,7 @@ pub(super) fn checked_ids(ids: &[String], most: usize) -> Result<Vec<String>, Re
 pub(super) fn failures(failed: &[BulkFailure]) -> Vec<Value> {
     failed
         .iter()
-        .map(|f| json!({ "id": f.id, "error": f.code, "message": text::message(&f.message) }))
+        .map(|f| json!({ "id": f.id, "error": f.code, "message": text::message(&f.message.to_string()) }))
         .collect()
 }
 
@@ -475,7 +476,7 @@ fn row(t: &TorrentSummary) -> Value {
         "label": t.label,
         "tags": (!t.tags.is_empty()).then_some(&t.tags),
         "added": when(t.added_at),
-        "error": t.error.as_deref().map(text::message),
+        "error": t.error.as_ref().map(|m| text::message(&m.to_string())),
     })
 }
 
@@ -573,7 +574,7 @@ async fn get_torrent(c: &Caller, given: JsonObject) -> Answer {
                     "size": f.length,
                     "progress_percent": percent(f.progress),
                     "wanted": f.priority > 0,
-                    "error": f.move_error.as_deref().map(text::message),
+                    "error": f.move_error.as_ref().map(|m| text::message(&m.to_string())),
                 })
             });
             json!({
@@ -615,7 +616,7 @@ async fn get_torrent(c: &Caller, given: JsonObject) -> Answer {
                     "peers": t.peers,
                     "seeders": t.seeders,
                     "leechers": t.leechers,
-                    "error": t.error.as_deref().map(text::message),
+                    "error": t.error.as_ref().map(|m| text::message(&m.to_string())),
                     "warning": t.warning.as_deref().map(text::message),
                     "next_announce": t.next_announce_at.and_then(when),
                 })
@@ -641,7 +642,7 @@ fn overview(d: &TorrentDetail) -> Value {
         "id": t.id,
         "name": text::name(&t.name),
         "state": state_name(t.state),
-        "error": t.error.as_deref().map(text::message),
+        "error": t.error.as_ref().map(|m| text::message(&m.to_string())),
         "progress_percent": percent(t.progress),
         "size": t.size,
         "files": d.files.len(),
@@ -704,7 +705,7 @@ async fn server_status(c: &Caller) -> Answer {
                 "available": v.available,
                 "torrents": v.torrents,
                 "still_to_download": v.torrents_left,
-                "error": v.error.as_deref().map(text::message),
+                "error": v.error.as_ref().map(|m| text::message(&m.to_string())),
             })
         })
         .collect();
@@ -716,7 +717,7 @@ async fn server_status(c: &Caller) -> Answer {
     let forward = stats.port_forward.as_ref().map(|f| {
         json!({
             "method": f.method,
-            "error": f.error.as_deref().map(text::message),
+            "error": f.error.as_ref().map(|m| text::message(&m.to_string())),
         })
     });
     Ok(json!({
@@ -905,7 +906,7 @@ async fn search_torrents(c: &Caller, given: JsonObject) -> Answer {
         .map(|s| {
             json!({
                 "source": s.source.name,
-                "error": s.error.as_deref().map(text::message),
+                "error": s.error.as_ref().map(|m| text::message(&m.to_string())),
             })
         })
         .collect();
@@ -1091,7 +1092,7 @@ fn file_row(d: &DownloadSummary) -> Value {
         "tags": (!d.tags.is_empty()).then_some(&d.tags),
         "added": when(d.added_at),
         "problem": d.problem,
-        "message": d.message.as_deref().map(text::message),
+        "message": d.message.as_ref().map(|m| text::message(&m.to_string())),
     })
 }
 
@@ -1142,7 +1143,7 @@ async fn control_files(c: &Caller, given: JsonObject) -> Answer {
             Err(e) => report.failed.push(BulkFailure {
                 id,
                 code: e.code,
-                message: e.message,
+                message: Text::raw(e.message),
             }),
         }
     }
@@ -1185,7 +1186,7 @@ pub(super) async fn each(
             Err(e) => report.failed.push(BulkFailure {
                 id: id.clone(),
                 code: e.code,
-                message: e.message,
+                message: Text::raw(e.message),
             }),
         }
     }

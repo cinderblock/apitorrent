@@ -7,6 +7,7 @@
 //! anything usable elsewhere. There's no canonical-JSON step to get wrong: the payload is
 //! carried as base64 and verified before it is parsed.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -41,13 +42,13 @@ impl ChannelKey {
             Ok(der) => Self::from_pkcs8(&der).map_err(|e| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("{}: {e}", path.display()),
+                    text!("{what}", what = path.display(); e),
                 )
             }),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let rng = aws_lc_rs::rand::SystemRandom::new();
                 let doc = Ed25519KeyPair::generate_pkcs8(&rng)
-                    .map_err(|_| io::Error::other("could not generate the channel key"))?;
+                    .map_err(|_| io::Error::other(text!("could not generate the channel key")))?;
                 write_private(path, doc.as_ref())?;
                 tracing::info!(path = %path.display(), "made the channel signing key");
                 Self::from_pkcs8(doc.as_ref()).map_err(io::Error::other)
@@ -56,10 +57,10 @@ impl ChannelKey {
         }
     }
 
-    pub fn from_pkcs8(der: &[u8]) -> Result<Self, String> {
+    pub fn from_pkcs8(der: &[u8]) -> Result<Self, Text> {
         Ed25519KeyPair::from_pkcs8(der)
             .map(|pair| Self { pair })
-            .map_err(|e| format!("not an Ed25519 key: {e}"))
+            .map_err(|e| text!("not an Ed25519 key"; e))
     }
 
     pub fn public_base64(&self) -> String {
@@ -81,7 +82,7 @@ impl ChannelKey {
 }
 
 /// Write a secret file so only its owner can read it, replacing it atomically.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -103,19 +104,30 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum VerifyError {
-    #[error("the feed is malformed: {0}")]
     Malformed(String),
-    #[error(
-        "the feed is signed by a different key than the one pinned for this subscription \
-         ({presented}); if the publisher really changed its key, subscribe again"
-    )]
     WrongKey { presented: String },
-    #[error("the feed's signature doesn't verify")]
     BadSignature,
-    #[error("the feed format {0} isn't supported")]
     Format(u32),
 }
+
+impl VerifyError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Malformed(why) => text!("the feed is malformed"; why),
+            Self::WrongKey { presented } => text!(
+                "the feed is signed by a different key than the one pinned for this subscription ({presented}); if the publisher really changed its key, subscribe again",
+                presented
+            ),
+            Self::BadSignature => text!("the feed's signature doesn't verify"),
+            Self::Format(number) => text!("the feed format {number} isn't supported", number),
+        }
+    }
+}
+
+apitorrent_text::told!(VerifyError);
 
 fn decode_key(b64: &str) -> Result<[u8; 32], VerifyError> {
     let raw = B64

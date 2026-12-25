@@ -1,5 +1,6 @@
 //! Moving torrents here from a client on another machine.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -74,14 +75,14 @@ pub enum ConnectMachineAnswer {
     /// Its key isn't the one that was confirmed. The login wasn't sent.
     ChangedHost {
         fingerprint: String,
-        message: String,
+        message: Text,
     },
     /// It didn't take the login.
     Refused {
-        message: String,
+        message: Text,
     },
     Unreachable {
-        message: String,
+        message: Text,
     },
 }
 
@@ -173,7 +174,7 @@ pub struct MoveTorrent {
     /// It was stopped there for the move.
     pub stopped_there: bool,
     /// Why it couldn't be moved.
-    pub reason: Option<String>,
+    pub reason: Option<Text>,
 }
 
 /// A move of torrents from a client on another machine. It outlives a restart.

@@ -7,6 +7,7 @@
 //! share; the result says how many there were. Anything else that can't be read fails the
 //! job, rather than making a torrent with files missing.
 
+use apitorrent_text::{Text, text};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -81,11 +82,11 @@ struct Found {
 /// Why no torrent was made.
 pub(crate) enum Stop {
     Cancelled,
-    Failed(String),
+    Failed(Text),
 }
 
-impl From<String> for Stop {
-    fn from(message: String) -> Self {
+impl From<Text> for Stop {
+    fn from(message: Text) -> Self {
         Self::Failed(message)
     }
 }
@@ -117,33 +118,35 @@ pub(crate) struct Plan {
     comment: Option<String>,
 }
 
-pub(crate) fn invalid(message: impl Into<String>) -> CoreError {
-    CoreError::InvalidRequest(message.into())
+pub(crate) fn invalid(message: Text) -> CoreError {
+    CoreError::InvalidRequest(message)
 }
 
 impl Plan {
     pub(crate) fn new(req: &CreateTorrentRequest) -> Result<Self, CoreError> {
         let path = PathBuf::from(&req.path);
         if !path.is_absolute() {
-            return Err(invalid("give the full path of the file or folder to share"));
+            return Err(invalid(text!(
+                "give the full path of the file or folder to share"
+            )));
         }
         if !crate::spaces::plain(&path) {
-            return Err(invalid("the path must not contain \"..\""));
+            return Err(invalid(text!("the path must not contain \"..\"")));
         }
         let (Some(name), Some(save_path)) =
             (path.file_name().and_then(|n| n.to_str()), path.parent())
         else {
-            return Err(invalid(
-                "choose a file or folder to share, not a whole disk",
-            ));
+            return Err(invalid(text!(
+                "choose a file or folder to share, not a whole disk"
+            )));
         };
         let piece_length = req.piece_length.map(u64::from);
         if piece_length
             .is_some_and(|p| !p.is_power_of_two() || !(MIN_PIECE..=MAX_PIECE).contains(&p))
         {
-            return Err(invalid(
-                "the piece size must be a power of two from 16 KiB to 128 MiB",
-            ));
+            return Err(invalid(text!(
+                "the piece size must be a power of two from 16 KiB to 128 MiB"
+            )));
         }
         Ok(Self {
             name: name.to_owned(),
@@ -157,17 +160,17 @@ impl Plan {
             trackers: crate::clean_tiers(req.trackers.clone())?,
             web_seeds: clean_web_seeds(&req.web_seeds)?,
             private: req.private,
-            source: clean_text(req.source.as_deref(), "source")?,
-            comment: clean_text(req.comment.as_deref(), "comment")?,
+            source: clean_text(req.source.as_deref(), text!("the source is too long"))?,
+            comment: clean_text(req.comment.as_deref(), text!("the comment is too long"))?,
             path,
         })
     }
 }
 
-fn clean_text(text: Option<&str>, what: &str) -> Result<Option<String>, CoreError> {
+fn clean_text(text: Option<&str>, too_long: Text) -> Result<Option<String>, CoreError> {
     let text = text.map(str::trim).filter(|t| !t.is_empty());
     if text.is_some_and(|t| t.len() > MAX_TEXT) {
-        return Err(invalid(format!("the {what} is too long")));
+        return Err(invalid(too_long));
     }
     Ok(text.map(str::to_owned))
 }
@@ -179,14 +182,17 @@ fn clean_web_seeds(given: &[String]) -> Result<Vec<String>, CoreError> {
             && url::Url::parse(url)
                 .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host().is_some());
         if !ok {
-            return Err(invalid(format!("{url:?} is not an http or https URL")));
+            return Err(invalid(text!("\"{url}\" is not an http or https URL", url)));
         }
         if !out.iter().any(|o| o == url) {
             out.push(url.to_owned());
         }
     }
     if out.len() > MAX_WEB_SEEDS {
-        return Err(invalid(format!("at most {MAX_WEB_SEEDS} web seeds")));
+        return Err(invalid(text!(
+            "at most {most} web seeds",
+            most = MAX_WEB_SEEDS
+        )));
     }
     Ok(out)
 }
@@ -199,7 +205,7 @@ pub(crate) fn own_file(name: &str) -> bool {
 /// Every file to share, in path order.
 fn find(root: &Path, until: &Until) -> Result<Found, Stop> {
     let cannot_read =
-        |p: &Path, e: &io::Error| Stop::Failed(format!("can't read {}: {e}", p.display()));
+        |p: &Path, e: &io::Error| Stop::Failed(text!("can't read {path}", path = p.display(); e));
     let source = |inside: Vec<String>, path: PathBuf| {
         let (size, mtime_ns) = fingerprint::stamp(&path).map_err(|e| cannot_read(&path, &e))?;
         Ok::<_, Stop>(Source {
@@ -216,9 +222,9 @@ fn find(root: &Path, until: &Until) -> Result<Found, Stop> {
         return Ok(found);
     }
     if !kind.is_dir() {
-        return Err(Stop::Failed(format!(
-            "{} is neither a file nor a folder",
-            root.display()
+        return Err(Stop::Failed(text!(
+            "{root} is neither a file nor a folder",
+            root = root.display()
         )));
     }
     let mut stack = vec![(Vec::new(), root.to_owned())];
@@ -231,9 +237,9 @@ fn find(root: &Path, until: &Until) -> Result<Found, Stop> {
             let path = entry.path();
             let kind = entry.file_type().map_err(|e| cannot_read(&path, &e))?;
             let Ok(name) = entry.file_name().into_string() else {
-                return Err(Stop::Failed(format!(
-                    "the name of {} has characters a torrent can't store: rename it first",
-                    path.display()
+                return Err(Stop::Failed(text!(
+                    "the name of {file} has characters a torrent can't store: rename it first",
+                    file = path.display()
                 )));
             };
             if own_file(&name) {
@@ -245,8 +251,9 @@ fn find(root: &Path, until: &Until) -> Result<Found, Stop> {
                 stack.push((inside, path));
             } else if kind.is_file() {
                 if found.sources.len() == MAX_FILES {
-                    return Err(Stop::Failed(format!(
-                        "the folder has more than {MAX_FILES} files"
+                    return Err(Stop::Failed(text!(
+                        "the folder has more than {most} files",
+                        most = MAX_FILES
                     )));
                 }
                 found.sources.push(source(inside, path)?);
@@ -300,7 +307,7 @@ struct Reading {
 impl Read for Reading {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.until.now() {
-            return Err(io::Error::other("stopped"));
+            return Err(io::Error::other(text!("stopped")));
         }
         let named =
             |e: &io::Error| io::Error::new(e.kind(), format!("can't read {}: {e}", self.shown));
@@ -327,8 +334,8 @@ impl Read for Reading {
     }
 }
 
-fn changed(file: &str) -> String {
-    format!("{file} changed while it was being read")
+fn changed(file: &str) -> Text {
+    text!("{file} changed while it was being read", file)
 }
 
 /// Read everything and make the `.torrent`.
@@ -337,14 +344,14 @@ fn make(
     progress: &Arc<Progress>,
     until: &Until,
 ) -> Result<(Made, CreatedTorrent), Stop> {
-    progress.phase("Scanning files", 0);
+    progress.phase(text!("Scanning files"), 0);
     let mut found = find(&plan.path, until)?;
     let (name, save_path) = layout(plan, &mut found);
     let size: u64 = found.sources.iter().map(|s| s.size).sum();
     if size == 0 {
-        return Err(Stop::Failed(
-            "there is nothing to share: every file is empty, or there are none".into(),
-        ));
+        return Err(Stop::Failed(text!(
+            "there is nothing to share: every file is empty, or there are none"
+        )));
     }
     let piece_length = plan.piece_length.unwrap_or_else(|| {
         let mut len = TorrentBuilder::auto_piece_length(size);
@@ -355,13 +362,15 @@ fn make(
     });
     let pieces = piece_count(&found.sources, plan.version, piece_length);
     if pieces > MAX_PIECES {
-        return Err(Stop::Failed(format!(
-            "that would make {pieces} pieces, and the limit is {MAX_PIECES}: choose a larger \
-             piece size, or fewer files"
+        return Err(Stop::Failed(text!(
+            "that would make {pieces} pieces, and the limit is {most}: choose a larger \
+             piece size, or fewer files",
+            pieces,
+            most = MAX_PIECES
         )));
     }
 
-    progress.bytes_phase("Hashing", size);
+    progress.bytes_phase(text!("Hashing"), size);
     let mut builder = TorrentBuilder::new(&name, plan.version)
         .piece_length(piece_length)
         .private(plan.private)
@@ -401,17 +410,21 @@ fn make(
         if until.now() {
             return Stop::Cancelled;
         }
+        // An I/O error's own message already says which file.
         Stop::Failed(match e {
-            // Its own message already says which file.
-            apitorrent_metainfo::CreateError::Io(e) => e.to_string(),
-            e => e.to_string(),
+            apitorrent_metainfo::CreateError::Io(e) => Text::from(e),
+            e => e.text(),
         })
     })?;
     if let Some(s) = found.sources.iter().find(|s| !s.unchanged()) {
         return Err(Stop::Failed(changed(&s.path.display().to_string())));
     }
-    let torrent = Torrent::from_bytes(&bytes)
-        .map_err(|e| Stop::Failed(format!("the torrent it made isn't valid: {e}")))?;
+    let torrent = Torrent::from_bytes(&bytes).map_err(|e| {
+        Stop::Failed(text!(
+            "the torrent it made isn't valid: {why}",
+            why = e.text()
+        ))
+    })?;
 
     let magnet = Magnet {
         display_name: Some(name.clone()),
@@ -515,14 +528,16 @@ impl Core {
         tokio::task::spawn_blocking(move || std::fs::metadata(path))
             .await
             .expect("looking at the path panicked")
-            .map_err(|e| invalid(format!("can't read {}: {e}", plan.path.display())))?;
+            .map_err(|e| invalid(text!("can't read {plan}", plan = plan.path.display(); e)))?;
 
         let progress = self
             .inner
             .jobs
             .start(JobKind::Create, None, space)
             .ok_or_else(|| {
-                CoreError::Busy("another torrent is already being created in this space".into())
+                CoreError::Busy(text!(
+                    "another torrent is already being created in this space"
+                ))
             })?;
         Ok(self.run_create(space, progress, plan, None, req.seed))
     }
@@ -558,7 +573,7 @@ impl Core {
                     if seed {
                         match core.seed_in_place(space, &made).await {
                             Ok(()) => torrent.seeding = true,
-                            Err(e) => torrent.seed_problem = Some(e.to_string()),
+                            Err(e) => torrent.seed_problem = Some(Text::of(&e)),
                         }
                     }
                     JobOutcome::Create { torrent }
@@ -568,7 +583,7 @@ impl Core {
                 Err(e) => {
                     tracing::error!(error = %e, "creating a torrent panicked");
                     JobOutcome::Failed {
-                        message: "the job stopped unexpectedly".into(),
+                        message: text!("the job stopped unexpectedly"),
                     }
                 }
             };
@@ -584,7 +599,7 @@ impl Core {
     fn made(&self, space: SpaceId, job: u64) -> Result<Arc<Made>, CoreError> {
         // It may be adding the torrent itself just now.
         if self.job(space, job)?.outcome.is_none() {
-            return Err(CoreError::Busy("the torrent isn't ready yet".into()));
+            return Err(CoreError::Busy(text!("the torrent isn't ready yet")));
         }
         self.inner.jobs.made(job).ok_or(CoreError::NotFound)
     }
@@ -633,12 +648,12 @@ impl Core {
             .expect("looking at the files panicked")
         };
         if !unchanged {
-            return Err(invalid(
-                "the files changed after the torrent was made: create it again",
-            ));
+            return Err(invalid(text!(
+                "the files changed after the torrent was made: create it again"
+            )));
         }
         let pieces = u32::try_from(torrent.info.piece_count())
-            .map_err(|_| CoreError::InvalidTorrent("too many pieces".into()))?;
+            .map_err(|_| CoreError::InvalidTorrent(text!("too many pieces")))?;
         let have = Bitfield::full(pieces);
         let priorities = vec![4; torrent.info.files.len()];
         let now = now_ms();
@@ -768,16 +783,19 @@ mod tests {
         }
     }
 
-    fn made(req: &CreateTorrentRequest) -> Result<(Made, CreatedTorrent), String> {
-        let plan = Plan::new(req).map_err(|e| e.to_string())?;
+    fn made(req: &CreateTorrentRequest) -> Result<(Made, CreatedTorrent), Text> {
+        let plan = Plan::new(req).map_err(|e| e.text())?;
         make(&plan, &Arc::new(Progress::none()), &until()).map_err(|e| match e {
-            Stop::Cancelled => "cancelled".into(),
+            Stop::Cancelled => Text::raw("cancelled"),
             Stop::Failed(m) => m,
         })
     }
 
     fn failed(req: &CreateTorrentRequest) -> String {
-        made(req).map(|(_, t)| t).expect_err("it must fail")
+        made(req)
+            .map(|(_, t)| t)
+            .expect_err("it must fail")
+            .to_string()
     }
 
     #[test]

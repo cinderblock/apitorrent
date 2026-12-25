@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import type { PatchSpaceRequest } from "../api/generated/PatchSpaceRequest";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { describeError } from "../auth/flow";
@@ -83,7 +84,7 @@ export function SpaceQuickEditDialog({ space, initialFocus = "name", onSave, onC
             {spaceInitials(shownName, space.slug, icon)}
           </span>
           <div className="space-quick-edit-title-wrap">
-            <h2 id={titleId}>{shownName}</h2>
+            <h2 id={titleId} dir="auto">{shownName}</h2>
             <code className="space-option-slug">/s/{space.slug}/</code>
           </div>
         </div>
@@ -114,7 +115,7 @@ export function SpaceQuickEditDialog({ space, initialFocus = "name", onSave, onC
           />
         </label>
 
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{said(error)}</p>}
 
         <div className="actions">
           <button type="button" disabled={busy} onClick={onClose}>

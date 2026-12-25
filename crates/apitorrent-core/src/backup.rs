@@ -1,17 +1,20 @@
 //! Backups: one file that brings a server's torrents, spaces, and settings back.
 //!
 //! - A backup is a zip with a [`Manifest`] and a copy of the database, taken while the server
-//!   runs, that holds only what is listed in `db::backup`. Beside it are automation rules,
-//!   users, and which plugins there were with their settings ([`parts`]). Sessions, API tokens,
-//!   paired devices, and TLS keys are never in it: a restored backup must not bring back an
-//!   access that was taken away.
-//! - It does hold secrets: tracker passkeys are part of `.torrent` files, the proxy's password
+//!   runs. Beside it are automation rules, channels, users with everything that lets them in, and
+//!   plugins ([`parts`]). It has all there is, so that a new server can take the place of a lost
+//!   one, but for: files; TLS keys and the SSH keys for moves, which are the machine's; what is
+//!   under way (moves and imports); and what is found out again (scans, blocklists, releases
+//!   seen). The lists of what is in the trash and of sign-ins are in it if that is asked for.
+//!   `db::backup` says so for each table.
+//! - So it holds secrets: tracker passkeys are part of `.torrent` files, the proxy's password
 //!   is a setting, users have password hashes, and the certificates of SSL torrents come with
 //!   their private keys. So its file is readable by the server's user only, and by server admins
 //!   over the API. It can be encrypted ([`crypt`]), or made without them ([`secrets`]).
 //! - Only files with a name this module gives ([`Name`]) are listed, sent, or deleted.
 //! - [`restore`] reads one back.
 
+use apitorrent_text::{Text, text};
 use std::fs::File;
 use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -23,18 +26,21 @@ use apitorrent_types::backup::{
     BackupFile, BackupSettings, Backups, MAX_EVERY_DAYS, MAX_KEEP, MakeBackupRequest, RestoreStatus,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use crate::{Core, CoreError, SETTINGS_KEY, db, now_ms};
 
 mod crypt;
+mod more;
 mod parts;
 mod plan;
 pub mod restore;
 pub(crate) mod secrets;
 
-pub use parts::{BackupSources, BackupUsers};
+pub(crate) use more::Tally;
+pub use parts::{BackupSources, BackupUsers, IdsHere};
 use parts::{Parts, SavedRule};
 use secrets::Stripper;
 
@@ -95,26 +101,31 @@ pub(crate) struct BackupState {
 #[derive(Debug, Default)]
 struct Now {
     making: bool,
-    error: Option<String>,
+    error: Option<Text>,
     restore: Option<RestoreStatus>,
 }
 
 /// Reject settings that can't be used.
-pub(crate) fn validate(s: &BackupSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &BackupSettings) -> Result<(), Text> {
     if s.every_days > MAX_EVERY_DAYS {
-        return Err(format!(
-            "automatic backups can be at most {MAX_EVERY_DAYS} days apart; 0 turns them off"
+        return Err(text!(
+            "automatic backups can be at most {most} days apart; 0 turns them off",
+            most = MAX_EVERY_DAYS
         ));
     }
     if s.keep == 0 || s.keep > MAX_KEEP {
-        return Err(format!("keep between 1 and {MAX_KEEP} automatic backups"));
+        return Err(text!(
+            "keep between 1 and {most} automatic backups",
+            most = MAX_KEEP
+        ));
     }
     let folder = s.folder.trim();
     let path = Path::new(folder);
     let usable = path.is_absolute() && crate::spaces::plain(path) && !crate::trash::inside(path);
     if !folder.is_empty() && !usable {
-        return Err(format!(
-            "the backup folder must be a full path without `..`, and not in the trash: {folder:?}"
+        return Err(text!(
+            "the backup folder must be a full path without `..`, and not in the trash: \"{folder}\"",
+            folder
         ));
     }
     s.passphrase.as_deref().map_or(Ok(()), crypt::check)
@@ -122,11 +133,16 @@ pub(crate) fn validate(s: &BackupSettings) -> Result<(), String> {
 
 /// How a backup is made.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools, reason = "independent choices")]
 struct Choice {
     automatic: bool,
     /// Encrypt it with this.
     passphrase: Option<SecretString>,
     without_secrets: bool,
+    /// With the list of what is in the trash.
+    trash: bool,
+    /// Never without secrets.
+    sign_in_log: bool,
 }
 
 /// A backup's file name: who made it, what kind it is, and when, in UTC.
@@ -236,7 +252,7 @@ impl Core {
             .and_then(|s| s.plugins)
             .map(|p| {
                 p.upgrade()
-                    .ok_or_else(|| CoreError::Busy("the server is stopping".into()))
+                    .ok_or_else(|| CoreError::Busy(text!("the server is stopping")))
             })
             .transpose()
     }
@@ -285,7 +301,7 @@ impl Core {
             Err(e) if e.kind() == io::ErrorKind::NotFound && own => (Vec::new(), None),
             Err(e) => (
                 Vec::new(),
-                Some(format!("{} can't be read: {e}", folder.display())),
+                Some(text!("{folder} can't be read", folder = folder.display(); e)),
             ),
         };
         Backups {
@@ -311,9 +327,9 @@ impl Core {
         let encrypt = req.encrypt.unwrap_or(saved.encrypt || own.is_some());
         let passphrase = if encrypt {
             let p = own.or_else(|| given(&saved.passphrase)).ok_or_else(|| {
-                CoreError::InvalidRequest(
-                    "encrypted backups need a passphrase, and none is saved".into(),
-                )
+                CoreError::InvalidRequest(text!(
+                    "encrypted backups need a passphrase, and none is saved"
+                ))
             })?;
             crypt::check(&p).map_err(CoreError::InvalidRequest)?;
             Some(SecretString::from(p))
@@ -324,6 +340,9 @@ impl Core {
             automatic,
             passphrase,
             without_secrets: req.without_secrets,
+            trash: req.include_trash.unwrap_or(saved.include_trash),
+            sign_in_log: !req.without_secrets
+                && req.include_sign_in_log.unwrap_or(saved.include_sign_in_log),
         })
     }
 
@@ -335,7 +354,7 @@ impl Core {
     ) -> Result<BackupFile, CoreError> {
         let state = self.backups_state();
         let Ok(_making) = state.making.try_lock() else {
-            return Err(CoreError::Busy("a backup is already being made".into()));
+            return Err(CoreError::Busy(text!("a backup is already being made")));
         };
         let set = |making, error| {
             let mut now = state.now.lock().expect("backup lock poisoned");
@@ -354,7 +373,7 @@ impl Core {
             false,
             made.as_ref()
                 .err()
-                .map(|e| format!("The last backup failed: {}", why(e))),
+                .map(|e| text!("The last backup failed: {why}", why = why(e))),
         );
         made
     }
@@ -363,7 +382,9 @@ impl Core {
         // What torrents have right now, rather than at the last save.
         self.save_resume(None).await?;
         let mut without = choice.without_secrets.then(Stripper::default);
-        let parts = self.backup_parts(without.as_mut()).await?;
+        let parts = self
+            .backup_parts(without.as_mut(), choice.sign_in_log)
+            .await?;
         let (live, work, folder) = (
             self.inner.config.data_dir.join(DATABASE),
             self.backup_work(),
@@ -380,36 +401,53 @@ impl Core {
     }
 
     /// What a backup has beside the database.
-    async fn backup_parts(&self, mut without: Option<&mut Stripper>) -> Result<Parts, CoreError> {
+    async fn backup_parts(
+        &self,
+        mut without: Option<&mut Stripper>,
+        sign_in_log: bool,
+    ) -> Result<Parts, CoreError> {
         let rules = self
             .rules_to_save()
             .await?
             .into_iter()
-            .map(|(rule, items)| SavedRule::new(&rule, items, without.as_deref_mut()))
+            .map(|rule| SavedRule::new(rule, without.as_deref_mut()))
             .collect();
-        let users = match self.backup_sources().and_then(|s| s.users) {
-            Some(users) if without.is_none() => blocking(move || users.export())
-                .await
-                .map_err(|e| CoreError::Io(io::Error::other(format!("the users: {e}"))))?,
-            _ => Vec::new(),
+        let mut channels = self.channels_to_save().await?;
+        let (users, access, log) = match self.backup_sources().and_then(|s| s.users) {
+            Some(users) if without.is_none() => blocking(move || {
+                let log = if sign_in_log {
+                    users.export_log()?
+                } else {
+                    Value::Null
+                };
+                Ok::<_, Text>((users.export()?, users.export_access()?, log))
+            })
+            .await
+            .map_err(|e| CoreError::Io(io::Error::other(text!("the users: {why}", why = e))))?,
+            _ => (Vec::new(), Value::Null, Value::Null),
         };
         let mut plugins = match self.backup_plugins()? {
             Some(plugins) => blocking(move || plugins.backup())
                 .await
-                .map_err(|e| CoreError::Io(io::Error::other(format!("the plugins: {e}"))))?,
+                .map_err(|e| CoreError::Io(io::Error::other(text!("the plugins"; e))))?,
             None => Vec::new(),
         };
-        if without.is_some() {
-            // Only a plugin knows which of its settings are secrets.
+        if let Some(without) = without {
+            channels.strip(without);
+            // Only a plugin knows what in them is secret.
             for p in &mut plugins {
-                p.settings = serde_json::Value::Null;
+                p.settings = Value::Null;
                 p.spaces.clear();
+                p.data.clear();
             }
         }
         Ok(Parts {
             rules,
             users,
             plugins,
+            channels,
+            access,
+            sign_in_log: log,
         })
     }
 
@@ -501,10 +539,10 @@ impl Core {
 }
 
 /// An error for people, without what kind it is.
-fn why(e: &CoreError) -> String {
+pub(crate) fn why(e: &CoreError) -> Text {
     match e {
         CoreError::InvalidRequest(why) => why.clone(),
-        other => other.to_string(),
+        other => other.text(),
     }
 }
 
@@ -565,7 +603,7 @@ fn write(
     // Before the copy: what a torrent wrote after this may not be in it.
     let created_at = now_ms();
     let secrets = without.is_none();
-    let torrents = db::backup::copy(live, &copied, SETTINGS_KEY, settings, without)?;
+    let torrents = db::backup::copy(live, &copied, SETTINGS_KEY, settings, choice.trash, without)?;
     let manifest = Manifest {
         format: FORMAT,
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -593,7 +631,7 @@ fn write(
     zip.write_all(&serde_json::to_vec_pretty(&manifest).expect("a manifest serializes"))?;
     zip.start_file(DATABASE, options).map_err(io::Error::from)?;
     io::copy(&mut File::open(&copied)?, &mut zip)?;
-    for (name, json) in parts.files() {
+    for (name, json) in parts.files()? {
         zip.start_file(name, options).map_err(io::Error::from)?;
         zip.write_all(&json)?;
     }

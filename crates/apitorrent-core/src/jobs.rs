@@ -3,6 +3,7 @@
 //! A job runs on its own task; requests read its progress and, once it ends, its outcome.
 //! Jobs live in memory only: a restart forgets them (the work they finished stays done).
 
+use apitorrent_text::{Text, text};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -196,10 +197,10 @@ impl Progress {
     }
 
     /// Start a phase: what it does, and how many steps the whole job now has (0: unknown).
-    pub fn phase(&self, phase: &str, total: u32) {
+    pub fn phase(&self, phase: Text, total: u32) {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
-                phase.clone_into(&mut j.progress.phase);
+                j.progress.phase = phase;
                 j.progress.total = total.into();
                 j.progress.current = None;
             });
@@ -214,11 +215,11 @@ impl Progress {
     }
 
     /// Start a phase measured in bytes, from 0.
-    pub(crate) fn bytes_phase(&self, phase: &str, total: u64) {
+    pub(crate) fn bytes_phase(&self, phase: Text, total: u64) {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
                 j.progress = JobProgress {
-                    phase: phase.to_owned(),
+                    phase,
                     done: 0,
                     total,
                     bytes: true,
@@ -282,7 +283,7 @@ impl Drop for Progress {
             jobs.finish(
                 self.id,
                 JobOutcome::Failed {
-                    message: "the job stopped unexpectedly".into(),
+                    message: text!("the job stopped unexpectedly"),
                 },
             );
         }
@@ -314,13 +315,13 @@ mod tests {
                 .is_some()
         );
         assert!(jobs.start(JobKind::TakeOver, None, 1).is_some());
-        p.phase("Adding", 4);
+        p.phase(Text::raw("Adding"), 4);
         p.step(Some("b"));
         let j = jobs.get(1).unwrap();
         assert_eq!((j.progress.done, j.progress.total), (1, 4));
         assert_eq!(j.progress.current.as_deref(), Some("b"));
         p.finish(JobOutcome::Failed {
-            message: "x".into(),
+            message: Text::raw("x"),
         });
         let j = jobs.get(1).unwrap();
         assert_eq!(j.progress.done, 4);
@@ -348,7 +349,7 @@ mod tests {
             jobs.start(JobKind::TakeOver, None, 1)
                 .unwrap()
                 .finish(JobOutcome::Failed {
-                    message: String::new(),
+                    message: Text::default(),
                 });
         }
         assert_eq!(jobs.in_space(1).len(), KEEP_FINISHED);

@@ -1,6 +1,6 @@
 .toast-host {
   position: fixed;
-  right: 16px;
+  inset-inline-end: 16px;
   bottom: 36px;
   z-index: 1200;
   display: flex;
@@ -87,8 +87,8 @@
 
 @media (max-width: 720px) {
   .toast-host {
-    left: 12px;
-    right: 12px;
+    inset-inline-start: 12px;
+    inset-inline-end: 12px;
     bottom: 56px;
     align-items: stretch;
   }

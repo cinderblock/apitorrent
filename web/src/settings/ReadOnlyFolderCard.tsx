@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { ReadOnlyFolder } from "../api/generated/ReadOnlyFolder";
 import type { ReadOnlyFolderProblem } from "../api/generated/ReadOnlyFolderProblem";
@@ -79,7 +80,7 @@ export function ReadOnlyFolderView({ value, status, onChange }: { value: ReadOnl
           {status.state === "changing" && <p className="muted"><Trans>Applying…</Trans></p>}
           {status.state === "failed" && (
             <div>
-              <p className="error-text">{reason(status.problem)}</p>
+              <p className="error-text">{said(reason(status.problem))}</p>
               {status.error && <p className="muted"><code>{status.error}</code></p>}
               <p className="muted">
                 <Trans>

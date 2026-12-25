@@ -1,6 +1,7 @@
 //! `biglybt.config` (Vuze: `azureus.config`): one bencoded dictionary. A setting that was
 //! never changed isn't in it.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 
 use apitorrent_bencode::Value;
@@ -223,60 +224,61 @@ impl Settings {
     }
 
     /// Settings that are on and have no equivalent here, in plain words.
-    pub(super) fn notes(&self) -> Vec<String> {
+    pub(super) fn notes(&self) -> Vec<Text> {
         let mut notes = Vec::new();
         if self.is_on("enable.seedingonly.upload.rate", false) {
-            notes.push(format!(
-                "its other upload rate while nothing downloads ({})",
-                match self.count("Max Upload Speed Seeding KBs", 0) {
-                    Some(n) => format!("{n} KiB/s"),
-                    None => "no limit".to_owned(),
-                }
-            ));
+            notes.push(
+                if let Some(n) = self.count("Max Upload Speed Seeding KBs", 0) {
+                    text!(
+                        "its other upload rate while nothing downloads ({n} KiB/s)",
+                        n
+                    )
+                } else {
+                    text!("its other upload rate while nothing downloads (no limit)")
+                },
+            );
         }
-        for (key, default, what) in [
-            (
-                "Max.Peer.Connections.Per.Torrent",
-                50,
-                "peers for each torrent",
-            ),
-            ("Max Uploads", 4, "upload slots for each torrent"),
-        ] {
-            if let Some(n) = self
-                .limit(key, default)
+        let other = |key: &str, default| {
+            self.limit(key, default)
                 .filter(|&n| i64::from(n) != default)
-            {
-                notes.push(format!("at most {n} {what}"));
-            }
+        };
+        if let Some(n) = other("Max.Peer.Connections.Per.Torrent", 50) {
+            notes.push(text!("at most {n} peers for each torrent", n));
+        }
+        if let Some(n) = other("Max Uploads", 4) {
+            notes.push(text!("at most {n} upload slots for each torrent", n));
         }
         if let Some(address) = self.text("Bind IP") {
-            notes.push(format!("using only the address {address}"));
+            notes.push(text!("using only the address {address}", address));
         }
         if self.is_on("Enable.Proxy", false)
             && self.is_on("Proxy.Data.Enable", false)
             && !self.is_on("Proxy.Data.Same", true)
         {
-            notes.push("its second proxy, for peers".to_owned());
+            notes.push(text!("its second proxy, for peers"));
         }
         if self.is_on("Ip Filter Enabled", true)
             && let Some(list) = self.text("Ip Filter Autoload File")
         {
-            notes.push(format!("its IP filter, from {list}"));
+            notes.push(text!("its IP filter, from {list}", list));
         }
         if self.is_on("Watch Torrent Folder", false)
             && let Some(watched) = self.text("Watch Torrent Folder Path")
         {
-            notes.push(format!("watching {watched} for .torrent files"));
+            notes.push(text!("watching {watched} for .torrent files", watched));
         }
         for (key, what) in [
-            ("Use Super Seeding", "super seeding for every torrent"),
+            (
+                "Use Super Seeding",
+                text!("super seeding for every torrent"),
+            ),
             (
                 "Auto Upload Speed Enabled",
-                "setting its upload rate by itself",
+                text!("setting its upload rate by itself"),
             ),
         ] {
             if self.is_on(key, false) {
-                notes.push(what.to_owned());
+                notes.push(what);
             }
         }
         notes

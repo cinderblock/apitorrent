@@ -50,7 +50,7 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
       {summary ? (
         <>
           <header className="torrent-window-head">
-            <h1 title={summary.name}>{summary.name}</h1>
+            <h1 title={summary.name} dir="auto">{summary.name}</h1>
             {status !== "live" && (
               <span className={`conn conn-${status}`} role="status">
                 {status === "connecting" ? t`Connecting…` : t`Reconnecting…`}

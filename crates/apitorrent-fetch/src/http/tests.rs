@@ -270,7 +270,7 @@ async fn a_changed_file_starts_over() {
     let w = work(dir.path(), Saved::default());
     assert_eq!(s.link().run(&w).await, Ok(Ended::Complete));
     assert_eq!(here(&w), expected);
-    assert_eq!(w.progress.restarted(), Some(CHANGED));
+    assert_eq!(w.progress.restarted(), Some(changed_there()));
 
     // A server that takes no notice of `If-Range`, but says the new version.
     let new = file(180_000);
@@ -297,7 +297,7 @@ async fn a_server_without_ranges_sends_all_of_it_again() {
     let w = work(dir.path(), Saved::default());
     assert_eq!(s.link().run(&w).await, Ok(Ended::Complete));
     assert_eq!(here(&w), data());
-    assert_eq!(w.progress.restarted(), Some(NO_RANGES));
+    assert_eq!(w.progress.restarted(), Some(no_ranges()));
     // The answer to the range has the file: it isn't asked for a third time.
     assert_eq!(s.asked().len(), 2);
 }
@@ -438,7 +438,7 @@ async fn a_busy_server_is_asked_later() {
     };
     let (ended, why) = tokio::join!(link.run(&w), look);
     assert_eq!(ended, Ok(Ended::Complete));
-    assert!(why.contains("503"), "{why}");
+    assert!(why.to_string().contains("503"), "{why}");
     assert!(began.elapsed() >= Duration::from_secs(1));
     assert_eq!(here(&w), data());
     assert_eq!(w.progress.waiting(), None);
@@ -571,7 +571,13 @@ async fn opening_reads_small_files_and_follows_magnets() {
         let Ok(Found::File(big)) = open("big").await else {
             panic!("it is a file");
         };
-        assert!(big.read(max).await.unwrap_err().contains("over the limit"));
+        assert!(
+            big.read(max)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("over the limit")
+        );
     }
     let e = open("lan").await.unwrap_err();
     assert!(e.to_string().contains("only public addresses"), "{e}");

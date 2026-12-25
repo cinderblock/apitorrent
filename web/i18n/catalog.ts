@@ -1,10 +1,12 @@
-// Reads and checks the catalogs in src/locales, for `bun run i18n:…` and the test that keeps the
+// Reads and checks the catalogs of the UI (src/locales) of the server (server.ts), and of the plugins (plugins.ts), for `bun run i18n:…` and the test that keeps the
 // translations complete. Not part of the UI.
 
 import { formatter } from "@lingui/format-po";
 import { compileMessage, type CompiledMessage } from "@lingui/message-utils/compileMessage";
 
 import { SOURCE_LOCALE } from "../src/i18n/languages";
+import { PLUGIN, readPluginCatalog, writePluginCatalog } from "./plugins";
+import { readServerCatalog, SERVER, writeServerCatalog } from "./server";
 
 const po = formatter({ lineNumbers: false });
 
@@ -37,24 +39,29 @@ async function parse(tag: string): Promise<Parsed> {
 }
 
 export async function readCatalog(tag: string): Promise<Catalog> {
-  return Object.fromEntries(
+  const ui = Object.fromEntries(
     Object.entries(await parse(tag)).map(([id, m]) => [
       id,
       { message: m.message ?? id, translation: m.translation ?? "", files: (m.origin ?? []).map(([f]) => f), comments: m.comments ?? [], context: m.context },
     ]),
   );
+  return { ...ui, ...(await readServerCatalog(tag)), ...(await readPluginCatalog(tag)) };
 }
 
 /** Put translations in a language's catalog, by message id. */
 export async function writeTranslations(tag: string, translations: Record<string, string>): Promise<void> {
   const catalog = await parse(tag);
+  const server = await readServerCatalog(tag);
+  const plugins = await readPluginCatalog(tag);
   for (const [id, translation] of Object.entries(translations)) {
-    const entry = catalog[id];
+    const entry = id.startsWith(SERVER) ? server[id] : id.startsWith(PLUGIN) ? plugins[id] : catalog[id];
     if (!entry) throw new Error(`${tag}: no message ${id}`);
     entry.translation = translation;
   }
   const existing = await file(tag).text();
   await Bun.write(file(tag), await po.serialize(catalog, { ...context(tag), existing }));
+  await writeServerCatalog(tag, server);
+  await writePluginCatalog(tag, plugins);
 }
 
 interface Shape {

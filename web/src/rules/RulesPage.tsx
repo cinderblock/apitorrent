@@ -6,6 +6,8 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { said } from "../i18n/said";
+import { forwardArrow } from "../i18n/direction";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { DryRun } from "../api/generated/DryRun";
 import type { RuleInfo } from "../api/generated/RuleInfo";
@@ -129,7 +131,7 @@ export function RulesPage({ status }: { status: AuthStatus }) {
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {editing?.rule.cleanup && (
@@ -202,7 +204,7 @@ function RuleCard({
     <section className="account-section rule-card">
       <div className="rule-head">
         <div>
-          <strong>{r.rule.name}</strong> {!r.rule.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
+          <strong dir="auto">{r.rule.name}</strong> {!r.rule.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
           <p className="muted rule-summary">{cleanup ? describeCleanup(cleanup) : describeRule(r.rule)}</p>
         </div>
         {mayWrite && (
@@ -243,7 +245,7 @@ function RuleCard({
       )}
       {failed && (
         <p className="error-text" role="alert">
-          {failed}
+          {said(failed)}
         </p>
       )}
       {cleanup && preview && !r.rule.enabled && (
@@ -269,13 +271,13 @@ function RuleCard({
         </div>
       )}
       <CleanupLog log={r.log ?? []} />
-      {r.error && <p className="error-text">{r.error}</p>}
+      {r.error && <p className="error-text">{said(r.error)}</p>}
       {r.alias && (
         <p className="rule-alias">
           <Trans>Latest: <code>{ph({ path: r.alias.path })}</code></Trans>{" "}
           {r.alias.file ? (
             <>
-              → {r.alias.file}{" "}
+              {forwardArrow()} <bdi>{r.alias.file}</bdi>{" "}
               <span className="muted">
                 ({r.alias.method === "hardLink" ? t`hard link` : t`copy`}
                 {r.alias.updatedAt !== null && (
@@ -289,7 +291,7 @@ function RuleCard({
           ) : (
             <span className="muted"><Trans>waiting for a completed release</Trans></span>
           )}
-          {r.alias.error && <span className="error-text"> {r.alias.error}</span>}
+          {r.alias.error && <span className="error-text"> {said(r.alias.error)}</span>}
         </p>
       )}
       {r.items.length > 0 && (
@@ -312,7 +314,7 @@ function RuleCard({
                 <td>{i.version ?? ""}</td>
                 <td>
                   {ITEM_STATE_TEXT[i.state]}
-                  {i.error && <div className="error-text">{i.error}</div>}
+                  {i.error && <div className="error-text">{said(i.error)}</div>}
                 </td>
                 <td>
                   <When ms={i.takenAt} />

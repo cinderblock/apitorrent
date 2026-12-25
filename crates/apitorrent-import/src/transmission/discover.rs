@@ -12,6 +12,7 @@
 //!
 //! `TRANSMISSION_HOME` names another, and `--config-dir` (`-g`) goes before both.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -96,7 +97,9 @@ impl Installation for Install {
     type Way = Way;
 
     const KIND: ClientKind = ClientKind::Transmission;
-    const REMOTE: &'static str = "remote access";
+    fn remote() -> Text {
+        text!("remote access")
+    }
 
     fn locate(places: &Places, dir: &Path) -> Option<Self> {
         Self::locate(&places.files, dir)
@@ -113,8 +116,8 @@ impl Installation for Install {
         self.files.is_dir(&self.dir.join("resume"))
     }
 
-    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
-        super::saved_states(self, ids).map_err(|e| e.to_string())
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, Text> {
+        super::saved_states(self, ids).map_err(Text::from)
     }
 
     fn way(

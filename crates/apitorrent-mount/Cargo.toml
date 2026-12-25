@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-core.workspace = true
 apitorrent-types.workspace = true
 tokio.workspace = true

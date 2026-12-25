@@ -1,0 +1,8 @@
+{
+  "Cloudflare DNS": "Cloudflare DNS",
+  "Publishes ACME DNS-01 records through Cloudflare's DNS API, so apitorrent can get certificates (wildcards too) for names whose zone is on Cloudflare. Give it an API token limited to the zone, with Zone > DNS > Edit and Zone > Zone > Read, and start the daemon with --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.": "Публикует записи ACME DNS-01 через DNS API Cloudflare, чтобы apitorrent мог получать сертификаты (в том числе wildcard) для имён, зона которых находится в Cloudflare. Укажите токен API, ограниченный этой зоной, с правами Zone > DNS > Edit и Zone > Zone > Read и запустите демон с параметрами --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.",
+  "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "Токен API (Zone > DNS > Edit и Zone > Zone > Read, только для этой зоны)",
+  "Zone ID (leave empty to find the zone from the name)": "ID зоны (оставьте пустым, чтобы определить зону по имени)",
+  "TTL of the records, in seconds": "TTL записей, в секундах",
+  "API address (change it only to test against a mock)": "Адрес API (меняйте только для проверки на имитации сервера)"
+}

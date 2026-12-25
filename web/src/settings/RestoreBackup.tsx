@@ -4,7 +4,9 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import type { FolderMapping } from "../api/generated/FolderMapping";
+import type { RestorePart } from "../api/generated/RestorePart";
 import type { RestorePreview } from "../api/generated/RestorePreview";
 import type { RestoreRequest } from "../api/generated/RestoreRequest";
 import type { RestoreSkip } from "../api/generated/RestoreSkip";
@@ -16,6 +18,7 @@ import { listAnd } from "../i18n/list";
 import { mappingsOf, settingsSections, unchecked } from "./backups";
 import { Note, SettingCard } from "./controls";
 import { PassphraseInput } from "./PassphraseInput";
+import { amount, partOf } from "./restoreMore";
 
 /** An encrypted backup asks for its passphrase before it says anything. */
 export function UnlockView({ busy, onUnlock, onCancel, error }: { busy: boolean; onUnlock: (passphrase: string) => void; onCancel: () => void; error?: string | null }) {
@@ -43,7 +46,7 @@ export function UnlockView({ busy, onUnlock, onCancel, error }: { busy: boolean;
         </div>
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
       </form>
@@ -85,6 +88,9 @@ export function RestoreView({
   const [rules, setRules] = useState(true);
   const [users, setUsers] = useState(false);
   const [pluginSettings, setPluginSettings] = useState(false);
+  // New plugins wait for approval. What is ticked at first only adds, and lets nobody in.
+  const [plugins, setPlugins] = useState(true);
+  const [parts, setParts] = useState<Readonly<Record<RestorePart, boolean>>>({ downloads: true, services: true, extras: true, access: false, trash: false, signInLog: false });
   const [edits, setEdits] = useState<Readonly<Record<string, string>>>({});
   const folders = mappingsOf(preview.folders, edits);
   const look = unchecked(preview.folders, edits);
@@ -99,26 +105,31 @@ export function RestoreView({
   const newRules = preview.rules.filter((r) => !r.here && r.problem === null);
   const newUsers = preview.users.filter((u) => !u.here && u.problem === null);
   const ready = preview.plugins.filter((p) => p.installed && p.settings);
-  const missing = preview.plugins.filter((p) => !p.installed);
-  const missingSettings = missing.filter((p) => p.settings).length;
+  const toInstall = preview.plugins.filter((p) => !p.installed && p.code);
+  const withData = preview.plugins.filter((p) => p.installed && p.data);
+  const more = (part: RestorePart) => partOf(preview.more, part);
+  const wants = (part: RestorePart) => parts[part] && more(part).toAdd > 0;
   const addRules = rules && newRules.length > 0;
   const addUsers = users && newUsers.length > 0;
-  const setPlugins = pluginSettings && ready.length > 0;
-  // The folders apply to the restored settings and rules too.
-  const mapping = add || replace || addRules;
+  const replacePlugins = pluginSettings && ready.length > 0;
+  const addPlugins = plugins && toInstall.length + withData.length > 0;
+  const addMore = PARTS.some(wants);
+  // The folders apply to more than torrents.
+  const mapping = add || replace || addRules || wants("downloads") || wants("extras") || wants("trash");
+  const part = (of: RestorePart) => ({ ...more(of), checked: parts[of], busy, onChange: (v: boolean) => setParts({ ...parts, [of]: v }) });
   const madeAt = formatDateTime(preview.createdAt);
   return (
     <SettingCard
       title={t`Restore a backup`}
-      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces' settings, and plugin settings are replaced only if you choose that below.`}
+      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below.`}
     >
       <div className="s-status s-restore">
         {preview.withoutSecrets && (
           <Note>
-            <Trans>This backup was made without passwords and tracker passkeys, so it has no users or plugin settings either.</Trans>
+            <Trans>This backup was made without passwords and tracker passkeys, so it has no users, sessions, API tokens, plugin settings, or plugin data.</Trans>
           </Note>
         )}
-        {(add || addRules || addUsers) && newSpaces.length > 0 && (
+        {(add || addRules || addUsers || addPlugins || addMore) && newSpaces.length > 0 && (
           <p>{plural(newSpaces.length, { one: `Creates the space ${ph({ spaces: listAnd(newSpaces) })}.`, other: `Creates the spaces ${ph({ spaces: listAnd(newSpaces) })}.` })}</p>
         )}
         <label className="check">
@@ -174,6 +185,14 @@ export function RestoreView({
         {preview.skippedTotal > 0 && (
           <Skipped summary={plural(preview.skippedTotal, { one: "# torrent can't be added", other: "# torrents can't be added" })} list={preview.skipped} total={preview.skippedTotal} open={preview.toAdd === 0} />
         )}
+        <MorePart {...part("downloads")} title={(n) => plural(n, { one: "Add # download", other: "Add # downloads" })} none={t`No downloads to add`} quiet>
+          <Trans>Files from links and Usenet. Unfinished ones come back paused if their files aren&apos;t there any more.</Trans>
+        </MorePart>
+        <MorePart {...part("services")} title={() => t`Add servers, channels, and subscriptions`} none={t`No servers, channels, or subscriptions to add`}>
+          {preview.more.some((m) => m.kind === "identities" && m.toAdd > 0) && (
+            <Trans>Untick this if the old server keeps running: two servers can&apos;t share one identity.</Trans>
+          )}
+        </MorePart>
         {preview.rules.length > 0 && (
           <Part
             checked={addRules}
@@ -183,9 +202,23 @@ export function RestoreView({
             problems={preview.rules.flatMap((r) => (r.problem === null ? [] : [{ name: r.name, reason: r.problem }]))}
             problemsTitle={(n) => plural(n, { one: "# automation rule can't be added", other: "# automation rules can't be added" })}
           >
-            {newRules.length > 0 && plural(newRules.length, { one: "Turn it on once you've checked it.", other: "Turn them on once you've checked them." })} <Here count={preview.rules.filter((r) => r.here).length} />
+            {newRules.length > 0 && plural(newRules.length, { one: "Turn it on once you've reviewed it.", other: "Turn them on once you've reviewed them." })} <Here count={preview.rules.filter((r) => r.here).length} />
           </Part>
         )}
+        {toInstall.length + withData.length > 0 && (
+          <Part
+            checked={addPlugins}
+            disabled={busy}
+            onChange={setPlugins}
+            title={toInstall.length > 0 ? plural(toInstall.length, { one: "Install # plugin", other: "Install # plugins" }) : plural(withData.length, { one: "Restore the data of # plugin", other: "Restore the data of # plugins" })}
+          >
+            {toInstall.length > 0 && (
+              <Trans>{ph({ plugins: listAnd(toInstall.map((p) => `${p.name} ${p.version}`)) })}. New plugins come with their settings and data, and don&apos;t run until you approve them.</Trans>
+            )}{" "}
+            {withData.length > 0 && <Trans>Plugins that are already on this server get their data back only if they have none here.</Trans>}
+          </Part>
+        )}
+        <MorePart {...part("extras")} title={() => t`Add saved filters, library folders, and history`} none={t`No saved filters, library folders, or history to add`} />
         {preview.users.length > 0 && (
           <Part
             checked={addUsers}
@@ -197,27 +230,33 @@ export function RestoreView({
           >
             {newUsers.length > 0 && `${listAnd(newUsers.map(userName))}.`}{" "}
             {newUsers.some((u) => !u.disabled) && (
-              <Trans>Passwords stay the same. Passkeys for signing in work only if this server has the same address as the old one.</Trans>
+              <Trans>They can sign in right away with their existing passwords. Passkeys for signing in work only if this server has the same address as the old one.</Trans>
             )}{" "}
             <Here count={preview.users.filter((u) => u.here).length} />
           </Part>
         )}
-        {preview.plugins.length > 0 && (
+        <MorePart {...part("access")} title={() => t`Restore sessions, API tokens, and links`} none={t`No sessions, API tokens, or links to restore`}>
+          <Trans>
+            Only for users who are already on this server or ticked above. People stay signed in, and their API tokens, paired devices, and shared links keep working.
+          </Trans>
+        </MorePart>
+        {wants("access") && (
+          <Note tone="warn">
+            <Trans>Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links.</Trans>
+          </Note>
+        )}
+        <MorePart {...part("signInLog")} title={(n) => plural(n, { one: "Add # entry to the sign-in log", other: "Add # entries to the sign-in log" })} none={t`No sign-in log entries to add`} quiet />
+        <MorePart {...part("trash")} title={(n) => plural(n, { one: "Restore # item to the trash list", other: "Restore # items to the trash list" })} none={t`No trash list items to restore`} quiet>
+          <Trans>This restores only the list, not the files. An item comes back only if its files are still in the trash folder.</Trans>
+        </MorePart>
+        {ready.length > 0 && (
           <Part
-            checked={setPlugins}
-            disabled={busy || ready.length === 0}
+            checked={replacePlugins}
+            disabled={busy}
             onChange={setPluginSettings}
-            title={ready.length > 0 ? plural(ready.length, { one: "Replace the settings of # plugin", other: "Replace the settings of # plugins" }) : t`No plugin settings to restore`}
+            title={plural(ready.length, { one: "Replace the settings of # plugin", other: "Replace the settings of # plugins" })}
           >
-            {ready.length > 0 && `${listAnd(ready.map((p) => p.name))}.`}{" "}
-            {missing.length > 0 && (
-              <Trans>Not installed here: {ph({ plugins: listAnd(missing.map((p) => `${p.name} ${p.version}`)) })}.</Trans>
-            )}{" "}
-            {missingSettings > 0 &&
-              plural(missing.length, {
-                one: "To restore its settings, install it, then open this backup again.",
-                other: "To restore their settings, install them, then open this backup again.",
-              })}
+            {`${listAnd(ready.map((p) => p.name))}.`}
           </Part>
         )}
         <label className="check">
@@ -231,7 +270,7 @@ export function RestoreView({
             }}
           />
           <span>
-            <Trans>Use the settings from the backup</Trans>{" "}
+            <Trans>Replace settings with the ones from the backup</Trans>{" "}
             <span className="muted">{canReplace ? <Changes settings={preview.settings} spaces={changedSpaces} /> : <Trans>They already match.</Trans>}</span>
           </span>
         </label>
@@ -256,7 +295,7 @@ export function RestoreView({
           <button
             type="button"
             className="primary"
-            disabled={busy || (mapping && look) || (!adds && !replace && !addRules && !addUsers && !setPlugins) || (replace && unsaved)}
+            disabled={busy || (mapping && look) || (!adds && !replace && !addRules && !addUsers && !addPlugins && !replacePlugins && !addMore) || (replace && unsaved)}
             onClick={() =>
               onRestore({
                 token: preview.token,
@@ -266,7 +305,14 @@ export function RestoreView({
                 settings: replace,
                 rules: addRules,
                 users: addUsers,
-                pluginSettings: setPlugins,
+                pluginSettings: replacePlugins,
+                plugins: addPlugins,
+                downloads: wants("downloads"),
+                services: wants("services"),
+                extras: wants("extras"),
+                access: wants("access"),
+                trash: wants("trash"),
+                signInLog: wants("signInLog"),
               })
             }
           >
@@ -283,7 +329,7 @@ export function RestoreView({
         </div>
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
       </div>
@@ -319,6 +365,41 @@ function Part({
       </label>
       {problemsTitle && problems.length > 0 && <Skipped summary={problemsTitle(problems.length)} list={problems} total={problems.length} open={disabled} />}
     </>
+  );
+}
+
+const PARTS: readonly RestorePart[] = ["downloads", "services", "extras", "access", "trash", "signInLog"];
+
+/** Another thing a backup can bring back, if it has any of it. */
+function MorePart({
+  there,
+  toAdd,
+  left,
+  what,
+  checked,
+  busy,
+  onChange,
+  title,
+  none,
+  quiet = false,
+  children,
+}: ReturnType<typeof partOf> & {
+  checked: boolean;
+  busy: boolean;
+  onChange: (v: boolean) => void;
+  title: (n: number) => string;
+  /** The title when nothing would be added. */
+  none: string;
+  /** The title says it all: don't name what would be added. */
+  quiet?: boolean;
+  children?: ReactNode;
+}) {
+  if (!there) return null;
+  return (
+    <Part checked={checked && toAdd > 0} disabled={busy || toAdd === 0} onChange={onChange} title={toAdd > 0 ? title(toAdd) : none}>
+      {toAdd > 0 && !quiet && <Trans>Adds {ph({ what })}.</Trans>} {toAdd > 0 && children}{" "}
+      {left > 0 && plural(left, { one: "# item is already here, has expired, or can't be used on this server.", other: "# items are already here, have expired, or can't be used on this server." })}
+    </Part>
   );
 }
 
@@ -416,7 +497,7 @@ function Skipped({ summary, list, total, open }: { summary: string; list: readon
       <ul className="muted s-notes">
         {list.map((s, i) => (
           <li key={i}>
-            {s.name}: {s.reason}
+            <bdi>{s.name}</bdi>: {s.reason}
           </li>
         ))}
         {more > 0 && <li>{plural(more, { one: "…and # more", other: "…and # more" })}</li>}
@@ -442,17 +523,21 @@ export function RestoreResult({ status }: { status: RestoreStatus }) {
       </SettingCard>
     );
   }
-  const others = status.settingsRestored || status.rulesAdded + status.usersAdded + status.pluginsRestored + status.problems.length > 0;
+  const more = status.more.filter((m) => m.added > 0).map((m) => amount(m.kind, m.added));
+  const others = status.settingsRestored || status.rulesAdded + status.usersAdded + status.pluginsInstalled + status.pluginsRestored + more.length + status.problems.length > 0;
   return (
     <SettingCard title={status.error ? t`The restore didn't finish` : t`The backup was restored`}>
       <div className="s-status">
-        {status.error && <p className="error-text">{status.error}</p>}
+        {status.error && <p className="error-text">{said(status.error)}</p>}
         <p role="status">
           {(status.added > 0 || !others) && plural(status.added, { one: "Added # torrent.", other: "Added # torrents." })}{" "}
           {status.settingsRestored && <Trans>The settings were replaced with the ones in the backup.</Trans>}{" "}
           {status.rulesAdded > 0 && plural(status.rulesAdded, { one: "Added # automation rule, turned off.", other: "Added # automation rules, turned off." })}{" "}
           {status.usersAdded > 0 && plural(status.usersAdded, { one: "Added # user.", other: "Added # users." })}{" "}
-          {status.pluginsRestored > 0 && plural(status.pluginsRestored, { one: "Restored the settings of # plugin.", other: "Restored the settings of # plugins." })}
+          {status.pluginsInstalled > 0 &&
+            plural(status.pluginsInstalled, { one: "Installed # plugin. Approve it on the Plugins page to run it.", other: "Installed # plugins. Approve them on the Plugins page to run them." })}{" "}
+          {status.pluginsRestored > 0 && plural(status.pluginsRestored, { one: "Restored the settings or data of # plugin.", other: "Restored the settings or data of # plugins." })}{" "}
+          {more.length > 0 && <Trans>Also restored: {ph({ what: listAnd(more) })}.</Trans>}
         </p>
         {status.withoutPasskeys > 0 && (
           <Note tone="warn">
@@ -475,7 +560,7 @@ export function RestoreResult({ status }: { status: RestoreStatus }) {
         )}
         {status.problems.length > 0 && (
           <Skipped
-            summary={plural(status.problems.length, { one: "# item wasn't restored", other: "# items weren't restored" })}
+            summary={plural(status.problems.length, { one: "# item needs your attention", other: "# items need your attention" })}
             list={status.problems}
             total={status.problems.length}
             open

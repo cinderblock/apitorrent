@@ -1,6 +1,7 @@
 //! Saved filters: what the torrent list was narrowed to, under a name. They belong to one user
 //! in one space, and the server keeps them, so they follow the person between devices.
 
+use apitorrent_text::{Text, text};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -52,9 +53,9 @@ pub struct TorrentFilters {
 
 impl TorrentFilters {
     /// What is wrong with them, if anything is.
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Text> {
         if *self == Self::default() {
-            return Err("there are no filters to save".into());
+            return Err(text!("there are no filters to save"));
         }
         let lists = [
             &self.exclude_labels,
@@ -64,7 +65,7 @@ impl TorrentFilters {
             &self.exclude_trackers,
         ];
         if self.exclude_statuses.len() > MAX_VALUES || lists.iter().any(|l| l.len() > MAX_VALUES) {
-            return Err(format!("at most {MAX_VALUES} values each"));
+            return Err(text!("at most {most} values each", most = MAX_VALUES));
         }
         let single = [&self.label, &self.group, &self.tracker];
         let mut all = lists
@@ -73,7 +74,7 @@ impl TorrentFilters {
             .chain(single.into_iter().flatten())
             .chain([&self.search]);
         if all.any(|v| v.chars().count() > MAX_VALUE) {
-            return Err(format!("at most {MAX_VALUE} characters each"));
+            return Err(text!("at most {most} characters each", most = MAX_VALUE));
         }
         Ok(())
     }

@@ -37,6 +37,7 @@
 //! What a take-over starts here is what the client was running: [`look`] says which, before
 //! anything is stopped.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
@@ -101,7 +102,7 @@ fn places(client: ClientKind, there: Option<&There>) -> Places {
 /// # Errors
 ///
 /// A message for the user: the directory isn't that client's, or can't be read.
-pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
+pub fn load(origin: &ImportOrigin) -> Result<ClientState, Text> {
     load_some(origin, Which::All)
 }
 
@@ -110,7 +111,7 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
 /// # Errors
 ///
 /// As [`load`].
-pub fn load_some(origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState, String> {
+pub fn load_some(origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState, Text> {
     load_on(&places(origin.client, None), origin, which)
 }
 
@@ -119,7 +120,7 @@ pub(crate) async fn load_from(
     host: &Host,
     origin: &ImportOrigin,
     only: Option<HashSet<String>>,
-) -> Result<ClientState, String> {
+) -> Result<ClientState, Text> {
     let origin = origin.clone();
     host.read(move |places| {
         let which = only.as_ref().map_or(Which::All, Which::These);
@@ -128,26 +129,20 @@ pub(crate) async fn load_from(
     .await?
 }
 
-fn load_on(
-    places: &Places,
-    origin: &ImportOrigin,
-    which: Which<'_>,
-) -> Result<ClientState, String> {
+fn load_on(places: &Places, origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState, Text> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => {
-            apitorrent_deluge::load_on(&places.files, dir, which).map_err(|e| e.to_string())
+            apitorrent_deluge::load_on(&places.files, dir, which).map_err(Text::from)
         }
-        ClientKind::Qbittorrent => qbt::load_on(places, dir, which).map_err(|e| e.to_string()),
-        ClientKind::Transmission => {
-            transmission::load_on(places, dir, which).map_err(|e| e.to_string())
-        }
-        ClientKind::Rtorrent => rtorrent::load_on(places, dir, which).map_err(|e| e.to_string()),
+        ClientKind::Qbittorrent => qbt::load_on(places, dir, which).map_err(Text::from),
+        ClientKind::Transmission => transmission::load_on(places, dir, which).map_err(Text::from),
+        ClientKind::Rtorrent => rtorrent::load_on(places, dir, which).map_err(Text::from),
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            utorrent::load_on(kind, places, dir, which).map_err(|e| e.to_string())
+            utorrent::load_on(kind, places, dir, which).map_err(Text::from)
         }
         kind @ (ClientKind::Biglybt | ClientKind::Vuze) => {
-            biglybt::load_on(kind, places, dir, which).map_err(|e| e.to_string())
+            biglybt::load_on(kind, places, dir, which).map_err(Text::from)
         }
     }
 }
@@ -170,7 +165,7 @@ pub fn default_settings(client: ClientKind) -> ClientSettings {
 /// # Errors
 ///
 /// A message for the user: the connection was lost.
-pub async fn discover(host: &Host) -> Result<Vec<Found>, String> {
+pub async fn discover(host: &Host) -> Result<Vec<Found>, Text> {
     host.read(|places| {
         let mut found: Vec<Found> = ClientKind::ALL
             .iter()
@@ -226,7 +221,7 @@ pub async fn look(
     origin: &ImportOrigin,
     ids: &[String],
     login: Option<&ClientLogin>,
-) -> Result<HashMap<String, bool>, String> {
+) -> Result<HashMap<String, bool>, Text> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::look(host, dir, ids).await,
@@ -270,10 +265,11 @@ pub async fn until_closed(host: &Host, origin: &ImportOrigin, ids: &[String]) ->
 
 /// Why one of those [`until_closed`] doesn't start here yet.
 #[must_use]
-pub fn still_fetching(client: ClientKind) -> String {
-    format!(
+pub fn still_fetching(client: ClientKind) -> Text {
+    text!(
         "{client} is still fetching this magnet link's metadata. Resume it here once {client} \
-         has the metadata or is closed"
+         has the metadata or is closed",
+        client
     )
 }
 
@@ -290,7 +286,7 @@ pub async fn pause(
     origin: &ImportOrigin,
     ids: &[String],
     login: Option<&ClientLogin>,
-) -> Result<TakeOver, String> {
+) -> Result<TakeOver, Text> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::pause(host, dir, ids).await,
@@ -336,7 +332,7 @@ impl Rechecked {
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked, String> {
+pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked, Text> {
     let host = &Host::here();
     let dir = Path::new(&origin.config_dir);
     match origin.client {

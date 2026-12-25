@@ -331,7 +331,7 @@ async fn by_hand_and_never_over_what_is_there() {
         .unwrap();
     for a in settled(&core, &id).await {
         assert_eq!(a.state, ArchiveState::Failed);
-        assert!(a.problem.unwrap().contains("free space"));
+        assert!(a.problem.unwrap().to_string().contains("free space"));
     }
     assert_eq!(tree(&downloads), PACKED);
     assert_eq!(report(&core).await.problems.len(), 2);
@@ -346,7 +346,14 @@ async fn by_hand_and_never_over_what_is_there() {
     let archives = settled(&core, &id).await;
     assert_eq!(archives[0].state, ArchiveState::Unpacked);
     assert_eq!(archives[1].state, ArchiveState::Failed);
-    assert!(archives[1].problem.as_ref().unwrap().contains("already"));
+    assert!(
+        archives[1]
+            .problem
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("already")
+    );
     let mine = std::fs::read(downloads.join("Show/film/film.mkv")).unwrap();
     assert_eq!(mine, b"mine");
     core.shutdown().await.unwrap();

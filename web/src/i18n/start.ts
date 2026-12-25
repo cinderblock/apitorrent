@@ -4,7 +4,9 @@
 import { i18n, type Messages } from "@lingui/core";
 
 import { messages as english } from "../locales/en.po";
+import { desktop, isDesktop } from "../desktop/bridge";
 import { LANGUAGES, PSEUDO_LOCALE, SOURCE_LOCALE } from "./languages";
+import { isolateTerms, isolateValues, isRtlLanguage, setRtl } from "./direction";
 import { setFormatLocale } from "./format";
 import { chooseFormat, chooseLocale, storedLocale } from "./locale";
 
@@ -21,7 +23,8 @@ async function load(locale: string): Promise<Messages> {
   if (locale === SOURCE_LOCALE) return english;
   const catalog = catalogs[`../locales/${locale}.po`];
   if (!catalog) throw new Error(`no catalog for ${locale}`);
-  return (await catalog()).messages;
+  const { messages } = await catalog();
+  return isRtlLanguage(locale) ? isolateTerms(messages) : messages;
 }
 
 export async function startI18n(): Promise<void> {
@@ -40,5 +43,15 @@ export async function startI18n(): Promise<void> {
   const format = chooseFormat(locale, navigator.languages);
   i18n.loadAndActivate({ locale, locales: [format, locale], messages });
   setFormatLocale(format);
+  isolateValues(i18n);
+  setRtl(isRtlLanguage(locale));
+  if (isDesktop()) {
+    try {
+      await desktop.setLanguage(locale);
+    } catch (e) {
+      console.error("Could not set the app's language", e);
+    }
+  }
   document.documentElement.lang = locale;
+  document.documentElement.dir = isRtlLanguage(locale) ? "rtl" : "ltr";
 }

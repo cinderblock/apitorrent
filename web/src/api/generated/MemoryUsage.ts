@@ -13,7 +13,8 @@ export type MemoryUsage = {
  */
 process: number | null, 
 /**
- * Bytes of pieces being downloaded, across every torrent on the server.
+ * Bytes set aside for pieces being downloaded, across every torrent on the server. A
+ * piece takes up memory once its first block is here.
  */
 piecesUsed: number, 
 /**

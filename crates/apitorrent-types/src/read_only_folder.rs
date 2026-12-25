@@ -1,5 +1,6 @@
 //! The finished files as a read-only folder for other programs, such as media servers.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -29,7 +30,7 @@ pub struct ReadOnlyFolderStatus {
     /// Why it failed. It is tried again every half minute.
     pub problem: Option<ReadOnlyFolderProblem>,
     /// The same in the system's words.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]

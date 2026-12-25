@@ -2,6 +2,7 @@
 //! once, when a torrent's files are first known; its file priorities are its own from then on.
 
 use apitorrent_metainfo::Torrent;
+use apitorrent_text::{Text, text};
 use apitorrent_types::files::SkipFiles;
 
 use crate::Core;
@@ -11,15 +12,18 @@ use crate::automation::matcher::FileGlob;
 const MAX_PATTERNS: usize = 500;
 
 /// Reject patterns that can't be used.
-pub(crate) fn validate(s: &SkipFiles) -> Result<(), String> {
+pub(crate) fn validate(s: &SkipFiles) -> Result<(), Text> {
     if s.patterns.len() > MAX_PATTERNS {
-        return Err(format!("at most {MAX_PATTERNS} patterns can skip files"));
+        return Err(text!(
+            "at most {most} patterns can skip files",
+            most = MAX_PATTERNS
+        ));
     }
     for p in &s.patterns {
         if p.trim().is_empty() {
-            return Err("a pattern that skips files can't be empty".into());
+            return Err(text!("a pattern that skips files can't be empty"));
         }
-        FileGlob::compile(p).map_err(|e| format!("skipping files: {e}"))?;
+        FileGlob::compile(p).map_err(|e| text!("skipping files"; e))?;
     }
     Ok(())
 }

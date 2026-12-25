@@ -5,6 +5,7 @@
 //! instance, like seed limits. The engine only gets the result: an order of file indexes
 //! and, file by file, a path to move to.
 
+use apitorrent_text::{Text, text};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -155,22 +156,26 @@ impl Mover {
 }
 
 /// Check a setting before it is saved: patterns compile, and destinations are absolute.
-pub fn validate_move(m: &MoveCompleted) -> Result<(), String> {
-    let absolute = |s: &str, what: &str| {
-        let s = s.trim();
-        if s.is_empty() || Path::new(s).is_absolute() {
-            Ok(())
-        } else {
-            Err(format!("{what} must be a full path: {s}"))
-        }
-    };
-    absolute(&m.to, "the destination")?;
+pub fn validate_move(m: &MoveCompleted) -> Result<(), Text> {
+    let full = |s: &str| s.trim().is_empty() || Path::new(s.trim()).is_absolute();
+    if !full(&m.to) {
+        return Err(text!(
+            "the destination must be a full path: {path}",
+            path = m.to.trim()
+        ));
+    }
     for r in &m.rules {
         if r.pattern.trim().is_empty() {
-            return Err("a move rule needs a pattern".to_owned());
+            return Err(text!("a move rule needs a pattern"));
         }
-        FileGlob::compile(&r.pattern).map_err(|e| format!("move rule {}: {e}", r.pattern))?;
-        absolute(&r.to, "a move rule's destination")?;
+        FileGlob::compile(&r.pattern)
+            .map_err(|e| text!("move rule {pattern}", pattern = r.pattern; e))?;
+        if !full(&r.to) {
+            return Err(text!(
+                "a move rule's destination must be a full path: {path}",
+                path = r.to.trim()
+            ));
+        }
     }
     Ok(())
 }
@@ -386,7 +391,7 @@ impl FileOptions {
         &self,
         names: Option<&[Vec<String>]>,
         priorities: &[u8],
-        errors: &HashMap<usize, String>,
+        errors: &HashMap<usize, Text>,
     ) -> bool {
         let marked = |f: usize| {
             self.unfinished_ending
@@ -459,7 +464,7 @@ impl Core {
                     .iter()
                     .find(|&&f| f as usize >= e.torrent.info.files.len())
             {
-                return Err(CoreError::InvalidRequest(format!("no file {bad}")));
+                return Err(CoreError::InvalidRequest(text!("no file {bad}", bad)));
             }
             e.files.order = order;
         }
@@ -520,7 +525,10 @@ impl Core {
                     .get(i)
                     .is_none_or(apitorrent_metainfo::FileEntry::is_pad)
                 {
-                    return Err(CoreError::InvalidRequest(format!("no file {}", u.index)));
+                    return Err(CoreError::InvalidRequest(text!(
+                        "no file {index}",
+                        index = u.index
+                    )));
                 }
                 e.files.sequential.retain(|&(f, _)| f != u.index);
                 if u.sequential {

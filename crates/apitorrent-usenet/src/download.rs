@@ -4,6 +4,7 @@
 //! The unfinished download is a folder ([`Work::part`]) with a file for each of the post's,
 //! named by its number, and [`RECORD`], which says which articles are in them.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -81,7 +82,7 @@ impl Fetch {
 
     async fn fetch(&self, work: &Work) -> Result<Ended, Stopped> {
         if self.pool.is_empty() {
-            return Err(Stopped::NewsServer("no Usenet server is set up".into()));
+            return Err(Stopped::NewsServer(text!("no Usenet server is set up")));
         }
         // Whoever starts a download wants to know whether it works now.
         self.pool.forgive();
@@ -505,7 +506,7 @@ impl Job {
                 () = self.stop.cancelled() => return Ok(Ended::Paused),
                 worker = workers.join_next() => match worker {
                     Some(Ok(done)) => done?,
-                    Some(Err(e)) => return Err(Stopped::Disk(e.to_string())),
+                    Some(Err(e)) => return Err(Stopped::Disk(Text::raw(e))),
                     None => break,
                 },
                 _ = look.tick() => {
@@ -535,7 +536,7 @@ impl Job {
         if servers != 0 {
             let why = self.pool.why(servers);
             return Err(Stopped::NewsServer(
-                why.unwrap_or_else(|| "no Usenet server works".into()),
+                why.unwrap_or_else(|| text!("no Usenet server works")),
             ));
         }
         match (
@@ -543,14 +544,13 @@ impl Job {
             board.short(|n| !board.record.files[n].done.any()),
         ) {
             (0, 0) => Ok(Ended::Complete),
-            (0, short) => Err(Stopped::Incomplete(format!(
-                "{short} of its files aren't whole: the NZB file doesn't list all of their parts"
+            (0, short) => Err(Stopped::Incomplete(text!(
+                "{short} of its files aren't whole: the NZB file doesn't list all of their parts",
+                short
             ))),
-            (1, _) => Err(Stopped::Incomplete(
-                "1 part is missing from all Usenet servers".into(),
-            )),
-            (missing, _) => Err(Stopped::Incomplete(format!(
-                "{missing} parts are missing from all Usenet servers"
+            (missing, _) => Err(Stopped::Incomplete(text!(
+                "{count, plural, one {# part is} other {# parts are}} missing from all Usenet servers",
+                count = missing
             ))),
         }
     }
@@ -683,7 +683,7 @@ impl Job {
     async fn store(&self, server: usize, key: Key, body: Vec<u8>) -> Result<(), Stopped> {
         let decoded = tokio::task::spawn_blocking(move || yenc::decode(&body))
             .await
-            .map_err(|e| Stopped::Disk(e.to_string()))?;
+            .map_err(|e| Stopped::Disk(Text::raw(e)))?;
         let piece = match decoded {
             Ok(piece) if self.board().accept(key, &piece, &self.nzb) => piece,
             other => {
@@ -749,7 +749,7 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(f)
         .await
         .unwrap_or_else(|e| Err(io::Error::other(e)))
-        .map_err(|e| Stopped::Disk(e.to_string()))
+        .map_err(|e| Stopped::Disk(Text::from(e)))
 }
 
 #[cfg(unix)]
@@ -971,9 +971,10 @@ pub(crate) mod tests {
         let ended = fetch.run(&work(&dir)).await;
         assert_eq!(
             ended,
-            Err(Stopped::Incomplete(
-                "2 parts are missing from all Usenet servers".into()
-            ))
+            Err(Stopped::Incomplete(text!(
+                "{count, plural, one {# part is} other {# parts are}} missing from all Usenet servers",
+                count = 2
+            )))
         );
         // They turn up, and only they are asked for.
         news.add(&post);
@@ -1065,7 +1066,7 @@ pub(crate) mod tests {
             panic!("{ended:?}")
         };
         assert!(
-            why.contains("refused the login") && !why.contains("wrong"),
+            why.to_string().contains("refused the login") && !why.to_string().contains("wrong"),
             "{why}"
         );
 
@@ -1118,7 +1119,8 @@ pub(crate) mod tests {
         assert_eq!(ended, Ok(Ended::Paused));
         let why = watching.await.unwrap();
         assert!(
-            why.starts_with("127.0.0.1: can't reach the server"),
+            why.to_string()
+                .starts_with("127.0.0.1: can't reach the server"),
             "{why}"
         );
     }

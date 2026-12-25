@@ -1,7 +1,7 @@
 {
   "id": "sabnzbd-api",
   "name": "SABnzbd API",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.",
   "author": "apitorrent",
   "apiVersion": 1,

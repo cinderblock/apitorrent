@@ -1,6 +1,7 @@
 //! Whole moves from a qBittorrent on another machine, stopped at every step. The machine is a
 //! folder here, and the qBittorrent a fake of its Web API.
 
+use apitorrent_text::Text;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 
@@ -200,7 +201,7 @@ impl World {
                         return Box::pin(async { Err(e) });
                     }
                     Some(Breaks::Silent) => {
-                        let e = ConnectError::Unreachable("no answer".into());
+                        let e = ConnectError::Unreachable(Text::raw("no answer"));
                         return Box::pin(async { Err(e) });
                     }
                     Some(Breaks::Requests(n)) => folder.requests_left = n.into(),
@@ -403,7 +404,14 @@ async fn torrents_move_one_by_one_as_they_were() {
     three.are_here(&w, &core).await;
     three.are_there(&w);
     let left = core.find_leftovers_now(Duration::ZERO).await;
-    assert_eq!((left.found, left.error.as_deref()), (0, None), "{left:?}");
+    assert_eq!(
+        (
+            left.found,
+            left.error.as_ref().map(ToString::to_string).as_deref()
+        ),
+        (0, None),
+        "{left:?}"
+    );
 
     // Clearing the move away changes nothing here, and moving again finds them all here.
     core.forget_move(DEFAULT_SPACE, m.id).await.unwrap();
@@ -559,7 +567,7 @@ async fn a_damaged_torrent_stays_and_the_others_move() {
     let m = core.get_move(DEFAULT_SPACE, m.id).await.unwrap();
     let failed = m.torrents.iter().find(|t| t.id == three.runs.id).unwrap();
     assert_eq!(failed.state, MoveState::Failed);
-    let why = failed.reason.as_deref().unwrap();
+    let why = failed.reason.as_ref().unwrap().to_string();
     assert!(why.contains("damaged"), "{why}");
     assert!(!failed.stopped_there);
     assert!(w.client.lock().unwrap()[&three.runs.id], "still runs there");

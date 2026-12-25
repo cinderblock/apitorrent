@@ -7,6 +7,7 @@
 //! proxy may take it off itself: both ways work. What a browser is given needs it back on: the
 //! web UI's page ([`web_ui`]), cookies, and links ([`crate::authn::RequestCtx::base`]).
 
+use apitorrent_text::{Text, text};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -35,7 +36,7 @@ pub(crate) struct Base(pub(crate) Arc<str>);
 
 impl BasePaths {
     /// The paths in public URLs. One without a path is served at the root.
-    pub fn new(public_urls: &[Url]) -> Result<Self, String> {
+    pub fn new(public_urls: &[Url]) -> Result<Self, Text> {
         let mut out = Vec::new();
         for url in public_urls {
             let path = base_of(url);
@@ -52,13 +53,16 @@ impl BasePaths {
             };
             let mut segments = path[1..].split('/');
             if !segments.clone().all(plain) {
-                return Err(format!(
-                    "{url}: the path may have only letters, digits, and - . _ ~ between its slashes"
+                return Err(text!(
+                    "{url}: the path may have only letters, digits, and - . _ ~ between its slashes",
+                    url = url.to_string()
                 ));
             }
             if let Some(first) = segments.next().filter(|s| TAKEN.contains(s)) {
-                return Err(format!(
-                    "{url}: the path can't begin with /{first}, which the server uses itself"
+                return Err(text!(
+                    "{url}: the path can't begin with /{first}, which the server uses itself",
+                    url = url.to_string(),
+                    first
                 ));
             }
             out.push((authority(url), Base(path.into())));
@@ -174,7 +178,7 @@ fn under(page: &str, base: &str) -> String {
 mod tests {
     use super::*;
 
-    fn paths(urls: &[&str]) -> Result<BasePaths, String> {
+    fn paths(urls: &[&str]) -> Result<BasePaths, Text> {
         let urls: Vec<Url> = urls.iter().map(|u| u.parse().unwrap()).collect();
         BasePaths::new(&urls)
     }

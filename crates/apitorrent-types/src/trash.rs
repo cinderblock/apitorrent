@@ -1,5 +1,6 @@
 //! Removing files to a trash instead of deleting them for good.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -109,5 +110,5 @@ pub struct TrashReport {
     #[ts(type = "number")]
     pub bytes: u64,
     /// What couldn't be done, one sentence each; what they are about stays in the trash.
-    pub problems: Vec<String>,
+    pub problems: Vec<Text>,
 }

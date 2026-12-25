@@ -1,6 +1,7 @@
 //! The active connection, Remote or Local, behind one interface: API requests and the sync
 //! socket.
 
+use apitorrent_text::{Text, text};
 use std::sync::Arc;
 
 use std::time::Duration;
@@ -15,9 +16,9 @@ use apitorrent_types::{ApiError, StorageRoot};
 use crate::local::LocalNode;
 
 /// Why the server refused, in its own words when it gave any.
-pub fn problem(answer: &RawResponse) -> String {
+pub fn problem(answer: &RawResponse) -> Text {
     serde_json::from_slice::<ApiError>(&answer.body).map_or_else(
-        |_| format!("the server answered {}", answer.status),
+        |_| text!("the server answered {status}", status = answer.status),
         |e| e.message,
     )
 }
@@ -64,22 +65,22 @@ impl Answer {
     }
 
     /// The next piece of the body; `None` at its end.
-    pub async fn chunk(&mut self) -> Result<Option<Bytes>, String> {
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, Text> {
         let next = async {
             match self {
-                Self::Remote(a) => a.chunk().await.map_err(|e| e.to_string()),
-                Self::Local(a) => a.chunk().await.map_err(|e| e.to_string()),
+                Self::Remote(a) => a.chunk().await.map_err(Into::into),
+                Self::Local(a) => a.chunk().await.map_err(Into::into),
                 #[cfg(test)]
                 Self::Made { chunks, .. } => Ok(chunks.pop_front()),
             }
         };
         tokio::time::timeout(SILENCE, next)
             .await
-            .map_err(|_| "the server stopped answering".to_owned())?
+            .map_err(|_| text!("the server stopped answering"))?
     }
 
     /// The whole answer, for one that isn't a file.
-    pub async fn read(&mut self) -> Result<RawResponse, String> {
+    pub async fn read(&mut self) -> Result<RawResponse, Text> {
         let mut body = Vec::new();
         while let Some(chunk) = self.chunk().await? {
             body.extend_from_slice(&chunk);
@@ -126,21 +127,20 @@ impl Backend {
         path: &str,
         body: Option<Vec<u8>>,
         content_type: Option<&str>,
-    ) -> Result<RawResponse, String> {
+    ) -> Result<RawResponse, Text> {
         match self {
             Self::Remote(r) => r
                 .request(method, path, body, content_type)
                 .await
-                .map_err(|e| e.to_string()),
+                .map_err(Into::into),
             Self::Local(node) => {
                 if !apitorrent_client::is_api_path(path) {
-                    return Err(format!("not an API path: {path}"));
+                    return Err(text!("not an API path: {path}", path));
                 }
                 let r = node
                     .embedded
                     .request(method, path, body, content_type)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                    .await?;
                 Ok(RawResponse {
                     status: r.status,
                     content_type: r.content_type,
@@ -158,22 +158,22 @@ impl Backend {
         path: &str,
         range: Option<&str>,
         if_range: Option<&str>,
-    ) -> Result<Answer, String> {
+    ) -> Result<Answer, Text> {
         match self {
             Self::Remote(r) => r
                 .open(path, range, if_range)
                 .await
                 .map(Answer::Remote)
-                .map_err(|e| e.to_string()),
+                .map_err(Into::into),
             Self::Local(node) => {
                 if !apitorrent_client::is_api_path(path) {
-                    return Err(format!("not an API path: {path}"));
+                    return Err(text!("not an API path: {path}", path));
                 }
                 node.embedded
                     .open(path, range, if_range)
                     .await
                     .map(Answer::Local)
-                    .map_err(|e| e.to_string())
+                    .map_err(Into::into)
             }
         }
     }
@@ -184,26 +184,22 @@ impl Backend {
         path: &str,
         name: &str,
         mut out: std::fs::File,
-    ) -> Result<(), String> {
+    ) -> Result<(), Text> {
         match self {
             Self::Remote(r) => {
                 let mut out = tokio::fs::File::from_std(out);
                 match r.download(path, &mut out).await {
                     Ok(None) => Ok(()),
                     Ok(Some(answer)) => Err(problem(&answer)),
-                    Err(e) => Err(e.to_string()),
+                    Err(e) => Err(e.text()),
                 }
             }
             Self::Local(node) => {
-                let mut from = node
-                    .core
-                    .open_backup(name)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let mut from = node.core.open_backup(name).await.map_err(|e| e.text())?;
                 tokio::task::spawn_blocking(move || std::io::copy(&mut from, &mut out))
                     .await
-                    .map_err(|e| e.to_string())?
-                    .map_err(|e| e.to_string())?;
+                    .map_err(Text::raw)?
+                    .map_err(Text::from)?;
                 Ok(())
             }
         }
@@ -211,23 +207,19 @@ impl Backend {
 
     /// Have the server read a backup: what restoring it would do, or that it needs its
     /// passphrase first.
-    pub async fn open_backup(
-        &self,
-        path: &str,
-        file: std::fs::File,
-    ) -> Result<OpenedBackup, String> {
+    pub async fn open_backup(&self, path: &str, file: std::fs::File) -> Result<OpenedBackup, Text> {
         match self {
             Self::Remote(r) => {
                 let answer = r
                     .upload(path, file, "application/zip")
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| e.text())?;
                 if answer.status != 200 {
                     return Err(problem(&answer));
                 }
-                serde_json::from_slice(&answer.body).map_err(|e| e.to_string())
+                serde_json::from_slice(&answer.body).map_err(Text::raw)
             }
-            Self::Local(node) => node.core.read_backup(file).await.map_err(|e| e.to_string()),
+            Self::Local(node) => node.core.read_backup(file).await.map_err(|e| e.text()),
         }
     }
 
@@ -236,35 +228,37 @@ impl Backend {
         &self,
         space: Option<&str>,
         options: SyncOptions,
-    ) -> Result<SyncSocket, String> {
+    ) -> Result<SyncSocket, Text> {
         match self {
-            Self::Remote(r) => r.sync_with(space, options).await.map_err(|e| e.to_string()),
+            Self::Remote(r) => r.sync_with(space, options).await.map_err(Into::into),
             Self::Local(node) => {
-                let path = apitorrent_client::sync_path(space).map_err(|e| e.to_string())?;
+                let path = apitorrent_client::sync_path(space).map_err(|e| e.text())?;
                 // Over the in-process connection only the path and query matter, and the
                 // host passes the server's loopback check.
                 let url = format!("ws://localhost{path}?{}", options.query());
-                let io = node.embedded.connect().map_err(|e| e.to_string())?;
-                apitorrent_client::remote::websocket_over(Box::new(io), &url, None)
-                    .await
-                    .map_err(|e| e.to_string())
+                let io = node.embedded.connect().map_err(|e| e.text())?;
+                apitorrent_client::remote::websocket_over(
+                    Box::new(io),
+                    &url,
+                    None,
+                    apitorrent_text::current(),
+                )
+                .await
+                .map_err(Into::into)
             }
         }
     }
 
-    pub async fn roots(&self) -> Result<Vec<StorageRoot>, String> {
+    pub async fn roots(&self) -> Result<Vec<StorageRoot>, Text> {
         if let Self::Local(node) = self {
             return Ok(node.core.storage_roots());
         }
         let resp = self.request("GET", "/api/v1/roots", None, None).await?;
         match resp.status {
-            200 => serde_json::from_slice(&resp.body).map_err(|e| e.to_string()),
+            200 => serde_json::from_slice(&resp.body).map_err(Text::raw),
             // An older daemon without storage roots: nothing to verify against.
             404 => Ok(Vec::new()),
-            s => Err(format!(
-                "the server answered {s}: {}",
-                String::from_utf8_lossy(&resp.body)
-            )),
+            _ => Err(problem(&resp)),
         }
     }
 

@@ -36,7 +36,9 @@ pub(crate) fn pin(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
     let index = std::num::NonZeroU32::new(link.index);
     if index.is_none() {
         // `None` would remove the pin instead of failing.
-        return Err(io::Error::other("the interface has no index"));
+        return Err(io::Error::other(apitorrent_text::text!(
+            "the interface has no index"
+        )));
     }
     if v6 {
         socket.bind_device_by_index_v6(index)?;
@@ -73,7 +75,9 @@ pub(crate) fn pin(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
     };
     if link.index == 0 {
         // Zero would remove the pin instead of failing.
-        return Err(io::Error::other("the interface has no index"));
+        return Err(io::Error::other(apitorrent_text::text!(
+            "the interface has no index"
+        )));
     }
     // IPv4 takes the index in network byte order, IPv6 in host byte order.
     let (level, option, value) = if v6 {
@@ -97,6 +101,6 @@ pub(crate) fn pin(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
 pub(crate) fn pin(_: &Socket, _: bool, _: &Link) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "binding to a network interface isn't supported on this system",
+        apitorrent_text::text!("binding to a network interface isn't supported on this system"),
     ))
 }

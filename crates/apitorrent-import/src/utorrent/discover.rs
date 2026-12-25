@@ -12,6 +12,7 @@
 //!
 //! The folder the program itself is in goes before those, when it has a `settings.dat`.
 
+use apitorrent_text::Text;
 use std::path::{Path, PathBuf};
 
 use apitorrent_types::ClientKind;
@@ -271,7 +272,7 @@ impl Client for Program {
             Err(super::Error::Io { source, .. }) if denied(&source) => {
                 f.problem = Some(system::unreadable(self.0));
             }
-            Err(e) => f.problem = Some(e.to_string()),
+            Err(e) => f.problem = Some(Text::from(e)),
         }
         Some(f)
     }

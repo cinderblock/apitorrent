@@ -1,5 +1,6 @@
 //! Saved filters: each user's own, in each space.
 
+use apitorrent_text::{Text, text};
 use apitorrent_types::filters::{MAX_NAME, MAX_SAVED, SaveFilterRequest, SavedFilter};
 use apitorrent_types::spaces::SpaceId;
 
@@ -28,7 +29,7 @@ impl Core {
         self.db(move |db| {
             let have = db.saved_filters(space, &user)?;
             if have.len() >= MAX_SAVED {
-                return Ok(Err(format!("at most {MAX_SAVED} saved filters")));
+                return Ok(Err(text!("at most {max} saved filters", max = MAX_SAVED)));
             }
             if have.iter().any(|f| f.name == name) {
                 return Ok(Err(taken(&name)));
@@ -97,24 +98,25 @@ impl Core {
     }
 }
 
-fn taken(name: &str) -> String {
-    format!("there is already a saved filter named {name:?}")
+fn taken(name: &str) -> Text {
+    text!("there is already a saved filter named \"{name}\"", name)
 }
 
 fn gone() -> CoreError {
-    CoreError::InvalidRequest("no such saved filter; it may have been deleted".into())
+    CoreError::InvalidRequest(text!("no such saved filter; it may have been deleted"))
 }
 
 /// The name to save under, once it and the filters are fine.
-fn checked_name(req: &SaveFilterRequest) -> Result<String, CoreError> {
+pub(crate) fn checked_name(req: &SaveFilterRequest) -> Result<String, CoreError> {
     req.filters.check().map_err(CoreError::InvalidRequest)?;
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(CoreError::InvalidRequest("a name is needed".into()));
+        return Err(CoreError::InvalidRequest(text!("a name is needed")));
     }
     if name.chars().count() > MAX_NAME {
-        return Err(CoreError::InvalidRequest(format!(
-            "a name may have at most {MAX_NAME} characters"
+        return Err(CoreError::InvalidRequest(text!(
+            "a name may have at most {most} characters",
+            most = MAX_NAME
         )));
     }
     Ok(name.to_owned())

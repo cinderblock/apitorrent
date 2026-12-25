@@ -1,6 +1,7 @@
 //! `tag.config` and `categories.config`: which downloads have a tag, and the options of tags
 //! and categories.
 
+use apitorrent_text::Text;
 use std::collections::HashMap;
 
 use apitorrent_bencode::{Dict, List, Value};
@@ -18,7 +19,7 @@ pub(super) struct Tag {
     pub name: String,
     /// Where its downloads go once they finish.
     pub move_completed: Option<String>,
-    notes: Vec<String>,
+    notes: Vec<Text>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -27,7 +28,7 @@ pub(super) struct Tags {
     tags: Vec<Tag>,
     /// The tags of each download, by its id.
     by_id: HashMap<String, Vec<usize>>,
-    categories: Vec<String>,
+    categories: Vec<Text>,
 }
 
 impl Tags {
@@ -94,12 +95,13 @@ impl Tags {
                 continue;
             };
             let who = match name.as_str() {
-                "Categories.uncategorized" => "downloads without a category".to_owned(),
-                "Categories.all" => "all downloads together".to_owned(),
-                name => format!("category {name}"),
+                "Categories.uncategorized" => text!("downloads without a category"),
+                "Categories.all" => text!("all downloads together"),
+                name => text!("category {name}", name),
             };
             for note in rates(int(Some(c), b"maxdown"), int(Some(c), b"maxup")) {
-                self.categories.push(format!("{who}: {note}"));
+                self.categories
+                    .push(text!("{who}: {note}", who = who.clone(), note));
             }
         }
     }
@@ -114,51 +116,57 @@ impl Tags {
     }
 
     /// Options of theirs that have no equivalent here, in plain words.
-    pub(super) fn notes(&self) -> Vec<String> {
+    pub(super) fn notes(&self) -> Vec<Text> {
         self.tags
             .iter()
-            .flat_map(|t| t.notes.iter().map(|note| format!("tag {}: {note}", t.name)))
+            .flat_map(|t| {
+                t.notes
+                    .iter()
+                    .map(|note| text!("tag {name}: {note}", name = t.name, note))
+            })
             .chain(self.categories.iter().cloned())
             .collect()
     }
 }
 
 /// Limits that a group's downloads share, in bytes per second.
-fn rates(down: i64, up: i64) -> impl Iterator<Item = String> {
-    [(down, "down"), (up, "up")]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, way)| format!("at most {} KiB/s {way} together", n.div_euclid(1024).max(1)))
+fn rates(down: i64, up: i64) -> impl Iterator<Item = Text> {
+    let kilobytes = |n: i64| (n > 0).then(|| n.div_euclid(1024).max(1));
+    let down = kilobytes(down).map(|n| text!("at most {n} KiB/s down together", n));
+    let up = kilobytes(up).map(|n| text!("at most {n} KiB/s up together", n));
+    down.into_iter().chain(up)
 }
 
-fn tag_notes(options: Option<&Dict<'_>>) -> Vec<String> {
-    let mut notes: Vec<String> = rates(int(options, b"rl.down"), int(options, b"rl.up")).collect();
-    for (key, what) in [
-        (&b"rl.minsr"[..], "seeding first until a ratio of"),
-        (b"rl.maxsr", "seeding until a ratio of"),
-        (
-            b"rl.maxaggsr",
-            "seeding until together they have a ratio of",
-        ),
-    ] {
-        let n = int(options, key);
-        if n > 0 {
-            notes.push(format!("{what} {}", thousandths(n)));
-        }
+fn tag_notes(options: Option<&Dict<'_>>) -> Vec<Text> {
+    let mut notes: Vec<Text> = rates(int(options, b"rl.down"), int(options, b"rl.up")).collect();
+    let ratio = |key: &[u8]| Some(int(options, key)).filter(|n| *n > 0).map(thousandths);
+    if let Some(ratio) = ratio(b"rl.minsr") {
+        notes.push(text!("seeding first until a ratio of {ratio}", ratio));
+    }
+    if let Some(ratio) = ratio(b"rl.maxsr") {
+        notes.push(text!("seeding until a ratio of {ratio}", ratio));
+    }
+    if let Some(ratio) = ratio(b"rl.maxaggsr") {
+        notes.push(text!(
+            "seeding until together they have a ratio of {ratio}",
+            ratio
+        ));
     }
     let folder = |key: &[u8]| options.and_then(|o| text(o, key));
-    for (key, what) in [
-        (&b"fl.init"[..], "new downloads go in"),
-        (b"fl.copy", "finished downloads are copied to"),
-        (b"fl.ass", "downloads given it are moved to"),
-        (b"fl.rem", "removed downloads are moved to"),
-    ] {
-        if let Some(dir) = folder(key) {
-            notes.push(format!("{what} {dir}"));
-        }
+    if let Some(dir) = folder(b"fl.init") {
+        notes.push(text!("new downloads go in {dir}", dir));
+    }
+    if let Some(dir) = folder(b"fl.copy") {
+        notes.push(text!("finished downloads are copied to {dir}", dir));
+    }
+    if let Some(dir) = folder(b"fl.ass") {
+        notes.push(text!("downloads given it are moved to {dir}", dir));
+    }
+    if let Some(dir) = folder(b"fl.rem") {
+        notes.push(text!("removed downloads are moved to {dir}", dir));
     }
     if folder(b"eos.scr").is_some() {
-        notes.push("a script it runs".to_owned());
+        notes.push(text!("a script it runs"));
     }
     notes
 }

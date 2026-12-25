@@ -1,5 +1,6 @@
 //! Each client that can be asked, as a fake of its remote control answers.
 
+use apitorrent_text::Text;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -135,7 +136,7 @@ impl<I: Installation> Machine<I> {
         host.unwrap().looking_in(self.places.clone())
     }
 
-    async fn pause(&self, ids: &[&str], login: Option<&ClientLogin>) -> Result<TakeOver, String> {
+    async fn pause(&self, ids: &[&str], login: Option<&ClientLogin>) -> Result<TakeOver, Text> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
         super::pause::<I>(&self.host(), &self.dir, &ids, login).await
     }
@@ -146,12 +147,12 @@ impl<I: Installation> Machine<I> {
         &self,
         ids: &[&str],
         login: Option<&ClientLogin>,
-    ) -> Result<TakeOver, String> {
+    ) -> Result<TakeOver, Text> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
         super::pause::<I>(&self.elsewhere(false).await, &self.dir, &ids, login).await
     }
 
-    async fn look(&self, ids: &[&str]) -> Result<Vec<(String, bool)>, String> {
+    async fn look(&self, ids: &[&str]) -> Result<Vec<(String, bool)>, Text> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
         let seen = super::look::<I>(&self.host(), &self.dir, &ids, None).await?;
         let mut seen: Vec<(String, bool)> = seen.into_iter().collect();
@@ -159,7 +160,7 @@ impl<I: Installation> Machine<I> {
         Ok(seen)
     }
 
-    async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, String> {
+    async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, Text> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
         super::recheck::<I>(&self.host(), &self.dir, &ids)
             .await

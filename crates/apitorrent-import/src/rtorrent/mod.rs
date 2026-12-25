@@ -18,6 +18,7 @@ pub mod config;
 pub mod discover;
 pub mod rpc;
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -36,18 +37,29 @@ pub use discover::Install;
 const COMMENT: &str = "VRS24mrker";
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error(
-        "{} isn't an rTorrent folder: give its session folder, or the one with its rtorrent.rc",
-        .0.display()
-    )]
     NotRTorrent(PathBuf),
-    #[error("reading {}: {source}", path.display())]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotRTorrent(path) => text!(
+                "{path} isn't an rTorrent folder: give its session folder, or the one with its rtorrent.rc",
+                path
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 /// rTorrent's settings as it starts with, for telling which were changed.
 #[must_use]
@@ -85,11 +97,10 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
         Install::locate(places, dir).ok_or_else(|| Error::NotRTorrent(dir.to_path_buf()))?;
     let mut out = ClientState::new(ClientKind::Rtorrent);
     let config = install.read_config().unwrap_or_else(|| {
-        out.warnings.push(
+        out.warnings.push(text!(
             "rTorrent's rtorrent.rc wasn't found, so its own settings and limits are taken as its \
              defaults"
-                .to_owned(),
-        );
+        ));
         Config::default()
     });
     out.settings = config.neutral();
@@ -100,10 +111,7 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
         }
         match torrent(files, &file, &config) {
             Ok(t) => out.torrents.push(t),
-            Err(e) => out.warnings.push(format!(
-                "{}: {e}",
-                file.file_name().unwrap_or_default().to_string_lossy()
-            )),
+            Err(e) => out.warnings.push(text!("{file_name}", file_name = file.file_name().unwrap_or_default().to_string_lossy(); e)),
         }
     }
     out.torrents
@@ -174,31 +182,31 @@ fn path_beside(file: &Path, ending: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn decoded(bytes: &[u8]) -> Result<Value<'_>, String> {
-    apitorrent_bencode::decode_with(bytes, &DecodeOptions::lenient()).map_err(|e| e.to_string())
+fn decoded(bytes: &[u8]) -> Result<Value<'_>, Text> {
+    apitorrent_bencode::decode_with(bytes, &DecodeOptions::lenient()).map_err(Text::raw)
 }
 
 /// One torrent, from its `.torrent` and what rTorrent keeps about it.
-fn torrent(files: &Files, file: &Path, config: &Config) -> Result<ClientTorrent, String> {
-    let id = id_of(file).ok_or("it isn't named by an id")?;
+fn torrent(files: &Files, file: &Path, config: &Config) -> Result<ClientTorrent, Text> {
+    let id = id_of(file).ok_or_else(|| text!("it isn't named by an id"))?;
     let bytes = files.read(file);
     let state = beside(files, file, ".rtorrent");
     let resume = beside(files, file, ".libtorrent_resume");
-    let bytes = bytes.map_err(|e| e.to_string())?;
+    let bytes = bytes.map_err(Text::from)?;
     let root = decoded(&bytes)?;
-    let root = root.as_dict().ok_or("it isn't a .torrent")?;
-    let state = state.map_err(|e| format!("its state: {e}"))?;
-    let resume = resume.map_err(|e| format!("its resume data: {e}"))?;
+    let root = root.as_dict().ok_or_else(|| text!("it isn't a .torrent"))?;
+    let state = state.map_err(|e| text!("its state can\'t be read"; e))?;
+    let resume = resume.map_err(|e| text!("its resume data can\'t be read"; e))?;
     let state = state
         .as_deref()
         .map(decoded)
         .transpose()
-        .map_err(|e| format!("its state: {e}"))?;
+        .map_err(|e| text!("its state can\'t be read"; e))?;
     let resume = resume
         .as_deref()
         .map(decoded)
         .transpose()
-        .map_err(|e| format!("its resume data: {e}"))?;
+        .map_err(|e| text!("its resume data can\'t be read"; e))?;
     let state = state
         .as_ref()
         .and_then(Value::as_dict)
@@ -214,17 +222,18 @@ fn torrent(files: &Files, file: &Path, config: &Config) -> Result<ClientTorrent,
         (t, None)
     } else {
         let clean = without_its_own(root);
-        let info = Torrent::from_bytes(&clean).map_err(|e| e.to_string())?;
+        let info = Torrent::from_bytes(&clean).map_err(Text::from)?;
         if info.info_hashes().get_v1().map(|h| h.to_hex()).as_ref() != Some(&id) {
-            return Err("it isn't the torrent it is named for".to_owned());
+            return Err(text!("it isn't the torrent it is named for"));
         }
         (ClientTorrent::new(id, clean), Some(info))
     };
 
     let Some(state) = state else {
         t.paused = true;
-        t.not_carried
-            .push("its state: rTorrent has none saved, so it comes in paused".to_owned());
+        t.not_carried.push(text!(
+            "its state: rTorrent has none saved, so it comes in paused"
+        ));
         return Ok(t);
     };
     if let Some(info) = &info {
@@ -261,7 +270,7 @@ fn without_its_own(root: &Dict<'_>) -> Vec<u8> {
 
 /// The magnet link of a torrent that is still without its metadata: rTorrent keeps a
 /// stand-in for the info dictionary.
-fn magnet(root: &Dict<'_>, id: &str) -> Result<Option<String>, String> {
+fn magnet(root: &Dict<'_>, id: &str) -> Result<Option<String>, Text> {
     if root
         .get_dict(b"info")
         .is_none_or(|i| i.get_int(b"meta_download").unwrap_or(0) == 0)
@@ -277,7 +286,7 @@ fn magnet(root: &Dict<'_>, id: &str) -> Result<Option<String>, String> {
             return Ok(Some(uri.to_owned()));
         }
     }
-    let mut m = Magnet::parse(&format!("magnet:?xt=urn:btih:{id}")).map_err(|e| e.to_string())?;
+    let mut m = Magnet::parse(&format!("magnet:?xt=urn:btih:{id}")).map_err(Text::from)?;
     m.trackers = root
         .get_list(b"announce-list")
         .into_iter()
@@ -344,16 +353,16 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
         .map(unescaped)
         .filter(|c| !c.trim().is_empty())
     {
-        t.not_carried.push(format!("the comment {comment}"));
+        t.not_carried.push(text!("the comment {comment}", comment));
     }
     match d.get_int(b"priority") {
-        Some(0) => t.not_carried.push("priority off".to_owned()),
-        Some(1) => t.not_carried.push("low priority".to_owned()),
-        Some(3) => t.not_carried.push("high priority".to_owned()),
+        Some(0) => t.not_carried.push(text!("priority off")),
+        Some(1) => t.not_carried.push(text!("low priority")),
+        Some(3) => t.not_carried.push(text!("high priority")),
         _ => {}
     }
     if let Some(name) = d.get_str(b"throttle_name").filter(|n| !n.is_empty()) {
-        t.not_carried.push(format!("the throttle group {name}"));
+        t.not_carried.push(text!("the throttle group {name}", name));
     }
     for view in d
         .get_list(b"views")
@@ -366,8 +375,10 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
             .strip_prefix("rat_")
             .and_then(|n| n.parse::<u32>().ok())
         {
-            t.not_carried
-                .push(format!("ruTorrent's ratio group {}", n.saturating_add(1)));
+            t.not_carried.push(text!(
+                "ruTorrent's ratio group {number}",
+                number = n.saturating_add(1)
+            ));
         }
     }
     if d.get_int(b"ignore_commands").unwrap_or(0) == 0 {
@@ -565,9 +576,9 @@ fn apply_trackers(t: &mut ClientTorrent, d: &Dict<'_>, torrent: &Torrent) {
     }
     tiers.retain(|tier| !tier.is_empty());
     if off > 0 {
-        t.not_carried.push(format!(
-            "{off} tracker{} turned off there",
-            if off == 1 { "" } else { "s" }
+        t.not_carried.push(text!(
+            "{count, plural, one {# tracker} other {# trackers}} turned off there",
+            count = off
         ));
     }
     if tiers != torrent.trackers {

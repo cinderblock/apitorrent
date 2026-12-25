@@ -9,7 +9,9 @@
 //!    whatever their priority: a player waits for them.
 //! 1. Blocks of pieces already in progress, to finish pieces quickly. A finished piece can
 //!    be verified, written and shared, and frees its buffer. The piece a stream's reader
-//!    is waiting for goes first, then the most complete.
+//!    is waiting for goes first, then the peer's own, then the most complete. A piece another
+//!    peer leads (see below) is left to it while there is anything else, and a fast peer
+//!    leaves the slower ones theirs.
 //! 2. New pieces, highest priority first. Within a priority, files in order (when a file
 //!    order is set): the first unfinished file's pieces, then the second's, and so on.
 //!    Then rarest first; within equal rarity the order is random, so peers spread out over
@@ -20,6 +22,11 @@
 //!
 //! A peer on parole (suspected of sending bad data) is picked *exclusively*: it only gets
 //! whole pieces that nobody else downloads, so if one fails it is clear who sent it.
+//!
+//! A fast peer *leads* the pieces it starts: it is asked for all of each, one after another.
+//! Its blocks arrive in order, so about one of its pieces is partly here at a time. If fast
+//! peers shared every piece instead, each would stay in memory until the slowest of them had
+//! answered, seconds later.
 //!
 //! New pieces come from `order`, which holds every wanted piece that is neither complete
 //! nor in progress, sorted by `(priority, tier, availability)`. It is split into buckets per
@@ -112,11 +119,30 @@ struct Partial {
     received: u32,
     /// The only peer allowed to supply this piece, for a peer on parole.
     owner: Option<PeerKey>,
+    /// The fast peer that is being asked for all of it. Others may help, but only when they
+    /// have nothing else to do.
+    lead: Option<PeerKey>,
+}
+
+/// How a peer is given pieces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Share {
+    /// It shares pieces with others.
+    Shared,
+    /// It leads the pieces it starts.
+    Lead,
+    /// It gets only whole pieces of its own, and nobody else is asked for them.
+    Exclusive,
 }
 
 impl Partial {
     fn missing(&self) -> bool {
         self.blocks.iter().any(|b| matches!(b, Block::Missing))
+    }
+
+    /// Whether a block of it is on its way.
+    fn awaited(&self) -> bool {
+        self.blocks.iter().any(|b| matches!(b, Block::Requested(_)))
     }
 }
 
@@ -646,7 +672,30 @@ impl Picker {
         max: usize,
         max_new: usize,
     ) -> Vec<BlockRef> {
-        self.pick_inner(peer, has, max, max_new, false)
+        // It may have been faster before.
+        self.stop_leading(peer);
+        self.pick_inner(peer, has, max, max_new, Share::Shared)
+    }
+
+    /// Like [`Picker::pick`], for a peer fast enough to send whole pieces quickly: it leads
+    /// the pieces it starts.
+    pub fn pick_leading(
+        &mut self,
+        peer: PeerKey,
+        has: &Bitfield,
+        max: usize,
+        max_new: usize,
+    ) -> Vec<BlockRef> {
+        self.pick_inner(peer, has, max, max_new, Share::Lead)
+    }
+
+    /// Leave the pieces `peer` leads to everyone.
+    fn stop_leading(&mut self, peer: PeerKey) {
+        for part in self.partial.values_mut() {
+            if part.lead == Some(peer) {
+                part.lead = None;
+            }
+        }
     }
 
     /// Like [`Picker::pick`], for a peer on parole: it gets only whole pieces of its own,
@@ -658,7 +707,9 @@ impl Picker {
         max: usize,
         max_new: usize,
     ) -> Vec<BlockRef> {
-        self.pick_inner(peer, has, max, max_new, true)
+        // What it led before its parole is for others to finish.
+        self.stop_leading(peer);
+        self.pick_inner(peer, has, max, max_new, Share::Exclusive)
     }
 
     fn pick_inner(
@@ -667,8 +718,9 @@ impl Picker {
         has: &Bitfield,
         max: usize,
         max_new: usize,
-        exclusive: bool,
+        share: Share,
     ) -> Vec<BlockRef> {
+        let exclusive = share == Share::Exclusive;
         let mut out = Vec::new();
         if max == 0 {
             return out;
@@ -695,6 +747,7 @@ impl Picker {
                 match self.partial.get(&piece) {
                     Some(part) if part.missing() && allowed(part) => {}
                     None if started < max_new && self.pos.get(piece) != NOT_IN_ORDER => {
+                        // Nobody leads it: a reader waits for it, so everyone may help.
                         self.start_piece(piece);
                         if exclusive {
                             self.partial.get_mut(&piece).expect("just started").owner = Some(peer);
@@ -716,17 +769,29 @@ impl Picker {
             }
         }
 
-        // 1. Pieces in progress: those a stream's reader is waiting for, then the most
-        //    complete.
+        // 1. Pieces in progress: those a stream's reader is waiting for, then its own, then
+        //    the most complete. Those others work on, and this peer had better not, come
+        //    last, after new pieces.
         let waited_for = self.stream_needs();
-        let mut partials: Vec<(bool, u32, u32)> = self
-            .partial
-            .iter()
-            .filter(|(p, part)| has.get(**p) && part.missing() && allowed(part))
-            .map(|(p, part)| (waited_for.contains(p), part.received, *p))
-            .collect();
-        partials.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-        for (_, _, piece) in partials {
+        let mut partials: Vec<(bool, bool, u32, u32)> = Vec::new();
+        let mut of_others: Vec<(u32, u32)> = Vec::new();
+        for (p, part) in &self.partial {
+            if !(has.get(*p) && allowed(part) && part.missing()) {
+                continue;
+            }
+            let waited = waited_for.contains(p);
+            let own = part.lead == Some(peer);
+            // A slower peer may be sending a piece nobody leads. The rest of it would only
+            // wait in memory for that peer's blocks.
+            let open = part.lead.is_none() && !(share == Share::Lead && part.awaited());
+            if waited || own || open {
+                partials.push((waited, own, part.received, *p));
+            } else {
+                of_others.push((part.received, *p));
+            }
+        }
+        partials.sort_unstable_by(|a, b| (b.0, b.1, b.2).cmp(&(a.0, a.1, a.2)).then(a.3.cmp(&b.3)));
+        for (_, _, _, piece) in partials {
             self.take_missing(piece, peer, max, &mut out);
             if out.len() >= max {
                 return out;
@@ -739,10 +804,22 @@ impl Picker {
                 break;
             };
             self.start_piece(piece);
-            if exclusive {
-                self.partial.get_mut(&piece).expect("just started").owner = Some(peer);
+            let part = self.partial.get_mut(&piece).expect("just started");
+            match share {
+                Share::Shared => {}
+                Share::Lead => part.lead = Some(peer),
+                Share::Exclusive => part.owner = Some(peer),
             }
             started += 1;
+            self.take_missing(piece, peer, max, &mut out);
+        }
+
+        // Nothing else to start: help the others.
+        of_others.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (_, piece) in of_others {
+            if out.len() >= max {
+                break;
+            }
             self.take_missing(piece, peer, max, &mut out);
         }
         if out.len() >= max || self.has_fresh() || exclusive {
@@ -898,6 +975,7 @@ impl Picker {
                 blocks: vec![Block::Missing; blocks],
                 received: 0,
                 owner: None,
+                lead: None,
             },
         );
     }
@@ -933,6 +1011,9 @@ impl Picker {
         let Some(part) = self.partial.get_mut(&block.piece) else {
             return;
         };
+        if part.lead == Some(peer) {
+            part.lead = None;
+        }
         let Some(slot) = part.blocks.get_mut((block.offset / BLOCK_LEN) as usize) else {
             return;
         };
@@ -946,6 +1027,7 @@ impl Picker {
 
     /// Forget every outstanding request to `peer`, and release the pieces it owned.
     pub fn peer_gone(&mut self, peer: PeerKey) {
+        self.stop_leading(peer);
         for part in self.partial.values_mut() {
             if part.owner == Some(peer) {
                 part.owner = None;
@@ -1371,6 +1453,79 @@ mod tests {
         let second = p.pick(2, &Bitfield::full(4), 1, usize::MAX);
         assert_eq!(second[0].piece, piece);
         assert_ne!(second[0].offset, first[0].offset);
+    }
+
+    /// Fast peers each get pieces of their own, whole and one after another, and help each
+    /// other only when nothing else is left.
+    #[test]
+    fn fast_peers_lead_pieces_of_their_own() {
+        let mut p = picker(3);
+        let all = Bitfield::full(3);
+        let first = p.pick_leading(1, &all, 1, usize::MAX);
+        let second = p.pick_leading(2, &all, 1, usize::MAX);
+        assert_ne!(first[0].piece, second[0].piece, "not shared");
+        let rest = p.pick_leading(1, &all, 1, usize::MAX);
+        assert_eq!(rest[0].piece, first[0].piece, "its own piece first");
+        assert_ne!(rest[0].offset, first[0].offset);
+        // A slower peer leaves them alone too, while there is a piece to start.
+        let third = p.pick(3, &all, 2, usize::MAX);
+        assert!(third.iter().all(|b| b.piece == third[0].piece), "{third:?}");
+        assert!(third[0].piece != first[0].piece && third[0].piece != second[0].piece);
+        // Then it helps.
+        let help = p.pick(3, &all, 1, usize::MAX);
+        assert_eq!(help[0].piece, second[0].piece);
+        assert_ne!(help[0].offset, second[0].offset);
+        p.check_invariants();
+    }
+
+    /// A piece whose leader is gone, refuses a block, or slows down is everyone's again.
+    #[test]
+    fn a_piece_without_its_leader_is_shared() {
+        let all = Bitfield::full(4);
+        let ways: [fn(&mut Picker, BlockRef); 3] = [
+            |p, _| p.peer_gone(1),
+            |p, b| p.request_failed(1, &b),
+            |p, _| assert!(p.pick(1, &Bitfield::full(4), 0, 0).is_empty()),
+        ];
+        for leave in ways {
+            let mut p = picker(4);
+            let led = p.pick_leading(1, &all, 1, usize::MAX)[0];
+            leave(&mut p, led);
+            assert_eq!(p.pick(2, &all, 1, usize::MAX)[0].piece, led.piece);
+            p.check_invariants();
+        }
+    }
+
+    /// A fast peer doesn't fill up pieces that then wait for a slow one, but it takes over
+    /// what a slow one leaves behind.
+    #[test]
+    fn fast_peers_leave_slow_ones_their_pieces() {
+        let mut p = picker(4);
+        let all = Bitfield::full(4);
+        let slow = p.pick(1, &all, 1, usize::MAX)[0];
+        let fast = p.pick_leading(2, &all, 1, usize::MAX)[0];
+        assert_ne!(fast.piece, slow.piece);
+        assert_eq!(p.pick(3, &all, 1, usize::MAX)[0].piece, slow.piece);
+        let mut p = picker(4);
+        let slow = p.pick(1, &all, 1, usize::MAX)[0];
+        p.block_received(1, &slow);
+        assert_eq!(
+            p.pick_leading(2, &all, 1, usize::MAX)[0].piece,
+            slow.piece,
+            "nothing on its way"
+        );
+        p.check_invariants();
+    }
+
+    /// With no memory for new pieces, a fast peer's pieces may be helped along.
+    #[test]
+    fn led_pieces_are_helped_when_none_may_start() {
+        let mut p = picker(4);
+        let all = Bitfield::full(4);
+        let led = p.pick_leading(1, &all, 1, 1)[0];
+        let help = p.pick_leading(2, &all, 10, 0);
+        assert_eq!(help.len(), 1, "{help:?}");
+        assert_eq!(help[0].piece, led.piece);
     }
 
     /// A prefilled piece asks only for the blocks it lacks, and goes before new pieces.

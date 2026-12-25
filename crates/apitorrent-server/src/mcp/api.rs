@@ -103,7 +103,7 @@ impl Caller {
         Err(match serde_json::from_slice::<ApiError>(&bytes) {
             Ok(e) => Refused {
                 code: e.code,
-                message: e.message,
+                message: e.message.to_string(),
             },
             // The framework's own, such as a body it can't read.
             Err(_) => Refused::new("invalid_request", String::from_utf8_lossy(&bytes)),

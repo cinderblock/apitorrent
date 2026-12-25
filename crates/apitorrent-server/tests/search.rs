@@ -46,7 +46,7 @@ impl TorrentSearch for Fake {
         Box::pin(async move {
             if source.id == "b" {
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                return Err(AppError::new("search_failed", "it is broken"));
+                return Err(AppError::raw("search_failed", "it is broken"));
             }
             Ok(vec![SearchHit {
                 title: query,
@@ -115,7 +115,14 @@ async fn searching_and_adding_what_was_found() {
     }
     assert_eq!(s.results.len(), 1);
     assert_eq!(s.results[0].title, "a film");
-    assert_eq!(s.sources[1].error.as_deref(), Some("it is broken"));
+    assert_eq!(
+        s.sources[1]
+            .error
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("it is broken")
+    );
     // One that is done answers at once, whatever is waited for.
     let asked = Instant::now();
     ask("GET", &format!("/search/{}?since=99", s.id), None).await;

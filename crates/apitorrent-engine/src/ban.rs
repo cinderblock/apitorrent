@@ -6,6 +6,7 @@
 //! earn one is decided by the torrent actor (see `docs/architecture.md`, "Misbehaving
 //! peers"); this module only keeps the list.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Mutex;
@@ -226,15 +227,28 @@ pub struct Blocklist {
 
 /// A line of a blocklist file that couldn't be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {message}")]
+#[error("{}", self.text())]
 pub struct BlocklistError {
     pub line: usize,
-    pub message: String,
+    pub message: Text,
 }
+
+impl BlocklistError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        text!(
+            "line {line}: {message}",
+            line = self.line,
+            message = self.message
+        )
+    }
+}
+
+apitorrent_text::told!(BlocklistError);
 
 impl Blocklist {
     /// Add an inclusive range. Both ends must be the same family.
-    pub fn insert(&mut self, first: IpAddr, last: IpAddr) -> Result<(), String> {
+    pub fn insert(&mut self, first: IpAddr, last: IpAddr) -> Result<(), Text> {
         match (canonical(first), canonical(last)) {
             (IpAddr::V4(a), IpAddr::V4(b)) => {
                 let (a, b) = (u32::from(a), u32::from(b));
@@ -244,7 +258,7 @@ impl Blocklist {
                 let (a, b) = (u128::from(a), u128::from(b));
                 self.v6.push((a.min(b), a.max(b)));
             }
-            _ => return Err("range mixes IPv4 and IPv6".into()),
+            _ => return Err(text!("range mixes IPv4 and IPv6")),
         }
         Ok(())
     }
@@ -358,14 +372,17 @@ mod num_step {
 }
 
 /// One line: `Ok(None)` for an entry that allows rather than blocks (DAT access level).
-fn parse_line(line: &str) -> Result<Option<(IpAddr, IpAddr)>, String> {
+fn parse_line(line: &str) -> Result<Option<(IpAddr, IpAddr)>, Text> {
     // DAT: "first - last , level , description". A comma after anything but a range is part
     // of a P2P description ("Example, Inc.:1.2.3.0-1.2.3.255").
     if let Some((range, rest)) = line.split_once(',')
         && let Ok(range) = parse_range(range)
     {
         let level = rest.split(',').next().unwrap_or_default();
-        let level: u32 = level.trim().parse().map_err(|_| "bad access level")?;
+        let level: u32 = level
+            .trim()
+            .parse()
+            .map_err(|_| text!("bad access level"))?;
         return Ok((level <= 127).then_some(range));
     }
     // A bare range (IPv6 ranges contain colons, so try the whole line first), then P2P:
@@ -379,14 +396,17 @@ fn parse_line(line: &str) -> Result<Option<(IpAddr, IpAddr)>, String> {
     {
         return Ok(Some(r));
     }
-    Err(format!("not a recognised blocklist entry: {line}"))
+    Err(text!("not a recognised blocklist entry: {line}", line))
 }
 
-fn parse_range(s: &str) -> Result<(IpAddr, IpAddr), String> {
+fn parse_range(s: &str) -> Result<(IpAddr, IpAddr), Text> {
     let s = s.trim();
     if let Some((addr, bits)) = s.split_once('/') {
         let addr = parse_ip(addr)?;
-        let bits: u32 = bits.trim().parse().map_err(|_| "bad prefix length")?;
+        let bits: u32 = bits
+            .trim()
+            .parse()
+            .map_err(|_| text!("bad prefix length"))?;
         return cidr(addr, bits);
     }
     if let Some((a, b)) = s.split_once('-') {
@@ -397,7 +417,7 @@ fn parse_range(s: &str) -> Result<(IpAddr, IpAddr), String> {
 }
 
 /// Parse an address, accepting zero-padded IPv4 (`001.002.003.004`) as DAT files use.
-fn parse_ip(s: &str) -> Result<IpAddr, String> {
+fn parse_ip(s: &str) -> Result<IpAddr, Text> {
     let s = s.trim();
     if let Ok(ip) = s.parse::<IpAddr>() {
         return Ok(ip);
@@ -406,14 +426,16 @@ fn parse_ip(s: &str) -> Result<IpAddr, String> {
     if parts.len() == 4 {
         let mut octets = [0u8; 4];
         for (o, p) in octets.iter_mut().zip(&parts) {
-            *o = p.parse().map_err(|_| format!("bad address {s}"))?;
+            *o = p
+                .parse()
+                .map_err(|_| text!("bad address {address}", address = s))?;
         }
         return Ok(IpAddr::V4(Ipv4Addr::from(octets)));
     }
-    Err(format!("bad address {s}"))
+    Err(text!("bad address {address}", address = s))
 }
 
-fn cidr(addr: IpAddr, bits: u32) -> Result<(IpAddr, IpAddr), String> {
+fn cidr(addr: IpAddr, bits: u32) -> Result<(IpAddr, IpAddr), Text> {
     match addr {
         IpAddr::V4(a) if bits <= 32 => {
             let mask = u32::MAX.checked_shl(32 - bits).unwrap_or(0);
@@ -431,7 +453,7 @@ fn cidr(addr: IpAddr, bits: u32) -> Result<(IpAddr, IpAddr), String> {
                 IpAddr::V6(Ipv6Addr::from(first | !mask)),
             ))
         }
-        _ => Err("prefix length too long".into()),
+        _ => Err(text!("prefix length too long")),
     }
 }
 

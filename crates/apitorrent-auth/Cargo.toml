@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-types.workspace = true
 argon2 = { version = "0.5", features = ["std"] }
 data-encoding.workspace = true

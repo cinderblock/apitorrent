@@ -7,6 +7,7 @@
 //! The servers are the instance's: providers count connections by account, so all downloads
 //! share one [`Pool`]. Passwords are never given back, and go to their own server only.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -21,6 +22,9 @@ use apitorrent_usenet::post::{Get, Steps, Unpacking};
 use serde::{Deserialize, Serialize};
 use url::Host;
 
+use apitorrent_types::backup::RestoreKind;
+
+use crate::backup::{Tally, why};
 use crate::db::downloads::DownloadRow;
 use crate::{Core, CoreError, engine_space};
 
@@ -120,7 +124,7 @@ fn checked(
     new: SaveNewsServer,
     old: Option<&NewsServerRow>,
 ) -> Result<NewsServerRow, CoreError> {
-    let invalid = |why: &str| Err(CoreError::InvalidRequest(why.into()));
+    let invalid = |why: Text| Err(CoreError::InvalidRequest(why));
     let host = new.host.trim().trim_end_matches('.');
     // Brackets are how a URL has an IPv6 address; people paste both.
     let bare = host.trim_matches(['[', ']']);
@@ -129,15 +133,20 @@ fn checked(
     } else {
         match Host::parse(host) {
             Ok(host) => host.to_string(),
-            Err(_) => return invalid("that isn't a server's name: it looks like news.example.com"),
+            Err(_) => {
+                return invalid(text!(
+                    "that isn't a server's name: it looks like news.example.com"
+                ));
+            }
         }
     };
     if new.port == 0 {
-        return invalid("a port is between 1 and 65535");
+        return invalid(text!("a port is between 1 and 65535"));
     }
     if !(1..=MAX_CONNECTIONS).contains(&new.connections) {
-        return Err(CoreError::InvalidRequest(format!(
-            "a server can have between 1 and {MAX_CONNECTIONS} connections"
+        return Err(CoreError::InvalidRequest(text!(
+            "a server can have between 1 and {most} connections",
+            most = MAX_CONNECTIONS
         )));
     }
     let kept = old.filter(|o| !o.password.is_empty());
@@ -147,10 +156,10 @@ fn checked(
         (None, Some(old)) => {
             let same = old.host == host && old.port == new.port && (new.tls || !old.tls);
             if !same {
-                return invalid(
+                return invalid(text!(
                     "enter the password again: the saved password can't be reused after changing \
-                     the address, port, or encryption",
-                );
+                     the address, port, or encryption"
+                ));
             }
             old.password.clone()
         }
@@ -158,10 +167,10 @@ fn checked(
     let username = new.username.trim().to_owned();
     for text in [&username, &password] {
         if text.len() > MAX_CREDENTIAL || text.chars().any(char::is_control) {
-            return invalid(
+            return invalid(text!(
                 "the username and password must each be at most 255 bytes, without control \
-                 characters",
-            );
+                 characters"
+            ));
         }
     }
     Ok(NewsServerRow {
@@ -180,17 +189,17 @@ fn checked(
 /// Read an NZB file. Large ones take a while.
 pub(crate) async fn read_nzb(raw: Vec<u8>) -> Result<(Vec<u8>, Nzb), CoreError> {
     if raw.len() > MAX_NZB {
-        return Err(CoreError::InvalidRequest(format!(
-            "the NZB file is over the limit of {} MB",
-            MAX_NZB >> 20
+        return Err(CoreError::InvalidRequest(text!(
+            "the NZB file is over the limit of {size} MB",
+            size = MAX_NZB >> 20
         )));
     }
     tokio::task::spawn_blocking(move || {
-        let nzb = Nzb::parse(&raw).map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        let nzb = Nzb::parse(&raw).map_err(|e| CoreError::InvalidRequest(Text::from(e)))?;
         Ok((raw, nzb))
     })
     .await
-    .unwrap_or_else(|e| Err(CoreError::InvalidRequest(e.to_string())))
+    .unwrap_or_else(|e| Err(CoreError::InvalidRequest(Text::raw(e))))
 }
 
 /// What to call a post: what the NZB file says, else the file's own name.
@@ -258,8 +267,9 @@ impl Core {
     /// Add a news server. Answers its id.
     pub async fn add_news_server(&self, new: SaveNewsServer) -> Result<String, CoreError> {
         if self.db(|db| db.news_servers()).await?.len() >= MAX_SERVERS {
-            return Err(CoreError::InvalidRequest(format!(
-                "there can be at most {MAX_SERVERS} Usenet servers"
+            return Err(CoreError::InvalidRequest(text!(
+                "there can be at most {most} Usenet servers",
+                most = MAX_SERVERS
             )));
         }
         let id = hex::encode(rand::random::<[u8; 8]>());
@@ -267,6 +277,77 @@ impl Core {
         self.db(move |db| db.put_news_server(&row)).await?;
         self.news_servers_changed().await?;
         Ok(id)
+    }
+
+    /// Add the servers from a backup that aren't here. `secrets`: it has their passwords.
+    /// `dry`: only count them.
+    pub(crate) async fn add_saved_news_servers(
+        &self,
+        saved: Vec<NewsServerRow>,
+        secrets: bool,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::UsenetServers);
+        let mut here = self.db(|db| db.news_servers()).await?;
+        for s in saved {
+            out.total += 1;
+            let same = |h: &NewsServerRow| {
+                h.id == s.id || (&h.host, h.port, &h.username) == (&s.host, s.port, &s.username)
+            };
+            if here.iter().any(same) {
+                continue;
+            }
+            let host = s.host.clone();
+            if s.id.len() != 16 || !s.id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                out.problem(host, text!("apitorrent didn't write it"));
+                continue;
+            }
+            if here.len() >= MAX_SERVERS {
+                out.problem(
+                    host,
+                    text!(
+                        "there can be at most {most} Usenet servers",
+                        most = MAX_SERVERS
+                    ),
+                );
+                continue;
+            }
+            let without_password = !secrets && !s.username.is_empty();
+            let new = SaveNewsServer {
+                host: s.host,
+                port: s.port,
+                tls: s.tls,
+                username: s.username,
+                password: Some(s.password),
+                connections: s.connections,
+                priority: s.priority,
+                enabled: s.enabled && !without_password,
+            };
+            let row = match checked(s.id, new, None) {
+                Ok(row) => row,
+                Err(e) => {
+                    out.problem(host, why(&e));
+                    continue;
+                }
+            };
+            here.push(row.clone());
+            out.added += 1;
+            if dry {
+                continue;
+            }
+            self.db(move |db| db.put_news_server(&row)).await?;
+            if without_password {
+                let why = text!(
+                    "it is off, because its password isn't in the backup. Enter the \
+                           password, and turn it on"
+                );
+                out.problem(host, why);
+            }
+        }
+        if !dry && out.added > 0 {
+            self.news_servers_changed().await?;
+        }
+        Ok(out)
     }
 
     pub async fn change_news_server(&self, id: &str, new: SaveNewsServer) -> Result<(), CoreError> {
@@ -304,7 +385,7 @@ impl Core {
                 connection.quit().await;
                 None
             }
-            Err(e) => Some(e.to_string()),
+            Err(e) => Some(e.text()),
         };
         Ok(NewsServerTest { problem })
     }
@@ -324,7 +405,7 @@ impl Core {
         let net = self.inner.session.net_of(Some(&engine_space(space)));
         let proxy = self.tracker_proxy();
         let tls = apitorrent_tracker::strict_tls(net.is_bound() || proxy.is_some())
-            .map_err(|e| CoreError::Fetch(e.to_string()))?;
+            .map_err(|e| CoreError::Fetch(Text::from(e)))?;
         let through = proxy
             .as_ref()
             .map(|p| format!("{:?} {}:{} {:?}", p.kind, p.host, p.port, p.way));
@@ -341,7 +422,7 @@ impl Core {
     async fn post_of(&self, row: &DownloadRow) -> Result<Nzb, CoreError> {
         let id = row.id.clone();
         let raw = self.db(move |db| db.download_post(&id)).await?;
-        let raw = raw.ok_or_else(|| CoreError::InvalidRequest("its NZB file is gone".into()))?;
+        let raw = raw.ok_or_else(|| CoreError::InvalidRequest(text!("its NZB file is gone")))?;
         Ok(read_nzb(raw).await?.1)
     }
 
@@ -352,7 +433,7 @@ impl Core {
         work: &Work,
         steps: Arc<Steps>,
     ) -> Result<Ended, Stopped> {
-        let refused = |e: CoreError| Stopped::Refused(e.to_string());
+        let refused = |e: CoreError| Stopped::Refused(Text::of(&e));
         let nzb = self.post_of(row).await.map_err(refused)?;
         let way = self.news_way(row.space).map_err(refused)?;
         let settings = self.settings();
@@ -378,7 +459,7 @@ impl Core {
     /// Give a complete post its folder.
     pub(crate) async fn place_post(&self, row: &DownloadRow) -> Result<Finished, Stopped> {
         let nzb = self.post_of(row).await;
-        let nzb = nzb.map_err(|e| Stopped::Refused(e.to_string()))?;
+        let nzb = nzb.map_err(|e| Stopped::Refused(Text::of(&e)))?;
         let (part, dir, name) = (row.file.clone(), row.save_path.clone(), row.name.clone());
         let keep = self.settings().usenet.keep_archives;
         tokio::task::spawn_blocking(move || {
@@ -386,7 +467,7 @@ impl Core {
         })
         .await
         .unwrap_or_else(|e| Err(std::io::Error::other(e)))
-        .map_err(|e| Stopped::Disk(e.to_string()))
+        .map_err(|e| Stopped::Disk(Text::from(e)))
     }
 
     /// Delete the folder of an unfinished post, or what is left of it.

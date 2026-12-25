@@ -6,6 +6,8 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
+import { isRtl } from "../i18n/direction";
 import { api } from "../api/client";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes } from "../format";
@@ -59,7 +61,7 @@ function usePieceMap(id: string): { map: PieceMap | null | undefined; error: str
 
 export function PiecesTab({ summary, pieceLength }: { summary: TorrentSummary; pieceLength: number }) {
   const { map, error } = usePieceMap(summary.id);
-  if (error && !map) return <p className="error-text">{error}</p>;
+  if (error && !map) return <p className="error-text">{said(error)}</p>;
   if (map === undefined) return <p className="muted"><Trans>Loading…</Trans></p>;
   if (map === null || map.pieces.length === 0) {
     return (
@@ -74,7 +76,7 @@ export function PiecesTab({ summary, pieceLength }: { summary: TorrentSummary; p
   }
   return (
     <>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       <PieceMapView map={map} pieceLength={pieceLength} />
     </>
   );
@@ -216,6 +218,7 @@ function Grid({ squares, columns, label }: { squares: readonly Cell[]; columns: 
   return (
     <div
       className="pieces-grid"
+      dir="ltr"
       role="group"
       aria-label={label}
       tabIndex={0}
@@ -231,6 +234,7 @@ function Grid({ squares, columns, label }: { squares: readonly Cell[]; columns: 
       {cell && (
         <div
           className="pieces-tip"
+          dir={isRtl() ? "rtl" : undefined}
           role="status"
           // As far left of the square as the square is along the row, so it always fits.
           style={{ top: y + STEP + 4, left: `${along}%`, transform: `translateX(-${along}%)` }}

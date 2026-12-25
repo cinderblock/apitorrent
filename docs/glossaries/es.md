@@ -95,3 +95,4 @@ Sentence case, quotation marks “…”, and "solo" without an accent.
 | B, KiB, MiB, GiB, TiB, PiB | B, KiB, MiB, GiB, TiB, PiB | Unchanged. |
 | KiB/s, MiB/s | KiB/s, MiB/s | Unchanged. |
 | Del, Home, End, Shift, Space | Supr, Inicio, Fin, Mayús, Espacio | As printed on Spanish keyboards. "Ctrl", "Alt", "Esc", and "Enter" stay. |
+| locator (of a storage root) | localizador | where other computers reach the folder, such as `smb://…` |

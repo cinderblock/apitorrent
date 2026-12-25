@@ -5,6 +5,7 @@
 //! keeps the server's answer open between parts: that keeps the file's pieces coming ahead of
 //! the rest, as one connection from a browser does.
 
+use apitorrent_text::Text;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -269,7 +270,7 @@ async fn start(state: &AppState, path: &str, from: u64) -> Result<Open, StatusCo
 }
 
 /// Read up to `want` bytes: at least one, however long that takes, and then what comes soon.
-async fn fill(open: &mut Open, want: usize) -> Result<Vec<u8>, String> {
+async fn fill(open: &mut Open, want: usize) -> Result<Vec<u8>, Text> {
     let mut body = Vec::with_capacity(want);
     let mut until = None;
     while body.len() < want {

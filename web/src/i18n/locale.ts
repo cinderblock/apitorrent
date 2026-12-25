@@ -40,10 +40,13 @@ export function chooseLocale(
 
 /**
  * Whose numbers and dates to write in the UI's language: the browser's variant of it (`en-GB`
- * for English, `de-AT` for German), else the language's own.
+ * for English, `de-AT` for German), else the language's own. Always in the digits 0 to 9, which
+ * ports, addresses, and versions are written in: some variants of Arabic would mix two kinds.
  */
 export function chooseFormat(locale: string, preferred: readonly string[]): string {
-  return preferred.find((p) => lookup(p, [locale]) !== undefined) ?? locale;
+  const found = preferred.find((p) => lookup(p, [locale]) !== undefined) ?? locale;
+  const digits = new Intl.NumberFormat(found).resolvedOptions().numberingSystem;
+  return digits === "latn" ? found : new Intl.Locale(found, { numberingSystem: "latn" }).toString();
 }
 
 /** Show another language on this device (`null`: the browser's). Reloads the page. */

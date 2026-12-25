@@ -12,6 +12,7 @@
 //! - Removing for free space stops once what is free, together with what the trash holds, is
 //!   enough, and leaves alone what would free nothing.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -68,10 +69,10 @@ struct Room {
 }
 
 /// [`Room`]s by folder, or why one can't be told.
-type Rooms = HashMap<PathBuf, Result<Room, String>>;
+type Rooms = HashMap<PathBuf, Result<Room, Text>>;
 
-fn invalid(e: impl Into<String>) -> CoreError {
-    CoreError::InvalidRequest(e.into())
+fn invalid(e: Text) -> CoreError {
+    CoreError::InvalidRequest(e)
 }
 
 /// Whole minutes in `ms` milliseconds.
@@ -83,24 +84,25 @@ fn minutes(ms: u64) -> u32 {
 pub(super) fn check(spec: &mut CleanupSpec) -> Result<(), CoreError> {
     let w = &mut spec.when;
     if w.ratio.is_some_and(|r| !r.is_finite() || r <= 0.0) {
-        return Err(invalid("the ratio must be a number above 0"));
+        return Err(invalid(text!("the ratio must be a number above 0")));
     }
     if [w.seed_minutes, w.idle_minutes, w.age_minutes].contains(&Some(0)) {
-        return Err(invalid("a time must be at least a minute"));
+        return Err(invalid(text!("a time must be at least a minute")));
     }
     if [w.min_size, w.max_size, w.free_below].contains(&Some(0)) {
-        return Err(invalid("a size must be at least a byte"));
+        return Err(invalid(text!("a size must be at least a byte")));
     }
     if let (Some(min), Some(max)) = (w.min_size, w.max_size)
         && min > max
     {
-        return Err(invalid("the smallest size is above the largest"));
+        return Err(invalid(text!("the smallest size is above the largest")));
     }
     for t in &mut w.trackers {
         *t = t.trim().trim_matches('.').to_lowercase();
         if t.is_empty() || t.contains(['/', ':', ' ']) {
-            return Err(invalid(format!(
-                "a tracker is given by its host name, not {t:?}"
+            return Err(invalid(text!(
+                "a tracker is given by its host name, not \"{name}\"",
+                name = t
             )));
         }
     }
@@ -111,7 +113,10 @@ pub(super) fn check(spec: &mut CleanupSpec) -> Result<(), CoreError> {
         list.sort();
         list.dedup();
         if list.len() > MAX_LISTED {
-            return Err(invalid(format!("at most {MAX_LISTED} in one condition")));
+            return Err(invalid(text!(
+                "at most {most} in one condition",
+                most = MAX_LISTED
+            )));
         }
     }
     w.tags = tags::checked(&w.tags)?;
@@ -128,9 +133,9 @@ pub(super) fn check(spec: &mut CleanupSpec) -> Result<(), CoreError> {
         || !w.labels.is_empty()
         || !w.tags.is_empty();
     if !any {
-        return Err(invalid(
-            "a clean-up rule needs a condition: without one it would match every torrent",
-        ));
+        return Err(invalid(text!(
+            "a clean-up rule needs a condition: without one it would match every torrent"
+        )));
     }
     match &mut spec.action {
         CleanupAction::Label { label } => {
@@ -139,20 +144,20 @@ pub(super) fn check(spec: &mut CleanupSpec) -> Result<(), CoreError> {
                 .map(|l| l.trim().to_owned())
                 .filter(|l| !l.is_empty());
             if label.as_ref().is_some_and(|l| l.len() > 100) {
-                return Err(invalid("the label is longer than 100 characters"));
+                return Err(invalid(text!("the label is longer than 100 characters")));
             }
         }
         CleanupAction::Tag { tags } => {
             *tags = tags::checked(tags)?;
             if tags.is_empty() {
-                return Err(invalid("say which tags to put on"));
+                return Err(invalid(text!("say which tags to put on")));
             }
         }
         CleanupAction::Remove if w.free_below.is_some() => {
-            return Err(invalid(
+            return Err(invalid(text!(
                 "removing torrents and keeping their files frees no space, so it would go on \
-                 until none are left",
-            ));
+                 until none are left"
+            )));
         }
         CleanupAction::Stop | CleanupAction::Remove | CleanupAction::RemoveWithFiles => {}
     }
@@ -417,7 +422,7 @@ impl Core {
                     let minutes = u32::try_from(said.as_secs() / 60).unwrap_or(u32::MAX);
                     f.reasons.push(CleanupReason::Unregistered {
                         host,
-                        message,
+                        message: message.clone(),
                         minutes,
                     });
                     if minutes < least {
@@ -469,7 +474,7 @@ impl Core {
                 Ok(n) => *free = free.saturating_add(n),
                 Err(e) => {
                     f.hold = Some(CleanupHold::FreeSpaceUnknown {
-                        error: e.to_string(),
+                        error: Text::of(&e),
                     });
                 }
             }
@@ -481,7 +486,7 @@ impl Core {
         let trash = match self.trash_status().await {
             Ok(s) => s.items,
             Err(e) => {
-                let e = e.to_string();
+                let e = e.text();
                 return dirs.into_iter().map(|d| (d, Err(e.clone()))).collect();
             }
         };
@@ -551,7 +556,7 @@ impl Core {
                 Err(error) => {
                     tracing::warn!(rule = %rule.spec.name, torrent = %key, name = %e.name,
                         action = ?spec.action, %error, "could not clean up");
-                    Some(error.to_string())
+                    Some(error.text())
                 }
             };
             let here = error.is_some()
@@ -926,8 +931,8 @@ mod tests {
     struct NoTrash;
 
     impl crate::trash::SystemTrash for NoTrash {
-        fn trash(&self, _: &[PathBuf]) -> Result<(), String> {
-            Err("not now".into())
+        fn trash(&self, _: &[PathBuf]) -> Result<(), Text> {
+            Err(Text::raw("not now"))
         }
     }
 
@@ -1025,7 +1030,7 @@ mod tests {
         assert_eq!(keep_short_of_room(one(), 1024, &rooms).len(), 0);
         assert_eq!(keep_short_of_room(one(), 1025, &rooms).len(), 1);
         // Nor does one that can't be asked.
-        rooms.insert(here, Err("no answer".into()));
+        rooms.insert(here, Err(Text::raw("no answer")));
         assert!(matches!(
             keep_short_of_room(one(), 1, &rooms)[0].hold,
             Some(CleanupHold::FreeSpaceUnknown { .. })

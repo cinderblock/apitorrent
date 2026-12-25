@@ -99,7 +99,7 @@ describe("Sidebar", () => {
       { id: 2, name: "New TV", count: 0, active: false },
     ]);
     expect(html).toContain("Saved filters");
-    expect(html).toContain('class="filter active" aria-pressed="true"><span class="filter-name">Idle seeds</span><span class="count">12</span>');
+    expect(html).toContain('class="filter active" aria-pressed="true"><span class="filter-name" dir="auto">Idle seeds</span><span class="count">12</span>');
     expect(html).toContain("New TV");
   });
 

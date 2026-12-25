@@ -260,7 +260,7 @@ export function SpaceSwitcherControl({
           <span className={`space-avatar space-avatar-sm space-tone-${currentTone}`} aria-hidden="true">
             {currentInitials}
           </span>
-          <span className="space-switcher-name">{ctx.current.name}</span>
+          <span className="space-switcher-name" dir="auto">{ctx.current.name}</span>
           {summary.otherErrors > 0 && (
             <span
               className="space-switcher-alert-dot"
@@ -357,7 +357,7 @@ export function SpaceSwitcherControl({
 
                     <span className="space-option-body">
                       <span className="space-option-top">
-                        <span className="space-option-name">{s.name}</span>
+                        <span className="space-option-name" dir="auto">{s.name}</span>
                         <code className="space-option-slug">{s.slug}</code>
                         {showRole && <span className={`space-role ${showRole.cls}`}>{showRole.label}</span>}
                       </span>

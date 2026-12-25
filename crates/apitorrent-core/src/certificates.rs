@@ -7,6 +7,7 @@
 //! What can't be read is refused when it is given. A certificate that can, but doesn't let the
 //! torrent connect (it has expired, say), is kept, and the torrent shows what is wrong with it.
 
+use apitorrent_text::text;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use apitorrent_engine::ssl::{self, BadCertificate, PeerCertificate};
@@ -28,14 +29,14 @@ pub(crate) fn read(files: &CertificateFiles) -> Result<PeerCertificate, CoreErro
         .iter()
         .any(|p| p.len() > MAX_PEM)
     {
-        return Err(CoreError::InvalidRequest(
-            "that is too long for a certificate".into(),
-        ));
+        return Err(CoreError::InvalidRequest(text!(
+            "that is too long for a certificate"
+        )));
     }
     if !dh.trim().is_empty() && !dh.contains("-----BEGIN ") {
-        return Err(CoreError::InvalidRequest(
-            "the DH parameters aren't PEM (-----BEGIN DH PARAMETERS-----)".into(),
-        ));
+        return Err(CoreError::InvalidRequest(text!(
+            "the DH parameters aren't PEM (-----BEGIN DH PARAMETERS-----)"
+        )));
     }
     PeerCertificate::from_pem(&files.certificate, key).map_err(CoreError::Certificate)
 }
@@ -98,7 +99,9 @@ pub(crate) fn status(info: &Info, certificate: Option<&PeerCertificate>) -> Opti
 }
 
 fn ordinary() -> CoreError {
-    CoreError::NotSsl("this isn't an SSL torrent, so it takes no certificate")
+    CoreError::NotSsl(text!(
+        "this isn't an SSL torrent, so it takes no certificate"
+    ))
 }
 
 /// A certificate that comes with a torrent that is being added.
@@ -112,10 +115,10 @@ pub(crate) fn for_new(info: &Info, files: Option<&CertificateFiles>) -> Result<(
 
 /// What a magnet link is told that comes with one.
 pub(crate) fn with_magnet() -> CoreError {
-    CoreError::NotSsl(
+    CoreError::NotSsl(text!(
         "a magnet link doesn't say whether it is an SSL torrent; add its .torrent file, or give \
-         the certificate once its metadata is here",
-    )
+         the certificate once its metadata is here"
+    ))
 }
 
 impl Core {

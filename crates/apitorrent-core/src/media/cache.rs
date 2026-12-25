@@ -17,6 +17,7 @@ mod film;
 mod listing;
 mod ranges;
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -75,16 +76,19 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Whether these settings can be used.
-pub(super) fn validate(s: &MediaCacheSettings) -> Result<(), String> {
+pub(super) fn validate(s: &MediaCacheSettings) -> Result<(), Text> {
     if s.enabled && !(LEAST..=MOST).contains(&s.max_size) {
-        return Err("the copies of films from other servers need a limit of at least 1 GiB".into());
+        return Err(text!(
+            "the copies of films from other servers need a limit of at least 1 GiB"
+        ));
     }
     let folder = s.folder.trim();
     let path = Path::new(folder);
     let usable = path.is_absolute() && crate::spaces::plain(path) && !crate::trash::inside(path);
     if !folder.is_empty() && !usable {
-        return Err(format!(
-            "the folder for copies of films must be a full path without `..`, and not in the trash: {folder:?}"
+        return Err(text!(
+            "the folder for copies of films must be a full path without `..`, and not in the trash: \"{folder}\"",
+            folder
         ));
     }
     Ok(())
@@ -103,7 +107,7 @@ pub(crate) struct Cache {
     limits: Mutex<Limits>,
     /// By the id TVs know them by. Whoever needs a film's state too locks this first.
     films: Mutex<HashMap<String, Arc<Film>>>,
-    problem: Mutex<Option<String>>,
+    problem: Mutex<Option<Text>>,
     /// What there was no room for, and when.
     skipped: Mutex<HashMap<String, Instant>>,
     /// Held while a film is fetched that nobody plays.
@@ -185,7 +189,7 @@ impl Cached {
                     Ok::<_, std::io::Error>(buffer.into())
                 })
                 .await
-                .map_err(|e| ContentError::Cant(CantRead::Failed(e.to_string())));
+                .map_err(|e| ContentError::Cant(CantRead::Failed(Text::from(e))));
             }
             self.film.wanted.notify_one();
             if tokio::time::timeout_at(deadline, changed.changed())
@@ -324,7 +328,7 @@ impl Cache {
                 direct: None,
             }),
             Err(e) => {
-                self.failed(&film, e.to_string()).await;
+                self.failed(&film, Text::from(e)).await;
                 None
             }
         }
@@ -345,7 +349,10 @@ impl Cache {
             }
         }
         if size > locked(&self.limits).most {
-            self.skip(entry, "it is larger than all copies may be together");
+            self.skip(
+                entry,
+                &text!("it is larger than all copies may be together"),
+            );
             return None;
         }
         let new = (entry.clone(), server.clone(), there.to_owned());
@@ -363,7 +370,7 @@ impl Cache {
         self: &Arc<Self>,
         (entry, server, there): (MediaEntry, Arc<Server>, String),
         of: Option<&str>,
-    ) -> Result<Arc<Film>, String> {
+    ) -> Result<Arc<Film>, Text> {
         let _one = self.adding.lock().await;
         if let Some(film) = self.find(&entry.id) {
             if let Some(of) = of {
@@ -382,7 +389,7 @@ impl Cache {
             if crate::storage::available(&cache.root)? < floor.saturating_add(MARGIN) {
                 cache.make_room(None, MARGIN)?;
             }
-            Film::create(&cache.root, entry, &there, server, end).map_err(|e| e.to_string())
+            Film::create(&cache.root, entry, &there, server, end).map_err(Text::from)
         })
         .await?;
         drop(one);
@@ -401,13 +408,13 @@ impl Cache {
     }
 
     /// Don't keep this film for a while, and say why.
-    fn skip(&self, entry: &MediaEntry, why: &str) {
+    fn skip(&self, entry: &MediaEntry, why: &Text) {
         locked(&self.skipped).insert(entry.id.clone(), Instant::now());
         self.complain(&entry.title, why);
     }
 
-    fn complain(&self, title: &str, why: &str) {
-        let problem = format!("“{title}”: {why}");
+    fn complain(&self, title: &str, why: &Text) {
+        let problem = text!("“{title}”: {why}", title, why);
         let mut now = locked(&self.problem);
         if now.as_ref() != Some(&problem) {
             tracing::warn!(%problem, "a film from another server is only passed on");
@@ -470,7 +477,7 @@ impl Cache {
     /// Delete what was played longest ago until all films fit, with all of `film` when one is
     /// given, and `margin` more is free on the disk. When something is to be added and that
     /// can't be, nothing is deleted.
-    fn make_room(&self, film: Option<&Arc<Film>>, margin: u64) -> Result<(), String> {
+    fn make_room(&self, film: Option<&Arc<Film>>, margin: u64) -> Result<(), Text> {
         let limits = *locked(&self.limits);
         let free = crate::storage::available(&self.root)?;
         // What it takes, and what of that isn't on the disk yet.
@@ -514,10 +521,12 @@ impl Cache {
         }
         if margin > 0 {
             if over > 0 {
-                return Err("the films being played take all of the space for copies".into());
+                return Err(text!(
+                    "the films being played take all of the space for copies"
+                ));
             }
             if short > 0 {
-                return Err("the disk doesn't have enough free space".into());
+                return Err(text!("the disk doesn't have enough free space"));
             }
         }
         for f in going {
@@ -556,7 +565,7 @@ impl Cache {
     }
 
     /// It can't be written.
-    async fn failed(self: &Arc<Self>, film: &Arc<Film>, why: String) {
+    async fn failed(self: &Arc<Self>, film: &Arc<Film>, why: Text) {
         let (cache, film) = (self.clone(), film.clone());
         blocking(move || {
             let entry = film.state().entry.clone();
@@ -675,7 +684,7 @@ impl Cache {
                 if idle {
                     cache.remove(&f);
                 } else if unsaved && let Err(e) = f.save() {
-                    cache.complain(&f.state().entry.title, &e.to_string());
+                    cache.complain(&f.state().entry.title, &Text::from(e));
                 }
             }
             if let Err(e) = cache.make_room(None, 0) {
@@ -874,9 +883,9 @@ impl Core {
         let mut taken = self.folders_in_use();
         taken.retain(|t| t != own && path.starts_with(t));
         if let Some(t) = taken.first() {
-            return Err(CoreError::InvalidRequest(format!(
-                "the copies of films can't be in {}, where torrents download to",
-                t.display()
+            return Err(CoreError::InvalidRequest(text!(
+                "the copies of films can't be in {folder}, where torrents download to",
+                folder = t.display()
             )));
         }
         Ok(())
@@ -911,9 +920,17 @@ impl Core {
         if self.stopping() {
             return;
         }
-        let root = match self.media_identity().await {
+        // One that never kept anything has nothing to clear, and needs no identity yet: a backup
+        // may still bring its own.
+        let own = if s.enabled {
+            self.media_identity().await.map(Some)
+        } else {
+            self.stored_media_identity().await
+        };
+        let root = match own {
+            Ok(None) => return,
             // Two servers may share a folder, and mustn't delete each other's copies.
-            Ok(own) => {
+            Ok(Some(own)) => {
                 let folder = if s.folder.is_empty() {
                     self.inner.config.data_dir.clone()
                 } else {
@@ -922,7 +939,7 @@ impl Core {
                 folder.join(format!("media-cache-{}", &own.device[..8]))
             }
             Err(e) => {
-                *locked(&state.problem) = Some(e.to_string());
+                *locked(&state.problem) = Some(Text::of(&e));
                 return;
             }
         };
@@ -948,9 +965,9 @@ impl Core {
             Ok(servers) => {
                 let shown = root.display().to_string();
                 let opened = blocking(move || Cache::open(root, limits, &servers)).await;
-                opened.map_err(|e| format!("{shown}: {e}"))
+                opened.map_err(|e| text!("{folder}: {why}", folder = shown, why = e))
             }
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e.text()),
         };
         match opened {
             Ok(cache) => *locked(&state.now) = Some(cache),
@@ -977,7 +994,7 @@ impl Core {
 pub(super) struct CacheState {
     now: Mutex<Option<Arc<Cache>>>,
     /// Why there are none though there should be.
-    problem: Mutex<Option<String>>,
+    problem: Mutex<Option<Text>>,
     pub changed: tokio::sync::Notify,
     /// Held while the settings are applied.
     applying: tokio::sync::Mutex<()>,

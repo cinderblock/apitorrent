@@ -82,7 +82,7 @@ tags: Array<string>, savePath: string, private: boolean,
  */
 network: TorrentNetwork, error: string | null, 
 /**
- * Why an SSL torrent can't connect to its peers, which `error` says in English. While it
+ * Why an SSL torrent can't connect to its peers, which `error` says in words. While it
  * should run, its state is `error`. Daemons from before SSL torrents don't send it.
  */
 certificateProblem: CertificateProblem | null, 

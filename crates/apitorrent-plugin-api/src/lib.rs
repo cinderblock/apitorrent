@@ -40,7 +40,8 @@ pub use app::{
 pub use credentials::{Credentials, VerifiedToken};
 pub use search::{SearchFetch, SearchHit, SearchQuery, TorrentSearch};
 pub use service::{
-    InstanceMemory, PluginBackup, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
+    InstanceMemory, PluginBackup, PluginData, PluginError, PluginHttpRequest, PluginHttpResponse,
+    PluginService,
 };
 pub use sources::SourceFetcher;
 pub use tracker::{

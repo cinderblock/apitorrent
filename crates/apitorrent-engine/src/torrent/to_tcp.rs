@@ -5,14 +5,17 @@
 //! 1. A TCP connection opens, and nothing is said on it. If it can't, the peer stays on uTP.
 //! 2. Nothing more is asked for over uTP, and what was asked for arrives.
 //! 3. The uTP connection closes, and the peer acknowledges that.
-//! 4. We shake hands over TCP. If that fails, or the peer closes before it sends anything, it is
-//!    dialed again at once, uTP first.
+//! 4. We shake hands over TCP. If that fails, it is dialed again at once, uTP first. If the peer
+//!    closes before it sends anything, it may have taken us for a second connection: it gets one
+//!    more try over TCP at once, and then uTP.
 //! 5. TCP's rate is compared with uTP's, and the [`Outcome`] is remembered for the address.
 
 use std::time::{Duration, Instant};
 
+use apitorrent_text::Text;
+
 use super::{ActorMsg, MAX_UTP_HINTS, Peer, TorrentActor};
-use crate::address::Transport;
+use crate::address::{PeerAddr, Transport};
 use crate::peer::{self, BoxIo};
 use crate::picker::PeerKey;
 use crate::route::Lease;
@@ -36,8 +39,15 @@ pub(super) enum Outcome {
     /// By a quarter or more. The next dial tries TCP first.
     Faster,
     NoFaster,
-    /// No TCP connection, no handshake on it, or the peer closed it before it sent anything.
+    /// No TCP connection, no handshake on it, or the peer closed it before it sent anything, twice.
     Unreachable,
+    /// The peer closed it once before it sent anything. The next dial tries TCP once more.
+    Refused {
+        /// The rate over uTP, in bytes a second.
+        before: u64,
+        /// When the uTP connection closed.
+        closed: Instant,
+    },
 }
 
 /// Compares a moved peer's rate with the one it had over uTP.
@@ -49,6 +59,10 @@ pub(super) struct Trial {
     downloaded: u64,
     /// The network's generation it moved on.
     generation: u64,
+    /// When its uTP connection closed.
+    closed: Instant,
+    /// Whether this is the second try.
+    again: bool,
     /// Since when it could send as fast as it can.
     since: Option<Instant>,
     /// When measuring began, and what the peer had sent by then.
@@ -61,6 +75,8 @@ impl Trial {
             before,
             downloaded,
             generation,
+            closed: Instant::now(),
+            again: false,
             since: None,
             start: None,
         }
@@ -176,7 +192,7 @@ impl TorrentActor {
         true
     }
 
-    pub(super) fn on_tcp_opened(&mut self, key: PeerKey, result: Result<Box<OpenTcp>, String>) {
+    pub(super) fn on_tcp_opened(&mut self, key: PeerKey, result: Result<Box<OpenTcp>, Text>) {
         let opening = |m: &mut Move| m.key == key && matches!(m.stage, Stage::Opening);
         let Some(Move { rate, .. }) = self.to_tcp.take_if(opening) else {
             return;
@@ -302,10 +318,29 @@ impl TorrentActor {
         }
     }
 
+    /// Whether to dial an address over TCP first, for a download. `peer` is the new connection,
+    /// and goes on trial if TCP was refused there before.
+    pub(super) fn dials_tcp_first(&mut self, addr: &PeerAddr, peer: &mut Peer) -> bool {
+        match self.tcp_tries.get(addr) {
+            Some(Outcome::Faster) => true,
+            Some(&Outcome::Refused { before, closed }) => {
+                self.tcp_tries.remove(addr);
+                peer.moved = true;
+                peer.trial = Some(Trial {
+                    closed,
+                    again: true,
+                    ..Trial::new(before, 0, peer.on.uplink.net.generation())
+                });
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// A connection closed. If it is a moved peer's on trial, remember how that went. True when
     /// the peer shook hands over TCP and closed before it sent anything: it may have taken us for
     /// a second connection.
-    pub(super) fn move_failed(&mut self, key: PeerKey) -> bool {
+    pub(super) fn move_failed(&mut self, key: PeerKey, reason: &Text) -> bool {
         let Some(peer) = self.peers.get_mut(&key) else {
             return false;
         };
@@ -317,13 +352,29 @@ impl TorrentActor {
             return false;
         }
         let sent = peer.downloaded > trial.downloaded;
+        let shook_hands = peer.tx.is_some();
+        let refused = !sent && shook_hands;
         let outcome = if sent {
             Outcome::NoFaster
+        } else if refused && !trial.again {
+            Outcome::Refused {
+                before: trial.before,
+                closed: trial.closed,
+            }
         } else {
             Outcome::Unreachable
         };
+        tracing::debug!(
+            addr = %peer.addr,
+            %reason,
+            sent,
+            shook_hands,
+            again = trial.again,
+            after_utp = ?trial.closed.elapsed(),
+            "a peer that moved to TCP closed"
+        );
         self.tcp_tries.insert(peer.addr.clone(), outcome);
-        !sent && peer.tx.is_some()
+        refused
     }
 
     /// See whether TCP is faster for the peers that moved.
@@ -600,19 +651,17 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_peer_that_takes_us_for_a_duplicate_gets_utp_again_at_once() {
+    async fn a_peer_that_always_takes_us_for_a_duplicate_gets_utp_again_at_once() {
         let (torrent, bytes) = torrent();
         let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (seeder, seed) = seeding(from.path(), &torrent, &bytes).await;
         let (addr, tcp, came) = front(seeder.listen_addr()).await;
-        // It answers the handshake, as another peer than us, and closes.
+        let refused = Arc::new(AtomicUsize::new(0));
+        let count = refused.clone();
         tokio::spawn(async move {
-            while let Ok((mut stream, _)) = tcp.accept().await {
-                let mut handshake = [0; apitorrent_wire::HANDSHAKE_LEN];
-                if stream.read_exact(&mut handshake).await.is_ok() {
-                    handshake[48..].fill(b'x');
-                    let _ = stream.write_all(&handshake).await;
-                }
+            while let Ok((stream, _)) = tcp.accept().await {
+                count.fetch_add(1, Ordering::Relaxed);
+                refuse(stream).await;
             }
         });
         let (leecher, leech) = leeching(to.path(), &torrent, addr).await;
@@ -627,8 +676,59 @@ mod tests {
         let began = Instant::now();
         back_on_utp(&leech, &came).await;
         assert!(began.elapsed() < RECONNECT_AFTER, "it waited");
+        assert_eq!(refused.load(Ordering::Relaxed), 2, "TCP twice, no more");
         finish(&leech, to.path(), &bytes).await;
         assert_eq!(ask(&seed, |actor| actor.uploaded).await, LEN as u64);
+    }
+
+    /// Answer the handshake, as another peer than us, and close.
+    async fn refuse(mut stream: TcpStream) {
+        let mut handshake = [0; apitorrent_wire::HANDSHAKE_LEN];
+        if stream.read_exact(&mut handshake).await.is_ok() {
+            handshake[48..].fill(b'x');
+            let _ = stream.write_all(&handshake).await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_peer_that_takes_us_for_a_duplicate_once_moves_all_the_same() {
+        let (torrent, bytes) = torrent();
+        let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (seeder, _seed) = seeding(from.path(), &torrent, &bytes).await;
+        let behind = seeder.listen_addr();
+        let (addr, tcp, came) = front(behind).await;
+        tokio::spawn(async move {
+            let (first, _) = tcp.accept().await.unwrap();
+            refuse(first).await;
+            while let Ok((mut from, _)) = tcp.accept().await {
+                let mut to = TcpStream::connect(behind).await.unwrap();
+                tokio::spawn(async move {
+                    let _ = tokio::io::copy_bidirectional(&mut from, &mut to).await;
+                });
+            }
+        });
+        let (leecher, leech) = leeching(to.path(), &torrent, addr).await;
+
+        until("a download over uTP", &leech, |actor| {
+            actor.peers.values().any(|p| p.downloaded > 0)
+        })
+        .await;
+        // The first answer over TCP is in plain BitTorrent.
+        leecher.set_encryption(apitorrent_mse::Policy::Disabled);
+        until("the start of the move", &leech, start).await;
+        let began = Instant::now();
+        until("a download over TCP", &leech, |actor| {
+            assert!(actor.peers.len() <= 1, "never two connections");
+            (actor.peers.values()).any(|p| {
+                let over_tcp = p.link.transport == Transport::Tcp && p.downloaded > 0;
+                over_tcp && p.trial.as_ref().is_some_and(|t| t.again)
+            })
+        })
+        .await;
+        assert!(began.elapsed() < RECONNECT_AFTER, "it waited");
+        assert_eq!(ask(&leech, outcome).await, None, "still on trial");
+        assert_eq!(came.load(Ordering::Relaxed), 1, "never back on uTP");
+        finish(&leech, to.path(), &bytes).await;
     }
 
     /// Interrupt a move as it begins, and in another download once TCP is open. Either way the

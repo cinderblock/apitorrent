@@ -40,7 +40,7 @@ impl SourceFetcher for FakeFetcher {
             .unwrap()
             .push((plugin_id.to_owned(), url.to_owned()));
         let found = self.files.lock().unwrap().get(url).cloned();
-        Box::pin(async move { found.ok_or_else(|| AppError::new("fetch_failed", "404")) })
+        Box::pin(async move { found.ok_or_else(|| AppError::raw("fetch_failed", "404")) })
     }
 }
 
@@ -305,7 +305,11 @@ async fn rules_take_the_latest_supersede_and_keep_an_alias() {
         .unwrap();
     assert_eq!(dry.entries[1].verdict, DryRunVerdict::Keep);
     assert_eq!(
-        dry.entries[1].reason.as_deref(),
+        dry.entries[1]
+            .reason
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
         Some("it is tagged \"keep\"")
     );
     let untag = TagEdit {

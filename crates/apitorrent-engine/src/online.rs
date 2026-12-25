@@ -6,6 +6,7 @@
 //! Connections and requests under way aren't here: each is dropped by
 //! [`Net::hold_from`](apitorrent_netif::Net::hold_from) when its network is gone.
 
+use apitorrent_text::Text;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Weak};
@@ -42,7 +43,7 @@ pub(crate) struct Online {
     /// WebRTC connections, on the peer port. Opened by the first one ([`hub`]).
     pub(crate) rtc: Option<Hub>,
     /// Why nothing is open although the network is up. It is tried again.
-    pub(crate) problem: Option<String>,
+    pub(crate) problem: Option<Text>,
     /// The accept loops and LSD, which own their sockets.
     tasks: JoinSet<()>,
 }
@@ -300,7 +301,7 @@ async fn failed(uplink: &Uplink, error: &io::Error) {
     close(uplink).await;
     // The old sockets may take a moment to go, or another program has the port.
     tracing::warn!(%error, "could not open the ports on this network; trying again");
-    uplink.online().problem = Some(error.to_string());
+    uplink.online().problem = Some(Text::from(error));
 }
 
 /// Notice when packets start to leave from another address on an uplink that is on any

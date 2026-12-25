@@ -9,6 +9,7 @@
 //!
 //! [`DownloadSettings::own_slots`]: apitorrent_types::downloads::DownloadSettings::own_slots
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -185,7 +186,7 @@ fn to_login(login: ServerLogin) -> Result<Login, CoreError> {
     };
     login
         .header()
-        .map_err(|e| CoreError::InvalidRequest(format!("the credentials can't be used: {e}")))?;
+        .map_err(|e| CoreError::InvalidRequest(text!("the credentials can't be used"; e)))?;
     Ok(login)
 }
 
@@ -203,7 +204,7 @@ fn kind_of(login: &Login) -> apitorrent_types::downloads::LoginKind {
 /// are taken out of it.
 fn parse_link(link: &str, login: Option<ServerLogin>) -> Result<(Url, Option<Login>), CoreError> {
     let mut url = Url::parse(link.trim())
-        .map_err(|e| CoreError::InvalidRequest(format!("it isn't a URL: {e}")))?;
+        .map_err(|e| CoreError::InvalidRequest(text!("it isn't a URL"; e)))?;
     let in_url = split_url(&mut url);
     url.set_fragment(None);
     let own = login.map(to_login).transpose()?.or(in_url);
@@ -212,9 +213,9 @@ fn parse_link(link: &str, login: Option<ServerLogin>) -> Result<(Url, Option<Log
 
 fn origin(server: &str) -> Result<Origin, CoreError> {
     Origin::parse(server).ok_or_else(|| {
-        CoreError::InvalidRequest(
-            "that isn't a server's address: it looks like https://files.example".into(),
-        )
+        CoreError::InvalidRequest(text!(
+            "that isn't a server's address: it looks like https://files.example"
+        ))
     })
 }
 
@@ -271,12 +272,12 @@ impl Entry {
             DownloadState::Error => row.problem.as_ref().map(|(_, why)| why.clone()),
             DownloadState::Retrying => waiting,
             DownloadState::Queued if no_room => {
-                Some("the disk it goes to has too little free space left".into())
+                Some(text!("the disk it goes to has too little free space left"))
             }
             DownloadState::Downloading => self
                 .progress
                 .restarted()
-                .map(|why| format!("it began again from the start: {why}")),
+                .map(|why| text!("it began again from the start: {why}", why)),
             _ => None,
         };
         DownloadSummary {
@@ -404,7 +405,7 @@ impl Core {
         let net = self.inner.session.net_of(Some(&engine_space(space)));
         PublicFetch::new(net, strict, self.tracker_proxy())
             .map(Http::new)
-            .map_err(|e| CoreError::Fetch(e.to_string()))
+            .map_err(|e| CoreError::Fetch(Text::from(e)))
     }
 
     /// The space's saved credentials, and those of one download before them.
@@ -436,7 +437,7 @@ impl Core {
             .filter(|c| !c.trim().is_empty())
             .map(str::parse::<Checksum>)
             .transpose()
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+            .map_err(|e| CoreError::InvalidRequest(Text::from(e)))?;
         let tags = tags::checked(&add.tags)?;
         let save_path =
             self.resolve_save_path(space, add.save_path.as_deref(), add.label.as_deref())?;
@@ -530,6 +531,31 @@ impl Core {
         self.downloads_changed();
     }
 
+    /// Add a download from a backup, with its NZB file if it needs one. The caller asks for
+    /// [`Self::saved_downloads_added`] after the last.
+    pub(crate) async fn add_saved_download(
+        &self,
+        row: DownloadRow,
+        nzb: Option<Vec<u8>>,
+    ) -> Result<(), CoreError> {
+        let kept = row.clone();
+        self.db(move |db| {
+            if let Some(nzb) = nzb {
+                db.put_download_post(&kept.id, &nzb)?;
+            }
+            db.put_download(&kept)
+        })
+        .await?;
+        let entry = self.download_entry(row, None);
+        self.downloads_map().insert(entry.row.id.clone(), entry);
+        Ok(())
+    }
+
+    pub(crate) async fn saved_downloads_added(&self) {
+        self.apply_queue().await;
+        self.downloads_changed();
+    }
+
     /// Download what an NZB file lists.
     pub(crate) async fn add_post(
         &self,
@@ -543,9 +569,9 @@ impl Core {
         let save_path =
             self.resolve_save_path(space, add.save_path.as_deref(), add.label.as_deref())?;
         if !self.has_news_servers() {
-            return Err(link_error(&Stopped::NewsServer(
-                "no Usenet server is set up".into(),
-            )));
+            return Err(link_error(&Stopped::NewsServer(text!(
+                "no Usenet server is set up"
+            ))));
         }
         let name = match add.name.as_deref().map(str::trim) {
             Some(name) if !name.is_empty() => sanitize::component(name.as_bytes()),
@@ -602,9 +628,9 @@ impl Core {
     ) -> Result<LinkPreview, CoreError> {
         if let Some(pick) = &req.result {
             if !req.url.is_empty() || req.nzb.is_some() {
-                return Err(CoreError::InvalidRequest(
-                    "give only one of `url`, `nzb`, and `result`".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "give only one of `url`, `nzb`, and `result`"
+                )));
             }
             return self.inspect_result(space, pick).await;
         }
@@ -661,7 +687,7 @@ impl Core {
         match self.follow_link(space, &url, None).await? {
             Led::Post(post) => Ok(post.raw),
             Led::Torrent(_) | Led::File(_) => {
-                Err(CoreError::Fetch("it doesn't lead to an NZB file".into()))
+                Err(CoreError::Fetch(text!("it doesn't lead to an NZB file")))
             }
         }
     }
@@ -709,7 +735,7 @@ impl Core {
         let name = first.name();
         let bytes = tokio::time::timeout(TORRENT_TIMEOUT, first.read(most))
             .await
-            .map_err(|_| CoreError::Fetch("the server sends the file too slowly".into()))?
+            .map_err(|_| CoreError::Fetch(text!("the server sends the file too slowly")))?
             .map_err(CoreError::Fetch)?;
         if is_post {
             let (raw, nzb) = read_nzb(bytes).await?;
@@ -834,9 +860,9 @@ impl Core {
         let mut stopped = false;
         self.change_download(space, id, |e| {
             if e.row.kind != DownloadKind::Usenet || e.row.completed_at.is_some() {
-                return Err(CoreError::InvalidRequest(
-                    "only an unfinished Usenet download can be given a password".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "only an unfinished Usenet download can be given a password"
+                )));
             }
             stopped = matches!(&e.row.problem, Some((DownloadProblem::NeedsPassword, _)));
             e.row.password = Some(password);
@@ -882,7 +908,7 @@ impl Core {
         let map = self.downloads_map();
         let e = map.get(id).filter(|e| e.row.space == space);
         match e.ok_or(CoreError::NotFound)?.row.url.as_str() {
-            "" => Err(CoreError::InvalidRequest("it isn't from a link".into())),
+            "" => Err(CoreError::InvalidRequest(text!("it isn't from a link"))),
             url => Ok(url.to_owned()),
         }
     }
@@ -1232,13 +1258,13 @@ impl Core {
         if let Some(folder) = work.part.parent() {
             tokio::fs::create_dir_all(folder)
                 .await
-                .map_err(|e| Stopped::Disk(e.to_string()))?;
+                .map_err(|e| Stopped::Disk(Text::from(e)))?;
         }
         if row.kind == DownloadKind::Usenet {
             return self.fetch_post(row, work, steps).await;
         }
-        let refused = |e: CoreError| Stopped::Refused(e.to_string());
-        let url = Url::parse(&row.url).map_err(|e| Stopped::Refused(e.to_string()))?;
+        let refused = |e: CoreError| Stopped::Refused(Text::of(&e));
+        let url = Url::parse(&row.url).map_err(|e| Stopped::Refused(Text::raw(e)))?;
         let logins = self.logins_for(row.space, &url, row.login.clone()).await;
         let http = self.link_client(row.space).map_err(refused)?;
         let mut link = Link::new(http, url, logins.map_err(refused)?)
@@ -1264,7 +1290,7 @@ impl Core {
                     .await
                     .unwrap_or_else(|e| Err(std::io::Error::other(e)))
                     .map(|at| Some((at, Vec::new())))
-                    .map_err(|e| Stopped::Disk(e.to_string()))
+                    .map_err(|e| Stopped::Disk(Text::from(e)))
             }
             Err(stopped) => Err(stopped),
         };
@@ -1296,7 +1322,7 @@ impl Core {
                 }
                 Err(stopped) => {
                     tracing::info!(name = %e.row.name, why = %stopped, "a download stopped");
-                    e.row.problem = Some((problem(&stopped), stopped.to_string()));
+                    e.row.problem = Some((problem(&stopped), stopped.text()));
                     failed = true;
                 }
             }
@@ -1412,11 +1438,11 @@ fn check_password(password: Option<&str>) -> Result<(), CoreError> {
 }
 
 fn link_error(stopped: &Stopped) -> CoreError {
-    CoreError::Link(problem(stopped), stopped.to_string())
+    CoreError::Link(problem(stopped), stopped.text())
 }
 
 fn url_and_nzb() -> CoreError {
-    CoreError::InvalidRequest("give either `url` or `nzb`, not both".into())
+    CoreError::InvalidRequest(text!("give either `url` or `nzb`, not both"))
 }
 
 fn preview_post(post: &Nzb, file: Option<&str>, nzb: Option<String>) -> LinkPreview {
@@ -1432,7 +1458,7 @@ fn preview_post(post: &Nzb, file: Option<&str>, nzb: Option<String>) -> LinkPrev
 fn from_base64(text: &str) -> Result<Vec<u8>, CoreError> {
     base64::engine::general_purpose::STANDARD
         .decode(text.trim())
-        .map_err(|_| CoreError::InvalidRequest("`nzb` isn't base64".into()))
+        .map_err(|_| CoreError::InvalidRequest(text!("`nzb` isn't base64")))
 }
 
 /// A `.torrent` file is a bencoded dictionary: `d`, and its first key's length.
@@ -1445,7 +1471,7 @@ fn is_torrent(head: &[u8]) -> bool {
 }
 
 /// The unfinished file's name. Two downloads of the same name don't share one.
-fn part_name(name: &str, id: &str) -> String {
+pub(crate) fn part_name(name: &str, id: &str) -> String {
     let ending = format!(".{}.part", &id[..8]);
     let mut end = name.len().min(sanitize::MAX_COMPONENT_BYTES - ending.len());
     while !name.is_char_boundary(end) {

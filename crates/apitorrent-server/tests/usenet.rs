@@ -268,7 +268,7 @@ async fn problems_are_told_and_pass() {
         .await;
     assert_eq!(stopped.state, DownloadState::Error);
     assert_eq!(
-        stopped.message.as_deref(),
+        stopped.message.as_ref().map(ToString::to_string).as_deref(),
         Some(
             "1 part is missing from all Usenet servers, and there isn't enough recovery data to \
              repair it"

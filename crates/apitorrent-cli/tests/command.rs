@@ -149,6 +149,8 @@ impl Fixture {
         c.args(line.split_whitespace())
             .env_clear()
             .env("APITORRENT_SERVERS_FILE", self.servers_file())
+            // Whatever language the system is in.
+            .env("LC_ALL", "C")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -161,7 +163,18 @@ impl Fixture {
 
     /// Run `apitorrent <line>` with `input` piped in.
     async fn run_with(&self, line: &str, input: &[u8]) -> Ran {
-        let mut child = self.command(line).spawn().unwrap();
+        Self::ran(self.command(line), input).await
+    }
+
+    /// Run it for someone whose terminal is in German.
+    async fn run_in_german(&self, line: &str) -> Ran {
+        let mut c = self.command(line);
+        c.env("LC_ALL", "de_DE.UTF-8");
+        Self::ran(c, b"").await
+    }
+
+    async fn ran(mut command: Command, input: &[u8]) -> Ran {
+        let mut child = command.spawn().unwrap();
         child.stdin.take().unwrap().write_all(input).unwrap();
         let ran = tokio::task::spawn_blocking(move || child.wait_with_output().unwrap());
         let ran = ran.await.unwrap();
@@ -286,6 +299,57 @@ async fn torrents_from_adding_to_removing() {
     f.run("remove two.bin --trash").await.done();
     f.run(&format!("remove {linked}")).await.done();
     assert_eq!(f.run("list --json").await.json(), json!([]));
+    f.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_is_answered_in_their_language() {
+    let f = Fixture::new().await;
+    f.sign_in().await;
+    let one = torrent_file(f.dir.path(), "one.bin");
+    let line = format!("add {} --paused --label iso", one.display());
+    f.run(&line).await.done();
+
+    // What the command says itself, in the table and the line below it.
+    let r = f.run_in_german("list").await;
+    assert!(r.done().contains("GRÖSSE"), "{}", r.out);
+    assert!(
+        r.out.contains("Pausiert") && !r.out.contains("Paused"),
+        "{}",
+        r.out
+    );
+    // What the server says. It has no tracker to announce to.
+    let (theirs, english) = (
+        f.run_in_german("announce one.bin").await,
+        f.run("announce one.bin").await,
+    );
+    assert_eq!((theirs.code, english.code), (1, 1));
+    assert!(theirs.err.starts_with("one.bin: "), "{}", theirs.err);
+    assert_ne!(theirs.err, english.err);
+    // The help, and what is wrong with a command line.
+    let r = f.run_in_german("list --help").await;
+    assert!(
+        r.done().contains("--sort") && !r.out.contains("Usage"),
+        "{}",
+        r.out
+    );
+    let r = f.run_in_german("lisst").await;
+    assert_eq!(r.code, 2);
+    assert!(
+        r.err.contains("lisst") && !r.err.contains("error"),
+        "{}",
+        r.err
+    );
+
+    // A script gets the same everywhere.
+    for line in ["list --json", "show one.bin --json", "limits --json"] {
+        let theirs = f.run_in_german(line).await.json();
+        assert_eq!(theirs, f.run(line).await.json(), "{line}");
+    }
+    for line in ["announce one.bin --json", "stop nothing --json"] {
+        let (theirs, english) = (f.run_in_german(line).await, f.run(line).await);
+        assert_eq!((theirs.code, theirs.err), (english.code, english.err));
+    }
     f.end().await;
 }
 

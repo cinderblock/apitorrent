@@ -13,6 +13,7 @@
 //! resolvers to ask instead (`--acme-dns-resolver`). If no server can be reached at all,
 //! the check gives up quickly, waits a fixed while and lets the CA try.
 
+use apitorrent_text::{Text, text};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -90,7 +91,7 @@ enum Look {
     /// Servers answered, and some lack the value (named in the message).
     Missing(String),
     /// No server could be asked.
-    Unreachable(String),
+    Unreachable(Text),
 }
 
 /// The first of `servers` to answer.
@@ -100,12 +101,12 @@ async fn ask_any(
     qtype: u16,
     recursion: bool,
     timeout: Duration,
-) -> Result<Message, String> {
-    let mut last = String::from("no servers to ask");
+) -> Result<Message, Text> {
+    let mut last = text!("there are no DNS servers to ask");
     for &s in servers {
         match wire::query(s, name, qtype, recursion, timeout).await {
             Ok(m) => return Ok(m),
-            Err(e) => last = format!("{s}: {e}"),
+            Err(e) => last = text!("{server}: {why}", server = s, why = Text::from(e)),
         }
     }
     Err(last)
@@ -116,7 +117,7 @@ async fn ask_any(
 async fn authoritative(
     name: &str,
     cfg: &DnsPropagation,
-) -> Result<(String, Vec<SocketAddr>), String> {
+) -> Result<(String, Vec<SocketAddr>), Text> {
     let mut target = wire::canonical(name);
     for _ in 0..8 {
         let mut servers = cfg.roots.clone();
@@ -139,8 +140,9 @@ async fn authoritative(
                 break;
             }
             if m.rcode == wire::RCODE_NXDOMAIN {
-                return Err(format!(
-                    "{target} doesn't exist (NXDOMAIN from a non-authoritative server)"
+                return Err(text!(
+                    "{target} doesn't exist (NXDOMAIN from a non-authoritative server)",
+                    target
                 ));
             }
             let names: Vec<String> = m
@@ -152,7 +154,7 @@ async fn authoritative(
                 })
                 .collect();
             if names.is_empty() {
-                return Err(format!("no referral for {target}"));
+                return Err(text!("no referral for {target}", target));
             }
             let mut next: Vec<SocketAddr> = m
                 .additional
@@ -172,9 +174,10 @@ async fn authoritative(
                 }
             }
             if next.is_empty() {
-                return Err(format!(
-                    "no addresses for the name servers of {target}: {}",
-                    names.join(", ")
+                return Err(text!(
+                    "no addresses for the name servers of {target}: {names}",
+                    target,
+                    names = names.join(", ")
                 ));
             }
             // IPv4 first: more hosts can reach it.
@@ -184,10 +187,10 @@ async fn authoritative(
         }
         match next_target {
             Some(t) => target = t,
-            None => return Err(format!("too many referrals for {target}")),
+            None => return Err(text!("too many referrals for {target}", target)),
         }
     }
-    Err(format!("too many CNAMEs from {name}"))
+    Err(text!("too many CNAMEs from {name}", name))
 }
 
 fn txt_values(m: &Message) -> Vec<&str> {
@@ -226,7 +229,7 @@ async fn look_at(
         }
     }
     if answered == 0 {
-        Look::Unreachable(errors.join("; "))
+        Look::Unreachable(Text::raw(errors.join("; ")))
     } else if missing.is_empty() {
         Look::Visible
     } else {
@@ -257,10 +260,11 @@ pub(crate) async fn wait_for(record: &TxtRecord, cfg: &DnsPropagation) -> Result
             Look::Missing(why) => {
                 reached = true;
                 if tokio::time::Instant::now() >= deadline {
-                    return Err(DnsError(format!(
-                        "the TXT record {} didn't appear within {} s: {why}",
-                        record.name,
-                        cfg.timeout.as_secs()
+                    return Err(DnsError(text!(
+                        "the TXT record {name} didn't appear within {seconds} s: {why}",
+                        name = record.name,
+                        seconds = cfg.timeout.as_secs(),
+                        why
                     )));
                 }
                 tracing::debug!(record = %record.name, %why, "waiting for the ACME TXT record");
@@ -278,9 +282,10 @@ pub(crate) async fn wait_for(record: &TxtRecord, cfg: &DnsPropagation) -> Result
             }
             Look::Unreachable(why) => {
                 if tokio::time::Instant::now() >= deadline {
-                    return Err(DnsError(format!(
-                        "lost touch with the DNS servers while waiting for {}: {why}",
-                        record.name
+                    return Err(DnsError(text!(
+                        "lost touch with the DNS servers while waiting for {name}: {why}",
+                        name = record.name,
+                        why
                     )));
                 }
             }
@@ -468,7 +473,7 @@ mod tests {
             ..cfg(&f)
         };
         let e = wait_for(&record("never"), &c).await.unwrap_err();
-        assert!(e.0.contains("didn't appear"), "{e}");
+        assert!(e.0.to_string().contains("didn't appear"), "{e}");
     }
 
     #[tokio::test]

@@ -12,6 +12,7 @@
 //! stays pinned), name the subscribed channel, and not go back in revision. Its entries
 //! become candidates from `channel:<subscription id>`, for this instance's own rules.
 
+use apitorrent_text::{Text, text};
 use base64::Engine as _;
 
 use apitorrent_client::{Remote, SpkiHash, Token, Trust};
@@ -32,13 +33,13 @@ use crate::{Core, CoreError, Key};
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The most channels and subscriptions an instance keeps.
-const MAX_CHANNELS: usize = 100;
-const MAX_SUBSCRIPTIONS: usize = 100;
+pub(super) const MAX_CHANNELS: usize = 100;
+pub(super) const MAX_SUBSCRIPTIONS: usize = 100;
 /// The most entries one channel publishes.
 const MAX_ENTRIES: usize = 1000;
 
-fn invalid(e: impl Into<String>) -> CoreError {
-    CoreError::InvalidRequest(e.into())
+fn invalid(e: Text) -> CoreError {
+    CoreError::InvalidRequest(e)
 }
 
 /// The candidate source a subscription's entries come from.
@@ -49,30 +50,38 @@ pub(crate) fn subscription_source(id: &str) -> String {
 impl Core {
     // --- Publishing ---------------------------------------------------------------------
 
-    fn check_channel(spec: &ChannelSpec) -> Result<(), CoreError> {
+    pub(super) fn check_channel(spec: &ChannelSpec) -> Result<(), CoreError> {
         if spec.name.trim().is_empty() || spec.name.len() > 200 {
-            return Err(invalid("a channel's name must be 1 to 200 characters"));
+            return Err(invalid(text!(
+                "a channel's name must be 1 to 200 characters"
+            )));
         }
         if spec.description.len() > 2000 {
-            return Err(invalid("the description is longer than 2000 characters"));
+            return Err(invalid(text!(
+                "the description is longer than 2000 characters"
+            )));
         }
         match &spec.selector {
             ChannelSelector::Tag { tag } if tag.trim().is_empty() => {
-                Err(invalid("name the tag to publish"))
+                Err(invalid(text!("name the tag to publish")))
             }
             ChannelSelector::Label { label } if label.trim().is_empty() => {
-                Err(invalid("name the label to publish"))
+                Err(invalid(text!("name the label to publish")))
             }
             _ => Ok(()),
         }
     }
 
-    async fn check_selector(&self, space: SpaceId, spec: &ChannelSpec) -> Result<(), CoreError> {
+    pub(super) async fn check_selector(
+        &self,
+        space: SpaceId,
+        spec: &ChannelSpec,
+    ) -> Result<(), CoreError> {
         if let ChannelSelector::Rule { rule_id } = &spec.selector {
             let id = rule_id.clone();
             let found = self.auto_db(move |db| db.rule(&id)).await?;
             if found.is_none_or(|r| r.space != space) {
-                return Err(invalid(format!("there is no rule {rule_id}")));
+                return Err(invalid(text!("there is no rule {id}", id = rule_id)));
             }
         }
         Ok(())
@@ -118,10 +127,10 @@ impl Core {
     ) -> Result<ChannelInfo, CoreError> {
         self.space(space)?;
         if !valid_slug(&req.id) {
-            return Err(invalid(
+            return Err(invalid(text!(
                 "a channel id is lowercase letters, digits and `-`, starting with a letter; at \
-                 most 64",
-            ));
+                 most 64"
+            )));
         }
         Self::check_channel(&req.channel)?;
         self.check_selector(space, &req.channel).await?;
@@ -135,7 +144,10 @@ impl Core {
             })
             .await?;
         match inserted {
-            None => Err(invalid(format!("at most {MAX_CHANNELS} channels"))),
+            None => Err(invalid(text!(
+                "at most {most} channels",
+                most = MAX_CHANNELS
+            ))),
             // Channel ids are instance-wide (they name feeds); one is taken.
             Some(false) => Err(CoreError::Duplicate),
             Some(true) => {
@@ -208,7 +220,8 @@ impl Core {
             issued_at: now_ms(),
             entries,
         };
-        Ok(self.auto().key.sign(&doc))
+        let key = self.auto().key.read().expect("channel key lock poisoned");
+        Ok(key.sign(&doc))
     }
 
     /// The torrents a channel lists, in a stable order.
@@ -389,30 +402,35 @@ impl Core {
 
     /// Check a subscription and settle its trust: a pairing code becomes the full hash of
     /// the key the publisher presents, if the code names it.
-    async fn settle_subscription(&self, spec: &mut SubscriptionSpec) -> Result<(), CoreError> {
+    pub(super) async fn settle_subscription(
+        &self,
+        spec: &mut SubscriptionSpec,
+    ) -> Result<(), CoreError> {
         if spec.name.trim().is_empty() || spec.name.len() > 200 {
-            return Err(invalid("a subscription's name must be 1 to 200 characters"));
+            return Err(invalid(text!(
+                "a subscription's name must be 1 to 200 characters"
+            )));
         }
         let base = apitorrent_client::remote::parse_base_url(&spec.url)
-            .map_err(|e| invalid(e.to_string()))?;
+            .map_err(|e| invalid(Text::from(e)))?;
         spec.url = base.to_string();
         if !valid_slug(&spec.channel) {
-            return Err(invalid("that isn't a channel id"));
+            return Err(invalid(text!("that isn't a channel id")));
         }
         if !(5..=7 * 24 * 60).contains(&spec.interval_minutes) {
-            return Err(invalid("check every 5 minutes to 7 days"));
+            return Err(invalid(text!("check every 5 minutes to 7 days")));
         }
         if let Some(t) = &spec.token
             && (t.trim().is_empty() || t.len() > 500)
         {
-            return Err(invalid("that isn't an API token"));
+            return Err(invalid(text!("that isn't an API token")));
         }
         if let Some(k) = &spec.publisher_key {
             let raw = B64
                 .decode(k.trim())
-                .map_err(|_| invalid("the publisher key is base64 (32 bytes)"))?;
+                .map_err(|_| invalid(text!("the publisher key is base64 (32 bytes)")))?;
             if raw.len() != 32 {
-                return Err(invalid("the publisher key is 32 bytes, base64"));
+                return Err(invalid(text!("the publisher key is 32 bytes, base64")));
             }
             spec.publisher_key = Some(B64.encode(raw));
         }
@@ -423,7 +441,7 @@ impl Core {
                 apitorrent_client::trust::verifier(&Trust::PrivateCa {
                     ca_pem: ca_pem.clone(),
                 })
-                .map_err(|e| invalid(e.to_string()))?;
+                .map_err(|e| invalid(Text::from(e)))?;
             }
             SubscriptionTrust::Pinned { pin } => {
                 let full = if let Ok(h) = SpkiHash::parse(pin) {
@@ -434,14 +452,15 @@ impl Core {
                         // if the code names it.
                         let probe = apitorrent_client::probe(&spec.url, &Trust::Os)
                             .await
-                            .map_err(|e| invalid(e.to_string()))?;
-                        let presented = probe
-                            .presented
-                            .ok_or_else(|| invalid("the publisher didn't present a certificate"))?;
+                            .map_err(|e| invalid(Text::from(e)))?;
+                        let presented = probe.presented.ok_or_else(|| {
+                            invalid(text!("the publisher didn't present a certificate"))
+                        })?;
                         if !presented.matches_code(pin) {
-                            return Err(invalid(format!(
+                            return Err(invalid(text!(
                                 "the publisher's key ({presented}) doesn't match that pairing \
-                                 code"
+                                 code",
+                                presented = presented.to_string()
                             )));
                         }
                         presented
@@ -483,8 +502,9 @@ impl Core {
             })
             .await?;
         if !saved {
-            return Err(invalid(format!(
-                "at most {MAX_SUBSCRIPTIONS} subscriptions"
+            return Err(invalid(text!(
+                "at most {most} subscriptions",
+                most = MAX_SUBSCRIPTIONS
             )));
         }
         self.auto().poll_wake.notify_one();
@@ -614,7 +634,7 @@ impl Core {
     }
 
     /// Fetch, verify and store one subscription's feed.
-    async fn fetch_subscription(&self, row: &SubscriptionRow) -> Result<Polled, String> {
+    async fn fetch_subscription(&self, row: &SubscriptionRow) -> Result<Polled, Text> {
         let spec = &row.spec;
         let trust = match &spec.trust {
             SubscriptionTrust::Os => Trust::Os,
@@ -622,11 +642,11 @@ impl Core {
                 ca_pem: ca_pem.clone(),
             },
             SubscriptionTrust::Pinned { pin } => Trust::Pinned {
-                spki_sha256: SpkiHash::parse(pin).map_err(|e| e.to_string())?,
+                spki_sha256: SpkiHash::parse(pin).map_err(Text::from)?,
             },
         };
         let remote = Remote::new(&spec.url, &trust, row.token.clone().map(Token::new))
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::from)?;
         let resp = remote
             .request(
                 "GET",
@@ -635,7 +655,7 @@ impl Core {
                 None,
             )
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::from)?;
         if resp.status != 200 {
             let why = serde_json::from_slice::<ApiError>(&resp.body).map_or_else(
                 |_| {
@@ -644,25 +664,31 @@ impl Core {
                         .take(200)
                         .collect()
                 },
-                |e| e.message,
+                |e| e.message.to_string(),
             );
-            return Err(format!("the publisher answered {}: {why}", resp.status));
+            return Err(text!(
+                "the publisher answered {status}: {why}",
+                status = resp.status,
+                why
+            ));
         }
         let feed: SignedChannel = serde_json::from_slice(&resp.body)
-            .map_err(|e| format!("the publisher's answer isn't a channel feed: {e}"))?;
+            .map_err(|e| text!("the publisher's answer isn't a channel feed"; e))?;
         let (doc, key) =
-            channel::verify(&feed, row.publisher_key.as_deref()).map_err(|e| e.to_string())?;
+            channel::verify(&feed, row.publisher_key.as_deref()).map_err(Text::from)?;
         if doc.channel != spec.channel {
-            return Err(format!(
-                "the feed is for channel `{}`, not `{}`",
-                doc.channel, spec.channel
+            return Err(text!(
+                "the feed is for channel `{channel}`, not `{asked}`",
+                channel = doc.channel,
+                asked = spec.channel
             ));
         }
         match row.revision {
             Some(r) if doc.revision < r => {
-                return Err(format!(
-                    "the feed's revision went backwards ({} after {r}); refused",
-                    doc.revision
+                return Err(text!(
+                    "the feed's revision went backwards ({revision} after {before}); refused",
+                    revision = doc.revision,
+                    before = r
                 ));
             }
             Some(r) if doc.revision == r => return Ok(Polled::Unchanged),
@@ -679,7 +705,7 @@ impl Core {
         if !candidates.is_empty() {
             self.store_candidates(row.space, &subscription_source(&row.id), candidates)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| Text::of(&e))?;
         }
         Ok(Polled::Accepted {
             revision: doc.revision,
@@ -699,23 +725,26 @@ enum Polled {
 }
 
 /// A channel entry as a candidate. Its `.torrent`, if any, must be the torrent it names.
-fn entry_candidate(e: ChannelEntry) -> Result<(ReleaseCandidate, Option<Vec<u8>>), String> {
+fn entry_candidate(e: ChannelEntry) -> Result<(ReleaseCandidate, Option<Vec<u8>>), Text> {
     let metainfo = match &e.torrent {
         Some(b64) => {
             let bytes = B64
                 .decode(b64.trim())
-                .map_err(|err| format!("{}: bad base64: {err}", e.id))?;
+                .map_err(|err| text!("{id}: bad base64", id = e.id; err))?;
             if bytes.len() > MAX_METAINFO {
-                return Err(format!("{}: the .torrent is too large", e.id));
+                return Err(text!("{id}: the .torrent is too large", id = e.id));
             }
-            let t = Torrent::from_bytes(&bytes).map_err(|err| format!("{}: {err}", e.id))?;
+            let t = Torrent::from_bytes(&bytes).map_err(|err| text!("{id}", id = e.id; err))?;
             let hashes = t.info_hashes();
             let names = [
                 Some(hashes.id_string()),
                 hashes.get_v1().map(|h| h.to_hex()),
             ];
             if !names.iter().flatten().any(|n| *n == e.id) {
-                return Err(format!("{}: the .torrent is a different torrent", e.id));
+                return Err(text!(
+                    "{id}: the .torrent is a different torrent",
+                    id = e.id
+                ));
             }
             Some(bytes)
         }

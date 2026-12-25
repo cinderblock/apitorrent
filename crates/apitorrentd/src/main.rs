@@ -11,6 +11,7 @@ mod removed;
 mod tls;
 mod update;
 
+use apitorrent_text::Text;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -728,7 +729,7 @@ fn programs(on_added: Option<&str>, on_finished: Option<&str>) -> Result<Program
                 program.check().map(|()| program)
             })
             .transpose()
-            .map_err(|e: String| format!("{flag}: {e}"))
+            .map_err(|e: Text| format!("{flag}: {e}"))
     };
     Ok(Programs {
         on_added: program("--on-added", on_added)?,

@@ -10,6 +10,7 @@
 //! [`HANDSHAKE_TIMEOUT`]. ALPN offers `h2` and `http/1.1`. The sync WebSocket works over
 //! both: HTTP/1.1 `Upgrade`, or HTTP/2 extended CONNECT (RFC 8441), which axum enables.
 
+use apitorrent_text::text;
 use std::time::{Duration, SystemTime};
 
 use axum::Json;
@@ -232,7 +233,7 @@ async fn redirect(State(s): State<RedirectState>, req: Request) -> Response {
         return error(
             StatusCode::MISDIRECTED_REQUEST,
             "unknown_host",
-            "this server does not answer to that host name",
+            text!("this server does not answer to that host name"),
         )
         .into_response();
     };

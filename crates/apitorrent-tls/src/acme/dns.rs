@@ -4,6 +4,7 @@
 //! it" are pluggable, so the TLS listener always owns its certificates and keys. No
 //! provider is built in.
 
+use apitorrent_text::Text;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -25,8 +26,17 @@ pub struct TxtRecord {
 
 /// A DNS provider failure, as text for the log and the API.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct DnsError(pub String);
+#[error("{}", self.text())]
+pub struct DnsError(pub Text);
+
+impl DnsError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        self.0.clone()
+    }
+}
+
+apitorrent_text::told!(DnsError);
 
 /// Publishes and removes the TXT records of DNS-01 challenges.
 ///
