@@ -90,6 +90,7 @@ interface CellOpts {
   rivals?: Peer[];
   seederSlots?: number;
   utpToTcp?: boolean;
+  utpAckEvery?: 1 | 2 | 4;
   cores?: 1 | 4;
   memory?: string;
   rounds: number;
@@ -103,12 +104,14 @@ function cell(client: ClientId, o: CellOpts): Cell {
     transport: o.transport ?? 'default',
     encryption: o.encryption ?? (o.tier === 'ootb' ? 'default' : 'off'),
     ...(o.utpToTcp === undefined ? {} : { utpToTcp: o.utpToTcp }),
+    ...(o.utpAckEvery === undefined ? {} : { utpAckEvery: o.utpAckEvery }),
   };
   const refs = [...new Set(o.peers.map(p => p.client))].join('+');
   const parts = [
     o.scenario, o.tier, `${cfg.transport}`, `enc-${cfg.encryption}`, o.fixture, o.profile, o.storage,
     `peers-${refs}`, `cpu${o.cores ?? 4}`, o.memory ? `mem${o.memory}` : '',
-    o.utpToTcp === undefined ? '' : `to-tcp-${o.utpToTcp ? 'on' : 'off'}`, client,
+    o.utpToTcp === undefined ? '' : `to-tcp-${o.utpToTcp ? 'on' : 'off'}`,
+    o.utpAckEvery === undefined ? '' : `ack-${o.utpAckEvery}`, client,
   ].filter(Boolean);
   return {
     id: parts.join('/'),
@@ -272,13 +275,16 @@ const toTcp = (o: Pick<CellOpts, 'scenario' | 'profile' | 'peers' | 'rounds'> & 
 
 const toTcp1 = () => toTcp({ scenario: 'T1', profile: 'P1', peers: [ref('transmission', 'P1')], rounds: 5 });
 
-/** What uTP downloads cost in CPU, against TCP (plans/adaptive-transport.md, step 8). To RAM. */
+/**
+ * What uTP downloads cost in CPU, against TCP (plans/adaptive-transport.md, steps 8 and 12), and
+ * with an acknowledgement for every 1, 2, or 4 packets. To RAM.
+ */
 const utpCpu = () =>
   (['qbittorrent', 'transmission'] as const).flatMap(seeder =>
-    (['utp', 'tcp'] as const).map(transport =>
+    ([1, 2, 4, undefined] as const).map(utpAckEvery =>
       cell('apitorrent', {
-        scenario: 'CPU', kind: 'download', tier: 'equalized', transport, fixture: 'single-4g',
-        profile: 'P1', storage: 'tmpfs', peers: [ref(seeder, 'P1')], rounds: 2,
+        scenario: 'CPU', kind: 'download', tier: 'equalized', transport: utpAckEvery ? 'utp' : 'tcp',
+        utpAckEvery, fixture: 'single-4g', profile: 'P1', storage: 'tmpfs', peers: [ref(seeder, 'P1')], rounds: 2,
       }),
     ),
   );

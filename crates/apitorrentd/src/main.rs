@@ -188,6 +188,10 @@ struct Args {
     #[arg(long, hide = true)]
     utp_to_tcp: bool,
 
+    /// Acknowledge every this many uTP data packets. Hidden, for the same reason.
+    #[arg(long, hide = true, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=4))]
+    utp_ack_every: u32,
+
     /// Encryption for peer connections, until it is changed in the settings (which then
     /// take precedence).
     #[arg(
@@ -362,6 +366,7 @@ fn session(args: &Args, data_dir: &Path) -> Result<SessionConfig, String> {
         utp: !args.no_utp,
         prefer_utp: !args.prefer_tcp,
         utp_to_tcp: args.utp_to_tcp,
+        utp_ack_every: args.utp_ack_every,
         encryption: args.encryption.into(),
         ..SessionConfig::default()
     };
@@ -759,6 +764,21 @@ mod tests {
         );
         assert!(api(&["--api", "localhost:8742"]).is_err());
         assert!(api(&["--api", ""]).is_err());
+    }
+
+    #[test]
+    fn fewer_utp_acknowledgements_are_off_and_hidden() {
+        use clap::CommandFactory;
+
+        let every = |args: &[&str]| {
+            Args::try_parse_from([&["apitorrentd"], args].concat()).map(|a| a.utp_ack_every)
+        };
+        assert_eq!(every(&[]).unwrap(), 1);
+        assert_eq!(every(&["--utp-ack-every", "4"]).unwrap(), 4);
+        assert!(every(&["--utp-ack-every", "0"]).is_err());
+        assert!(every(&["--utp-ack-every", "5"]).is_err());
+        let help = Args::command().render_long_help().to_string();
+        assert!(!help.contains("--utp-ack-every"));
     }
 
     #[test]

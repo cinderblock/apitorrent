@@ -89,6 +89,9 @@ pub struct SessionConfig {
     /// Move a download from uTP to TCP when a window seems to hold it back while the link has
     /// room. Off: it hasn't been measured with other clients yet.
     pub utp_to_tcp: bool,
+    /// Acknowledge every this many uTP data packets ([`apitorrent_utp::Config::ack_every`]). 1:
+    /// more hasn't been measured with other clients yet.
+    pub utp_ack_every: u32,
     /// How long an outgoing uTP connection keeps retrying its SYN before the dialer falls
     /// back to TCP. The default, 5 s, is three tries with uTP's 1 s initial timeout
     /// doubling.
@@ -138,6 +141,7 @@ impl Default for SessionConfig {
             utp: true,
             prefer_utp: true,
             utp_to_tcp: false,
+            utp_ack_every: 1,
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,
@@ -1729,6 +1733,7 @@ fn try_bind_peer_port(
     if config.utp {
         let utp_config = apitorrent_utp::Config {
             connect_timeout: config.utp_connect_timeout,
+            ack_every: config.utp_ack_every,
             ..apitorrent_utp::Config::default()
         };
         for listener in &tcp {

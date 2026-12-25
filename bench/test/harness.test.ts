@@ -224,6 +224,27 @@ describe('moving to TCP', () => {
   });
 });
 
+describe('uTP acknowledgements', () => {
+  const cells = suiteCells('utp-cpu');
+  test('each seeder gets every rate over uTP, and TCP', () => {
+    for (const seeder of ['qbittorrent', 'transmission']) {
+      const of = cells.filter(c => c.peers[0]!.client === seeder);
+      expect(of.map(c => [c.cfg.transport, c.cfg.utpAckEvery])).toEqual([['utp', 1], ['utp', 2], ['utp', 4], ['tcp', undefined]]);
+      const same = (c: (typeof cells)[number]) => ({ ...c, id: '', cfg: { ...c.cfg, transport: '', utpAckEvery: undefined } });
+      for (const c of of) expect(same(c)).toEqual(same(of[0]!));
+    }
+  });
+  test('the rate goes to apitorrent, and only in these cells', async () => {
+    const cmd = async (c: (typeof cells)[number]) => (await CLIENTS.apitorrent.prepare('', c.cfg, 'x')).cmd!.join(' ');
+    expect(await cmd(cells[2]!)).toContain('--utp-ack-every 4');
+    expect(cells[2]!.id).toContain('/ack-4/');
+    expect(await cmd(cells[3]!)).not.toContain('--utp-ack-every');
+    for (const suite of ['night1', 'night2', 'night3', 'night4', 'to-tcp-1']) {
+      for (const c of suiteCells(suite)) expect([c.cfg.utpAckEvery, c.id.includes('/ack-')]).toEqual([undefined, false]);
+    }
+  });
+});
+
 describe('images', () => {
   test('every image resolves its build args from versions.json', () => {
     const v = loadVersions();

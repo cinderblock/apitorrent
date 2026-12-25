@@ -30,6 +30,12 @@ const MAX_REORDER: u16 = 4096;
 /// Duplicate ACKs, or later packets selectively acked, that mark a packet lost.
 const DUP_ACK_THRESHOLD: u32 = 3;
 
+/// How long an acknowledgement may wait for more packets, when [`Config::ack_every`] is over 1:
+/// an eighth of the round trip, within these limits. Senders wait at least 500 ms before
+/// they send again, so this never makes a packet look lost.
+const MIN_ACK_DELAY: Duration = Duration::from_millis(1);
+const MAX_ACK_DELAY: Duration = Duration::from_millis(10);
+
 /// Why a connection ended badly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum ConnError {
@@ -144,7 +150,12 @@ pub struct Connection {
     reorder_bytes: usize,
     peer_fin: Option<u16>,
     eof: bool,
+    /// Acknowledge now.
     ack_needed: bool,
+    /// Data packets that arrived in order since our last acknowledgement.
+    unacked: u32,
+    /// When those must be acknowledged, however few they are.
+    ack_deadline: Option<Instant>,
     last_adv_wnd: usize,
     reply_micro: u32,
 
@@ -217,6 +228,8 @@ impl Connection {
             peer_fin: None,
             eof: false,
             ack_needed: false,
+            unacked: 0,
+            ack_deadline: None,
             reply_micro: 0,
             rto_deadline: None,
             connect_deadline: None,
@@ -538,7 +551,7 @@ impl Connection {
         }
 
         match h.ty {
-            PacketType::Data => self.on_data(h.seq_nr, pkt.payload),
+            PacketType::Data => self.on_data(now, h.seq_nr, pkt.payload),
             PacketType::Fin => self.on_fin(h.seq_nr),
             _ => {}
         }
@@ -666,8 +679,26 @@ impl Connection {
         true
     }
 
-    fn on_data(&mut self, seq_nr: u16, payload: &[u8]) {
-        self.ack_needed = true;
+    fn on_data(&mut self, now: Instant, seq_nr: u16, payload: &[u8]) {
+        let gap = !self.reorder.is_empty();
+        let before = self.ack_nr;
+        self.take_data(seq_nr, payload);
+        // Only the plain next packet may wait for more. Anything else tells the sender about a
+        // loss, a repair, or an acknowledgement that didn't reach it.
+        if gap || self.eof || self.ack_nr != before.wrapping_add(1) {
+            self.ack_needed = true;
+            return;
+        }
+        self.unacked += 1;
+        if self.unacked >= self.cfg.ack_every {
+            self.ack_needed = true;
+        } else if self.ack_deadline.is_none() {
+            let wait = self.rtt.srtt().map_or(MAX_ACK_DELAY, |t| t / 8);
+            self.ack_deadline = Some(now + wait.clamp(MIN_ACK_DELAY, MAX_ACK_DELAY));
+        }
+    }
+
+    fn take_data(&mut self, seq_nr: u16, payload: &[u8]) {
         if payload.is_empty() {
             return;
         }
@@ -678,7 +709,7 @@ impl Connection {
         }
         let next = self.ack_nr.wrapping_add(1);
         let Some(ahead) = seq::distance(next, seq_nr) else {
-            return; // a duplicate: the ACK queued above answers it
+            return; // a duplicate
         };
         if ahead >= MAX_REORDER
             || self.reorder.contains_key(&seq_nr)
@@ -775,10 +806,15 @@ impl Connection {
         }
         let keepalive =
             (self.state == State::Connected).then(|| self.last_send + self.cfg.keepalive);
-        [self.rto_deadline, self.connect_deadline, keepalive]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            self.rto_deadline,
+            self.connect_deadline,
+            self.ack_deadline,
+            keepalive,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// Run the timers that are due.
@@ -831,6 +867,10 @@ impl Connection {
                 self.recovery_end = None;
                 self.rto_deadline = Some(now + self.rtt.rto());
             }
+        }
+        if self.ack_deadline.is_some_and(|d| now >= d) {
+            self.ack_deadline = None;
+            self.ack_needed = true;
         }
         if self.state == State::Connected && now >= self.last_send + self.cfg.keepalive {
             self.ack_needed = true;
@@ -969,13 +1009,20 @@ impl Connection {
         self.after_send(now);
         // A data packet carries our ACK, unless out-of-order data needs a SACK.
         if self.reorder.is_empty() {
-            self.ack_needed = false;
+            self.acknowledged();
         }
         out
     }
 
-    fn send_state(&mut self, now: Instant) -> Vec<u8> {
+    /// A packet that acknowledges everything so far is going out.
+    fn acknowledged(&mut self) {
         self.ack_needed = false;
+        self.unacked = 0;
+        self.ack_deadline = None;
+    }
+
+    fn send_state(&mut self, now: Instant) -> Vec<u8> {
+        self.acknowledged();
         let h = self.header(PacketType::State, self.seq_nr, now);
         let sack = self.build_sack();
         let mut out = Vec::with_capacity(HEADER_LEN + 34);

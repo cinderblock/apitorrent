@@ -35,6 +35,7 @@ function flags(cfg: ClientConfig, host: string): string[] {
     if (cfg.encryption === 'required') f.push('--encryption', 'required');
   }
   if (cfg.utpToTcp) f.push('--utp-to-tcp');
+  if (cfg.utpAckEvery !== undefined) f.push('--utp-ack-every', `${cfg.utpAckEvery}`);
   return f;
 }
 

@@ -21,6 +21,8 @@ export interface ClientConfig {
   encryption: Encryption;
   /** apitorrent: move downloads from uTP to TCP or not, and log what it decides (plans/adaptive-transport.md). */
   utpToTcp?: boolean;
+  /** apitorrent: acknowledge every this many uTP packets (plans/adaptive-transport.md). */
+  utpAckEvery?: 1 | 2 | 4;
   /** Transmission as a reference: upload slots per torrent, instead of the equalized ones. */
   uploadSlots?: number;
 }

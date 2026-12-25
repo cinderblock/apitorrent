@@ -130,9 +130,10 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
 - [x] 10. Idea 1, one more try: log why a moved peer closes, find out in Transmission's source what it waits
       for, and fix the handover, with loopback tests (see "The handover, from the source").
-- [ ] 11. Fewer acknowledgements: every 2nd, 4th, or 8th packet, set by a hidden option, with simulator tests.
-      **Next.**
-- [ ] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with each acknowledgement rate.
+- [x] 11. Fewer acknowledgements: every 2nd or 4th packet, set by a hidden option, with simulator tests. Every
+      8th was tried and left out (see "Fewer acknowledgements, from the source").
+- [ ] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with an acknowledgement for every 1, 2, and 4
+      packets. **Next.**
 
 ## The run
 
@@ -264,6 +265,48 @@ that. So this is an estimate from totals, not a profile:
 driver means to answer several packets at once ("so ACKs coalesce" in `socket.rs`), but they reach it one at a
 time, so there is rarely anything to combine. Sending is the dearest of these calls, so this is the
 larger saving, and it needs no new crate (steps 11 and 12).
+
+## Fewer acknowledgements, from the source
+
+Read on 2026-12-25 in the versions the benchmark builds: libutp in Transmission 4.1.4
+(`third-party/libutp/utp_internal.cpp`) and libtorrent 2.0.16 (`src/utp_stream.cpp`).
+
+**Neither counts acknowledgements to grow its window. Both count bytes**, in slow start too:
+
+- libutp, `apply_ccontrol`: the gain is `bytes_acked / max_window` of 3,000 bytes per round trip, and in slow
+  start of one packet per round trip if that is more. The new window is cut to whole bytes at each
+  acknowledgement, so many small gains lose more than a few big ones: fewer acknowledgements can only help.
+- libtorrent, `do_ledbat`: slow start adds `acked_bytes`, and after that the gain is `acked_bytes / in_flight`
+  of 3,000 bytes per round trip.
+
+**Delay samples**: one per packet from us, so fewer. Both use the lowest of the last three (libutp
+`CUR_DELAY_SIZE`, libtorrent `m_delay_sample_hist`), and we use the last four when we send. With every 8th
+packet, three samples span 24 packets instead of 3: 0.7 ms at 50 MB/s, 34 ms at 1 MB/s. We measure the delay
+when a packet arrives, so waiting to answer doesn't add to it.
+
+**Loss**: both count a duplicate only when a STATE packet names the same `ack_nr` as before, and three make a
+loss (`duplicate_ack` in `utp_process_incoming`, `m_duplicate_acks` in `incoming_packet`). Three later packets
+in a selective acknowledgement do the same (`selective_ack`, `parse_sack`). We answer each packet after a gap at
+once, so the sender hears of a loss after as many packets as before.
+
+**What it does (step 11)**: `ack_every` in the uTP `Config`, set by the hidden `apitorrentd --utp-ack-every`,
+1 to 4, and 1 by default. The last packets of a burst are acknowledged after an eighth of the round trip,
+at least 1 ms and at most 10 ms.
+
+**In the simulator** (`tests/sim.rs`), against acknowledging every packet:
+
+| Every | Rate without loss | With 0.1%, 1%, and 5% loss | Mean delay in a full queue, 2 MB/s | Share against a Reno flow, 5 MB/s |
+| --- | --- | --- | --- | --- |
+| 1 | | | 90.8 ms | 3.3% |
+| 2 | same | -0.1%, -2.0%, -0.4% | 92.9 ms | 2.6% |
+| 4 | same | 0.0%, -2.7%, -3.1% | 93.6 ms | 3.4% |
+| 8 | up to 0.9% less | -2.7%, -4.1%, -5.1% | 93.8 ms | 3.4% |
+
+The limits were set before the run: 2% slower without loss, 5% slower with it, 5 ms more mean delay, and 3
+points more share. **Every 8th fails the loss limit, just, so it is left out of step 12**, the option, and the tests.
+Its trend is the same at every loss rate. Likely cause, not traced: after losses the window is often under 8
+packets, so each round trip waits for the timer. The sender in these tests is ours, not libutp or libtorrent, so
+only step 12 shows what those do.
 
 ## Findings
 
