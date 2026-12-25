@@ -3,6 +3,7 @@
 //! Subscribers pin the key a channel is signed with, and refuse a revision that goes back. So the
 //! key is in the backup too, and a restored channel's revision is ahead of any it can have had.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 
 use apitorrent_types::automation::{ChannelSpec, SubscriptionSpec};
@@ -72,14 +73,14 @@ fn name(spec: &Value, id: &str) -> String {
     spec["name"].as_str().unwrap_or(id).to_owned()
 }
 
-fn read<T: serde::de::DeserializeOwned>(spec: &Value) -> Result<T, String> {
-    serde_json::from_value(spec.clone()).map_err(|e| format!("this version can't read it: {e}"))
+fn read<T: serde::de::DeserializeOwned>(spec: &Value) -> Result<T, Text> {
+    serde_json::from_value(spec.clone()).map_err(|e| text!("this version can't read it"; e))
 }
 
 /// The space here that something goes to.
-fn space_here(ids: &HashMap<SpaceId, SpaceId>, space: SpaceId) -> Result<SpaceId, String> {
+fn space_here(ids: &HashMap<SpaceId, SpaceId>, space: SpaceId) -> Result<SpaceId, Text> {
     let here = ids.get(&space).copied();
-    here.ok_or_else(|| "its space isn't here".to_owned())
+    here.ok_or_else(|| text!("its space isn't here"))
 }
 
 impl SavedChannels {
@@ -154,7 +155,7 @@ impl Core {
         {
             out.problem(
                 "Channels".into(),
-                format!("their key can't be used: {}", why(&e)),
+                text!("their key can't be used: {why}", why = why(&e)),
             );
         }
         let same_key = self.channel_public_key() == saved.public_key;
@@ -167,12 +168,12 @@ impl Core {
             }
             let added = async {
                 if !valid_slug(&c.id) {
-                    return Err("apitorrent didn't write it".into());
+                    return Err(text!("apitorrent didn't write it"));
                 }
                 let (space, spec) = (space_here(spaces, c.space)?, read::<ChannelSpec>(&c.spec)?);
                 Self::check_channel(&spec).map_err(|e| why(&e))?;
                 if here.len() >= MAX_CHANNELS {
-                    return Err(format!("at most {MAX_CHANNELS} channels"));
+                    return Err(text!("at most {most} channels", most = MAX_CHANNELS));
                 }
                 if dry {
                     return Ok(());
@@ -193,9 +194,11 @@ impl Core {
                     here.push(c.id.clone());
                     out.added += 1;
                     if !same_key {
-                        let why = "it is signed with another key here, so its subscribers have \
-                                   to subscribe again";
-                        out.problem(name(&c.spec, &c.id), why.into());
+                        let why = text!(
+                            "it is signed with another key here, so its subscribers have \
+                                   to subscribe again"
+                        );
+                        out.problem(name(&c.spec, &c.id), why);
                     }
                 }
                 Err(why) => out.problem(name(&c.spec, &c.id), why),
@@ -205,8 +208,8 @@ impl Core {
     }
 
     async fn use_channel_key(&self, key: &str) -> Result<(), CoreError> {
-        let invalid = |e: String| CoreError::InvalidRequest(e);
-        let der = B64.decode(key).map_err(|e| invalid(e.to_string()))?;
+        let invalid = |e: Text| CoreError::InvalidRequest(e);
+        let der = B64.decode(key).map_err(|e| invalid(Text::raw(e)))?;
         let key = ChannelKey::from_pkcs8(&der).map_err(invalid)?;
         let file = self.auto().key_file.clone();
         tokio::task::spawn_blocking(move || write_private(&file, &der))
@@ -235,12 +238,15 @@ impl Core {
             let added = async {
                 let known = s.id.len() == 16 && s.id.bytes().all(|b| b.is_ascii_hexdigit());
                 if !known {
-                    return Err("apitorrent didn't write it".into());
+                    return Err(text!("apitorrent didn't write it"));
                 }
                 let mut spec = read::<SubscriptionSpec>(&s.spec)?;
                 let space = space_here(spaces, s.space)?;
                 if here.len() >= MAX_SUBSCRIPTIONS {
-                    return Err(format!("at most {MAX_SUBSCRIPTIONS} subscriptions"));
+                    return Err(text!(
+                        "at most {most} subscriptions",
+                        most = MAX_SUBSCRIPTIONS
+                    ));
                 }
                 if dry {
                     return Ok(false);
@@ -274,9 +280,11 @@ impl Core {
                     here.push(s.id.clone());
                     out.added += 1;
                     if without_token {
-                        let why = "it is off, because its API token isn't in the backup. Enter \
-                                   the token, and turn it on";
-                        out.problem(name(&s.spec, &s.id), why.into());
+                        let why = text!(
+                            "it is off, because its API token isn't in the backup. Enter \
+                                   the token, and turn it on"
+                        );
+                        out.problem(name(&s.spec, &s.id), why);
                     }
                 }
                 Err(why) => out.problem(name(&s.spec, &s.id), why),

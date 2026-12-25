@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api, createdTorrentPath } from "../api/client";
 import type { CreatedTorrent } from "../api/generated/CreatedTorrent";
 import type { Job } from "../api/generated/Job";
@@ -128,7 +129,7 @@ export function CreateTorrent({
           <p className="hint muted">
             <Trans>This runs on the server: close this and keep working. Its progress stays in the corner of the page.</Trans>
           </p>
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{said(error)}</p>}
           <div className="actions">
             <button type="button" className="actions-start" disabled={busy} onClick={() => void cancel()}>
               {tracked.job.kind === "pack" ? tr`Cancel` : tr`Cancel hashing`}
@@ -157,7 +158,7 @@ export function CreateTorrent({
         />
       ) : packJob ? (
         <>
-          <p className={failed ? "error-text" : undefined}>{jobSummary(tracked.job)}</p>
+          <p className={failed ? "error-text" : undefined}>{said(jobSummary(tracked.job))}</p>
           <div className="actions">
             <button type="button" className="primary" onClick={onClose}>
               <Trans>Close</Trans>
@@ -243,7 +244,7 @@ export function CreateForm({
 
       {(error ?? problem) && (
         <p className="error-text" role="alert">
-          {error ?? problem}
+          {said(error ?? problem)}
         </p>
       )}
       <div className="actions">
@@ -318,7 +319,7 @@ export function CreatedView({
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <div className="actions">

@@ -10,6 +10,7 @@
 //!
 //! Importing twice is safe: torrents the space already has are left alone and listed.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,7 @@ pub struct PlannedTorrent {
     pub seed: SeedState,
     pub label: Option<String>,
     /// Options set there that don't carry over.
-    pub not_carried: Vec<String>,
+    pub not_carried: Vec<Text>,
     /// Only a `.torrent` file left in the client's folder (see
     /// [`apitorrent_import::ClientTorrent::leftover`]): imported paused, with nothing to
     /// take over.
@@ -253,17 +254,18 @@ pub fn encryption_policy(e: ClientEncryption) -> apitorrent_types::EncryptionPol
 }
 
 /// How [`encryption_policy`] maps it, when that isn't one to one.
-fn encryption_note(client: ClientKind, e: ClientEncryption) -> Option<String> {
+fn encryption_note(client: ClientKind, e: ClientEncryption) -> Option<Text> {
     let name = |p: u8| match p {
-        FORCED => "forced",
-        DISABLED => "disabled",
-        _ => "enabled",
+        FORCED => text!("forced"),
+        DISABLED => text!("disabled"),
+        _ => text!("enabled"),
     };
     (e.in_policy != e.out_policy).then(|| {
-        format!(
-            "{client} has incoming {} and outgoing {}; apitorrent has one setting for both",
-            name(e.in_policy),
-            name(e.out_policy)
+        text!(
+            "{client} has separate settings for incoming ({incoming}) and outgoing ({outgoing}) encryption; apitorrent has one for both",
+            client,
+            incoming = name(e.in_policy),
+            outgoing = name(e.out_policy)
         )
     })
 }
@@ -380,7 +382,7 @@ fn file_options(
     d: &apitorrent_import::ClientTorrent,
     torrent: &Torrent,
     t: &Target<'_>,
-    not_carried: &mut Vec<String>,
+    not_carried: &mut Vec<Text>,
 ) -> crate::files::FileOptions {
     use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen};
     let o = t.options;
@@ -391,13 +393,15 @@ fn file_options(
         let to = import::remap(to, t.map);
         let path = Path::new(&to);
         if !path.is_absolute() {
-            not_carried.push(format!(
-                "move completed downloads to {to} (not a full path)"
+            not_carried.push(text!(
+                "move completed downloads to {to} (not a full path)",
+                to
             ));
         } else if root_of(t.roots, path).is_none() {
-            not_carried.push(format!(
-                "move completed downloads to {to} (outside space {}'s storage roots)",
-                t.slug
+            not_carried.push(text!(
+                "move completed downloads to {to} (outside space {space}'s storage roots)",
+                to,
+                space = t.slug
             ));
         } else {
             out.move_completed = Some(MoveCompleted {
@@ -466,7 +470,7 @@ pub struct Summary {
     /// A `.torrent` file left in the client's folder that it doesn't list.
     pub leftover: bool,
     /// Why it can't be read.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// What else it has that an import may carry over.
     pub details: Details,
 }
@@ -497,7 +501,7 @@ pub struct Details {
     pub sequential: bool,
     pub first_last: bool,
     pub super_seed: bool,
-    pub not_carried: Vec<String>,
+    pub not_carried: Vec<Text>,
 }
 
 /// Tracker tiers without empty tiers or blank URLs, for comparing.
@@ -668,7 +672,7 @@ pub fn files_problems(
     state: &ClientState,
     map: &[(String, String)],
     download_dir: &Path,
-) -> std::collections::HashMap<String, String> {
+) -> std::collections::HashMap<String, Text> {
     let target = Target {
         space: apitorrent_types::spaces::DEFAULT_SPACE,
         slug: "",
@@ -697,7 +701,7 @@ pub fn files_problems(
         .iter()
         .filter_map(|t| {
             let why = match elsewhere.get(&t.client_id) {
-                Some(there) => format!("{there} isn't a folder on this server"),
+                Some(there) => text!("{folder} isn't a folder on this server", folder = there),
                 None => files_problem(t)?,
             };
             Some((t.row.id.clone(), why))
@@ -705,7 +709,7 @@ pub fn files_problems(
         .collect()
 }
 
-fn files_problem(t: &PlannedTorrent) -> Option<String> {
+fn files_problem(t: &PlannedTorrent) -> Option<Text> {
     let have = t.have.as_ref().filter(|h| !h.none_set())?;
     let layout = apitorrent_engine::layout::Layout::from_info(&t.torrent.info);
     let wanted = |file: usize| {
@@ -752,11 +756,11 @@ fn files_problem(t: &PlannedTorrent) -> Option<String> {
                 if checked == missing
                     && let Err(e) = std::fs::File::open(at)
                 {
-                    return Some(format!("can't read {}: {e}", at.display()));
+                    return Some(text!("can't read {path}", path = at.display(); e));
                 }
             }
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Some(format!("can't read {}: {e}", at.display()));
+                return Some(text!("can't read {path}", path = at.display(); e));
             }
             _ => missing += 1,
         }
@@ -766,10 +770,13 @@ fn files_problem(t: &PlannedTorrent) -> Option<String> {
     if missing == 0 {
         None
     } else if missing == checked {
-        Some(format!("its files aren't in {dir}"))
+        Some(text!("its files aren't in {dir}", dir))
     } else {
-        Some(format!(
-            "{missing} of its {checked} files are missing from {dir}, or are smaller than expected"
+        Some(text!(
+            "{missing} of its {checked} files are missing from {dir}, or are smaller than expected",
+            missing,
+            checked,
+            dir
         ))
     }
 }
@@ -878,11 +885,11 @@ pub fn suggested_slug(client: ClientKind, config_dir: &Path) -> String {
 }
 
 /// Why a torrent with no magnet link to go by can't be imported.
-fn unreadable(d: &apitorrent_import::ClientTorrent, e: &dyn std::fmt::Display) -> String {
+fn unreadable(d: &apitorrent_import::ClientTorrent, e: &dyn std::fmt::Display) -> Text {
     if d.torrent.is_empty() && d.magnet.is_none() {
-        "it has neither a .torrent file nor a magnet link there".to_owned()
+        text!("it has neither a .torrent file nor a magnet link there")
     } else {
-        format!("unreadable .torrent: {e}")
+        text!("unreadable .torrent"; e)
     }
 }
 
@@ -931,7 +938,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     Err(e) => {
                         out.skipped.push(ImportSkip {
                             name: d.id.clone(),
-                            reason: format!("no metadata, and its magnet link doesn't parse: {e}"),
+                            reason: text!("no metadata, and its magnet link doesn't parse"; e),
                         });
                         continue;
                     }
@@ -951,10 +958,10 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                 if root_of(t.roots, &save).is_none() {
                     out.skipped.push(ImportSkip {
                         name,
-                        reason: format!(
-                            "{} is outside space {}'s storage roots",
-                            save.display(),
-                            t.slug
+                        reason: text!(
+                            "{folder} is outside space {space}'s storage roots",
+                            folder = save.display(),
+                            space = t.slug
                         ),
                     });
                     continue;
@@ -1017,10 +1024,10 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
         if root_of(t.roots, &save_path).is_none() {
             out.skipped.push(ImportSkip {
                 name,
-                reason: format!(
-                    "{} is outside space {}'s storage roots",
-                    save_path.display(),
-                    t.slug
+                reason: text!(
+                    "{folder} is outside space {space}'s storage roots",
+                    folder = save_path.display(),
+                    space = t.slug
                 ),
             });
             continue;
@@ -1066,7 +1073,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             .filter(|c| match crate::certificates::read(c) {
                 Ok(_) => true,
                 Err(e) => {
-                    not_carried.push(format!("its SSL certificate ({e})"));
+                    not_carried.push(text!("its SSL certificate"; e));
                     false
                 }
             });
@@ -1187,7 +1194,7 @@ pub fn write(
             }
             Err(e) => failed.push(ImportSkip {
                 name: t.name.clone(),
-                reason: e.to_string(),
+                reason: Text::raw(e),
             }),
         }
     }
@@ -1199,7 +1206,7 @@ pub fn write(
             }
             Err(e) => failed.push(ImportSkip {
                 name: m.name.clone(),
-                reason: e.to_string(),
+                reason: Text::raw(e),
             }),
         }
     }
@@ -1282,7 +1289,7 @@ pub async fn take_over_running(
     plan: &mut Plan,
     origin: &ImportOrigin,
     login: Option<&apitorrent_types::ClientLogin>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<Text>,
 ) -> Option<Stopped> {
     let running = running_ids(plan);
     if running.is_empty() {
@@ -1307,12 +1314,7 @@ pub async fn take_over_running(
             }
         }
         if !held.is_empty() {
-            warnings.push(format!(
-                "{} magnet link(s) came in paused: {1} is still fetching their metadata. Resume \
-                 them here once {1} has the metadata or is closed.",
-                held.len(),
-                origin.client
-            ));
+            warnings.push(text!("{count, plural, one {# magnet link came in paused: {client} is still fetching its metadata. Resume it here once {client} has the metadata or is closed.} other {# magnet links came in paused: {client} is still fetching their metadata. Resume them here once {client} has the metadata or is closed.}}", count = held.len(), client = origin.client));
         }
         asked.extend(seen.into_iter().filter_map(|(id, runs)| runs.then_some(id)));
         crate::clients::pause(
@@ -1336,10 +1338,11 @@ pub async fn take_over_running(
                     *t.there = There::AskedToStop;
                 }
             }
-            warnings.push(format!(
-                "{e}. Everything was imported paused; resuming a torrent here tries again to \
-                 pause it in {} first.",
-                origin.client
+            warnings.push(text!(
+                "{why}. Everything was imported paused; resuming a torrent here tries again to \
+                 pause it in {client} first.",
+                why = e,
+                client = origin.client
             ));
             None
         }
@@ -1631,7 +1634,7 @@ COUNTS"
     let outside: Vec<&ImportSkip> = plan
         .skipped
         .iter()
-        .filter(|s| s.reason.contains("outside"))
+        .filter(|s| s.reason.to_string().contains("outside"))
         .collect();
     if !outside.is_empty() {
         let _ = writeln!(
@@ -1829,10 +1832,14 @@ COUNTS"
         let _ = writeln!(out, "  {}: {}", t.name, parts.join(", "));
     }
 
-    let notes: Vec<(String, &String)> = plan
+    let notes: Vec<(String, String)> = plan
         .torrents
         .iter()
-        .flat_map(|t| t.not_carried.iter().map(move |n| (t.name.clone(), n)))
+        .flat_map(|t| {
+            t.not_carried
+                .iter()
+                .map(move |n| (t.name.clone(), n.to_string()))
+        })
         .collect();
     let problems = plan.skipped.len() + c.failed.len() + notes.len() + state.label_options.len();
     let _ = writeln!(out, "\nCAN'T IMPORT OR CARRY OVER ({problems})");
@@ -1923,33 +1930,38 @@ pub fn run_offline(
     data_dir: &Path,
     instance_download_dir: &Path,
     req: &OfflineImport,
-) -> Result<String, String> {
+) -> Result<String, Text> {
     use apitorrent_types::spaces::{DEFAULT_SLUG, DEFAULT_SPACE, valid_slug};
     if !valid_slug(&req.space) {
-        return Err(format!(
-            "{:?} isn't a space slug: 1 to 40 lowercase letters, digits and dashes",
-            req.space
+        return Err(text!(
+            "\"{space}\" isn't a space slug: 1 to 40 lowercase letters, digits and dashes",
+            space = req.space
         ));
     }
     let origin = ImportOrigin::here(req.client, req.config_dir.to_string_lossy().into_owned());
     let state = crate::clients::load(&origin)?;
     let db_path = data_dir.join("apitorrent.db");
     let mut db = if req.dry_run {
-        Database::open_read_only(&db_path).map_err(|e| format!("{}: {e}", db_path.display()))?
+        Database::open_read_only(&db_path)
+            .map_err(|e| text!("{db_path}", db_path = db_path.display(); e))?
     } else {
-        std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
-        Some(Database::open(&db_path).map_err(|e| format!("{}: {e}", db_path.display()))?)
+        std::fs::create_dir_all(data_dir)
+            .map_err(|e| text!("{data_dir}", data_dir = data_dir.display(); e))?;
+        Some(
+            Database::open(&db_path)
+                .map_err(|e| text!("{db_path}", db_path = db_path.display(); e))?,
+        )
     };
     let mut warnings = Vec::new();
     if req.dry_run && db.is_none() {
-        warnings.push(format!(
-            "{} doesn't exist yet or is from another version of apitorrent: the report \
+        warnings.push(text!(
+            "{file} doesn't exist yet or is from another version of apitorrent: the report \
              assumes the space is empty",
-            db_path.display()
+            file = db_path.display()
         ));
     }
     let spaces = match &db {
-        Some(db) => db.spaces().map_err(|e| e.to_string())?,
+        Some(db) => db.spaces().map_err(Text::raw)?,
         None => Vec::new(),
     };
     let existing = spaces.iter().find(|s| s.slug == req.space).cloned();
@@ -1973,7 +1985,7 @@ pub fn run_offline(
         (None, false) => match (&db, req.dry_run) {
             (Some(db), false) => db
                 .insert_space(&req.space, &req.space, "", &settings, now_ms())
-                .map_err(|e| format!("could not create space {}: {e}", req.space))?,
+                .map_err(|e| text!("could not create space {space}", space = req.space; e))?,
             // Not created in a dry run; any id will do for the plan.
             _ => SpaceId::MAX,
         },
@@ -1983,15 +1995,14 @@ pub fn run_offline(
         && let Some(db) = &db
     {
         if space_id == DEFAULT_SPACE {
-            let stored = db.meta(crate::SETTINGS_KEY).map_err(|e| e.to_string())?;
+            let stored = db.meta(crate::SETTINGS_KEY).map_err(Text::raw)?;
             let mut s = crate::settings::from_stored(
                 stored.as_deref(),
                 &apitorrent_engine::SessionConfig::default(),
             )?;
             apply_instance_settings(&mut s, &state.settings, req.options.settings);
             let json = serde_json::to_string(&s).expect("settings serialize");
-            db.set_meta(crate::SETTINGS_KEY, &json)
-                .map_err(|e| e.to_string())?;
+            db.set_meta(crate::SETTINGS_KEY, &json).map_err(Text::raw)?;
         } else {
             apply_space_settings(&mut settings, &state.settings, req.options.settings);
             let name = existing
@@ -1999,16 +2010,16 @@ pub fn run_offline(
                 .map_or(req.space.as_str(), |s| s.name.as_str());
             let description = existing.as_ref().map_or("", |s| s.description.as_str());
             db.update_space(space_id, name, description, &settings)
-                .map_err(|e| e.to_string())?;
+                .map_err(Text::raw)?;
         }
     }
     let present = match &db {
-        Some(db) => db.torrent_ids(space_id).map_err(|e| e.to_string())?,
+        Some(db) => db.torrent_ids(space_id).map_err(Text::raw)?,
         None => HashSet::new(),
     };
     let i2p = match &db {
         Some(db) => {
-            let stored = db.meta(crate::SETTINGS_KEY).map_err(|e| e.to_string())?;
+            let stored = db.meta(crate::SETTINGS_KEY).map_err(Text::raw)?;
             let session = apitorrent_engine::SessionConfig::default();
             let settings = crate::settings::from_stored(stored.as_deref(), &session)?;
             crate::i2p::config(&settings).is_some()
@@ -2016,9 +2027,7 @@ pub fn run_offline(
         None => false,
     };
     let first_position = match &db {
-        Some(db) => db
-            .next_queue_position(space_id)
-            .map_err(|e| e.to_string())?,
+        Some(db) => db.next_queue_position(space_id).map_err(Text::raw)?,
         None => 0,
     };
     let download_dir = default_folder(space_id, &req.space, &settings, instance_download_dir);
@@ -2059,10 +2068,11 @@ pub fn run_offline(
     } else {
         let n = running_ids(&plan).len();
         if n > 0 {
-            warnings.push(format!(
-                "{n} torrent(s) would start running: the import first pauses them in \
-                 {}, if it is running",
-                req.client
+            warnings.push(text!(
+                "{n, plural, one {# torrent} other {# torrents}} would start running: the import first pauses them in \
+                 {client}, if it is running",
+                n,
+                client = req.client
             ));
         }
         (None, Vec::new())
@@ -2503,7 +2513,7 @@ mod tests {
         assert!(
             a.not_carried
                 .iter()
-                .any(|n| n.contains(DONE) && n.contains("storage roots")),
+                .any(|n| n.to_string().contains(DONE) && n.to_string().contains("storage roots")),
             "{:?}",
             a.not_carried
         );
@@ -2618,7 +2628,10 @@ mod tests {
         assert_eq!(encryption(e(1, 1, 0)).0, P::PreferPlaintext);
         let (p, note) = encryption(e(1, 0, 2));
         assert_eq!(p, P::Required);
-        assert!(note.is_some_and(|n| n.contains("incoming enabled and outgoing forced")));
+        assert!(note.is_some_and(|n| {
+            n.to_string()
+                .contains("incoming (enabled) and outgoing (forced)")
+        }));
     }
 
     #[test]

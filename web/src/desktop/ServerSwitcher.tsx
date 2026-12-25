@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { said } from "../i18n/said";
 import type { ConnectionStatus } from "../api/sync";
 import { IconCheck, IconChevronDown, IconComputer, IconSearch, IconServer, IconSettings } from "../components/Icons";
 import { Tooltip } from "../components/Tooltip";
@@ -359,7 +360,7 @@ export function ServerSwitcherControl({
 
           {errorText && (
             <p className="error-text switcher-error" role="alert">
-              {errorText}
+              {said(errorText)}
             </p>
           )}
 

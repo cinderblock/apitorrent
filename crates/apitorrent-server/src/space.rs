@@ -16,6 +16,7 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 
 use axum::Json;
@@ -102,7 +103,12 @@ pub(crate) fn strip_prefix(mut req: Request) -> Request {
 }
 
 fn not_found() -> Response {
-    error(StatusCode::NOT_FOUND, "no_such_space", "no such space").into_response()
+    error(
+        StatusCode::NOT_FOUND,
+        "no_such_space",
+        text!("no such space"),
+    )
+    .into_response()
 }
 
 /// The space for a signed-in caller (see the module docs), or the response refusing it.
@@ -122,7 +128,7 @@ pub(crate) fn resolve(
             return Err(error(
                 StatusCode::FORBIDDEN,
                 "wrong_space",
-                "this API token works in another space",
+                text!("this API token works in another space"),
             )
             .into_response());
         }
@@ -194,9 +200,10 @@ impl Here {
             Err(error(
                 StatusCode::FORBIDDEN,
                 "space_role",
-                match role {
-                    SpaceRole::Admin => "only an admin of this space can do that",
-                    _ => "your role in this space may only read",
+                if role == SpaceRole::Admin {
+                    text!("only an admin of this space can do that")
+                } else {
+                    text!("your role in this space may only read")
                 },
             ))
         }
@@ -228,12 +235,12 @@ pub(crate) fn server_admin(ctx: &RequestCtx) -> Result<&Principal, (StatusCode, 
         Some(_) => Err(error(
             StatusCode::FORBIDDEN,
             "admin_only",
-            "only a server admin can do that",
+            text!("only a server admin can do that"),
         )),
         None => Err(error(
             StatusCode::UNAUTHORIZED,
             "unauthenticated",
-            "sign in first",
+            text!("sign in first"),
         )),
     }
 }

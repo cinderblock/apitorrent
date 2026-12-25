@@ -30,6 +30,7 @@
 //! authenticate, the plugin is still told who called. A malformed `Authorization` header
 //! is ignored there rather than refused, since such clients may send their own.
 
+use apitorrent_text::{Text, text};
 use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, Request, State};
@@ -296,7 +297,7 @@ fn owner() -> Principal {
     }
 }
 
-fn unauthorized(code: &str, message: &str) -> Response {
+fn unauthorized(code: &str, message: Text) -> Response {
     let mut r = error(StatusCode::UNAUTHORIZED, code, message).into_response();
     r.headers_mut()
         .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
@@ -387,7 +388,10 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         _ if for_tool => {}
         _ if in_process => ctx.principal = Some(owner()),
         (_, Some(Err(()))) => {
-            return unauthorized("invalid_token", "use `Authorization: Bearer <token>`");
+            return unauthorized(
+                "invalid_token",
+                text!("use `Authorization: Bearer <token>`"),
+            );
         }
         (AuthMode::Enabled(auth), Some(Ok(token)))
             if token.starts_with(apitorrent_auth::DEVICE_PREFIX) =>
@@ -398,8 +402,10 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
                 Ok(None) => {
                     return unauthorized(
                         "invalid_token",
-                        "unknown or removed device, or paired with another key of this server: \
-                         pair this device again",
+                        text!(
+                            "unknown or removed device, or paired with another key of this server: \
+                             pair this device again"
+                        ),
                     );
                 }
                 Err(e) => return crate::auth_routes::Failure(e).into_response(),
@@ -407,7 +413,9 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         }
         (AuthMode::Enabled(auth), Some(Ok(token))) => match auth.authenticate_token(token) {
             Ok(Some(p)) => ctx.principal = Some(p),
-            Ok(None) => return unauthorized("invalid_token", "unknown, expired or revoked token"),
+            Ok(None) => {
+                return unauthorized("invalid_token", text!("unknown, expired or revoked token"));
+            }
             Err(e) => return crate::auth_routes::Failure(e).into_response(),
         },
         (AuthMode::DisabledOnLoopback, _) => {
@@ -451,18 +459,18 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
             Err(error(
                 StatusCode::FORBIDDEN,
                 "token_purpose",
-                "this API token works only in another part of the server",
+                text!("this API token works only in another part of the server"),
             )
             .into_response())
         }
         _ if plugin_auth => Ok(()),
         None if public => Ok(()),
-        None => Err(unauthorized("unauthenticated", "sign in first")),
+        None => Err(unauthorized("unauthenticated", text!("sign in first"))),
         Some(p) if p.pending_second_factor() && !PENDING_OK.contains(&path) && !public => {
             Err(error(
                 StatusCode::FORBIDDEN,
                 "second_factor_required",
-                "enter your password to finish signing in",
+                text!("enter your password to finish signing in"),
             )
             .into_response())
         }
@@ -478,7 +486,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
                 Err(error(
                     StatusCode::FORBIDDEN,
                     "read_only",
-                    "this credential may only read",
+                    text!("this credential may only read"),
                 )
                 .into_response())
             }
@@ -490,7 +498,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         return error(
             StatusCode::FORBIDDEN,
             "cross_origin",
-            "WebSocket requests need an Origin header",
+            text!("WebSocket requests need an Origin header"),
         )
         .into_response();
     }
@@ -523,7 +531,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
                     return Err(error(
                         StatusCode::FORBIDDEN,
                         "read_only",
-                        "your role in this space may only read",
+                        text!("your role in this space may only read"),
                     )
                     .into_response());
                 }
@@ -541,10 +549,12 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
                     None => s.core.space(apitorrent_types::spaces::DEFAULT_SPACE).ok(),
                 };
                 let Some(space) = space else {
-                    return Err(
-                        error(StatusCode::NOT_FOUND, "no_such_space", "no such space")
-                            .into_response(),
-                    );
+                    return Err(error(
+                        StatusCode::NOT_FOUND,
+                        "no_such_space",
+                        text!("no such space"),
+                    )
+                    .into_response());
                 };
                 ctx.space = Some(crate::space::SpaceCtx {
                     id: space.id,

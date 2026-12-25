@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { request } from "../api/client";
 import type { CleanupAction } from "../api/generated/CleanupAction";
 import type { CleanupSpec } from "../api/generated/CleanupSpec";
@@ -379,7 +380,7 @@ export function CleanupEditor({
 
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <p className="muted rule-hint">

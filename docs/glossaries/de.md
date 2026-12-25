@@ -96,3 +96,4 @@ Quotation marks are „…“. Keep the English words that German torrent users 
 | backup | Backup | |
 | restore | wiederherstellen | |
 | B, KiB, MiB, GiB, TiB, PiB | the same | rates: KiB/s, MiB/s |
+| locator (of a storage root) | Freigabeadresse | where other computers reach the folder, such as `smb://…` |

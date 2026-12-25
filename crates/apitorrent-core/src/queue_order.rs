@@ -1,5 +1,6 @@
 //! Reordering a space's queue by placing a block of entries next to another.
 
+use apitorrent_text::text;
 use apitorrent_types::QueueSide;
 
 use crate::CoreError;
@@ -14,7 +15,7 @@ pub(crate) fn place_in_queue<T: PartialEq + Clone>(
     side: QueueSide,
 ) -> Result<(), CoreError> {
     if moving.is_empty() {
-        return Err(CoreError::InvalidRequest("no torrents to move".into()));
+        return Err(CoreError::InvalidRequest(text!("no torrents to move")));
     }
     if !queue.contains(anchor) || moving.iter().any(|m| !queue.contains(m)) {
         return Err(CoreError::NotFound);

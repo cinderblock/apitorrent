@@ -1,5 +1,6 @@
 //! Host and Origin checks (see the crate docs).
 
+use apitorrent_text::text;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -109,7 +110,7 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
         return error(
             StatusCode::MISDIRECTED_REQUEST,
             "unknown_host",
-            "this server does not answer to that host name",
+            text!("this server does not answer to that host name"),
         )
         .into_response();
     }
@@ -131,7 +132,7 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
                 return error(
                     StatusCode::FORBIDDEN,
                     "cross_origin",
-                    "requests from other sites are not allowed",
+                    text!("requests from other sites are not allowed"),
                 )
                 .into_response();
             }
@@ -144,7 +145,7 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
             return error(
                 StatusCode::FORBIDDEN,
                 "cross_origin",
-                "requests from other sites are not allowed",
+                text!("requests from other sites are not allowed"),
             )
             .into_response();
         }

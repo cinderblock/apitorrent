@@ -1,5 +1,6 @@
 //! Downloads that aren't torrents: files from links, and posts from Usenet.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -85,7 +86,7 @@ pub struct DownloadSummary {
     pub state: DownloadState,
     pub problem: Option<DownloadProblem>,
     /// Why it stopped, waits to try again, or last began again from the start.
-    pub message: Option<String>,
+    pub message: Option<Text>,
     /// The file's size, once the server said it.
     #[ts(type = "number | null")]
     pub size: Option<u64>,

@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { crossSeedApi } from "../api/client";
 import type { CrossSeedState } from "../api/generated/CrossSeedState";
 import { describeError } from "../auth/flow";
@@ -122,7 +123,7 @@ export function CrossSeedDialog({ id, name, serverAdmin, onClose }: Props) {
       )}
       {(error ?? loadError) && (
         <p className="error-text" role="alert">
-          {error ?? loadError}
+          {said(error ?? loadError)}
         </p>
       )}
       <div className="actions">

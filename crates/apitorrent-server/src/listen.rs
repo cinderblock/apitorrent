@@ -12,6 +12,7 @@
 //! then is it stored, so a restart in between undoes it too. This machine's own address is
 //! always kept, as a way back in.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -290,24 +291,35 @@ struct State {
 
 /// Why a change of interfaces wasn't made.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub(crate) enum ChangeError {
-    #[error("{0}")]
-    Invalid(String),
-    #[error(
-        "the server uses plain HTTP, so only this machine may reach it. Start it with HTTPS \
-         (--tls-self-signed, --tls-cert or --acme-domain), behind a trusted proxy \
-         (--trusted-proxy), or with --allow-insecure-lan"
-    )]
+    Invalid(Text),
     InsecureLan,
-    #[error("none of these interfaces can be reached now, so the change couldn't be confirmed")]
     Unreachable,
-    #[error("the change was already undone, or replaced by another")]
     Over,
-    #[error("open the link from one of the new addresses")]
     WrongAddress,
-    #[error(transparent)]
     Core(#[from] apitorrent_core::CoreError),
 }
+
+impl ChangeError {
+    /// What to tell a person.
+    pub(crate) fn text(&self) -> Text {
+        match self {
+            Self::Invalid(why) => why.clone(),
+            Self::InsecureLan => text!(
+                "the server uses plain HTTP, so only this machine may reach it. Start it with HTTPS (--tls-self-signed, --tls-cert or --acme-domain), behind a trusted proxy (--trusted-proxy), or with --allow-insecure-lan"
+            ),
+            Self::Unreachable => text!(
+                "none of these interfaces can be reached now, so the change couldn't be confirmed"
+            ),
+            Self::Over => text!("the change was already undone, or replaced by another"),
+            Self::WrongAddress => text!("open the link from one of the new addresses"),
+            Self::Core(e) => e.text(),
+        }
+    }
+}
+
+apitorrent_text::told!(ChangeError);
 
 /// The API's listeners. Cheap to clone.
 #[derive(Clone)]
@@ -583,9 +595,9 @@ impl Listeners {
     ) -> Result<WebNetwork, ChangeError> {
         let inner = &self.inner;
         if !inner.in_settings {
-            return Err(ChangeError::Invalid(
-                "this server's listeners aren't chosen in the settings".into(),
-            ));
+            return Err(ChangeError::Invalid(text!(
+                "this server's listeners aren't chosen in the settings"
+            )));
         }
         let chosen = chosen.map(clean).transpose()?;
         if chosen.as_ref().is_some_and(|c| !c.is_empty()) && !inner.rules.beyond_this_machine() {
@@ -679,9 +691,9 @@ fn clean(names: Vec<String>) -> Result<Vec<String>, ChangeError> {
     for name in names {
         let name = name.trim();
         if name.is_empty() || name.chars().any(char::is_control) {
-            return Err(ChangeError::Invalid(
-                "a network interface needs a name".into(),
-            ));
+            return Err(ChangeError::Invalid(text!(
+                "a network interface needs a name"
+            )));
         }
         if !out.iter().any(|n| n == name) {
             out.push(name.to_owned());
@@ -813,7 +825,7 @@ impl Inner {
 pub(crate) struct Door {
     open: HashMap<SocketAddr, JoinHandle<()>>,
     /// Addresses that should be open and can't be, and why.
-    problems: std::collections::BTreeMap<SocketAddr, String>,
+    problems: std::collections::BTreeMap<SocketAddr, Text>,
     /// The one port of a redirect's listeners.
     port: u16,
     tls: Option<TlsAcceptor>,
@@ -899,7 +911,7 @@ impl Door {
                             .keys()
                             .any(|on| covers(*on, *a) && wanted.contains(on)) => {}
                     Err(e) => {
-                        problems.insert(*a, format!("{a}: {e}"));
+                        problems.insert(*a, text!("{address}", address = a.to_string(); e));
                     }
                 }
             }

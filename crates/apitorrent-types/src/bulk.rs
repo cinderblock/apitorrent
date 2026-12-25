@@ -4,6 +4,7 @@
 //! torrent keeps the rest of its own settings. A limit field left out keeps that torrent's
 //! value, so "set every upload limit to 1 MiB/s" leaves each download limit as it was.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -183,7 +184,7 @@ pub struct BulkFailure {
     pub id: String,
     /// An [`crate::ApiError`] code: `not_found`, `invalid_request`, ….
     pub code: String,
-    pub message: String,
+    pub message: Text,
 }
 
 /// `POST /torrents/settings`: the torrents to read the editable settings of.

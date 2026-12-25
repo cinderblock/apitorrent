@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { SavedLogin } from "../api/generated/SavedLogin";
 import { describeError } from "../auth/flow";
@@ -96,7 +97,7 @@ export function ServerLoginsCard() {
           </button>
         </div>
       )}
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{said(error)}</p>}
     </SettingCard>
   );
 }

@@ -1,0 +1,23 @@
+[package]
+name = "apitorrent-text"
+description = "Text for people, in their language: a template in the source, translated when it is shown"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+# Kept in a database column, as `Text::to_stored` writes it.
+rusqlite = ["dep:rusqlite"]
+
+[dependencies]
+rusqlite = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+utoipa.workspace = true
+
+[lints]
+workspace = true

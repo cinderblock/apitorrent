@@ -1,5 +1,6 @@
 //! What an archive says is in it, checked before anything is unpacked.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::time::SystemTime;
 
@@ -86,26 +87,30 @@ pub struct Contents {
     pub bytes: u64,
 }
 
-fn refused(name: &str, why: &str) -> Error {
+fn refused(name: &str, why: impl FnOnce(String) -> Text) -> Error {
     // The name is the stranger's: no control characters, and no more than a line.
     let mut shown: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
     if shown.len() < name.len() {
         shown.push('…');
     }
-    Error::Refused(format!("“{shown}” in the archive {why}"))
+    Error::Refused(why(shown))
 }
 
 /// The parts of an entry's path, if it stays in the folder and every part is a name this
 /// system takes as it is.
 fn parts(name: &str, depth: usize) -> Result<Vec<String>, Error> {
     if name.len() > MAX_PATH {
-        return Err(refused(name, "has too long a path"));
+        return Err(refused(name, |name| {
+            text!("“{name}” in the archive has too long a path", name)
+        }));
     }
     // Windows programs write `\`, also in formats that ask for `/`.
     let all: Vec<&str> = name.split(['/', '\\']).collect();
     let drive = all[0].len() == 2 && all[0].ends_with(':');
     if (all[0].is_empty() && all.len() > 1) || drive {
-        return Err(refused(name, "has an absolute path"));
+        return Err(refused(name, |name| {
+            text!("“{name}” in the archive has an absolute path", name)
+        }));
     }
     let native = Naming::Native {
         case_insensitive: false,
@@ -114,18 +119,31 @@ fn parts(name: &str, depth: usize) -> Result<Vec<String>, Error> {
     for part in all {
         match part {
             "" | "." => {}
-            ".." => return Err(refused(name, "leaves its folder")),
+            ".." => {
+                return Err(refused(name, |name| {
+                    text!("“{name}” in the archive leaves its folder", name)
+                }));
+            }
             _ if part.len() > MAX_COMPONENT_BYTES => {
-                return Err(refused(name, "has too long a name"));
+                return Err(refused(name, |name| {
+                    text!("“{name}” in the archive has too long a name", name)
+                }));
             }
             _ if native.component(part.as_bytes()) != part => {
-                return Err(refused(name, "has a name this system doesn't take"));
+                return Err(refused(name, |name| {
+                    text!(
+                        "“{name}” in the archive has a name this system doesn't take",
+                        name
+                    )
+                }));
             }
             _ => kept.push(part.to_owned()),
         }
     }
     if kept.len() > depth {
-        return Err(refused(name, "is in too many folders"));
+        return Err(refused(name, |name| {
+            text!("“{name}” in the archive is in too many folders", name)
+        }));
     }
     Ok(kept)
 }
@@ -168,9 +186,9 @@ pub(crate) fn check(
     limits: &Limits,
 ) -> Result<(Vec<Planned>, Contents), Error> {
     if entries.len() > limits.entries {
-        return Err(Error::Refused(format!(
-            "there are more than {} files in the archive",
-            limits.entries
+        return Err(Error::Refused(text!(
+            "there are more than {entries} files in the archive",
+            entries = limits.entries
         )));
     }
     let most = limits
@@ -184,17 +202,29 @@ pub(crate) fn check(
         let folder = match entry.what {
             What::File => false,
             What::Folder => true,
-            What::Link => return Err(refused(&entry.name, "is a link")),
-            What::Other => return Err(refused(&entry.name, "isn't a file or a folder")),
+            What::Link => {
+                return Err(refused(&entry.name, |name| {
+                    text!("“{name}” in the archive is a link", name)
+                }));
+            }
+            What::Other => {
+                return Err(refused(&entry.name, |name| {
+                    text!("“{name}” in the archive isn't a file or a folder", name)
+                }));
+            }
         };
         let path = parts(&entry.name, limits.depth)?;
         if path.is_empty() && !folder {
-            return Err(refused(&entry.name, "has no name"));
+            return Err(refused(&entry.name, |name| {
+                text!("“{name}” in the archive has no name", name)
+            }));
         }
         for end in 1..path.len() {
             // A folder that is only there for the files in it.
             if !*taken.entry(key(&path[..end].join("/"))).or_insert(true) {
-                return Err(refused(&entry.name, "is in a file"));
+                return Err(refused(&entry.name, |name| {
+                    text!("“{name}” in the archive is in a file", name)
+                }));
             }
         }
         let joined = path.join("/");
@@ -202,14 +232,16 @@ pub(crate) fn check(
             && let Some(was_folder) = taken.insert(key(&joined), folder)
             && !(folder && was_folder)
         {
-            return Err(refused(&entry.name, "is there twice"));
+            return Err(refused(&entry.name, |name| {
+                text!("“{name}” in the archive is there twice", name)
+            }));
         }
         if !folder {
             contents.bytes = contents.bytes.saturating_add(entry.size);
             if contents.bytes > most {
-                return Err(Error::Refused(
-                    "the archive unpacks to far more than its own size".to_owned(),
-                ));
+                return Err(Error::Refused(text!(
+                    "the archive unpacks to far more than its own size"
+                )));
             }
             contents.files.push(File {
                 path: joined,
@@ -225,9 +257,7 @@ pub(crate) fn check(
         });
     }
     if contents.files.is_empty() {
-        return Err(Error::Refused(
-            "there are no files in the archive".to_owned(),
-        ));
+        return Err(Error::Refused(text!("there are no files in the archive")));
     }
     Ok((planned, contents))
 }

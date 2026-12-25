@@ -1,5 +1,6 @@
 //! Passwords: argon2id, with a cap on concurrent hashes.
 
+use apitorrent_text::text;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -35,13 +36,15 @@ pub(crate) const MAX_BYTES: usize = 1024;
 
 pub(crate) fn validate(password: &str) -> Result<()> {
     if password.chars().count() < MIN_CHARS {
-        return Err(AuthError::InvalidRequest(format!(
-            "passwords need at least {MIN_CHARS} characters"
+        return Err(AuthError::InvalidRequest(text!(
+            "passwords need at least {least} characters",
+            least = MIN_CHARS
         )));
     }
     if password.len() > MAX_BYTES {
-        return Err(AuthError::InvalidRequest(format!(
-            "passwords can be at most {MAX_BYTES} bytes"
+        return Err(AuthError::InvalidRequest(text!(
+            "passwords can be at most {most} bytes",
+            most = MAX_BYTES
         )));
     }
     Ok(())

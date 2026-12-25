@@ -52,7 +52,7 @@ pub(crate) fn updater(data_dir: PathBuf) -> Option<Updater> {
 fn failure(e: &UpdateError) -> UpdateFailure {
     UpdateFailure {
         code: e.code().to_owned(),
-        message: e.to_string(),
+        message: e.text(),
         kind: match e {
             UpdateError::Busy => UpdateFailureKind::Busy,
             UpdateError::Disabled(_) => UpdateFailureKind::Disabled,

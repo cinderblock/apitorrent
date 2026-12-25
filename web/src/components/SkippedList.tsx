@@ -1,3 +1,4 @@
+import { said } from "../i18n/said";
 import type { ImportSkip } from "../api/generated/ImportSkip";
 
 /** Torrents that stayed behind, with why: a reason they share is said once. */
@@ -9,7 +10,7 @@ export function SkippedList({ skipped }: { skipped: readonly ImportSkip[] }) {
     <ul className="outcomes">
       {[...byReason].map(([reason, names]) => (
         <li key={reason}>
-          {names.join(", ")}: <span className="muted">{reason}</span>
+          {names.join(", ")}: <span className="muted">{said(reason)}</span>
         </li>
       ))}
     </ul>

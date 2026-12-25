@@ -12,6 +12,7 @@
 //!   torrents to other machines; a subscription stores another server's token and makes
 //!   this daemon connect out to an address the caller chooses.
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -121,7 +122,7 @@ async fn forget_candidates(
         error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
-            "name the source: ?source=plugin:rss",
+            text!("name the source: ?source=plugin:rss"),
         )
         .into()
     })?;

@@ -1,5 +1,6 @@
 //! Watch folders: folders on the server whose `.torrent`, `.magnet`, and `.nzb` files are added.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -172,7 +173,7 @@ pub struct WatchFolderStatus {
     #[ts(type = "number | null")]
     pub checked_at: Option<i64>,
     /// Why it can't be looked through.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// The files handled since the server started and those waiting, newest first: the last
     /// few.
     pub files: Vec<WatchedFile>,
@@ -186,7 +187,7 @@ pub struct WatchedFile {
     pub name: String,
     pub state: WatchedState,
     /// What went wrong, if anything did.
-    pub message: Option<String>,
+    pub message: Option<Text>,
     /// Since when (Unix milliseconds).
     #[ts(type = "number")]
     pub at: i64,

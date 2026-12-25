@@ -6,6 +6,7 @@
 //! and asks [`apitorrent_auth::Auth::still_valid`] on every use, so revoking the token (or
 //! its expiry) ends the session at once.
 
+use apitorrent_text::text;
 use std::sync::Arc;
 
 use apitorrent_auth::{Auth, Credential};
@@ -36,7 +37,10 @@ impl Credentials for AuthCredentials {
             Ok(None) => return Ok(None),
             Err(e) => {
                 tracing::error!(error = %e, "could not check a token for a plugin");
-                return Err(AppError::new("internal", "could not check the token"));
+                return Err(AppError::new(
+                    "internal",
+                    text!("could not check the token"),
+                ));
             }
         };
         let Credential::Token { id, .. } = &principal.credential else {
@@ -51,7 +55,10 @@ impl Credentials for AuthCredentials {
             Ok(None) => return Ok(None),
             Err(e) => {
                 tracing::error!(error = %e, "could not check a token's space for a plugin");
-                return Err(AppError::new("internal", "could not check the token"));
+                return Err(AppError::new(
+                    "internal",
+                    text!("could not check the token"),
+                ));
             }
         };
         let caller = PluginCaller {

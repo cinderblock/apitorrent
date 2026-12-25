@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
+import { said } from "../i18n/said";
 import { IconComputer, IconServer } from "../components/Icons";
 import { desktop, type DesktopState, type ProfileView } from "./bridge";
 import { newLocal, newRemote, ProfileEditor } from "./ProfileEditor";
@@ -111,7 +112,7 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
           })}
         </ul>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {!connectingNew && (
         <div className="actions actions-start">
           <button type="button" className={state.profiles.length === 0 ? "primary" : undefined} onClick={() => setEditing(newRemote())}>

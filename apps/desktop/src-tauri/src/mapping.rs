@@ -7,6 +7,7 @@
 //! untrusted: `..` and `.` components are refused, so a server can't steer the app outside
 //! a mapped directory.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -23,18 +24,18 @@ pub struct PathMapping {
 }
 
 impl PathMapping {
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Text> {
         if RemotePath::parse(&self.remote).is_none() {
-            return Err(format!(
-                "{}: the remote side must be an absolute path on the server (like /srv/torrents \
+            return Err(text!(
+                "{path}: the remote side must be an absolute path on the server (like /srv/torrents \
                  or D:\\torrents), without . or .. parts",
-                self.remote
+                path = self.remote
             ));
         }
         if !self.local.is_absolute() {
-            return Err(format!(
-                "{}: the local side must be an absolute path",
-                self.local.display()
+            return Err(text!(
+                "{path}: the local side must be an absolute path",
+                path = self.local.display()
             ));
         }
         Ok(())
@@ -168,7 +169,7 @@ pub enum MarkerCheck {
         found: String,
     },
     Unreadable {
-        error: String,
+        error: Text,
     },
 }
 
@@ -188,7 +189,7 @@ pub struct MappingStatus {
     /// One per storage root inside or around the mapped directory.
     pub checks: Vec<RootCheck>,
     /// Why it isn't verified, in words.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// Check a mapping against the server's storage roots: every root inside the mapped
@@ -202,7 +203,7 @@ pub fn verify(
         return MappingStatus {
             verified: false,
             checks: Vec::new(),
-            problem: Some("the remote path isn't an absolute server path".into()),
+            problem: Some(text!("the remote path isn't an absolute server path")),
         };
     };
     let mut checks = Vec::new();
@@ -236,9 +237,7 @@ pub fn verify(
                 },
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => MarkerCheck::Missing,
-            Err(e) => MarkerCheck::Unreadable {
-                error: e.to_string(),
-            },
+            Err(e) => MarkerCheck::Unreadable { error: e.into() },
         };
         checks.push(RootCheck {
             root_id: root.id.clone(),
@@ -247,30 +246,21 @@ pub fn verify(
             check,
         });
     }
-    let problem =
-        if checks.is_empty() {
-            Some(
-                "no storage root of this server is inside or around the remote path, so there is \
-             no marker to check"
-                    .into(),
-            )
-        } else {
-            checks.iter().find(|c| c.check != MarkerCheck::Ok).map(|bad| match &bad.check {
-            MarkerCheck::Missing => format!(
-                "{} isn't there: is the share mounted, and does the local path point at {}?",
-                bad.marker.display(),
-                bad.root_path
-            ),
-            MarkerCheck::WrongRoot { .. } => format!(
-                "{} belongs to a different storage root or server",
-                bad.marker.display()
-            ),
+    let problem = if checks.is_empty() {
+        Some(text!(
+            "no storage root of this server is inside or around the remote path, so \
+                       there is no marker to check"
+        ))
+    } else {
+        checks.iter().find(|c| c.check != MarkerCheck::Ok).map(|bad| match &bad.check {
+            MarkerCheck::Missing => text!("{marker} isn't there: is the share mounted, and does the local path point at {root_path}?", marker = bad.marker.display(), root_path = bad.root_path),
+            MarkerCheck::WrongRoot { .. } => text!("{marker} belongs to a different storage root or server", marker = bad.marker.display()),
             MarkerCheck::Unreadable { error } => {
-                format!("{} can't be read: {error}", bad.marker.display())
+                text!("{marker} can't be read", marker = bad.marker.display(); error)
             }
             MarkerCheck::Ok => unreachable!(),
         })
-        };
+    };
     MappingStatus {
         verified: problem.is_none(),
         checks,
@@ -521,7 +511,7 @@ mod tests {
         let s = verify(&m, &roots, &files(&[]));
         assert!(!s.verified);
         assert_eq!(s.checks[0].check, MarkerCheck::Missing);
-        assert!(s.problem.unwrap().contains("mounted"));
+        assert!(s.problem.unwrap().to_string().contains("mounted"));
 
         let s = verify(&m, &roots, &files(&[(local("t"), "someone-else")]));
         assert_eq!(

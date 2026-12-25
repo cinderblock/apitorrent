@@ -296,6 +296,8 @@ export const desktop = {
   openWindow: (path: string) => call<void>("window_open", { path }),
   /** Update the current window's OS title bar. */
   setTitle: (title: string) => call<void>("window_title", { title }),
+  /** The language of the app's own messages, dialogs, and tray menu, and of the server's answers. */
+  setLanguage: (language: string) => call<void>("language_set", { language }),
   /** The window's own theme (title bar, background), kept in step with the page's. */
   setTheme: (theme: ThemePreference) => call<void>("theme_set", { theme }),
   /** The last update check (at most a day old), or a fresh one with `force`. */

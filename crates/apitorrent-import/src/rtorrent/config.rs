@@ -4,6 +4,7 @@
 //! are: plain values, values set earlier in the file (`(cat,(cfg.basedir),".session/")`),
 //! and the environment. Nothing is run. A value that needs more than that is left unknown.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -31,7 +32,7 @@ pub struct Config {
     cwd: Option<PathBuf>,
     env: Option<HashMap<String, String>>,
     /// Settings in it that only have to be told about.
-    notes: Vec<&'static str>,
+    notes: Vec<Text>,
     /// The machine it is on.
     files: Files,
 }
@@ -123,19 +124,19 @@ impl Config {
         };
         let name = name.trim();
         if name.starts_with("schedule") && rest.contains("load") {
-            self.note("folders it watches for .torrent files");
+            self.note(text!("folders it watches for .torrent files"));
         }
         if name.starts_with("method.set") && rest.contains("event.download.finished") {
-            self.note("what it runs when a torrent finishes");
+            self.note(text!("what it runs when a torrent finishes"));
         }
         if name.starts_with("method.set") && rest.contains("ratio.command") {
-            self.note("what it does with a torrent that reaches its ratio");
+            self.note(text!("what it does with a torrent that reaches its ratio"));
         }
         let args = self.arguments(rest);
         self.set(name, args, depth);
     }
 
-    fn note(&mut self, what: &'static str) {
+    fn note(&mut self, what: Text) {
         if !self.notes.contains(&what) {
             self.notes.push(what);
         }
@@ -363,7 +364,7 @@ impl Config {
     }
 
     /// The proxy its trackers go through, or why it can't come over.
-    fn proxy(&self) -> Option<Result<ClientProxy, &'static str>> {
+    fn proxy(&self) -> Option<Result<ClientProxy, Text>> {
         let given = self
             .value("network.proxy.http")
             .or_else(|| self.value("network.proxy.global"))?;
@@ -373,7 +374,7 @@ impl Config {
             format!("http://{given}")
         };
         // Nothing of the address: it can hold a password.
-        let wrong = "its proxy";
+        let wrong = text!("its proxy");
         let Ok(url) = Url::parse(&with_scheme) else {
             return Some(Err(wrong));
         };
@@ -408,40 +409,38 @@ impl Config {
 
     /// Settings that have no equivalent here, in plain words.
     #[must_use]
-    pub fn notes(&self) -> Vec<String> {
-        let mut notes: Vec<String> = self.notes.iter().map(|&n| n.to_owned()).collect();
+    pub fn notes(&self) -> Vec<Text> {
+        let mut notes = self.notes.clone();
         if self.seed_limits().is_some() {
             let least = self
                 .value("group.seeding.ratio.upload")
                 .and_then(size)
                 .unwrap_or(20 << 20);
             if least > 0 {
-                notes.push(format!(
-                    "uploading at least {} MiB before its ratio counts",
-                    least >> 20
+                notes.push(text!(
+                    "uploading at least {least} MiB before its ratio counts",
+                    least = least >> 20
                 ));
             }
         }
-        for (name, what) in [
-            (
-                "throttle.max_peers.normal",
-                "peers for each unfinished torrent",
-            ),
-            ("throttle.max_peers.seed", "peers for each finished torrent"),
-            ("throttle.max_uploads", "upload slots for each torrent"),
-        ] {
-            if let Some(n) = self.value(name).and_then(size).filter(|&n| n > 0) {
-                notes.push(format!("at most {n} {what}"));
-            }
+        let most = |name: &str| self.value(name).and_then(size).filter(|&n| n > 0);
+        if let Some(n) = most("throttle.max_peers.normal") {
+            notes.push(text!("at most {n} peers for each unfinished torrent", n));
+        }
+        if let Some(n) = most("throttle.max_peers.seed") {
+            notes.push(text!("at most {n} peers for each finished torrent", n));
+        }
+        if let Some(n) = most("throttle.max_uploads") {
+            notes.push(text!("at most {n} upload slots for each torrent", n));
         }
         if let Some(a) = self
             .value("network.bind_address")
             .filter(|a| *a != "0.0.0.0")
         {
-            notes.push(format!("using only the address {a}"));
+            notes.push(text!("using only the address {address}", address = a));
         }
         if let Some(Err(why)) = self.proxy() {
-            notes.push(why.to_owned());
+            notes.push(why);
         }
         notes
     }

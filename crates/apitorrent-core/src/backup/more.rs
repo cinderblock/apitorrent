@@ -5,6 +5,7 @@
 //! what is here stays as it is. A backup may come from anywhere, so what it says is checked as if
 //! someone had just asked for it.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -49,7 +50,7 @@ impl Tally {
         }
     }
 
-    pub fn problem(&mut self, name: String, reason: String) {
+    pub fn problem(&mut self, name: String, reason: Text) {
         self.problems.push(RestoreSkip { name, reason });
     }
 
@@ -112,7 +113,7 @@ fn download_here(
     has_post: bool,
     target: &Target,
     map: &Map,
-) -> Result<(DownloadRow, Option<String>), String> {
+) -> Result<(DownloadRow, Option<Text>), Text> {
     let written_by_us =
         (8..=64).contains(&d.id.len()) && d.id.bytes().all(|b| b.is_ascii_alphanumeric());
     let plain = |f: &String| {
@@ -120,22 +121,22 @@ fn download_here(
         f.components().all(|c| matches!(c, Component::Normal(_)))
     };
     if !written_by_us || !d.files.iter().all(plain) {
-        return Err("apitorrent didn't write it".into());
+        return Err(text!("apitorrent didn't write it"));
     }
     d.space = target.space;
     d.name = sanitize::component(d.name.as_bytes());
     d.tags = tags::checked(&d.tags).map_err(|e| why(&e))?;
     if let Some(login) = &d.login {
         let usable = login.header();
-        usable.map_err(|e| format!("its credentials can't be used: {e}"))?;
+        usable.map_err(|e| text!("its credentials can't be used"; e))?;
     }
     if let Some(c) = &d.checksum {
         let known = c.parse::<Checksum>();
-        known.map_err(|e| format!("its checksum can't be used: {e}"))?;
+        known.map_err(|e| text!("its checksum can't be used"; e))?;
     }
     let link = d.kind == DownloadKind::Link;
     if link && url::Url::parse(&d.url).is_err() {
-        return Err("its link can't be used".into());
+        return Err(text!("its link can't be used"));
     }
     let folder = target.place(&d.save_path, map)?;
     d.save_path = folder.to_string_lossy().into_owned();
@@ -144,13 +145,13 @@ fn download_here(
         let file = file?;
         // Removing it with its files deletes this.
         if file.parent() != Some(&folder) {
-            return Err("apitorrent didn't write it".into());
+            return Err(text!("apitorrent didn't write it"));
         }
         d.file = file.to_string_lossy().into_owned();
         return Ok((d, None));
     }
     if !link && !has_post {
-        return Err("its NZB file isn't in the backup".into());
+        return Err(text!("its NZB file isn't in the backup"));
     }
     // Removing it deletes this file, so it is one of ours, or a new one.
     let part = part_name(&d.name, &d.id);
@@ -184,19 +185,17 @@ fn download_here(
             ..Saved::default()
         };
         d.paused = true;
-        problem = Some(
+        problem = Some(text!(
             "it is paused: what was downloaded isn't there any more, so it would start from the \
-             beginning"
-                .to_owned(),
-        );
+                 beginning"
+        ));
     }
     if secrets::left_out(d.url.as_bytes()) {
         d.paused = true;
-        problem = Some(
+        problem = Some(text!(
             "it is paused: the key in its link isn't in the backup, so add it again with the \
-             full link"
-                .to_owned(),
-        );
+                 full link"
+        ));
     }
     Ok((d, problem))
 }
@@ -227,7 +226,7 @@ impl Core {
             }
             let (id, name) = (row.id.clone(), row.name.clone());
             let Some(target) = cx.targets.get(&row.space).cloned() else {
-                out.problem(name, "its space isn't here".into());
+                out.problem(name, text!("its space isn't here"));
                 continue;
             };
             let post = if row.kind == DownloadKind::Usenet && row.completed_at.is_none() {
@@ -296,7 +295,7 @@ impl Core {
                     continue;
                 }
                 if let Err(e) = login.header() {
-                    out.problem(server.to_string(), e.to_string());
+                    out.problem(server.to_string(), Text::from(e));
                     continue;
                 }
                 out.added += 1;
@@ -327,7 +326,7 @@ impl Core {
             if valid(&value) {
                 saved.push((key, value));
             } else {
-                out.problem(name.to_owned(), "its key can't be read".into());
+                out.problem(name.to_owned(), text!("its key can't be read"));
             }
         }
         let dry = cx.dry;
@@ -445,7 +444,10 @@ impl Core {
             }
             let names = here.get_mut(&whose).expect("just added");
             if names.len() >= MAX_SAVED {
-                out.problem(name, format!("at most {MAX_SAVED} saved filters"));
+                out.problem(
+                    name,
+                    text!("at most {most} saved filters", most = MAX_SAVED),
+                );
                 continue;
             }
             if !names.insert(name) {
@@ -471,7 +473,7 @@ impl Core {
             }
             let at = PathBuf::from(&path);
             if !blocking(move || at.is_absolute() && at.is_dir()).await {
-                out.problem(path, "there is no such folder on this server".into());
+                out.problem(path, text!("there is no such folder on this server"));
                 continue;
             }
             if !cx.dry

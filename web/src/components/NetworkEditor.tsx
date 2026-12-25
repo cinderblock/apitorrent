@@ -4,6 +4,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { TorrentNetwork } from "../api/generated/TorrentNetwork";
 import { describeError } from "../auth/flow";
@@ -87,7 +88,7 @@ export function NetworkEditor({ id, network, readOnly, refetch }: { id: string; 
           <Trans>Cancel</Trans>
         </button>
       </span>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }

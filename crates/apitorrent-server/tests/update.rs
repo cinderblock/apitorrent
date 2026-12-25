@@ -3,6 +3,7 @@
 
 mod common;
 
+use apitorrent_text::Text;
 use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
@@ -54,7 +55,7 @@ impl UpdateService for Fake {
         let r = if self.fail_install {
             Err(UpdateFailure {
                 code: "update_bad_signature".into(),
-                message: "the update's signature is not valid".into(),
+                message: Text::raw("the update's signature is not valid"),
                 kind: UpdateFailureKind::Failed,
             })
         } else {

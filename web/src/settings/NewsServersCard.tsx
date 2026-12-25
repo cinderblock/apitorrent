@@ -5,6 +5,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { NewsServer } from "../api/generated/NewsServer";
 import type { SaveNewsServer } from "../api/generated/SaveNewsServer";
@@ -121,7 +122,7 @@ export function NewsServersView({
                         ...(s.enabled ? [] : [t`off`]),
                       ].join(" · ")}
                     </span>
-                    {s.enabled && s.problem && <span className="error-text">{s.problem}</span>}
+                    {s.enabled && s.problem && <span className="error-text">{said(s.problem)}</span>}
                   </span>
                   <span className="s-list-actions">
                     {removing === s.id ? (
@@ -159,7 +160,7 @@ export function NewsServersView({
           </button>
         </div>
       )}
-      {error && editing === null && <p className="error-text" role="alert">{error}</p>}
+      {error && editing === null && <p className="error-text" role="alert">{said(error)}</p>}
     </SettingCard>
   );
 }
@@ -267,8 +268,8 @@ function Editor({
         <button type="button" disabled={busy} onClick={onCancel}>
           <Trans>Cancel</Trans>
         </button>
-        {result && <span className={result.ok ? "ok-text" : "error-text"} role="status">{result.text}</span>}
-        {error && <span className="error-text" role="alert">{error}</span>}
+        {result && <span className={result.ok ? "ok-text" : "error-text"} role="status">{said(result.text)}</span>}
+        {error && <span className="error-text" role="alert">{said(error)}</span>}
       </div>
     </div>
   );

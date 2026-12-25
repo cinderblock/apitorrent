@@ -8,6 +8,7 @@
 //! stops, labels, tags or removes those it matches. A [`ChannelSpec`] publishes a signed, revisioned list of
 //! torrents for other instances to subscribe to.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -283,7 +284,7 @@ pub struct RuleItem {
     pub version: Option<String>,
     pub torrent_id: Option<TorrentId>,
     pub state: RuleItemState,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     #[ts(type = "number")]
     pub taken_at: i64,
 }
@@ -313,7 +314,7 @@ pub struct AliasStatus {
     #[ts(type = "number | null")]
     pub updated_at: Option<i64>,
     /// Why the last update didn't happen (a file in use is retried).
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
@@ -332,7 +333,7 @@ pub struct RuleInfo {
     pub log: Vec<CleanupLogEntry>,
     pub alias: Option<AliasStatus>,
     /// Why the last pass couldn't run the rule (a bad pattern, say).
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// What a dry run says about one matching candidate.
@@ -367,7 +368,7 @@ pub struct DryRunEntry {
     pub rank: Option<u32>,
     pub verdict: DryRunVerdict,
     /// Why, for `unusable`, and for an older release kept for its tag.
-    pub reason: Option<String>,
+    pub reason: Option<Text>,
 }
 
 /// What a rule would take from the current candidates, or do with the current torrents.
@@ -580,7 +581,7 @@ pub struct SubscriptionInfo {
     pub entries: u32,
     #[ts(type = "number | null")]
     pub last_checked: Option<i64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     #[ts(type = "number")]
     pub created_at: i64,
 }

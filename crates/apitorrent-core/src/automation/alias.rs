@@ -12,32 +12,47 @@
 //! holds open without delete sharing; that is reported as [`PlaceError::InUse`] and the
 //! caller tries again on a later pass, leaving the old alias in place.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use apitorrent_types::automation::AliasMethod;
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum PlaceError {
     /// The alias is open in another program, which blocks replacing it (Windows).
-    #[error("the alias is open in another program; it will be replaced once it is closed")]
     InUse,
-    #[error("{0}")]
-    Refused(String),
-    #[error("{0}")]
+    Refused(Text),
     Io(#[from] io::Error),
 }
 
+impl PlaceError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::InUse => {
+                text!("the alias is open in another program; it will be replaced once it is closed")
+            }
+            Self::Refused(why) => why.clone(),
+            Self::Io(why) => Text::from(why),
+        }
+    }
+}
+
+apitorrent_text::told!(PlaceError);
+
 /// The alias's absolute path: `relative` (validated) under `download_dir`.
-pub fn resolve(download_dir: &Path, relative: &str) -> Result<PathBuf, String> {
+pub fn resolve(download_dir: &Path, relative: &str) -> Result<PathBuf, Text> {
     let rel = Path::new(relative.trim());
     let plain = !relative.trim().is_empty()
         && !relative.contains(':')
         && rel.components().all(|c| matches!(c, Component::Normal(_)));
     if !plain {
-        return Err(format!(
+        return Err(text!(
             "the alias path `{relative}` must be relative to the download directory, with no \
-             `..`"
+             `..`",
+            relative
         ));
     }
     // Joined part by part, so the path uses this platform's separators throughout.
@@ -67,15 +82,15 @@ fn temp_name(alias: &Path) -> PathBuf {
 pub fn place(target: &Path, alias: &Path, owned: bool) -> Result<AliasMethod, PlaceError> {
     match std::fs::symlink_metadata(alias) {
         Ok(m) if m.is_dir() => {
-            return Err(PlaceError::Refused(format!(
-                "{} is a folder",
-                alias.display()
+            return Err(PlaceError::Refused(text!(
+                "{alias} is a folder",
+                alias = alias.display()
             )));
         }
         Ok(_) if !owned => {
-            return Err(PlaceError::Refused(format!(
-                "{} already exists and wasn't made by this alias; move it away first",
-                alias.display()
+            return Err(PlaceError::Refused(text!(
+                "{path} already exists and wasn't made by this alias; move it away first",
+                path = alias.display()
             )));
         }
         Ok(_) => {}

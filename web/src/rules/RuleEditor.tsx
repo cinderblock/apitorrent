@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import type { DryRun } from "../api/generated/DryRun";
 import type { MatchMode } from "../api/generated/MatchMode";
 import type { MetadataMatch } from "../api/generated/MetadataMatch";
@@ -329,7 +330,7 @@ export function RuleEditor({
 
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <div className="actions start">

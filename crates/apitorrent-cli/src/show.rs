@@ -200,7 +200,7 @@ fn file_details(d: &DownloadSummary, item: &Item) -> String {
         ("Name", d.name.clone()),
         ("Id", d.id.clone()),
         ("State", file_state(d)),
-        ("Message", d.message.clone().unwrap_or_default()),
+        ("Message", d.message.clone().unwrap_or_default().to_string()),
         ("Done", done),
         ("Downloaded", with_speed(d.done, d.download_rate)),
         ("From", from(d)),
@@ -220,7 +220,7 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
         ("Name", t.name.clone()),
         ("Id", t.id.clone()),
         ("State", state(t)),
-        ("Error", t.error.clone().unwrap_or_default()),
+        ("Error", t.error.clone().unwrap_or_default().to_string()),
         (
             "Done",
             format!("{} of {}", percent(t.progress), bytes(t.size)),
@@ -265,7 +265,11 @@ fn details(d: &TorrentDetail, peers: bool, fit: Option<usize>) -> String {
         .tracker_status
         .iter()
         .map(|s| {
-            let problem = s.error.clone().or_else(|| s.warning.clone());
+            let problem = s
+                .error
+                .as_ref()
+                .map(ToString::to_string)
+                .or_else(|| s.warning.clone());
             let next = s.next_announce_at.map(output::until).unwrap_or_default();
             vec![
                 tracker(&s.url),

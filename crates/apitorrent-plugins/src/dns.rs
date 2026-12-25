@@ -14,6 +14,7 @@
 //! to the host afterwards. Until the plugin runs, calls wait a while for it, so a daemon
 //! that starts ACME right after the host doesn't fail its first order.
 
+use apitorrent_text::text;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -60,9 +61,9 @@ impl PluginDnsProvider {
 
     async fn call(&self, method: &str, record: &TxtRecord) -> Result<(), DnsError> {
         let host = self.host.get().ok_or_else(|| {
-            DnsError(format!(
-                "the DNS provider plugin `{}` can't run: plugins are turned off",
-                self.plugin
+            DnsError(text!(
+                "the DNS provider plugin `{plugin}` can't run: plugins are turned off",
+                plugin = self.plugin
             ))
         })?;
         host.wait_running(&self.plugin, WAIT_FOR_PLUGIN)
@@ -73,10 +74,10 @@ impl PluginDnsProvider {
             .iter()
             .any(|(id, _)| *id == self.plugin)
         {
-            return Err(DnsError(format!(
-                "plugin `{}` doesn't provide the `dns-provider` role (it must declare it and \
+            return Err(DnsError(text!(
+                "plugin `{plugin}` doesn't provide the `dns-provider` role (it must declare it and \
                  call api.roles.provide(\"dns-provider\", …))",
-                self.plugin
+                plugin = self.plugin
             )));
         }
         let arg = serde_json::json!([{
@@ -91,7 +92,7 @@ impl PluginDnsProvider {
     }
 
     fn error(&self, e: &PluginError) -> DnsError {
-        DnsError(format!("DNS provider plugin `{}`: {e}", self.plugin))
+        DnsError(text!("DNS provider plugin `{plugin}`", plugin = self.plugin; e))
     }
 }
 

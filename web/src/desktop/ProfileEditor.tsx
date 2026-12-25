@@ -5,6 +5,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import {
   desktop,
   type LanSettings,
@@ -640,7 +641,7 @@ export function ProfileEditor({ initial, connected, autoConnect, onSaved, onCanc
         </>
       )}
 
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       <div className="actions">
         <button type="button" onClick={onCancel}>
           <Trans>Cancel</Trans>
@@ -884,7 +885,7 @@ function TrustField({
               <Trans>Server key code: <code className="key">{ph({ presentedCode: probe.presentedCode })}</code></Trans>
             </p>
           )}
-          {message && <p className={message.ok ? "ok-text" : "error-text"}>{message.text}</p>}
+          {message && <p className={message.ok ? "ok-text" : "error-text"}>{said(message.text)}</p>}
         </div>
       )}
     </div>
@@ -993,7 +994,7 @@ function MappingsField({
                       />
                       {statuses?.[i] && (
                         <span className={statuses[i].verified ? "ok-text" : "error-text"}>
-                          {statuses[i].verified ? tr`Verified` : statuses[i].problem}
+                          {said(statuses[i].verified ? tr`Verified` : statuses[i].problem)}
                         </span>
                       )}
                     </td>
@@ -1026,7 +1027,7 @@ function MappingsField({
               ))}
             </ul>
           )}
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
         </div>
       )}
     </div>

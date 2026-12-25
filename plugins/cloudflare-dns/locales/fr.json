@@ -1,0 +1,8 @@
+{
+  "Cloudflare DNS": "DNS Cloudflare",
+  "Publishes ACME DNS-01 records through Cloudflare's DNS API, so apitorrent can get certificates (wildcards too) for names whose zone is on Cloudflare. Give it an API token limited to the zone, with Zone > DNS > Edit and Zone > Zone > Read, and start the daemon with --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.": "Publie des enregistrements ACME DNS-01 avec l’API DNS de Cloudflare, pour qu’apitorrent puisse obtenir des certificats (génériques compris) pour les noms dont la zone est chez Cloudflare. Donnez-lui un jeton d’API limité à la zone, avec Zone > DNS > Edit et Zone > Zone > Read, et démarrez le démon avec --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.",
+  "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "Jeton d’API (Zone > DNS > Edit et Zone > Zone > Read, pour cette zone uniquement)",
+  "Zone ID (leave empty to find the zone from the name)": "ID de zone (laisser vide pour trouver la zone d’après le nom)",
+  "TTL of the records, in seconds": "TTL des enregistrements, en secondes",
+  "API address (change it only to test against a mock)": "Adresse de l’API (à modifier uniquement pour tester avec un serveur factice)"
+}

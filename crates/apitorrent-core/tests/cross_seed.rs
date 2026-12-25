@@ -128,7 +128,7 @@ impl TorrentSearch for Indexers {
         asked.push((source.name.clone(), query));
         let list = self.lists.lock().unwrap()[&source.name].clone();
         Box::pin(async move {
-            let list = list.ok_or_else(|| AppError::new("search_failed", "it is broken"))?;
+            let list = list.ok_or_else(|| AppError::raw("search_failed", "it is broken"))?;
             #[allow(clippy::cast_precision_loss)]
             let hit = |(i, (title, size, _)): (usize, Listed)| SearchHit {
                 title,

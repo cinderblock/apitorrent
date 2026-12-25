@@ -5,6 +5,7 @@
 
 mod common;
 
+use apitorrent_text::Text;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -207,7 +208,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
     assert!(core.search_sources(DEFAULT_SPACE).await.sources.is_empty());
     let e = core.start_search(DEFAULT_SPACE, "x").await.unwrap_err();
     assert!(
-        matches!(&e, CoreError::InvalidRequest(m) if m.contains("nothing to search")),
+        matches!(&e, CoreError::InvalidRequest(m) if m.to_string().contains("nothing to search")),
         "{e}"
     );
 
@@ -270,7 +271,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
         (p.status, p.error.clone().unwrap_or_default(), p.found)
     };
     assert_eq!(status(&s, "Slow").0, SearchStatus::Searching);
-    assert_eq!(status(&s, "Fast"), (SearchStatus::Done, String::new(), 8));
+    assert_eq!(status(&s, "Fast"), (SearchStatus::Done, Text::default(), 8));
     for (name, why) in [
         ("Wrong key", "didn't accept the API key"),
         ("Rude", "it says: bad request"),
@@ -278,7 +279,7 @@ async fn searches_endpoints_at_once_and_adds_what_is_picked() {
     ] {
         let (status, error, _) = status(&s, name);
         assert_eq!(status, SearchStatus::Failed);
-        assert!(error.contains(why), "{name}: {error}");
+        assert!(error.to_string().contains(why), "{name}: {error}");
     }
     assert_eq!(s.results.len(), 8);
     let id = |s: &SearchState, title: &str| {

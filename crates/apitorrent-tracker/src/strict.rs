@@ -1,12 +1,13 @@
 //! HTTP clients for everything but tracker announces: web seeds, lists, plugins' requests.
 //! Trackers use the same parts, with their own limits.
 
+use apitorrent_text::{Text, text};
 use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use apitorrent_netif::{Link, Net, ONLY_OVER_I2P, is_i2p_host};
+use apitorrent_netif::{Link, Net, is_i2p_host, only_over_i2p};
 use apitorrent_proxy::Proxy;
 use percent_encoding::percent_decode_str;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -26,7 +27,7 @@ fn redirect_policy(max: usize) -> redirect::Policy {
     redirect::Policy::custom(move |attempt| {
         // `previous` starts with the original URL, so it holds one entry per hop so far.
         if attempt.previous().len() > max {
-            return attempt.error(TOO_MANY);
+            return attempt.error(too_many());
         }
         let secure = attempt.previous().iter().any(|u| u.scheme() == "https");
         match may_follow(secure, attempt.url()) {
@@ -36,19 +37,21 @@ fn redirect_policy(max: usize) -> redirect::Policy {
     })
 }
 
-pub(crate) const TOO_MANY: &str = "too many redirects";
+pub(crate) fn too_many() -> Text {
+    text!("too many redirects")
+}
 
 /// Redirects lead only to `http`/`https`, and never back to plain HTTP once the chain has
 /// used HTTPS (`secure`), nor to I2P.
-pub(crate) fn may_follow(secure: bool, next: &Url) -> Result<(), &'static str> {
+pub(crate) fn may_follow(secure: bool, next: &Url) -> Result<(), Text> {
     if next.host_str().is_some_and(is_i2p_host) {
-        return Err(ONLY_OVER_I2P);
+        return Err(only_over_i2p());
     }
     match next.scheme() {
         "https" => Ok(()),
-        "http" if secure => Err("refusing redirect from HTTPS to plain HTTP"),
+        "http" if secure => Err(text!("refusing redirect from HTTPS to plain HTTP")),
         "http" => Ok(()),
-        _ => Err("redirect to a non-HTTP URL"),
+        _ => Err(text!("redirect to a non-HTTP URL")),
     }
 }
 
@@ -140,7 +143,7 @@ impl Client {
     pub async fn send(&self, mut request: Request) -> Result<Response, RequestError> {
         // The system's resolver, or the proxy, would be asked for the name.
         if request.url().host_str().is_some_and(is_i2p_host) {
-            return Err(RequestError::Failed(ONLY_OVER_I2P.into()));
+            return Err(RequestError::Failed(only_over_i2p().into()));
         }
         authorize(&mut request).map_err(RequestError::Failed)?;
         match &self.way {

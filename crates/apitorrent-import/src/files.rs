@@ -11,6 +11,7 @@
 //! [`Files`] of it is gone. Nothing is fetched twice, so everything read through one of them
 //! is of about the same moment. For a later one, start again with [`Files::of_other`].
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -49,12 +50,23 @@ impl Eq for Files {}
 
 /// Why another machine's files couldn't be read.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum LookError {
-    #[error(transparent)]
     Machine(#[from] MachineError),
-    #[error("couldn't keep a copy of its files here: {0}")]
     Here(#[from] io::Error),
 }
+
+impl LookError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Machine(e) => e.text(),
+            Self::Here(why) => text!("couldn't keep a copy of its files here"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(LookError);
 
 /// What is known about a file or directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -382,7 +394,7 @@ fn not_there(path: &str) -> Failed {
 fn there(path: &Path) -> io::Result<String> {
     let text = path
         .to_str()
-        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "a name that isn't UTF-8"))?;
+        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, text!("a name that isn't UTF-8")))?;
     let text = if cfg!(windows) {
         text.replace('\\', "/")
     } else {
@@ -438,7 +450,7 @@ impl Other {
             return said.map_err(io::Error::from);
         }
         self.wanted.lock().expect("lock poisoned").insert(ask);
-        Err(io::Error::other("it wasn't fetched yet"))
+        Err(io::Error::other(text!("it wasn't fetched yet")))
     }
 
     fn stat(&self, path: &str) -> io::Result<Meta> {
@@ -703,7 +715,7 @@ async fn copy_to(machine: &dyn Machine, from: &str, to: &Path) -> Result<(), Loo
             Ok(0) => break,
             Ok(n) => n,
             Err(e) => {
-                let other = || MachineError::Other(format!("{from}: {e}"));
+                let other = || MachineError::Other(text!("{from}", from; e));
                 let said = MachineError::behind(&e).cloned();
                 return Err(said.unwrap_or_else(other).into());
             }

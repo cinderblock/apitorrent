@@ -17,6 +17,7 @@
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
+use apitorrent_text::{Text, text};
 use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms};
@@ -34,11 +35,11 @@ impl SpkiHash {
     /// The digest of the `SubjectPublicKeyInfo` inside `cert`.
     pub fn of_certificate(cert: &[u8]) -> Result<Self, TrustError> {
         let (rest, parsed) = x509_parser::parse_x509_certificate(cert)
-            .map_err(|e| TrustError::BadCertificate(e.to_string()))?;
+            .map_err(|e| TrustError::BadCertificate(Text::raw(e)))?;
         if !rest.is_empty() {
-            return Err(TrustError::BadCertificate(
-                "trailing bytes after the certificate".into(),
-            ));
+            return Err(TrustError::BadCertificate(text!(
+                "trailing bytes after the certificate"
+            )));
         }
         Ok(Self::of_spki(parsed.tbs_certificate.subject_pki.raw))
     }
@@ -164,21 +165,33 @@ pub enum Trust {
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum TrustError {
-    #[error(
-        "not a pairing code: expected the SHA-256 of the server's public key, as 64 hex digits \
-         or base64"
-    )]
     BadPin,
-    #[error("the CA file contains no certificates")]
     NoCaCertificates,
-    #[error("a CA certificate could not be read: {0}")]
-    BadCa(String),
-    #[error("not a valid certificate: {0}")]
-    BadCertificate(String),
-    #[error("TLS setup failed: {0}")]
-    Tls(String),
+    BadCa(Text),
+    BadCertificate(Text),
+    Tls(Text),
 }
+
+impl TrustError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::BadPin => text!(
+                "not a pairing code: expected the SHA-256 of the server's public key, as 64 hex \
+                 digits or base64"
+            ),
+            Self::NoCaCertificates => text!("the CA file contains no certificates"),
+            Self::BadCa(why) => text!("a CA certificate could not be read"; why),
+            Self::BadCertificate(why) => text!("not a valid certificate"; why),
+            Self::Tls(why) => text!("TLS setup failed"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(TrustError, PinMismatch);
+apitorrent_text::named!(SpkiHash);
 
 /// The aws-lc-rs provider, the one this workspace builds with. It
 /// is passed explicitly, so nothing depends on a process-wide default provider.
@@ -194,17 +207,17 @@ pub fn verifier(trust: &Trust) -> Result<Arc<dyn ServerCertVerifier>, TrustError
         Trust::PrivateCa { ca_pem } => {
             let mut roots = RootCertStore::empty();
             for cert in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
-                let cert = cert.map_err(|e| TrustError::BadCa(e.to_string()))?;
+                let cert = cert.map_err(|e| TrustError::BadCa(Text::of(&e)))?;
                 roots
                     .add(cert)
-                    .map_err(|e| TrustError::BadCa(e.to_string()))?;
+                    .map_err(|e| TrustError::BadCa(Text::raw(e)))?;
             }
             if roots.is_empty() {
                 return Err(TrustError::NoCaCertificates);
             }
             WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
                 .build()
-                .map_err(|e| TrustError::Tls(e.to_string()))?
+                .map_err(|e| TrustError::Tls(Text::raw(e)))?
         }
         // Strict: only the paired key. Falling back to the OS's CAs would let any publicly
         // trusted certificate for the name stand in for the server the user paired with.
@@ -217,7 +230,7 @@ pub fn verifier(trust: &Trust) -> Result<Arc<dyn ServerCertVerifier>, TrustError
 fn os_verifier(provider: Arc<CryptoProvider>) -> Result<Arc<dyn ServerCertVerifier>, TrustError> {
     Ok(Arc::new(
         rustls_platform_verifier::Verifier::new(provider)
-            .map_err(|e| TrustError::Tls(e.to_string()))?,
+            .map_err(|e| TrustError::Tls(Text::raw(e)))?,
     ))
 }
 
@@ -232,7 +245,7 @@ pub(crate) fn config_with(
 ) -> Result<Arc<ClientConfig>, TrustError> {
     let mut config = ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
-        .map_err(|e| TrustError::Tls(e.to_string()))?
+        .map_err(|e| TrustError::Tls(Text::raw(e)))?
         // `dangerous()` is only rustls's name for "a verifier of your own"; every verifier
         // here verifies.
         .dangerous()
@@ -253,17 +266,27 @@ pub struct PinMismatch {
     pub chain_error: Option<String>,
 }
 
+impl PinMismatch {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match &self.chain_error {
+            None => text!(
+                "the server's key ({key}) is not the pinned key",
+                key = self.presented
+            ),
+            Some(why) => text!(
+                "the server's key ({key}) is not the pinned key, and its certificate is not \
+                 trusted either",
+                key = self.presented;
+                why
+            ),
+        }
+    }
+}
+
 impl fmt::Display for PinMismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "the server's key ({}) is not the pinned key",
-            self.presented
-        )?;
-        if let Some(e) = &self.chain_error {
-            write!(f, ", and its certificate is not trusted either: {e}")?;
-        }
-        Ok(())
+        self.text().fmt(f)
     }
 }
 

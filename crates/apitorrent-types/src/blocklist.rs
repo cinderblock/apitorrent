@@ -1,6 +1,7 @@
 //! The IP blocklist: where it comes from (a setting), how its last refresh went, and the
 //! lists plugins supply beside it.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -74,7 +75,7 @@ pub struct BlocklistStatus {
     pub from_earlier_source: bool,
     pub refreshing: bool,
     /// Why the last refresh failed; null after one that worked.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// When the last refresh failed (Unix milliseconds).
     #[ts(type = "number | null")]
     pub failed_at: Option<i64>,

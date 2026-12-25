@@ -34,6 +34,7 @@ mod fsutil;
 mod self_signed;
 mod store;
 
+use apitorrent_text::{Text, text};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -51,23 +52,34 @@ pub fn provider() -> Arc<CryptoProvider> {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum TlsError {
-    #[error("{}: {source}", path.display())]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{0}")]
-    Pem(String),
-    #[error("invalid certificate: {0}")]
+    Pem(Text),
     Certificate(String),
-    #[error("the private key does not belong to the certificate")]
     KeyMismatch,
-    #[error("TLS configuration: {0}")]
     Rustls(#[from] rustls::Error),
-    #[error("certificate generation: {0}")]
     Generate(#[from] rcgen::Error),
 }
+
+impl TlsError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::Pem(why) => why.clone(),
+            Self::Certificate(why) => text!("invalid certificate"; why),
+            Self::KeyMismatch => text!("the private key does not belong to the certificate"),
+            Self::Rustls(why) => text!("the TLS settings don't work"; why),
+            Self::Generate(why) => text!("couldn't make a certificate"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(TlsError);
 
 impl TlsError {
     pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {

@@ -1,5 +1,6 @@
 //! HTTP handlers.
 
+use apitorrent_text::{Text, text};
 use std::time::Duration;
 
 use axum::Json;
@@ -33,12 +34,12 @@ use crate::openapi::Binary;
 use crate::space::{Here, server_admin};
 use apitorrent_types::spaces::SpaceRole;
 
-pub(crate) fn error(status: StatusCode, code: &str, message: &str) -> (StatusCode, Json<ApiError>) {
+pub(crate) fn error(status: StatusCode, code: &str, message: Text) -> (StatusCode, Json<ApiError>) {
     (
         status,
         Json(ApiError {
             code: code.to_owned(),
-            message: message.to_owned(),
+            message,
         }),
     )
 }
@@ -74,11 +75,11 @@ impl IntoResponse for Failure {
         let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
             // Internal details go to the log, not to clients.
             tracing::error!(error = %self.0, "request failed");
-            "internal error".to_owned()
+            text!("internal error")
         } else {
-            self.0.to_string()
+            self.0.text()
         };
-        error(status, self.0.code(), &message).into_response()
+        error(status, self.0.code(), message).into_response()
     }
 }
 
@@ -314,7 +315,12 @@ pub(crate) async fn inspect(
     Json(req): Json<InspectTorrentRequest>,
 ) -> Response {
     let Some(p) = ctx.principal.as_ref() else {
-        return error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response();
+        return error(
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+            text!("sign in first"),
+        )
+        .into_response();
     };
     let spaces = match crate::space_routes::visible(&s, p, &std::collections::HashMap::new()) {
         Ok(v) => v,
@@ -679,13 +685,14 @@ fn no_listeners() -> Response {
     error(
         StatusCode::CONFLICT,
         "not_in_settings",
-        "where this server listens isn't chosen in the settings",
+        text!("where this server listens isn't chosen in the settings"),
     )
     .into_response()
 }
 
 impl IntoResponse for ChangeError {
     fn into_response(self) -> Response {
+        let message = self.text();
         let (status, code) = match self {
             ChangeError::Core(e) => return Failure(e).into_response(),
             ChangeError::Invalid(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
@@ -694,7 +701,7 @@ impl IntoResponse for ChangeError {
             ChangeError::Over => (StatusCode::CONFLICT, "trial_over"),
             ChangeError::WrongAddress => (StatusCode::CONFLICT, "wrong_address"),
         };
-        error(status, code, &self.to_string()).into_response()
+        error(status, code, message).into_response()
     }
 }
 
@@ -1847,5 +1854,9 @@ pub(crate) async fn remove(
 }
 
 pub(crate) async fn not_found() -> impl IntoResponse {
-    error(StatusCode::NOT_FOUND, "not_found", "no such endpoint")
+    error(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        text!("no such endpoint"),
+    )
 }

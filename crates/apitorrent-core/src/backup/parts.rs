@@ -2,6 +2,7 @@
 //! and what lets them in, and plugins. Users and plugins are in crates of their own; the server
 //! says how to reach them ([`BackupSources`]).
 
+use apitorrent_text::{Text, storing, text};
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Weak};
@@ -41,27 +42,27 @@ pub struct IdsHere {
 /// implementation alone.
 pub trait BackupUsers: Send + Sync + 'static {
     /// All of them, with password hashes and the public keys of passkeys.
-    fn export(&self) -> Result<Vec<Value>, String>;
+    fn export(&self) -> Result<Vec<Value>, Text>;
     /// What adding them would do, in the same order.
-    fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, String>;
+    fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, Text>;
     /// Add one, whose spaces have the ids here that `spaces` says. `Ok(false)` if they are
     /// here: nothing changes.
-    fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, String>;
+    fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, Text>;
     /// The ids here of those of them who are here, by their ids in the backup.
-    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, String>;
+    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, Text>;
     /// Their sessions, API tokens, paired devices, invitations, and links.
-    fn export_access(&self) -> Result<Value, String>;
+    fn export_access(&self) -> Result<Value, Text>;
     /// Add what isn't here and still counts. `dry`: only say what would be added.
     fn add_access(
         &self,
         access: &Value,
         ids: &IdsHere,
         dry: bool,
-    ) -> Result<Vec<RestoreMore>, String>;
+    ) -> Result<Vec<RestoreMore>, Text>;
     /// The sign-in log.
-    fn export_log(&self) -> Result<Value, String>;
+    fn export_log(&self) -> Result<Value, Text>;
     /// Add the entries that aren't here. `dry`: only say how many that would be.
-    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, String>;
+    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, Text>;
 }
 
 /// Where backups get what isn't the core's.
@@ -142,14 +143,14 @@ impl SavedRule {
                     updated_at: r.updated_at,
                     files_pending: r.files_pending,
                 };
-                serde_json::to_value(item).expect("a rule's item serializes")
+                storing(|| serde_json::to_value(item)).expect("a rule's item serializes")
             })
             .collect();
         let mut cleanups: Vec<Value> = cleanups
             .into_iter()
             .map(|(entry, live)| {
                 let c = SavedCleanup { entry, live };
-                serde_json::to_value(c).expect("what a rule did serializes")
+                storing(|| serde_json::to_value(c)).expect("what a rule did serializes")
             })
             .collect();
         if let Some(without) = without {
@@ -237,7 +238,7 @@ impl Parts {
     /// Each part's name in the file, and what is in it.
     pub fn files(&self) -> std::io::Result<Vec<(&'static str, Vec<u8>)>> {
         fn json<T: Serialize>(v: &T) -> Vec<u8> {
-            serde_json::to_vec(v).expect("a backup's parts serialize")
+            storing(|| serde_json::to_vec(v)).expect("a backup's parts serialize")
         }
         let files = vec![
             (RULES, json(&self.rules)),
@@ -249,22 +250,23 @@ impl Parts {
         ];
         // Better now than when someone needs it.
         match files.iter().find(|(_, json)| json.len() as u64 > MAX_BYTES) {
-            Some((name, _)) => Err(std::io::Error::other(format!(
-                "{name} is too large for a backup"
+            Some((name, _)) => Err(std::io::Error::other(text!(
+                "{name} is too large for a backup",
+                name
             ))),
             None => Ok(files),
         }
     }
 
     /// `Err` says what is wrong with the file.
-    pub fn read<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>) -> Result<Self, String> {
+    pub fn read<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>) -> Result<Self, Text> {
         Ok(Self {
-            rules: part(zip, RULES, "rules")?,
-            users: part(zip, USERS, "users")?,
-            plugins: part(zip, PLUGINS, "plugins")?,
-            channels: part(zip, CHANNELS, "channels")?,
-            access: part(zip, ACCESS, "sessions and API tokens")?,
-            sign_in_log: part(zip, SIGN_IN_LOG, "sign-ins")?,
+            rules: part(zip, RULES, &text!("rules"))?,
+            users: part(zip, USERS, &text!("users"))?,
+            plugins: part(zip, PLUGINS, &text!("plugins"))?,
+            channels: part(zip, CHANNELS, &text!("channels"))?,
+            access: part(zip, ACCESS, &text!("sessions and API tokens"))?,
+            sign_in_log: part(zip, SIGN_IN_LOG, &text!("sign-ins"))?,
         })
     }
 }
@@ -273,12 +275,12 @@ impl Parts {
 fn part<R: Read + std::io::Seek, T: DeserializeOwned + Default>(
     zip: &mut ZipArchive<R>,
     name: &str,
-    what: &str,
-) -> Result<T, String> {
+    what: &Text,
+) -> Result<T, Text> {
     if zip.index_for_name(name).is_none() {
         return Ok(T::default());
     }
-    let bad = |e: &dyn std::fmt::Display| format!("its list of {what} can't be read: {e}");
+    let bad = |e: &dyn std::fmt::Display| text!("a list in it can't be read ({what})", what; e);
     let mut json = Vec::new();
     zip.by_name(name)
         .map_err(|e| bad(&e))?
@@ -286,7 +288,7 @@ fn part<R: Read + std::io::Seek, T: DeserializeOwned + Default>(
         .read_to_end(&mut json)
         .map_err(|e| bad(&e))?;
     if json.len() as u64 > MAX_BYTES {
-        return Err(bad(&"it is too large"));
+        return Err(text!("a list in it is too large ({what})", what));
     }
     serde_json::from_slice(&json).map_err(|e| bad(&e))
 }

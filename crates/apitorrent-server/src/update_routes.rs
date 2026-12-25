@@ -13,6 +13,7 @@
 //! SHA-256. A server without one (the desktop app's in-process server, whose updates come
 //! with the app) answers `updates_unavailable`.
 
+use apitorrent_text::{Text, text};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -38,7 +39,7 @@ pub type UpdateFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 pub struct UpdateFailure {
     /// A machine-readable code, such as `update_bad_signature`.
     pub code: String,
-    pub message: String,
+    pub message: Text,
     /// Busy (`409`), disabled (`403`), or something else (`502`, a failure upstream or
     /// on disk).
     pub kind: UpdateFailureKind,
@@ -84,7 +85,7 @@ impl From<UpdateFailure> for Refusal {
     }
 }
 
-fn refuse(status: StatusCode, code: &str, message: &str) -> Refusal {
+fn refuse(status: StatusCode, code: &str, message: Text) -> Refusal {
     Refusal(Box::new(error(status, code, message).into_response()))
 }
 
@@ -95,22 +96,25 @@ impl IntoResponse for UpdateFailure {
             UpdateFailureKind::Disabled => StatusCode::FORBIDDEN,
             UpdateFailureKind::Failed => StatusCode::BAD_GATEWAY,
         };
-        error(status, &self.code, &self.message).into_response()
+        error(status, &self.code, self.message).into_response()
     }
 }
 
 fn admin(ctx: &RequestCtx) -> Result<&Principal, Refusal> {
-    let p = ctx
-        .principal
-        .as_ref()
-        .ok_or_else(|| refuse(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first"))?;
+    let p = ctx.principal.as_ref().ok_or_else(|| {
+        refuse(
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+            text!("sign in first"),
+        )
+    })?;
     if p.user.role == Role::Admin {
         Ok(p)
     } else {
         Err(refuse(
             StatusCode::FORBIDDEN,
             "admin_only",
-            "only an admin can manage updates",
+            text!("only an admin can manage updates"),
         ))
     }
 }
@@ -120,7 +124,7 @@ fn service(s: &AppState) -> Result<&dyn UpdateService, Refusal> {
         refuse(
             StatusCode::SERVICE_UNAVAILABLE,
             "updates_unavailable",
-            "this server doesn't update itself",
+            text!("this server doesn't update itself"),
         )
     })
 }

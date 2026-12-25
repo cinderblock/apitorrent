@@ -161,6 +161,14 @@ code {
   color: var(--warn);
 }
 
+/* The words of the system, a tracker, or another program, under what we say about them. */
+.said-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
 /* The daemon's checks of a storage root's web addresses (Settings → Files). */
 .locator-checks {
   margin: 6px 0 0;

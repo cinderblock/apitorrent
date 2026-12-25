@@ -1,4 +1,5 @@
 use apitorrent_bencode::OwnedValue;
+use apitorrent_text::Text;
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
 use super::*;
@@ -92,7 +93,7 @@ impl Home {
     /// The only torrent there is.
     fn one(&self) -> ClientTorrent {
         let s = self.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let [t] = &s.torrents[..] else {
             panic!("{:?}", s.torrents)
         };
@@ -200,7 +201,7 @@ fn an_older_installation_reads_the_same() {
     assert_eq!(t.max_connections, None);
     assert_eq!(t.max_download_rate, Some(20_000));
     assert_eq!(t.seed_limits.unwrap().ratio, 1.5);
-    assert_eq!(t.not_carried, Vec::<String>::new());
+    assert_eq!(t.not_carried, Vec::<Text>::new());
 
     // The same torrent under its new name, with the old file left beside it.
     home.add("film", resume());
@@ -356,7 +357,7 @@ fn magnet_links_still_without_metadata() {
             .to_bytes(),
     );
     let s = home.load();
-    assert_eq!(s.warnings, Vec::<String>::new());
+    assert_eq!(s.warnings, Vec::<Text>::new());
     let t = |id: &str| s.torrents.iter().find(|t| t.id == id).unwrap();
     assert_eq!(t(&new).magnet.as_deref(), Some(uri.as_str()));
     assert!(!t(&new).paused);
@@ -366,7 +367,7 @@ fn magnet_links_still_without_metadata() {
     assert_eq!(m.trackers, ["https://tracker.example/announce"]);
     // It has no resume data.
     assert!(t(&old).paused);
-    assert!(t(&old).not_carried[0].starts_with("its state"));
+    assert!(t(&old).not_carried[0].to_string().starts_with("its state"));
 }
 
 #[test]
@@ -396,9 +397,9 @@ fn what_cannot_be_read_is_said() {
     let s = home.load();
     let ids: Vec<_> = s.torrents.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, [good.as_str()]);
-    let said = s.warnings.join("\n");
+    let said: Vec<String> = s.warnings.iter().map(ToString::to_string).collect();
     for want in ["settings", "queue.json: ", "bad.torrent: ", &cut] {
-        assert!(said.contains(want), "{want}: {said}");
+        assert!(said.iter().any(|w| w.contains(want)), "{want}: {said:?}");
     }
     let e = load(&home.dir().join("nowhere")).unwrap_err();
     assert!(e.to_string().contains("isn't a Transmission folder"));
@@ -417,7 +418,7 @@ fn its_defaults() {
     assert_eq!(s.encryption, ClientEncryption::default());
     assert_eq!(s.discovery, [true; 4]);
     assert!(s.proxy.is_none());
-    assert_eq!(Settings::default().notes(), Vec::<String>::new());
+    assert_eq!(Settings::default().notes(), Vec::<Text>::new());
 }
 
 /// With dashes, as most versions write them, and with underscores.
@@ -451,7 +452,7 @@ fn its_settings_in_either_spelling() {
     for text in [dashed, &keys_with_underscores] {
         let home = Home::new(text);
         let s = home.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let n = &s.settings;
         assert_eq!(n.download_location.as_deref(), Some("/data"));
         assert_eq!(n.max_download_rate, Some(500_000));

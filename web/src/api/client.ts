@@ -2,6 +2,8 @@
 // the daemon, and in production the daemon serves this UI itself. The session cookie is
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
+import { i18n } from "@lingui/core";
+
 import type { AltSpeedsStatus } from "./generated/AltSpeedsStatus";
 import type { AnnounceReport } from "./generated/AnnounceReport";
 import type { ClientKind } from "./generated/ClientKind";
@@ -237,6 +239,8 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
 
 /** The answer to a request that went well. */
 async function send(url: string, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  // The server words what it says in this language.
+  headers = { ...headers, "accept-language": i18n.locale };
   const init: RequestInit = { method, headers, credentials: "same-origin" };
   if (body instanceof Blob) {
     init.body = body;

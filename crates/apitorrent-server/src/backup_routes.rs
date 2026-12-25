@@ -1,6 +1,7 @@
 //! Backups of the server: making, downloading, and restoring them. Server admins only: a backup
 //! holds every space's tracker passkeys, and everyone's password hashes and sessions.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::io::Write as _;
 use std::sync::Arc;
@@ -37,8 +38,8 @@ const CHUNK: usize = 1024 * 1024;
 struct Users(Auth);
 
 /// A user as the backup has them. `Err` for one this version can't read.
-fn saved(user: &Value) -> Result<SavedUser, String> {
-    serde_json::from_value(user.clone()).map_err(|e| format!("this version can't read them: {e}"))
+fn saved(user: &Value) -> Result<SavedUser, Text> {
+    serde_json::from_value(user.clone()).map_err(|e| text!("this version can't read them"; e))
 }
 
 fn ids_of(here: &IdsHere) -> Ids<'_> {
@@ -49,19 +50,19 @@ fn ids_of(here: &IdsHere) -> Ids<'_> {
 }
 
 impl BackupUsers for Users {
-    fn export(&self) -> Result<Vec<Value>, String> {
-        let users = self.0.users_to_save().map_err(|e| e.to_string())?;
+    fn export(&self) -> Result<Vec<Value>, Text> {
+        let users = self.0.users_to_save().map_err(|e| e.text())?;
         Ok(users
             .into_iter()
             .map(|u| serde_json::to_value(u).expect("a user serializes"))
             .collect())
     }
 
-    fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, String> {
+    fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, Text> {
         users
             .iter()
             .map(|u| match saved(u) {
-                Ok(u) => self.0.preview_saved_user(&u).map_err(|e| e.to_string()),
+                Ok(u) => self.0.preview_saved_user(&u).map_err(|e| e.text()),
                 Err(problem) => {
                     let text = |k: &str| u[k].as_str().unwrap_or_default().to_owned();
                     Ok(RestoreUser {
@@ -77,22 +78,22 @@ impl BackupUsers for Users {
             .collect()
     }
 
-    fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, String> {
+    fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, Text> {
         self.0
             .add_saved_user(&saved(user)?, spaces)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.text())
     }
 
-    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, String> {
+    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, Text> {
         let text = |u: &Value, k: &str| u[k].as_str().map(ToOwned::to_owned);
         let users = users
             .iter()
             .filter_map(|u| Some((text(u, "id")?, text(u, "name")?)));
-        self.0.ids_of_saved_users(users).map_err(|e| e.to_string())
+        self.0.ids_of_saved_users(users).map_err(|e| e.text())
     }
 
-    fn export_access(&self) -> Result<Value, String> {
-        self.0.access_to_save().map_err(|e| e.to_string())
+    fn export_access(&self) -> Result<Value, Text> {
+        self.0.access_to_save().map_err(|e| e.text())
     }
 
     fn add_access(
@@ -100,20 +101,20 @@ impl BackupUsers for Users {
         access: &Value,
         ids: &IdsHere,
         dry: bool,
-    ) -> Result<Vec<RestoreMore>, String> {
+    ) -> Result<Vec<RestoreMore>, Text> {
         self.0
             .add_saved_access(access, ids_of(ids), dry)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.text())
     }
 
-    fn export_log(&self) -> Result<Value, String> {
-        self.0.log_to_save().map_err(|e| e.to_string())
+    fn export_log(&self) -> Result<Value, Text> {
+        self.0.log_to_save().map_err(|e| e.text())
     }
 
-    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, String> {
+    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, Text> {
         self.0
             .add_saved_log(log, ids_of(ids), dry)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.text())
     }
 }
 
@@ -198,7 +199,7 @@ pub(crate) async fn download(
             return error(
                 StatusCode::FORBIDDEN,
                 "read_only",
-                "this credential may only read, and a backup holds secrets",
+                text!("this credential may only read, and a backup holds secrets"),
             )
             .into_response();
         }
@@ -338,9 +339,9 @@ async fn receive(s: &AppState, body: Body) -> Result<std::fs::File, CoreError> {
                 true
             }
             Some(Err(_)) => {
-                return Err(CoreError::InvalidRequest(
-                    "the backup didn't arrive whole".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "the backup didn't arrive whole"
+                )));
             }
             None => false,
         };

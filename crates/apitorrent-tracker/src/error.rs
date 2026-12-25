@@ -1,3 +1,4 @@
+use apitorrent_text::{Text, text};
 use std::error::Error as StdError;
 use std::io;
 
@@ -5,12 +6,23 @@ pub(crate) type BoxError = Box<dyn StdError + Send + Sync>;
 
 /// Why an HTTP request got no answer. The text leaves the URL out, which can hold a passkey.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum RequestError {
-    #[error("it took too long")]
     Timeout,
-    #[error(transparent)]
     Failed(BoxError),
 }
+
+impl RequestError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Timeout => text!("it took too long"),
+            Self::Failed(e) => Text::of(&**e),
+        }
+    }
+}
+
+apitorrent_text::told!(RequestError);
 
 impl RequestError {
     pub(crate) fn failed(e: impl Into<BoxError>) -> Self {
@@ -45,51 +57,71 @@ impl From<reqwest::Error> for RequestError {
 /// responses we refused to trust ([`TrackerError::Malformed`],
 /// [`TrackerError::ResponseTooLarge`]). The engine uses this to decide how soon to retry.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum TrackerError {
     /// The tracker answered, and refused the request: the HTTP `failure reason`, or a BEP 15
     /// error packet.
-    #[error("tracker reported failure: {0}")]
     Failure(String),
     /// The response could not be parsed, or broke the protocol.
-    #[error("malformed tracker response: {0}")]
     Malformed(String),
     /// The tracker did not answer in time (after every UDP retransmission, or within the
     /// HTTP request timeout).
-    #[error("tracker timed out")]
     Timeout,
     /// The connection failed: DNS, TCP, UDP, TLS (including a certificate that failed
     /// verification), or a refused redirect.
-    #[error("network error: {0}")]
     Network(#[source] Box<dyn StdError + Send + Sync>),
     /// The tracker answered over HTTP with a non-success status and no bencoded failure.
-    #[error("tracker returned HTTP status {0}")]
     HttpStatus(u16),
     /// The response body was larger than the configured limit.
-    #[error("tracker response is larger than {limit} bytes")]
     ResponseTooLarge { limit: usize },
     /// The announce URL's scheme is not `http`, `https` or `udp`.
-    #[error("unsupported tracker URL scheme {0:?}")]
     UnsupportedScheme(String),
     /// The announce URL could not be parsed, or lacks a host or port.
-    #[error("invalid tracker URL: {0}")]
     InvalidUrl(String),
     /// The tracker's URL does not follow the BEP 48 convention, so it has no scrape URL.
-    #[error("tracker does not support scrape")]
     ScrapeUnsupported,
     /// The request itself is not valid, such as a scrape with no info-hashes.
-    #[error("invalid tracker request: {0}")]
     InvalidRequest(&'static str),
     /// A UDP tracker, while tracker connections go through a proxy that can't carry UDP
     /// (HTTP or SOCKS4). It isn't reached around the proxy.
-    #[error("UDP trackers can't be reached through an HTTP or SOCKS4 proxy")]
     UdpNotProxied,
     /// A tracker on I2P, asked for on the ordinary network.
-    #[error("this tracker is on I2P, and this torrent doesn't use I2P")]
     OnlyOverI2p,
     /// A tracker on I2P that isn't an HTTP one.
-    #[error("{0} trackers aren't supported over I2P, only http ones")]
     UnsupportedOverI2p(String),
 }
+
+impl TrackerError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Failure(why) => text!("tracker reported failure"; why),
+            Self::Malformed(why) => text!("malformed tracker response"; why),
+            Self::Timeout => text!("tracker timed out"),
+            Self::Network(why) => text!("network error"; Text::of(&**why)),
+            Self::HttpStatus(status) => text!("tracker returned HTTP status {status}", status),
+            Self::ResponseTooLarge { limit } => {
+                text!("tracker response is larger than {limit} bytes", limit)
+            }
+            Self::UnsupportedScheme(scheme) => {
+                text!("unsupported tracker URL scheme \"{scheme}\"", scheme)
+            }
+            Self::InvalidUrl(why) => text!("invalid tracker URL"; why),
+            Self::ScrapeUnsupported => text!("tracker does not support scrape"),
+            Self::InvalidRequest(why) => text!("invalid tracker request"; why),
+            Self::UdpNotProxied => {
+                text!("UDP trackers can't be reached through an HTTP or SOCKS4 proxy")
+            }
+            Self::OnlyOverI2p => text!("this tracker is on I2P, and this torrent doesn't use I2P"),
+            Self::UnsupportedOverI2p(scheme) => text!(
+                "{scheme} trackers aren't supported over I2P, only http ones",
+                scheme
+            ),
+        }
+    }
+}
+
+apitorrent_text::told!(TrackerError);
 
 impl TrackerError {
     pub(crate) fn malformed(msg: impl Into<String>) -> Self {

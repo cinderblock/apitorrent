@@ -301,7 +301,7 @@ async fn a_dead_proxy_is_never_bypassed() {
         .expect("it says nothing")
         .unwrap()
         .unwrap_err();
-    assert!(why.to_lowercase().contains("proxy"), "{why}");
+    assert!(why.to_string().to_lowercase().contains("proxy"), "{why}");
     assert_eq!(leech.stats().downloaded, 0);
     leech.shutdown().await;
 }

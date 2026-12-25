@@ -9,6 +9,7 @@
 //! The history is kept at three widths: five minutes for three days, an hour for 400 days, and
 //! a day for ever. That is about 10,500 rows for a space that never rests, and one more a day.
 
+use apitorrent_text::text;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
@@ -290,8 +291,9 @@ impl Core {
             Some(name) => jiff::tz::TimeZone::get(name)
                 .or_else(|_| jiff::tz::TimeZoneDatabase::bundled().get(name))
                 .map_err(|_| {
-                    CoreError::InvalidRequest(format!(
-                        "{name:?} isn't a time zone this server knows"
+                    CoreError::InvalidRequest(text!(
+                        "\"{name}\" isn't a time zone this server knows",
+                        name
                     ))
                 })?,
         };

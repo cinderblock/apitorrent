@@ -1,7 +1,7 @@
 {
   "id": "remote-add",
   "name": "Remote add",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Add a torrent by opening a link: GET /api/v1/plugins/remote-add/add?key=<key>&url=<.torrent link>. apitorrent fetches the .torrent itself, so it never passes through the browser. Made for links injected into a tracker's pages, which can only open a URL. The key only adds torrents, and only from the hosts you list. In another space, use /s/<space>/api/v1/plugins/remote-add/add with that space's key.",
   "author": "apitorrent",
   "apiVersion": 1,

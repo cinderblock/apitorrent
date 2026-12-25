@@ -5,6 +5,7 @@
 //! more rights ends up on another machine. Such a token sees what its space shares, here on
 //! this server: never what comes from a third one.
 
+use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -122,7 +123,7 @@ fn for_media(s: &AppState, ctx: &RequestCtx) -> Result<(), Response> {
     Err(error(
         StatusCode::FORBIDDEN,
         "token_purpose",
-        "this needs an API token for playing media",
+        text!("this needs an API token for playing media"),
     )
     .into_response())
 }
@@ -133,7 +134,7 @@ fn failed(e: &MediaError) -> Response {
         MediaError::BadSearch => StatusCode::BAD_REQUEST,
         MediaError::Unreachable(_) => StatusCode::BAD_GATEWAY,
     };
-    error(status, e.code(), &e.to_string()).into_response()
+    error(status, e.code(), e.text()).into_response()
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]

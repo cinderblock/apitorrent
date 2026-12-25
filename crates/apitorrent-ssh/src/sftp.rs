@@ -1,5 +1,6 @@
 //! The files there, over SFTP. Only what reads is used.
 
+use apitorrent_text::{Text, text};
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -29,28 +30,28 @@ pub(crate) struct Files {
 }
 
 impl Files {
-    pub(crate) async fn open(handle: &Handle<Checker>) -> Result<Self, String> {
+    pub(crate) async fn open(handle: &Handle<Checker>) -> Result<Self, Text> {
         let channel = handle
             .channel_open_session()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Text::of(&e))?;
         channel
             .request_subsystem(true, "sftp")
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Text::of(&e))?;
         let config = Config {
             request_timeout_secs: TIMEOUT_SECS,
             ..Config::default()
         };
         let mut session = RawSftpSession::new_with_config(channel.into_stream(), config);
-        let version = session.init().await.map_err(|e| e.to_string())?;
+        let version = session.init().await.map_err(Text::raw)?;
         let mut chunk = CHUNK;
         if version
             .extensions
             .get("limits@openssh.com")
             .is_some_and(|v| v == "1")
         {
-            let limits = session.limits().await.map_err(|e| e.to_string())?;
+            let limits = session.limits().await.map_err(Text::raw)?;
             let limits = Limits::from(limits);
             session.set_limits(limits);
             for most in [
@@ -204,11 +205,18 @@ fn reader(chunks: impl Stream<Item = Chunk> + Send + 'static) -> Contents {
 /// The one name in an answer about `of`.
 fn only_name(of: &str, files: Vec<File>) -> Result<String, MachineError> {
     let Some(file) = files.into_iter().next() else {
-        return Err(MachineError::Other(format!("no answer about {of}")));
+        return Err(MachineError::Other(text!(
+            "no answer about {path}",
+            path = of
+        )));
     };
-    file.filename
-        .into_string()
-        .map_err(|name| MachineError::Other(format!("{of} is {name}, which isn't UTF-8")))
+    file.filename.into_string().map_err(|name| {
+        MachineError::Other(text!(
+            "{path} is {name}, which isn't UTF-8",
+            path = of,
+            name = name.to_string()
+        ))
+    })
 }
 
 fn stat(meta: &FileAttributes) -> Stat {
@@ -241,12 +249,12 @@ fn failed(what: &str, e: Error) -> MachineError {
                 StatusCode::ConnectionLost | StatusCode::NoConnection
             ) =>
         {
-            MachineError::Lost(s.error_message)
+            MachineError::Lost(Text::raw(s.error_message))
         }
         // All that these say is that no answer came, or that it was cut off.
         Error::Timeout | Error::IO(_) | Error::UnexpectedBehavior(_) => {
-            MachineError::Lost(e.to_string())
+            MachineError::Lost(Text::raw(e))
         }
-        e => MachineError::Other(format!("{what}: {e}")),
+        e => MachineError::Other(text!("{what}", what; e)),
     }
 }

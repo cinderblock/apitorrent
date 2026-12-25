@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import { describeError } from "../auth/flow";
 
@@ -54,7 +55,7 @@ export function RenameTorrentDialog({ id, name, onClose }: Props) {
         <p className="hint muted">
           <Trans>This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab.</Trans>
         </p>
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{said(error)}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>
             <Trans>Cancel</Trans>

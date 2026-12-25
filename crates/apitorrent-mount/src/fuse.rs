@@ -4,6 +4,7 @@
 //! The kernel's requests come in on one thread, which only hands them on: they are answered on
 //! the daemon's runtime, so a slow one keeps no other waiting.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::hash::{BuildHasher, RandomState};
@@ -33,16 +34,31 @@ const PATIENCE: Duration = Duration::from_secs(120);
 
 /// Why the folder can't be shown.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum MountError {
-    #[error("{0}")]
     Folder(#[source] io::Error),
-    #[error("the folder isn't empty")]
     NotEmpty,
-    #[error("what an earlier run left mounted there can't be unmounted: {0}")]
     Leftover(#[source] io::Error),
-    #[error("{0} (this needs FUSE, and the right to use it)")]
     Mount(#[source] io::Error),
 }
+
+impl MountError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Folder(why) => Text::from(why),
+            Self::NotEmpty => text!("the folder isn't empty"),
+            Self::Leftover(why) => {
+                text!("what an earlier run left mounted there can't be unmounted"; why)
+            }
+            Self::Mount(why) => {
+                text!("it can't be mounted (this needs FUSE, and the right to use it)"; why)
+            }
+        }
+    }
+}
+
+apitorrent_text::told!(MountError);
 
 /// The folder, for as long as this lives. Dropping it blocks until it is gone.
 #[derive(Debug)]

@@ -1,3 +1,4 @@
+use apitorrent_text::Text;
 use std::path::{Path, PathBuf};
 
 use apitorrent_bencode::OwnedValue;
@@ -110,7 +111,7 @@ fn a_seeding_torrent_comes_over_whole() {
             ),
     );
     let s = home.load();
-    assert_eq!(s.warnings, Vec::<String>::new());
+    assert_eq!(s.warnings, Vec::<Text>::new());
     let [t] = &s.torrents[..] else {
         panic!("{:?}", s.torrents)
     };
@@ -141,7 +142,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.seeding_secs, 90);
     assert_eq!(t.seed_limits, None);
     assert_eq!(t.tags, ["hd", "old"]);
-    assert_eq!(t.not_carried, Vec::<String>::new());
+    assert_eq!(t.not_carried, Vec::<Text>::new());
 }
 
 /// `paused` with `auto_managed` is only waiting its turn in the queue.
@@ -159,7 +160,11 @@ fn stopped_is_told_from_queued() {
     assert!(!t(&queued).paused);
     assert!(t(&stopped).paused);
     assert!(!t(&forced).paused);
-    assert!(t(&forced).not_carried[0].starts_with("started outside the queue"));
+    assert!(
+        t(&forced).not_carried[0]
+            .to_string()
+            .starts_with("started outside the queue")
+    );
     assert!(t(&queued).not_carried.is_empty());
 
     // The same, asked of its files alone.
@@ -355,7 +360,11 @@ fn what_cannot_be_read_is_told_and_the_rest_comes() {
     let s = home.load();
     assert_eq!(s.torrents.len(), 1);
     assert_eq!(s.warnings.len(), 1);
-    assert!(s.warnings[0].starts_with(&bad), "{:?}", s.warnings);
+    assert!(
+        s.warnings[0].to_string().starts_with(&bad),
+        "{:?}",
+        s.warnings
+    );
 
     let empty = tempfile::tempdir().unwrap();
     assert!(matches!(load(empty.path()), Err(Error::NotQbittorrent(_))));
@@ -404,7 +413,7 @@ fn its_settings() {
     assert_eq!(proxy.username, "");
     for note in ["wg0", "anonymous mode"] {
         assert!(
-            s.label_options.iter().any(|n| n.contains(note)),
+            s.label_options.iter().any(|n| n.to_string().contains(note)),
             "{:?}",
             s.label_options
         );
@@ -414,7 +423,7 @@ fn its_settings() {
     plain.add("x", resume());
     let s = plain.load();
     assert_eq!(s.settings, default_settings());
-    assert_eq!(s.label_options, Vec::<String>::new());
+    assert_eq!(s.label_options, Vec::<Text>::new());
 }
 
 /// The tables of qBittorrent 5.2 (`dbresumedatastorage.cpp`), or with the columns an older
@@ -477,7 +486,7 @@ fn the_database_store() {
         let before = listing(&home.dir());
         // Read while qBittorrent has it open, with rows still in its log.
         let s = home.load();
-        assert_eq!(s.warnings, Vec::<String>::new());
+        assert_eq!(s.warnings, Vec::<Text>::new());
         let got: Vec<_> = s
             .torrents
             .iter()

@@ -20,6 +20,7 @@
 //!   demoted, disabled or deleted. Disabling ends the user's sessions at once and suspends
 //!   their API tokens (they work again if the user is enabled again).
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::time::Duration;
 
@@ -116,8 +117,9 @@ fn kind_str(k: EnrollmentKind) -> &'static str {
 fn link_lifetime(days: Option<u32>) -> Result<i64> {
     let days = days.unwrap_or(DEFAULT_LINK_DAYS);
     if !(1..=MAX_LINK_DAYS).contains(&days) {
-        return Err(AuthError::InvalidRequest(format!(
-            "links last 1 to {MAX_LINK_DAYS} days"
+        return Err(AuthError::InvalidRequest(text!(
+            "links last 1 to {most} days",
+            most = MAX_LINK_DAYS
         )));
     }
     Ok(ms(Duration::from_secs(u64::from(days) * 86_400)))
@@ -128,8 +130,9 @@ fn clean_note(note: Option<&str>) -> Result<Option<String>> {
         return Ok(None);
     };
     if n.chars().count() > MAX_NOTE || n.chars().any(char::is_control) {
-        return Err(AuthError::InvalidRequest(format!(
-            "notes are at most {MAX_NOTE} characters without control characters"
+        return Err(AuthError::InvalidRequest(text!(
+            "notes are at most {most} characters without control characters",
+            most = MAX_NOTE
         )));
     }
     Ok(Some(n.to_owned()))
@@ -229,7 +232,9 @@ fn other_admins(conn: &Connection, except: &str) -> rusqlite::Result<i64> {
     )
 }
 
-const ADMINS_ONLY: AuthError = AuthError::Forbidden("only a server admin can do that");
+fn admins_only() -> AuthError {
+    AuthError::Forbidden(text!("only a server admin can do that"))
+}
 
 impl Auth {
     /// A wrong, used, revoked or expired link: counted against the address and audited.
@@ -277,9 +282,9 @@ impl Auth {
                 .flatten()
                 .is_none_or(|u| u.disabled);
             if disabled {
-                return Err(AuthError::Conflict(
-                    "this account is disabled; ask a server admin to enable it first".into(),
-                ));
+                return Err(AuthError::Conflict(text!(
+                    "this account is disabled; ask a server admin to enable it first"
+                )));
             }
         }
         Ok(rec)
@@ -380,24 +385,24 @@ impl Auth {
     ) -> Result<IssuedLink> {
         let mut seen = std::collections::HashSet::new();
         if !spaces.iter().all(|(s, _)| seen.insert(*s)) {
-            return Err(AuthError::InvalidRequest("a space is listed twice".into()));
+            return Err(AuthError::InvalidRequest(text!("a space is listed twice")));
         }
         if !actor.server_admin() {
             if role != Role::User {
-                return Err(AuthError::Forbidden(
-                    "only a server admin can choose an invitation's server role",
-                ));
+                return Err(AuthError::Forbidden(text!(
+                    "only a server admin can choose an invitation's server role"
+                )));
             }
             if spaces.is_empty() {
-                return Err(AuthError::InvalidRequest(
-                    "choose the space to invite into".into(),
-                ));
+                return Err(AuthError::InvalidRequest(text!(
+                    "choose the space to invite into"
+                )));
             }
             for (space, _) in spaces {
                 if self.space_role(actor, *space)? != Some(SpaceRole::Admin) {
-                    return Err(AuthError::Forbidden(
-                        "you can only invite into spaces you administer",
-                    ));
+                    return Err(AuthError::Forbidden(text!(
+                        "you can only invite into spaces you administer"
+                    )));
                 }
             }
         }
@@ -425,7 +430,7 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<IssuedLink> {
         if !actor.server_admin() {
-            return Err(ADMINS_ONLY);
+            return Err(admins_only());
         }
         self.require_recent(actor)?;
         if store::user_by_id(&self.db(), user_id)?.is_none() {
@@ -457,10 +462,10 @@ impl Auth {
             }
         );
         if !allowed {
-            return Err(AuthError::Forbidden(
+            return Err(AuthError::Forbidden(text!(
                 "only an app paired with permission to manage the account can open the web UI \
-                 signed in",
-            ));
+                 signed in"
+            )));
         }
         self.insert_link(
             p,
@@ -482,11 +487,11 @@ impl Auth {
         space: Option<SpaceId>,
     ) -> Result<Vec<EnrollmentRecord>> {
         match space {
-            None if !actor.server_admin() => return Err(ADMINS_ONLY),
+            None if !actor.server_admin() => return Err(admins_only()),
             Some(s) if self.space_role(actor, s)? != Some(SpaceRole::Admin) => {
-                return Err(AuthError::Forbidden(
-                    "only an admin of this space can see its invitations",
-                ));
+                return Err(AuthError::Forbidden(text!(
+                    "only an admin of this space can see its invitations"
+                )));
             }
             _ => {}
         }
@@ -525,21 +530,21 @@ impl Auth {
                 return Err(AuthError::NotFound);
             }
             if administered < rec.spaces.len() || rec.role != Some(Role::User) {
-                return Err(AuthError::Forbidden(
-                    "this invitation also grants what only a server admin can revoke",
-                ));
+                return Err(AuthError::Forbidden(text!(
+                    "this invitation also grants what only a server admin can revoke"
+                )));
             }
         }
         match rec.state {
             EnrollmentState::Pending => {}
             EnrollmentState::Used => {
-                return Err(AuthError::Conflict("it was already used".into()));
+                return Err(AuthError::Conflict(text!("it was already used")));
             }
             EnrollmentState::Revoked => {
-                return Err(AuthError::Conflict("it was already revoked".into()));
+                return Err(AuthError::Conflict(text!("it was already revoked")));
             }
             EnrollmentState::Expired => {
-                return Err(AuthError::Conflict("it has already expired".into()));
+                return Err(AuthError::Conflict(text!("it has already expired")));
             }
         }
         let conn = self.db();
@@ -606,9 +611,9 @@ impl Auth {
         match rec.kind {
             EnrollmentKind::Invitation => {
                 let username = normalize_username(username)?;
-                let display_name = optional_label(display_name, &username, "display names")?;
+                let display_name = optional_label(display_name, &username)?;
                 if store::user_by_name(&self.db(), &username)?.is_some() {
-                    return Err(AuthError::Conflict("that username is taken".into()));
+                    return Err(AuthError::Conflict(text!("that username is taken")));
                 }
                 Ok((Uuid::new_v4(), username, display_name))
             }
@@ -642,11 +647,11 @@ impl Auth {
             display_name,
         } = self.take_ceremony(ceremony_id, &rp.id)?
         else {
-            return Err(AuthError::InvalidRequest(
-                "not an enrollment ceremony".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "not an enrollment ceremony"
+            )));
         };
-        let name = optional_label(passkey_name, "Passkey", "passkey names")?;
+        let name = optional_label(passkey_name, "Passkey")?;
         let cred: RegisterPublicKeyCredential = parse(credential)?;
         let passkey = rp
             .webauthn
@@ -679,15 +684,15 @@ impl Auth {
         replaces: Option<&Principal>,
     ) -> Result<NewSession> {
         if self.inner.password_mode != PasswordMode::Fallback {
-            return Err(AuthError::Unavailable(
-                "password sign-in is disabled on this instance; use a passkey".into(),
-            ));
+            return Err(AuthError::Unavailable(text!(
+                "password sign-in is disabled on this instance; use a passkey"
+            )));
         }
         let rec = self.usable_link(token, meta)?;
         if rec.kind == EnrollmentKind::Browser {
-            return Err(AuthError::InvalidRequest(
-                "this link signs in only after creating a passkey".into(),
-            ));
+            return Err(AuthError::InvalidRequest(text!(
+                "this link signs in only after creating a passkey"
+            )));
         }
         let (user_id, username, display_name) = self.enrollee(&rec, username, display_name)?;
         let hash = self.hash_password(password)?;
@@ -743,7 +748,7 @@ impl Auth {
                 match store::insert_user(&tx, &user, now) {
                     Ok(()) => {}
                     Err(e) if is_constraint(&e) => {
-                        return Err(AuthError::Conflict("that username is taken".into()));
+                        return Err(AuthError::Conflict(text!("that username is taken")));
                     }
                     Err(e) => return Err(e.into()),
                 }
@@ -810,9 +815,9 @@ impl Auth {
             match store::insert_passkey(&tx, &row, passkey.cred_id().as_ref()) {
                 Ok(()) => {}
                 Err(e) if is_constraint(&e) => {
-                    return Err(AuthError::Conflict(
-                        "that passkey is already registered".into(),
-                    ));
+                    return Err(AuthError::Conflict(text!(
+                        "that passkey is already registered"
+                    )));
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -864,21 +869,20 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<Vec<(SpaceId, SpaceRole)>> {
         if actor.session().is_none() || actor.pending_second_factor() {
-            return Err(AuthError::Forbidden(
-                "join an invitation from a signed-in browser",
-            ));
+            return Err(AuthError::Forbidden(text!(
+                "join an invitation from a signed-in browser"
+            )));
         }
         let rec = self.usable_link(token, meta)?;
         if !joinable(&rec) {
             return Err(match rec.kind {
                 EnrollmentKind::Recovery | EnrollmentKind::Browser => AuthError::InvalidRequest(
-                    "this link can't be joined; it is for its own account".into(),
+                    text!("this link signs in to an account that exists; it can't be used to join"),
                 ),
-                EnrollmentKind::Invitation => AuthError::Conflict(
+                EnrollmentKind::Invitation => AuthError::Conflict(text!(
                     "this invitation makes a new server admin, so it can only create a new \
                      account; a server admin promotes existing users on the Users page"
-                        .into(),
-                ),
+                )),
             });
         }
         let user_id = actor.user.id.as_str();
@@ -912,11 +916,10 @@ impl Auth {
             granted.push((space, role));
         }
         if granted.is_empty() {
-            return Err(AuthError::Conflict(
+            return Err(AuthError::Conflict(text!(
                 "you already have everything this invitation gives; it is still unused, so \
                  it can go to someone else"
-                    .into(),
-            ));
+            )));
         }
         tx.execute(
             "UPDATE users SET last_space_id = ?2 WHERE id = ?1",
@@ -952,7 +955,7 @@ impl Auth {
     /// Every user, by name, with what server admins need to manage them.
     pub fn managed_users(&self, actor: &Principal) -> Result<Vec<UserRecord>> {
         if !actor.server_admin() {
-            return Err(ADMINS_ONLY);
+            return Err(admins_only());
         }
         let conn = self.db();
         let mut stmt = conn.prepare(
@@ -997,9 +1000,9 @@ impl Auth {
 
     /// Checks shared by changing, disabling and deleting a user: a server admin with a
     /// recent sign-in, acting on someone else who exists.
-    fn manageable(&self, actor: &Principal, user_id: &str, what: &'static str) -> Result<UserRow> {
+    fn manageable(&self, actor: &Principal, user_id: &str, what: Text) -> Result<UserRow> {
         if !actor.server_admin() {
-            return Err(ADMINS_ONLY);
+            return Err(admins_only());
         }
         self.require_recent(actor)?;
         if actor.user.id == user_id {
@@ -1021,14 +1024,14 @@ impl Auth {
         role: Role,
         meta: &ClientMeta,
     ) -> Result<()> {
-        let user = self.manageable(actor, user_id, "you can't change your own role")?;
+        let user = self.manageable(actor, user_id, text!("you can't change your own role"))?;
         if user.role == role {
             return Ok(());
         }
         if role != Role::Admin && self.last_admin(&user)? {
-            return Err(AuthError::Conflict(
-                "that is the last server admin; make someone else one first".into(),
-            ));
+            return Err(AuthError::Conflict(text!(
+                "that is the last server admin; make someone else one first"
+            )));
         }
         let conn = self.db();
         conn.execute(
@@ -1057,14 +1060,14 @@ impl Auth {
         disabled: bool,
         meta: &ClientMeta,
     ) -> Result<()> {
-        let user = self.manageable(actor, user_id, "you can't disable yourself")?;
+        let user = self.manageable(actor, user_id, text!("you can't disable yourself"))?;
         if user.disabled == disabled {
             return Ok(());
         }
         if disabled && self.last_admin(&user)? {
-            return Err(AuthError::Conflict(
-                "that is the last server admin; it can't be disabled".into(),
-            ));
+            return Err(AuthError::Conflict(text!(
+                "that is the last server admin; it can't be disabled"
+            )));
         }
         let conn = self.db();
         if disabled {
@@ -1100,11 +1103,11 @@ impl Auth {
     /// Delete a user with their passkeys, sessions, tokens and memberships. Not yourself,
     /// and never the last server admin.
     pub fn delete_user(&self, actor: &Principal, user_id: &str, meta: &ClientMeta) -> Result<()> {
-        let user = self.manageable(actor, user_id, "you can't delete yourself")?;
+        let user = self.manageable(actor, user_id, text!("you can't delete yourself"))?;
         if user.role == Role::Admin && other_admins(&self.db(), &user.id)? == 0 {
-            return Err(AuthError::Conflict(
-                "that is the last server admin; it can't be deleted".into(),
-            ));
+            return Err(AuthError::Conflict(text!(
+                "that is the last server admin; it can't be deleted"
+            )));
         }
         let conn = self.db();
         conn.execute("DELETE FROM users WHERE id = ?1", [user_id])?;

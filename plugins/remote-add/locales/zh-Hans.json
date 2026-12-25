@@ -1,0 +1,9 @@
+{
+  "Remote add": "远程添加",
+  "Add a torrent by opening a link: GET /api/v1/plugins/remote-add/add?key=<key>&url=<.torrent link>. apitorrent fetches the .torrent itself, so it never passes through the browser. Made for links injected into a tracker's pages, which can only open a URL. The key only adds torrents, and only from the hosts you list. In another space, use /s/<space>/api/v1/plugins/remote-add/add with that space's key.": "打开链接即可添加种子：GET /api/v1/plugins/remote-add/add?key=<密钥>&url=<.torrent 链接>。apitorrent 会自行获取 .torrent 文件，文件不会经过浏览器。适合注入到 Tracker 页面中的链接，这类链接只能打开 URL。该密钥只能添加种子，且只能从你列出的主机添加。在其他空间中，请使用 /s/<空间>/api/v1/plugins/remote-add/add 和该空间的密钥。",
+  "Key (goes in the link; generate one, at least 32 characters)": "密钥（用在链接中；请随机生成，至少 32 个字符）",
+  "Hosts .torrent links may be fetched from (your tracker, such as tracker.example or https://tracker.example:8443)": "允许从哪些主机获取 .torrent 链接（你的 Tracker，例如 tracker.example 或 https://tracker.example:8443）",
+  "Label for added torrents": "所添加种子的分类",
+  "Folder, relative to the download directory (empty: the default)": "文件夹，相对于下载目录（留空：默认文件夹）",
+  "Add paused": "添加后暂停"
+}

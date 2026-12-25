@@ -5,6 +5,7 @@
 //! the ACME server with the OS (or, for a private ACME CA, only the roots given), ignores
 //! proxy environment variables, and never follows redirects (ACME doesn't use them).
 
+use apitorrent_text::{Text, text};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -24,21 +25,21 @@ pub(crate) struct ReqwestClient(reqwest::Client);
 
 impl ReqwestClient {
     /// `roots` empty: the OS verifier. Otherwise exactly those roots (a private ACME CA).
-    pub(crate) fn new(roots: &[CertificateDer<'static>]) -> Result<Self, String> {
+    pub(crate) fn new(roots: &[CertificateDer<'static>]) -> Result<Self, Text> {
         let builder = ClientConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::raw)?;
         let mut config = if roots.is_empty() {
             builder
                 .with_platform_verifier()
-                .map_err(|e| e.to_string())?
+                .map_err(Text::raw)?
                 .with_no_client_auth()
         } else {
             let mut store = RootCertStore::empty();
             for r in roots {
-                store
-                    .add(r.clone())
-                    .map_err(|e| format!("ACME directory CA: {e}"))?;
+                store.add(r.clone()).map_err(
+                    |e| text!("the certificate authority's own certificate can't be used"; e),
+                )?;
             }
             builder
                 .with_root_certificates(Arc::new(store))
@@ -56,7 +57,7 @@ impl ReqwestClient {
             .connect_timeout(Duration::from_secs(15))
             .build()
             .map(Self)
-            .map_err(|e| e.to_string())
+            .map_err(Text::raw)
     }
 }
 

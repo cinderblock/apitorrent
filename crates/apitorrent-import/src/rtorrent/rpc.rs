@@ -5,6 +5,7 @@
 //! whoever reaches it is let in. A web server in front of it can offer the same over HTTP
 //! (usually at `/RPC2`), with a login of its own.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -51,6 +52,8 @@ impl fmt::Display for Listens {
     }
 }
 
+apitorrent_text::named!(Listens);
+
 /// Where it listens by its configuration. `None` when it is off.
 #[must_use]
 pub fn listens(files: &Files, config: &Config, session: Option<&Path>) -> Option<Listens> {
@@ -88,9 +91,10 @@ fn from_typed(address: &str) -> Result<Listens, AskError> {
         .ok()
         .filter(|u| u.path() == "/" && u.username().is_empty());
     let Some(host) = url.as_ref().and_then(Url::host_str) else {
-        return Err(AskError::Other(format!(
+        return Err(AskError::Other(text!(
             "{address} can't be used: give host:port, the path of its socket, or an http:// or \
-             https:// address"
+             https:// address",
+            address
         )));
     };
     // Port 80 is the URL's default, so it isn't in the URL.
@@ -152,11 +156,10 @@ impl Way {
         if run.is_some() || install.is_some_and(|i| i.config.is_some()) {
             AskError::Off
         } else {
-            AskError::Other(
+            AskError::Other(text!(
                 "its rtorrent.rc, which says where its remote control (SCGI) listens, wasn't \
                  found. Give that address"
-                    .to_owned(),
-            )
+            ))
         }
     }
 }
@@ -201,9 +204,10 @@ impl Rpc {
         match rpc.call("system.client_version", &[]).await {
             Ok(_) => Ok(rpc),
             // Nobody was seen running it: the lock it left may be all there is.
-            Err(AskError::NoAnswer(at)) if !way.seen => Err(AskError::Other(format!(
-                "nothing answers at {at}. If it isn't running, its session folder has an old \
-                 rtorrent.lock: remove that"
+            Err(AskError::NoAnswer(at)) if !way.seen => Err(AskError::Other(text!(
+                "nothing answers at {address}. If it isn't running, its session folder has an old \
+                 rtorrent.lock: remove that",
+                address = at
             ))),
             Err(e) => Err(e),
         }
@@ -230,10 +234,10 @@ impl Rpc {
         }
         list.push_str("</data></array></value>");
         let Xml::List(answers) = self.call("system.multicall", &[list]).await? else {
-            return Err(self.unexpected("its answer isn't a list"));
+            return Err(self.unexpected(&text!("its answer isn't a list")));
         };
         if answers.len() != calls.len() {
-            return Err(self.unexpected("its answer is incomplete"));
+            return Err(self.unexpected(&text!("its answer is incomplete")));
         }
         Ok(answers
             .into_iter()
@@ -263,7 +267,7 @@ impl Rpc {
                     host: host.trim_matches(['[', ']']).to_owned(),
                     port: port
                         .parse()
-                        .map_err(|_| self.unexpected("its port is wrong"))?,
+                        .map_err(|_| self.unexpected(&text!("its port is wrong")))?,
                 };
                 self.over_scgi(&to, &body).await?
             }
@@ -274,8 +278,8 @@ impl Rpc {
         };
         // Names of torrents aren't always UTF-8.
         let answer = parse(&String::from_utf8_lossy(&answer))
-            .ok_or_else(|| self.unexpected("what answers isn't rTorrent's XML-RPC"))?;
-        answer.map_err(|why| self.unexpected(&format!("it said: {why}")))
+            .ok_or_else(|| self.unexpected(&text!("what answers isn't rTorrent's XML-RPC")))?;
+        answer.map_err(|why| self.unexpected(&text!("it refused"; why)))
     }
 
     /// One request over SCGI: headers as a netstring, then the body. rTorrent closes the
@@ -295,14 +299,14 @@ impl Rpc {
         };
         match timeout(ANSWER_TIMEOUT, done).await {
             Ok(Ok(_)) => {}
-            Ok(Err(e)) => return Err(self.unexpected(&e.to_string())),
-            Err(_) => return Err(self.unexpected("it didn't answer in time")),
+            Ok(Err(e)) => return Err(self.unexpected(&text!("the connection broke"; e))),
+            Err(_) => return Err(self.unexpected(&text!("it didn't answer in time"))),
         }
         // Headers as a CGI program's, then the XML.
         let body = answer
             .windows(4)
             .position(|w| w == b"\r\n\r\n")
-            .ok_or_else(|| self.unexpected("what answers isn't rTorrent's XML-RPC"))?
+            .ok_or_else(|| self.unexpected(&text!("what answers isn't rTorrent's XML-RPC")))?
             + 4;
         answer.drain(..body);
         Ok(answer)
@@ -325,15 +329,13 @@ impl Rpc {
             s if s.is_success() => Ok(answer.body),
             StatusCode::UNAUTHORIZED if login.is_some() => Err(AskError::Refused),
             StatusCode::UNAUTHORIZED => Err(AskError::NeedsLogin),
-            s => Err(self.unexpected(&format!(
-                "it answered {s}. Give the address of rTorrent's XML-RPC, which usually ends in \
-                 /RPC2"
-            ))),
+            s => Err(self.unexpected(&text!("it answered HTTP {status}. Give the address of rTorrent's XML-RPC, which usually ends in \
+                 /RPC2", status = s.to_string()))),
         }
     }
 
-    fn unexpected(&self, what: &str) -> AskError {
-        AskError::Other(format!("at {}, {what}", self.at))
+    fn unexpected(&self, what: &Text) -> AskError {
+        AskError::Other(text!("at {path}, {what}", path = self.at, what))
     }
 
     /// The answers to these methods for each torrent it has; those it doesn't have are left
@@ -360,10 +362,10 @@ impl Rpc {
                 let answers: Result<Vec<Xml>, String> = answers.by_ref().take(N).collect();
                 match answers.map(<[Xml; N]>::try_from) {
                     Ok(Ok(a)) => out.push((id.clone(), a)),
-                    Ok(Err(_)) => return Err(self.unexpected("its answer is incomplete")),
+                    Ok(Err(_)) => return Err(self.unexpected(&text!("its answer is incomplete"))),
                     // Its words for a torrent it doesn't have.
                     Err(why) if why.contains("info-hash") => {}
-                    Err(why) => return Err(self.unexpected(&format!("it said: {why}"))),
+                    Err(why) => return Err(self.unexpected(&text!("it refused"; why))),
                 }
             }
         }
@@ -387,7 +389,7 @@ impl Remote for Rpc {
             .into_iter()
             .map(|(id, [name, state, active])| {
                 let (Some(state), Some(active)) = (state.int(), active.int()) else {
-                    return Err(self.unexpected("its answer lacks a torrent's state"));
+                    return Err(self.unexpected(&text!("its answer lacks a torrent's state")));
                 };
                 Ok(Listed {
                     id,

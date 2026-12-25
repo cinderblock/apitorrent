@@ -2,6 +2,7 @@
 //! candidates, applying file selections, superseding, and keeping aliases current). What
 //! clean-up rules do is in [`cleanup`].
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -29,8 +30,8 @@ const MAX_RULES: usize = 500;
 /// How many of a clean-up rule's past actions come with it.
 const SHOWN_CLEANUPS: usize = 100;
 
-fn invalid(e: impl Into<String>) -> CoreError {
-    CoreError::InvalidRequest(e.into())
+fn invalid(e: Text) -> CoreError {
+    CoreError::InvalidRequest(e)
 }
 
 /// A rule for a backup.
@@ -58,20 +59,20 @@ impl Core {
     ) -> Result<(), CoreError> {
         let name = spec.name.trim();
         if name.is_empty() || name.len() > 200 {
-            return Err(invalid("a rule's name must be 1 to 200 characters"));
+            return Err(invalid(text!("a rule's name must be 1 to 200 characters")));
         }
         if spec.keep_latest > 1000 {
-            return Err(invalid("keep at most the latest 1000 (0 keeps all)"));
+            return Err(invalid(text!("keep at most the latest 1000 (0 keeps all)")));
         }
         if spec.label.as_ref().is_some_and(|l| l.len() > 100) {
-            return Err(invalid("the label is longer than 100 characters"));
+            return Err(invalid(text!("the label is longer than 100 characters")));
         }
         spec.tags = tags::checked(&spec.tags)?;
         spec.keep_tagged = tags::checked(&spec.keep_tagged)?;
         if let SupersededAction::SeedLimits { limits } = spec.superseded
             && (!limits.ratio.is_finite() || limits.ratio < 0.0)
         {
-            return Err(invalid("the ratio must be a number, 0 or more"));
+            return Err(invalid(text!("the ratio must be a number, 0 or more")));
         }
         if let Some(c) = &mut spec.cleanup {
             cleanup::check(c)?;
@@ -101,8 +102,9 @@ impl Core {
                 })
                 .await?;
             if let Some(other) = taken {
-                return Err(invalid(format!(
-                    "the rule \"{other}\" already keeps an alias at that path"
+                return Err(invalid(text!(
+                    "the rule \"{name}\" already keeps an alias at that path",
+                    name = other
                 )));
             }
         }
@@ -197,7 +199,7 @@ impl Core {
         })
         .await?
         .then_some(())
-        .ok_or_else(|| invalid(format!("at most {MAX_RULES} rules")))?;
+        .ok_or_else(|| invalid(text!("at most {most} rules", most = MAX_RULES)))?;
         self.auto().wake.notify_one();
         self.rule(space, &id).await
     }
@@ -280,7 +282,7 @@ impl Core {
         })
         .await?
         .then_some(())
-        .ok_or_else(|| invalid(format!("at most {MAX_RULES} rules")))
+        .ok_or_else(|| invalid(text!("at most {most} rules", most = MAX_RULES)))
     }
 
     fn alias_path(&self, space: SpaceId, spec: &RuleSpec) -> Option<String> {
@@ -581,7 +583,7 @@ impl Core {
                         Err(e) => {
                             tracing::warn!(rule = %rule.spec.name, candidate = %c.title,
                                 error = %e, "rule could not take a release");
-                            errors.push(format!("{}: {e}", c.title));
+                            errors.push(text!("{title}: {why}", title = c.title, why = e));
                             row.item.state = RuleItemState::Failed;
                             row.item.error = Some(e);
                         }
@@ -605,8 +607,8 @@ impl Core {
             self.save_item(&rule.id, row).await?;
         }
         let id = rule.id.clone();
-        let error = (!errors.is_empty()).then(|| errors.join("; "));
-        self.auto_db(move |db| db.set_rule_error(&id, error.as_deref()))
+        let error = (!errors.is_empty()).then(|| apitorrent_text::in_a_row(errors));
+        self.auto_db(move |db| db.set_rule_error(&id, error.as_ref()))
             .await?;
         let id = rule.id.clone();
         let mut items = self.auto_db(move |db| db.items(&id)).await?;
@@ -627,14 +629,14 @@ impl Core {
         space: SpaceId,
         rule: &Compiled,
         s: &StoredCandidate,
-    ) -> Result<Taken, String> {
+    ) -> Result<Taken, Text> {
         let spec = &rule.spec;
         let c = &s.candidate;
         let mut metainfo = if s.has_metainfo {
             let (src, id) = (s.source.clone(), c.id.clone());
             self.auto_db(move |db| db.candidate_metainfo(space, &src, &id))
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(|e| Text::of(&e))?
         } else {
             None
         };
@@ -657,7 +659,7 @@ impl Core {
             .map(|p| p.to_string_lossy().into_owned());
         let (source, priorities, files_pending, hashes) = if let Some(bytes) = metainfo {
             {
-                let t = Torrent::from_bytes(&bytes).map_err(|e| format!("bad .torrent: {e}"))?;
+                let t = Torrent::from_bytes(&bytes).map_err(|e| text!("bad .torrent"; e))?;
                 let priorities = if rule.files.selects_all() {
                     None
                 } else {
@@ -674,7 +676,7 @@ impl Core {
                         })
                         .collect();
                     if p.iter().all(|&x| x == 0) {
-                        return Err("the file selection matches none of its files".into());
+                        return Err(text!("the file selection matches none of its files"));
                     }
                     Some(p)
                 };
@@ -693,8 +695,8 @@ impl Core {
                     .links
                     .magnet
                     .as_deref()
-                    .ok_or("it has no .torrent or magnet link")?;
-                let mut magnet = Magnet::parse(uri).map_err(|e| e.to_string())?;
+                    .ok_or(text!("it has no .torrent or magnet link"))?;
+                let mut magnet = Magnet::parse(uri).map_err(Text::from)?;
                 if let Some(ws) = &c.links.webseed
                     && !magnet.web_seeds.contains(ws)
                 {
@@ -741,9 +743,9 @@ impl Core {
                         torrent_id: t.id,
                         files_pending: false,
                     })
-                    .ok_or_else(|| "it is already added, but couldn't be found".to_owned())
+                    .ok_or_else(|| text!("it is already added, but couldn't be found"))
             }
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e.text()),
         }
     }
 
@@ -753,17 +755,17 @@ impl Core {
         space: SpaceId,
         source: &str,
         url: &str,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Vec<u8>, Text> {
         let Some(plugin) = source.strip_prefix("plugin:") else {
-            return Err(format!("links from {source} can't be fetched"));
+            return Err(text!("links from {source} can't be fetched", source));
         };
-        let fetcher = self
-            .source_fetcher()
-            .ok_or("plugins are off, so the .torrent link can't be fetched")?;
+        let fetcher = self.source_fetcher().ok_or(text!(
+            "plugins are off, so the .torrent link can't be fetched"
+        ))?;
         fetcher
             .fetch_as(plugin, space, url, MAX_METAINFO)
             .await
-            .map_err(|e| format!("fetching {url}: {e}"))
+            .map_err(|e| text!("fetching {url}", url; e))
     }
 
     /// Apply the rule's superseded action to an item that left the latest N.
@@ -790,7 +792,7 @@ impl Core {
             Err(e) => {
                 // Still superseded: the action is not retried, but the reason shows.
                 row.item.state = RuleItemState::Superseded;
-                row.item.error = Some(e.to_string());
+                row.item.error = Some(Text::of(&e));
             }
         }
     }
@@ -830,9 +832,9 @@ impl Core {
                 })
                 .collect();
             if updates.iter().all(|u| u.priority == 0) {
-                row.item.error = Some("the file selection matches none of its files".into());
+                row.item.error = Some(text!("the file selection matches none of its files"));
             } else if let Err(e) = self.set_file_priorities(&key, &updates).await {
-                row.item.error = Some(format!("selecting files: {e}"));
+                row.item.error = Some(text!("selecting files"; e));
             }
             row.files_pending = false;
             row.updated_at = now_ms();
@@ -966,7 +968,7 @@ impl Core {
                 if !matches!(e, PlaceError::InUse) {
                     tracing::warn!(alias = %path.display(), error = %e, "alias not updated");
                 }
-                row.error = Some(e.to_string());
+                row.error = Some(Text::from(e));
             }
         }
         let (rid, row) = (rule_id.to_owned(), row.clone());

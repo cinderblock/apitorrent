@@ -13,6 +13,7 @@ repository.workspace = true
 test-server = []
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-fetch.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-netif.workspace = true

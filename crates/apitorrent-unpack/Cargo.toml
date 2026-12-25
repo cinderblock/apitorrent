@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-metainfo.workspace = true
 # RAR in Rust, under the Apache licence. Without `write` it can only read, and without
 # `parallel` it stays on the one thread a background job gets.

@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId } from "react";
 
+import { said } from "../i18n/said";
 import type { PackPreview } from "../api/generated/PackPreview";
 import type { PackTorrent } from "../api/generated/PackTorrent";
 import { FolderInput } from "../desktop/FolderInput";
@@ -52,7 +53,7 @@ export function PackForm({
       <>
         {error ? (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         ) : (
           <p className="muted">
@@ -177,7 +178,7 @@ export function PackForm({
       )}
       {error ? (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       ) : (
         problem && <p className="hint">{problem}</p>

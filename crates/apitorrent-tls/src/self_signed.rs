@@ -6,6 +6,7 @@
 //! names change. Browsers will show a certificate warning for it; it is meant for the
 //! desktop client and CLI, which pin the key.
 
+use apitorrent_text::text;
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -33,8 +34,9 @@ pub fn ensure_self_signed(
     let key_path = dir.join("key.pem");
     let cert_path = dir.join("cert.pem");
     let key_pem = if let Some(k) = read_optional(&key_path)? {
-        String::from_utf8(k)
-            .map_err(|_| TlsError::Pem(format!("{}: not PEM", key_path.display())))?
+        String::from_utf8(k).map_err(|_| {
+            TlsError::Pem(text!("{key_path}: not PEM", key_path = key_path.display()))
+        })?
     } else {
         let key = rcgen::KeyPair::generate()?;
         let pem = key.serialize_pem();

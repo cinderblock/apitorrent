@@ -27,7 +27,7 @@ interface FieldProps {
 }
 
 function Help({ schema }: { schema: JsonSchema }) {
-  return schema.description ? <small className="muted plugin-help">{schema.description}</small> : null;
+  return schema.description ? <small className="muted plugin-help" dir="auto">{schema.description}</small> : null;
 }
 
 function Field({ name, schema, value, required, onChange }: FieldProps) {

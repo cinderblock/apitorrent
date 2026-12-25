@@ -10,6 +10,7 @@
 
 mod plugins;
 
+use apitorrent_text::{Text, text};
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -70,32 +71,31 @@ struct Loaded {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Failure {
-    message: String,
+    message: Text,
     at: i64,
     /// Failures in a row.
     count: u32,
 }
 
 /// Reject a blocklist setting that can't be used. Anything goes while it is off.
-pub(crate) fn validate(s: &BlocklistSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &BlocklistSettings) -> Result<(), Text> {
     if !s.enabled {
         return Ok(());
     }
     let source = s.source.trim();
     if source.is_empty() {
-        return Err("the blocklist needs a file or a URL".into());
+        return Err(text!("the blocklist needs a file or a URL"));
     }
     if s.is_url() {
         return url::Url::parse(source)
             .map(|_| ())
-            .map_err(|e| format!("the blocklist's URL can't be used: {e}"));
+            .map_err(|e| text!("the blocklist's URL can't be used"; e));
     }
     if !Path::new(source).is_absolute() {
-        return Err(
+        return Err(text!(
             "the blocklist must be an http:// or https:// URL, or the full path of a file on \
              the server"
-                .into(),
-        );
+        ));
     }
     Ok(())
 }
@@ -131,12 +131,12 @@ struct Parsed {
 }
 
 /// Unpack and parse a source. An error when nothing in it is an address range.
-fn parse(bytes: Vec<u8>) -> Result<Parsed, String> {
+fn parse(bytes: Vec<u8>) -> Result<Parsed, Text> {
     let text = unpack(bytes)?;
     // Descriptions come in any encoding; the addresses are ASCII.
     let (list, errors) = Blocklist::parse(&String::from_utf8_lossy(&text));
     if list.is_empty() {
-        return Err("nothing in it is an address or a range of addresses".into());
+        return Err(text!("nothing in it is an address or a range of addresses"));
     }
     Ok(Parsed {
         list,
@@ -145,27 +145,26 @@ fn parse(bytes: Vec<u8>) -> Result<Parsed, String> {
 }
 
 /// The text of a source: as it is, gzipped, or the first file in a zip.
-pub(crate) fn unpack(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn unpack(bytes: Vec<u8>) -> Result<Vec<u8>, Text> {
     if bytes.starts_with(&[0x1f, 0x8b]) {
         return read_all(
             flate2::read::MultiGzDecoder::new(bytes.as_slice()),
             MAX_TEXT,
         )
-        .map_err(|e| format!("it couldn't be unpacked: {e}"));
+        .map_err(|e| text!("it couldn't be unpacked"; e));
     }
     if bytes.starts_with(b"PK\x03\x04") {
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-            .map_err(|e| format!("it couldn't be unpacked: {e}"))?;
+            .map_err(|e| text!("it couldn't be unpacked"; e))?;
         for i in 0..zip.len() {
             let file = zip
                 .by_index(i)
-                .map_err(|e| format!("it couldn't be unpacked: {e}"))?;
+                .map_err(|e| text!("it couldn't be unpacked"; e))?;
             if file.is_file() {
-                return read_all(file, MAX_TEXT)
-                    .map_err(|e| format!("it couldn't be unpacked: {e}"));
+                return read_all(file, MAX_TEXT).map_err(|e| text!("it couldn't be unpacked"; e));
             }
         }
-        return Err("the zip holds no file".into());
+        return Err(text!("the zip holds no file"));
     }
     Ok(bytes)
 }
@@ -175,24 +174,24 @@ fn read_all(r: impl Read, max: u64) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     r.take(max + 1).read_to_end(&mut out)?;
     if out.len() as u64 > max {
-        return Err(std::io::Error::other(format!(
-            "it is larger than {} MiB",
-            max / (1024 * 1024)
+        return Err(std::io::Error::other(text!(
+            "it is larger than {max} MiB",
+            max = max / (1024 * 1024)
         )));
     }
     Ok(out)
 }
 
-pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, Text> {
     let read = || -> std::io::Result<Vec<u8>> {
         let file = std::fs::File::open(path)?;
         // Reading a pipe or a device could wait for ever.
         if !file.metadata()?.is_file() {
-            return Err(std::io::Error::other("it isn't a file"));
+            return Err(std::io::Error::other(text!("it isn't a file")));
         }
         read_all(file, MAX_BYTES)
     };
-    read().map_err(|e| format!("the file couldn't be read: {e}"))
+    read().map_err(|e| text!("the file couldn't be read"; e))
 }
 
 /// Download a file, through `proxy` if there is one, and through the network interface
@@ -201,31 +200,34 @@ pub(crate) async fn fetch(
     net: &Net,
     url: &str,
     proxy: Option<apitorrent_engine::Proxy>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, Text> {
     let strict = Strict {
         user_agent: concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
         timeout: FETCH_TIMEOUT,
         connect_timeout: CONNECT_TIMEOUT,
     };
-    let http = Http::new(net.clone(), strict, proxy).map_err(|e| e.to_string())?;
+    let http = Http::new(net.clone(), strict, proxy).map_err(Text::from)?;
     http.run(|client| get(client, url))
         .await
-        .unwrap_or_else(|e| Err(format!("the download failed: {e}")))
+        .unwrap_or_else(|e| Err(text!("the download failed"; e)))
 }
 
-async fn get(client: apitorrent_tracker::Client, url: &str) -> Result<Vec<u8>, String> {
-    let failed = |e: RequestError| format!("the download failed: {}", crate::roots::describe(&e));
+async fn get(client: apitorrent_tracker::Client, url: &str) -> Result<Vec<u8>, Text> {
+    let failed = |e: RequestError| text!("the download failed: {why}", why = Text::of(&e));
     let mut response = client.get(url).await.map_err(failed)?;
     if !response.status().is_success() {
-        return Err(format!("the server answered HTTP {}", response.status()));
+        return Err(text!(
+            "the server answered HTTP {status}",
+            status = response.status().to_string()
+        ));
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| failed(e.into()))? {
         body.extend_from_slice(&chunk);
         if body.len() as u64 > MAX_BYTES {
-            return Err(format!(
-                "it is larger than {} MiB",
-                MAX_BYTES / (1024 * 1024)
+            return Err(text!(
+                "it is larger than {size} MiB",
+                size = MAX_BYTES / (1024 * 1024)
             ));
         }
     }
@@ -310,7 +312,7 @@ impl Core {
     }
 
     /// The daemon's `--blocklist`, in force beside the settings' list until the next start.
-    pub async fn load_fixed_blocklist(&self, path: &Path) -> Result<(), String> {
+    pub async fn load_fixed_blocklist(&self, path: &Path) -> Result<(), Text> {
         let file = path.to_owned();
         let parsed = tokio::task::spawn_blocking(move || read_file(&file).and_then(parse))
             .await
@@ -345,7 +347,7 @@ impl Core {
     /// under way.
     pub fn refresh_blocklist(&self) -> Result<BlocklistStatus, CoreError> {
         if !self.settings().blocklist.enabled {
-            return Err(CoreError::InvalidRequest("the blocklist is off".into()));
+            return Err(CoreError::InvalidRequest(text!("the blocklist is off")));
         }
         {
             let mut state = self.blocklist_state();
@@ -454,7 +456,7 @@ impl Core {
         }
     }
 
-    async fn load_blocklist(&self, s: &BlocklistSettings) -> Result<Parsed, String> {
+    async fn load_blocklist(&self, s: &BlocklistSettings) -> Result<Parsed, Text> {
         let source = s.source.trim().to_owned();
         let bytes = if s.is_url() {
             Some(fetch(&self.net(), &source, self.tracker_proxy()).await?)
@@ -473,7 +475,7 @@ impl Core {
     async fn finish_blocklist_refresh(
         &self,
         s: &BlocklistSettings,
-        result: Option<Result<Parsed, String>>,
+        result: Option<Result<Parsed, Text>>,
     ) {
         match result {
             None => {}
@@ -580,7 +582,7 @@ mod tests {
         // Failures are retried sooner, less and less often.
         let mut fail = |count| {
             state.failure = Some(Failure {
-                message: String::new(),
+                message: Text::default(),
                 at: NOW,
                 count,
             });

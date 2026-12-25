@@ -11,6 +11,7 @@
 //! - Where a person's desktop session owns the files, they go to the system's own trash instead
 //!   ([`SystemTrash`]).
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -44,7 +45,7 @@ pub trait SystemTrash: Send + Sync + std::fmt::Debug {
     /// Move files and folders there. Must fail rather than delete anything for good, and
     /// should find out what can't go before it moves the first one. On another thread than the
     /// async runtime's.
-    fn trash(&self, paths: &[PathBuf]) -> Result<(), String>;
+    fn trash(&self, paths: &[PathBuf]) -> Result<(), Text>;
 }
 
 /// What becomes of a removed torrent's files.
@@ -76,9 +77,10 @@ pub(crate) struct TrashState {
     items: tokio::sync::Mutex<()>,
 }
 
-fn failed(why: impl std::fmt::Display) -> CoreError {
-    CoreError::Trash(format!(
-        "the files couldn't go to the trash, so neither they nor the torrent were removed: {why}"
+fn failed(why: impl apitorrent_text::ToValue) -> CoreError {
+    CoreError::Trash(text!(
+        "the files couldn't go to the trash, so neither they nor the torrent were removed: {why}",
+        why
     ))
 }
 
@@ -186,7 +188,7 @@ impl Core {
             })
             .await;
             if files.is_empty() {
-                out.problem(row.name, "its files aren't in the trash any more".into());
+                out.problem(row.name, text!("its files aren't in the trash any more"));
                 continue;
             }
             out.added += 1;
@@ -241,7 +243,7 @@ impl Core {
         &self,
         id: i64,
         report: &mut TrashReport,
-        what: impl FnOnce(&[Trashed], &[PathBuf]) -> Vec<(Trashed, String)> + Send + 'static,
+        what: impl FnOnce(&[Trashed], &[PathBuf]) -> Vec<(Trashed, Text)> + Send + 'static,
     ) -> Result<bool, CoreError> {
         let Some((folders, files)) = self.db(move |db| db.trash_files(id)).await? else {
             return Ok(false);
@@ -394,7 +396,7 @@ impl Core {
         // The files end up where a record says, or where they were, before the server stops.
         let _open = self.inner.recording.read().await;
         if self.stopping() {
-            return Err(CoreError::Busy("the server is stopping".into()));
+            return Err(CoreError::Busy(text!("the server is stopping")));
         }
         let mut tops = self.trash_tops();
         tops.push(what.source.clone());
@@ -409,10 +411,7 @@ impl Core {
                     if gone == 0 {
                         failed(e)
                     } else {
-                        CoreError::Trash(format!(
-                            "{gone} of {} went to the trash, and then it stopped: {e}",
-                            paths.len()
-                        ))
+                        CoreError::Trash(text!("{gone} of {count} went to the trash, and then it stopped", gone, count = paths.len(); e))
                     }
                 })
             })
@@ -443,7 +442,7 @@ impl Core {
             Ok(id) => id,
             Err(e) => {
                 blocking(move || disk::remove_folders(&folders)).await;
-                return Err(failed(e));
+                return Err(failed(e.text()));
             }
         };
         let f = files.clone();
@@ -457,7 +456,7 @@ impl Core {
                 let f = files.clone();
                 let stuck = blocking(move || disk::move_back(&f)).await;
                 moved = Err(disk::Failed {
-                    error: e.to_string(),
+                    error: Text::of(&e),
                     stuck: stuck.into_iter().map(|(f, _)| f).collect(),
                 });
             }
@@ -472,10 +471,11 @@ impl Core {
         Err(if stuck == 0 {
             failed(f.error)
         } else {
-            CoreError::Trash(format!(
-                "the files couldn't go to the trash: {}. {stuck} of them are there and couldn't \
+            CoreError::Trash(text!(
+                "the files couldn't go to the trash: {error}. {stuck} of them are there and couldn't \
                  go back",
-                f.error
+                error = f.error,
+                stuck
             ))
         })
     }
@@ -589,15 +589,15 @@ impl Core {
     /// Whether a torrent can be removed now, with its files or without.
     pub(crate) fn check_removable(e: &Entry, with_files: bool) -> Result<(), CoreError> {
         if e.moving {
-            return Err(CoreError::InvalidRequest(
-                "its files are being moved; remove it when that is done".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "its files are being moved; remove it when that is done"
+            )));
         }
         if with_files && let Some(origin) = &e.waiting_in {
-            return Err(CoreError::OtherOwner(format!(
-                "{} still has it, and uses its files. Remove it and keep the files, or take it \
+            return Err(CoreError::OtherOwner(text!(
+                "{client} still has it, and uses its files. Remove it and keep the files, or take it \
                  over first",
-                origin.client
+                client = origin.client
             )));
         }
         Ok(())

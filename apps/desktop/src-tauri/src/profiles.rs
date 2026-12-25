@@ -4,6 +4,7 @@
 //! Profiles live in `profiles.json` in the app's config directory, written atomically. API
 //! tokens are never in that file: they go to the OS keychain (see [`SecretStore`]).
 
+use apitorrent_text::{Text, text};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -112,37 +113,49 @@ pub struct ProfileFile {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum ProfileError {
-    #[error("{0}")]
-    Invalid(String),
-    #[error("no profile with id {0}")]
+    Invalid(Text),
     NotFound(String),
-    #[error(
-        "profiles.json is from a newer version of apitorrent (format {0}); it is left \
-         untouched, and changes can't be saved until that version runs again"
-    )]
     TooNew(u32),
-    #[error("could not read or write the profiles: {0}")]
     Io(#[from] std::io::Error),
-    #[error("profiles.json is damaged: {0}")]
-    Corrupt(String),
+    Corrupt(Text),
 }
+
+impl ProfileError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Invalid(why) => why.clone(),
+            Self::NotFound(id) => text!("no profile with id {id}", id),
+            Self::TooNew(format) => text!(
+                "profiles.json is from a newer version of apitorrent (format {format}); it is \
+                 left untouched, and changes can't be saved until that version runs again",
+                format
+            ),
+            Self::Io(why) => text!("could not read or write the profiles"; why),
+            Self::Corrupt(why) => text!("profiles.json is damaged"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(ProfileError);
 
 impl Profile {
     /// Check a profile before saving it.
     pub fn validate(&self) -> Result<(), ProfileError> {
         if self.name.trim().is_empty() {
-            return Err(ProfileError::Invalid("give the profile a name".into()));
+            return Err(ProfileError::Invalid(text!("give the profile a name")));
         }
         if self.name.len() > 200 {
-            return Err(ProfileError::Invalid("the name is too long".into()));
+            return Err(ProfileError::Invalid(text!("the name is too long")));
         }
         match &self.kind {
             ProfileKind::Remote(r) => {
                 apitorrent_client::remote::parse_base_url(&r.base_url)
-                    .map_err(|e| ProfileError::Invalid(e.to_string()))?;
+                    .map_err(|e| ProfileError::Invalid(e.text()))?;
                 apitorrent_client::trust::verifier(&r.trust)
-                    .map_err(|e| ProfileError::Invalid(e.to_string()))?;
+                    .map_err(|e| ProfileError::Invalid(e.text()))?;
                 for m in &r.mappings {
                     m.validate().map_err(ProfileError::Invalid)?;
                 }
@@ -151,27 +164,27 @@ impl Profile {
             ProfileKind::Local(l) => {
                 if let Some(lan) = &l.lan {
                     if lan.listen.ip().is_loopback() {
-                        return Err(ProfileError::Invalid(
+                        return Err(ProfileError::Invalid(text!(
                             "the network address is a loopback address; the app's own window \
                              doesn't need one, so pick a LAN address or turn network access off"
-                                .into(),
-                        ));
+                        )));
                     }
                     if !lan.https && lan.trusted_proxies.is_empty() && !lan.allow_insecure_lan {
-                        return Err(ProfileError::Invalid(
+                        return Err(ProfileError::Invalid(text!(
                             "serving on the network needs HTTPS, a trusted TLS reverse proxy, \
                              or accepting plain HTTP explicitly"
-                                .into(),
-                        ));
+                        )));
                     }
                     apitorrent_server::TrustedProxies::parse(&lan.trusted_proxies)
                         .map_err(ProfileError::Invalid)?;
                     for u in &lan.public_urls {
-                        let url = url::Url::parse(u)
-                            .map_err(|e| ProfileError::Invalid(format!("{u}: {e}")))?;
+                        let url = url::Url::parse(u).map_err(|e| {
+                            ProfileError::Invalid(text!("{url} is not a valid URL", url = u; e))
+                        })?;
                         if url.scheme() != "https" {
-                            return Err(ProfileError::Invalid(format!(
-                                "{u}: public URLs must be https://"
+                            return Err(ProfileError::Invalid(text!(
+                                "{url}: public URLs must be https://",
+                                url = u
                             )));
                         }
                         apitorrent_server::BasePaths::new(&[url]).map_err(ProfileError::Invalid)?;
@@ -309,11 +322,11 @@ fn parse(bytes: &[u8]) -> Result<ProfileFile, ProfileError> {
         version: u32,
     }
     let v: Version =
-        serde_json::from_slice(bytes).map_err(|e| ProfileError::Corrupt(e.to_string()))?;
+        serde_json::from_slice(bytes).map_err(|e| ProfileError::Corrupt(Text::raw(e)))?;
     if v.version > FILE_VERSION {
         return Err(ProfileError::TooNew(v.version));
     }
-    serde_json::from_slice(bytes).map_err(|e| ProfileError::Corrupt(e.to_string()))
+    serde_json::from_slice(bytes).map_err(|e| ProfileError::Corrupt(Text::raw(e)))
 }
 
 /// Write to a temporary file in the same directory, flush it, then rename it over `path`.
@@ -335,9 +348,9 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()>
 
 /// Where secrets (API tokens) are kept: the OS keychain in the app, memory in tests.
 pub trait SecretStore: Send + Sync {
-    fn get(&self, key: &str) -> Result<Option<String>, String>;
-    fn set(&self, key: &str, secret: &str) -> Result<(), String>;
-    fn delete(&self, key: &str) -> Result<(), String>;
+    fn get(&self, key: &str) -> Result<Option<String>, Text>;
+    fn set(&self, key: &str, secret: &str) -> Result<(), Text>;
+    fn delete(&self, key: &str) -> Result<(), Text>;
 }
 
 /// The keychain entry name of a profile's API token.
@@ -353,26 +366,26 @@ pub struct Keychain;
 const KEYCHAIN_SERVICE: &str = "apitorrent-desktop";
 
 impl SecretStore for Keychain {
-    fn get(&self, key: &str) -> Result<Option<String>, String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, key).map_err(|e| e.to_string())?;
+    fn get(&self, key: &str) -> Result<Option<String>, Text> {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, key).map_err(Text::raw)?;
         match entry.get_password() {
             Ok(s) => Ok(Some(s)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(Text::raw(e)),
         }
     }
 
-    fn set(&self, key: &str, secret: &str) -> Result<(), String> {
+    fn set(&self, key: &str, secret: &str) -> Result<(), Text> {
         keyring::Entry::new(KEYCHAIN_SERVICE, key)
             .and_then(|e| e.set_password(secret))
-            .map_err(|e| e.to_string())
+            .map_err(Text::raw)
     }
 
-    fn delete(&self, key: &str) -> Result<(), String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, key).map_err(|e| e.to_string())?;
+    fn delete(&self, key: &str) -> Result<(), Text> {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, key).map_err(Text::raw)?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(Text::raw(e)),
         }
     }
 }
@@ -384,17 +397,17 @@ pub struct MemorySecrets(std::sync::Mutex<std::collections::HashMap<String, Stri
 
 #[cfg(test)]
 impl SecretStore for MemorySecrets {
-    fn get(&self, key: &str) -> Result<Option<String>, String> {
+    fn get(&self, key: &str) -> Result<Option<String>, Text> {
         Ok(self.0.lock().expect("not poisoned").get(key).cloned())
     }
-    fn set(&self, key: &str, secret: &str) -> Result<(), String> {
+    fn set(&self, key: &str, secret: &str) -> Result<(), Text> {
         self.0
             .lock()
             .expect("not poisoned")
             .insert(key.to_owned(), secret.to_owned());
         Ok(())
     }
-    fn delete(&self, key: &str) -> Result<(), String> {
+    fn delete(&self, key: &str) -> Result<(), Text> {
         self.0.lock().expect("not poisoned").remove(key);
         Ok(())
     }

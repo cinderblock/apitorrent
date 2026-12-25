@@ -8,12 +8,13 @@ import { createRoot } from "react-dom/client";
 import { AuthGate } from "./auth/AuthGate";
 import { DesktopGate } from "./desktop/DesktopGate";
 import { installDesktop } from "./desktop/install";
+import { SaidMessage } from "./i18n/said";
 
 const desktop = installDesktop();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <I18nProvider i18n={i18n}>
+    <I18nProvider i18n={i18n} defaultComponent={SaidMessage}>
       {desktop ? (
         <DesktopGate>
           <AuthGate />

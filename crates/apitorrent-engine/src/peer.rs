@@ -3,6 +3,7 @@
 //! A connection does the handshake, then shuttles messages between the socket and its
 //! torrent's actor. Every protocol decision is made by the actor.
 
+use apitorrent_text::{Text, text};
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -53,7 +54,7 @@ pub(crate) enum PeerEvent {
     },
     /// The connection is gone. Always the last event for a key.
     Closed {
-        reason: String,
+        reason: Text,
     },
 }
 
@@ -80,7 +81,9 @@ impl Buffers {
     }
 }
 
-const ANOTHER_NETWORK: &str = "this peer is on another network";
+fn another_network() -> Text {
+    text!("this peer is on another network")
+}
 
 /// The write buffer's usual size. Batching grows it to several times this; a connection
 /// that goes quiet gives the extra back.
@@ -104,10 +107,10 @@ pub(crate) struct Link {
 }
 
 /// A connection an [`Overlay`] is opening.
-pub(crate) type Connecting<'a> = Pin<Box<dyn Future<Output = Result<BoxIo, String>> + Send + 'a>>;
+pub(crate) type Connecting<'a> = Pin<Box<dyn Future<Output = Result<BoxIo, Text>> + Send + 'a>>;
 
 /// An announce an [`Overlay`] is making.
-pub(crate) type Announcing<'a> = Pin<Box<dyn Future<Output = Result<Told, String>> + Send + 'a>>;
+pub(crate) type Announcing<'a> = Pin<Box<dyn Future<Output = Result<Told, Text>> + Send + 'a>>;
 
 /// A network with addresses of its own, for peers that no socket of ours reaches.
 pub(crate) trait Overlay: std::fmt::Debug + Send + Sync {
@@ -238,40 +241,40 @@ impl Dialer {
     }
 
     /// Open the transport alone.
-    async fn open(&self, addr: &PeerAddr, over: Transport) -> Result<BoxIo, String> {
+    async fn open(&self, addr: &PeerAddr, over: Transport) -> Result<BoxIo, Text> {
         let addr = match (addr, &self.overlay) {
             (PeerAddr::Ip(addr), None) => *addr,
             (PeerAddr::I2p(_), Some(overlay)) => return overlay.connect(addr).await,
-            _ => return Err(ANOTHER_NETWORK.to_owned()),
+            _ => return Err(another_network()),
         };
         let utp = over == Transport::Utp;
         // Checked here too, so a proxy set since `order` was asked is never gone around.
         if let Some(proxy) = self.proxy() {
             if utp {
-                return Err("uTP is off while peers go through the proxy".to_owned());
+                return Err(text!("uTP is off while peers go through the proxy"));
             }
             let target = Target::Addr(addr);
             let stream = tokio::time::timeout(CONNECT_TIMEOUT, proxy.connect(&self.net, &target))
                 .await
-                .map_err(|_| "connect through the proxy timed out".to_owned())?
-                .map_err(|e| format!("connect through the proxy failed: {e}"))?;
+                .map_err(|_| text!("connect through the proxy timed out"))?
+                .map_err(|e| text!("connect through the proxy failed"; e))?;
             let _ = stream.set_nodelay(true);
             return Ok(Box::new(stream));
         }
         if utp {
             // The socket gives up on its own, after `SessionConfig::utp_connect_timeout`.
-            let socket = self.utp_for(addr).ok_or("uTP is off")?;
+            let socket = self.utp_for(addr).ok_or_else(|| text!("uTP is off"))?;
             self.reach.dialed_utp(addr.ip(), std::time::Instant::now());
             let stream = socket
                 .connect(addr)
                 .await
-                .map_err(|e| format!("connect failed: {e}"))?;
+                .map_err(|e| text!("connect failed"; e))?;
             Ok(Box::new(stream))
         } else {
             let stream = tokio::time::timeout(CONNECT_TIMEOUT, self.net.connect(addr))
                 .await
-                .map_err(|_| "connect timed out".to_owned())?
-                .map_err(|e| format!("connect failed: {e}"))?;
+                .map_err(|_| text!("connect timed out"))?
+                .map_err(|e| text!("connect failed"; e))?;
             let _ = stream.set_nodelay(true);
             Ok(Box::new(stream))
         }
@@ -286,7 +289,7 @@ impl Dialer {
         ours: &Handshake,
         transport: Transport,
         tls: Option<&Arc<Tls>>,
-    ) -> Result<(BoxIo, Handshake, Link), String> {
+    ) -> Result<(BoxIo, Handshake, Link), Text> {
         let policy = self.encryption();
         let patience = transport.handshake_timeout();
         let mut io = self.open(addr, transport).await?;
@@ -304,7 +307,7 @@ impl Dialer {
                     return Ok((Box::new(stream), theirs, link));
                 }
                 Err(e) if !policy.retry_plaintext() => {
-                    return Err(format!("encryption handshake failed: {e}"));
+                    return Err(text!("encryption handshake failed"; e));
                 }
                 Err(e) => {
                     tracing::trace!(%addr, error = %e, "encryption failed, retrying in plaintext");
@@ -316,8 +319,7 @@ impl Dialer {
             io.write_all(&ours.encode()).await?;
             io.flush().await
         };
-        sent.await
-            .map_err(|e| format!("handshake write failed: {e}"))?;
+        sent.await.map_err(|e| text!("handshake write failed"; e))?;
         let theirs = read_handshake(&mut io, patience).await?;
         let link = Link {
             transport,
@@ -334,13 +336,13 @@ impl Dialer {
         ours: &Handshake,
         hint: UtpHint,
         tls: Option<&Arc<Tls>>,
-    ) -> Result<(BoxIo, Handshake, Link), String> {
+    ) -> Result<(BoxIo, Handshake, Link), Text> {
         let order = self.order(addr, hint);
         if order.is_empty() {
             return Err(if hint == UtpHint::Only {
-                "a holepunch needs uTP, which can't reach this address".to_owned()
+                text!("a holepunch needs uTP, which can't reach this address")
             } else {
-                ANOTHER_NETWORK.to_owned()
+                another_network()
             });
         }
         let mut errors = Vec::new();
@@ -349,11 +351,15 @@ impl Dialer {
                 Ok(done) => return Ok(done),
                 Err(e) => {
                     tracing::debug!(%addr, %transport, error = %e, "dial attempt failed");
-                    errors.push(format!("{transport}: {e}"));
+                    errors.push(text!(
+                        "{transport}: {why}",
+                        transport = transport.to_string(),
+                        why = e
+                    ));
                 }
             }
         }
-        Err(errors.join("; "))
+        Err(apitorrent_text::in_a_row(errors))
     }
 }
 
@@ -387,13 +393,13 @@ pub(crate) fn check_answer(
     ours: &Handshake,
     theirs: &Handshake,
     upgrade: Option<Sha1Hash>,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let upgraded = ours.reserved.v2() && upgrade.is_some_and(|v2| v2 == theirs.info_hash);
     if theirs.info_hash != ours.info_hash && !upgraded {
-        return Err("peer answered for a different torrent".to_owned());
+        return Err(text!("peer answered for a different torrent"));
     }
     if theirs.peer_id == ours.peer_id {
-        return Err("connected to ourselves".to_owned());
+        return Err(text!("connected to ourselves"));
     }
     Ok(())
 }
@@ -419,14 +425,14 @@ pub(crate) async fn run_outbound(
         let (stream, theirs, link) = dialer.dial(&addr, &ours, hint, tls.as_ref()).await?;
         check_answer(&ours, &theirs, upgrade)?;
         if dialer.is_ours(&theirs.peer_id) {
-            return Err("connected to ourselves".to_owned());
+            return Err(text!("connected to ourselves"));
         }
         Ok((stream, theirs, link))
     };
     match lease
         .hold(dial)
         .await
-        .unwrap_or_else(|changed| Err(changed.to_string()))
+        .unwrap_or_else(|changed| Err(Text::raw(changed)))
     {
         Ok((stream, theirs, link)) => {
             run_connected(
@@ -463,7 +469,7 @@ pub(crate) async fn run_inbound(
     lease: Lease,
 ) {
     if lease.uplink.dialer.is_ours(&theirs.peer_id) {
-        let reason = "connected to ourselves".to_owned();
+        let reason = text!("connected to ourselves");
         let _ = events.send((key, PeerEvent::Closed { reason })).await;
         return;
     }
@@ -473,7 +479,7 @@ pub(crate) async fn run_inbound(
         stream.flush().await
     };
     if let Err(e) = sent.await {
-        let reason = format!("handshake write failed: {e}");
+        let reason = text!("handshake write failed"; e);
         let _ = events.send((key, PeerEvent::Closed { reason })).await;
         return;
     }
@@ -495,13 +501,13 @@ pub(crate) async fn run_inbound(
 pub(crate) async fn read_handshake<S: AsyncRead + Unpin + ?Sized>(
     stream: &mut S,
     patience: Duration,
-) -> Result<Handshake, String> {
+) -> Result<Handshake, Text> {
     let mut buf = [0u8; HANDSHAKE_LEN];
     tokio::time::timeout(patience, stream.read_exact(&mut buf))
         .await
-        .map_err(|_| "handshake timed out".to_owned())?
-        .map_err(|e| format!("handshake read failed: {e}"))?;
-    Handshake::decode(&buf).map_err(|e| format!("bad handshake: {e}"))
+        .map_err(|_| text!("handshake timed out"))?
+        .map_err(|e| text!("handshake read failed"; e))?;
+    Handshake::decode(&buf).map_err(|e| text!("bad handshake"; e))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -546,12 +552,12 @@ async fn run_connected(
     let reader = read_loop(read, key, max_message, &events, &throttle, &buffers);
     let reason = tokio::select! {
         r = lease.hold(reader) => {
-            r.unwrap_or_else(|changed| changed.to_string())
+            r.unwrap_or_else(Text::raw)
         }
         w = &mut writer => match w {
-            Ok(Ok(())) => "closed by us".to_owned(),
+            Ok(Ok(())) => text!("closed by us"),
             Ok(Err(e)) => e,
-            Err(e) => format!("writer task failed: {e}"),
+            Err(e) => text!("the connection's writer failed"; e),
         },
     };
     writer.abort();
@@ -565,18 +571,18 @@ async fn read_loop(
     events: &EventTx,
     throttle: &Throttle,
     buffers: &Buffers,
-) -> String {
+) -> Text {
     let mut decoder = Decoder::new(max_message);
     loop {
         loop {
             match decoder.next() {
                 Ok(Some(m)) => {
                     if events.send((key, PeerEvent::Message(m))).await.is_err() {
-                        return "torrent stopped".to_owned();
+                        return text!("torrent stopped");
                     }
                 }
                 Ok(None) => break,
-                Err(e) => return format!("protocol error: {e}"),
+                Err(e) => return text!("protocol error"; e),
             }
         }
         let buf = decoder.buffer();
@@ -585,10 +591,10 @@ async fn read_loop(
         }
         buffers.read.store(buf.capacity() as u64, Ordering::Relaxed);
         match tokio::time::timeout(IDLE_TIMEOUT, read.read_buf(buf)).await {
-            Err(_) => return "peer went silent".to_owned(),
-            Ok(Ok(0)) => return "closed by peer".to_owned(),
+            Err(_) => return text!("peer went silent"),
+            Ok(Ok(0)) => return text!("closed by peer"),
             Ok(Ok(n)) => throttle.take(Direction::Download, n as u64).await,
-            Ok(Err(e)) => return format!("read failed: {e}"),
+            Ok(Err(e)) => return text!("read failed"; e),
         }
     }
 }
@@ -600,7 +606,7 @@ async fn write_loop(
     key: PeerKey,
     events: EventTx,
     buffers: Arc<Buffers>,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let mut out = BytesMut::with_capacity(WRITE_BUFFER);
     buffers
         .write
@@ -634,7 +640,7 @@ async fn write_loop(
                     write
                         .write_all(&out)
                         .await
-                        .map_err(|e| format!("write failed: {e}"))?;
+                        .map_err(|e| text!("write failed"; e))?;
                     let _ = write.shutdown().await;
                     return Ok(());
                 }
@@ -645,13 +651,10 @@ async fn write_loop(
         write
             .write_all(&out)
             .await
-            .map_err(|e| format!("write failed: {e}"))?;
+            .map_err(|e| text!("write failed"; e))?;
         // An encrypted stream holds the tail of a write it couldn't send at once until
         // it is flushed; plain TCP and uTP have nothing to flush.
-        write
-            .flush()
-            .await
-            .map_err(|e| format!("write failed: {e}"))?;
+        write.flush().await.map_err(|e| text!("write failed"; e))?;
         out.clear();
         // Nothing more to send: give back what batching grew the buffer to, rather than
         // hold it for the life of the connection.
@@ -787,7 +790,7 @@ mod tests {
             _url: &'a str,
             _req: &'a apitorrent_tracker::AnnounceRequest,
         ) -> Announcing<'a> {
-            Box::pin(async { Err("no trackers here".to_owned()) })
+            Box::pin(async { Err(apitorrent_text::Text::raw("no trackers here")) })
         }
     }
 

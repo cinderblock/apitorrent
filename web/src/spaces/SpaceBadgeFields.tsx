@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { RefObject } from "react";
 
+import { said } from "../i18n/said";
 import { Tooltip } from "../components/Tooltip";
 import { spaceColors, spaceInitials, spaceTone, validateSpaceIcon } from "./spaceSwitcherModel";
 
@@ -35,7 +36,7 @@ export function SpaceBadgeFields({ name, slug, icon, color, disabled = false, ic
           onChange={(e) => onIcon(e.target.value)}
         />
         {problem ? (
-          <small className="error-text" role="alert">{problem}</small>
+          <small className="error-text" role="alert">{said(problem)}</small>
         ) : (
           <small className="muted">
             <Trans>1 or 2 characters, or an emoji. Leave empty to use the name’s initials.</Trans>

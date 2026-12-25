@@ -7,6 +7,7 @@
 //! tracker that sees a transfer with someone it didn't name may take it for cheating, which
 //! costs the user their account.
 
+use apitorrent_text::text;
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::time::Duration;
@@ -54,11 +55,12 @@ fn reaches(network: TorrentNetwork, peer: &PeerAddr) -> bool {
 /// Every address once, in order; or which aren't one.
 fn addresses(peers: &[String]) -> Result<Vec<PeerAddr>, CoreError> {
     if peers.is_empty() {
-        return Err(CoreError::InvalidRequest("no peers given".into()));
+        return Err(CoreError::InvalidRequest(text!("no peers given")));
     }
     if peers.len() > MAX {
-        return Err(CoreError::InvalidRequest(format!(
-            "too many peers at once: the most is {MAX}"
+        return Err(CoreError::InvalidRequest(text!(
+            "too many peers at once: the most is {most}",
+            most = MAX
         )));
     }
     let mut seen = HashSet::new();
@@ -74,9 +76,9 @@ fn addresses(peers: &[String]) -> Result<Vec<PeerAddr>, CoreError> {
     if bad.is_empty() {
         return Ok(out);
     }
-    Err(CoreError::InvalidRequest(format!(
-        "not a peer's address and port, like 203.0.113.5:6881 or [2001:db8::1]:6881, nor a name on I2P ending in .b32.i2p: number {}",
-        bad.join(", ")
+    Err(CoreError::InvalidRequest(text!(
+        "not a peer's address and port, like 203.0.113.5:6881 or [2001:db8::1]:6881, nor a name on I2P ending in .b32.i2p: number {bad}",
+        bad = bad.join(", ")
     )))
 }
 
@@ -134,7 +136,7 @@ impl Core {
                     Ok(Err(_)) | Err(_) => AddPeerOutcome::Connecting,
                 },
             };
-            tracing::info!(torrent = %key, %peer, ?outcome, detail, "peer added by hand");
+            tracing::info!(torrent = %key, %peer, ?outcome, detail = detail.as_ref().map(tracing::field::display), "peer added by hand");
             out.push(AddedPeer {
                 address: peer.to_string(),
                 outcome,

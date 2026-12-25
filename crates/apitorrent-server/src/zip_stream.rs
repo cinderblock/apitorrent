@@ -10,6 +10,7 @@
 //! Its tag has both, so nothing is remembered but the checksums of what was read, which save
 //! reading it all again.
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 use std::io;
 use std::ops::Range;
@@ -174,7 +175,7 @@ impl Source {
 /// The next chunk of a file, from `at` and not past `until`.
 async fn read(file: &mut OpenFile, at: u64, until: u64, access: &mut Access) -> io::Result<Bytes> {
     if !access.holds().await {
-        return Err(io::Error::other("access was taken away"));
+        return Err(io::Error::other(text!("access was taken away")));
     }
     let len = usize::try_from((until - at).min(CHUNK as u64)).expect("small");
     file.read(at, len).await.map_err(io::Error::other)

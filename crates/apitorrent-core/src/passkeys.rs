@@ -4,6 +4,7 @@
 //! announce URLs by passkey and works out each torrent's new announce list. A passkey is
 //! named by [`id`] (a hash), so the API never sends one back.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
@@ -78,19 +79,21 @@ pub fn key_of<'a>(tiers: &'a [Vec<String>], wanted: &str) -> Option<&'a str> {
 /// Why `new` can't replace the passkey in `tiers` (it isn't shaped like one where it
 /// goes), or `None` when it can.
 #[must_use]
-pub fn unacceptable(tiers: &[Vec<String>], old: &str, new: &str) -> Option<&'static str> {
+pub fn unacceptable(tiers: &[Vec<String>], old: &str, new: &str) -> Option<Text> {
     if new == old {
-        return Some("that is the passkey they already have");
+        return Some(text!("that is the passkey they already have"));
     }
     let bad = tiers
         .iter()
         .flatten()
         .filter(|u| passkey::find(u).is_some_and(|f| f.key == old))
         .any(|u| !passkey::acceptable(u, new));
-    bad.then_some(
-        "that doesn't look like a passkey: use the letters and digits the tracker gave you, \
-         at least 8 (16 where the passkey is part of the path)",
-    )
+    bad.then(|| {
+        text!(
+            "that doesn't look like a passkey: use the letters and digits the tracker gave you, \
+             at least 8 (16 where the passkey is part of the path)"
+        )
+    })
 }
 
 /// `tiers` with the passkey `old` changed to `new`. A URL that becomes one already in the

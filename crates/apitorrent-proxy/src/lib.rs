@@ -21,6 +21,7 @@
 //!
 //! With the `testing` feature, [`testing`] has small proxy servers for tests.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -168,7 +169,7 @@ impl Proxy {
         if let Err(e) = outcome
             && e.kind() == io::ErrorKind::PermissionDenied
         {
-            self.health.failed(e.to_string());
+            self.health.failed(Text::from(e));
         }
     }
 
@@ -212,7 +213,7 @@ impl Proxy {
         match target {
             Target::Addr(_) => Ok(target.clone()),
             Target::Name(host, _) if apitorrent_netif::is_i2p_host(host) => {
-                Err(io::Error::other(apitorrent_netif::ONLY_OVER_I2P))
+                Err(io::Error::other(apitorrent_netif::only_over_i2p()))
             }
             Target::Name(host, port) => {
                 if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
@@ -228,7 +229,10 @@ impl Proxy {
                     .into_iter()
                     .next()
                     .ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::NotFound, format!("{host} has no address"))
+                        io::Error::new(
+                            io::ErrorKind::NotFound,
+                            text!("{host} has no address", host),
+                        )
                     })?;
                 Ok(Target::Addr(addr))
             }
@@ -256,7 +260,7 @@ fn check_name(host: &str) -> io::Result<()> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{host:?} is not a host name"),
+            text!("\"{host}\" is not a host name", host),
         ))
     }
 }
@@ -268,12 +272,12 @@ fn socks_error(e: tokio_socks::Error) -> io::Error {
         e @ (tokio_socks::Error::PasswordAuthFailure(_)
         | tokio_socks::Error::NoAcceptableAuthMethods
         | tokio_socks::Error::AuthorizationRequired) => {
-            io::Error::new(io::ErrorKind::PermissionDenied, format!("proxy: {e}"))
+            io::Error::new(io::ErrorKind::PermissionDenied, text!("proxy"; e))
         }
         e @ tokio_socks::Error::ConnectionRefused => {
-            io::Error::new(io::ErrorKind::ConnectionRefused, format!("proxy: {e}"))
+            io::Error::new(io::ErrorKind::ConnectionRefused, text!("proxy"; e))
         }
-        e => io::Error::other(format!("proxy: {e}")),
+        e => io::Error::other(text!("proxy"; e)),
     }
 }
 

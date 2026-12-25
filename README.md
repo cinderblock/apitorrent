@@ -441,8 +441,8 @@ messages, tracker responses, Deluge's pickle). With nightly and `cargo install c
 on `PATH` first.
 
 The UI's text is marked for translation with [Lingui](https://lingui.dev)
-(`plans/ui-translation.md` has the conventions). After changing text, run
-`bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
+(`plans/ui-translation.md` has the conventions), and the server's with `text!`. After changing text, run
+`bun run i18n:extract` in `web/` and commit the catalogs it changes; CI checks
 that they match, and `bun run lint` finds unmarked text. New text needs its translations in the same
 change: [docs/translating.md](docs/translating.md) has the commands. To see what isn't marked, set
 `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text

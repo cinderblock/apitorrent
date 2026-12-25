@@ -2,6 +2,7 @@
 
 pub(crate) mod place;
 
+use apitorrent_text::text;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -25,10 +26,10 @@ fn failed(e: &rars::Error) -> Error {
         ErrorKind::PasswordRequired => Error::PasswordNeeded,
         ErrorKind::BadPassword => Error::WrongPassword,
         ErrorKind::UnsupportedFeature => {
-            Error::Unsupported(format!("this kind of RAR archive can't be read: {e}"))
+            Error::Unsupported(text!("this kind of RAR archive can't be read"; e))
         }
         ErrorKind::ResourceLimit => {
-            Error::Unsupported(format!("it needs too much memory to unpack: {e}"))
+            Error::Unsupported(text!("it needs too much memory to unpack"; e))
         }
         ErrorKind::Io => read_failed(std::io::Error::other(e.to_string())),
         _ => Error::Damaged(e.to_string()),

@@ -7,6 +7,7 @@
 //! certificate it was actually presented. The code is the first 100 bits of
 //! [`TlsCertificate::spki_sha256`] in RFC 4648 base32, in groups of four characters.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -62,6 +63,6 @@ pub struct AcmeState {
     pub next_attempt_ms: Option<i64>,
     #[ts(type = "number | null")]
     pub last_issued_ms: Option<i64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     pub consecutive_failures: u32,
 }

@@ -6,6 +6,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, trashApi } from "../api/client";
 import type { TrashItem } from "../api/generated/TrashItem";
 import type { TrashReport } from "../api/generated/TrashReport";
@@ -71,7 +72,7 @@ export function TrashCard({ draft, update, serverAdmin }: DraftProps) {
       {status && !system && (
         <TrashItems items={status.items} busy={busy} onPutBack={(id) => void act(() => trashApi.putBack(id))} onDelete={(ids) => void act(() => trashApi.empty(ids))} />
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
     {serverAdmin && status && <LeftoversCard system={system} onTrashed={load} />}
     </>

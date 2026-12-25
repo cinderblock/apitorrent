@@ -12,6 +12,7 @@
 //! Over HTTPS its certificate is pinned to the file its settings name (see
 //! [`crate::pin`]); at an address the user gave it is verified like any other.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -170,16 +171,16 @@ impl Way {
             });
         }
         let install =
-            install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
+            install.ok_or_else(|| AskError::Other(text!("its settings weren't found")))?;
         let ini = install
             .settings()
-            .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+            .map_err(|e| AskError::Other(text!("its settings can't be read"; e)))?;
         let l = listens(&ini, run).ok_or(AskError::Off)?;
         let scheme = if l.https { "https" } else { "http" };
         let pin = match (l.https, &l.certificate) {
             (true, Some(path)) => Some(
                 PinnedCert::from_pem_file(&install.files, path)
-                    .map_err(|e| AskError::Other(e.to_string()))?,
+                    .map_err(|e| AskError::Other(Text::from(e)))?,
             ),
             _ => None,
         };
@@ -223,7 +224,7 @@ impl Web {
         };
         if let Some(key) = way.api_key {
             let mut v = HeaderValue::from_str(&format!("Bearer {key}"))
-                .map_err(|_| AskError::Other("its API key can't be used".to_owned()))?;
+                .map_err(|_| AskError::Other(text!("its API key can't be used")))?;
             v.set_sensitive(true);
             web.headers.insert(AUTHORIZATION, v);
             if web.let_in().await? {
@@ -248,8 +249,10 @@ impl Web {
         match status {
             StatusCode::OK if is_version(&body) => Ok(true),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
-            StatusCode::OK => Err(self.unexpected("what answers isn't qBittorrent's Web API")),
-            s => Err(self.unexpected(&format!("it answered {s}"))),
+            StatusCode::OK => {
+                Err(self.unexpected(&text!("what answers isn't qBittorrent's Web API")))
+            }
+            s => Err(self.unexpected(&text!("it answered HTTP {status}", status = s.to_string()))),
         }
     }
 
@@ -264,7 +267,11 @@ impl Web {
             s if s.is_success() && !body.starts_with(b"Fails") => {}
             StatusCode::FORBIDDEN => return Err(AskError::Banned),
             s if s.is_success() || s == StatusCode::UNAUTHORIZED => return Err(AskError::Refused),
-            s => return Err(self.unexpected(&format!("it answered {s}"))),
+            s => {
+                return Err(
+                    self.unexpected(&text!("it answered HTTP {status}", status = s.to_string()))
+                );
+            }
         }
         let cookies: Vec<&str> = headers
             .get_all(SET_COOKIE)
@@ -275,7 +282,7 @@ impl Web {
             .collect();
         if !cookies.is_empty() {
             let mut v = HeaderValue::from_str(&cookies.join("; "))
-                .map_err(|_| self.unexpected("its session cookie can't be used"))?;
+                .map_err(|_| self.unexpected(&text!("its session cookie can't be used")))?;
             v.set_sensitive(true);
             self.headers.insert(COOKIE, v);
             self.session = true;
@@ -283,17 +290,21 @@ impl Web {
         if self.let_in().await? {
             Ok(())
         } else {
-            Err(self.unexpected("it took the login and still lets nothing through"))
+            Err(self.unexpected(&text!("it took the login and still lets nothing through")))
         }
     }
 
     fn parse<'a, T: Deserialize<'a>>(&self, body: &'a [u8]) -> Result<T, AskError> {
         serde_json::from_slice(body)
-            .map_err(|e| self.unexpected(&format!("its answer can't be read: {e}")))
+            .map_err(|e| self.unexpected(&text!("its answer can't be read"; e)))
     }
 
-    fn unexpected(&self, what: &str) -> AskError {
-        AskError::Other(format!("at {}, {what}", self.address()))
+    fn unexpected(&self, what: &Text) -> AskError {
+        AskError::Other(text!(
+            "at {address}, {what}",
+            address = self.address(),
+            what
+        ))
     }
 
     /// A request that must succeed.
@@ -307,7 +318,10 @@ impl Web {
         if status.is_success() {
             Ok(body)
         } else {
-            Err(self.unexpected(&format!("it answered {status}")))
+            Err(self.unexpected(&text!(
+                "it answered HTTP {status}",
+                status = status.to_string()
+            )))
         }
     }
 
@@ -320,7 +334,7 @@ impl Web {
         let mut url = self
             .base
             .join(&format!("api/v2/{path}"))
-            .map_err(|e| AskError::Other(e.to_string()))?;
+            .map_err(|e| AskError::Other(Text::raw(e)))?;
         let fields = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
             .finish();
@@ -380,7 +394,10 @@ impl Remote for Web {
                 // Before 5.0.
                 self.ask(Method::POST, "torrents/pause", &form).await?;
             } else if !status.is_success() {
-                return Err(self.unexpected(&format!("it answered {status}")));
+                return Err(self.unexpected(&text!(
+                    "it answered HTTP {status}",
+                    status = status.to_string()
+                )));
             }
         }
         Ok(())

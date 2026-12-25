@@ -1,6 +1,7 @@
 //! Torrents over I2P, through a router the user runs: the settings, how it is doing, and which
 //! networks a torrent is on.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -141,7 +142,7 @@ pub enum I2pState {
     /// Its torrents wait. It is tried again.
     Problem {
         /// Why, in English.
-        detail: String,
+        detail: Text,
     },
 }
 

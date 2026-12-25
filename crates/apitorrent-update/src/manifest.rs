@@ -4,6 +4,7 @@
 //! `apitorrentd-manifest.json.sig`. An install trusts nothing outside the signed bytes:
 //! the version, target, URL, size and SHA-256 all come from here.
 
+use apitorrent_text::{Text, text};
 use serde::{Deserialize, Serialize};
 
 /// The manifest's asset name in a release.
@@ -39,18 +40,37 @@ pub struct ManifestAsset {
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("{}", self.text())]
 pub enum ManifestError {
-    #[error("the manifest isn't valid JSON: {0}")]
     Json(String),
-    #[error("the manifest is for {0:?}, not apitorrentd")]
     WrongProduct(String),
-    #[error("the manifest's version {0:?} isn't a semantic version")]
     BadVersion(String),
-    #[error("the manifest has no build for {0}")]
     NoTarget(String),
-    #[error("the manifest's entry for {0} is malformed: {1}")]
     BadAsset(String, String),
 }
+
+impl ManifestError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Json(why) => text!("the manifest isn't valid JSON"; why),
+            Self::WrongProduct(product) => text!(
+                "the manifest is for \"{product}\", not apitorrentd",
+                product
+            ),
+            Self::BadVersion(version) => text!(
+                "the manifest's version \"{version}\" isn't a semantic version",
+                version
+            ),
+            Self::NoTarget(target) => text!("the manifest has no build for {target}", target),
+            Self::BadAsset(target, why) => {
+                text!("the manifest's entry for {target} is malformed", target; why)
+            }
+        }
+    }
+}
+
+apitorrent_text::told!(ManifestError);
 
 impl Manifest {
     /// Parse already-verified bytes.

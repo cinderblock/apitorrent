@@ -1,5 +1,6 @@
 //! The machine a client runs on: this one, or another.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -49,8 +50,8 @@ impl Host {
     /// # Errors
     ///
     /// A message for the user: the connection was lost.
-    pub async fn other(machine: Arc<dyn Machine>, copies: &Path) -> Result<Self, String> {
-        let home = machine.home().await.map_err(|e| e.to_string())?;
+    pub async fn other(machine: Arc<dyn Machine>, copies: &Path) -> Result<Self, Text> {
+        let home = machine.home().await.map_err(Text::from)?;
         Ok(Self {
             other: Some(Other {
                 machine,
@@ -84,7 +85,7 @@ impl Host {
     pub(super) async fn read<T: Send + 'static>(
         &self,
         read: impl Fn(&dyn Fn(ClientKind) -> Places) -> T + Send + Sync + 'static,
-    ) -> Result<T, String> {
+    ) -> Result<T, Text> {
         #[cfg(test)]
         let fixed = self.places.clone();
         #[cfg(not(test))]
@@ -97,13 +98,14 @@ impl Host {
                 .await
                 .expect("reading a client's files panicked"));
         };
-        let failed = |e: &dyn std::fmt::Display| {
-            format!(
-                "its files on {} couldn't be read: {e}",
-                other.machine.name()
+        let failed = |e: Text| {
+            text!(
+                "its files on {machine} couldn't be read: {why}",
+                machine = other.machine.name().to_string(),
+                why = e
             )
         };
-        let files = Files::of_other(&other.copies).map_err(|e| failed(&e))?;
+        let files = Files::of_other(&other.copies).map_err(|e| failed(e.into()))?;
         let home = other.home.clone();
         let read = move |files: &Files| {
             let there = There {
@@ -121,6 +123,6 @@ impl Host {
         files
             .look(&*other.machine, read)
             .await
-            .map_err(|e| failed(&e))
+            .map_err(|e| failed(e.into()))
     }
 }

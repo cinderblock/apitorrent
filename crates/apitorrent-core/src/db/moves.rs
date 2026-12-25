@@ -1,5 +1,6 @@
 //! Moves of torrents from clients on other machines (see `moving`). Never a login.
 
+use apitorrent_text::Text;
 use apitorrent_types::moves::RemoteMachine;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::{ClientKind, ImportOptions};
@@ -81,7 +82,7 @@ pub struct MoveTorrentRow {
     pub ran: Option<bool>,
     pub stopped_at: Option<i64>,
     /// Why it couldn't be moved. One that has got to [`Step::Placing`] stays there.
-    pub reason: Option<String>,
+    pub reason: Option<Text>,
 }
 
 const MOVE: &str =
@@ -307,7 +308,7 @@ mod tests {
         torrents[0].ran = Some(true);
         torrents[0].stopped_at = Some(9);
         torrents[1].step = Step::Failed;
-        torrents[1].reason = Some("no room".into());
+        torrents[1].reason = Some(Text::raw("no room"));
         for t in &torrents {
             db.set_move_torrent(row.id, t).unwrap();
         }

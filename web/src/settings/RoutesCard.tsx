@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { forwardArrow } from "../i18n/direction";
 import type { NetworkOverview } from "../api/generated/NetworkOverview";
 import type { NetworkRoutes } from "../api/generated/NetworkRoutes";
@@ -386,7 +387,7 @@ function Details({ about: a, routes, children }: Shown & { about: About; childre
         {a.title}
         {protocol && <span className="muted"> {protocol}</span>}
       </strong>
-      {a.problem && <span className="error-text">{a.problem}</span>}
+      {a.problem && <span className="error-text">{said(a.problem)}</span>}
       <span>{a.words}</span>
       {a.off && <span className="muted">{a.off}</span>}
       {a.traffic && waysOf(routes, a.traffic).map((w, i) => <span key={i}>{w.stops.map((s) => stopWords(s.stop)).join(` ${forwardArrow()} `)}</span>)}

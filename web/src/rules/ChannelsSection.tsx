@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError } from "../api/client";
 import type { ChannelInfo } from "../api/generated/ChannelInfo";
 import type { ChannelSelector } from "../api/generated/ChannelSelector";
@@ -80,7 +81,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
         )}
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
         {channels?.length === 0 && <p className="muted"><Trans>No channels yet.</Trans></p>}
@@ -186,7 +187,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                   </td>
                   <td>
                     {s.lastChecked ? <When ms={s.lastChecked} /> : <span className="muted"><Trans>not yet</Trans></span>}
-                    {s.lastError && <div className="error-text">{s.lastError}</div>}
+                    {s.lastError && <div className="error-text">{said(s.lastError)}</div>}
                   </td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void act(() => rulesApi.refresh(s.id))}>

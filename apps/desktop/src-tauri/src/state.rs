@@ -1,6 +1,7 @@
 //! The app's state: profiles, the active connection, open sync sockets, links waiting for
 //! the UI.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -40,11 +41,11 @@ pub struct AppState {
     pub dirs: Dirs,
     pub store: Mutex<ProfileStore>,
     /// A problem with `profiles.json` found at start, shown once in the UI.
-    pub notice: Mutex<Option<String>>,
+    pub notice: Mutex<Option<Text>>,
     pub secrets: Arc<dyn SecretStore>,
     pub active: RwLock<Option<Active>>,
     /// Why the last connection attempt failed, if it did.
-    pub connect_error: Mutex<Option<String>>,
+    pub connect_error: Mutex<Option<Text>>,
     /// The active connection's storage roots, refreshed when mappings are checked.
     pub roots: Mutex<Option<(String, Vec<StorageRoot>)>>,
     pub syncs: Mutex<HashMap<u32, tokio::task::AbortHandle>>,
@@ -67,7 +68,7 @@ impl AppState {
         Self {
             dirs,
             store: Mutex::new(store),
-            notice: Mutex::new(problem.map(|e| e.to_string())),
+            notice: Mutex::new(problem.map(|e| e.text())),
             secrets,
             active: RwLock::new(None),
             connect_error: Mutex::new(None),
@@ -86,13 +87,13 @@ impl AppState {
         self.next_sync.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub async fn backend(&self) -> Result<Backend, String> {
+    pub async fn backend(&self) -> Result<Backend, Text> {
         self.active
             .read()
             .await
             .as_ref()
             .map(|a| a.backend.clone())
-            .ok_or_else(|| "not connected: choose a profile first".to_owned())
+            .ok_or_else(|| text!("not connected: choose a profile first"))
     }
 
     /// The server of the profile `id`, whether or not the app shows it now.
@@ -109,16 +110,16 @@ impl AppState {
         }
     }
 
-    fn remote(&self, id: &str, r: &RemoteProfile) -> Result<Backend, String> {
+    fn remote(&self, id: &str, r: &RemoteProfile) -> Result<Backend, Text> {
         let token = self.token(id)?.map(Token::new);
-        let remote = Remote::new(&r.base_url, &r.trust, token).map_err(|e| e.to_string())?;
+        let remote = Remote::new(&r.base_url, &r.trust, token)?.for_reader();
         Ok(Backend::Remote(remote))
     }
 
-    pub fn token(&self, profile: &str) -> Result<Option<String>, String> {
+    pub fn token(&self, profile: &str) -> Result<Option<String>, Text> {
         self.secrets
             .get(&token_key(profile))
-            .map_err(|e| format!("the system keychain refused: {e}"))
+            .map_err(|e| text!("the system keychain refused"; e))
     }
 }
 
@@ -185,7 +186,7 @@ pub async fn connect<R: Runtime>(
     app: &AppHandle<R>,
     state: &AppState,
     profile: Profile,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     disconnect(state).await;
     sync_window_title(app, None);
     let result = build(state, &profile).await;
@@ -209,7 +210,7 @@ pub async fn connect<R: Runtime>(
     }
 }
 
-async fn build(state: &AppState, profile: &Profile) -> Result<Backend, String> {
+async fn build(state: &AppState, profile: &Profile) -> Result<Backend, Text> {
     match &profile.kind {
         ProfileKind::Remote(r) => state.remote(&profile.id, r),
         ProfileKind::Local(l) => {

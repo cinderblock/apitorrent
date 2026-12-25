@@ -330,6 +330,8 @@ async fn a_subscriber_mirrors_a_pinned_publisher() {
     let info = refreshed(&subscriber, &wrong_key.id).await;
     assert!(
         info.last_error
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .unwrap_or_default()
             .contains("different key"),
@@ -345,6 +347,8 @@ async fn a_subscriber_mirrors_a_pinned_publisher() {
     let info = refreshed(&subscriber, &anonymous.id).await;
     assert!(
         info.last_error
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .unwrap_or_default()
             .contains("401"),
@@ -486,6 +490,8 @@ async fn bad_signatures_and_backward_revisions_are_refused() {
     assert_eq!(info.revision, Some(5));
     assert!(
         info.last_error
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .unwrap_or_default()
             .contains("backwards"),
@@ -501,6 +507,8 @@ async fn bad_signatures_and_backward_revisions_are_refused() {
     assert_eq!(info.revision, Some(5));
     assert!(
         info.last_error
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .unwrap_or_default()
             .contains("signature"),
@@ -514,6 +522,8 @@ async fn bad_signatures_and_backward_revisions_are_refused() {
     assert_eq!(info.revision, Some(5));
     assert!(
         info.last_error
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .unwrap_or_default()
             .contains("different key"),

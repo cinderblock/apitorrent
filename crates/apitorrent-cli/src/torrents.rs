@@ -1,5 +1,6 @@
 //! Which torrents a command is for, and the commands that change them.
 
+use apitorrent_text::Text;
 use std::fmt::Write as _;
 use std::io::{self, BufRead as _, IsTerminal as _, Read as _};
 use std::path::Path;
@@ -139,7 +140,7 @@ async fn each<T: Named>(found: &[T], act: impl AsyncFn(&T) -> Result<()>) -> Res
                 r.failed.push(BulkFailure {
                     id: t.id().to_owned(),
                     code: "failed".into(),
-                    message,
+                    message: Text::raw(message),
                 });
             }
             // Signed out, or gone: the rest would fail the same way.

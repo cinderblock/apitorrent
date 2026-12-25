@@ -7,6 +7,7 @@
 //! page: it waits in memory until the profile is saved, then goes to the keychain like a
 //! token. The poll secret never leaves Rust either.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -100,7 +101,7 @@ pub fn default_device_name() -> String {
     ["COMPUTERNAME", "HOSTNAME"]
         .iter()
         .find_map(|v| std::env::var(v).ok().filter(|n| !n.trim().is_empty()))
-        .unwrap_or_else(|| "This computer".to_owned())
+        .unwrap_or_else(|| text!("This computer").shown())
 }
 
 /// The key the app pinned, for the server to check and bind to.
@@ -111,29 +112,27 @@ pub fn pinned_key(trust: &Trust) -> Option<String> {
     }
 }
 
-pub(crate) fn error_message(status: u16, body: &[u8]) -> String {
+pub(crate) fn error_message(status: u16, body: &[u8]) -> Text {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()
-        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_owned))
-        .unwrap_or_else(|| format!("the server answered {status}"))
+        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(Text::raw))
+        .unwrap_or_else(|| text!("the server answered {status}", status))
 }
 
 async fn post<T: serde::de::DeserializeOwned>(
     remote: &Remote,
     path: &str,
     body: &impl Serialize,
-) -> Result<T, String> {
-    let body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
+) -> Result<T, Text> {
+    let body = serde_json::to_vec(body).map_err(Text::raw)?;
     let r = remote
         .request("POST", path, Some(body), Some("application/json"))
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     match r.status {
-        200 | 201 => serde_json::from_slice(&r.body).map_err(|e| e.to_string()),
-        404 => Err(
+        200 | 201 => serde_json::from_slice(&r.body).map_err(Text::raw),
+        404 => Err(text!(
             "this server doesn't offer device pairing (it may be older): paste an API token instead"
-                .into(),
-        ),
+        )),
         s => Err(error_message(s, &r.body)),
     }
 }
@@ -151,8 +150,8 @@ impl Pairings {
         trust: &Trust,
         name: &str,
         registration: Option<DeviceRegistration>,
-    ) -> Result<PairingStarted, String> {
-        let remote = Remote::new(base_url, trust, None).map_err(|e| e.to_string())?;
+    ) -> Result<PairingStarted, Text> {
+        let remote = Remote::new(base_url, trust, None)?.for_reader();
         let started: DeviceRequestStarted = post(
             &remote,
             "/api/v1/auth/devices/requests",
@@ -190,10 +189,12 @@ impl Pairings {
     }
 
     /// Ask the server whether the pairing was approved.
-    pub async fn poll(&self, id: &str) -> Result<PairingStatus, String> {
+    pub async fn poll(&self, id: &str) -> Result<PairingStatus, Text> {
         let (remote, secret) = {
             let map = self.0.lock().expect("not poisoned");
-            let p = map.get(id).ok_or("this pairing is over; start again")?;
+            let p = map
+                .get(id)
+                .ok_or(text!("this pairing is over; start again"))?;
             if let Some((_, d)) = &p.done {
                 return Ok(PairingStatus::Approved {
                     device_name: d.name.clone(),
@@ -240,16 +241,16 @@ impl Pairings {
 
     /// The approved credential, taken (for saving it with a profile), checked against the
     /// server URL the profile is saved with.
-    pub fn take(&self, id: &str, base_url: &str) -> Result<(String, PairedDevice), String> {
+    pub fn take(&self, id: &str, base_url: &str) -> Result<(String, PairedDevice), Text> {
         let mut map = self.0.lock().expect("not poisoned");
         let same = map.get(id).is_some_and(|p| {
             apitorrent_client::remote::parse_base_url(base_url)
                 .is_ok_and(|u| &u == p.remote.base_url())
         });
         if !same {
-            return Err(
-                "the pairing was for another server URL; pair again after changing the URL".into(),
-            );
+            return Err(text!(
+                "the pairing was for another server URL; pair again after changing the URL"
+            ));
         }
         match map.remove(id) {
             Some(Pairing {
@@ -257,9 +258,9 @@ impl Pairings {
             }) => Ok(done),
             Some(p) => {
                 map.insert(id.to_owned(), p);
-                Err("the device isn't approved yet".into())
+                Err(text!("the device isn't approved yet"))
             }
-            None => Err("this pairing is over; start again".into()),
+            None => Err(text!("this pairing is over; start again")),
         }
     }
 

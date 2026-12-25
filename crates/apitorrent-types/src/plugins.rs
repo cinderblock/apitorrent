@@ -5,6 +5,9 @@
 //! upgrade asks for more. Settings schemas and values are JSON (`unknown` in TypeScript):
 //! the schema is a JSON Schema subset the host validates and the UI renders.
 
+use std::collections::BTreeMap;
+
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -49,6 +52,60 @@ pub struct PluginManifest {
     /// instance, managed by server admins, working on the `default` space.
     #[serde(default)]
     pub space_aware: bool,
+    /// The name, the description, and the settings' titles and descriptions in other languages:
+    /// `{ "de": { "<the text above>": "<in German>" } }`. The server answers each reader with
+    /// the texts in their language, and leaves this out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<String, BTreeMap<String, String>>>", optional)]
+    pub translations: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl PluginManifest {
+    /// This manifest as whoever is asking reads it: its texts in their language where it has a
+    /// translation, and without the translations themselves.
+    #[must_use]
+    pub fn localized(mut self) -> Self {
+        let translations = std::mem::take(&mut self.translations);
+        let Some(language) = apitorrent_text::current() else {
+            return self;
+        };
+        let Some(said) = translations.get(language.tag()) else {
+            return self;
+        };
+        let translate = |text: &mut String| {
+            if let Some(t) = said.get(text) {
+                *text = apitorrent_text::arranged(t, language).into_owned();
+            }
+        };
+        for text in [&mut self.name, &mut self.description] {
+            translate(text);
+        }
+        if let Some(settings) = &mut self.settings {
+            each_text(settings, &translate);
+        }
+        self
+    }
+}
+
+/// Only a schema's own `title` and `description`: a property can have those names too, and a
+/// default is a value, not text.
+fn each_text(schema: &mut serde_json::Value, change: &impl Fn(&mut String)) {
+    let Some(schema) = schema.as_object_mut() else {
+        return;
+    };
+    for key in ["title", "description"] {
+        if let Some(serde_json::Value::String(text)) = schema.get_mut(key) {
+            change(text);
+        }
+    }
+    if let Some(items) = schema.get_mut("items") {
+        each_text(items, change);
+    }
+    if let Some(serde_json::Value::Object(properties)) = schema.get_mut("properties") {
+        for property in properties.values_mut() {
+            each_text(property, change);
+        }
+    }
 }
 
 /// Everything a plugin may do beyond pure computation. Undeclared calls fail.
@@ -264,11 +321,24 @@ pub struct PluginInfo {
     /// A newer (or older) version that needs approval before it runs.
     pub pending: Option<PendingPlugin>,
     /// Why the plugin last stopped on its own, if it did.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     #[ts(type = "number")]
     pub installed_at: i64,
     #[ts(type = "number")]
     pub updated_at: i64,
+}
+
+impl PluginInfo {
+    /// See [`PluginManifest::localized`].
+    #[must_use]
+    pub fn localized(mut self) -> Self {
+        self.active = self.active.map(PluginManifest::localized);
+        self.pending = self.pending.map(|p| PendingPlugin {
+            manifest: p.manifest.localized(),
+            ..p
+        });
+        self
+    }
 }
 
 /// A version waiting for approval.
@@ -278,7 +348,7 @@ pub struct PluginInfo {
 pub struct PendingPlugin {
     pub manifest: PluginManifest,
     /// What it asks for beyond what is granted now, in words. Everything, for a new plugin.
-    pub new_capabilities: Vec<String>,
+    pub new_capabilities: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -368,6 +438,9 @@ pub struct PluginCaller {
 
 #[cfg(test)]
 mod tests {
+    use apitorrent_text::{Language, with_language};
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -400,5 +473,54 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn manifest() -> PluginManifest {
+        serde_json::from_value(json!({
+            "id": "feeds",
+            "name": "Feeds",
+            "version": "1.0.0",
+            "description": "Reads feeds",
+            "apiVersion": 1,
+            "settings": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "title": "Title", "default": "Title" },
+                    "feeds": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": { "url": { "type": "string", "title": "URL", "description": "Its address" } }
+                        }
+                    }
+                }
+            },
+            "translations": {
+                "de": { "Reads feeds": "Liest Feeds", "Title": "Titel", "Its address": "Seine Adresse" }
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_manifest_reads_in_the_language_of_whoever_asks() {
+        let m = with_language(Some(Language::German), || manifest().localized());
+        assert_eq!((&*m.name, &*m.description), ("Feeds", "Liest Feeds"));
+        let properties = &m.settings.unwrap()["properties"];
+        assert_eq!(properties["title"]["title"], "Titel");
+        assert_eq!(properties["title"]["default"], "Title", "a value stays");
+        let url = &properties["feeds"]["items"]["properties"]["url"];
+        assert_eq!(url["description"], "Seine Adresse");
+        assert!(m.translations.is_empty());
+    }
+
+    #[test]
+    fn a_language_the_plugin_lacks_gets_its_own_words() {
+        for language in [None, Some(Language::French)] {
+            let m = with_language(language, || manifest().localized());
+            assert_eq!(m.description, "Reads feeds");
+            let json = serde_json::to_value(&m).unwrap();
+            assert!(json.get("translations").is_none());
+        }
     }
 }

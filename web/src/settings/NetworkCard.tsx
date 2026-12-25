@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { NetworkChoice } from "../api/generated/NetworkChoice";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
@@ -178,11 +179,11 @@ export function NetworkFields({
       {summary && (
         <div className="s-row s-state">
           <div className={summary.problem ? "error-text" : "s-row-desc"} role="status">
-            {summary.text}
+            {said(summary.text)}
           </div>
         </div>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </>
   );
 }
@@ -281,7 +282,7 @@ function InterfaceEditor({
             ›
           </span>
           <span className="s-group-name" dir="auto">{name}</span>
-          {state && <span className={state.problem ? "error-text" : "muted"}>{state.text}</span>}
+          {state && <span className={state.problem ? "error-text" : "muted"}>{said(state.text)}</span>}
         </button>
         <div className="s-net-actions">
           <RolePicker name={name} backup={c.backup} onChange={(backup) => onChange({ backup })} />
@@ -335,7 +336,7 @@ function InterfaceEditor({
 function Lines({ problem, children }: { problem: string | null; children: ReactNode }) {
   return (
     <div className="s-watch-state">
-      {problem !== null && <div className="error-text">{problem}</div>}
+      {problem !== null && <div className="error-text">{said(problem)}</div>}
       {children}
     </div>
   );

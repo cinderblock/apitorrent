@@ -8,6 +8,7 @@
 //!   addressing keeps plugin ids and version strings out of file names (Windows reserves
 //!   names like `con` and `nul`), and the hash is checked on every load.
 
+use apitorrent_text::Text;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,7 @@ pub(crate) struct PluginRow {
     pub granted: PluginCapabilities,
     pub pending_version: Option<String>,
     pub settings: serde_json::Value,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub installed_at: i64,
     pub updated_at: i64,
 }
@@ -235,7 +236,7 @@ impl Store {
                     r.get::<_, String>(3)?,
                     r.get::<_, Option<String>>(4)?,
                     r.get::<_, String>(5)?,
-                    r.get::<_, Option<String>>(6)?,
+                    r.get::<_, Option<Text>>(6)?,
                     r.get::<_, i64>(7)?,
                     r.get::<_, i64>(8)?,
                 ))
@@ -339,7 +340,7 @@ impl Store {
         Ok(())
     }
 
-    pub fn set_error(&self, id: &str, error: Option<&str>) -> Result<()> {
+    pub fn set_error(&self, id: &str, error: Option<&Text>) -> Result<()> {
         self.db().execute(
             "UPDATE plugins SET error = ?2 WHERE id = ?1",
             params![id, error],

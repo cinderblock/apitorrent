@@ -13,6 +13,7 @@
 //!   its name. If that fails the old one is put back. The `.old` file is removed on the
 //!   next start ([`remove_leftover`]).
 
+use apitorrent_text::text;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -63,10 +64,6 @@ impl Drop for Staged {
     }
 }
 
-fn io(context: &str, path: &Path, e: &std::io::Error) -> UpdateError {
-    UpdateError::Io(format!("{context} {}: {e}", path.display()))
-}
-
 /// Download `asset` into `dir`, checking its size and SHA-256 against the manifest.
 pub async fn download(
     source: &Source,
@@ -102,7 +99,7 @@ pub async fn download(
         .write(true)
         .create_new(true)
         .open(&path)
-        .map_err(|e| io("couldn't create", &path, &e))?;
+        .map_err(|e| UpdateError::Io(text!("couldn't create {path}", path = path.display(); e)))?;
     let mut hash = Sha256::new();
     let mut len: u64 = 0;
     while let Some(chunk) = resp
@@ -112,17 +109,18 @@ pub async fn download(
     {
         len += chunk.len() as u64;
         if len > asset.size {
-            return Err(UpdateError::Mismatch(format!(
-                "the download is larger than the {} bytes the manifest says",
-                asset.size
+            return Err(UpdateError::Mismatch(text!(
+                "the download is larger than the {size} bytes the manifest says",
+                size = asset.size
             )));
         }
         hash.update(&chunk);
-        file.write_all(&chunk)
-            .map_err(|e| io("couldn't write", &path, &e))?;
+        file.write_all(&chunk).map_err(|e| {
+            UpdateError::Io(text!("couldn't write {path}", path = path.display(); e))
+        })?;
     }
     file.sync_all()
-        .map_err(|e| io("couldn't write", &path, &e))?;
+        .map_err(|e| UpdateError::Io(text!("couldn't write {path}", path = path.display(); e)))?;
     drop(file);
     verify_digest(asset, len, &hash.finalize())?;
     Ok(staged)
@@ -131,16 +129,18 @@ pub async fn download(
 /// The downloaded length and digest against the manifest's.
 pub fn verify_digest(asset: &ManifestAsset, len: u64, digest: &[u8]) -> Result<(), UpdateError> {
     if len != asset.size {
-        return Err(UpdateError::Mismatch(format!(
-            "downloaded {len} bytes, the manifest says {}",
-            asset.size
+        return Err(UpdateError::Mismatch(text!(
+            "downloaded {len} bytes, the manifest says {size}",
+            len,
+            size = asset.size
         )));
     }
     let got = hex::encode(digest);
     if got != asset.sha256 {
-        return Err(UpdateError::Mismatch(format!(
-            "SHA-256 {got} doesn't match the manifest's {}",
-            asset.sha256
+        return Err(UpdateError::Mismatch(text!(
+            "SHA-256 {found} doesn't match the manifest's {expected}",
+            found = got,
+            expected = asset.sha256
         )));
     }
     Ok(())
@@ -169,13 +169,19 @@ pub(crate) fn swap_atomic(new: &Path, exe: &Path) -> Result<(), UpdateError> {
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(exe)
-            .map_err(|e| io("couldn't read", exe, &e))?
+            .map_err(|e| UpdateError::Io(text!("couldn't read {path}", path = exe.display(); e)))?
             .permissions()
             .mode();
-        std::fs::set_permissions(new, std::fs::Permissions::from_mode(mode | 0o100))
-            .map_err(|e| io("couldn't set permissions on", new, &e))?;
+        std::fs::set_permissions(new, std::fs::Permissions::from_mode(mode | 0o100)).map_err(
+            |e| {
+                UpdateError::Io(
+                    text!("couldn't set the permissions of {path}", path = new.display(); e),
+                )
+            },
+        )?;
     }
-    std::fs::rename(new, exe).map_err(|e| io("couldn't replace", exe, &e))
+    std::fs::rename(new, exe)
+        .map_err(|e| UpdateError::Io(text!("couldn't replace {path}", path = exe.display(); e)))
 }
 
 /// Windows: move the running exe aside, then rename the new one into its place.
@@ -184,11 +190,17 @@ pub(crate) fn swap_aside(new: &Path, exe: &Path) -> Result<(), UpdateError> {
     // A leftover from an earlier update. If it is still running (a previous process
     // that hasn't exited), this fails, and so would the rename below.
     if old.exists() {
-        std::fs::remove_file(&old).map_err(|e| io("couldn't remove", &old, &e))?;
+        std::fs::remove_file(&old).map_err(|e| {
+            UpdateError::Io(text!("couldn't remove {path}", path = old.display(); e))
+        })?;
     }
-    std::fs::rename(exe, &old).map_err(|e| io("couldn't move aside", exe, &e))?;
+    std::fs::rename(exe, &old).map_err(|e| {
+        UpdateError::Io(text!("couldn't move {path} aside", path = exe.display(); e))
+    })?;
     if let Err(e) = std::fs::rename(new, exe) {
-        let err = io("couldn't move the new binary to", exe, &e);
+        let err = UpdateError::Io(
+            text!("couldn't move the new program to {path}", path = exe.display(); e),
+        );
         if let Err(back) = std::fs::rename(&old, exe) {
             tracing::error!(
                 error = %back,
@@ -214,11 +226,10 @@ pub fn check_writable(dir: &Path) -> Result<(), UpdateError> {
             let _ = std::fs::remove_file(&probe);
             Ok(())
         }
-        Err(e) => Err(UpdateError::Io(format!(
-            "can't write next to the executable in {}: {e}. Update with the tool that \
-             installed apitorrentd, or run `apitorrentd update` as a user who can",
-            dir.display()
-        ))),
+        Err(e) => Err(UpdateError::Io(
+            text!("can't write next to the executable in {dir}. Update with the tool that \
+             installed apitorrentd, or run `apitorrentd update` as a user who can", dir = dir.display(); e),
+        )),
     }
 }
 

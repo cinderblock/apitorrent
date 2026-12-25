@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { BulkReport } from "../api/generated/BulkReport";
 import type { SeedLimits } from "../api/generated/SeedLimits";
@@ -367,7 +368,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
             </fieldset>
           </>
         )}
-        {saveError && <p className="error-text">{saveError}</p>}
+        {saveError && <p className="error-text">{said(saveError)}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>
             <Trans>Cancel</Trans>
@@ -405,7 +406,7 @@ export function BulkResult({
       <ul className="outcomes">
         {report.failed.map((f) => (
           <li key={f.id}>
-            <strong dir="auto">{names.get(f.id) ?? f.id}</strong>: {f.message}
+            <strong dir="auto">{names.get(f.id) ?? f.id}</strong>: {said(f.message)}
           </li>
         ))}
       </ul>

@@ -11,6 +11,7 @@
 //! Some sources find posts on Usenet. [`Core::inspect_link`] gives the NZB file of one, which is
 //! added as any other.
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -276,7 +277,7 @@ impl Found {
 }
 
 fn over() -> CoreError {
-    CoreError::InvalidRequest("this search isn't kept any more: search again".into())
+    CoreError::InvalidRequest(text!("this search isn't kept any more: search again"))
 }
 
 impl Core {
@@ -315,23 +316,24 @@ impl Core {
     ) -> Result<SearchState, CoreError> {
         let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
         if query.is_empty() {
-            return Err(CoreError::InvalidRequest(
-                "enter something to search for".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "enter something to search for"
+            )));
         }
         if query.chars().count() > MAX_QUERY {
-            return Err(CoreError::InvalidRequest(format!(
-                "a search is at most {MAX_QUERY} characters long"
+            return Err(CoreError::InvalidRequest(text!(
+                "a search is at most {most} characters long",
+                most = MAX_QUERY
             )));
         }
         let plugins = self
             .torrent_search()
-            .ok_or_else(|| CoreError::InvalidRequest("this server has no plugins".into()))?;
+            .ok_or_else(|| CoreError::InvalidRequest(text!("this server has no plugins")))?;
         let SearchSources { sources, problems } = plugins.sources(space).await;
         if sources.is_empty() && problems.is_empty() {
-            return Err(CoreError::InvalidRequest(
-                "there is nothing to search yet: set up a search plugin first".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "there is nothing to search yet: set up a search plugin first"
+            )));
         }
         let failed = problems.into_iter().map(|p| SearchProgress {
             source: SearchSource {
@@ -499,9 +501,9 @@ impl Core {
             let hits = found.hits_of(result);
             let first = hits.first().ok_or_else(over)?;
             if first.kind() == SearchKind::Usenet {
-                return Err(CoreError::InvalidRequest(
-                    "this result is a Usenet post, not a torrent".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "this result is a Usenet post, not a torrent"
+                )));
             }
             let links: Vec<(String, String)> = hits
                 .iter()
@@ -563,7 +565,7 @@ impl Core {
             let fetched = plugins.fetch(space, plugin, url, MAX_NZB).await;
             match fetched.map_err(|e| CoreError::Fetch(e.message))? {
                 SearchFetch::Body(bytes) => self.preview_nzb(bytes, title).await,
-                SearchFetch::Magnet(_) => Err(CoreError::Fetch("it leads to a torrent".into())),
+                SearchFetch::Magnet(_) => Err(CoreError::Fetch(text!("it leads to a torrent"))),
                 SearchFetch::Elsewhere(url) => {
                     let bytes = self.nzb_at(space, &url).await?;
                     self.preview_nzb(bytes, title).await
@@ -608,9 +610,9 @@ async fn first_that_works<T, F: Future<Output = Result<T, CoreError>>>(
                 error.get_or_insert(e);
             }
             Err(_) => {
-                error.get_or_insert(CoreError::Fetch(format!(
-                    "it took longer than {} seconds",
-                    FETCH.as_secs()
+                error.get_or_insert(CoreError::Fetch(text!(
+                    "it took longer than {seconds} seconds",
+                    seconds = FETCH.as_secs()
                 )));
                 break;
             }

@@ -3,6 +3,7 @@
 //! Only what downloading takes: sign in, and ask for articles by their id. Several can be
 //! asked for before the first answer comes, so that distance to the server costs little.
 
+use apitorrent_text::{Text, text};
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
@@ -68,23 +69,34 @@ pub struct Route {
 
 /// What went wrong with a server. An article it doesn't have is an [`Answer`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum NewsError {
     /// Not now. Later it may work.
-    #[error("can't reach the server: {0}")]
     Unreachable(String),
-    #[error("the connection was lost: {0}")]
     Lost(String),
     /// It allows no more connections at once.
-    #[error("the server allows no more connections: {0}")]
     Busy(String),
     /// It wants a login, or another one. Asking again won't help.
-    #[error("the server refused the login: {0}")]
     Login(String),
-    #[error("the server said no: {0}")]
     Refused(String),
-    #[error("the server's answer makes no sense: {0}")]
     Confused(String),
 }
+
+impl NewsError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Unreachable(why) => text!("can't reach the server"; why),
+            Self::Lost(why) => text!("the connection was lost"; why),
+            Self::Busy(why) => text!("the server allows no more connections"; why),
+            Self::Login(why) => text!("the server refused the login"; why),
+            Self::Refused(why) => text!("the server said no"; why),
+            Self::Confused(why) => text!("the server's answer makes no sense"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(NewsError);
 
 /// What a server has under an article's id.
 #[derive(Debug, Clone, PartialEq, Eq)]

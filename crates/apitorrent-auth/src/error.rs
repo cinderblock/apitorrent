@@ -1,43 +1,60 @@
+use apitorrent_text::{Text, text};
 use std::time::Duration;
 
 /// Why an auth operation failed. The server maps each variant to a status and a stable
 /// error code ([`AuthError::code`]).
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AuthError {
-    #[error("{0}")]
-    InvalidRequest(String),
+    InvalidRequest(Text),
     /// Deliberately vague: the client learns only that it didn't work.
-    #[error("authentication failed")]
     Unauthorized,
-    #[error("the setup token is wrong or has expired")]
     InvalidSetupToken,
-    #[error(
-        "the registration token is wrong, used or expired: make a new one on the server with `apitorrentd register-device`"
-    )]
     InvalidRegistrationToken,
-    #[error("this instance is already set up")]
     AlreadySetUp,
     /// An invitation or recovery link that is wrong, used, revoked or expired. Which of
     /// these is not said.
-    #[error("this link doesn't work: it was already used, was revoked, or has expired")]
     InvalidLink,
-    #[error("too many attempts; try again in {} seconds", .0.as_secs().max(1))]
     RateLimited(Duration),
-    #[error("sign in again to confirm it's you")]
     ReauthRequired,
-    #[error("{0}")]
-    Forbidden(&'static str),
-    #[error("not found")]
+    Forbidden(Text),
     NotFound,
-    #[error("{0}")]
-    Unavailable(String),
-    #[error("{0}")]
-    Conflict(String),
-    #[error("database error: {0}")]
+    Unavailable(Text),
+    Conflict(Text),
     Database(#[from] rusqlite::Error),
-    #[error("internal error: {0}")]
     Internal(String),
 }
+
+impl AuthError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::InvalidRequest(why) => why.clone(),
+            Self::Unauthorized => text!("authentication failed"),
+            Self::InvalidSetupToken => text!("the setup token is wrong or has expired"),
+            Self::InvalidRegistrationToken => text!(
+                "the registration token is wrong, used or expired: make a new one on the server with `apitorrentd register-device`"
+            ),
+            Self::AlreadySetUp => text!("this instance is already set up"),
+            Self::InvalidLink => {
+                text!("this link doesn't work: it was already used, was revoked, or has expired")
+            }
+            Self::RateLimited(why) => text!(
+                "too many attempts; try again in {seconds} seconds",
+                seconds = why.as_secs().max(1)
+            ),
+            Self::ReauthRequired => text!("sign in again to confirm it's you"),
+            Self::Forbidden(why) => why.clone(),
+            Self::NotFound => text!("not found"),
+            Self::Unavailable(why) => why.clone(),
+            Self::Conflict(why) => why.clone(),
+            Self::Database(why) => text!("database error"; why),
+            Self::Internal(why) => text!("internal error"; why),
+        }
+    }
+}
+
+apitorrent_text::told!(AuthError);
 
 impl AuthError {
     pub fn code(&self) -> &'static str {

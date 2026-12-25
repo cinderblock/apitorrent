@@ -20,6 +20,7 @@
 //! reach the daemon itself or the LAN). Only a grant that names an IP address, or
 //! `localhost`, reaches such addresses, because those URLs never go through DNS.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::net::IpAddr;
 
@@ -52,17 +53,30 @@ pub struct NetworkGrant {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid network grant `{grant}`: {reason}")]
+#[error("{}", self.text())]
 pub struct GrantError {
     pub grant: String,
-    pub reason: String,
+    pub reason: Text,
 }
+
+impl GrantError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        text!(
+            "the network permission `{grant}` isn't valid: {reason}",
+            grant = self.grant,
+            reason = self.reason
+        )
+    }
+}
+
+apitorrent_text::told!(GrantError);
 
 impl NetworkGrant {
     pub fn parse(text: &str) -> Result<Self, GrantError> {
-        let fail = |reason: &str| GrantError {
+        let fail = |reason: Text| GrantError {
             grant: text.to_owned(),
-            reason: reason.to_owned(),
+            reason,
         };
         let trimmed = text.trim();
         let (plain_http, rest) = if let Some(rest) = trimmed.strip_prefix("http://") {
@@ -70,22 +84,24 @@ impl NetworkGrant {
         } else if let Some(rest) = trimmed.strip_prefix("https://") {
             (false, rest)
         } else if trimmed.contains("://") {
-            return Err(fail("only http:// and https:// are supported"));
+            return Err(fail(text!("only http:// and https:// are supported")));
         } else {
             (false, trimmed)
         };
         let rest = rest.strip_suffix('/').unwrap_or(rest);
         if rest.is_empty() || rest.contains(['/', '?', '#', '@']) {
-            return Err(fail(
-                "expected a host, optionally with a port: no path or user",
-            ));
+            return Err(fail(text!(
+                "expected a host, optionally with a port: no path or user"
+            )));
         }
         // Split off the port, minding IPv6 brackets.
         let (host_text, port_text) = if let Some(after) = rest.strip_prefix('[') {
-            let (inside, tail) = after.split_once(']').ok_or_else(|| fail("unclosed `[`"))?;
+            let (inside, tail) = after
+                .split_once(']')
+                .ok_or_else(|| fail(text!("unclosed `[`")))?;
             let port = match tail {
                 "" => None,
-                t => Some(t.strip_prefix(':').ok_or_else(|| fail("bad port"))?),
+                t => Some(t.strip_prefix(':').ok_or_else(|| fail(text!("bad port")))?),
             };
             (format!("[{inside}]"), port)
         } else {
@@ -101,25 +117,25 @@ impl NetworkGrant {
                 p.parse::<u16>()
                     .ok()
                     .filter(|p| *p != 0)
-                    .ok_or_else(|| fail("bad port"))?,
+                    .ok_or_else(|| fail(text!("bad port")))?,
             ),
         };
         let host = if let Some(domain) = host_text.strip_prefix("*.") {
-            match Host::parse(domain).map_err(|e| fail(&e.to_string()))? {
+            match Host::parse(domain).map_err(|e| fail(Text::raw(e)))? {
                 Host::Domain(d) if d.contains('.') => HostPattern::Subdomains(d),
                 Host::Domain(_) => {
-                    return Err(fail(
-                        "a wildcard needs at least two labels, like *.example.com",
-                    ));
+                    return Err(fail(text!(
+                        "a wildcard needs at least two labels, like *.example.com"
+                    )));
                 }
-                _ => return Err(fail("a wildcard can't apply to an IP address")),
+                _ => return Err(fail(text!("a wildcard can't apply to an IP address"))),
             }
         } else if host_text.contains('*') {
-            return Err(fail(
-                "`*` is only allowed as the whole first label (*.example.com)",
-            ));
+            return Err(fail(text!(
+                "`*` is only allowed as the whole first label (*.example.com)"
+            )));
         } else {
-            match Host::parse(&host_text).map_err(|e| fail(&e.to_string()))? {
+            match Host::parse(&host_text).map_err(|e| fail(Text::raw(e)))? {
                 Host::Domain(d) => HostPattern::Name(d),
                 Host::Ipv4(ip) => HostPattern::Ip(IpAddr::V4(ip)),
                 Host::Ipv6(ip) => HostPattern::Ip(IpAddr::V6(ip)),
@@ -184,6 +200,8 @@ impl NetworkGrant {
         scheme_ok && port_ok && host_ok
     }
 }
+
+apitorrent_text::named!(NetworkGrant);
 
 impl fmt::Display for NetworkGrant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -1,6 +1,8 @@
 // The live half of the API: a WebSocket that delivers a snapshot, then patches. The client
 // reconnects with backoff and resynchronises from a fresh snapshot after any gap.
 
+import { i18n } from "@lingui/core";
+
 import { notifyAuthLost } from "./client";
 import type { DownloadSummary } from "./generated/DownloadSummary";
 import type { SyncMessage } from "./generated/SyncMessage";
@@ -45,7 +47,7 @@ export class SyncClient {
     // The first snapshot is large (about 6 MiB of JSON for 10,000 torrents), and WebSockets
     // here have no compression of their own: ask for big messages gzipped, as binary. And
     // ask for it in parts, so the list fills in as it arrives.
-    const query = new URLSearchParams({ chunks: "1", downloads: "1" });
+    const query = new URLSearchParams({ chunks: "1", downloads: "1", lang: i18n.locale });
     if (typeof DecompressionStream === "function") query.set("compress", "gzip");
     return new SyncClient(`${scheme}//${location.host}${currentPrefix()}/api/v1/sync?${query}`);
   }

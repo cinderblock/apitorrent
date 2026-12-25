@@ -239,7 +239,7 @@ async fn follow(core: &Core, space: SpaceId, m: &Move) -> Result<String, String>
         }
         match outcome {
             Some(None) => {}
-            Some(Some(JobOutcome::Failed { message })) => return Err(message),
+            Some(Some(JobOutcome::Failed { message })) => return Err(message.to_string()),
             _ => return Ok(summary(&now)),
         }
         tokio::select! {

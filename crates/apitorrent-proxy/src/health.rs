@@ -1,6 +1,7 @@
 //! Whether a proxy can be reached, by what happened to the connections that were made to it.
 //! Nothing is sent to find out.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,7 +19,7 @@ pub enum Reached {
     Unknown,
     Yes,
     /// Why not.
-    No(String),
+    No(Text),
 }
 
 /// Remembers how the last connection to a proxy went. Clones share what they know.
@@ -52,7 +53,7 @@ impl Health {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = reached;
     }
 
-    pub(crate) fn failed(&self, why: String) {
+    pub(crate) fn failed(&self, why: Text) {
         self.set(Reached::No(why));
     }
 
@@ -76,7 +77,7 @@ impl Attempt<'_> {
         self.began = None;
         self.health.set(match failure {
             None => Reached::Yes,
-            Some(e) => Reached::No(e.to_string()),
+            Some(e) => Reached::No(Text::from(e)),
         });
     }
 }
@@ -84,7 +85,7 @@ impl Attempt<'_> {
 impl Drop for Attempt<'_> {
     fn drop(&mut self) {
         if self.began.is_some_and(|b| b.elapsed() >= PATIENCE) {
-            self.health.failed("it doesn't answer".to_owned());
+            self.health.failed(text!("it doesn't answer"));
         }
     }
 }
@@ -107,6 +108,6 @@ mod tests {
             health: &health,
             began: Some(long_ago),
         });
-        assert_eq!(same.get(), Reached::No("it doesn't answer".to_owned()));
+        assert_eq!(same.get(), Reached::No(text!("it doesn't answer")));
     }
 }

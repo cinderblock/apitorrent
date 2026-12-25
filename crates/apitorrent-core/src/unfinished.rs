@@ -2,6 +2,7 @@
 //! (see [`UnfinishedFiles`]). Decided when a torrent is added; `files` gives a completed file
 //! its own name, and brings the files to their final place once all of them are complete.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -21,11 +22,12 @@ const FOLDER_NAME_BYTES: usize = 80;
 const ID_CHARS: usize = 12;
 
 /// Reject a folder that can't be used.
-pub(crate) fn validate(u: &UnfinishedFiles) -> Result<(), String> {
+pub(crate) fn validate(u: &UnfinishedFiles) -> Result<(), Text> {
     let folder = u.folder.trim();
     if !folder.is_empty() && !Path::new(folder).is_absolute() {
-        return Err(format!(
-            "the folder for unfinished files must be a full path, and {folder:?} isn't"
+        return Err(text!(
+            "the folder for unfinished files must be a full path, and \"{folder}\" isn't",
+            folder
         ));
     }
     Ok(())

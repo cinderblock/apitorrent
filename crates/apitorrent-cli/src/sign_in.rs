@@ -110,14 +110,14 @@ async fn trust(args: &Login, url: &str, before: Option<&Trust>) -> Result<Trust>
     let Err(why) = seen.verdict else {
         return Ok(Trust::Os);
     };
-    compare(&spki_sha256, &why)?;
+    compare(&spki_sha256, &why.to_string())?;
     Ok(Trust::Pinned { spki_sha256 })
 }
 
 async fn accepted(url: &str, trust: Trust) -> Result<Trust> {
     match probe(url, &trust).await?.verdict {
         Ok(()) => Ok(trust),
-        Err(why) => Err(Problem::Unreachable(why)),
+        Err(why) => Err(Problem::Unreachable(why.to_string())),
     }
 }
 

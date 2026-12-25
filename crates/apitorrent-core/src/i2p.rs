@@ -3,6 +3,7 @@
 //! A torrent's networks are decided once, when it is added, and stored. After that only its
 //! user changes them: not a tracker someone adds, nor I2P being turned on or off.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::fmt;
 use std::io;
@@ -130,45 +131,54 @@ fn host(s: &I2pSettings) -> &str {
         .unwrap_or(h)
 }
 
-pub(crate) fn validate(s: &I2pSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &I2pSettings) -> Result<(), Text> {
     let host = host(s);
     let address = host.parse::<std::net::IpAddr>().is_ok();
     if s.enabled && host.is_empty() {
-        return Err("I2P needs the host name or IP address of the router's SAM interface".into());
+        return Err(text!(
+            "I2P needs the host name or IP address of the router's SAM interface"
+        ));
     }
     if !address && host.contains(|c: char| c.is_whitespace() || "/:@[]".contains(c)) {
-        return Err(format!(
-            "{host:?} isn't a host name or IP address for the I2P router; the port goes in its own field"
+        return Err(text!(
+            "\"{host}\" isn't a host name or IP address for the I2P router; the port goes in its own field",
+            host
         ));
     }
     if is_i2p_host(host) {
-        return Err("the I2P router itself can't be on I2P".into());
+        return Err(text!("the I2P router itself can't be on I2P"));
     }
     if s.port == 0 {
-        return Err("I2P needs the port of the router's SAM interface, usually 7656".into());
+        return Err(text!(
+            "I2P needs the port of the router's SAM interface, usually 7656"
+        ));
     }
     if !(1..=MAX_LENGTH).contains(&s.tunnel_length) {
-        return Err(format!(
-            "an I2P tunnel passes through 1 to {MAX_LENGTH} routers"
+        return Err(text!(
+            "an I2P tunnel passes through 1 to {most} routers",
+            most = MAX_LENGTH
         ));
     }
     if !(1..=MAX_COUNT).contains(&s.tunnel_count) {
-        return Err(format!("I2P needs 1 to {MAX_COUNT} tunnels each way"));
+        return Err(text!(
+            "I2P needs 1 to {most} tunnels each way",
+            most = MAX_COUNT
+        ));
     }
     if let Some(RouterWay::Own { interface, proxy }) = &s.way {
         if interface.is_none() && proxy.is_none() {
-            return Err(
-                "the I2P router's own way needs a network interface, a proxy, or both".into(),
-            );
+            return Err(text!(
+                "the I2P router's own way needs a network interface, a proxy, or both"
+            ));
         }
         if let Some(name) = interface {
             validate_interface(name)?;
         }
         if let Some(p) = proxy {
             if p.kind == ProxyType::None {
-                return Err("the proxy for the I2P router needs a type".into());
+                return Err(text!("the proxy for the I2P router needs a type"));
             }
-            validate_proxy(&as_proxy(p)).map_err(|e| format!("for the I2P router: {e}"))?;
+            validate_proxy(&as_proxy(p)).map_err(|e| text!("for the I2P router"; e))?;
         }
     }
     Ok(())

@@ -5,6 +5,7 @@
 //! [`Installation`] is a client's folder, and [`Remote`] a connection to the client that
 //! runs with it.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
@@ -30,7 +31,7 @@ pub trait Installation: Clone + Send + Sync + 'static {
     const KIND: ClientKind;
 
     /// What the client calls its remote control (`Web UI`).
-    const REMOTE: &'static str;
+    fn remote() -> Text;
 
     /// Whether its files say soon enough that the user stopped a torrent there, so they can
     /// be told to.
@@ -53,7 +54,7 @@ pub trait Installation: Clone + Send + Sync + 'static {
     /// # Errors
     ///
     /// Its files can't be read.
-    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String>;
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, Text>;
 
     /// How to reach the client of `install`, or the one at the login's address: all that its
     /// files say about it. `run` is its process, when one was found.
@@ -114,22 +115,35 @@ pub struct Listed {
 /// Why a client couldn't be asked. The text goes after the client's name and a colon, or in
 /// brackets.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AskError {
-    #[error("its remote control is off")]
     Off,
-    #[error("its remote control isn't installed")]
     NotInstalled,
-    #[error("nothing answers at {0}")]
     NoAnswer(String),
-    #[error("it asks for a login")]
     NeedsLogin,
-    #[error("it refused that login")]
     Refused,
-    #[error("it has banned this address for a while, after too many refused logins")]
     Banned,
-    #[error("{0}")]
-    Other(String),
+    Other(Text),
 }
+
+impl AskError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Off => text!("its remote control is off"),
+            Self::NotInstalled => text!("its remote control isn't installed"),
+            Self::NoAnswer(address) => text!("nothing answers at {address}", address),
+            Self::NeedsLogin => text!("it asks for a login"),
+            Self::Refused => text!("it refused that login"),
+            Self::Banned => {
+                text!("it has banned this address for a while, after too many refused logins")
+            }
+            Self::Other(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(AskError);
 
 /// The address the user gave with a login, if they gave one.
 pub(crate) fn given_address(login: Option<&ClientLogin>) -> Option<&str> {
@@ -168,7 +182,7 @@ pub(crate) fn parse_base(address: &str) -> Result<Url, AskError> {
 
 /// An address as it was typed, with `http://` when it has no scheme.
 pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
-    let wrong = |why: &str| AskError::Other(format!("{address} can't be used: {why}"));
+    let wrong = |why: &str| AskError::Other(text!("{address} can't be used: {why}", address, why));
     let with_scheme = if address.contains("://") {
         address.to_owned()
     } else {
@@ -179,9 +193,9 @@ pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
         return Err(wrong("it needs http:// or https:// and a host"));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(AskError::Other(
-            "give the username and password in their own fields, not in the address".to_owned(),
-        ));
+        return Err(AskError::Other(text!(
+            "give the username and password in their own fields, not in the address"
+        )));
     }
     url.set_query(None);
     url.set_fragment(None);
@@ -189,7 +203,7 @@ pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
 }
 
 pub(crate) fn setup(e: &dyn fmt::Display) -> AskError {
-    AskError::Other(format!("setting up the connection: {e}"))
+    AskError::Other(text!("couldn't set up the connection"; e))
 }
 
 #[cfg(test)]

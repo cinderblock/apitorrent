@@ -9,6 +9,7 @@
 //!   (a pool of drives, a network share). When in doubt, a file isn't listed.
 //! - Links are never followed.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -89,7 +90,7 @@ struct InUse {
     dir_ids: HashSet<(u64, u128)>,
     /// The library folders among them: a storage folder in one isn't looked in either.
     library: Vec<PathBuf>,
-    notes: Vec<String>,
+    notes: Vec<Text>,
 }
 
 impl InUse {
@@ -281,7 +282,7 @@ fn outermost(mut dirs: Vec<PathBuf>) -> Vec<PathBuf> {
 
 /// The files another client has, by where it says they are, and by name and size: it may
 /// call its folders something else than this server does (a container's paths, say).
-fn add_client(used: &mut InUse, origin: &ImportOrigin) -> Result<(), String> {
+fn add_client(used: &mut InUse, origin: &ImportOrigin) -> Result<(), Text> {
     let state = clients::load(origin)?;
     for t in &state.torrents {
         let Ok(torrent) = apitorrent_metainfo::Torrent::from_bytes(&t.torrent) else {
@@ -369,7 +370,7 @@ impl Core {
                 tracing::warn!(error = %e, "could not look for files no torrent uses");
                 Leftovers {
                     state: LeftoversState::Failed,
-                    error: Some(e.to_string()),
+                    error: Some(Text::of(&e)),
                     ..Leftovers::default()
                 }
             }
@@ -403,7 +404,7 @@ impl Core {
         .await
         .expect("the scan panicked");
         let Some(mut walked) = walked else {
-            return Err(CoreError::Busy("the server is stopping".into()));
+            return Err(CoreError::Busy(text!("the server is stopping")));
         };
         // Torrents that came while it looked.
         let now = self.in_use(false).await?;
@@ -411,27 +412,24 @@ impl Core {
 
         let mut notes = std::mem::take(&mut used.notes);
         for l in library {
-            notes.push(format!(
-                "{} is left out, because it is in a library folder.",
-                l.display()
+            notes.push(text!(
+                "{folder} is left out, because it is in a library folder.",
+                folder = l.display()
             ));
         }
         if walked.recent > 0 {
-            notes.push(format!(
-                "{} that changed in the last hour {} left out.",
-                files(walked.recent),
-                if walked.recent == 1 { "is" } else { "are" }
-            ));
+            notes.push(text!(
+                "{count, plural, one {# file that changed in the last hour is} other {# files that changed in the last hour are}} left out.", count = walked.recent));
         }
         if walked.unnamed > 0 {
-            notes.push(format!(
-                "{} with a name that isn't valid text {} left out.",
-                files(walked.unnamed),
-                if walked.unnamed == 1 { "is" } else { "are" }
-            ));
+            notes.push(text!(
+                "{count, plural, one {# file with a name that isn't valid text is} other {# files with a name that isn't valid text are}} left out.", count = walked.unnamed));
         }
         for d in walked.unread.iter().take(MAX_PROBLEMS) {
-            notes.push(format!("{} can't be read, so it was skipped.", d.display()));
+            notes.push(text!(
+                "{folder} can't be read, so it was skipped.",
+                folder = d.display()
+            ));
         }
         let found = walked.files.len() as u64;
         let found_bytes = walked.files.iter().map(|f| f.bytes).sum();
@@ -485,7 +483,7 @@ impl Core {
         let slot = self.leftovers_slot();
         let _one = slot.trashing.lock().await;
         let mut report = TrashReport::default();
-        let say = |report: &mut TrashReport, why: String| {
+        let say = |report: &mut TrashReport, why: Text| {
             if report.problems.len() < MAX_PROBLEMS {
                 report.problems.push(why);
             }
@@ -496,7 +494,7 @@ impl Core {
             for p in paths.iter().collect::<HashSet<_>>() {
                 match listed.get(p) {
                     Some(f) => picked.push(f.clone()),
-                    None => say(&mut report, format!("{p}: it isn't on the list")),
+                    None => say(&mut report, text!("{path}: it isn't on the list", path = p)),
                 }
             }
             picked
@@ -512,7 +510,10 @@ impl Core {
         for f in changed {
             say(
                 &mut report,
-                format!("{}: it changed, or it is used by now", f.path.display()),
+                text!(
+                    "{path}: it changed, or it is used by now",
+                    path = f.path.display()
+                ),
             );
         }
         // What is directly in a storage folder goes by itself, the rest by the folder in it.
@@ -547,7 +548,7 @@ impl Core {
                 )
                 .await;
             if let Err(e) = done {
-                say(&mut report, format!("{}: {e}", what.display()));
+                say(&mut report, text!("{what}", what = what.display(); e));
                 continue;
             }
             report.files += group.len() as u64;
@@ -604,9 +605,10 @@ impl Core {
             })
             .await?;
         if let Some(name) = arriving {
-            return Err(CoreError::Busy(format!(
+            return Err(CoreError::Busy(text!(
                 "the files of {name} are arriving from another machine. Look again once it has \
-                 moved"
+                 moved",
+                name
             )));
         }
         let library: Vec<PathBuf> = folders.into_iter().map(|f| f.path.into()).collect();
@@ -664,7 +666,7 @@ impl Core {
             for (_, record) in moves {
                 // One that can't be read stops the scan: its files are anyone's guess.
                 let record: crate::journal::Record =
-                    serde_json::from_str(&record).map_err(|e| e.to_string())?;
+                    serde_json::from_str(&record).map_err(|e| Text::of(&e))?;
                 for m in record.files {
                     used.add_file(m.from);
                     used.add_file(m.to);
@@ -688,7 +690,7 @@ fn add_clients(
     origins: Vec<ImportOrigin>,
     waiting: &HashSet<ImportOrigin>,
     found: Vec<apitorrent_import::Found>,
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let canonical = |o: &ImportOrigin| {
         (
             o.client,
@@ -699,18 +701,16 @@ fn add_clients(
     for o in origins {
         if !Path::new(&o.config_dir).is_dir() {
             if waiting.contains(&o) {
-                used.notes.push(format!(
-                    "{} isn't there, so files of {} may be listed.",
-                    o.config_dir, o.client
+                used.notes.push(text!(
+                    "{config_dir} isn't there, so files of {client} may be listed.",
+                    config_dir = o.config_dir,
+                    client = o.client
                 ));
             }
             continue;
         }
         add_client(used, &o).map_err(|e| {
-            format!(
-                "can't tell which files are {}'s: {}: {e}",
-                o.client, o.config_dir
-            )
+            text!("can't tell which files are {client}'s: {config_dir}", client = o.client, config_dir = o.config_dir; e)
         })?;
         used.add_dir(PathBuf::from(&o.config_dir));
         done.insert(canonical(&o));
@@ -720,21 +720,10 @@ fn add_clients(
         if done.insert(canonical(&o)) {
             if let Err(e) = add_client(used, &o) {
                 tracing::debug!(error = %e, dir = o.config_dir, "could not read another client's torrents");
-                used.notes.push(format!(
-                    "The torrents of {} in {} can't be read, so its files may be listed.",
-                    o.client, o.config_dir
-                ));
+                used.notes.push(text!("The torrents of {client} in {config_dir} can't be read, so its files may be listed.", client = o.client, config_dir = o.config_dir));
             }
             used.add_dir(f.config_dir);
         }
     }
     Ok(())
-}
-
-fn files(n: u64) -> String {
-    if n == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{n} files")
-    }
 }

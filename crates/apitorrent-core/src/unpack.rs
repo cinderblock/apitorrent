@@ -7,6 +7,7 @@
 //! nobody ever sees half of one. What was unpacked is written down: those files go with the
 //! torrent when it is removed with its files, and aren't leftovers while it is here.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -54,7 +55,7 @@ pub(crate) struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     #[serde(default)]
     pub needs_password: bool,
     /// When it got into this state, in Unix milliseconds.
@@ -79,7 +80,7 @@ impl Record {
     fn fail(&mut self, problem: &Error) {
         self.state = ArchiveState::Failed;
         self.needs_password = matches!(problem, Error::PasswordNeeded | Error::WrongPassword);
-        self.problem = Some(problem.to_string());
+        self.problem = Some(problem.text());
         self.files.clear();
         self.working = None;
         self.at = now_ms();
@@ -98,7 +99,7 @@ impl Record {
 /// unpacked, where `place` allows their folders.
 pub(crate) fn restored(
     rows: &[(String, String)],
-    place: impl Fn(&str) -> Result<PathBuf, String>,
+    place: impl Fn(&str) -> Result<PathBuf, Text>,
 ) -> Vec<(String, String)> {
     let here = |(archive, json): &(String, String)| {
         let mut r: Record = serde_json::from_str(json).ok()?;
@@ -114,10 +115,15 @@ pub(crate) fn restored(
         folder.to_str()?.clone_into(&mut r.folder);
         base.to_str()?.clone_into(&mut r.base);
         r.working = None;
-        let json = serde_json::to_string(&r).expect("a record serializes");
+        let json = to_json(&r);
         Some((archive.clone(), json))
     };
     rows.iter().filter_map(here).collect()
+}
+
+/// A record as the database keeps it.
+fn to_json(record: &Record) -> String {
+    apitorrent_text::storing(|| serde_json::to_string(record)).expect("a record serializes")
 }
 
 /// Whether `name` is one part of a path, and leads nowhere else.
@@ -192,27 +198,32 @@ pub(crate) fn effective(settings: &Settings, group: Option<&str>, own: Option<&U
 }
 
 /// Check a setting before it is saved.
-pub(crate) fn validate(u: &Unpack) -> Result<(), String> {
+pub(crate) fn validate(u: &Unpack) -> Result<(), Text> {
     let to = u.to.trim();
     if to.is_empty() || Path::new(to).is_absolute() {
         Ok(())
     } else {
-        Err(format!("the folder to unpack to must be a full path: {to}"))
+        Err(text!(
+            "the folder to unpack to must be a full path: {to}",
+            to
+        ))
     }
 }
 
-pub(crate) fn validate_passwords(passwords: &[String]) -> Result<(), String> {
+pub(crate) fn validate_passwords(passwords: &[String]) -> Result<(), Text> {
     if passwords.len() > MAX_PASSWORDS {
-        return Err(format!(
-            "at most {MAX_PASSWORDS} passwords for archives can be stored"
+        return Err(text!(
+            "at most {most} passwords for archives can be stored",
+            most = MAX_PASSWORDS
         ));
     }
     if passwords
         .iter()
         .any(|p| p.is_empty() || p.len() > MAX_PASSWORD)
     {
-        return Err(format!(
-            "a password for archives must have 1 to {MAX_PASSWORD} characters"
+        return Err(text!(
+            "a password for archives must have 1 to {most} characters",
+            most = MAX_PASSWORD
         ));
     }
     Ok(())
@@ -284,18 +295,18 @@ impl Watch for Follow {
         }
     }
 
-    fn room(&self, more: u64) -> Result<(), String> {
+    fn room(&self, more: u64) -> Result<(), Text> {
         room_for(&self.dir, more, self.floor)
     }
 }
 
 /// Whether the disk `dir` is on has room for `more` bytes, with `floor` left free.
-pub(crate) fn room_for(dir: &Path, more: u64, floor: u64) -> Result<(), String> {
+pub(crate) fn room_for(dir: &Path, more: u64, floor: u64) -> Result<(), Text> {
     match storage::available(dir) {
-        Ok(free) if free < more => Err("there isn't enough free space on the disk".into()),
-        Ok(free) if free - more < floor => {
-            Err("the disk it goes to would have too little free space left".into())
-        }
+        Ok(free) if free < more => Err(text!("there isn't enough free space on the disk")),
+        Ok(free) if free - more < floor => Err(text!(
+            "the disk it goes to would have too little free space left"
+        )),
         // When it can't be told, writing will say what is wrong.
         _ => Ok(()),
     }
@@ -317,13 +328,13 @@ fn unpack_one(
     match &work.found.problem {
         Some(Problem::Missing(part)) => return Err(Error::MissingPart(part.clone())),
         Some(Problem::SplitZip) => {
-            return Err(Error::Unsupported(
-                "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked".into(),
-            ));
+            return Err(Error::Unsupported(text!(
+                "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
+            )));
         }
         None => {}
     }
-    let failed = |doing: String| move |error| Error::Io { doing, error };
+    let failed = |doing: Text| move |error| Error::Io { doing, error };
     let folder = &work.place.folder;
     let archive = Archive::open(
         work.found.kind,
@@ -340,21 +351,26 @@ fn unpack_one(
                 contents,
             })
         } else {
-            Err(Error::Refused(format!(
-                "{} is there already, with something else in it",
-                folder.display()
+            Err(Error::Refused(text!(
+                "{folder} is there already, with something else in it",
+                folder = folder.display()
             )))
         };
     }
-    follow.progress.bytes_phase("Unpacking", contents.bytes);
+    follow
+        .progress
+        .bytes_phase(text!("Unpacking"), contents.bytes);
     follow.progress.working_on(&work.found.path);
-    let made = moves::create_parents(folder).map_err(failed(format!(
-        "couldn't make the folders above {}",
-        folder.display()
+    let made = moves::create_parents(folder).map_err(failed(text!(
+        "couldn't make the folders above {folder}",
+        folder = folder.display()
     )))?;
     let follow: Arc<dyn Watch> = Arc::new(follow);
     let result = archive.unpack(working, &follow).and_then(|()| {
-        give_name(working, folder).map_err(failed(format!("couldn't make {}", folder.display())))
+        give_name(working, folder).map_err(failed(text!(
+            "couldn't make {folder}",
+            folder = folder.display()
+        )))
     });
     if result.is_err() {
         clear(working);
@@ -533,9 +549,9 @@ impl Core {
         }
         let queued = self.queue_unpacks(key, req.password).await?;
         if queued == 0 {
-            return Err(CoreError::InvalidRequest(
-                "there is no complete archive in it that isn't unpacked".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "there is no complete archive in it that isn't unpacked"
+            )));
         }
         Ok(())
     }
@@ -618,10 +634,7 @@ impl Core {
     async fn save_records(&self, key: &Key, records: &[Record]) -> Result<(), CoreError> {
         let rows: Vec<(String, String)> = records
             .iter()
-            .map(|r| {
-                let json = serde_json::to_string(r).expect("a record serializes");
-                (r.archive.clone(), json)
-            })
+            .map(|r| (r.archive.clone(), to_json(r)))
             .collect();
         let key = key.clone();
         self.db(move |db| db.save_unpacks(&key, &rows)).await
@@ -779,7 +792,7 @@ impl Core {
                     tracing::warn!(torrent = %key, archive = record.archive, error = %e, "could not unpack an archive");
                     report.problems.push(UnpackProblem {
                         archive: record.archive.clone(),
-                        why: e.to_string(),
+                        why: e.text(),
                     });
                     record.fail(&e);
                 }
@@ -814,9 +827,9 @@ impl Core {
                 .folder
                 .with_file_name(format!("{WORKING}{:08x}", rand::random::<u32>()));
             let written = |p: &Path| {
-                p.to_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| Error::Refused(format!("{} can't be written down", p.display())))
+                p.to_str().map(str::to_owned).ok_or_else(|| {
+                    Error::Refused(text!("{path} can't be written down", path = p.display()))
+                })
             };
             record.folder = written(&work.place.folder)?;
             record.base = written(&work.place.base)?;
@@ -1161,7 +1174,7 @@ mod tests {
         }
         assert_eq!(left(row(done, &base, "c")), 0);
         assert_eq!(left(row(done, &root.join("z"), "c")), 0);
-        let outside = |_: &str| Err("outside".to_owned());
+        let outside = |_: &str| Err(Text::raw("outside"));
         assert_eq!(restored(&[row(done, &b, "c")], outside).len(), 0);
         assert_eq!(left(("other".into(), row(done, &b, "c").1)), 0);
         assert_eq!(left(("a/b.zip".into(), "{}".into())), 0);

@@ -4,6 +4,7 @@
 //! doesn't parse under the scheme has no key; rules leave such candidates out rather than
 //! guess where they go.
 
+use apitorrent_text::{Text, text};
 use std::cmp::Ordering;
 
 use apitorrent_types::automation::VersionScheme;
@@ -46,17 +47,23 @@ impl Key {
 }
 
 /// The key of `text` under `scheme`, or why it has none.
-pub fn key(scheme: VersionScheme, text: &str) -> Result<Key, String> {
+pub fn key(scheme: VersionScheme, text: &str) -> Result<Key, Text> {
     match scheme {
         VersionScheme::Semver => parse_semver(text).map(Key::Semver).ok_or_else(|| {
-            format!("`{text}` isn't a version (dotted numbers, like 24.04.1 or 2.1.0-rc.1)")
+            text!(
+                "`{text}` isn't a version (dotted numbers, like 24.04.1 or 2.1.0-rc.1)",
+                text
+            )
         }),
-        VersionScheme::Date => parse_date(text)
-            .map(Key::Date)
-            .ok_or_else(|| format!("`{text}` isn't a date (like 2026-11-08 or 2026.11.08)")),
+        VersionScheme::Date => parse_date(text).map(Key::Date).ok_or_else(|| {
+            text!(
+                "`{text}` isn't a date (like 2026-11-08 or 2026.11.08)",
+                text
+            )
+        }),
         VersionScheme::Natural => {
             if text.trim().is_empty() {
-                Err("there is no text to order by".to_owned())
+                Err(text!("there is no text to order by"))
             } else {
                 Ok(Key::Natural(natural(text)))
             }

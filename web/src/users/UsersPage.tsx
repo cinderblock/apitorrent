@@ -5,6 +5,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
 import type { InvitationInfo } from "../api/generated/InvitationInfo";
@@ -109,7 +110,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {(inviting || created) && (

@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 reflink-copy.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-dht.workspace = true

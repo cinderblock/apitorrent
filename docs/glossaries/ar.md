@@ -106,3 +106,4 @@ names, paths, and addresses.
 | router | موجّه | |
 | credentials | بيانات الدخول | |
 | edit | تعديل | |
+| locator (of a storage root) | عنوان المشاركة، عناوين المشاركة | where other computers reach the folder, such as `smb://…` |

@@ -14,6 +14,7 @@
 //! - Only files with a name this module gives ([`Name`]) are listed, sent, or deleted.
 //! - [`restore`] reads one back.
 
+use apitorrent_text::{Text, text};
 use std::fs::File;
 use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -100,26 +101,31 @@ pub(crate) struct BackupState {
 #[derive(Debug, Default)]
 struct Now {
     making: bool,
-    error: Option<String>,
+    error: Option<Text>,
     restore: Option<RestoreStatus>,
 }
 
 /// Reject settings that can't be used.
-pub(crate) fn validate(s: &BackupSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &BackupSettings) -> Result<(), Text> {
     if s.every_days > MAX_EVERY_DAYS {
-        return Err(format!(
-            "automatic backups can be at most {MAX_EVERY_DAYS} days apart; 0 turns them off"
+        return Err(text!(
+            "automatic backups can be at most {most} days apart; 0 turns them off",
+            most = MAX_EVERY_DAYS
         ));
     }
     if s.keep == 0 || s.keep > MAX_KEEP {
-        return Err(format!("keep between 1 and {MAX_KEEP} automatic backups"));
+        return Err(text!(
+            "keep between 1 and {most} automatic backups",
+            most = MAX_KEEP
+        ));
     }
     let folder = s.folder.trim();
     let path = Path::new(folder);
     let usable = path.is_absolute() && crate::spaces::plain(path) && !crate::trash::inside(path);
     if !folder.is_empty() && !usable {
-        return Err(format!(
-            "the backup folder must be a full path without `..`, and not in the trash: {folder:?}"
+        return Err(text!(
+            "the backup folder must be a full path without `..`, and not in the trash: \"{folder}\"",
+            folder
         ));
     }
     s.passphrase.as_deref().map_or(Ok(()), crypt::check)
@@ -246,7 +252,7 @@ impl Core {
             .and_then(|s| s.plugins)
             .map(|p| {
                 p.upgrade()
-                    .ok_or_else(|| CoreError::Busy("the server is stopping".into()))
+                    .ok_or_else(|| CoreError::Busy(text!("the server is stopping")))
             })
             .transpose()
     }
@@ -295,7 +301,7 @@ impl Core {
             Err(e) if e.kind() == io::ErrorKind::NotFound && own => (Vec::new(), None),
             Err(e) => (
                 Vec::new(),
-                Some(format!("{} can't be read: {e}", folder.display())),
+                Some(text!("{folder} can't be read", folder = folder.display(); e)),
             ),
         };
         Backups {
@@ -321,9 +327,9 @@ impl Core {
         let encrypt = req.encrypt.unwrap_or(saved.encrypt || own.is_some());
         let passphrase = if encrypt {
             let p = own.or_else(|| given(&saved.passphrase)).ok_or_else(|| {
-                CoreError::InvalidRequest(
-                    "encrypted backups need a passphrase, and none is saved".into(),
-                )
+                CoreError::InvalidRequest(text!(
+                    "encrypted backups need a passphrase, and none is saved"
+                ))
             })?;
             crypt::check(&p).map_err(CoreError::InvalidRequest)?;
             Some(SecretString::from(p))
@@ -348,7 +354,7 @@ impl Core {
     ) -> Result<BackupFile, CoreError> {
         let state = self.backups_state();
         let Ok(_making) = state.making.try_lock() else {
-            return Err(CoreError::Busy("a backup is already being made".into()));
+            return Err(CoreError::Busy(text!("a backup is already being made")));
         };
         let set = |making, error| {
             let mut now = state.now.lock().expect("backup lock poisoned");
@@ -367,7 +373,7 @@ impl Core {
             false,
             made.as_ref()
                 .err()
-                .map(|e| format!("The last backup failed: {}", why(e))),
+                .map(|e| text!("The last backup failed: {why}", why = why(e))),
         );
         made
     }
@@ -414,16 +420,16 @@ impl Core {
                 } else {
                     Value::Null
                 };
-                Ok::<_, String>((users.export()?, users.export_access()?, log))
+                Ok::<_, Text>((users.export()?, users.export_access()?, log))
             })
             .await
-            .map_err(|e| CoreError::Io(io::Error::other(format!("the users: {e}"))))?,
+            .map_err(|e| CoreError::Io(io::Error::other(text!("the users: {why}", why = e))))?,
             _ => (Vec::new(), Value::Null, Value::Null),
         };
         let mut plugins = match self.backup_plugins()? {
             Some(plugins) => blocking(move || plugins.backup())
                 .await
-                .map_err(|e| CoreError::Io(io::Error::other(format!("the plugins: {e}"))))?,
+                .map_err(|e| CoreError::Io(io::Error::other(text!("the plugins"; e))))?,
             None => Vec::new(),
         };
         if let Some(without) = without {
@@ -533,10 +539,10 @@ impl Core {
 }
 
 /// An error for people, without what kind it is.
-pub(crate) fn why(e: &CoreError) -> String {
+pub(crate) fn why(e: &CoreError) -> Text {
     match e {
         CoreError::InvalidRequest(why) => why.clone(),
-        other => other.to_string(),
+        other => other.text(),
     }
 }
 

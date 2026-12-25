@@ -6,6 +6,7 @@
 //! - What a plugin logs, and the errors it gives, come from code that may have put a key in a
 //!   URL. [`Scrubber`] takes them out again.
 
+use apitorrent_text::{Text, text};
 use std::sync::RwLock;
 
 use serde_json::{Map, Value, json};
@@ -99,7 +100,7 @@ impl Handles {
         schema: &Value,
         stored: &Value,
         incoming: &mut Value,
-    ) -> Result<(), String> {
+    ) -> Result<(), Text> {
         for path in schema::list_secrets(schema) {
             let known: Vec<(String, String)> =
                 schema::strings_at(stored, &format!("{}[].{}", path.0, path.1))
@@ -113,11 +114,8 @@ impl Handles {
                         let handle = shown.get("secret").and_then(Value::as_str);
                         let found = known.iter().find(|(h, _)| Some(h.as_str()) == handle);
                         Some(found.map(|(_, s)| s.clone()).ok_or_else(|| {
-                            format!(
-                                "{}: a saved {} isn't there any more. Open the settings again, \
-                                 or enter it anew",
-                                path.0, path.1
-                            )
+                            text!("{setting}: a saved {secret} isn't there any more. Open the settings again, \
+                                 or enter it anew", setting = path.0, secret = path.1)
                         })?)
                     }
                     _ => continue,
@@ -194,7 +192,12 @@ mod tests {
             json!({"servers": [{"key": {"secret": "x"}}]}),
             json!({"servers": [{"key": {}}]}),
         ] {
-            assert!(back(bad).unwrap_err().contains("isn't there any more"));
+            assert!(
+                back(bad)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("isn't there any more")
+            );
         }
     }
 }

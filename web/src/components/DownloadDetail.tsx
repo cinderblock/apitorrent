@@ -4,6 +4,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { DownloadSummary } from "../api/generated/DownloadSummary";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
@@ -86,7 +87,7 @@ function Problem({ d, readOnly }: { d: DownloadSummary; readOnly: boolean }) {
           </button>
         )
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }

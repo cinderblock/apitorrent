@@ -15,6 +15,7 @@
 //! cloned or copied. Folder files are read-only sources: apitorrent never writes, renames
 //! or deletes them.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,12 +43,23 @@ const TEMP_SUFFIXES: [&str; 4] = [
 
 /// Why a walk stopped.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum WalkError {
-    #[error("{0}")]
     Io(#[from] std::io::Error),
-    #[error("stopped")]
     Stopped,
 }
+
+impl WalkError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io(why) => Text::from(why),
+            Self::Stopped => text!("stopped"),
+        }
+    }
+}
+
+apitorrent_text::told!(WalkError);
 
 /// Every regular file under `root` with a size above 0: absolute path, size and
 /// modification time (ns). Symbolic links aren't followed. Unreadable subfolders are

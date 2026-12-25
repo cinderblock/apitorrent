@@ -1,0 +1,17 @@
+{
+  "RSS feeds": "خلاصات RSS",
+  "Polls RSS, Atom, and JSON feeds, offers the items whose titles pass each feed's filters to the server's rules, and adds their torrents and magnet links (each item once) unless a feed is set to leave that to the rules.": "تتحقق دوريًا من خلاصات RSS وAtom وJSON، وتعرض على قواعد الخادم العناصر التي تجتاز عناوينها عوامل التصفية لكل خلاصة، وتضيف تورنتاتها وروابطها المغناطيسية (كل عنصر مرة واحدة) ما لم تُضبط الخلاصة على ترك ذلك للقواعد.",
+  "Feeds": "الخلاصات",
+  "Name": "الاسم",
+  "Feed URL": "عنوان URL للخلاصة",
+  "Enabled": "مفعّلة",
+  "Include titles matching (regular expression, empty for all)": "تضمين العناوين المطابقة (تعبير نمطي، فارغ للكل)",
+  "Exclude titles matching (regular expression)": "استبعاد العناوين المطابقة (تعبير نمطي)",
+  "Label": "التسمية",
+  "Folder, relative to the download directory": "المجلد، نسبةً إلى مجلد التنزيل",
+  "Add paused": "إضافة مع إيقاف مؤقت",
+  "Add items directly (off: only offer them to rules)": "إضافة العناصر مباشرةً (عند الإيقاف: تُعرض على القواعد فقط)",
+  "Check every (minutes)": "التحقق كل (دقيقة)",
+  "Add items already in a feed when it is added (otherwise only new ones)": "إضافة العناصر الموجودة بالفعل في الخلاصة عند إضافتها (وإلا فالجديدة فقط)",
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "مضيفون آخرون يمكن أن تأتي منهم روابط .torrent (عنوان URL أو مضيف، مثل *.example.org)"
+}

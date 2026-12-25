@@ -5,6 +5,7 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use apitorrent_text::text;
 use std::path::{Path, PathBuf};
 
 use axum::Json;
@@ -82,7 +83,7 @@ async fn list(
             error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
-                "could not list the folders",
+                text!("could not list the folders"),
             )
             .into_response()
         }
@@ -110,7 +111,7 @@ fn listing(
         return Err(error(
             StatusCode::BAD_REQUEST,
             "relative_path",
-            "give the folder's full path",
+            text!("give the folder's full path"),
         )
         .into_response());
     }
@@ -171,20 +172,20 @@ fn unreadable(path: &str, e: &std::io::Error) -> Response {
         std::io::ErrorKind::NotFound => (
             StatusCode::NOT_FOUND,
             "no_such_folder",
-            format!("there is no folder {path}"),
+            text!("there is no folder {path}", path),
         ),
         std::io::ErrorKind::PermissionDenied => (
             StatusCode::FORBIDDEN,
             "folder_denied",
-            format!("the server may not read {path}"),
+            text!("the server may not read {path}", path),
         ),
         _ => (
             StatusCode::BAD_REQUEST,
             "unreadable_folder",
-            format!("cannot read {path}: {e}"),
+            text!("cannot read {path}", path; e),
         ),
     };
-    error(status, code, &message).into_response()
+    error(status, code, message).into_response()
 }
 
 fn shown(p: &Path) -> String {

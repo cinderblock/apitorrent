@@ -1,5 +1,6 @@
 //! Backing up a server to one file, and restoring from one.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -103,7 +104,7 @@ pub struct Backups {
     /// One is being made.
     pub making: bool,
     /// Why the last one failed, or why the folder can't be read.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// The restore under way, or the last one since the server started.
     pub restore: Option<RestoreStatus>,
 }
@@ -339,7 +340,7 @@ pub struct RestoreRule {
     /// The rule is here already. It stays as it is.
     pub here: bool,
     /// Why it can't be added.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// A user in a backup.
@@ -355,7 +356,7 @@ pub struct RestoreUser {
     /// They are here already, or someone else with this name is. Who is here stays the same.
     pub here: bool,
     /// Why they can't be added.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// A plugin that was installed when the backup was made.
@@ -382,7 +383,7 @@ pub struct RestorePlugin {
 #[ts(export)]
 pub struct RestoreSkip {
     pub name: String,
-    pub reason: String,
+    pub reason: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -491,5 +492,5 @@ pub struct RestoreStatus {
     /// What else couldn't be restored, or needs something done, and why.
     pub problems: Vec<RestoreSkip>,
     /// Why it stopped. What was restored until then stays.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }

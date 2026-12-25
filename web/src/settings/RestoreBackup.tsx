@@ -4,6 +4,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import type { FolderMapping } from "../api/generated/FolderMapping";
 import type { RestorePart } from "../api/generated/RestorePart";
 import type { RestorePreview } from "../api/generated/RestorePreview";
@@ -45,7 +46,7 @@ export function UnlockView({ busy, onUnlock, onCancel, error }: { busy: boolean;
         </div>
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
       </form>
@@ -328,7 +329,7 @@ export function RestoreView({
         </div>
         {error && (
           <p className="error-text" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
       </div>
@@ -527,7 +528,7 @@ export function RestoreResult({ status }: { status: RestoreStatus }) {
   return (
     <SettingCard title={status.error ? t`The restore didn't finish` : t`The backup was restored`}>
       <div className="s-status">
-        {status.error && <p className="error-text">{status.error}</p>}
+        {status.error && <p className="error-text">{said(status.error)}</p>}
         <p role="status">
           {(status.added > 0 || !others) && plural(status.added, { one: "Added # torrent.", other: "Added # torrents." })}{" "}
           {status.settingsRestored && <Trans>The settings were replaced with the ones in the backup.</Trans>}{" "}

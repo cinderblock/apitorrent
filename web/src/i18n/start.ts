@@ -4,6 +4,7 @@
 import { i18n, type Messages } from "@lingui/core";
 
 import { messages as english } from "../locales/en.po";
+import { desktop, isDesktop } from "../desktop/bridge";
 import { LANGUAGES, PSEUDO_LOCALE, SOURCE_LOCALE } from "./languages";
 import { isolateTerms, isolateValues, isRtlLanguage, setRtl } from "./direction";
 import { setFormatLocale } from "./format";
@@ -44,6 +45,13 @@ export async function startI18n(): Promise<void> {
   setFormatLocale(format);
   isolateValues(i18n);
   setRtl(isRtlLanguage(locale));
+  if (isDesktop()) {
+    try {
+      await desktop.setLanguage(locale);
+    } catch (e) {
+      console.error("Could not set the app's language", e);
+    }
+  }
   document.documentElement.lang = locale;
   document.documentElement.dir = isRtlLanguage(locale) ? "rtl" : "ltr";
 }

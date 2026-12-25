@@ -22,6 +22,7 @@
 //! while the daemon serves that key: re-keying the server means pairing devices again,
 //! which their pinned trust would need anyway.
 
+use apitorrent_text::text;
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -119,19 +120,19 @@ pub(crate) fn key_code(spki_sha256: &Digest32) -> String {
 
 fn parse_key(hex_key: &str) -> Result<Digest32> {
     let bytes = hex::decode(hex_key.trim()).map_err(|_| {
-        AuthError::InvalidRequest("serverKey must be a SHA-256 in hex (64 characters)".into())
+        AuthError::InvalidRequest(text!("serverKey must be a SHA-256 in hex (64 characters)"))
     })?;
     bytes.try_into().map_err(|_| {
-        AuthError::InvalidRequest("serverKey must be a SHA-256 in hex (64 characters)".into())
+        AuthError::InvalidRequest(text!("serverKey must be a SHA-256 in hex (64 characters)"))
     })
 }
 
 fn platform_label(platform: &str) -> Result<String> {
     let p = platform.trim();
     if p.chars().count() > 128 || p.chars().any(char::is_control) {
-        return Err(AuthError::InvalidRequest(
-            "the platform must be at most 128 characters without control characters".into(),
-        ));
+        return Err(AuthError::InvalidRequest(text!(
+            "the platform must be at most 128 characters without control characters"
+        )));
     }
     Ok(if p.is_empty() {
         "unknown".into()
@@ -203,7 +204,7 @@ impl Auth {
         meta: &ClientMeta,
     ) -> Result<DeviceRequestStarted> {
         self.limit_address(meta)?;
-        let name = clean_label(&req.name, "device names")?;
+        let name = clean_label(&req.name)?;
         let platform = platform_label(&req.platform)?;
         let pinned = req.server_key.as_deref().map(parse_key).transpose()?;
         let server_key = match (pinned, served_key) {
@@ -218,12 +219,12 @@ impl Auth {
                         key_code(&s)
                     ),
                 );
-                return Err(AuthError::InvalidRequest(format!(
-                    "the app pinned the key with code {}, but this server serves {}: something \
+                return Err(AuthError::InvalidRequest(text!(
+                    "the app pinned the key with code {pinned}, but this server serves {served}: something \
                      between the app and the server answered instead. Don't pair over this \
                      network until that is explained.",
-                    key_code(&p),
-                    key_code(&s)
+                    pinned = key_code(&p),
+                    served = key_code(&s)
                 )));
             }
             // Bound only when this daemon can see the key it serves; behind a TLS proxy the
@@ -384,11 +385,10 @@ impl Auth {
         if self.inner.limiter.fail(&addr, &limit::ADDRESS) {
             self.log("lockout", Some(&p.user.id), meta, &addr);
         }
-        Err(AuthError::InvalidRequest(
+        Err(AuthError::InvalidRequest(text!(
             "no device is waiting with that code: check it against the app, or start pairing \
              again there (codes last ten minutes)"
-                .into(),
-        ))
+        )))
     }
 
     /// Run `f` on the live, still pending request with this (normalised) code.
@@ -575,7 +575,9 @@ impl Auth {
         match &p.credential {
             Credential::Device { id: own, .. } if own == id => {}
             Credential::Device { .. } => {
-                return Err(AuthError::Forbidden("a device can only remove itself"));
+                return Err(AuthError::Forbidden(text!(
+                    "a device can only remove itself"
+                )));
             }
             _ => {
                 account_session(p)?;

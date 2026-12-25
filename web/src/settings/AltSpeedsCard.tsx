@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { AltSpeeds } from "../api/generated/AltSpeeds";
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
@@ -101,7 +102,7 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
                 </div>
               </>
             )}
-            {error && <div className="error-text">{error}</div>}
+            {error && <div className="error-text">{said(error)}</div>}
           </div>
           {status && serverAdmin && (
             <div className="s-row-control">

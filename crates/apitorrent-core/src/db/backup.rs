@@ -1,5 +1,6 @@
 //! Copying the database for a backup, and reading it back from one. See `crate::backup`.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Read as _, Write as _};
 use std::path::Path;
@@ -311,8 +312,8 @@ pub(crate) struct Extras {
 
 impl Database {
     /// Open the database of a backup, which may come from anywhere, and bring it up to date.
-    pub(crate) fn open_backup(path: &Path) -> Result<Self, String> {
-        let unreadable = |e: rusqlite::Error| format!("its database can't be read: {e}");
+    pub(crate) fn open_backup(path: &Path) -> Result<Self, Text> {
+        let unreadable = |e: rusqlite::Error| text!("its database can't be read"; e);
         let conn = Connection::open(path).map_err(unreadable)?;
         conn.pragma_update(None, "trusted_schema", "OFF")
             .map_err(unreadable)?;
@@ -320,7 +321,7 @@ impl Database {
             .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
             .map_err(unreadable)?;
         if sound != "ok" {
-            return Err(format!("its database is damaged: {sound}"));
+            return Err(text!("its database is damaged: {sound}", sound));
         }
         // A copy of ours has neither.
         let code: i64 = conn
@@ -331,7 +332,7 @@ impl Database {
             )
             .map_err(unreadable)?;
         if code > 0 {
-            return Err("apitorrent didn't make its database".into());
+            return Err(text!("apitorrent didn't make its database"));
         }
         Self::init(conn).map_err(unreadable)
     }

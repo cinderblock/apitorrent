@@ -2,22 +2,28 @@
 
 ## Goal
 
-Every word the web UI (browser and desktop app) shows can be translated, and adding a
-language takes one file. Asked 2026-12-19.
+Every word apitorrent shows a person can be translated: the web UI, the desktop app, what the server says, the bundled
+plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins, and the command line 2026-12-25.
 
 ## Decisions already made (don't re-ask)
 
 - **Core layer, not a plugin** (approved 2026-12-19). Sign-in, enrollment and the desktop
   connection screens need text before any plugin is available, and a language is data, not
-  code. Plugins come in on top, in step 5.
+  code. The bundled plugins' own texts are step 6. The "language pack" plugin type is dropped (the user, 2026-12-25).
 - **Lingui.** English stays in the source; messages are extracted to `.po` catalogs in
   `web/src/locales`, with ICU plurals. Catalogs compile in Vite, so nothing compiled is
   committed.
 - **English is in the main bundle**; every other language is its own chunk.
 - **Follows the browser's language**, with a stored override (`apitorrent.locale`). The
   override is per device, like the theme, because it applies before sign-in.
-- **Server errors translate by `code`**, only where the code says everything. Codes that
-  cover several problems keep the server's English message until they get finer codes.
+- **The server writes its messages in the reader's language** (2026-12-25; replaces "server errors translate by `code`").
+  The request says which: `Accept-Language`, or `lang` for the WebSocket. Why not in the UI: a code covers many problems,
+  the values are inside the sentence, a newer server would send messages that an older app can't translate, and the
+  command line would need them all again. Without a language, as for scripts and the MCP server, it is English. The API's
+  shape and its codes are unchanged.
+- **The words of the system, a tracker, or another program stay as they are**, and the UI shows them smaller below the
+  sentence (the user, 2026-12-25: "except for debug references").
+- **The command line** speaks the system's language. `--json` and exit codes are the same in every language.
 - **The language is active before the app's modules load.** `main.tsx` starts i18n, then imports
   `root.tsx`. So `t` works everywhere, label tables at module level included, and one way of
   marking text covers everything. The cost: changing the language reloads the page.
@@ -30,9 +36,10 @@ language takes one file. Asked 2026-12-19.
    Appearance, on the sign-in page, and "Automatic" for the browser's. Numbers, dates, and sizes follow it. ✅
 4. Russian and Arabic, with the interface mirrored in Arabic, and names in either direction safe in every language
    (asked 2026-12-24). ✅ Wording reviewed by Gemini 4 Neon and corrected the same day; no native speaker has read it yet.
-5. Plugins: translations of a plugin's own name, description and settings form in its
-   manifest, then a data-only "language pack" plugin type.
-6. Finer error codes where the server's messages still show through.
+5. What the server and the desktop app's own dialogs, menus, and notifications say: `crates/apitorrent-text`, about 1,630
+   messages. ✅
+6. The bundled plugins' names, descriptions, and settings, and what a plugin asks to be allowed to do. ✅
+7. The command line: its help, its output, and its errors.
 
 ## How to mark text
 
@@ -85,6 +92,12 @@ language takes one file. Asked 2026-12-19.
 - For an Arabic speaker to decide: whether "و" before a Latin word takes a space, and "جارٍ" or "تجري" for work in
   progress. The review wanted changes to both; they were left as they are.
 - A `›` turns around by itself in right-to-left text, in CSS `content` too. Mirroring it as well turns it back.
+- A `Text` in the server is a template and its values until it is serialized. `Text::raw(e)`, `format!`, and `to_string()`
+  of one of our own errors lose that: the reader gets English. An audit on 2026-12-25 corrected about 200 places.
+- What is kept in the database or a file goes through `storing` (`apitorrent-text`), or it stays in the language of
+  whoever happened to cause it. `ToSql` does it for a column.
+- A bundled plugin whose texts change needs a new version: servers take each version once.
+- Plugins' own messages while they run (the result of "Send a test", say) are written by the plugin, in English.
 - Merging a branch from before the conversion: keep the branch's change, mark its text, then let
   `bun run lint` and the extraction find what's left.
 

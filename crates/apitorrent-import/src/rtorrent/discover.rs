@@ -6,6 +6,7 @@
 //! `~/.config/rtorrent/rtorrent.rc`) or named on the command line, so it is found first, and
 //! from the session directory it is looked for nearby, then in every home.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -204,7 +205,9 @@ impl Installation for Install {
     type Way = Way;
 
     const KIND: ClientKind = ClientKind::Rtorrent;
-    const REMOTE: &'static str = "remote control (SCGI)";
+    fn remote() -> Text {
+        text!("remote control (SCGI)")
+    }
     // It saves them every 20 minutes, so a start may be missing for that long, and the files
     // are never older.
     const SAVES_STOPS: bool = false;
@@ -224,8 +227,8 @@ impl Installation for Install {
         self.files.is_dir(&self.session)
     }
 
-    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
-        super::saved_states(self, ids).map_err(|e| e.to_string())
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, Text> {
+        super::saved_states(self, ids).map_err(Text::from)
     }
 
     fn way(

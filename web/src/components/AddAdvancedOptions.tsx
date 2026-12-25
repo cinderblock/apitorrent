@@ -4,6 +4,7 @@ import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { countCustomizedAdvanced, DEFAULT_ADVANCED, type AddAdvancedState } from "./addTorrentModel";
 import { FILE_ORDERS, topFolders } from "./fileSettings";
@@ -328,7 +329,7 @@ export function AddAdvancedOptions({
             )}
             {moveErrors.map((err) => (
               <p key={err} className="error-text add-hint" role="alert">
-                {err}
+                {said(err)}
               </p>
             ))}
           </fieldset>
@@ -353,7 +354,7 @@ export function AddAdvancedOptions({
             )}
             {unpackError && (
               <p className="error-text add-hint" role="alert">
-                {unpackError}
+                {said(unpackError)}
               </p>
             )}
           </fieldset>

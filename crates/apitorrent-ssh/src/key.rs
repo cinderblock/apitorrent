@@ -1,6 +1,7 @@
 //! A key made for one move, so it can go on by itself after a restart. The user adds its public
 //! half to `~/.ssh/authorized_keys` on the other machine. Their own keys are never asked for.
 
+use apitorrent_text::Text;
 use std::fmt;
 use std::sync::Arc;
 
@@ -24,9 +25,9 @@ impl MoveKey {
     /// # Errors
     ///
     /// The system has no random numbers to give.
-    pub fn generate(comment: &str) -> Result<Self, String> {
+    pub fn generate(comment: &str) -> Result<Self, Text> {
         let mut key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519)
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::raw)?;
         key.set_comment(comment);
         Ok(Self(Arc::new(key)))
     }
@@ -36,10 +37,10 @@ impl MoveKey {
     /// # Errors
     ///
     /// It isn't one.
-    pub fn from_text(text: &str) -> Result<Self, String> {
+    pub fn from_text(text: &str) -> Result<Self, Text> {
         PrivateKey::from_openssh(text)
             .map(|k| Self(Arc::new(k)))
-            .map_err(|e| e.to_string())
+            .map_err(Text::raw)
     }
 
     /// Both halves, to keep where only apitorrent can read it.
@@ -47,11 +48,11 @@ impl MoveKey {
     /// # Errors
     ///
     /// It can't be written as text.
-    pub fn to_text(&self) -> Result<String, String> {
+    pub fn to_text(&self) -> Result<String, Text> {
         self.0
             .to_openssh(LineEnding::LF)
             .map(|t| t.to_string())
-            .map_err(|e| e.to_string())
+            .map_err(Text::raw)
     }
 
     /// The line for `authorized_keys`. It lets the key use files and reach what listens there,
@@ -60,12 +61,8 @@ impl MoveKey {
     /// # Errors
     ///
     /// It can't be written as text.
-    pub fn authorized_line(&self) -> Result<String, String> {
-        let key = self
-            .0
-            .public_key()
-            .to_openssh()
-            .map_err(|e| e.to_string())?;
+    pub fn authorized_line(&self) -> Result<String, Text> {
+        let key = self.0.public_key().to_openssh().map_err(Text::raw)?;
         Ok(format!(
             "restrict,port-forwarding,command=\"internal-sftp\" {key}"
         ))

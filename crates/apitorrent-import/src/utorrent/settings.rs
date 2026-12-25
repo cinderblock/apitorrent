@@ -1,5 +1,6 @@
 //! `settings.dat`: one bencoded dictionary. A setting that was never changed isn't in it.
 
+use apitorrent_text::Text;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -206,62 +207,66 @@ impl Settings {
     }
 
     /// Settings that are on and have no equivalent here, in plain words.
-    pub(super) fn notes(&self, files: &Files, dir: &Path) -> Vec<String> {
+    pub(super) fn notes(&self, files: &Files, dir: &Path) -> Vec<Text> {
         let mut notes = Vec::new();
         if self.stops_at_goal() {
             notes.extend(self.goal().limits().err());
         } else if self.is_on("seed_prio_limitul_flag", false) {
-            notes.push(format!(
-                "uploading at {} KiB/s once a torrent has seeded enough",
-                self.int("seed_prio_limitul", 4)
+            notes.push(text!(
+                "uploading at {rate} KiB/s once a torrent has seeded enough",
+                rate = self.int("seed_prio_limitul", 4)
             ));
         }
         if self.is_on("max_ul_rate_seed_flag", false) {
-            notes.push(format!(
-                "its other upload rate while nothing downloads ({})",
-                match self.int("max_ul_rate_seed", 0) {
-                    n if n > 0 => format!("{n} KiB/s"),
-                    _ => "no limit".to_owned(),
-                }
-            ));
+            notes.push(match self.int("max_ul_rate_seed", 0) {
+                n if n > 0 => text!(
+                    "its other upload rate while nothing downloads ({n} KiB/s)",
+                    n
+                ),
+                _ => text!("its other upload rate while nothing downloads (no limit)"),
+            });
         }
-        for (key, default, what) in [
-            ("conns_per_torrent", 50, "peers for each torrent"),
-            ("ul_slots_per_torrent", 4, "upload slots for each torrent"),
-        ] {
+        for (key, default) in [("conns_per_torrent", 50), ("ul_slots_per_torrent", 4)] {
             if let Some(n) = self
                 .count(key, default)
                 .filter(|&n| i64::from(n) != default)
             {
-                notes.push(format!("at most {n} {what}"));
+                notes.push(if key == "conns_per_torrent" {
+                    text!("at most {n} peers for each torrent", n)
+                } else {
+                    text!("at most {n} upload slots for each torrent", n)
+                });
             }
         }
         if let Some(address) = self.text("net.bind_ip") {
-            notes.push(format!("using only the address {address}"));
+            notes.push(text!("using only the address {address}", address));
         }
         if self.is_on("ipfilter.enable", true) && files.is_file(&dir.join("ipfilter.dat")) {
-            notes.push("its IP filter".to_owned());
+            notes.push(text!("its IP filter"));
         }
         if let Some(watched) = self.folder("dir_autoload") {
-            notes.push(format!("watching {watched} for .torrent files"));
+            notes.push(text!("watching {watched} for .torrent files", watched));
         }
         for (key, what) in [
-            ("sched_enable", "its schedule"),
-            ("multi_day_transfer_limit_en", "its transfer cap"),
+            ("sched_enable", text!("its schedule")),
+            ("multi_day_transfer_limit_en", text!("its transfer cap")),
         ] {
             if self.is_on(key, false) {
-                notes.push(what.to_owned());
+                notes.push(what);
             }
         }
         for (key, what) in [
-            ("finish_cmd", "a program it runs when a torrent finishes"),
+            (
+                "finish_cmd",
+                text!("a program it runs when a torrent finishes"),
+            ),
             (
                 "state_cmd",
-                "a program it runs when a torrent changes state",
+                text!("a program it runs when a torrent changes state"),
             ),
         ] {
             if self.text(key).is_some() {
-                notes.push(what.to_owned());
+                notes.push(what);
             }
         }
         notes
@@ -286,7 +291,7 @@ impl Goal {
     ///
     /// They can't say the same: what it is, in plain words.
     #[allow(clippy::cast_precision_loss, reason = "a ratio is small")]
-    pub(super) fn limits(self) -> Result<Option<SeedLimits>, String> {
+    pub(super) fn limits(self) -> Result<Option<SeedLimits>, Text> {
         if self.ratio < 0 {
             return Ok(None);
         }
@@ -295,16 +300,22 @@ impl Goal {
             u32::try_from(self.seconds.max(0).unsigned_abs().div_ceil(60)).unwrap_or(u32::MAX);
         let mut parts = Vec::new();
         if self.ratio > 0 {
-            parts.push(format!("a ratio of {ratio}"));
+            parts.push(text!("a ratio of {ratio}", ratio));
         }
         if minutes > 0 {
-            parts.push(format!("{minutes} minutes of seeding"));
+            parts.push(text!("{minutes} minutes of seeding", minutes));
         }
         if self.seeds > 0 {
-            parts.push(format!("{} other seeds", self.seeds));
+            parts.push(text!(
+                "{count, plural, one {# other seed} other {# other seeds}}",
+                count = self.seeds
+            ));
         }
         if parts.len() > 1 || self.seeds > 0 {
-            return Err(format!("stop after {}", parts.join(" and ")));
+            return Err(text!(
+                "stop after {parts}",
+                parts = apitorrent_text::all_of(parts)
+            ));
         }
         Ok(Some(SeedLimits {
             ratio,

@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-auth.workspace = true
 # The `apitorrent` command, when started under that name.
 apitorrent-cli.workspace = true

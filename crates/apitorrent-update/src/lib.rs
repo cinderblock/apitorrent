@@ -18,6 +18,7 @@ pub mod key;
 pub mod manifest;
 pub mod restart;
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -40,28 +41,43 @@ const CHECK_EVERY: Duration = Duration::from_hours(24);
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum UpdateError {
-    #[error("installing updates is turned off in this build: {0}")]
-    Disabled(String),
-    #[error("couldn't reach the release server: {0}")]
+    Disabled(Text),
     Network(String),
-    #[error("there is no published release yet")]
     NoRelease,
-    #[error("the release has no {0}")]
     MissingAsset(&'static str),
-    #[error("the update's signature is not valid: {0}")]
     Signature(#[from] KeyError),
-    #[error("{0}")]
     Manifest(#[from] ManifestError),
-    #[error("{offered} is not newer than the running {current}; refusing to downgrade")]
     NotNewer { current: String, offered: String },
-    #[error("the download doesn't match the signed manifest: {0}")]
-    Mismatch(String),
-    #[error("{0}")]
-    Io(String),
-    #[error("an update is already being checked or installed")]
+    Mismatch(Text),
+    Io(Text),
     Busy,
 }
+
+impl UpdateError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Disabled(why) => text!("installing updates is turned off in this build"; why),
+            Self::Network(why) => text!("couldn't reach the release server"; why),
+            Self::NoRelease => text!("there is no published release yet"),
+            Self::MissingAsset(file) => text!("the release has no {file}", file),
+            Self::Signature(why) => text!("the update's signature is not valid"; why),
+            Self::Manifest(why) => why.text(),
+            Self::NotNewer { current, offered } => text!(
+                "{offered} is not newer than the running {current}; refusing to downgrade",
+                offered,
+                current
+            ),
+            Self::Mismatch(why) => text!("the download doesn't match the signed manifest"; why),
+            Self::Io(why) => why.clone(),
+            Self::Busy => text!("an update is already being checked or installed"),
+        }
+    }
+}
+
+apitorrent_text::told!(UpdateError);
 
 impl UpdateError {
     /// A short machine-readable code for API errors.
@@ -101,7 +117,7 @@ impl UpdaterConfig {
     pub fn for_this_binary(data_dir: PathBuf) -> Result<Self, UpdateError> {
         let exe = std::env::current_exe()
             .and_then(|p| p.canonicalize())
-            .map_err(|e| UpdateError::Io(format!("couldn't find the running executable: {e}")))?;
+            .map_err(|e| UpdateError::Io(text!("couldn't find the running executable"; e)))?;
         Ok(Self {
             data_dir,
             current_version: semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("semver"),
@@ -127,7 +143,7 @@ struct Saved {
 struct State {
     saved: Saved,
     latest: Option<Release>,
-    last_error: Option<String>,
+    last_error: Option<Text>,
     phase: UpdatePhase,
 }
 
@@ -190,11 +206,11 @@ impl Updater {
     }
 
     /// Why installs are off, if they are.
-    pub fn installs_disabled_reason(&self) -> Option<String> {
+    pub fn installs_disabled_reason(&self) -> Option<Text> {
         self.inner.config.key.is_none().then(|| {
-            "this build has no update signing key (release/update-signing.pub), so it can only \
-             report new versions"
-                .to_owned()
+            text!(
+                "this build has no update signing key (release/update-signing.pub), so it can only report new versions"
+            )
         })
     }
 
@@ -237,10 +253,11 @@ impl Updater {
     fn save(&self, saved: &Saved) -> Result<(), UpdateError> {
         let path = self.inner.config.data_dir.join("update.json");
         let tmp = path.with_extension("json.tmp");
-        let json = serde_json::to_vec_pretty(saved).expect("serializable");
+        let json =
+            apitorrent_text::storing(|| serde_json::to_vec_pretty(saved)).expect("serializable");
         std::fs::write(&tmp, json)
             .and_then(|()| std::fs::rename(&tmp, &path))
-            .map_err(|e| UpdateError::Io(format!("couldn't save {}: {e}", path.display())))
+            .map_err(|e| UpdateError::Io(text!("couldn't save {what}", what = path.display(); e)))
     }
 
     fn set_phase(&self, phase: UpdatePhase) {
@@ -249,7 +266,7 @@ impl Updater {
 
     fn record<T>(&self, r: &Result<T, UpdateError>) {
         let mut s = self.lock();
-        s.last_error = r.as_ref().err().map(ToString::to_string);
+        s.last_error = r.as_ref().err().map(UpdateError::text);
     }
 
     /// Ask GitHub for the latest published release.
@@ -335,7 +352,7 @@ impl Updater {
         let dir = c
             .exe
             .parent()
-            .ok_or_else(|| UpdateError::Io("the executable has no directory".to_owned()))?;
+            .ok_or_else(|| UpdateError::Io(text!("the executable has no directory")))?;
         install::check_writable(dir)?;
         tracing::info!(version = %to, url = %asset.url, "downloading the update");
         let staged = install::download(source, client, asset, dir).await?;

@@ -30,6 +30,7 @@
 //!   stop therefore never repeats bytes the `stopped` already reported, which trackers
 //!   that credit a new peer's first announce would count twice.
 
+use apitorrent_text::{Text, text};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -98,7 +99,7 @@ pub struct TrackerStatus {
     pub peers: Option<u32>,
     pub seeders: Option<u32>,
     pub leechers: Option<u32>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub warning: Option<String>,
     /// What was wrong with the last successful response, worked around.
     pub quirks: Vec<ResponseQuirk>,
@@ -133,14 +134,25 @@ pub struct AnnounceNow {
 
 /// Why nothing was announced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AnnounceRefused {
-    #[error("it isn't running, and only running torrents announce")]
     NotRunning,
-    #[error("its files are being checked; it announces when that is done")]
     Checking,
-    #[error("it has no trackers")]
     NoTrackers,
 }
+
+impl AnnounceRefused {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotRunning => text!("it isn't running, and only running torrents announce"),
+            Self::Checking => text!("its files are being checked; it announces when that is done"),
+            Self::NoTrackers => text!("it has no trackers"),
+        }
+    }
+}
+
+apitorrent_text::told!(AnnounceRefused);
 
 #[derive(Debug)]
 #[allow(clippy::struct_excessive_bools)] // independent states of one tracker session
@@ -302,7 +314,7 @@ impl Announcer {
         use apitorrent_memory::heap;
         let status = |s: &TrackerStatus| {
             heap::string(&s.url)
-                + s.error.as_ref().map_or(0, heap::string)
+                + s.error.as_ref().map_or(0, Text::heap_size)
                 + s.warning.as_ref().map_or(0, heap::string)
                 + heap::vec(&s.quirks)
         };
@@ -470,7 +482,7 @@ impl Announcer {
         }
     }
 
-    pub(crate) fn on_failure(&mut self, job: &Job, error: &str, now: Instant) {
+    pub(crate) fn on_failure(&mut self, job: &Job, error: &Text, now: Instant) {
         let Some(tier) = self.tier(job) else { return };
         if job.event == AnnounceEvent::Stopped {
             // The tracker drops the old session when it times out; carry on.
@@ -480,7 +492,7 @@ impl Announcer {
         }
         tier.in_flight = false;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
-            s.error = Some(error.to_owned());
+            s.error = Some(error.clone());
             // What it asked for when it last answered still holds.
             s.not_before = s.not_before.max(Some(now + AFTER_FAILURE));
         }
@@ -844,7 +856,7 @@ mod tests {
         let stop = a.stop(t0, NONE).remove(0);
         assert!(a.stop(t0, NONE).is_empty(), "one stop is enough");
         // A failed stop releases the tier too.
-        a.on_failure(&stop, "refused", t0);
+        a.on_failure(&stop, &Text::raw("refused"), t0);
         assert_eq!(a.due(t0, NONE)[0].event, AnnounceEvent::Started);
 
         // An unanswered stop holds the tier for STOP_WAIT, then gives up.
@@ -964,7 +976,7 @@ mod tests {
         a.on_success(&job, &resp, 0, later);
         a.completed(later);
         let job = a.due(later, NONE).remove(0);
-        a.on_failure(&job, "refused", later);
+        a.on_failure(&job, &Text::raw("refused"), later);
         assert_eq!(now_on(&mut a, later).waiting[0].1, later + secs(900));
     }
 
@@ -986,7 +998,7 @@ mod tests {
         let t0 = Instant::now();
         let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = a.due(t0, NONE).remove(0);
-        a.on_failure(&start, "refused", t0);
+        a.on_failure(&start, &Text::raw("refused"), t0);
         assert_eq!(now_on(&mut a, t0 + secs(1)).waiting[0].1, t0 + secs(10));
         assert_eq!(now_on(&mut a, t0 + secs(10)).announcing, ["http://a"]);
         assert_eq!(a.due(t0 + secs(10), NONE).len(), 1);
@@ -1016,7 +1028,7 @@ mod tests {
         let first = a.due(t0, NONE).remove(0);
         assert!(a.is_at(&first.url, first.info_hash));
         assert!(!a.is_at(&first.url, Sha1Hash([2; 20])));
-        a.on_failure(&first, "refused", t0);
+        a.on_failure(&first, &Text::raw("refused"), t0);
         assert!(
             !a.is_at(&first.url, first.info_hash),
             "the other one's turn"
@@ -1024,7 +1036,7 @@ mod tests {
         // The other tracker is tried immediately.
         let second = a.due(t0, NONE).remove(0);
         assert_ne!(second.url, first.url);
-        a.on_failure(&second, "refused", t0);
+        a.on_failure(&second, &Text::raw("refused"), t0);
         // Both failed: wait.
         assert!(a.due(t0, NONE).is_empty());
         assert_eq!(a.due(t0 + FIRST_BACKOFF, NONE).len(), 1);
@@ -1038,7 +1050,7 @@ mod tests {
         let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
         let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], false, t0);
         let first = a.due(t0, NONE).remove(0);
-        a.on_failure(&first, "down", t0);
+        a.on_failure(&first, &Text::raw("down"), t0);
         let second = a.due(t0, NONE).remove(0);
         a.on_success(&second, &response(60), 0, t0);
         let next = a.due(t0 + MIN_INTERVAL, NONE).remove(0);
@@ -1112,7 +1124,7 @@ mod tests {
             url: "http://gone".into(),
             ..job
         };
-        a.on_failure(&gone, "late", t0);
+        a.on_failure(&gone, &Text::raw("late"), t0);
         assert!(a.status().iter().all(|s| s.error.is_none()));
     }
 
@@ -1127,7 +1139,7 @@ mod tests {
         assert_eq!(second.event, AnnounceEvent::Started);
         // The one that was stopped says so only now.
         a.on_cut_off(&first, t0);
-        a.on_failure(&first, "stopped", t0);
+        a.on_failure(&first, &Text::raw("stopped"), t0);
         assert!(a.due(t0, NONE).is_empty(), "the second is under way");
         assert_eq!(a.status()[0].error, None);
         a.on_success(&second, &response(1800), 3, t0);

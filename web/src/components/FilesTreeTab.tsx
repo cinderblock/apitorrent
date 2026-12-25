@@ -7,6 +7,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { ArchiveFile } from "../api/generated/ArchiveFile";
 import type { TorrentFile } from "../api/generated/TorrentFile";
@@ -1245,7 +1246,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           </Trans>
         </p>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
 
       <table className="files files-tree-table">
         <thead>

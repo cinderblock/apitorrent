@@ -305,7 +305,10 @@ async fn moving_files_keeps_what_was_downloaded() {
     let report: BulkReport = resp.typed();
     assert_eq!(report.failed.len(), 1, "{report:?}");
     assert!(
-        report.failed[0].message.contains("already exists"),
+        report.failed[0]
+            .message
+            .to_string()
+            .contains("already exists"),
         "{report:?}"
     );
     assert_eq!(std::fs::read(dest.join("m.txt")).unwrap(), b"hello world");

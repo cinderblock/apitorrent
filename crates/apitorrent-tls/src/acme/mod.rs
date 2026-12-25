@@ -36,6 +36,7 @@ mod propagation;
 mod schedule;
 mod wire;
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -130,7 +131,7 @@ impl AcmeConfig {
     /// Normalise the domains and check the configuration makes sense.
     pub fn validate(&mut self) -> Result<(), AcmeError> {
         if self.domains.is_empty() {
-            return Err(AcmeError::Config("no ACME domains".into()));
+            return Err(AcmeError::Config(text!("no ACME domains")));
         }
         let mut seen = Vec::new();
         for d in &mut self.domains {
@@ -148,18 +149,20 @@ impl AcmeConfig {
                         && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
                 });
             if !valid {
-                return Err(AcmeError::Config(format!(
-                    "{d:?} is not a public DNS name (IP addresses and single-label names can't \
-                     get ACME certificates)"
+                return Err(AcmeError::Config(text!(
+                    "\"{name}\" is not a public DNS name (IP addresses and single-label names can't \
+                     get ACME certificates)",
+                    name = d
                 )));
             }
             if n.starts_with("*.") && !matches!(self.challenge, ChallengeKind::Dns01(_)) {
-                return Err(AcmeError::Config(format!(
-                    "{n}: wildcard names need the dns-01 challenge"
+                return Err(AcmeError::Config(text!(
+                    "{name}: wildcard names need the dns-01 challenge",
+                    name = n
                 )));
             }
             if seen.contains(&n) {
-                return Err(AcmeError::Config(format!("{n} is listed twice")));
+                return Err(AcmeError::Config(text!("{name} is listed twice", name = n)));
             }
             seen.push(n.clone());
             *d = n;
@@ -167,14 +170,17 @@ impl AcmeConfig {
         if let Some(e) = &self.contact_email {
             let e = e.trim().trim_start_matches("mailto:");
             if !e.contains('@') || e.contains(',') || e.chars().any(char::is_whitespace) {
-                return Err(AcmeError::Config(format!("{e:?} is not an email address")));
+                return Err(AcmeError::Config(text!(
+                    "\"{address}\" is not an email address",
+                    address = e
+                )));
             }
             self.contact_email = Some(e.to_owned());
         }
         if !self.directory_url.starts_with("https://") {
-            return Err(AcmeError::Config(
-                "the ACME directory URL must be https".into(),
-            ));
+            return Err(AcmeError::Config(text!(
+                "the ACME directory URL must be https"
+            )));
         }
         Ok(())
     }
@@ -216,18 +222,31 @@ impl AcmeConfig {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AcmeError {
-    #[error("{0}")]
-    Config(String),
-    #[error("ACME: {0}")]
+    Config(Text),
     Protocol(#[from] instant_acme::Error),
-    #[error("{0}")]
-    Validation(String),
-    #[error("DNS provider: {0}")]
+    Validation(Text),
     Dns(#[from] DnsError),
-    #[error(transparent)]
     Tls(#[from] TlsError),
 }
+
+impl AcmeError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Config(why) => why.clone(),
+            Self::Protocol(why) => {
+                text!("the certificate authority (ACME) didn't give a certificate"; why)
+            }
+            Self::Validation(why) => why.clone(),
+            Self::Dns(why) => text!("the DNS provider had a problem"; why),
+            Self::Tls(e) => e.text(),
+        }
+    }
+}
+
+apitorrent_text::told!(AcmeError);
 
 /// Progress, for the API and logs. Times are Unix milliseconds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -238,7 +257,7 @@ pub struct AcmeStatus {
     /// When the next issuance or renewal starts.
     pub next_attempt_ms: Option<i64>,
     pub last_issued_ms: Option<i64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     pub consecutive_failures: u32,
 }
 
@@ -388,7 +407,7 @@ async fn run(
                     "ACME CERTIFICATE REQUEST FAILED"
                 );
                 status.send_modify(|s| {
-                    s.last_error = Some(e.to_string());
+                    s.last_error = Some(Text::from(e));
                     s.consecutive_failures = failures;
                 });
             }
@@ -418,7 +437,7 @@ async fn account(config: &AcmeConfig, http: &http::ReqwestClient) -> Result<Acco
         // `AccountCredentials` isn't `Clone`, so parse again when it has to be saved back.
         let parse = || {
             serde_json::from_slice::<StoredAccount>(&bytes)
-                .map_err(|e| AcmeError::Config(format!("{}: {e}", path.display())))
+                .map_err(|e| AcmeError::Config(text!("{what}", what = path.display(); e)))
         };
         let stored = parse()?;
         let account = Account::builder_with_http(Box::new(http.clone()))
@@ -459,7 +478,7 @@ async fn account(config: &AcmeConfig, http: &http::ReqwestClient) -> Result<Acco
 }
 
 fn save_account(path: &Path, stored: &StoredAccount) -> Result<(), AcmeError> {
-    let json = serde_json::to_vec_pretty(stored).map_err(|e| AcmeError::Config(e.to_string()))?;
+    let json = serde_json::to_vec_pretty(stored).map_err(|e| AcmeError::Config(Text::of(&e)))?;
     write_atomic(path, &json, true)?;
     Ok(())
 }
@@ -522,17 +541,17 @@ async fn order(
             AuthorizationStatus::Valid => continue,
             AuthorizationStatus::Pending => {}
             other => {
-                return Err(AcmeError::Validation(format!(
-                    "authorization for {} is {other:?}",
-                    authz.identifier()
-                )));
+                return Err(AcmeError::Validation(
+                    text!("the certificate authority didn't confirm {name}", name = authz.identifier().to_string(); format!("{other:?}")),
+                ));
             }
         }
         let name = authz.identifier().to_string();
         let mut challenge = authz.challenge(kind.clone()).ok_or_else(|| {
-            AcmeError::Validation(format!(
-                "the CA offers no {:?} challenge for {name}",
-                config.challenge
+            AcmeError::Validation(text!(
+                "the CA offers no {challenge} challenge for {name}",
+                challenge = format!("{:?}", config.challenge),
+                name
             ))
         })?;
         let key_auth = challenge.key_authorization();
@@ -583,7 +602,7 @@ async fn validation_errors(
     order: &mut instant_acme::Order,
     kind: &ChallengeType,
     status: OrderStatus,
-) -> String {
+) -> Text {
     let mut msgs = Vec::new();
     if let Some(p) = &order.state().error {
         msgs.push(p.to_string());
@@ -602,9 +621,9 @@ async fn validation_errors(
         }
     }
     if msgs.is_empty() {
-        format!("the order is {status:?}")
+        text!("the certificate authority didn't accept the order"; format!("{status:?}"))
     } else {
-        format!("the order is {status:?}: {}", msgs.join("; "))
+        text!("the certificate authority didn't accept the order"; msgs.join("; "))
     }
 }
 

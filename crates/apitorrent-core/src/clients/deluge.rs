@@ -12,6 +12,7 @@
 //! config directory. A daemon that runs but can't be reached is an error, never a
 //! take-over.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
@@ -34,7 +35,7 @@ pub async fn look(
     host: &Host,
     config_dir: &Path,
     ids: &[String],
-) -> Result<HashMap<String, bool>, String> {
+) -> Result<HashMap<String, bool>, Text> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -44,7 +45,7 @@ pub async fn look(
     let have = client
         .torrents(Some(ids))
         .await
-        .map_err(|e| format!("couldn't ask Deluge what it runs: {e}"))?;
+        .map_err(|e| text!("couldn't ask Deluge what it runs"; e))?;
     Ok(have
         .into_iter()
         .map(|t| (t.id.clone(), !t.is_stopped()))
@@ -59,7 +60,7 @@ pub async fn look(
 /// A message for the user: Deluge is running but couldn't be reached properly (wrong
 /// certificate, password refused, a timeout) or didn't stop them in time. The caller must
 /// then leave its copies stopped.
-pub async fn pause(host: &Host, config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
+pub async fn pause(host: &Host, config_dir: &Path, ids: &[String]) -> Result<TakeOver, Text> {
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
@@ -90,7 +91,7 @@ pub async fn probe(host: &Host, config_dir: &Path) -> ClientReach {
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(host: &Host, config_dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
+pub async fn recheck(host: &Host, config_dir: &Path, ids: &[String]) -> Result<Rechecked, Text> {
     if ids.is_empty() {
         return Ok(Rechecked::default());
     }
@@ -109,7 +110,7 @@ pub async fn recheck(host: &Host, config_dir: &Path, ids: &[String]) -> Result<R
     let have = client
         .torrents(Some(ids))
         .await
-        .map_err(|e| format!("couldn't ask Deluge whether it runs it: {e}"))?;
+        .map_err(|e| text!("couldn't ask Deluge whether it runs it"; e))?;
     let running: Vec<String> = have
         .iter()
         .filter(|t| !t.is_stopped())
@@ -135,7 +136,7 @@ pub async fn recheck(host: &Host, config_dir: &Path, ids: &[String]) -> Result<R
 
 /// A logged-in client for the daemon that owns `config_dir`, or `None` when no daemon
 /// answers or runs for it.
-async fn reach(host: &Host, config_dir: &Path) -> Result<Option<DelugeClient>, String> {
+async fn reach(host: &Host, config_dir: &Path) -> Result<Option<DelugeClient>, Text> {
     let dir = config_dir.to_path_buf();
     let (running, may_run, access) = host
         .read(move |places| {
@@ -154,17 +155,19 @@ async fn reach(host: &Host, config_dir: &Path) -> Result<Option<DelugeClient>, S
         Ok(c) => Ok(Some(c)),
         // On another machine it has to be certain.
         Err(e) if not_running(&e) && running.is_none() && (host.is_here() || !may_run) => Ok(None),
-        Err(e) if not_running(&e) => Err(format!(
-            "a Deluge daemon {} with {} but couldn't be reached to pause it there: {e}. You \
-             can also stop that daemon",
-            if running.is_some() {
-                "is running"
-            } else {
-                "may be running"
-            },
-            config_dir.display()
+        Err(e) if not_running(&e) && running.is_some() => Err(text!(
+            "a Deluge daemon is running with {config_dir}, but couldn't be reached to pause it \
+             there: {why}. You can also stop that daemon",
+            config_dir = config_dir.display(),
+            why = e
         )),
-        Err(e) => Err(format!("couldn't reach Deluge to pause it there: {e}")),
+        Err(e) if not_running(&e) => Err(text!(
+            "a Deluge daemon may be running with {config_dir}, but couldn't be reached to pause \
+             it there: {why}. You can also stop that daemon",
+            config_dir = config_dir.display(),
+            why = e
+        )),
+        Err(e) => Err(text!("couldn't reach Deluge to pause it there"; e)),
     }
 }
 
@@ -174,21 +177,21 @@ async fn pause_and_wait(
     client: &mut DelugeClient,
     config_dir: &Path,
     ids: &[String],
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let paused = client
         .pause(ids)
         .await
-        .map_err(|e| format!("Deluge refused to pause it: {e}"))?;
+        .map_err(|e| text!("Deluge refused to pause it"; e))?;
     let running = client
         .wait_until_stopped(&paused, STOP_TIMEOUT)
         .await
-        .map_err(|e| format!("couldn't check that Deluge stopped it: {e}"))?;
+        .map_err(|e| text!("couldn't check that Deluge stopped it"; e))?;
     if let Some(t) = running.first() {
-        return Err(format!(
-            "Deluge still runs {} ({:?}) {}s after being asked to pause it",
-            t.name,
-            t.state,
-            STOP_TIMEOUT.as_secs()
+        return Err(text!(
+            "Deluge still runs {name} (\"{state}\") {seconds}s after being asked to pause it",
+            name = t.name,
+            state = format!("{:?}", t.state),
+            seconds = STOP_TIMEOUT.as_secs()
         ));
     }
     // Deluge's `stopped` goes before apitorrent's `started`: one client quits, then
@@ -348,8 +351,8 @@ mod tests {
         )
         .await;
         let e = got.expect_err("a running daemon was taken for a stopped one");
-        assert!(e.contains("is running"), "{e}");
-        assert!(e.contains(&other.to_string()), "{e}");
+        assert!(e.to_string().contains("is running"), "{e}");
+        assert!(e.to_string().contains(&other.to_string()), "{e}");
     }
 
     /// On another machine a closed port isn't enough: its processes can be hidden from us.
@@ -366,7 +369,7 @@ mod tests {
         });
         let got = pause(&there, dir.path(), &["aa".repeat(20)]).await;
         let e = got.expect_err("taken for one that isn't running");
-        assert!(e.contains("may be running"), "{e}");
+        assert!(e.to_string().contains("may be running"), "{e}");
     }
 
     #[tokio::test]
@@ -408,6 +411,7 @@ mod tests {
         .await;
         assert!(
             got.expect_err("started beside a running Deluge")
+                .to_string()
                 .contains("is running")
         );
     }

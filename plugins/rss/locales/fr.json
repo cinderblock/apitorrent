@@ -1,0 +1,17 @@
+{
+  "RSS feeds": "Flux RSS",
+  "Polls RSS, Atom, and JSON feeds, offers the items whose titles pass each feed's filters to the server's rules, and adds their torrents and magnet links (each item once) unless a feed is set to leave that to the rules.": "Interroge des flux RSS, Atom et JSON, propose aux règles du serveur les éléments dont le titre passe les filtres de chaque flux, et ajoute leurs torrents et liens magnet (chaque élément une seule fois), sauf si un flux est réglé pour laisser ce soin aux règles.",
+  "Feeds": "Flux",
+  "Name": "Nom",
+  "Feed URL": "URL du flux",
+  "Enabled": "Activé",
+  "Include titles matching (regular expression, empty for all)": "Inclure les titres correspondant à (expression régulière, vide pour tous)",
+  "Exclude titles matching (regular expression)": "Exclure les titres correspondant à (expression régulière)",
+  "Label": "Étiquette",
+  "Folder, relative to the download directory": "Dossier, relatif au dossier de téléchargement",
+  "Add paused": "Ajouter en pause",
+  "Add items directly (off: only offer them to rules)": "Ajouter directement les éléments (désactivé : seulement les proposer aux règles)",
+  "Check every (minutes)": "Vérifier toutes les (minutes)",
+  "Add items already in a feed when it is added (otherwise only new ones)": "Ajouter les éléments déjà présents dans un flux lors de son ajout (sinon, seulement les nouveaux)",
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Autres hôtes d’où les liens .torrent peuvent provenir (URL ou hôte, comme *.example.org)"
+}

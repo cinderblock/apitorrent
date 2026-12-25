@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { isolate } from "../i18n/direction";
 import { ApiRequestError, api } from "../api/client";
 import type { ImportOptions } from "../api/generated/ImportOptions";
@@ -311,7 +312,7 @@ export function ImportWizard({
               </p>
             }
           />
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
           <div className="actions">
             {found !== null && found.length > 1 && (
               <button type="button" disabled={busy} onClick={again}>
@@ -367,7 +368,7 @@ export function ImportWizard({
                       {f.importedElsewhere > 0 && ` · ${tr`${{ count: f.importedElsewhere }} imported into other spaces`}`}
                     </span>
                     <code>{f.configDir}</code>
-                    {f.problem && <span className="error-text">{f.problem}</span>}
+                    {f.problem && <span className="error-text">{said(f.problem)}</span>}
                   </button>
                 );
               })}
@@ -442,7 +443,7 @@ export function ImportWizard({
               </select>
             </label>
           )}
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
           <div className="actions">
             <button type="button" onClick={onClose}>
               <Trans>Cancel</Trans>
@@ -566,7 +567,7 @@ export function ImportWizard({
                             </Tip>
                           </div>
                         )}
-                        {why && <div className="import-why">{why}</div>}
+                        {why && <div className="import-why">{said(why)}</div>}
                         {!why && t.filesProblem && (
                           <div className="import-why"><Trans>{ph({ problem: t.filesProblem })}. If you start it here, any missing data is downloaded again.</Trans></div>
                         )}
@@ -618,8 +619,8 @@ export function ImportWizard({
           {!paused && tickedTorrents.some((t) => !t.paused) && (
             <ClientLoginFields client={client} reach={preview.reach} draft={login} setDraft={setLogin} />
           )}
-          {newSpaceProblem && <p className="error-text">{newSpaceProblem}</p>}
-          {error && <p className="error-text">{error}</p>}
+          {newSpaceProblem && <p className="error-text">{said(newSpaceProblem)}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
           <div className="actions">
             <button type="button" className="actions-start" disabled={busy || created !== null} onClick={() => setPreview(null)}>
               <Trans>Back</Trans>
@@ -660,7 +661,7 @@ function JobView({
       <p>{title}</p>
       {running && progress}
       {running && <p className="hint muted"><Trans>This runs on the server: close this and keep working. Its progress stays in the corner of the page.</Trans></p>}
-      {failed && <p className="error-text">{failed}</p>}
+      {failed && <p className="error-text">{said(failed)}</p>}
       {note && <p className="hint">{note}</p>}
       {!running && done}
       <div className="actions">

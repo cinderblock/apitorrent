@@ -8,6 +8,7 @@
 //! - A backup may come from anywhere, so every value is checked. The caller makes sure that a
 //!   server admin who signed in recently asks for it.
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 
 use apitorrent_types::backup::{RestoreKind, RestoreMore};
@@ -376,7 +377,7 @@ impl Auth {
     pub fn add_saved_log(&self, log: &Value, ids: Ids<'_>, dry: bool) -> Result<RestoreMore> {
         let rows = log
             .as_array()
-            .ok_or_else(|| AuthError::InvalidRequest("the sign-in log can't be read".into()))?;
+            .ok_or_else(|| AuthError::InvalidRequest(text!("the sign-in log can't be read")))?;
         let now = self.now();
         let mut conn = self.db();
         let tx = conn.transaction()?;

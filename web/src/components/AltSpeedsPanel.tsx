@@ -2,6 +2,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { AltSpeeds } from "../api/generated/AltSpeeds";
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
@@ -116,7 +117,7 @@ export function AltSpeedsPanel({
   const working = busy || saving !== null;
   const problem = (text: ReactNode) => (
     <p className="error-text" role="alert">
-      {text}
+      {said(text)}
     </p>
   );
   return (

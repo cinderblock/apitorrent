@@ -9,6 +9,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { PluginInfo } from "../api/generated/PluginInfo";
@@ -205,7 +206,7 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
         {unavailable && <p className="banner-warn plugins-banner">{unavailable}</p>}
         {error && (
           <p className="error-text plugins-banner" role="alert">
-            {error}
+            {said(error)}
           </p>
         )}
         {notice && (
@@ -350,7 +351,7 @@ function ManifestSummary({ m }: { m: PluginManifest }) {
     <>
       <strong dir="auto">{m.name}</strong> <span className="muted">v{m.version}</span>
       {m.author && <span className="muted"> <Trans>by {ph({ author: m.author })}</Trans></span>}
-      {m.description && <p className="plugin-description">{m.description}</p>}
+      {m.description && <p className="plugin-description" dir="auto">{m.description}</p>}
     </>
   );
 }
@@ -395,7 +396,7 @@ function PluginCard({
               {manifest?.author && <span className="plugin-author"><Trans>by {ph({ author: manifest.author })}</Trans></span>}
               <span className="plugin-scope">{perSpace ? t`Per space` : t`Shared`}</span>
             </div>
-            {manifest?.description && <p className="plugin-description">{manifest.description}</p>}
+            {manifest?.description && <p className="plugin-description" dir="auto">{manifest.description}</p>}
           </div>
 
           <div className="plugin-header-controls">
@@ -695,7 +696,7 @@ function SettingsPanel({ id, testable, running }: { id: string; testable: boolea
     pluginsApi.settings(id).then(apply, (e) => setError(describeError(e)));
   }, [id, apply]);
 
-  if (!loaded) return error ? <p className="error-text">{error}</p> : <p className="muted"><Trans>Loading…</Trans></p>;
+  if (!loaded) return error ? <p className="error-text">{said(error)}</p> : <p className="muted"><Trans>Loading…</Trans></p>;
   const schema = loaded.schema as JsonSchema | null;
   if (!schema) return <p className="muted"><Trans>This plugin has no settings.</Trans></p>;
 
@@ -730,7 +731,7 @@ function SettingsPanel({ id, testable, running }: { id: string; testable: boolea
       />
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <div className="actions start">
@@ -779,7 +780,7 @@ function SendTest({ id, blocked }: { id: string; blocked: string | null }) {
       </div>
       {!blocked && (
         <div role="status">
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
           {report?.results.length === 0 && <p className="muted"><Trans>There is nowhere to send to yet. Fill in a service and save.</Trans></p>}
           {report?.results.map((r) => (
             <p key={r.name} className={r.ok ? "muted" : "error-text"}>
@@ -819,7 +820,7 @@ function LogsPanel({ id }: { id: string }) {
 
   return (
     <div className="plugin-logs" role="log" aria-live="polite">
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {entries.length === 0 && <p className="muted"><Trans>Nothing logged yet.</Trans></p>}
       {entries.map((e) => (
         <div key={e.seq} className={`plugin-log plugin-log-${e.level}`}>

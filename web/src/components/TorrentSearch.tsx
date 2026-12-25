@@ -6,6 +6,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api, ApiRequestError } from "../api/client";
 import type { SearchResult } from "../api/generated/SearchResult";
 import type { SearchSources } from "../api/generated/SearchSources";
@@ -179,7 +180,7 @@ export function TorrentSearch({ picked, onPick, onUnpick, serverAdmin, onClose }
       ))}
       {error && (
         <p className="error-text add-hint" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {found && <SearchResults key={found.id} found={found} picked={picked} onPick={onPick} onUnpick={onUnpick} />}

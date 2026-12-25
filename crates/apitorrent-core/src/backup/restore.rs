@@ -12,6 +12,7 @@
 //! - What isn't a torrent, a setting, a rule, a user, or a plugin is in `more`.
 //! - An encrypted one waits for its passphrase ([`Locked`]), unless the saved one opens it.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufReader, Read as _, Seek as _};
@@ -89,12 +90,12 @@ fn new_token() -> String {
 }
 
 /// `Err` says what is wrong with a backup.
-fn bad(why: impl std::fmt::Display) -> CoreError {
-    CoreError::InvalidRequest(format!("can't use this backup: {why}"))
+fn bad(why: impl apitorrent_text::ToValue) -> CoreError {
+    CoreError::InvalidRequest(text!("can't use this backup: {why}", why))
 }
 
 fn not_open() -> CoreError {
-    CoreError::InvalidRequest("this backup isn't open any more. Choose it again".into())
+    CoreError::InvalidRequest(text!("this backup isn't open any more. Choose it again"))
 }
 
 impl std::fmt::Debug for Staged {
@@ -181,7 +182,7 @@ impl Staged {
         key: &Key,
         target: &Target,
         map: &Map,
-    ) -> rusqlite::Result<Option<Result<Planned, String>>> {
+    ) -> rusqlite::Result<Option<Result<Planned, Text>>> {
         let (row, extras) = {
             let db = self.db.lock().expect("backup lock poisoned");
             let Some(row) = db.torrent(key)? else {
@@ -364,12 +365,14 @@ fn mappings(folders: Vec<FolderMapping>) -> Result<Map, CoreError> {
         .map(|(from, to)| {
             let path = Path::new(&to);
             if !path.is_absolute() {
-                Err(CoreError::InvalidRequest(format!(
-                    "{to} isn't a full path on this server"
+                Err(CoreError::InvalidRequest(text!(
+                    "{to} isn't a full path on this server",
+                    to
                 )))
             } else if !spaces::plain(path) {
-                Err(CoreError::InvalidRequest(format!(
-                    "{to} can't be used because it contains \"..\""
+                Err(CoreError::InvalidRequest(text!(
+                    "{to} can't be used because it contains \"..\"",
+                    to
                 )))
             } else {
                 Ok((from, to))
@@ -384,10 +387,10 @@ struct Going {
     /// The one here with its slug.
     live: Option<Space>,
     /// `Err` says why the space can't be created.
-    target: Result<Target, String>,
+    target: Result<Target, Text>,
 }
 
-fn skip(list: &mut Vec<RestoreSkip>, total: &mut u32, name: String, reason: String) {
+fn skip(list: &mut Vec<RestoreSkip>, total: &mut u32, name: String, reason: Text) {
     *total += 1;
     if list.len() < MAX_SKIPPED {
         list.push(RestoreSkip { name, reason });
@@ -409,7 +412,7 @@ impl Core {
     /// passphrase doesn't open waits for [`Self::unlock_backup`].
     pub async fn read_backup(&self, file: File) -> Result<OpenedBackup, CoreError> {
         if self.restoring() {
-            return Err(CoreError::Busy("a backup is being restored".into()));
+            return Err(CoreError::Busy(text!("a backup is being restored")));
         }
         // The one opened before makes room first.
         self.set_staged(None);
@@ -456,7 +459,7 @@ impl Core {
             .decrypt(locked.file.clone(), req.passphrase)
             .await?
             .ok_or_else(|| {
-                CoreError::InvalidRequest("that isn't the passphrase for this backup".into())
+                CoreError::InvalidRequest(text!("that isn't the passphrase for this backup"))
             })?;
         self.set_locked(None);
         self.stage(plain).await
@@ -469,7 +472,7 @@ impl Core {
         passphrase: String,
     ) -> Result<Option<File>, CoreError> {
         let Ok(_trying) = self.backups_state().trying.try_lock() else {
-            return Err(CoreError::Busy("a backup is already being opened".into()));
+            return Err(CoreError::Busy(text!("a backup is already being opened")));
         };
         let work = self.backup_work();
         blocking(move || {
@@ -605,7 +608,11 @@ impl Core {
                 };
                 let target = match spaces::validate(own) {
                     Ok(()) => Ok(target),
-                    Err(e) => Err(format!("space {} can't be restored: {e}", s.slug)),
+                    Err(e) => Err(text!(
+                        "space {space} can't be restored: {why}",
+                        space = s.slug,
+                        why = e.text()
+                    )),
                 };
                 Going {
                     space,
@@ -730,7 +737,7 @@ impl Core {
         };
         let staged = staged.clone();
         let ids = blocking(move || users.ids(&staged.parts.users)).await;
-        ids.map_err(|e| CoreError::Io(io::Error::other(format!("the users: {e}"))))
+        ids.map_err(|e| CoreError::Io(io::Error::other(text!("the users"; e))))
     }
 
     /// What would become of its rules. `settings`: spaces get theirs from the backup first, so
@@ -751,7 +758,7 @@ impl Core {
                 _ if is_here => None,
                 Err(why) => Some(why),
                 Ok(mut spec) => match place {
-                    None => Some("its space isn't in the backup".into()),
+                    None => Some(text!("its space isn't in the backup")),
                     Some(Going {
                         target: Err(why), ..
                     }) => Some(why.clone()),
@@ -779,19 +786,19 @@ impl Core {
     pub fn restore_backup(&self, req: RestoreRequest) -> Result<(), CoreError> {
         let staged = self.staged(&req.token)?;
         if !(req.settings || req.plugin_settings || req.sign_in_log || needs_spaces(&req)) {
-            return Err(CoreError::InvalidRequest("nothing to restore".into()));
+            return Err(CoreError::InvalidRequest(text!("nothing to restore")));
         }
         if (req.users || req.access || req.sign_in_log)
             && self.backup_sources().is_none_or(|s| s.users.is_none())
         {
-            return Err(CoreError::InvalidRequest(
-                "nobody signs in to this server, so it has no users".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "nobody signs in to this server, so it has no users"
+            )));
         }
         if (req.plugins || req.plugin_settings) && self.backup_plugins()?.is_none() {
-            return Err(CoreError::InvalidRequest(
-                "plugins are turned off on this server".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "plugins are turned off on this server"
+            )));
         }
         let map = mappings(req.folders.clone())?;
         {
@@ -801,7 +808,7 @@ impl Core {
                 .lock()
                 .expect("backup lock poisoned");
             if now.restore.as_ref().is_some_and(|r| r.running) {
-                return Err(CoreError::Busy("a backup is already being restored".into()));
+                return Err(CoreError::Busy(text!("a backup is already being restored")));
             }
             now.restore = Some(RestoreStatus {
                 running: true,
@@ -816,8 +823,8 @@ impl Core {
             };
             let error = match run.await {
                 Ok(Ok(())) => None,
-                Ok(Err(e)) => Some(e.to_string()),
-                Err(_) => Some("something went wrong; the server's log says more".into()),
+                Ok(Err(e)) => Some(e.text()),
+                Err(_) => Some(text!("something went wrong; the server's log says more")),
             };
             match &error {
                 None => {
@@ -1018,16 +1025,16 @@ impl Core {
     /// far as that was asked for. A new one waits for approval.
     async fn restore_plugins(&self, cx: &Cx, req: &RestoreRequest, plugins: &dyn PluginService) {
         for p in &cx.staged.parts.plugins {
-            let problem = |e: PluginError| self.restore_problem(p.name.clone(), e.to_string());
+            let problem = |e: PluginError| self.restore_problem(p.name.clone(), Text::from(e));
             let mut new = false;
             if plugins.get(&p.id).is_err() {
                 let Some(bundle) = p.bundle.clone().filter(|_| req.plugins) else {
                     continue;
                 };
                 if bundle.manifest.id != p.id {
-                    problem(PluginError::InvalidRequest(
-                        "its code in the backup is another plugin's".into(),
-                    ));
+                    problem(PluginError::InvalidRequest(text!(
+                        "its code in the backup is another plugin's"
+                    )));
                     continue;
                 }
                 if let Err(e) = plugins.install(bundle).await {
@@ -1082,7 +1089,7 @@ impl Core {
         }
     }
 
-    fn restore_problem(&self, name: String, reason: String) {
+    fn restore_problem(&self, name: String, reason: Text) {
         self.restore_status(|r| {
             if r.problems.len() < MAX_SKIPPED {
                 r.problems.push(RestoreSkip { name, reason });
@@ -1111,7 +1118,7 @@ impl Core {
                         .map_err(|e| why(&e))
                 }
                 (Err(why), _) => Err(why),
-                (_, None) => Err("its space isn't here".into()),
+                (_, None) => Err(text!("its space isn't here")),
             };
             match added {
                 Ok(()) => self.restore_status(|r| r.rules_added += 1),
@@ -1128,7 +1135,7 @@ impl Core {
         first: &HashMap<SpaceId, u32>,
         paused: bool,
     ) -> Result<(), CoreError> {
-        let targets: HashMap<SpaceId, Result<Target, String>> = self
+        let targets: HashMap<SpaceId, Result<Target, Text>> = self
             .going(staged, map, false)
             .into_iter()
             .map(|g| (g.space.id, g.target))
@@ -1156,7 +1163,7 @@ impl Core {
         let mut todo = todo.into_iter().peekable();
         while todo.peek().is_some() {
             if self.stopping() {
-                return Err(CoreError::Busy("the server is stopping".into()));
+                return Err(CoreError::Busy(text!("the server is stopping")));
             }
             let batch: Vec<_> = todo.by_ref().take(BATCH).collect();
             let (s, map, data) = (
@@ -1172,7 +1179,7 @@ impl Core {
                     let mut p = match s.plan(&key, &target, &map) {
                         Ok(Some(p)) => p,
                         Ok(None) => continue,
-                        Err(e) => Err(e.to_string()),
+                        Err(e) => Err(Text::raw(e)),
                     };
                     if let Ok(p) = &mut p {
                         p.hold_in(&data, &mut dirs);
@@ -1198,11 +1205,11 @@ impl Core {
     /// started once it was asked, as after a restart.
     async fn add_planned(
         &self,
-        planned: Vec<(String, Result<Planned, String>)>,
+        planned: Vec<(String, Result<Planned, Text>)>,
         first: &HashMap<SpaceId, u32>,
         held: &mut Vec<ImportedRow>,
     ) -> Result<(), CoreError> {
-        let left_out = |name: String, why: String| {
+        let left_out = |name: String, why: Text| {
             self.restore_status(|r| {
                 skip(&mut r.skipped, &mut r.skipped_total, name, why);
                 r.done += 1;
@@ -1259,7 +1266,7 @@ impl Core {
             .await?;
         for ((name, p), written) in ready.into_iter().zip(written) {
             if let Err(e) = written {
-                left_out(name, e.to_string());
+                left_out(name, Text::raw(e));
                 continue;
             }
             let (without_files, without_passkey) = (p.without_files, p.without_passkey);
@@ -1273,7 +1280,7 @@ impl Core {
                 }),
                 Err(e) => {
                     self.db(move |db| db.remove_torrent(&key)).await?;
-                    left_out(name, e.to_string());
+                    left_out(name, Text::of(&e));
                 }
             }
         }
@@ -1363,12 +1370,12 @@ impl Planned {
 }
 
 /// A backup's rule for this server. `Err` says why it can't be one.
-fn rule_here(rule: &SavedRule, map: &Map) -> Result<RuleSpec, String> {
+fn rule_here(rule: &SavedRule, map: &Map) -> Result<RuleSpec, Text> {
     if !rule.valid_id() {
-        return Err("apitorrent didn't write it".into());
+        return Err(text!("apitorrent didn't write it"));
     }
     let mut spec: RuleSpec = serde_json::from_value(rule.spec.clone())
-        .map_err(|e| format!("this version can't read it: {e}"))?;
+        .map_err(|e| text!("this version can't read it"; e))?;
     if let Some(p) = &mut spec.save_path {
         *p = here_string(p, map);
     }

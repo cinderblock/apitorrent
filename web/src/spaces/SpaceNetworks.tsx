@@ -3,6 +3,7 @@
 import { t } from "@lingui/core/macro";
 import { useRef } from "react";
 
+import { said } from "../i18n/said";
 import type { NetworkOverview } from "../api/generated/NetworkOverview";
 import type { NetworkSettings } from "../api/generated/NetworkSettings";
 import type { NetworkStatus } from "../api/generated/NetworkStatus";
@@ -61,7 +62,7 @@ export function SpaceNetworksView({
           statuses={overview?.spaces.find((s) => s.space === slug)?.networks ?? []}
         />
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </div>
   );
 }

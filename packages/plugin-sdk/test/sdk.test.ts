@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { buildPlugin } from "../src/build";
 import { definePlugin, isNotCapable, type PluginManifest } from "../src/index";
 import { allows, grantFromSetting, parseGrant, stringsAt } from "../src/grants";
 import { withDefaults } from "../src/schema";
@@ -330,4 +334,13 @@ test("the harness keeps the blocklist a plugin sets, and checks the capability",
   expect(host.blocklist).toBeNull();
   const without = createTestHost({ manifest: manifest([]) });
   await expect(without.api.blocklist.set("1.2.3.4")).rejects.toThrow("blocklist:write");
+});
+
+test("a build puts the translations in the manifest", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "plugin-"));
+  await Bun.write(join(dir, "manifest.json"), JSON.stringify({ id: "x", name: "Feeds", version: "1.0.0", apiVersion: 1 }));
+  await Bun.write(join(dir, "src/index.ts"), "export default {};");
+  expect((await buildPlugin(dir)).bundle.manifest.translations).toBeUndefined();
+  await Bun.write(join(dir, "locales/fr.json"), JSON.stringify({ Feeds: "Flux" }));
+  expect((await buildPlugin(dir)).bundle.manifest.translations).toEqual({ fr: { Feeds: "Flux" } });
 });

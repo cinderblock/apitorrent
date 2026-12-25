@@ -89,3 +89,4 @@ punctuation (，。：（）) in Chinese text, and “ ” for quotation marks. 
 | remove | 移除 | From the list; the files stay |
 | delete | 删除 | From the disk |
 | B, KiB, MiB, GiB, TiB, PiB | unchanged | Rates: KiB/s, MiB/s |
+| locator (of a storage root) | 位置 | where other computers reach the folder, such as `smb://…` |

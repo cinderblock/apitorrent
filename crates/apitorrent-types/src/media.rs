@@ -1,6 +1,7 @@
 //! Sharing films, music, and pictures: with the TVs on a network (DLNA), and between apitorrent
 //! servers.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -113,7 +114,7 @@ pub struct TvStatus {
     pub address: Option<String>,
     /// The address is one on the internet, so what the router lets in could reach it.
     pub public: bool,
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// How many devices are getting a file right now.
     pub playing: u32,
 }
@@ -144,7 +145,7 @@ pub struct MediaCacheStatus {
     #[ts(type = "number")]
     pub size: u64,
     /// Why nothing, or not everything, can be kept.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// Another apitorrent server whose shared media TVs see here.
@@ -160,7 +161,7 @@ pub struct MediaServer {
     /// authorities this system trusts.
     pub pairing_code: Option<String>,
     /// Why it couldn't be asked the last time.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }
 
 /// `POST /media/servers`: show another server's shared media.

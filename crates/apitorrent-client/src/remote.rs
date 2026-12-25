@@ -5,6 +5,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use apitorrent_text::{Language, Text, text};
 use bytes::Bytes;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioIo;
@@ -34,51 +35,46 @@ const USER_AGENT: &str = concat!("apitorrent-client/", env!("CARGO_PKG_VERSION")
 pub const MAX_RESPONSE: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum ClientError {
-    #[error("{0}")]
-    Url(String),
-    #[error(transparent)]
+    Url(Text),
     Trust(#[from] TrustError),
-    #[error("{0}")]
     PinMismatch(PinMismatch),
-    #[error("could not reach the server: {0}")]
-    Connect(String),
-    #[error("the server answered {status}: {body}")]
+    Connect(Text),
     Status { status: u16, body: String },
-    #[error("WebSocket error: {0}")]
-    WebSocket(String),
-    #[error("the server's answer is larger than {0} bytes")]
+    WebSocket(Text),
     TooLarge(usize),
-    #[error("couldn't write the file: {0}")]
-    Write(String),
+    Write(std::io::Error),
 }
 
 impl ClientError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Url(why) => why.clone(),
+            Self::Trust(e) => e.text(),
+            Self::PinMismatch(e) => e.text(),
+            Self::Connect(why) => text!("could not reach the server"; why),
+            Self::Status { status, body } => text!("the server answered {status}", status; body),
+            Self::WebSocket(why) => text!("the live connection broke"; why),
+            Self::TooLarge(bytes) => {
+                text!("the server's answer is larger than {bytes} bytes", bytes)
+            }
+            Self::Write(why) => text!("couldn't write the file"; why),
+        }
+    }
+
     /// Classify a transport error, surfacing a pin mismatch (with the key the server
     /// presented) when that is what it was.
     fn transport(e: &(dyn std::error::Error + 'static)) -> Self {
         if let Some(m) = trust::find_pin_mismatch(e) {
             return Self::PinMismatch(m);
         }
-        Self::Connect(describe(e))
+        Self::Connect(Text::of(e))
     }
 }
 
-/// An error and its sources, joined: reqwest's top-level message alone ("error sending
-/// request") hides the cause.
-fn describe(e: &(dyn std::error::Error + 'static)) -> String {
-    let mut out = e.to_string();
-    let mut cur = e.source();
-    while let Some(s) = cur {
-        let msg = s.to_string();
-        if !out.contains(&msg) {
-            out.push_str(": ");
-            out.push_str(&msg);
-        }
-        cur = s.source();
-    }
-    out
-}
+apitorrent_text::told!(ClientError);
 
 /// An API token. Never printed.
 #[derive(Clone)]
@@ -91,7 +87,7 @@ impl Token {
 
     fn header(&self) -> Result<HeaderValue, ClientError> {
         let mut v = HeaderValue::from_str(&format!("Bearer {}", self.0))
-            .map_err(|_| ClientError::Url("the API token contains invalid characters".into()))?;
+            .map_err(|_| ClientError::Url(text!("the API token contains invalid characters")))?;
         v.set_sensitive(true);
         Ok(v)
     }
@@ -137,7 +133,7 @@ fn in_space(space: Option<&str>, path: &str) -> Result<String, ClientError> {
     match space {
         None => Ok(path.to_owned()),
         Some(s) if apitorrent_types::spaces::valid_slug(s) => Ok(format!("/s/{s}{path}")),
-        Some(s) => Err(ClientError::Url(format!("not a space: {s}"))),
+        Some(s) => Err(ClientError::Url(text!("not a space: {name}", name = s))),
     }
 }
 
@@ -174,35 +170,35 @@ pub fn sync_path(space: Option<&str>) -> Result<String, ClientError> {
 /// read by anyone on the path. The path, if any, is a prefix the API lives under.
 pub fn parse_base_url(input: &str) -> Result<Url, ClientError> {
     let mut url =
-        Url::parse(input.trim()).map_err(|e| ClientError::Url(format!("not a valid URL: {e}")))?;
+        Url::parse(input.trim()).map_err(|e| ClientError::Url(text!("not a valid URL"; e)))?;
     match url.scheme() {
         "https" => {}
         "http" if is_loopback_host(&url) => {}
         "http" => {
-            return Err(ClientError::Url(
+            return Err(ClientError::Url(text!(
                 "use https:// for a server on another machine (plain http:// is allowed only \
                  for localhost, such as an SSH tunnel)"
-                    .into(),
-            ));
+            )));
         }
         other => {
-            return Err(ClientError::Url(format!(
-                "unsupported scheme `{other}`; use https://"
+            return Err(ClientError::Url(text!(
+                "unsupported scheme `{scheme}`; use https://",
+                scheme = other
             )));
         }
     }
     if url.host().is_none() {
-        return Err(ClientError::Url("the URL has no host".into()));
+        return Err(ClientError::Url(text!("the URL has no host")));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(ClientError::Url(
-            "don't put credentials in the URL; use an API token".into(),
-        ));
+        return Err(ClientError::Url(text!(
+            "don't put credentials in the URL; use an API token"
+        )));
     }
     if url.query().is_some() || url.fragment().is_some() {
-        return Err(ClientError::Url(
-            "the URL can't have a query or fragment".into(),
-        ));
+        return Err(ClientError::Url(text!(
+            "the URL can't have a query or fragment"
+        )));
     }
     if !url.path().ends_with('/') {
         let path = format!("{}/", url.path());
@@ -258,6 +254,8 @@ pub struct Remote {
     token: Option<Token>,
     tls: Arc<ClientConfig>,
     http: reqwest::Client,
+    /// Ask for answers in this process's language.
+    for_reader: bool,
 }
 
 impl fmt::Debug for Remote {
@@ -320,13 +318,27 @@ impl Remote {
             .timeout(REQUEST_TIMEOUT)
             .user_agent(USER_AGENT)
             .build()
-            .map_err(|e| ClientError::Connect(describe(&e)))?;
+            .map_err(|e| ClientError::Connect(Text::of(&e)))?;
         Ok(Self {
             base,
             token,
             tls,
             http,
+            for_reader: false,
         })
+    }
+
+    /// Ask for answers in the language this process shows ([`apitorrent_text::set_default`]):
+    /// for a program that a person uses. Without it they are in English, as another program
+    /// wants them.
+    #[must_use]
+    pub fn for_reader(mut self) -> Self {
+        self.for_reader = true;
+        self
+    }
+
+    fn language(&self) -> Option<Language> {
+        self.for_reader.then(apitorrent_text::current).flatten()
     }
 
     pub fn base_url(&self) -> &Url {
@@ -338,7 +350,7 @@ impl Remote {
     /// the token is never sent anywhere else on the server.
     pub fn api_url(&self, path: &str) -> Result<Url, ClientError> {
         if !is_api_path(path) {
-            return Err(ClientError::Url(format!("not an API path: {path}")));
+            return Err(ClientError::Url(text!("not an API path: {path}", path)));
         }
         self.url(path)
     }
@@ -349,9 +361,9 @@ impl Remote {
         let url = self
             .base
             .join(rel)
-            .map_err(|e| ClientError::Url(e.to_string()))?;
+            .map_err(|e| ClientError::Url(Text::raw(e)))?;
         if url.origin() != self.base.origin() || !url.path().starts_with(self.base.path()) {
-            return Err(ClientError::Url(format!("not an API path: {path}")));
+            return Err(ClientError::Url(text!("not an API path: {path}", path)));
         }
         Ok(url)
     }
@@ -401,7 +413,7 @@ impl Remote {
         if !resp.status().is_success() {
             return read(resp).await.map(Some);
         }
-        let failed = |e: std::io::Error| ClientError::Write(e.to_string());
+        let failed = ClientError::Write;
         while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
             out.write_all(&chunk).await.map_err(failed)?;
         }
@@ -456,7 +468,7 @@ impl Remote {
     fn call(&self, method: &str, path: &str) -> Result<reqwest::RequestBuilder, ClientError> {
         let url = self.api_url(path)?;
         let method = reqwest::Method::from_bytes(method.as_bytes())
-            .map_err(|_| ClientError::Url(format!("bad method {method}")))?;
+            .map_err(|_| ClientError::Url(text!("bad method {method}", method)))?;
         self.authorized(method, url)
     }
 
@@ -468,6 +480,9 @@ impl Remote {
         let mut req = self.http.request(method, url);
         if let Some(t) = &self.token {
             req = req.header(reqwest::header::AUTHORIZATION, t.header()?);
+        }
+        if let Some(l) = self.language() {
+            req = req.header(reqwest::header::ACCEPT_LANGUAGE, l.tag());
         }
         Ok(req)
     }
@@ -488,9 +503,9 @@ impl Remote {
         url.set_query((!query.is_empty()).then_some(query.as_str()));
         let ws_scheme = if url.scheme() == "https" { "wss" } else { "ws" };
         url.set_scheme(ws_scheme)
-            .map_err(|()| ClientError::Url("could not build the WebSocket URL".into()))?;
+            .map_err(|()| ClientError::Url(text!("could not build the WebSocket URL")))?;
         let io = self.connect_io().await?;
-        websocket_over(io, url.as_str(), self.token.as_ref()).await
+        websocket_over(io, url.as_str(), self.token.as_ref(), self.language()).await
     }
 
     /// A TCP connection to the server, wrapped in TLS for `https`.
@@ -498,7 +513,7 @@ impl Remote {
         let host = self
             .base
             .host_str()
-            .ok_or_else(|| ClientError::Url("no host".into()))?;
+            .ok_or_else(|| ClientError::Url(text!("no host")))?;
         // `host_str` keeps an IPv6 address's brackets; the resolver doesn't want them.
         let bare = host
             .trim_start_matches('[')
@@ -508,13 +523,13 @@ impl Remote {
             .base
             .as_str()
             .parse::<Uri>()
-            .map_err(|e| ClientError::Url(e.to_string()))?;
+            .map_err(|e| ClientError::Url(Text::raw(e)))?;
         let tcp = connect_tcp(HttpConnector::new(), uri).await?;
         if self.base.scheme() != "https" {
             return Ok(Box::new(tcp));
         }
         let name = ServerName::try_from(bare)
-            .map_err(|e| ClientError::Url(format!("bad server name: {e}")))?;
+            .map_err(|e| ClientError::Url(text!("bad server name"; e)))?;
         let tls = tokio_rustls::TlsConnector::from(self.tls.clone())
             .connect(name, tcp)
             .await
@@ -547,9 +562,9 @@ where
     // The connector's own timeout doesn't cover looking the name up.
     tokio::time::timeout(CONNECT_TIMEOUT, connecting)
         .await
-        .map_err(|_| ClientError::Connect("timed out connecting".into()))?
+        .map_err(|_| ClientError::Connect(text!("timed out connecting")))?
         .map(TokioIo::into_inner)
-        .map_err(|e| ClientError::Connect(describe(&e)))
+        .map_err(|e| ClientError::Connect(Text::of(&e)))
 }
 
 /// Run the WebSocket handshake for `url` over an existing connection. Exposed so an
@@ -558,13 +573,18 @@ pub async fn websocket_over(
     io: Box<dyn Io>,
     url: &str,
     token: Option<&Token>,
+    language: Option<Language>,
 ) -> Result<SyncSocket, ClientError> {
     use tokio_tungstenite::tungstenite::Error as WsError;
     let mut request = url
         .into_client_request()
-        .map_err(|e| ClientError::Url(e.to_string()))?;
+        .map_err(|e| ClientError::Url(Text::raw(e)))?;
     if let Some(t) = token {
         request.headers_mut().insert("authorization", t.header()?);
+    }
+    if let Some(l) = language {
+        let tag = HeaderValue::from_static(l.tag());
+        request.headers_mut().insert("accept-language", tag);
     }
     request
         .headers_mut()
@@ -579,7 +599,7 @@ pub async fn websocket_over(
                 .map(|b| String::from_utf8_lossy(b).into_owned())
                 .unwrap_or_default(),
         }),
-        Err(e) => Err(ClientError::WebSocket(describe(&e))),
+        Err(e) => Err(ClientError::WebSocket(Text::of(&e))),
     }
 }
 
@@ -590,7 +610,7 @@ pub struct Probe {
     /// failed before a certificate arrived).
     pub presented: Option<SpkiHash>,
     /// `Ok` when the trust setting accepted the server.
-    pub verdict: Result<(), String>,
+    pub verdict: Result<(), Text>,
 }
 
 /// Connect to a server's TLS port and report the key it presents and whether `trust`
@@ -615,7 +635,7 @@ pub async fn probe(base_url: &str, trust: &Trust) -> Result<Probe, ClientError> 
         Err(ClientError::Connect(e)) if recorder.seen.lock().expect("not poisoned").is_none() => {
             return Err(ClientError::Connect(e));
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(e.text()),
     };
     let presented = *recorder.seen.lock().expect("not poisoned");
     Ok(Probe { presented, verdict })

@@ -6,6 +6,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import { describeError } from "../auth/flow";
 import type { TorrentArchive } from "../api/generated/TorrentArchive";
@@ -36,7 +37,7 @@ export function UnpackFolder({ value, onChange, id, note }: { value: Unpack; onC
         <Trans>A full path on the server. Leave blank to unpack next to each archive. Either way, each archive gets a new folder named after it.</Trans>
         {note && <> {note}</>}
       </p>
-      {problem && <p className="error-text">{problem}</p>}
+      {problem && <p className="error-text">{said(problem)}</p>}
     </div>
   );
 }
@@ -126,7 +127,7 @@ function SettingEditor({ id, detail, onDone }: { id: string; detail: TorrentDeta
           <Trans>Cancel</Trans>
         </button>
       </span>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }
@@ -204,7 +205,7 @@ function UnpackNow({ id, archives, refetch }: { id: string; archives: readonly T
       <button type="submit" disabled={asked || archives.some(unpackBusy) || (needsPassword && password === "")}>
         {needsPassword ? <Trans>Unpack with this password</Trans> : <Trans>Unpack now</Trans>}
       </button>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </form>
   );
 }

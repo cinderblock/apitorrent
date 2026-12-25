@@ -225,10 +225,10 @@ async fn a_login_is_tried_once() {
     save(&m, A, false, 60);
 
     let e = m.pause(&[A], None).await.unwrap_err();
-    assert!(e.contains("asks for a login"), "{e}");
+    assert!(e.to_string().contains("asks for a login"), "{e}");
     let e = m.pause(&[A], Some(&login("wrong"))).await.unwrap_err();
-    assert!(e.contains("refused"), "{e}");
-    assert!(!e.contains("wrong"), "{e}");
+    assert!(e.to_string().contains("refused"), "{e}");
+    assert!(!e.to_string().contains("wrong"), "{e}");
     assert_eq!(fake.lock().unwrap().logins, 1);
     assert_eq!(fake.lock().unwrap().torrents[A], 6);
 
@@ -281,7 +281,7 @@ async fn a_refusal_says_what_to_do() {
         let m = listening(serve(shared(fake)).await);
         save(&m, A, false, 60);
         let e = m.pause(&[A], None).await.unwrap_err();
-        assert!(e.contains(want), "{status}: {e}");
+        assert!(e.to_string().contains(want), "{status}: {e}");
     }
 }
 
@@ -293,7 +293,7 @@ async fn another_transmission_is_not_believed() {
         m.pause(&[A], None).await.unwrap_err(),
         m.recheck(&[A]).await.unwrap_err(),
     ] {
-        assert!(e.contains("another Transmission"), "{e}");
+        assert!(e.to_string().contains("another Transmission"), "{e}");
     }
 }
 
@@ -308,7 +308,10 @@ async fn without_remote_access_its_files_answer() {
             m.pause(&[A], None).await.unwrap_err(),
             m.recheck(&[A]).await.unwrap_err(),
         ] {
-            assert!(e.contains("remote access") && e.contains("is off"), "{e}");
+            assert!(
+                e.to_string().contains("remote access") && e.to_string().contains("is off"),
+                "{e}"
+            );
         }
     }
     save(&m, A, true, 60);
@@ -345,7 +348,7 @@ async fn it_says_up_front_whether_it_can_be_asked() {
     assert_eq!(machine(&off, false).reach().await, ClientReach::NotRunning);
     assert!(matches!(
         machine(&off, true).reach().await,
-        ClientReach::Unreachable { message } if message.contains("is off")
+        ClientReach::Unreachable { message } if message.to_string().contains("is off")
     ));
     for (locked, want) in [(false, ClientReach::Ready), (true, ClientReach::NeedsLogin)] {
         let mut fake = Fake::new(true, &[]);

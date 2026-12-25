@@ -5,6 +5,7 @@
 //! older version, and only when an admin asks, unless [`UpdateSettings::auto_install`] is
 //! on.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -69,11 +70,11 @@ pub struct UpdateStatus {
     /// (forks, local builds) only report them.
     pub installs_enabled: bool,
     /// Why installs are off, when they are.
-    pub installs_disabled_reason: Option<String>,
+    pub installs_disabled_reason: Option<Text>,
     #[ts(type = "number | null")]
     pub checked_ms: Option<i64>,
     /// The last check's or install's failure, cleared by the next success.
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     pub phase: UpdatePhase,
     pub settings: UpdateSettings,
 }

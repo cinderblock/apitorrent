@@ -5,6 +5,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { ArchiveFile } from "../api/generated/ArchiveFile";
 import { describeCode, describeError } from "../auth/flow";
@@ -282,7 +283,7 @@ function Password({ torrentId, onSaved }: { torrentId: string; onSaved: () => vo
       <button type="submit" disabled={busy || password === ""}>
         <Trans>Open</Trans>
       </button>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </form>
   );
 }

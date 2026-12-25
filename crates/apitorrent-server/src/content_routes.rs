@@ -8,6 +8,7 @@
 //! What goes out here isn't BitTorrent traffic: it counts in no torrent's totals or ratio, and
 //! no speed limit holds it back. What a reader makes the torrent download counts as always.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::io;
 use std::ops::Range;
@@ -417,7 +418,7 @@ pub(crate) async fn send_file(
         Ok(Ok(f)) => f,
         Ok(Err(e)) => return refusal(&e),
         Err(_) => {
-            let message = "what is in the archive is still being read";
+            let message = text!("what is in the archive is still being read");
             let r = error(StatusCode::SERVICE_UNAVAILABLE, "archive_reading", message);
             return ([(header::RETRY_AFTER, "10")], r).into_response();
         }
@@ -576,7 +577,7 @@ pub(crate) fn busy() -> Response {
     let r = error(
         StatusCode::TOO_MANY_REQUESTS,
         "too_many_downloads",
-        "too many files are being downloaded or played at once",
+        text!("too many files are being downloaded or played at once"),
     );
     ([(header::RETRY_AFTER, "10")], r).into_response()
 }
@@ -605,7 +606,7 @@ impl Sending {
             return Ok(None);
         }
         if !self.access.holds().await {
-            return Err(io::Error::other("access was taken away"));
+            return Err(io::Error::other(text!("access was taken away")));
         }
         let bytes = if let Some(first) = self.first.take() {
             first
@@ -638,11 +639,11 @@ pub(crate) fn refusal(e: &ContentError) -> Response {
         ContentError::Cant(CantRead::Failed(why)) => {
             // The reason can name a path, which isn't for whoever has a link.
             tracing::warn!(error = %why, "a file could not be sent");
-            return error(NO, e.code(), "the torrent has an error").into_response();
+            return error(NO, e.code(), text!("the torrent has an error")).into_response();
         }
         _ => NO,
     };
-    let mut r = error(status, e.code(), &e.to_string()).into_response();
+    let mut r = error(status, e.code(), e.text()).into_response();
     if status == LATER {
         r.headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
@@ -769,18 +770,21 @@ pub(crate) async fn archive(
         Ok(c) => c,
         Err(e) => return refusal(&e),
     };
-    let bad = |code, message: &str| error(StatusCode::BAD_REQUEST, code, message).into_response();
+    let bad = |code, message: Text| error(StatusCode::BAD_REQUEST, code, message).into_response();
     let mut files = contents.files;
     if let Some(list) = &q.files {
         let Some(ranges) = numbers(list) else {
-            return bad("invalid_request", "expected file numbers, such as 0-9,12");
+            return bad(
+                "invalid_request",
+                text!("expected file numbers, such as 0-9,12"),
+            );
         };
         files.retain(|f| ranges.iter().any(|r| r.contains(&f.index)));
         if files.iter().any(|f| !f.finished) {
             return error(
                 StatusCode::CONFLICT,
                 "file_unfinished",
-                "some of these files aren't finished",
+                text!("some of these files aren't finished"),
             )
             .into_response();
         }
@@ -791,7 +795,7 @@ pub(crate) async fn archive(
         return error(
             StatusCode::CONFLICT,
             "nothing_finished",
-            "none of the files are finished",
+            text!("none of the files are finished"),
         )
         .into_response();
     }
@@ -848,7 +852,7 @@ fn beyond(length: u64) -> Response {
     let mut r = error(
         StatusCode::RANGE_NOT_SATISFIABLE,
         "bad_range",
-        "the file is shorter than that",
+        text!("the file is shorter than that"),
     )
     .into_response();
     let length = format!("bytes */{length}");

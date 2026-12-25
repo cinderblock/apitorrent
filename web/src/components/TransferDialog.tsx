@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { isRtl } from "../i18n/direction";
 import { api } from "../api/client";
 import type { HistoryRange } from "../api/generated/HistoryRange";
@@ -95,7 +96,7 @@ export function TransferDialog({
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {state ? (

@@ -2,6 +2,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { api, authApi } from "../api/client";
 import type { ApiTokenInfo } from "../api/generated/ApiTokenInfo";
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -158,7 +159,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
 
@@ -719,7 +720,7 @@ function BrowserSignInSection({ device }: { device: DeviceInfo | undefined }) {
           </Trans>
         </p>
       )}
-      {message && <p className={message.ok ? "ok-text" : "error-text"}>{message.text}</p>}
+      {message && <p className={message.ok ? "ok-text" : "error-text"}>{said(message.text)}</p>}
     </section>
   );
 }

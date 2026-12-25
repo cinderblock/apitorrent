@@ -10,6 +10,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { Settings } from "../api/generated/Settings";
@@ -453,7 +454,7 @@ function SectionBody({
     default:
       break;
   }
-  if (loadError) return <p className="error-text">{loadError}</p>;
+  if (loadError) return <p className="error-text">{said(loadError)}</p>;
   if (!draft || !saved) return <p className="muted"><Trans>Loading…</Trans></p>;
   const props: DraftProps = { draft, saved, update, serverAdmin, reload };
   // A disabled fieldset makes every control read-only for those who can't change them.

@@ -10,6 +10,7 @@
 //! Nothing is written here, so unlike unpacking (see [`crate::contents`]) an entry that isn't
 //! fit to be shown is left out, and the rest of the archive is still good.
 
+use apitorrent_text::text;
 use std::collections::HashSet;
 use std::io;
 use std::ops::Range;
@@ -183,9 +184,9 @@ impl Catalog {
             return Ok(());
         };
         if self.files.len() >= limits.entries {
-            return Err(Error::Refused(format!(
-                "there are more than {} files in the archive",
-                limits.entries
+            return Err(Error::Refused(text!(
+                "there are more than {entries} files in the archive",
+                entries = limits.entries
             )));
         }
         self.seen.insert(path.clone());
@@ -212,7 +213,7 @@ impl Catalog {
     /// Open file `i` for reading. Reads a header at most.
     pub fn open(&self, i: usize, parts: &Arc<dyn Parts>) -> Result<Opened, Error> {
         let file = self.files.get(i).filter(|f| !f.pending);
-        let file = file.ok_or_else(|| Error::Unsupported("the file isn't known yet".to_owned()))?;
+        let file = file.ok_or_else(|| Error::Unsupported(text!("the file isn't known yet")))?;
         if file.encrypted && self.password.is_none() {
             return Err(Error::PasswordNeeded);
         }
@@ -258,9 +259,9 @@ impl Catalog {
             return Err(Error::PasswordNeeded);
         }
         if file.memory > limits.dictionary {
-            return Err(Error::Unsupported(
-                "it needs too much memory to unpack".to_owned(),
-            ));
+            return Err(Error::Unsupported(text!(
+                "it needs too much memory to unpack"
+            )));
         }
         self.decode_with(i, self.password.as_deref(), parts, limits, take)
     }
@@ -282,9 +283,9 @@ impl Catalog {
                 let archive = self.sevenzip.as_ref().expect("set with its files");
                 sevenzip::place::decode(archive, *index, parts, password, limits, take)
             }
-            Place::Plain | Place::Nowhere => Err(Error::Unsupported(
-                "this kind of file can't be unpacked".to_owned(),
-            )),
+            Place::Plain | Place::Nowhere => Err(Error::Unsupported(text!(
+                "this kind of file can't be unpacked"
+            ))),
         }
     }
 

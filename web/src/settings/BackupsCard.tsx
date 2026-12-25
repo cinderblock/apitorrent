@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, authApi, backupApi, backupPath, backupUploadPath } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { BackupFile } from "../api/generated/BackupFile";
@@ -182,7 +183,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           onSave={(name) => void act(async () => void (await desktop.saveBackup(backupPath(name))))}
           onDelete={(name) => void act(() => backupApi.remove(name))}
         />
-        {error && !(opened && !restoring) && <p className="error-text">{error}</p>}
+        {error && !(opened && !restoring) && <p className="error-text">{said(error)}</p>}
       </SettingCard>
       {opened && !opened.preview && !restoring && (
         <UnlockView
@@ -322,7 +323,7 @@ export function BackupList({
             onCancel={() => setChoosing(false)}
           />
         )}
-        {now?.error && <p className="error-text">{now.error}</p>}
+        {now?.error && <p className="error-text">{said(now.error)}</p>}
       </div>
       {now && !now.error && !now.making && now.files.length === 0 && (
         <Empty>

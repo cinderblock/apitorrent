@@ -1,6 +1,7 @@
 //! Keeping torrent traffic on chosen network interfaces: the setting, how each interface is
 //! doing, and the interfaces there are.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -113,7 +114,7 @@ pub struct NetworkStatus {
     /// and only trackers and peers given by address are reached.
     pub dns: Vec<String>,
     /// Why the peer port can't be opened although the interface is up.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     pub peer_port: u16,
     /// The router's port forwards on it; null when port forwarding is off.
     pub port_forward: Option<PortForwardStatus>,
@@ -252,7 +253,7 @@ pub struct RouteProblem {
     pub at: u32,
     pub why: RouteProblemKind,
     /// More about it, in English.
-    pub detail: Option<String>,
+    pub detail: Option<Text>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -305,7 +306,7 @@ pub struct WebNetwork {
     /// The addresses it listens on now.
     pub listening: Vec<String>,
     /// Addresses it can't listen on, and why. It keeps trying.
-    pub problems: Vec<String>,
+    pub problems: Vec<Text>,
     /// A change that hasn't been confirmed; `interfaces` already has it.
     pub trial: Option<WebTrial>,
 }

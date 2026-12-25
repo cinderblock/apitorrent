@@ -1,5 +1,6 @@
 //! End-to-end transfers between real sessions over loopback TCP.
 
+use apitorrent_text::Text;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -2574,7 +2575,7 @@ async fn a_stop_keeps_the_blocks_of_a_piece_in_progress() {
 async fn peers_added_by_hand_say_what_stops_them() {
     use apitorrent_engine::ByHand;
     use apitorrent_engine::ban::Blocked;
-    async fn end(answer: ByHand) -> Result<(), String> {
+    async fn end(answer: ByHand) -> Result<(), Text> {
         let ByHand::Dialing(end) = answer else {
             panic!("not dialed: {answer:?}");
         };

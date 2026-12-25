@@ -1,6 +1,7 @@
 //! Name lookups through the interface. The system's resolver may ask over any interface,
 //! so a bound [`Net`] never uses it.
 
+use apitorrent_text::text;
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -97,7 +98,10 @@ impl LinkResolver {
         if servers.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("no DNS server to ask through {}", link.interface),
+                text!(
+                    "no DNS server to ask through {interface}",
+                    interface = link.interface
+                ),
             ));
         }
         let mut opts = ResolverOpts::default();
@@ -127,7 +131,7 @@ impl LinkResolver {
             .0
             .lookup_ip(name)
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::NotFound, format!("{host}: {e}")))?;
+            .map_err(|e| io::Error::new(io::ErrorKind::NotFound, text!("{host}", host; e)))?;
         let mut ips: Vec<IpAddr> = found.iter().collect();
         ips.sort_by_key(IpAddr::is_ipv6);
         Ok(ips)

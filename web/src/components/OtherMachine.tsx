@@ -6,6 +6,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { ClientInstall } from "../api/generated/ClientInstall";
 import type { ConnectMachineAnswer } from "../api/generated/ConnectMachineAnswer";
@@ -71,7 +72,7 @@ export function OtherMachine() {
       {moves.map((m) => (
         <MoveCard key={m.id} slug={slug} move={m} onChange={load} onConnected={renew} />
       ))}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {connection ? (
         <>
           {(shown.length > 0 || readable.length === 0) && <p>
@@ -204,14 +205,14 @@ export function SignIn({ slug, known, onConnected, onCancel }: { slug: string | 
           {unknown.kind === "newHost" ? (
             <p><Trans>Is this the right machine? Its server fingerprint is:</Trans></p>
           ) : (
-            <p className="error-text">{unknown.message}</p>
+            <p className="error-text">{said(unknown.message)}</p>
           )}
           <p><code>{unknown.fingerprint}</code></p>
           <p className="hint"><Trans>Your provider may list it. On that machine, this command shows it:</Trans> <code>{SHOW_KEY}</code></p>
         </div>
       )}
-      {(answer?.kind === "refused" || answer?.kind === "unreachable") && <p className="error-text">{answer.message}</p>}
-      {error && <p className="error-text">{error}</p>}
+      {(answer?.kind === "refused" || answer?.kind === "unreachable") && <p className="error-text">{said(answer.message)}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       <div className="actions">
         <button type="button" onClick={onCancel}><Trans>Cancel</Trans></button>
         {unknown ? (
@@ -270,7 +271,7 @@ function ThereCard({ slug, install: f, connection, busy: moving, onStart }: { sl
     return (
       <section className="found-card">
         {head}
-        {error ? <p className="error-text">{error}</p> : <p className="muted"><Trans>Looking at its torrents…</Trans></p>}
+        {error ? <p className="error-text">{said(error)}</p> : <p className="muted"><Trans>Looking at its torrents…</Trans></p>}
         {error && <div className="actions"><button type="button" onClick={() => setLooks((n) => n + 1)}><Trans>Try again</Trans></button></div>}
       </section>
     );
@@ -386,7 +387,7 @@ function ThereCard({ slug, install: f, connection, busy: moving, onStart }: { sl
         </div>
       )}
       {running > 0 && <ClientLoginFields client={f.client} reach={preview.reach} draft={login} setDraft={setLogin} />}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {can.length > 0 && (
         <div className="actions">
           {blocked && <button type="button" onClick={() => setLooks((n) => n + 1)}><Trans>Check again</Trans></button>}
@@ -486,7 +487,7 @@ export function MoveCard({ slug, move: m, onChange, onConnected }: { slug: strin
           </div>
         </div>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {!signIn && !clearing && (
         <div className="actions">
           {running ? (

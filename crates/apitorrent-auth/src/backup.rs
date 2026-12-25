@@ -5,6 +5,7 @@
 //! - Adding never changes who is here. A backup may come from anywhere, so everything in it is
 //!   checked, and the caller makes sure that a server admin who signed in recently asks for it.
 
+use apitorrent_text::text;
 use std::collections::HashMap;
 
 use rusqlite::params;
@@ -77,20 +78,22 @@ struct Checked {
 }
 
 fn check(u: &SavedUser) -> Result<Checked> {
-    let invalid = |why: &str| AuthError::InvalidRequest(why.to_owned());
-    let id = Uuid::parse_str(&u.id).map_err(|_| invalid("their id isn't one"))?;
+    let invalid = AuthError::InvalidRequest;
+    let id = Uuid::parse_str(&u.id).map_err(|_| invalid(text!("their id isn't one")))?;
     if let Some(hash) = &u.password_hash
         && !password::acceptable(hash)
     {
-        return Err(invalid("their password can't be checked by this version"));
+        return Err(invalid(text!(
+            "their password can't be checked by this version"
+        )));
     }
     let passkeys = u
         .passkeys
         .iter()
         .map(|p| {
             let key = serde_json::from_value(p.passkey.clone())
-                .map_err(|_| invalid("one of their passkeys can't be read"))?;
-            let name = clean_label(&p.name, "passkey names")?;
+                .map_err(|_| invalid(text!("one of their passkeys can't be read")))?;
+            let name = clean_label(&p.name)?;
             Ok((SavedPasskey { name, ..p.clone() }, key))
         })
         .collect::<Result<_>>()?;
@@ -98,7 +101,7 @@ fn check(u: &SavedUser) -> Result<Checked> {
         user: UserRow {
             id: id.to_string(),
             name: normalize_username(&u.name)?,
-            display_name: clean_label(&u.display_name, "display names")?,
+            display_name: clean_label(&u.display_name)?,
             role: u.role,
             password_hash: u.password_hash.clone(),
             disabled: u.disabled,
@@ -149,7 +152,7 @@ impl Auth {
     pub fn preview_saved_user(&self, u: &SavedUser) -> Result<RestoreUser> {
         let (here, problem) = match check(u) {
             Ok(c) => (self.saved_user_is_here(&c.user)?, None),
-            Err(e) => (false, Some(e.to_string())),
+            Err(e) => (false, Some(e.text())),
         };
         Ok(RestoreUser {
             name: u.name.clone(),
@@ -210,9 +213,9 @@ impl Auth {
             };
             match store::insert_passkey(&tx, &row, key.cred_id().as_ref()) {
                 Err(e) if is_constraint(&e) => {
-                    return Err(AuthError::Conflict(
-                        "one of their passkeys is someone else's here".into(),
-                    ));
+                    return Err(AuthError::Conflict(text!(
+                        "one of their passkeys is someone else's here"
+                    )));
                 }
                 other => other?,
             }

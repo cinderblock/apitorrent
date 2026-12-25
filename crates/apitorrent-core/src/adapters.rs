@@ -111,7 +111,7 @@ impl Core {
                 continue;
             }
             let host = || crate::client_import::tracker_host(&t.url).unwrap_or_default();
-            let Some(message) = t.error.as_deref() else {
+            let Some(message) = t.error.as_ref().map(ToString::to_string) else {
                 if t.peers.is_some() {
                     return Known::Yes;
                 }
@@ -125,14 +125,14 @@ impl Core {
                         torrent: key.id.clone(),
                         name: name.to_owned(),
                         tracker: t.url.clone(),
-                        message: message.to_owned(),
+                        message: message.clone(),
                     })
                     .await
                     .unwrap_or(false),
-                None => library::is_unregistered(message),
+                None => library::is_unregistered(&message),
             };
             if unknown {
-                gone.get_or_insert_with(|| (host(), message.to_owned()));
+                gone.get_or_insert_with(|| (host(), message.clone()));
             } else {
                 silent.get_or_insert_with(host);
             }
@@ -216,7 +216,7 @@ pub(crate) async fn retire_superseded(core: &Core) {
         // `Some(covering tracker)` once a tracker says the torrent is gone.
         let mut gone: Option<Option<String>> = None;
         for t in c.handle.trackers_of(Some(c.id.engine())).await {
-            let Some(message) = t.error.as_deref() else {
+            let Some(message) = t.error.as_ref().map(ToString::to_string) else {
                 continue;
             };
             let covering = adapters.filter(|a| a.covers(&t.url));
@@ -226,13 +226,13 @@ pub(crate) async fn retire_superseded(core: &Core) {
                         torrent: c.id.id.clone(),
                         name: c.name.clone(),
                         tracker: t.url.clone(),
-                        message: message.to_owned(),
+                        message: message.clone(),
                     })
                     .await
                     // An adapter that fails to answer doesn't retire anything.
                     .unwrap_or(false),
                 // Built-in patterns only decide retirements, never lookups.
-                None => c.link != Link::None && library::is_unregistered(message),
+                None => c.link != Link::None && library::is_unregistered(&message),
             };
             if verdict {
                 gone = Some(covering.is_some().then(|| t.url.clone()));

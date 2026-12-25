@@ -5,6 +5,7 @@
 //! DB-IP where the countries show). A new one comes out each month. It is downloaded only
 //! while someone looks at peers, and held in memory (some 8 MB) only until ten minutes after.
 
+use apitorrent_text::{Text, text};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -46,7 +47,7 @@ struct State {
     used: Option<Instant>,
     retry: Option<Instant>,
     downloading: bool,
-    error: Option<String>,
+    error: Option<Text>,
 }
 
 impl State {
@@ -54,7 +55,7 @@ impl State {
         self.retry.is_none_or(|at| Instant::now() >= at)
     }
 
-    fn failed(&mut self, error: String, retry: Duration) {
+    fn failed(&mut self, error: Text, retry: Duration) {
         tracing::warn!(%error, "peers' countries can't be looked up");
         self.error = Some(error);
         self.retry = Some(Instant::now() + retry);
@@ -84,10 +85,10 @@ impl std::fmt::Debug for Countries {
 }
 
 impl Countries {
-    fn new(bytes: Vec<u8>) -> Result<Self, String> {
+    fn new(bytes: Vec<u8>) -> Result<Self, Text> {
         Reader::from_source(bytes)
             .map(Self)
-            .map_err(|e| format!("the file isn't a MaxMind database: {e}"))
+            .map_err(|e| text!("the file isn't a MaxMind database"; e))
     }
 
     /// The two-letter code of the country an address is in.
@@ -110,10 +111,12 @@ impl Countries {
     }
 }
 
-pub(crate) fn validate(s: &PeerCountriesSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &PeerCountriesSettings) -> Result<(), Text> {
     let file = s.file.trim();
     if s.enabled && !file.is_empty() && !Path::new(file).is_absolute() {
-        return Err("the file with countries must be a full path on the server".into());
+        return Err(text!(
+            "the file with countries must be a full path on the server"
+        ));
     }
     Ok(())
 }
@@ -151,15 +154,15 @@ fn months(now_ms: i64) -> [String; 2] {
     [today, before].map(|d| format!("{:04}-{:02}", d.year(), d.month()))
 }
 
-fn read(path: &Path) -> Result<Countries, String> {
+fn read(path: &Path) -> Result<Countries, Text> {
     Countries::new(crate::blocklist::read_file(path)?)
 }
 
 /// Unpack a downloaded database, look whether it works, and put it in place of older ones.
-fn install(packed: Vec<u8>, dir: &Path, month: &str) -> Result<PathBuf, String> {
+fn install(packed: Vec<u8>, dir: &Path, month: &str) -> Result<PathBuf, Text> {
     let bytes = crate::blocklist::unpack(packed)?;
     Countries::new(bytes.clone())?;
-    let keep = |e: std::io::Error| format!("the download couldn't be saved: {e}");
+    let keep = |e: std::io::Error| text!("the download couldn't be saved"; e);
     std::fs::create_dir_all(dir).map_err(keep)?;
     let old = downloaded(dir);
     let path = dir.join(format!("{NAME}{month}.mmdb"));
@@ -355,7 +358,7 @@ impl Core {
         }
     }
 
-    async fn download_countries(&self, dir: &Path, month: &str) -> Result<PathBuf, String> {
+    async fn download_countries(&self, dir: &Path, month: &str) -> Result<PathBuf, Text> {
         let url = format!("{DOWNLOADS}/{NAME}{month}.mmdb.gz");
         let packed = crate::blocklist::fetch(&self.net(), &url, self.tracker_proxy()).await?;
         let (dir, month) = (dir.to_owned(), month.to_owned());

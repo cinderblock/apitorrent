@@ -8,11 +8,12 @@
 //! same one is known from its `ETag` or `Last-Modified` (`If-Range`), and from its size. A
 //! server that gives neither is asked for the last bytes again, and they are compared.
 
+use apitorrent_text::{Text, text};
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use apitorrent_tracker::guarded::{Answer, OpenError, Opened, PublicFetch, describe};
+use apitorrent_tracker::guarded::{Answer, OpenError, Opened, PublicFetch};
 use apitorrent_tracker::reqwest::header::{
     ACCEPT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderMap, HeaderValue,
     IF_RANGE, LAST_MODIFIED, RANGE, RETRY_AFTER,
@@ -94,13 +95,13 @@ impl First {
     }
 
     /// Read all of it into memory, up to `max` bytes. The error is worded for the user.
-    pub async fn read(self, max: usize) -> Result<Vec<u8>, String> {
+    pub async fn read(self, max: usize) -> Result<Vec<u8>, Text> {
         let Self {
             answer,
             head: mut out,
             ended,
         } = self;
-        let over = || format!("the download is over the limit of {max} bytes");
+        let over = || text!("the download is over the limit of {max} bytes", max);
         if ended {
             return if out.len() > max {
                 Err(over())
@@ -113,7 +114,7 @@ impl First {
             while let Some(chunk) = response
                 .chunk()
                 .await
-                .map_err(|e| describe(&e.without_url()))?
+                .map_err(|e| Text::of(&e.without_url()))?
             {
                 if out.len() + chunk.len() > max {
                     return Err(over());
@@ -130,21 +131,26 @@ impl First {
 #[derive(Debug)]
 enum Failed {
     /// Trying again may help, after this long if the server said so.
-    ForNow(String, Option<Duration>),
+    ForNow(Text, Option<Duration>),
     /// It won't.
     ForGood(Stopped),
     /// The file has to be fetched from the start.
-    StartOver(&'static str),
+    StartOver(Text),
 }
 
 impl From<std::io::Error> for Failed {
     fn from(e: std::io::Error) -> Self {
-        Self::ForGood(Stopped::Disk(e.to_string()))
+        Self::ForGood(Stopped::Disk(Text::from(e)))
     }
 }
 
-const NO_RANGES: &str = "the server can't send the rest of a file, only all of it";
-const CHANGED: &str = "the file on the server changed";
+fn no_ranges() -> Text {
+    text!("the server can't send the rest of a file, only all of it")
+}
+
+fn changed_there() -> Text {
+    text!("the file on the server changed")
+}
 
 impl Http {
     /// Through `fetch`, whose timeout must leave time for a whole file.
@@ -181,7 +187,7 @@ impl Http {
         };
         let opened = tokio::time::timeout(self.waits.answer, self.fetch.open(url.clone(), headers))
             .await
-            .map_err(|_| Failed::ForNow("the server didn't answer in time".into(), None))?;
+            .map_err(|_| Failed::ForNow(text!("the server didn't answer in time"), None))?;
         match opened {
             Ok(opened) => Ok(opened),
             Err(OpenError::Refused(e)) => Err(Failed::ForGood(Stopped::Refused(e))),
@@ -211,9 +217,9 @@ impl Http {
         let line = answer.line.clone();
         let next = line.hold(answer.response.chunk());
         match tokio::time::timeout(self.waits.idle, next).await {
-            Err(_) => Err(Failed::ForNow("the server stopped sending".into(), None)),
+            Err(_) => Err(Failed::ForNow(text!("the server stopped sending"), None)),
             Ok(Err(changed)) => Err(Failed::ForNow(changed, None)),
-            Ok(Ok(Err(e))) => Err(Failed::ForNow(describe(&e.without_url()), None)),
+            Ok(Ok(Err(e))) => Err(Failed::ForNow(Text::of(&e.without_url()), None)),
             Ok(Ok(Ok(chunk))) => Ok(chunk.map(Vec::from)),
         }
     }
@@ -225,7 +231,7 @@ impl Failed {
         match self {
             Self::ForGood(s) => s,
             Self::ForNow(e, _) => Stopped::Refused(e),
-            Self::StartOver(e) => Stopped::Refused(e.into()),
+            Self::StartOver(e) => Stopped::Refused(e),
         }
     }
 }
@@ -236,7 +242,10 @@ fn check_status(response: &Response) -> Result<(), Failed> {
     if status.is_success() {
         return Ok(());
     }
-    let said = format!("the server answered HTTP {status}");
+    let said = text!(
+        "the server answered HTTP {status}",
+        status = status.to_string()
+    );
     Err(match status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             Failed::ForGood(Stopped::NeedsLogin(said))
@@ -346,7 +355,7 @@ impl Link {
 
     async fn get(&self, work: &Work) -> Result<Ended, Stopped> {
         let progress = &*work.progress;
-        let disk = |e: std::io::Error| Stopped::Disk(e.to_string());
+        let disk = |e: std::io::Error| Stopped::Disk(Text::from(e));
         let mut part = Part::open(&work.part, progress.saved().written)
             .await
             .map_err(disk)?;
@@ -372,7 +381,7 @@ impl Link {
     /// Try until all of it is here, or until trying again won't help.
     async fn tries(&self, work: &Work, part: &mut Part) -> Result<(), Stopped> {
         let progress = &*work.progress;
-        let disk = |e: std::io::Error| Stopped::Disk(e.to_string());
+        let disk = |e: std::io::Error| Stopped::Disk(Text::from(e));
         let (shortest, longest) = self.http.waits.backoff;
         let mut backoff = shortest;
         // The furthest it has been. Only getting further makes the next wait short again: a
@@ -384,11 +393,13 @@ impl Link {
                 Ok(()) => return Ok(()),
                 Err(Failed::ForGood(stopped)) => return Err(stopped),
                 Err(Failed::StartOver(why)) => {
-                    start_over(progress, part, why).await.map_err(disk)?;
+                    start_over(progress, part, why.clone())
+                        .await
+                        .map_err(disk)?;
                     if !std::mem::replace(&mut started_over, true) {
                         continue;
                     }
-                    (why.to_owned(), None)
+                    (why, None)
                 }
                 Err(Failed::ForNow(why, wait)) => (why, wait),
             };
@@ -457,7 +468,7 @@ impl Link {
                     progress.change(|n| n.saved.total = whole);
                     Ok(())
                 } else {
-                    Err(Failed::StartOver(CHANGED))
+                    Err(Failed::StartOver(changed_there()))
                 };
             }
             // All of it, because it changed, or because this server knows no ranges. The
@@ -468,27 +479,31 @@ impl Link {
                 if first.is_web_page() && !self.web_page {
                     return Err(Failed::ForGood(Stopped::WebPage));
                 }
-                let why = if had_ranges { CHANGED } else { NO_RANGES };
+                let why = if had_ranges {
+                    changed_there()
+                } else {
+                    no_ranges()
+                };
                 start_over(progress, part, why).await?;
                 return self.whole(first, work, part).await;
             }
         }
         let headers = answer.response.headers();
         let Some((start, total)) = content_range(headers) else {
-            return Err(Failed::StartOver(NO_RANGES));
+            return Err(Failed::StartOver(no_ranges()));
         };
         let same = |old: Option<&String>, name| {
             let new = text(headers, name);
             old.is_none() || new.is_none() || old.map(String::as_str) == new
         };
         if start != from {
-            return Err(Failed::StartOver(NO_RANGES));
+            return Err(Failed::StartOver(no_ranges()));
         }
         if (saved.total.is_some() && total.is_some() && saved.total != total)
             || !same(saved.etag.as_ref(), &ETAG)
             || !same(saved.last_modified.as_ref(), &LAST_MODIFIED)
         {
-            return Err(Failed::StartOver(CHANGED));
+            return Err(Failed::StartOver(changed_there()));
         }
         if total.is_some() {
             progress.change(|n| n.saved.total = total);
@@ -540,7 +555,7 @@ impl Link {
         while let Some(chunk) = self.http.chunk(&mut answer).await? {
             let known = again.len().min(chunk.len());
             if chunk[..known] != again[..known] {
-                return Err(Failed::StartOver(CHANGED));
+                return Err(Failed::StartOver(changed_there()));
             }
             again = &again[known..];
             if known > 0 {
@@ -564,7 +579,7 @@ impl Link {
         if let Some(total) = work.progress.total()
             && part.len() + data.len() as u64 > total
         {
-            return Err(Failed::StartOver(CHANGED));
+            return Err(Failed::StartOver(changed_there()));
         }
         part.write(data).await?;
         work.progress.set_here(part.len());
@@ -588,14 +603,14 @@ impl Link {
         let path = work.part.clone();
         let right = tokio::task::spawn_blocking(move || checksum.matches(&path))
             .await
-            .map_err(|e| Stopped::Disk(e.to_string()))?
-            .map_err(|e| Stopped::Disk(e.to_string()))?;
+            .map_err(|e| Stopped::Disk(Text::raw(e)))?
+            .map_err(|e| Stopped::Disk(Text::from(e)))?;
         if right {
             Ok(())
         } else {
-            Err(Stopped::Checksum(
-                "the file doesn't have the checksum it should have".into(),
-            ))
+            Err(Stopped::Checksum(text!(
+                "the file doesn't have the checksum it should have"
+            )))
         }
     }
 }
@@ -620,11 +635,7 @@ impl Saved {
 }
 
 /// Forget what is here.
-async fn start_over(
-    progress: &Progress,
-    part: &mut Part,
-    why: &'static str,
-) -> std::io::Result<()> {
+async fn start_over(progress: &Progress, part: &mut Part, why: Text) -> std::io::Result<()> {
     part.cut(0).await?;
     progress.set_here(0);
     progress.change(|n| {
@@ -635,16 +646,16 @@ async fn start_over(
 }
 
 fn not_a_file() -> Failed {
-    Failed::ForGood(Stopped::Refused(
-        "the link leads to a magnet link now, not to a file".into(),
-    ))
+    Failed::ForGood(Stopped::Refused(text!(
+        "the link leads to a magnet link now, not to a file"
+    )))
 }
 
 /// At the end of an answer: whether that was the end of the file.
 fn complete(progress: &Progress, part: &Part) -> Result<(), Failed> {
     match progress.total() {
         Some(total) if part.len() < total => Err(Failed::ForNow(
-            "the connection ended before the file did".into(),
+            text!("the connection ended before the file did"),
             None,
         )),
         Some(_) => Ok(()),

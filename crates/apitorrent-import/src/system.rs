@@ -15,6 +15,7 @@
 //! Nothing here writes anything, starts anything or talks to a client. What is particular to
 //! one client is behind [`Client`].
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -221,7 +222,7 @@ pub trait Client {
 
 /// An installation at `dir` about which nothing is known yet.
 #[must_use]
-pub fn blank(files: &Files, client: ClientKind, dir: &Path, problem: Option<String>) -> Found {
+pub fn blank(files: &Files, client: ClientKind, dir: &Path, problem: Option<Text>) -> Found {
     Found {
         client,
         config_dir: files.canonical(dir),
@@ -236,14 +237,20 @@ pub fn blank(files: &Files, client: ClientKind, dir: &Path, problem: Option<Stri
 
 /// Why an installation that belongs to another user can't be read.
 #[must_use]
-pub fn unreadable(client: ClientKind) -> String {
-    format!("apitorrent can't read it: run apitorrent as the user {client} runs as")
+pub fn unreadable(client: ClientKind) -> Text {
+    text!(
+        "apitorrent can't read it: run apitorrent as the user {client} runs as",
+        client
+    )
 }
 
 /// [`unreadable`], for a client on a machine apitorrent signs in to.
 #[must_use]
-pub fn unreadable_there(client: ClientKind) -> String {
-    format!("this account can't read it: sign in as the user {client} runs as")
+pub fn unreadable_there(client: ClientKind) -> Text {
+    text!(
+        "this account can't read it: sign in as the user {client} runs as",
+        client
+    )
 }
 
 /// A path on this machine with links resolved, or as it is when it can't be reached.

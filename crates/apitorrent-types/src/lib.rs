@@ -7,6 +7,7 @@
 //! JSON field names are camelCase. Byte counts and rates are plain numbers (bytes and
 //! bytes per second); timestamps are milliseconds since the Unix epoch.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -108,7 +109,7 @@ pub struct AddedPeer {
     pub address: String,
     pub outcome: AddPeerOutcome,
     /// For `failed`, what went wrong, in English.
-    pub detail: Option<String>,
+    pub detail: Option<Text>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -220,7 +221,7 @@ pub struct TorrentSummary {
     /// there waits. Daemons from before this don't send it.
     #[serde(default)]
     pub network: i2p::TorrentNetwork,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// Why an SSL torrent can't connect to its peers, which `error` says in English. While it
     /// should run, its state is `error`. Daemons from before SSL torrents don't send it.
     #[serde(default)]
@@ -314,7 +315,7 @@ pub struct TorrentFile {
     pub unfinished_path: Option<String>,
     /// Why moving it failed, the last time it was tried.
     #[serde(default)]
-    pub move_error: Option<String>,
+    pub move_error: Option<Text>,
     /// The pattern of [`Settings::skip_files`] that skipped it, while it is skipped.
     #[serde(default)]
     pub skipped_by: Option<String>,
@@ -518,7 +519,7 @@ pub struct TrackerInfo {
     pub peers: Option<u32>,
     pub seeders: Option<u32>,
     pub leechers: Option<u32>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub warning: Option<String>,
     /// What's wrong with the tracker's responses that apitorrent works around.
     pub notes: Vec<TrackerNote>,
@@ -1074,7 +1075,7 @@ pub struct PortForwardStatus {
     pub method: Option<String>,
     pub external_ip: Option<String>,
     /// Why there are none, after the last attempt.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// Whether peers on the internet can connect to us, judged from what has happened: an
@@ -1204,7 +1205,7 @@ pub struct InterfacePortCheck {
 #[ts(export)]
 pub struct PortCheckAnswer {
     pub open: Option<bool>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// Message stream encryption (MSE) for peer connections. It hides BitTorrent traffic from
@@ -1686,7 +1687,7 @@ pub struct FilePriority {
 pub struct ApiError {
     /// Stable, machine-readable: `not_found`, `invalid_torrent`, `duplicate`, …
     pub code: String,
-    pub message: String,
+    pub message: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -1744,7 +1745,7 @@ pub struct LocatorCheck {
     /// The URL served this root's marker.
     pub verified: bool,
     /// What happened, to show the admin.
-    pub message: String,
+    pub message: Text,
 }
 
 /// The contents of `.apitorrent-root`, the marker file at the top of every storage root.
@@ -1862,6 +1863,12 @@ impl ClientKind {
 impl std::fmt::Display for ClientKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.name())
+    }
+}
+
+impl apitorrent_text::ToValue for ClientKind {
+    fn to_value(&self) -> apitorrent_text::Value {
+        self.name().to_value()
     }
 }
 
@@ -2125,7 +2132,7 @@ pub struct ImportSettingsView {
     pub encryption: EncryptionPolicy,
     /// How its encryption maps, when it isn't one to one (incoming and outgoing set
     /// differently, say).
-    pub encryption_note: Option<String>,
+    pub encryption_note: Option<Text>,
     /// DHT, local peer discovery, UPnP and NAT-PMP, as it has them.
     pub discovery: DiscoverySettings,
     /// The settings changed from the client's defaults.
@@ -2199,11 +2206,11 @@ pub struct ImportPreview {
     pub download_location: Option<String>,
     /// A space slug made from the config directory's name, for a new space.
     pub suggested_slug: String,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
     /// The client's own settings, which the import can take.
     pub settings: ImportSettingsView,
     /// Label and client-wide options that don't carry over, in plain words.
-    pub label_options: Vec<String>,
+    pub label_options: Vec<Text>,
     /// Whether its torrents can be stopped there now, for them to start here.
     pub reach: ClientReach,
 }
@@ -2238,11 +2245,11 @@ pub struct ImportPreviewTorrent {
     /// The space already has it; importing leaves it alone.
     pub present: bool,
     /// Why it can't be imported (outside the space's storage roots, unreadable).
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// What is wrong with the files the client says it has, when apitorrent can't find or
     /// read them: started here, it would download them again.
     #[serde(default)]
-    pub files_problem: Option<String>,
+    pub files_problem: Option<Text>,
     /// A private torrent (its trackers may allow only known clients).
     pub private: bool,
     /// Its own speed and connection limits (zero / null: none).
@@ -2280,7 +2287,7 @@ pub struct ImportPreviewTorrent {
     #[serde(default)]
     pub super_seed: bool,
     /// Options set there that don't carry over, in plain words.
-    pub not_carried: Vec<String>,
+    pub not_carried: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -2302,7 +2309,7 @@ pub struct ImportReport {
     pub not_selected: u32,
     pub skipped: Vec<ImportSkip>,
     /// Problems that didn't stop the import.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
     /// How moving them over went, when the request asked for that (`takeOver`).
     #[serde(default)]
     pub take_over: Option<TakeOverReport>,
@@ -2313,7 +2320,7 @@ pub struct ImportReport {
 #[ts(export)]
 pub struct ImportSkip {
     pub name: String,
-    pub reason: String,
+    pub reason: Text,
 }
 
 /// Why an address is banned.
@@ -2489,7 +2496,7 @@ pub enum ClientReach {
     NeedsLogin,
     /// It runs and can't be asked, and why.
     Unreachable {
-        message: String,
+        message: Text,
     },
 }
 
@@ -2513,7 +2520,7 @@ pub struct ClientInstall {
     /// `None` when it couldn't be read.
     pub torrents: Option<u32>,
     /// Why it can't be imported from, if it can't.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// Its torrents already imported into this space.
     pub imported_here: u32,
     /// And into other spaces.
@@ -2605,7 +2612,7 @@ pub enum JobKind {
 #[ts(export)]
 pub struct JobProgress {
     /// What it is doing now, in a few words ("Reading Deluge's state").
-    pub phase: String,
+    pub phase: Text,
     /// Steps done of `total`, across the whole job.
     #[ts(type = "number")]
     pub done: u64,
@@ -2645,6 +2652,6 @@ pub enum JobOutcome {
     Cancelled,
     /// It stopped with an error; whatever it finished before that stays done.
     Failed {
-        message: String,
+        message: Text,
     },
 }

@@ -17,6 +17,7 @@
 //!   the same name, it would take the original's files for its own and could download over them.
 //!   The links themselves are copy-on-write in the engine.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
@@ -166,19 +167,22 @@ impl Book {
     }
 }
 
-pub(crate) fn validate(s: &CrossSeedSettings) -> Result<(), String> {
+pub(crate) fn validate(s: &CrossSeedSettings) -> Result<(), Text> {
     if !(MIN_PAUSE_SECS..=MAX_PAUSE_SECS).contains(&s.pause_secs) {
-        return Err(format!(
-            "the pause between cross-seed searches must be {MIN_PAUSE_SECS} to {MAX_PAUSE_SECS} seconds"
+        return Err(text!(
+            "the pause between cross-seed searches must be {least} to {most} seconds",
+            least = MIN_PAUSE_SECS,
+            most = MAX_PAUSE_SECS
         ));
     }
     if s.per_day == 0 {
-        return Err("cross-seed searches a day must be at least 1".into());
+        return Err(text!("cross-seed searches a day must be at least 1"));
     }
     let folder = s.folder.trim();
     if !folder.is_empty() && !Path::new(folder).is_absolute() {
-        return Err(format!(
-            "the folder for cross-seeds must be a full path on the server: {folder:?}"
+        return Err(text!(
+            "the folder for cross-seeds must be a full path on the server: \"{folder}\"",
+            folder
         ));
     }
     Ok(())
@@ -393,16 +397,15 @@ impl Core {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let e = torrents.get(key).ok_or(CoreError::NotFound)?;
         if e.network == TorrentNetwork::I2p {
-            return Err(CoreError::InvalidRequest(
+            return Err(CoreError::InvalidRequest(text!(
                 "a torrent that is only on I2P can't be cross-seeded: indexers would learn of it"
-                    .into(),
-            ));
+            )));
         }
         let stats = e.handle.stats();
         if !stats.finished || stats.wanted_total == 0 || stats.error.is_some() {
-            return Err(CoreError::InvalidRequest(
-                "only a finished torrent can be cross-seeded".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "only a finished torrent can be cross-seeded"
+            )));
         }
         Ok(Original {
             name: e.torrent.info.name.clone(),
@@ -417,9 +420,9 @@ impl Core {
         self.cross_seed_original(key)?;
         let sources = self.search_sources(key.space).await;
         if sources.sources.is_empty() {
-            return Err(CoreError::InvalidRequest(
-                "there is nothing to search yet: set up a search plugin first".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "there is nothing to search yet: set up a search plugin first"
+            )));
         }
         {
             let mut book = self.cross_seeds();
@@ -430,8 +433,9 @@ impl Core {
                 book.waiting.contains(key) || book.now.as_ref().is_some_and(|(k, _)| k == key);
             if !recent && !under_way {
                 if book.waiting.len() >= MAX_WAITING {
-                    return Err(CoreError::Busy(format!(
-                        "{MAX_WAITING} torrents are waiting to be searched for already"
+                    return Err(CoreError::Busy(text!(
+                        "{most} torrents are waiting to be searched for already",
+                        most = MAX_WAITING
                     )));
                 }
                 book.waiting.push_back(key.clone());
@@ -829,9 +833,9 @@ impl Core {
             .await?
             .ok_or(CoreError::NotFound)?;
         let mut found: CrossSeedMatch = serde_json::from_str(&record)
-            .map_err(|_| CoreError::InvalidRequest("this match can't be read any more".into()))?;
+            .map_err(|_| CoreError::InvalidRequest(text!("this match can't be read any more")))?;
         let torrent = Arc::new(
-            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
+            Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(Text::from(e)))?,
         );
         // Things may have changed since it was found.
         let fit = self.cross_seed_fit(&torrent).await;
@@ -955,9 +959,9 @@ impl Core {
         .await
         .expect("looking for a folder panicked")
         .ok_or_else(|| {
-            CoreError::NeedsCopy(format!(
-                "the files are on a drive that can't share them with {}",
-                base.display()
+            CoreError::NeedsCopy(text!(
+                "the files are on a drive that can't share them with {base}",
+                base = base.display()
             ))
         })?;
         let whole = found.missing_count == 0;

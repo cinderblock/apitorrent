@@ -1448,7 +1448,7 @@ async fn deluge_take_over() {
         report
             .warnings
             .iter()
-            .any(|w| w.contains("imported paused")),
+            .any(|w| w.to_string().contains("imported paused")),
         "{report:?}"
     );
     wait_for(&core, &id, TorrentState::Paused).await;

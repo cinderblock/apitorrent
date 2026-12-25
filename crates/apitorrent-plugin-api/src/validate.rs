@@ -13,6 +13,8 @@ pub const MAX_CODE_BYTES: usize = 16 * 1024 * 1024;
 
 const MAX_NETWORK: usize = 64;
 const MAX_ROUTES: usize = 64;
+/// All of a manifest's translations together.
+const MAX_TRANSLATIONS_BYTES: usize = 1024 * 1024;
 
 /// HTTP methods a plugin route may declare.
 pub const METHODS: &[&str] = &["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
@@ -87,6 +89,17 @@ fn manifest_into(m: &PluginManifest, problems: &mut Vec<String>) {
         problems.push(format!(
             "apiVersion {} is not supported (this host implements {PLUGIN_API_VERSION})",
             m.api_version
+        ));
+    }
+    let translations: usize = m
+        .translations
+        .values()
+        .flatten()
+        .map(|(text, said)| text.len() + said.len())
+        .sum();
+    if translations > MAX_TRANSLATIONS_BYTES {
+        problems.push(format!(
+            "the translations are {translations} bytes; the limit is {MAX_TRANSLATIONS_BYTES}"
         ));
     }
     let caps = &m.capabilities;
@@ -235,6 +248,7 @@ mod tests {
             capabilities: caps,
             settings: None,
             space_aware: false,
+            translations: std::collections::BTreeMap::default(),
         }
     }
 

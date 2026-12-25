@@ -11,6 +11,7 @@
 //!   of those in both places can tell that they are the same client. That gives this address
 //!   away, and says nothing about the other.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::io;
 use std::sync::{Arc, PoisonError, RwLock, Weak};
@@ -119,7 +120,7 @@ pub enum I2pState {
         address: String,
     },
     /// Torrents there wait. It is tried again.
-    Problem(String),
+    Problem(Text),
 }
 
 /// Both addresses.
@@ -138,12 +139,12 @@ impl Dialing {
         *self.0.write().unwrap_or_else(PoisonError::into_inner) = session;
     }
 
-    fn session(&self) -> Result<Arc<sam::Session>, String> {
+    fn session(&self) -> Result<Arc<sam::Session>, Text> {
         self.0
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
-            .ok_or_else(|| "not connected to the I2P router".to_owned())
+            .ok_or_else(|| text!("not connected to the I2P router"))
     }
 }
 
@@ -151,16 +152,14 @@ impl Overlay for Dialing {
     fn connect<'a>(&'a self, to: &'a PeerAddr) -> Connecting<'a> {
         Box::pin(async move {
             let PeerAddr::I2p(to) = to else {
-                return Err("this peer isn't on I2P".to_owned());
+                return Err(text!("this peer isn't on I2P"));
             };
             let session = self.session()?;
             if session.destination().hash() == **to {
-                return Err("this is our own address".to_owned());
+                return Err(text!("this is our own address"));
             }
             let stream = session.connect(&To::Hash(**to)).await;
-            stream
-                .map(|s| Box::new(s) as BoxIo)
-                .map_err(|e| e.to_string())
+            stream.map(|s| Box::new(s) as BoxIo).map_err(|e| e.text())
         })
     }
 
@@ -173,7 +172,7 @@ impl Overlay for Dialing {
             };
             let told = announce(url, req, session.destination(), connect)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(Text::from)?;
             Ok(Told {
                 response: told.response,
                 elsewhere: told.peers.into_iter().map(PeerAddr::from).collect(),
@@ -394,16 +393,16 @@ pub fn is_this_machine(host: &str) -> bool {
 }
 
 /// Put an address on the network and keep it there. Returns why it isn't any more.
-async fn online(weak: &Weak<Shared>, which: I2pAddress, config: &I2pConfig) -> String {
+async fn online(weak: &Weak<Shared>, which: I2pAddress, config: &I2pConfig) -> Text {
     let Some(shared) = weak.upgrade() else {
-        return String::new();
+        return Text::default();
     };
     let store = shared.i2p().keys.clone();
     let asked = config.clone();
     // It may read the system's tables.
     let way = match tokio::task::spawn_blocking(move || way_to(&shared, &asked)).await {
         Ok(way) => way,
-        Err(e) => return e.to_string(),
+        Err(e) => return Text::raw(e),
     };
     let work = async {
         let keys = match keys(&way, config, store, which).await {
@@ -412,13 +411,10 @@ async fn online(weak: &Weak<Shared>, which: I2pAddress, config: &I2pConfig) -> S
         };
         match sam::Session::create(&way, &config.router, &keys, config.tunnels).await {
             Ok((session, control)) => serve(weak, which, Arc::new(session), control).await,
-            Err(e) => e.to_string(),
+            Err(e) => e.text(),
         }
     };
-    way.net
-        .hold(work)
-        .await
-        .unwrap_or_else(|changed| changed.to_string())
+    way.net.hold(work).await.unwrap_or_else(Text::raw)
 }
 
 /// The keys of an address: those there are, or new ones, which are saved before anyone hears of
@@ -429,25 +425,25 @@ async fn keys(
     config: &I2pConfig,
     store: Arc<dyn I2pKeys>,
     which: I2pAddress,
-) -> Result<Keys, String> {
+) -> Result<Keys, Text> {
     let from = store.clone();
     let stored = tokio::task::spawn_blocking(move || from.load(which))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("could not read the keys of our I2P address: {e}"))?;
+        .map_err(Text::raw)?
+        .map_err(|e| text!("could not read the keys of our I2P address"; e))?;
     if let Some(stored) = stored {
         return stored
             .parse()
-            .map_err(|_| "the stored keys of our I2P address are damaged".to_owned());
+            .map_err(|_| text!("the stored keys of our I2P address are damaged"));
     }
     let keys = sam::generate_keys(way, &config.router)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.text())?;
     let secret = keys.secret().to_owned();
     tokio::task::spawn_blocking(move || store.save(which, &secret))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("could not save the keys of our I2P address: {e}"))?;
+        .map_err(Text::raw)?
+        .map_err(|e| text!("could not save the keys of our I2P address"; e))?;
     Ok(keys)
 }
 
@@ -457,9 +453,9 @@ async fn serve(
     which: I2pAddress,
     session: Arc<sam::Session>,
     mut control: Control,
-) -> String {
+) -> Text {
     let Some(shared) = weak.upgrade() else {
-        return String::new();
+        return Text::default();
     };
     let side = shared.i2p().side(which);
     let uplink = side.uplink.clone();
@@ -475,7 +471,7 @@ async fn serve(
     };
     let accepting = (0..ACCEPTS).map(|n| Box::pin(accept(weak, which, &session, &way, n)));
     tokio::select! {
-        why = control.ended() => why.to_string(),
+        why = control.ended() => why.text(),
         (why, ..) = futures_util::future::select_all(accepting) => why,
     }
 }
@@ -487,13 +483,13 @@ async fn accept(
     session: &sam::Session,
     way: &CameIn,
     n: usize,
-) -> String {
+) -> Text {
     loop {
         let taken = async { session.listen().await?.accept().await };
         match taken.await {
             Ok((stream, from)) => {
                 let Some(shared) = weak.upgrade() else {
-                    return String::new();
+                    return Text::default();
                 };
                 let addr = PeerAddr::from(from);
                 if shared.filter.is_blocked(&addr.host()) {
@@ -527,7 +523,7 @@ async fn accept(
                     why: Refusal::InvalidId,
                     ..
                 },
-            ) => return error.to_string(),
+            ) => return error.text(),
             Err(error) => {
                 tracing::debug!(%error, "I2P: could not take a connection");
                 tokio::time::sleep(ACCEPT_RETRY).await;

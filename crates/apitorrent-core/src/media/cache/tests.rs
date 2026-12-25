@@ -81,7 +81,7 @@ fn a_full_disk_takes_no_more() {
     copy(&c, "old", (MIB, MIB), 1);
     let new = copy(&c, "new", (0, 1 << 60), 2);
     let why = c.make_room(Some(&new), MARGIN).unwrap_err();
-    assert!(why.contains("disk"), "{why}");
+    assert!(why.to_string().contains("disk"), "{why}");
     assert_eq!(here(&c), ["new", "old"]);
 }
 

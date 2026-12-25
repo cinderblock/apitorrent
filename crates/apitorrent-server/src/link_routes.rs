@@ -7,6 +7,7 @@
 //!
 //! A link's secret is in its path, so its path stays out of the log ([`shown_path`]).
 
+use apitorrent_text::{Text, text};
 use std::borrow::Cow;
 
 use axum::extract::{Path, State};
@@ -93,7 +94,7 @@ async fn create(
 ) -> Response {
     let key = here.key(req.torrent);
     let bad =
-        |message: &str| error(StatusCode::BAD_REQUEST, "invalid_request", message).into_response();
+        |message: Text| error(StatusCode::BAD_REQUEST, "invalid_request", message).into_response();
     // Only to what they can have themselves.
     let (to, name, folder) = match (req.file, &req.inside, &req.folder) {
         (Some(file), inside, None) => {
@@ -125,7 +126,7 @@ async fn create(
             };
             (LinkTo::Folder(folder), name, true)
         }
-        _ => return bad("expected either a file or a folder"),
+        _ => return bad(text!("expected either a file or a folder")),
     };
     let to = Linked {
         space: key.space,
@@ -204,7 +205,7 @@ async fn open(
     let (auth, link) = match found {
         Ok((auth, Some(link))) => (auth, link),
         Ok((_, None)) => {
-            let (code, message) = ("link_gone", "this link has expired or was revoked");
+            let (code, message) = ("link_gone", text!("this link has expired or was revoked"));
             return error(StatusCode::NOT_FOUND, code, message).into_response();
         }
         Err(e) => return e.into_response(),

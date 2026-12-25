@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { forwardArrow } from "../i18n/direction";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
@@ -126,7 +127,7 @@ export function MoveCompletedFields({
         <ul className="move-problems">
           {problems.map((p) => (
             <li key={p} className="error-text">
-              {p}
+              {said(p)}
             </li>
           ))}
         </ul>

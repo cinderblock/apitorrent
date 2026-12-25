@@ -6,6 +6,7 @@
 //! recorded reason. Waiting (on timers, `fetch`, messages) is not a turn, so only code that
 //! hogs the thread counts.
 
+use apitorrent_text::text;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -58,10 +59,10 @@ impl Watchdog {
                         };
                         let since = run.busy_since.load(Ordering::Acquire);
                         if since != 0 && now.saturating_sub(since) > limit_ms {
-                            run.set_kill_reason(format!(
-                                "the watchdog stopped it: its code ran for more than {} ms \
+                            run.set_kill_reason(text!(
+                                "the watchdog stopped it: its code ran for more than {ms} ms \
                                  without yielding",
-                                limit.as_millis()
+                                ms = limit_ms
                             ));
                             w.isolate.terminate_execution();
                         }

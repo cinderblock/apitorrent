@@ -23,6 +23,7 @@ pub mod transmission;
 mod unfinished;
 pub mod utorrent;
 
+use apitorrent_text::Text;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -116,7 +117,7 @@ pub struct ClientTorrent {
     /// What the user shows the peers of an SSL torrent.
     pub certificate: Option<CertificateFiles>,
     /// Options set on this torrent that apitorrent has no equivalent for, in plain words.
-    pub not_carried: Vec<String>,
+    pub not_carried: Vec<Text>,
 }
 
 impl ClientTorrent {
@@ -246,9 +247,9 @@ pub struct ClientState {
     pub settings: ClientSettings,
     /// Options of a label, and settings of the client, that apitorrent has no equivalent
     /// for, in plain words. The labels themselves carry over.
-    pub label_options: Vec<String>,
+    pub label_options: Vec<Text>,
     /// Problems that didn't stop the import, in plain words.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
 }
 
 impl ClientState {
@@ -283,5 +284,5 @@ pub struct Found {
     /// How many torrents it has, when the directory could be read.
     pub torrents: Option<u32>,
     /// Why it couldn't be read, if it couldn't.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
 }

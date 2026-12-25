@@ -1,5 +1,6 @@
 //! The session: our identity on the network, the listen socket, and the set of torrents.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
@@ -223,10 +224,21 @@ impl ProxySettings {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum AddError {
-    #[error("the torrent is already in the session")]
     Duplicate,
 }
+
+impl AddError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Duplicate => text!("the torrent is already in the session"),
+        }
+    }
+}
+
+apitorrent_text::told!(AddError);
 
 /// State shared between the session and its torrents.
 #[derive(Debug)]
@@ -765,7 +777,7 @@ impl Session {
 
     /// Why nothing is open although the network is up; `None` when all is well. The session
     /// keeps trying.
-    pub fn network_problem(&self) -> Option<String> {
+    pub fn network_problem(&self) -> Option<Text> {
         self.open_uplinks()
             .iter()
             .find_map(|u| u.online().problem.clone())
@@ -1589,13 +1601,16 @@ fn check_listen(listen: &[SocketAddr]) -> io::Result<()> {
     let Some(first) = listen.first() else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "no address to listen for peers on",
+            text!("no address to listen for peers on"),
         ));
     };
     if listen.iter().any(|a| a.port() != first.port()) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("the peer listen addresses must all have the same port: {listen:?}"),
+            text!(
+                "the peer listen addresses must all have the same port: {listen}",
+                listen = format!("{listen:?}")
+            ),
         ));
     }
     Ok(())
@@ -1703,7 +1718,7 @@ fn try_bind_peer_port(
     }
     if tcp.is_empty() {
         return Err(BindError::Failed(failed.unwrap_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "no peer listen address")
+            io::Error::new(io::ErrorKind::InvalidInput, text!("no peer listen address"))
         })));
     }
     let mut utp = Vec::new();
@@ -1999,7 +2014,7 @@ pub struct UplinkReport {
     /// Always, for a main one. A backup only while no main one is up.
     pub in_use: bool,
     /// Why nothing is open there although it is up. It is tried again.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     pub peer_port: u16,
     /// It is the one for what must come from a single address: private torrents, usually, and
     /// requests that aren't a torrent's.
@@ -2024,7 +2039,7 @@ pub struct PortAnswers {
     /// `None`: any interface.
     pub interface: Option<String>,
     /// IPv4, then IPv6.
-    pub families: [Option<Result<bool, String>>; 2],
+    pub families: [Option<Result<bool, Text>>; 2],
 }
 
 /// Where the peer port is, and how the internet sees it, for WebRTC's offers.

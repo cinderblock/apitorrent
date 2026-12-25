@@ -19,6 +19,7 @@
 //!
 //! See `docs/architecture.md`, "Content library".
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -161,21 +162,32 @@ pub fn plan(copies: &[Copy], protected: &dyn Fn(&Copy) -> bool) -> Plan {
 
 /// Why a copy wasn't replaced.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum SwapError {
-    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     /// Its size or time changed since it was hashed, or while it was being read.
-    #[error("the file changed")]
     Changed,
     /// The bytes differ from the keeper's, or from the hash planned.
-    #[error("the files differ")]
     Different,
     /// The two paths are already the same file, or on different volumes.
-    #[error("the files can't be linked")]
     NotLinkable,
-    #[error("stopped")]
     Stopped,
 }
+
+impl SwapError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Io(why) => text!("couldn't read or write a file"; why),
+            Self::Changed => text!("the file changed"),
+            Self::Different => text!("the files differ"),
+            Self::NotLinkable => text!("the files can't be linked"),
+            Self::Stopped => text!("stopped"),
+        }
+    }
+}
+
+apitorrent_text::told!(SwapError);
 
 const CHUNK: usize = 1024 * 1024;
 
@@ -513,7 +525,7 @@ mod tests {
             Err(std::io::Error::other("power cut"))
         })
         .unwrap_err();
-        assert_eq!(err.to_string(), "I/O error: power cut");
+        assert_eq!(err.to_string(), "couldn't read or write a file: power cut");
         assert!(identity(&target).unwrap().same_file(&before));
         assert_eq!(std::fs::read(&target).unwrap(), bytes);
         assert!(!temp_path(&target).exists());

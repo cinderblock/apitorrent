@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use apitorrent_memory::heap;
 use apitorrent_plugin_api::InstanceMemory;
+use apitorrent_text::Text;
 use apitorrent_types::memory::{MemoryItem, MemoryKind, MemoryPart, MemoryUsage, SpaceMemory};
 use apitorrent_types::spaces::SpaceId;
 
@@ -260,8 +261,8 @@ fn record_bytes(key: &Key, e: &Entry) -> u64 {
         + numbered(&files.unfinished)
         + files.name.as_ref().map_or(0, heap::string)
         + heap::map(&e.move_errors)
-        + e.move_errors.values().map(heap::string).sum::<u64>()
-        + e.move_error.as_ref().map_or(0, heap::string)
+        + e.move_errors.values().map(Text::heap_size).sum::<u64>()
+        + e.move_error.as_ref().map_or(0, Text::heap_size)
 }
 
 /// What the spaces' torrents hold together, with memory shared between entries counted

@@ -6,6 +6,7 @@
 //!   the capability loses it: the plugin host says whose lists stay
 //!   ([`Core::keep_plugin_blocklists`]).
 
+use apitorrent_text::text;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -130,9 +131,8 @@ impl Core {
     ) -> Result<PluginBlocklist, CoreError> {
         let (core, plugin) = (self.clone(), plugin.to_owned());
         tokio::task::spawn_blocking(move || {
-            let parsed = parse(bytes).map_err(|e| {
-                CoreError::InvalidRequest(format!("the blocklist can't be used: {e}"))
-            })?;
+            let parsed = parse(bytes)
+                .map_err(|e| CoreError::InvalidRequest(text!("the blocklist can't be used"; e)))?;
             let about = Loaded {
                 source: format!("plugin:{plugin}"),
                 updated_at: now_ms(),
@@ -153,9 +153,9 @@ impl Core {
             let mut state = core.plugin_lists();
             if !state.allowed.contains(&plugin) {
                 core.remove_plugin_cache(&plugin);
-                return Err(CoreError::InvalidRequest(
-                    "the plugin may not supply a blocklist any more".into(),
-                ));
+                return Err(CoreError::InvalidRequest(text!(
+                    "the plugin may not supply a blocklist any more"
+                )));
             }
             tracing::info!(
                 plugin,

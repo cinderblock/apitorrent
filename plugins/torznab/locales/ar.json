@@ -1,0 +1,14 @@
+{
+  "Torznab and Newznab search": "بحث Torznab وNewznab",
+  "Searches your indexers from the Add dialog: Torznab endpoints for torrents, such as those from Prowlarr and Jackett, and Newznab endpoints for Usenet. It asks them all at once. The server downloads the .torrent and NZB files you pick, so API keys never reach the browser.": "تبحث في مفهرساتك من نافذة الإضافة: نقاط نهاية Torznab للتورنتات، مثل التي يوفرها Prowlarr وJackett، ونقاط نهاية Newznab لـ Usenet. وتستعلم منها كلها معًا. ينزّل الخادم ملفات .torrent وNZB التي تختارها، فلا تصل مفاتيح API إلى المتصفح أبدًا.",
+  "Torznab and Newznab endpoints": "نقاط نهاية Torznab وNewznab",
+  "One for each indexer. In Prowlarr and Jackett, each indexer has its own URL, and one API key works for all of them. For a Usenet indexer, enter the address of its website or its API, and the key from your account there. Endpoints can be on your own network.": "واحدة لكل مفهرس. في Prowlarr وJackett، لكل مفهرس عنوان URL خاص به، ويعمل مفتاح API واحد معها كلها. لمفهرس Usenet، أدخل عنوان موقعه أو عنوان API الخاص به، والمفتاح من حسابك هناك. يمكن أن تكون نقاط النهاية على شبكتك الخاصة.",
+  "Endpoint": "نقطة النهاية",
+  "Name": "الاسم",
+  "URL": "عنوان URL",
+  "Without the API key.": "دون مفتاح API.",
+  "API key": "مفتاح API",
+  "Categories": "الفئات",
+  "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "أرقام الفئات، مفصولة بفواصل، مثل 2000,5000. اتركه فارغًا للبحث في كل الفئات.",
+  "Enabled": "مفعّلة"
+}

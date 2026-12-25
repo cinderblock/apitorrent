@@ -1,5 +1,6 @@
 //! What the HTTP server asks of the plugin host.
 
+use apitorrent_text::{Text, text};
 use apitorrent_types::plugins::{
     InstallPluginResponse, PluginBundle, PluginCaller, PluginInfo, PluginLogEntry, PluginRouteAuth,
     PluginSettings,
@@ -10,28 +11,39 @@ use apitorrent_types::spaces::SpaceId;
 use crate::BoxFuture;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum PluginError {
-    #[error("no such plugin")]
     NotFound,
-    #[error("{0}")]
-    InvalidRequest(String),
-    #[error("{0}")]
-    Conflict(String),
+    InvalidRequest(Text),
+    Conflict(Text),
     /// The plugin isn't running, so it can't answer.
-    #[error("{0}")]
-    NotRunning(String),
+    NotRunning(Text),
     /// The plugin has no route for this method and path.
-    #[error("the plugin has no such route")]
     NoRoute,
     /// The plugin took too long to answer.
-    #[error("the plugin did not answer in time")]
     Timeout,
     /// The route needs apitorrent's sign-in and the request had none.
-    #[error("sign in first")]
     Unauthenticated,
-    #[error("{0}")]
-    Internal(String),
+    Internal(Text),
 }
+
+impl PluginError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotFound => text!("no such plugin"),
+            Self::InvalidRequest(why) => why.clone(),
+            Self::Conflict(why) => why.clone(),
+            Self::NotRunning(why) => why.clone(),
+            Self::NoRoute => text!("the plugin has no such route"),
+            Self::Timeout => text!("the plugin did not answer in time"),
+            Self::Unauthenticated => text!("sign in first"),
+            Self::Internal(why) => why.clone(),
+        }
+    }
+}
+
+apitorrent_text::told!(PluginError);
 
 impl PluginError {
     /// A stable code for API clients.

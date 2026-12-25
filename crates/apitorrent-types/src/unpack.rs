@@ -1,5 +1,6 @@
 //! Unpacking the archives (RAR, ZIP, and 7z) in finished torrents.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -79,7 +80,7 @@ pub struct TorrentArchive {
     #[ts(type = "number")]
     pub bytes: u64,
     /// Why it couldn't be unpacked.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// It couldn't be unpacked without a password, or not with one that is known.
     pub needs_password: bool,
 }
@@ -112,7 +113,7 @@ pub enum ContentsState {
 pub struct ArchiveContents {
     pub state: ContentsState,
     /// Why they can't be read any further.
-    pub problem: Option<String>,
+    pub problem: Option<Text>,
     /// The code that a request for one of the files is refused with for the same reason, such
     /// as `file_no_peers`.
     pub code: Option<String>,
@@ -184,5 +185,5 @@ pub struct UnpackReport {
 pub struct UnpackProblem {
     /// Its path in the torrent.
     pub archive: String,
-    pub why: String,
+    pub why: Text,
 }

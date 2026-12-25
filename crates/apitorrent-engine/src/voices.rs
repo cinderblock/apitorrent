@@ -12,6 +12,7 @@
 //! When the set lets private torrents use every interface, theirs are announced like public
 //! ones, each voice reporting the bytes that went over its uplink.
 
+use apitorrent_text::Text;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -28,7 +29,7 @@ use crate::webrtc::Place;
 pub(crate) type VoiceId = Option<u32>;
 
 /// What came of an announce; `None` when its network went away first.
-pub(crate) type Heard = Option<Result<Told, String>>;
+pub(crate) type Heard = Option<Result<Told, Text>>;
 
 /// An announce to send.
 #[derive(Debug)]
@@ -366,7 +367,7 @@ impl Voices {
         }
     }
 
-    pub(crate) fn on_failure(&mut self, voice: VoiceId, job: &Job, error: &str, now: Instant) {
+    pub(crate) fn on_failure(&mut self, voice: VoiceId, job: &Job, error: &Text, now: Instant) {
         if let Some(a) = self.voice(voice) {
             a.on_failure(job, error, now);
         }
@@ -691,7 +692,7 @@ mod tests {
             assert!(sent(&mut v, now).is_empty(), "one at a time");
             if old_is_up {
                 assert_eq!(who(&goodbyes), [(None, 0, AnnounceEvent::Stopped)]);
-                v.on_failure(None, &goodbyes[0].job, "whatever it says", now);
+                v.on_failure(None, &goodbyes[0].job, &Text::raw("whatever it says"), now);
             } else {
                 assert!(goodbyes.is_empty(), "nobody can hear it");
                 v.on_cut_off(None, &first.job, now);

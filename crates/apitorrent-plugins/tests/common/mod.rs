@@ -152,7 +152,7 @@ impl AppApi for FakeApp {
     }
 
     fn torrent(&self, id: TorrentId) -> BoxFuture<Result<TorrentDetail, AppError>> {
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::raw("not_found", format!("no torrent {id}"))) })
     }
 
     fn add_torrent(&self, req: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>> {
@@ -334,6 +334,7 @@ pub fn manifest(id: &str, version: &str, caps: PluginCapabilities) -> PluginMani
         capabilities: caps,
         settings: None,
         space_aware: false,
+        translations: std::collections::BTreeMap::default(),
     }
 }
 

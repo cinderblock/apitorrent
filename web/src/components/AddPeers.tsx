@@ -2,6 +2,7 @@ import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { AddedPeer } from "../api/generated/AddedPeer";
 import { describeError } from "../auth/flow";
@@ -119,7 +120,7 @@ export function AddPeers({ id, isPrivate, refetch }: { id: string; isPrivate: bo
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       <div className="tracker-editor-buttons">

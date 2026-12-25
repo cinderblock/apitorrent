@@ -20,6 +20,7 @@ mod database;
 pub mod discover;
 pub mod web;
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -42,30 +43,39 @@ const FOLLOW: f64 = -2.0;
 const UNFINISHED: &str = ".!qB";
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error(
-        "{} isn't a qBittorrent folder: give the one with qBittorrent.conf (or qBittorrent.ini) \
-         or BT_backup in it, or its --profile folder",
-        .0.display()
-    )]
     NotQbittorrent(PathBuf),
-    #[error(
-        "{} has qBittorrent's settings, but its torrents weren't found: give the folder with \
-         BT_backup or torrents.db in it",
-        .0.display()
-    )]
     NoTorrents(PathBuf),
-    #[error("reading {}: {source}", path.display())]
     Io {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("reading {}: {source}", path.display())]
     Database {
         path: PathBuf,
         source: rusqlite::Error,
     },
 }
+
+impl Error {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotQbittorrent(path) => text!(
+                "{path} isn't a qBittorrent folder: give the one with qBittorrent.conf (or qBittorrent.ini) or BT_backup in it, or its --profile folder",
+                path
+            ),
+            Self::NoTorrents(path) => text!(
+                "{path} has qBittorrent's settings, but its torrents weren't found: give the folder with BT_backup or torrents.db in it",
+                path
+            ),
+            Self::Io { path, source } => text!("couldn't read {path}", path; source),
+            Self::Database { path, source } => text!("couldn't read {path}", path; source),
+        }
+    }
+}
+
+apitorrent_text::told!(Error);
 
 /// One torrent as either store keeps it.
 #[derive(Debug, Default)]
@@ -143,7 +153,7 @@ impl ShareLimits {
 
     /// As apitorrent's seed limits, and what of them can't come over. Where it can't be
     /// told when to stop, it seeds on: that loses nothing.
-    fn carried(&self) -> (Option<SeedLimits>, Vec<String>) {
+    fn carried(&self) -> (Option<SeedLimits>, Vec<Text>) {
         let mut notes = Vec::new();
         let set = [self.ratio, self.seeding, self.inactive]
             .iter()
@@ -153,22 +163,22 @@ impl ShareLimits {
             return (None, notes);
         }
         if self.mode == "MatchAll" && set > 1 {
-            notes.push("seeding until every one of its limits is reached".to_owned());
+            notes.push(text!("seeding until every one of its limits is reached"));
             return (None, notes);
         }
         let action = match self.action.as_str() {
             "Remove" => SeedLimitAction::Remove,
             "RemoveWithContent" => SeedLimitAction::RemoveWithData,
             "EnableSuperSeeding" => {
-                notes.push("super-seeding from its share limit on".to_owned());
+                notes.push(text!("super-seeding from its share limit on"));
                 return (None, notes);
             }
             _ => SeedLimitAction::Pause,
         };
         if self.inactive >= 0.0 {
-            notes.push(format!(
-                "stop after {} minutes without activity",
-                self.inactive
+            notes.push(text!(
+                "stop after {inactive} minutes without activity",
+                inactive = self.inactive
             ));
         }
         #[allow(
@@ -285,10 +295,10 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
     let ini = match install.settings() {
         Ok(ini) => ini,
         Err(e) => {
-            out.warnings.push(format!(
-                "qBittorrent's settings couldn't be read, so its own settings and limits are \
-                 taken as its defaults: {e}"
-            ));
+            out.warnings.push(
+                text!("qBittorrent's settings couldn't be read, so its own settings and limits are \
+                 taken as its defaults"; e),
+            );
             Ini::default()
         }
     };
@@ -301,14 +311,16 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
         categories: match install.categories() {
             Ok(c) => c,
             Err(e) => {
-                out.warnings.push(format!("categories.json: {e}"));
+                out.warnings
+                    .push(text!("couldn't read {path}", path = "categories.json"; e));
                 BTreeMap::new()
             }
         },
     };
     for (name, c) in &folders.categories {
         for note in category_notes(c, &global) {
-            out.label_options.push(format!("category {name}: {note}"));
+            out.label_options
+                .push(text!("category {name}: {note}", name, note));
         }
     }
 
@@ -334,7 +346,7 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
         let id = s.id.clone();
         match torrent(s, &install.base, &folders, &global, queued) {
             Ok(t) => out.torrents.push(t),
-            Err(e) => out.warnings.push(format!("{id}: {e}")),
+            Err(e) => out.warnings.push(text!("{id}", id; e)),
         }
     }
     // The queue's order first; torrents outside it (seeds) after, oldest first.
@@ -402,7 +414,7 @@ fn read_backup(
     files: &Files,
     dir: &Path,
     which: Which<'_>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<Text>,
 ) -> Result<Vec<Stored>, Error> {
     let entries = files.read_dir(dir).map_err(|source| Error::Io {
         path: dir.to_path_buf(),
@@ -432,7 +444,7 @@ fn read_backup(
         let resume = match resume {
             Ok(b) => b,
             Err(e) => {
-                warnings.push(format!("{id}.fastresume: {e}"));
+                warnings.push(text!("{id}.fastresume", id; e));
                 continue;
             }
         };
@@ -440,7 +452,7 @@ fn read_backup(
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => {
-                warnings.push(format!("{id}.torrent: {e}"));
+                warnings.push(text!("{id}.torrent", id; e));
                 continue;
             }
         };
@@ -450,17 +462,17 @@ fn read_backup(
                 s.saved_at = saved_at;
                 out.push(s);
             }
-            Err(e) => warnings.push(format!("{id}.fastresume: {e}")),
+            Err(e) => warnings.push(text!("{id}.fastresume", id; e)),
         }
     }
     Ok(out)
 }
 
 /// qBittorrent's options from the `qBt-…` keys.
-fn from_fastresume(id: &str, resume: Vec<u8>, metadata: Option<Vec<u8>>) -> Result<Stored, String> {
-    let v = apitorrent_bencode::decode_with(&resume, &DecodeOptions::lenient())
-        .map_err(|e| e.to_string())?;
-    let d = v.as_dict().ok_or("not a dictionary")?;
+fn from_fastresume(id: &str, resume: Vec<u8>, metadata: Option<Vec<u8>>) -> Result<Stored, Text> {
+    let v =
+        apitorrent_bencode::decode_with(&resume, &DecodeOptions::lenient()).map_err(Text::raw)?;
+    let d = v.as_dict().ok_or_else(|| text!("not a dictionary"))?;
     let text = |key: &[u8]| d.get_str(key).unwrap_or_default().to_owned();
     let filled = |key: &[u8]| d.get_str(key).filter(|s| !s.is_empty()).map(str::to_owned);
     let minutes = |key: &[u8]| d.get_int(key).map_or(FOLLOW, to_f64);
@@ -523,19 +535,22 @@ fn torrent(
     folders: &Folders,
     global: &ShareLimits,
     queued: bool,
-) -> Result<ClientTorrent, String> {
+) -> Result<ClientTorrent, Text> {
     let resume = apitorrent_bencode::decode_with(&s.resume, &DecodeOptions::lenient())
-        .map_err(|e| format!("resume data: {e}"))?;
-    let d = resume.as_dict().ok_or("resume data: not a dictionary")?;
+        .map_err(|e| text!("its resume data can\'t be read"; e))?;
+    let d = resume
+        .as_dict()
+        .ok_or_else(|| text!("its resume data isn\'t a dictionary"))?;
     let whole = match &s.metadata {
-        Some(m) if !m.is_empty() => {
-            Some(libtorrent::complete_torrent(m, d).ok_or("its .torrent file can't be read")?)
-        }
+        Some(m) if !m.is_empty() => Some(
+            libtorrent::complete_torrent(m, d)
+                .ok_or_else(|| text!("its .torrent file can't be read"))?,
+        ),
         _ => None,
     };
     let magnet = match &whole {
         Some(_) => None,
-        None => Some(magnet(d).ok_or("it has neither metadata nor an info-hash")?),
+        None => Some(magnet(d).ok_or_else(|| text!("it has neither metadata nor an info-hash"))?),
     };
     let mut t = ClientTorrent::new(s.id, whole.unwrap_or_default());
     libtorrent::apply(&mut t, d);
@@ -578,9 +593,9 @@ fn torrent(
     }
     t.tags.clone_from(&s.tags);
     if s.forced && queued {
-        t.not_carried.push(
-            "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),
-        );
+        t.not_carried.push(text!(
+            "started outside the queue (apitorrent's queue manages every torrent)"
+        ));
     }
     t.unfinished_ending = t
         .renamed
@@ -717,33 +732,31 @@ fn valid_file_name(name: &str) -> String {
 }
 
 /// What of a category's options apitorrent keeps somewhere else, or not at all.
-fn category_notes(c: &Category, global: &ShareLimits) -> Vec<String> {
+fn category_notes(c: &Category, global: &ShareLimits) -> Vec<Text> {
     let mut out = Vec::new();
     if !c.save_path.is_empty() {
-        out.push(format!(
-            "saves in {} (set it on a group in apitorrent's settings)",
-            c.save_path
+        out.push(text!(
+            "saves in {path} (set it on a group in apitorrent's settings)",
+            path = c.save_path
         ));
     }
     if let Unfinished::In(p) = &c.unfinished {
         out.push(if p.is_empty() {
-            "keeps unfinished downloads in a folder of their own".to_owned()
+            text!("keeps unfinished downloads in a folder of their own")
         } else {
-            format!("keeps unfinished downloads in {p}")
+            text!("keeps unfinished downloads in {path}", path = p)
         });
     }
     if c.limits.over(global) != *global {
         out.push(
-            "its own share limits (each of its torrents gets them; set them on a group for new \
-             ones)"
-                .to_owned(),
+            text!("its own share limits (each of its torrents gets them; set them on a group for new ones)"),
         );
     }
     out
 }
 
 /// qBittorrent's settings, its global share limits, and what of them can't come over.
-fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<String>) {
+fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<Text>) {
     let key = |name: &str| format!("BitTorrent/Session/{name}");
     let on = |name: &str, default: bool| ini.flag(&key(name)).unwrap_or(default);
     let count =
@@ -788,46 +801,50 @@ fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<St
     notes.extend(proxy_note);
 
     let alternative = |name: &str| match ini.int(&key(name)).unwrap_or(10) {
-        n if n > 0 => format!("{n} KiB/s"),
-        _ => "no limit".to_owned(),
+        n if n > 0 => text!("{n} KiB/s", n),
+        _ => text!("no limit"),
     };
     if on("BandwidthSchedulerEnabled", false) || on("UseAlternativeGlobalSpeedLimit", false) {
-        notes.push(format!(
-            "its alternative rates ({} down, {} up) and their schedule",
-            alternative("AlternativeGlobalDLSpeedLimit"),
-            alternative("AlternativeGlobalUPSpeedLimit"),
+        notes.push(text!(
+            "its alternative rates ({down} down, {up} up) and their schedule",
+            down = alternative("AlternativeGlobalDLSpeedLimit"),
+            up = alternative("AlternativeGlobalUPSpeedLimit")
         ));
     }
     if let Some(name) = ini
         .filled(&key("InterfaceName"))
         .or_else(|| ini.filled(&key("Interface")))
     {
-        notes.push(format!(
-            "using only the network interface {name} (pick it in Settings → Network)"
+        notes.push(text!(
+            "using only the network interface {name} (pick it in Settings → Network)",
+            name
         ));
     }
     if let Some(address) = ini.filled(&key("InterfaceAddress")) {
-        notes.push(format!("using only the address {address}"));
+        notes.push(text!("using only the address {address}", address));
     }
     if on("AnonymousModeEnabled", false) {
-        notes.push("anonymous mode".to_owned());
+        notes.push(text!("anonymous mode"));
     }
     if on("IPFilteringEnabled", false) {
-        notes.push("its IP filter".to_owned());
+        notes.push(text!("its IP filter"));
     }
     for (name, what) in [
         (
             "AutoRun/enabled",
-            "a program it runs when a torrent finishes",
+            text!("a program it runs when a torrent finishes"),
         ),
         (
             "AutoRun/OnTorrentAdded/Enabled",
-            "a program it runs when a torrent is added",
+            text!("a program it runs when a torrent is added"),
         ),
-        ("RSS/AutoDownloader/EnableProcessing", "its RSS rules"),
+        (
+            "RSS/AutoDownloader/EnableProcessing",
+            text!("its RSS rules"),
+        ),
     ] {
         if ini.flag(name) == Some(true) {
-            notes.push(what.to_owned());
+            notes.push(what);
         }
     }
 
@@ -862,7 +879,7 @@ fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<St
 }
 
 /// qBittorrent's proxy when its torrents use it, or a note when it can't come over.
-fn proxy_from(ini: &Ini) -> (Option<ClientProxy>, Option<String>) {
+fn proxy_from(ini: &Ini) -> (Option<ClientProxy>, Option<Text>) {
     let text = |name: &str| {
         ini.text(&format!("Network/Proxy/{name}"))
             .unwrap_or_default()
@@ -887,7 +904,7 @@ fn proxy_from(ini: &Ini) -> (Option<ClientProxy>, Option<String>) {
         .map_or(Some(8080), |n| u16::try_from(n).ok())
         .filter(|&p| p != 0);
     let Some(port) = port.filter(|_| !hostname.is_empty()) else {
-        return (None, Some("the proxy (no host or port set)".to_owned()));
+        return (None, Some(text!("the proxy (no host or port set)")));
     };
     let session = |name: &str| ini.flag(&format!("BitTorrent/Session/{name}"));
     let secret = |name: &str| if auth { text(name) } else { String::new() };

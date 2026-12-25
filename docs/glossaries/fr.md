@@ -92,6 +92,7 @@ Typography: `’`, « … » with non-breaking spaces, U+202F before `; ! ?`, an
 | leftover .torrent file | fichier .torrent orphelin | |
 | reverse proxy | proxy inverse | |
 | network interface | interface réseau | |
+| locator (of a storage root) | adresse de partage | where other computers reach the folder, such as `smb://…` |
 
 ## Units
 

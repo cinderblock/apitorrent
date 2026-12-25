@@ -962,7 +962,7 @@ async fn refused(s: &Session) -> String {
     let mut why = String::new();
     eventually("the router to be out of reach", || match s.i2p().alone {
         I2pState::Problem(detail) => {
-            why = detail;
+            why = detail.to_string();
             true
         }
         _ => false,

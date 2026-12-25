@@ -11,6 +11,7 @@ use std::sync::{Arc, RwLock};
 
 use tokio::sync::broadcast;
 
+use apitorrent_text::Text;
 use apitorrent_types::spaces::{SpaceId, SpaceStats};
 use apitorrent_types::{TorrentState, TorrentSummary};
 
@@ -109,7 +110,7 @@ impl Store {
                     + opt(&s.label)
                     + strings(&s.tags)
                     + heap::string(&s.save_path)
-                    + opt(&s.error)
+                    + s.error.as_ref().map_or(0, Text::heap_size)
                     + opt(&s.group)
                     + opt(&s.superseded_by)
                     + origin(&s.waiting_in)

@@ -165,11 +165,14 @@ async fn without_its_plugin_it_has_to_be_closed() {
             m.pause(&[A], None).await.unwrap_err(),
             m.recheck(&[A]).await.unwrap_err(),
         ] {
-            assert!(e.contains(want) && e.contains("or close BiglyBT"), "{e}");
+            assert!(
+                e.to_string().contains(want) && e.to_string().contains("or close BiglyBT"),
+                "{e}"
+            );
         }
         assert!(matches!(
             m.reach().await,
-            ClientReach::Unreachable { message } if message.contains(want)
+            ClientReach::Unreachable { message } if message.to_string().contains(want)
         ));
     }
     let closed = machine::<Biglybt>("", &[A], false);
@@ -192,7 +195,10 @@ async fn a_refusal_says_what_to_do() {
         fake.refuses = Some(status);
         let m = listening(serve(shared(fake)).await, &[A]);
         let e = m.pause(&[A], None).await.unwrap_err();
-        assert!(e.contains(want) && !e.contains("Transmission"), "{e}");
+        assert!(
+            e.to_string().contains(want) && !e.to_string().contains("Transmission"),
+            "{e}"
+        );
     }
 }
 
@@ -200,7 +206,7 @@ async fn a_refusal_says_what_to_do() {
 async fn another_one_is_not_believed() {
     let m = listening(serve(shared(Fake::new(&[(B, 60)]))).await, &[A]);
     let e = m.pause(&[A], None).await.unwrap_err();
-    assert!(e.contains("another BiglyBT"), "{e}");
+    assert!(e.to_string().contains("another BiglyBT"), "{e}");
 }
 
 /// Its plugin doesn't pass a stop on to a magnet link without its metadata, so that one is

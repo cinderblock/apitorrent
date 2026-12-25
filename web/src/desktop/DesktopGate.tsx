@@ -4,6 +4,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { AuthHeader } from "../auth/AuthHeader";
 import { desktop, type DesktopState } from "./bridge";
 import { DesktopNotices } from "./DesktopNotices";
@@ -41,7 +42,7 @@ export function DesktopGate({ children }: { children: ReactNode }) {
       <div className="auth-page">
         <section className="auth-card">
           <AuthHeader />
-          <p className="error-text">{error}</p>
+          <p className="error-text">{said(error)}</p>
         </section>
       </div>
     );

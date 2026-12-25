@@ -22,6 +22,7 @@ mod tarred;
 mod tests;
 mod zipped;
 
+use apitorrent_text::{Text, ToValue as _, text};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -67,43 +68,53 @@ pub trait Watch: Send + Sync {
     /// `done` of `total` bytes are unpacked.
     fn progress(&self, done: u64, total: u64);
     /// Whether the disk has room for `more` bytes. The error says why not.
-    fn room(&self, more: u64) -> Result<(), String>;
+    fn room(&self, more: u64) -> Result<(), Text>;
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Error {
-    #[error("stopped")]
     Stopped,
-    #[error("it needs a password")]
     PasswordNeeded,
-    #[error("no password that was entered fits, or the archive is damaged")]
     WrongPassword,
-    #[error("{0} is missing")]
     MissingPart(String),
     /// Something in it that isn't unpacked, on purpose.
-    #[error("{0}")]
-    Refused(String),
-    #[error("{0}")]
-    NoRoom(String),
+    Refused(Text),
+    NoRoom(Text),
     /// Something in it that can't be read here.
-    #[error("{0}")]
-    Unsupported(String),
-    #[error("the archive is damaged: {0}")]
+    Unsupported(Text),
     Damaged(String),
-    #[error("{doing}: {error}")]
     Io {
-        doing: String,
+        doing: Text,
         #[source]
         error: std::io::Error,
     },
 }
 
 impl Error {
-    fn io(doing: impl Into<String>, error: std::io::Error) -> Self {
-        Self::Io {
-            doing: doing.into(),
-            error,
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Stopped => text!("stopped"),
+            Self::PasswordNeeded => text!("it needs a password"),
+            Self::WrongPassword => {
+                text!("no password that was entered fits, or the archive is damaged")
+            }
+            Self::MissingPart(file) => text!("{file} is missing", file),
+            Self::Refused(why) => why.clone(),
+            Self::NoRoom(why) => why.clone(),
+            Self::Unsupported(why) => why.clone(),
+            Self::Damaged(why) => text!("the archive is damaged"; why),
+            Self::Io { doing, error } => doing.clone().with_detail(error.to_value()),
         }
+    }
+}
+
+apitorrent_text::told!(Error);
+
+impl Error {
+    fn io(doing: Text, error: std::io::Error) -> Self {
+        Self::Io { doing, error }
     }
 
     /// Whether another password may help. A format without a check of its own for passwords
@@ -136,9 +147,9 @@ fn open(
         Kind::Zip => Box::new(zipped::Zip::open(parts, password)?),
         Kind::SevenZip => Box::new(sevenzip::SevenZip::open(parts, password, limits)?),
         Kind::Tar => {
-            return Err(Error::Unsupported(
-                "a TAR archive is only read in place".to_owned(),
-            ));
+            return Err(Error::Unsupported(text!(
+                "a TAR archive is only read in place"
+            )));
         }
     })
 }
@@ -197,7 +208,7 @@ impl Archive {
         for part in &parts {
             let meta = std::fs::metadata(part).map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => Error::MissingPart(name_of(part)),
-                _ => Error::io(name_of(part), e),
+                _ => Error::io(text!("couldn't read {file}", file = name_of(part)), e),
             })?;
             size = size.saturating_add(meta.len());
         }
@@ -232,7 +243,7 @@ impl Archive {
     /// Unpack it into the new folder `into`, whose parent is there. When this fails, the
     /// folder is left behind with whatever is in it.
     pub fn unpack(mut self, into: &Path, watch: &Arc<dyn Watch>) -> Result<(), Error> {
-        let making = |e| Error::io(format!("couldn't make {}", into.display()), e);
+        let making = |e| Error::io(text!("couldn't make {what}", what = into.display()), e);
         loop {
             watch.room(self.contents.bytes).map_err(Error::NoRoom)?;
             std::fs::create_dir(into).map_err(making)?;
@@ -269,7 +280,7 @@ fn read_failed(e: std::io::Error) -> Error {
         K::InvalidData | K::InvalidInput | K::UnexpectedEof | K::Other => {
             Error::Damaged(e.to_string())
         }
-        _ => Error::io("couldn't read the archive", e),
+        _ => Error::io(text!("couldn't read the archive"), e),
     }
 }
 

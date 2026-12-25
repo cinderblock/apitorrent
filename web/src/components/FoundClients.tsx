@@ -7,6 +7,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { isolate } from "../i18n/direction";
 import { ApiRequestError, api } from "../api/client";
 import type { ClientInstall } from "../api/generated/ClientInstall";
@@ -117,7 +118,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
     return (
       <section className="found-card">
         {head}
-        <p className="error-text">{f.problem}</p>
+        <p className="error-text">{said(f.problem)}</p>
       </section>
     );
   }
@@ -125,7 +126,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
     return (
       <section className="found-card">
         {head}
-        {error ? <p className="error-text">{error}</p> : <p className="muted"><Trans>Looking at its torrents…</Trans></p>}
+        {error ? <p className="error-text">{said(error)}</p> : <p className="muted"><Trans>Looking at its torrents…</Trans></p>}
         {error && (
           <div className="actions">
             <button type="button" onClick={() => setLooks((n) => n + 1)}><Trans>Try again</Trans></button>
@@ -256,7 +257,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
         </p>
       )}
       {(o.needs === "login" || o.needs === "reach") && <ClientLoginFields client={f.client} reach={preview.reach} draft={login} setDraft={setLogin} />}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       <div className="actions">
         {waiting > 0 && place.kind === "existing" && !listed && (
           <button type="button" onClick={() => navigateIn(place.slug, "/settings/import")}>
@@ -288,7 +289,7 @@ function Left({ left, count, filesMissing }: { left: { reason: string; names: st
         {left.slice(0, REASONS).map(({ reason, names }) => (
           <li key={reason}>
             {names.slice(0, NAMES).map(isolate).join(", ")}
-            {names.length > NAMES && <> <Trans>and {ph({ count: names.length - NAMES })} more</Trans></>}: <span className="muted">{reason}</span>
+            {names.length > NAMES && <> <Trans>and {ph({ count: names.length - NAMES })} more</Trans></>}: <span className="muted">{said(reason)}</span>
           </li>
         ))}
         {more > 0 && <li><Trans>And {more} more: Options lists them all.</Trans></li>}

@@ -11,6 +11,7 @@
 //! isn't space-aware is global: it works on `default`, and its candidates are offered to
 //! every space's rules.
 
+use apitorrent_text::text;
 use std::path::{Component, Path};
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,9 +40,9 @@ impl From<CoreError> for AppError {
             // Internal details go to the daemon's log, not to plugins.
             CoreError::Database(_) | CoreError::Io(_) => {
                 tracing::error!(error = %e, "a plugin's request failed");
-                "internal error".to_owned()
+                text!("internal error")
             }
-            _ => e.to_string(),
+            _ => e.text(),
         };
         AppError::new(e.code(), message)
     }
@@ -90,7 +91,10 @@ fn plugin_save_path(download_dir: &Path, requested: &str) -> Result<String, AppE
     if !plain {
         return Err(AppError::new(
             "invalid_request",
-            format!("savePath `{requested}` must be relative to the download directory"),
+            text!(
+                "savePath `{requested}` must be relative to the download directory",
+                requested
+            ),
         ));
     }
     Ok(download_dir.join(rel).to_string_lossy().into_owned())

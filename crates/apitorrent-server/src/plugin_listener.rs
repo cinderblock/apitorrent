@@ -19,6 +19,7 @@
 //! request is in that space, as if it came in under `/s/<slug>/`. A token from another
 //! space is refused there (403), as on the API.
 
+use apitorrent_text::text;
 use std::net::SocketAddr;
 
 use axum::Router;
@@ -74,8 +75,9 @@ impl PluginListener {
         tls: Option<&TlsServe>,
     ) -> Result<Self, ServeError> {
         if !apitorrent_plugin_api::validate::valid_id(&plugin) {
-            return Err(ServeError::Io(std::io::Error::other(format!(
-                "`{plugin}` is not a plugin id"
+            return Err(ServeError::Io(std::io::Error::other(text!(
+                "`{plugin}` is not a plugin id",
+                plugin
             ))));
         }
         config.listen = vec![listen];
@@ -96,8 +98,9 @@ impl PluginListener {
     /// Serve the plugin's instance in this space (by slug), which must exist.
     pub fn with_space(mut self, slug: &str) -> Result<Self, ServeError> {
         if self.core.space_by_slug(slug).is_none() {
-            return Err(ServeError::Io(std::io::Error::other(format!(
-                "there is no space `{slug}`"
+            return Err(ServeError::Io(std::io::Error::other(text!(
+                "there is no space `{slug}`",
+                slug
             ))));
         }
         self.space = Some(slug.to_owned());
@@ -167,7 +170,7 @@ pub(crate) fn mount(api: Router, plugin: String, space: Option<String>) -> Route
 }
 
 fn not_found() -> Response {
-    error(StatusCode::NOT_FOUND, "not_found", "no such route").into_response()
+    error(StatusCode::NOT_FOUND, "not_found", text!("no such route")).into_response()
 }
 
 #[cfg(test)]

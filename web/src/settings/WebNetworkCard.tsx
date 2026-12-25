@@ -6,6 +6,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { WebNetwork } from "../api/generated/WebNetwork";
@@ -85,7 +86,7 @@ export function WebNetworkView({
     return (
       <Card>
         <TrialNote trial={web.trial} lost={lost} busy={busy} onUndo={onUndo} />
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text">{said(error)}</p>}
       </Card>
     );
   }
@@ -143,10 +144,10 @@ export function WebNetworkView({
       )}
       {web.problems.map((p) => (
         <p key={p} className="error-text">
-          {p}
+          {said(p)}
         </p>
       ))}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </Card>
   );
 }

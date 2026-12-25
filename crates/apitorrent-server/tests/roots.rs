@@ -176,14 +176,14 @@ async fn admins_check_web_locators() {
     let got: apitorrent_types::LocatorCheck = check(format!("{base}/other/")).await.typed();
     assert!(!got.verified);
     assert!(
-        got.message.contains("another storage root"),
+        got.message.to_string().contains("another storage root"),
         "{}",
         got.message
     );
 
     let got: apitorrent_types::LocatorCheck = check(format!("{base}/nothing/")).await.typed();
     assert!(!got.verified);
-    assert!(got.message.contains("404"), "{}", got.message);
+    assert!(got.message.to_string().contains("404"), "{}", got.message);
 
     // Only web locators are checked, and only for known roots.
     let resp = check(r"\nas\torrents".into()).await;

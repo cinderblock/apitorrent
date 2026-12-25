@@ -10,6 +10,7 @@
 //! - `verify`: whether a certificate is good for a torrent.
 //! - `stream`: TLS on a peer connection, made or accepted.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -45,45 +46,77 @@ pub struct CertificateFacts {
 
 /// Why a certificate or its key can't be used at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum BadCertificate {
-    #[error("there is no certificate in it (PEM, starting with -----BEGIN CERTIFICATE-----)")]
     NoCertificate,
-    #[error("the certificate can't be read")]
     Unreadable,
-    #[error("the certificate is X.509 version 1; ask the publisher for one of version 3")]
     Version1,
-    #[error("there is no private key in it (PEM, such as -----BEGIN PRIVATE KEY-----)")]
     NoKey,
-    #[error("the private key has a passphrase; give it without one")]
     LockedKey,
-    #[error("the private key can't be read, or is of a kind that isn't supported")]
     UnreadableKey,
-    #[error("the private key isn't the certificate's")]
     OtherKey,
 }
 
+impl BadCertificate {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NoCertificate => text!(
+                "there is no certificate in it (PEM, starting with -----BEGIN CERTIFICATE-----)"
+            ),
+            Self::Unreadable => text!("the certificate can't be read"),
+            Self::Version1 => {
+                text!("the certificate is X.509 version 1; ask the publisher for one of version 3")
+            }
+            Self::NoKey => {
+                text!("there is no private key in it (PEM, such as -----BEGIN PRIVATE KEY-----)")
+            }
+            Self::LockedKey => text!("the private key has a passphrase; give it without one"),
+            Self::UnreadableKey => {
+                text!("the private key can't be read, or is of a kind that isn't supported")
+            }
+            Self::OtherKey => text!("the private key isn't the certificate's"),
+        }
+    }
+}
+
+apitorrent_text::told!(BadCertificate);
+
 /// Why an SSL torrent can't meet its peers now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum CertificateProblem {
-    #[error("it needs a certificate from its publisher")]
     Missing,
-    #[error("the publisher's certificate in the torrent can't be read")]
     BadRoot,
-    #[error("the publisher's certificate in the torrent has expired")]
     RootExpired,
-    #[error("your certificate isn't valid yet")]
     NotYetValid,
-    #[error("your certificate has expired")]
     Expired,
-    #[error("your certificate isn't from this torrent's publisher")]
     OtherIssuer,
-    #[error("your certificate is for another torrent")]
     OtherTorrent,
-    #[error("your certificate can't be used for connections in both directions")]
     WrongUse,
-    #[error("your certificate can't be used")]
     Unusable,
 }
+
+impl CertificateProblem {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Missing => text!("it needs a certificate from its publisher"),
+            Self::BadRoot => text!("the publisher's certificate in the torrent can't be read"),
+            Self::RootExpired => text!("the publisher's certificate in the torrent has expired"),
+            Self::NotYetValid => text!("your certificate isn't valid yet"),
+            Self::Expired => text!("your certificate has expired"),
+            Self::OtherIssuer => text!("your certificate isn't from this torrent's publisher"),
+            Self::OtherTorrent => text!("your certificate is for another torrent"),
+            Self::WrongUse => {
+                text!("your certificate can't be used for connections in both directions")
+            }
+            Self::Unusable => text!("your certificate can't be used"),
+        }
+    }
+}
+
+apitorrent_text::told!(CertificateProblem);
 
 impl fmt::Debug for PeerCertificate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

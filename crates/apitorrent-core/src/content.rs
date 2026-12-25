@@ -5,6 +5,7 @@
 //! space gets what it wanted itself: a file it skipped stays closed to it, even when another
 //! space with the same torrent has it.
 
+use apitorrent_text::{Text, text};
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -24,33 +25,46 @@ const RESTART: Duration = Duration::from_secs(10);
 
 /// Why a file, or a part of it, can't be had.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum ContentError {
     /// No such torrent in the space, or no such file in the torrent.
-    #[error("no such file")]
     NotFound,
     /// A magnet link whose files aren't known yet.
-    #[error("the torrent's files aren't known yet")]
     NoMetadata,
     /// The file on disk is a link to somewhere that isn't the torrent's.
-    #[error("the file on disk is a link that leads outside the torrent's folder")]
     LeadsOutside,
     /// The archive the file is in needs a password, and none is known.
-    #[error("the archive needs a password")]
     PasswordNeeded,
-    #[error("no password that is known fits the archive")]
     WrongPassword,
     /// The archive the file is in can't be read.
-    #[error("{0}")]
-    Archive(String),
+    Archive(Text),
     /// What is in the archive isn't known yet.
-    #[error("the archive is still being read")]
     Reading,
     /// There is no memory left to unpack one more.
-    #[error("too many files are being unpacked at once")]
     Busy,
-    #[error(transparent)]
     Cant(#[from] CantRead),
 }
+
+impl ContentError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotFound => text!("no such file"),
+            Self::NoMetadata => text!("the torrent's files aren't known yet"),
+            Self::LeadsOutside => {
+                text!("the file on disk is a link that leads outside the torrent's folder")
+            }
+            Self::PasswordNeeded => text!("the archive needs a password"),
+            Self::WrongPassword => text!("no password that is known fits the archive"),
+            Self::Archive(why) => why.clone(),
+            Self::Reading => text!("the archive is still being read"),
+            Self::Busy => text!("too many files are being unpacked at once"),
+            Self::Cant(e) => e.text(),
+        }
+    }
+}
+
+apitorrent_text::told!(ContentError);
 
 impl ContentError {
     /// What the API calls it.

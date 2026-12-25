@@ -6,6 +6,7 @@
 //! original deleted. So at every moment one of the two places holds the whole file, and
 //! [`settle`] can tell which after a crash.
 
+use apitorrent_text::text;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
@@ -116,7 +117,7 @@ pub fn taken(path: &Path) -> bool {
 fn already_exists(path: &Path) -> io::Error {
     io::Error::new(
         io::ErrorKind::AlreadyExists,
-        format!("{} already exists", plain(path)),
+        text!("{path} already exists", path = plain(path)),
     )
 }
 
@@ -308,7 +309,7 @@ fn copy_instead(e: &io::Error) -> bool {
 
 /// The error of a move that was told to stop.
 fn stopped() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "the move was stopped")
+    io::Error::new(io::ErrorKind::Interrupted, text!("the move was stopped"))
 }
 
 /// Move the file at `from`, which nothing writes to meanwhile, to `to`, where nothing may

@@ -7,6 +7,9 @@
 //! actually appears on the current desktop, and if not, show a small native prompt asking the user
 //! whether to close the other copy and start here, retry, or cancel.
 
+#[cfg(any(windows, test))]
+use apitorrent_text::text;
+
 /// Must match `identifier` in `tauri.conf.json` (checked by a unit test below).
 #[cfg(any(windows, test))]
 pub(crate) const APP_IDENTIFIER: &str = "io.github.cinderblock.apitorrent";
@@ -84,42 +87,39 @@ pub(crate) fn format_pids(pids: &[u32]) -> Option<String> {
 pub(crate) fn prompt_copy(conflict: &Conflict) -> PromptCopy {
     let body = match conflict {
         Conflict::Unreachable { pids } => match format_pids(pids) {
-            Some(who) => format!(
-                "Another copy of apitorrent ({who}) is running in the background or on another \
-                 desktop and couldn't be brought to the front."
-            ),
-            None => "Another copy of apitorrent is already running, but its window couldn't be \
-                     reached on this desktop."
-                .to_owned(),
+            Some(who) => text!("Another copy of apitorrent ({processes}) is running in the background or on another \
+                 desktop and couldn't be brought to the front.", processes = who).shown(),
+            None => text!("Another copy of apitorrent is already running, but its window couldn't be \
+                     reached on this desktop.").shown(),
         },
         Conflict::NotVisible {
             pid,
             responded: true,
-        } => format!(
-            "apitorrent (PID {pid}) received the request to open, but didn't show a visible \
-             window on this desktop."
-        ),
+        } => text!("apitorrent (PID {pid}) received the request to open, but didn't show a visible \
+             window on this desktop.", pid).shown(),
         Conflict::NotVisible {
             pid,
             responded: false,
-        } => format!(
-            "apitorrent (PID {pid}) is already running, but didn't respond within 3 seconds."
-        ),
+        } => text!("apitorrent (PID {pid}) is already running, but didn't respond within 3 seconds.", pid).shown(),
     };
 
     let replace_note = match format_pids(&conflict.pids()) {
-        Some(who) => format!("Stops {who} and opens a fresh apitorrent window."),
-        None => "Closes the other copy and opens a fresh apitorrent window.".to_owned(),
+        Some(who) => text!(
+            "Stops {processes} and opens a fresh apitorrent window.",
+            processes = who
+        )
+        .shown(),
+        None => text!("Closes the other copy and opens a fresh apitorrent window.").shown(),
     };
 
     PromptCopy {
         title: "apitorrent".to_owned(),
-        heading: "apitorrent is already running, but its window isn't visible".to_owned(),
+        heading: text!("apitorrent is already running, but its window isn't visible").shown(),
         body,
-        replace_label: "Close the other copy and start here".to_owned(),
+        replace_label: text!("Close the other copy and start here").shown(),
         replace_note,
-        retry_label: "Try bringing it forward again".to_owned(),
-        retry_note: "Ask the running copy to show its window on this desktop.".to_owned(),
+        retry_label: text!("Try bringing it forward again").shown(),
+        retry_note: text!("Ask the running copy to show its window on this desktop.").shown(),
     }
 }
 
@@ -150,6 +150,7 @@ pub(crate) fn preflight() -> StartupAction {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod win {
+    use apitorrent_text::text;
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::time::{Duration, Instant};
@@ -511,8 +512,15 @@ mod win {
         let copy = prompt_copy(conflict);
         let title = encode_wide(&copy.title);
         let text = encode_wide(format!(
-            "{}\n\n{}\n\nYes: {}\nNo: {}\nCancel: Do nothing",
-            copy.heading, copy.body, copy.replace_label, copy.retry_label
+            "{}\n\n{}\n\n{}",
+            copy.heading,
+            copy.body,
+            text!(
+                "Yes: {replace}\nNo: {retry}\nCancel: Do nothing",
+                replace = copy.replace_label,
+                retry = copy.retry_label
+            )
+            .shown()
         ));
         // SAFETY: both strings are NUL-terminated UTF-16.
         let res = unsafe {

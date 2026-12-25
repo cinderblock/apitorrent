@@ -1,0 +1,8 @@
+{
+  "SABnzbd API": "واجهة SABnzbd API",
+  "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.": "تتحدث لغة API الخاصة بـ SABnzbd، فيمكن لـ Sonarr وRadarr وProwlarr وغيرها من عملاء SABnzbd إرسال تنزيلات Usenet إلى apitorrent. وجّهها إلى /api/v1/plugins/sabnzbd-api كأساس لعنوان URL (أو إلى منفذ --plugin-listen)، مع رمز apitorrent API مميز كمفتاح API. الفئات هي التسميات.",
+  "Categories": "الفئات",
+  "The categories clients can choose. Labels your Usenet downloads already have are always listed.": "الفئات التي يمكن للعملاء اختيارها. تُدرج دائمًا التسميات الموجودة بالفعل على تنزيلات Usenet لديك.",
+  "Allowed NZB hosts": "مضيفو NZB المسموح بهم",
+  "Where NZB files may be fetched from when a client adds by URL. Enter a URL or host, such as prowlarr.lan:9696 or http://192.168.1.5:9696.": "المضيفون المسموح بجلب ملفات NZB منهم عندما يضيف عميل برابط. أدخل عنوان URL أو مضيفًا، مثل prowlarr.lan:9696 أو http://192.168.1.5:9696."
+}

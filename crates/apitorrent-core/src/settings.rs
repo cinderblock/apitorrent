@@ -1,6 +1,7 @@
 //! Instance settings, and the pure decisions built on them: which group a torrent belongs
 //! to, and which torrents the queue lets run.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashSet;
 use std::net::IpAddr;
 
@@ -76,14 +77,12 @@ pub fn defaults(session: &SessionConfig) -> Settings {
 /// # Errors
 ///
 /// The stored settings can't be read at all, so the interfaces to use aren't known.
-pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Settings, String> {
+pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Settings, Text> {
     let Some(json) = stored else {
         return Ok(defaults(session));
     };
     let networks = Some(stored_networks(json).map_err(|e| {
-        format!(
-            "the stored settings can't be read, so the network interfaces to use aren't known: {e}"
-        )
+        text!("the stored settings can't be read, so the network interfaces to use aren't known"; e)
     })?);
     let settings = serde_json::from_str::<Settings>(json).unwrap_or_else(|error| {
         tracing::warn!(%error, "stored settings don't parse; using defaults");
@@ -212,10 +211,11 @@ pub fn networks<'a>(s: &Settings, spaces: impl IntoIterator<Item = &'a Space>) -
 /// At most this many interfaces in a set: each keeps sockets of its own open.
 const MAX_INTERFACES: usize = 16;
 
-pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
+pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), Text> {
     if s.interfaces.len() > MAX_INTERFACES {
-        return Err(format!(
-            "at most {MAX_INTERFACES} network interfaces can be used"
+        return Err(text!(
+            "at most {most} network interfaces can be used",
+            most = MAX_INTERFACES
         ));
     }
     let mut names = HashSet::new();
@@ -224,21 +224,25 @@ pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
         let name = c.interface.trim();
         validate_interface(name)?;
         if !names.insert(name) {
-            return Err(format!("the network interface {name} is listed twice"));
+            return Err(text!("the network interface {name} is listed twice", name));
         }
         if let Some(bad) = c.dns.iter().find(|d| d.trim().parse::<IpAddr>().is_err()) {
-            return Err(format!(
-                "{bad:?} is not an IP address; DNS servers are given by address"
+            return Err(text!(
+                "\"{bad}\" is not an IP address; DNS servers are given by address",
+                bad
             ));
         }
     }
     Ok(())
 }
 
-pub(crate) fn validate_interface(name: &str) -> Result<(), String> {
+pub(crate) fn validate_interface(name: &str) -> Result<(), Text> {
     let bare = name.trim();
     if bare.is_empty() || bare.len() > 255 || bare.chars().any(char::is_control) {
-        return Err(format!("{name:?} is not the name of a network interface"));
+        return Err(text!(
+            "\"{name}\" is not the name of a network interface",
+            name
+        ));
     }
     Ok(())
 }
@@ -376,7 +380,7 @@ pub fn forces_proxy(s: &Settings) -> bool {
 }
 
 /// Reject proxy settings that can't be used.
-pub(crate) fn validate_proxy(p: &apitorrent_types::ProxySettings) -> Result<(), String> {
+pub(crate) fn validate_proxy(p: &apitorrent_types::ProxySettings) -> Result<(), Text> {
     use apitorrent_types::ProxyType;
     if let Some(ProxyWay::Own { interface }) = &p.way {
         validate_interface(interface)?;
@@ -386,34 +390,38 @@ pub(crate) fn validate_proxy(p: &apitorrent_types::ProxySettings) -> Result<(), 
     }
     let host = p.host.trim();
     if host.is_empty() {
-        return Err("the proxy needs a host".into());
+        return Err(text!("the proxy needs a host"));
     }
     if host
         .chars()
         .any(|c| c.is_whitespace() || c.is_control() || "/@?#".contains(c))
     {
-        return Err(format!("{host:?} is not a host name or address"));
+        return Err(text!("\"{host}\" is not a host name or address", host));
     }
     if p.port == 0 {
-        return Err("the proxy needs a port".into());
+        return Err(text!("the proxy needs a port"));
     }
     let password = p.password.as_deref().unwrap_or_default();
     // SOCKS5 sends each in one length byte.
     if p.username.len() > 255 || password.len() > 255 {
-        return Err("the proxy username and password must each be at most 255 bytes".into());
+        return Err(text!(
+            "the proxy username and password must each be at most 255 bytes"
+        ));
     }
     if p.username
         .chars()
         .chain(password.chars())
         .any(char::is_control)
     {
-        return Err("the proxy username and password can't hold control characters".into());
+        return Err(text!(
+            "the proxy username and password can't hold control characters"
+        ));
     }
     if p.kind == ProxyType::Http && p.username.contains(':') {
-        return Err("an HTTP proxy username can't hold a colon".into());
+        return Err(text!("an HTTP proxy username can't hold a colon"));
     }
     if !is_host(host) {
-        return Err(format!("{host:?} is not a host name or address"));
+        return Err(text!("\"{host}\" is not a host name or address", host));
     }
     Ok(())
 }
@@ -456,7 +464,7 @@ fn clamp_u32(v: usize) -> u32 {
 }
 
 /// Reject settings that can't be applied.
-pub fn validate(s: &Settings) -> Result<(), String> {
+pub fn validate(s: &Settings) -> Result<(), Text> {
     let ratio_ok = |l: &apitorrent_types::SeedLimits| l.ratio.is_finite() && l.ratio >= 0.0;
     if !ratio_ok(&s.seed_limits)
         || s.groups
@@ -464,15 +472,15 @@ pub fn validate(s: &Settings) -> Result<(), String> {
             .filter_map(|g| g.seed_limits.as_ref())
             .any(|l| !ratio_ok(l))
     {
-        return Err("a seed ratio must be a number, 0 or more".into());
+        return Err(text!("a seed ratio must be a number, 0 or more"));
     }
     crate::files::validate_move(&s.move_completed)?;
     for g in &s.groups {
         if let Some(m) = &g.move_completed {
-            crate::files::validate_move(m).map_err(|e| format!("group {}: {e}", g.name))?;
+            crate::files::validate_move(m).map_err(|e| text!("group {name}", name = g.name; e))?;
         }
         if let Some(u) = &g.unpack {
-            crate::unpack::validate(u).map_err(|e| format!("group {}: {e}", g.name))?;
+            crate::unpack::validate(u).map_err(|e| text!("group {name}", name = g.name; e))?;
         }
     }
     crate::unpack::validate(&s.unpack)?;
@@ -483,18 +491,19 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     crate::media::validate(&s.media)?;
     crate::cross_seed::validate(&s.cross_seed)?;
     if s.trash.keep_days > MAX_KEEP_DAYS {
-        return Err(format!(
-            "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"
+        return Err(text!(
+            "files can stay in the trash for at most {most} days; 0 keeps them until someone empties it",
+            most = MAX_KEEP_DAYS
         ));
     }
     if s.peer_port != 0 && s.peer_port == s.dht_port {
-        return Err("the peer port and the DHT port must differ".into());
+        return Err(text!("the peer port and the DHT port must differ"));
     }
     validate_proxy(&s.proxy)?;
     if let Some(n) = &s.networks {
         validate_networks(n)?;
         if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
-            return Err("a peer port and the DHT port must differ".into());
+            return Err(text!("a peer port and the DHT port must differ"));
         }
     }
     if let Some(i2p) = &s.i2p {
@@ -505,7 +514,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     {
         w.stun_server
             .parse::<apitorrent_engine::StunServer>()
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::raw)?;
     }
     crate::blocklist::validate(&s.blocklist)?;
     crate::countries::validate(&s.peer_countries)?;
@@ -515,14 +524,17 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     for g in &s.groups {
         let name = g.name.trim();
         if name.is_empty() {
-            return Err("a group needs a name".into());
+            return Err(text!("a group needs a name"));
         }
         if !names.insert(name.to_owned()) {
-            return Err(format!("two groups are called {name:?}"));
+            return Err(text!("two groups are called \"{name}\"", name));
         }
         for l in &g.labels {
             if !labels.insert(l.clone()) {
-                return Err(format!("label {l:?} is in more than one group"));
+                return Err(text!(
+                    "label \"{label}\" is in more than one group",
+                    label = l
+                ));
             }
         }
     }

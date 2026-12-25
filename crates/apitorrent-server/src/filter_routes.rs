@@ -6,6 +6,7 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use apitorrent_text::text;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -32,7 +33,12 @@ fn user(ctx: &RequestCtx) -> Result<&str, Response> {
         .as_ref()
         .map(|p| p.user.id.as_str())
         .ok_or_else(|| {
-            error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response()
+            error(
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+                text!("sign in first"),
+            )
+            .into_response()
         })
 }
 

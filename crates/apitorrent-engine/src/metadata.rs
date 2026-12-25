@@ -16,6 +16,7 @@
 //! 16 KiB, as libtorrent reports it. A fetch that is dropped, or a [`TrackerSession`] no
 //! torrent takes, tells the trackers `stopped`.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, Weak};
@@ -143,7 +144,7 @@ impl Drop for Carried {
                 if let Err(e) = out.uplink.say_goodbye(&out.job.url, req).await {
                     tracing::debug!(
                         url = %apitorrent_tracker::passkey::redact(&out.job.url),
-                        error = %apitorrent_tracker::passkey::redact_text(&e),
+                        error = %apitorrent_tracker::passkey::redact_text(&e.to_string()),
                         "metadata fetch: `stopped` failed"
                     );
                 }
@@ -161,7 +162,7 @@ pub struct FetchStatus {
     pub pieces_have: u32,
     pub pieces_total: u32,
     /// The last reason the fetch had to start over, if it did.
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
 }
 
 /// The fetched metadata.
@@ -320,7 +321,7 @@ struct Fetcher {
     size: Option<u64>,
     pieces: Vec<Option<(Bytes, PeerAddr)>>,
     last_dht: Option<Instant>,
-    last_error: Option<String>,
+    last_error: Option<Text>,
     /// Whose network interfaces it uses, and the networks it is on.
     tenant: Arc<Tenant>,
     /// It keeps to one address at a time, as a private torrent does: some tracker in the link
@@ -602,7 +603,7 @@ impl Fetcher {
             Some(Err(e)) => {
                 tracing::debug!(
                     url = %apitorrent_tracker::passkey::redact(&job.url),
-                    error = %apitorrent_tracker::passkey::redact_text(&e),
+                    error = %apitorrent_tracker::passkey::redact_text(&e.to_string()),
                     "metadata announce failed"
                 );
                 self.voices().on_failure(voice, job, &e, now);
@@ -853,7 +854,9 @@ impl Fetcher {
             senders = senders.len(),
             "fetched metadata didn't match the info-hash"
         );
-        self.last_error = Some("metadata from peers didn't match the info-hash; retrying".into());
+        self.last_error = Some(text!(
+            "metadata from peers didn't match the info-hash; retrying"
+        ));
         let keys: Vec<PeerKey> = self
             .peers
             .iter()

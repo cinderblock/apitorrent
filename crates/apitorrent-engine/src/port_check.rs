@@ -7,10 +7,10 @@
 //! through proves the TCP port open, one that didn't says it's closed, until something
 //! newer says otherwise.
 
+use apitorrent_text::{Text, text};
 use std::time::Duration;
 
 use apitorrent_netif::Net;
-use apitorrent_tracker::guarded::describe;
 use apitorrent_tracker::{Client, Http, Rules, Strict};
 
 /// How long a service may take; each tries to connect back before it answers.
@@ -21,14 +21,29 @@ pub const COOLDOWN: Duration = Duration::from_secs(30);
 
 /// Why a port check couldn't be made.
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum PortCheckError {
-    #[error("force proxy is on, so nothing can connect in")]
     ForceProxy,
-    #[error("the peer port isn't listening")]
     NotListening,
-    #[error("{} was asked moments ago; try again in {secs} s", checker.host())]
     TooSoon { checker: PortChecker, secs: u64 },
 }
+
+impl PortCheckError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::ForceProxy => text!("force proxy is on, so nothing can connect in"),
+            Self::NotListening => text!("the peer port isn't listening"),
+            Self::TooSoon { checker, secs } => text!(
+                "{checker} was asked moments ago; try again in {seconds} s",
+                checker = checker.host(),
+                seconds = secs
+            ),
+        }
+    }
+}
+
+apitorrent_text::told!(PortCheckError);
 
 /// A service that connects back to the port it's given, at the address asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,12 +80,12 @@ impl PortChecker {
     }
 
     /// Whether the service got through, from its answer.
-    fn parse(self, body: &str) -> Result<bool, String> {
+    fn parse(self, body: &str) -> Result<bool, Text> {
         match self {
             PortChecker::Transmission => match body.trim() {
                 "1" => Ok(true),
                 "0" => Ok(false),
-                other => Err(format!("unexpected answer {:?}", truncate(other))),
+                other => Err(text!("the answer makes no sense"; truncate(other))),
             },
             PortChecker::Ifconfig => {
                 #[derive(serde::Deserialize)]
@@ -79,7 +94,7 @@ impl PortChecker {
                 }
                 serde_json::from_str::<Answer>(body)
                     .map(|a| a.reachable)
-                    .map_err(|_| format!("unexpected answer {:?}", truncate(body.trim())))
+                    .map_err(|_| text!("the answer makes no sense"; truncate(body.trim())))
             }
         }
     }
@@ -97,7 +112,7 @@ pub(crate) async fn check(
     port: u16,
     family: usize,
     user_agent: &str,
-) -> Result<bool, String> {
+) -> Result<bool, Text> {
     // Straight to the service, never through the proxy: it tests the address it sees.
     let strict = Strict {
         user_agent,
@@ -108,22 +123,26 @@ pub(crate) async fn check(
         v6: Some(family == 1),
         ..Rules::default()
     };
-    let http = Http::with_rules(net.clone(), strict, rules).map_err(|e| e.to_string())?;
+    let http = Http::with_rules(net.clone(), strict, rules).map_err(Text::from)?;
     http.run(|client| ask(client, checker, port))
         .await
-        .unwrap_or_else(|e| Err(e.to_string()))
+        .unwrap_or_else(|e| Err(Text::from(e)))
 }
 
-async fn ask(client: Client, checker: PortChecker, port: u16) -> Result<bool, String> {
+async fn ask(client: Client, checker: PortChecker, port: u16) -> Result<bool, Text> {
     let resp = client
         .get(checker.url(port))
         .await
-        .map_err(|e| describe(&e))?;
+        .map_err(|e| Text::of(&e))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(format!("{} answered {status}", checker.host()));
+        return Err(text!(
+            "{host} answered {status}",
+            host = checker.host(),
+            status = status.to_string()
+        ));
     }
-    let body = resp.text().await.map_err(|e| describe(&e))?;
+    let body = resp.text().await.map_err(|e| Text::of(&e))?;
     checker.parse(&body)
 }
 

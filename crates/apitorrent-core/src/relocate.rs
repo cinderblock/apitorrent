@@ -4,6 +4,7 @@
 //! failed move leaves the files where they were. The journal (see `journal`) covers a stop
 //! halfway.
 
+use apitorrent_text::{Text, text};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ use apitorrent_engine::storage;
 /// Why [`move_all`] failed.
 #[derive(Debug)]
 pub(crate) struct Failed {
-    pub error: String,
+    pub error: Text,
     /// It was told to stop: the files moved so far stay at their new places.
     pub stopped: bool,
     /// Files that couldn't be moved back either, by their place in the list: they are at
@@ -47,7 +48,7 @@ pub(crate) fn move_all(
                 }
             }
             return Err(Failed {
-                error: format!("could not move {}: {e}", from.display()),
+                error: text!("could not move {from}", from = from.display(); e),
                 stopped,
                 stuck,
             });
@@ -79,7 +80,7 @@ fn move_folder(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()
     if moves::taken(to) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            format!("{} already exists", to.display()),
+            text!("{path} already exists", path = to.display()),
         ));
     }
     let copying = moves::copying_path(to);
@@ -104,7 +105,7 @@ fn copy_folder(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()
         if stop() {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "the move was stopped",
+                text!("the move was stopped"),
             ));
         }
         std::fs::copy(&from, &to)?;
@@ -229,7 +230,7 @@ mod tests {
             (a.join("two"), b.join("two")),
         ];
         let err = move_all(&pairs, &|| false).unwrap_err();
-        assert!(err.error.contains("two"), "{err:?}");
+        assert!(err.error.to_string().contains("two"), "{err:?}");
         assert!(!err.stopped && err.stuck.is_empty());
         assert_eq!(std::fs::read(a.join("one")).unwrap(), b"1");
         assert_eq!(std::fs::read(a.join("two")).unwrap(), b"2");

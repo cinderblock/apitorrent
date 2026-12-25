@@ -5,6 +5,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import { discoverJobs, dismissJob, hasProblems, running, useJobs, type TrackedJob } from "../jobs";
 import { navigateIn } from "../router";
@@ -88,7 +89,7 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
           </button>
         )}
       </div>
-      {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{jobSummary(job)}</p>}
+      {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{said(jobSummary(job))}</p>}
       {job.kind === "unpack" ? running(tracked) && <StopJob tracked={tracked} /> : <button type="button" className="link" onClick={() => (job.kind === "move" ? navigateIn(slug, "/settings/import") : (makes ? showCreateTorrent : showImport)({ slug, id: job.id }))}>
         {running(tracked)
           ? tr`Show details`

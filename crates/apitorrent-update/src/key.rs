@@ -11,24 +11,38 @@
 //! Only prehashed signatures (`ED`, what every current minisign and Tauri make) verify;
 //! the legacy algorithm is refused.
 
+use apitorrent_text::{Text, text};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 
 include!(concat!(env!("OUT_DIR"), "/embedded_key.rs"));
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("{}", self.text())]
 pub enum KeyError {
-    #[error("not a minisign public key: {0}")]
     BadKey(String),
-    #[error("not a minisign signature: {0}")]
     BadSignature(String),
-    #[error("the signature was made with a different key")]
     WrongKey,
-    #[error("the signature doesn't match the data")]
     Invalid,
-    #[error("the signature uses minisign's legacy algorithm, which isn't accepted")]
     Legacy,
 }
+
+impl KeyError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::BadKey(why) => text!("not a minisign public key"; why),
+            Self::BadSignature(why) => text!("not a minisign signature"; why),
+            Self::WrongKey => text!("the signature was made with a different key"),
+            Self::Invalid => text!("the signature doesn't match the data"),
+            Self::Legacy => {
+                text!("the signature uses minisign's legacy algorithm, which isn't accepted")
+            }
+        }
+    }
+}
+
+apitorrent_text::told!(KeyError);
 
 /// A public key that update signatures must verify against.
 #[derive(Clone)]

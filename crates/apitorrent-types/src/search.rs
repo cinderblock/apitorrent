@@ -1,5 +1,6 @@
 //! Searching for torrents, through the plugins that answer searches.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -34,7 +35,7 @@ pub struct SearchSources {
 #[ts(export)]
 pub struct SearchProblem {
     pub plugin: String,
-    pub error: String,
+    pub error: Text,
 }
 
 /// `POST /search`: ask every source at once.
@@ -62,7 +63,7 @@ pub struct SearchProgress {
     pub source: SearchSource,
     pub status: SearchStatus,
     /// Why it failed.
-    pub error: Option<String>,
+    pub error: Option<Text>,
     /// How many results it gave, before merging.
     pub found: u32,
 }

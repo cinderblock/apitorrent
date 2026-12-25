@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
@@ -154,7 +155,7 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
               : tr`Pause in ${client}, start here`}
         </button>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </div>
   );
 }
@@ -401,7 +402,7 @@ function FileOrderEditor({ id, detail, refetch, readOnly }: { id: string; detail
         {own?.by === "manual" && <option value="manual">{describeFileOrder(own)}</option>}
       </select>
       {tip}
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </span>
   );
 }
@@ -447,7 +448,7 @@ function PieceSwitch({
         {label}
       </label>
       <Tip label={tr`About “${label}”`}>{children}</Tip>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{said(error)}</span>}
     </span>
   );
 }
@@ -534,7 +535,7 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
           <Trans>Cancel</Trans>
         </button>
       </span>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }
@@ -794,8 +795,8 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
         </button>
       </div>
       {result.length === 0 && <p className="muted"><Trans>With no trackers, peers come only from the DHT, peer exchange and the local network.</Trans></p>}
-      {problem && <p className="error-text">{problem}</p>}
-      {error && <p className="error-text">{error}</p>}
+      {problem && <p className="error-text">{said(problem)}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </form>
   );
 }
@@ -947,7 +948,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                       {state === "unused" ? (
                         <span className="muted">{unusedTracker(detail.summary.network, t.url, !!detail.ssl)}</span>
                       ) : t.error ? (
-                        <span className="tracker-error-msg">{t.error}</span>
+                        <span className="tracker-error-msg">{said(t.error)}</span>
                       ) : state === "pending" ? (
                         <span className="muted"><Trans>Not announced yet</Trans></span>
                       ) : null}
@@ -1180,7 +1181,7 @@ export function DetailPane({
         )}
       </div>
       <div className="tab-body" role="tabpanel">
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text">{said(error)}</p>}
         {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
         {summary.waitingIn && <WaitingBanner key={`waiting-${summary.id}`} summary={summary} origin={summary.waitingIn} readOnly={readOnly} />}
         {waitsForI2p && (

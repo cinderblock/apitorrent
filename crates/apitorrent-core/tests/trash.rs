@@ -1,6 +1,7 @@
 //! Removing torrents with their files, to the trash and for good: only a torrent's own files
 //! go, a trash that can't be used keeps the torrent, and a stop halfway loses nothing.
 
+use apitorrent_text::Text;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -542,9 +543,9 @@ struct Fake {
 }
 
 impl SystemTrash for Fake {
-    fn trash(&self, paths: &[PathBuf]) -> Result<(), String> {
+    fn trash(&self, paths: &[PathBuf]) -> Result<(), Text> {
         if *self.refuse.lock().unwrap() {
-            return Err("it is full".into());
+            return Err(Text::raw("it is full"));
         }
         for p in paths {
             if p.is_dir() {

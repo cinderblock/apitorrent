@@ -1,5 +1,6 @@
 //! Library folders and the files their walks found (migration 12). See `crate::folders`.
 
+use apitorrent_text::Text;
 use rusqlite::{OptionalExtension, params};
 
 use super::Database;
@@ -11,7 +12,7 @@ pub struct FolderRow {
     pub path: String,
     pub added_at: i64,
     pub last_scan_at: Option<i64>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
     pub files: u64,
     pub bytes: u64,
     pub hashed_files: u64,
@@ -105,7 +106,7 @@ impl Database {
         &self,
         id: i64,
         at: i64,
-        error: Option<&str>,
+        error: Option<&Text>,
     ) -> rusqlite::Result<()> {
         self.conn.execute(
             "UPDATE library_folders SET last_scan_at = ?2, error = ?3 WHERE id = ?1",

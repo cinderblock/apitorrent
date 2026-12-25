@@ -12,6 +12,7 @@
 //! hands it over piece by piece and waits when nobody takes them. It is kept for a moment after
 //! its reader went: a player asks for a file in many parts, one after the other.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
@@ -178,7 +179,7 @@ fn why(e: &Error) -> ContentError {
     match e {
         Error::PasswordNeeded => ContentError::PasswordNeeded,
         Error::WrongPassword => ContentError::WrongPassword,
-        e => ContentError::Archive(e.to_string()),
+        e => ContentError::Archive(Text::from(e)),
     }
 }
 
@@ -207,7 +208,7 @@ impl Core {
         };
         let mut out = ArchiveContents {
             state,
-            problem: status.failed().map(ToString::to_string),
+            problem: status.failed().map(super::content::ContentError::text),
             code: status.failed().map(|e| e.code().to_owned()),
             needs_password: matches!(
                 status.failed(),
@@ -313,7 +314,7 @@ impl Core {
             e.files.picks.extend(picks);
         }
         let saved = self.save_file_options(key).await;
-        saved.map_err(|e| CantRead::Failed(e.to_string()))?;
+        saved.map_err(|e| CantRead::Failed(Text::of(&e)))?;
         self.wanted_changed(&key.id).await;
         Ok(())
     }
@@ -417,12 +418,12 @@ impl Core {
         match &found.problem {
             // A RAR tells what is in it volume by volume, any other only at its end.
             Some(Problem::Missing(part)) if found.kind != Kind::Rar => {
-                return Err(ContentError::Archive(format!("{part} is missing")));
+                return Err(ContentError::Archive(text!("{part} is missing", part)));
             }
             Some(Problem::SplitZip) => {
-                return Err(ContentError::Archive(
-                    "a ZIP archive split into .z01, .z02, and so on can't be read".to_owned(),
-                ));
+                return Err(ContentError::Archive(text!(
+                    "a ZIP archive split into .z01, .z02, and so on can't be read"
+                )));
             }
             _ => {}
         }
@@ -571,7 +572,7 @@ impl Core {
                 opened.map_err(|e| source.failed().unwrap_or_else(|| why(&e)))
             })
             .await
-            .map_err(|e| ContentError::Archive(e.to_string()))??
+            .map_err(|e| ContentError::Archive(Text::raw(e)))??
         };
         let file = &catalog.files[number];
         let name = file.path.rsplit('/').next().unwrap_or_default().to_owned();
@@ -930,9 +931,9 @@ impl Decoder {
         let end = from + len as u64;
         while self.at < end {
             let Some(next) = self.from.recv().await else {
-                return Err(ContentError::Archive(
-                    "the file in it is shorter than it says".to_owned(),
-                ));
+                return Err(ContentError::Archive(text!(
+                    "the file in it is shorter than it says"
+                )));
             };
             let next = next?;
             self.at += next.len() as u64;
@@ -1010,7 +1011,7 @@ impl OpenInside {
                     while at < end {
                         let bytes = ahead.read(e.part, at, end - at).await?;
                         if bytes.is_empty() {
-                            return Err(ContentError::Archive("it ends in the middle".to_owned()));
+                            return Err(ContentError::Archive(text!("it ends in the middle")));
                         }
                         at += bytes.len() as u64;
                         read.extend_from_slice(&bytes);

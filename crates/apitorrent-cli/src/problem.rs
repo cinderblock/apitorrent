@@ -41,6 +41,7 @@ impl Problem {
                 "the server answered {status}, and not as apitorrent does: check the address"
             ));
         };
+        let message = message.to_string();
         match (status, code.as_str()) {
             (401, _) => Self::SignIn(format!(
                 "{message}. Sign in again with `apitorrent login ADDRESS`, or check the API token"
@@ -66,7 +67,7 @@ impl fmt::Display for Problem {
 impl From<ClientError> for Problem {
     fn from(e: ClientError) -> Self {
         match e {
-            ClientError::Url(m) => Self::Usage(m),
+            ClientError::Url(m) => Self::Usage(m.to_string()),
             ClientError::Trust(_) | ClientError::PinMismatch(_) | ClientError::Connect(_) => {
                 Self::Unreachable(e.to_string())
             }

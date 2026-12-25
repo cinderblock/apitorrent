@@ -403,7 +403,7 @@ async fn the_preview_says_when_files_are_missing() {
         assert_eq!(p.torrents[0].problem, None);
         p.torrents[0].files_problem.clone()
     };
-    assert!(problem().await.unwrap().contains("aren't in"));
+    assert!(problem().await.unwrap().to_string().contains("aren't in"));
     // As much as it has, under either name.
     std::fs::write(&file, &film.data[..5 * PIECE]).unwrap();
     assert_eq!(problem().await, None);
@@ -532,7 +532,10 @@ async fn a_torrent_without_its_files_keeps_waiting() {
     let report = film.take_over(&core).await;
     assert_eq!(report.taken_over, 0, "{report:?}");
     assert!(
-        report.skipped[0].reason.contains("none of its files"),
+        report.skipped[0]
+            .reason
+            .to_string()
+            .contains("none of its files"),
         "{report:?}"
     );
     let waiting = || core.store().get(&film.key()).unwrap();

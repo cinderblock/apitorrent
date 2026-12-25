@@ -1,5 +1,6 @@
 //! Credentials for servers that files come from.
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 
 use apitorrent_tracker::reqwest::header::{
@@ -67,18 +68,29 @@ impl fmt::Debug for Login {
 
 /// Why credentials can't be sent. It never quotes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum BadLogin {
-    #[error("there is nothing in it")]
     Empty,
-    #[error("a user name can't have a colon in it")]
     Colon,
-    #[error("that isn't a header's name")]
     Name,
-    #[error("a header of that name is set by apitorrent itself")]
     Taken,
-    #[error("it has characters that a header can't hold")]
     Characters,
 }
+
+impl BadLogin {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Empty => text!("there is nothing in it"),
+            Self::Colon => text!("a user name can't have a colon in it"),
+            Self::Name => text!("that isn't a header's name"),
+            Self::Taken => text!("a header of that name is set by apitorrent itself"),
+            Self::Characters => text!("it has characters that a header can't hold"),
+        }
+    }
+}
+
+apitorrent_text::told!(BadLogin);
 
 /// Headers that say how a file is sent. Setting one would break the download, or send the
 /// request somewhere else.

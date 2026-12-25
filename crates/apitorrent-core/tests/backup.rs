@@ -631,7 +631,8 @@ async fn never_outside_the_storage_roots() {
     assert_eq!((preview.to_add, preview.skipped_total), (0, 1));
     let why = &preview.skipped[0].reason;
     assert!(
-        why.contains("outside the storage roots of space tv"),
+        why.to_string()
+            .contains("outside the storage roots of space tv"),
         "{why}"
     );
     let st = restore(&core, all(&preview)).await;
@@ -986,7 +987,12 @@ async fn an_encrypted_backup() {
     }
     let st = core.backups().await;
     assert!(st.files.is_empty());
-    assert!(st.error.unwrap().contains("at least 8 characters"));
+    assert!(
+        st.error
+            .unwrap()
+            .to_string()
+            .contains("at least 8 characters")
+    );
 
     let made = core.make_backup(false, encrypted()).await.unwrap();
     assert!(made.encrypted && made.name.ends_with("Z.zip.age"));
@@ -1206,9 +1212,9 @@ async fn rules_come_back_switched_off() {
     let mut items: Vec<_> = rules[0]
         .items
         .iter()
-        .map(|i| (i.candidate_id.as_str(), i.error.as_deref()))
+        .map(|i| (i.candidate_id.as_str(), i.error.as_ref()))
         .collect();
-    items.sort_unstable();
+    items.sort_unstable_by_key(|i| i.0);
     assert_eq!(items, [("here", None), ("removed", None)]);
     // The space came with its rule.
     let tv = new.space_by_slug("tv").unwrap();

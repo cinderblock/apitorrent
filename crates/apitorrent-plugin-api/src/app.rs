@@ -1,5 +1,6 @@
 //! What plugins may ask of apitorrent.
 
+use apitorrent_text::{Text, text};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use ts_rs::TS;
@@ -25,15 +26,20 @@ use crate::BoxFuture;
 #[error("{message}")]
 pub struct AppError {
     pub code: String,
-    pub message: String,
+    pub message: Text,
 }
 
 impl AppError {
-    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn new(code: impl Into<String>, message: Text) -> Self {
         Self {
             code: code.into(),
-            message: message.into(),
+            message,
         }
+    }
+
+    /// With someone else's words.
+    pub fn raw(code: impl Into<String>, words: impl std::fmt::Display) -> Self {
+        Self::new(code, Text::raw(words))
     }
 }
 
@@ -288,7 +294,7 @@ pub trait AppApi: Send + Sync + 'static {
         Box::pin(async {
             Err(AppError::new(
                 "unsupported",
-                "this server doesn't download from Usenet",
+                text!("this server doesn't download from Usenet"),
             ))
         })
     }
@@ -299,12 +305,12 @@ pub trait AppApi: Send + Sync + 'static {
         action: DownloadControl,
     ) -> BoxFuture<Result<(), AppError>> {
         let _ = action;
-        Box::pin(async move { Err(AppError::new("not_found", format!("no download {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no download {id}", id))) })
     }
 
     fn remove_download(&self, id: String, delete_files: bool) -> BoxFuture<Result<(), AppError>> {
         let _ = delete_files;
-        Box::pin(async move { Err(AppError::new("not_found", format!("no download {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no download {id}", id))) })
     }
 
     /// Turn the alternative speed limits on or off, for the whole server.
@@ -312,7 +318,7 @@ pub trait AppApi: Send + Sync + 'static {
         Box::pin(async {
             Err(AppError::new(
                 "unsupported",
-                "this server has no alternative speed limits",
+                text!("this server has no alternative speed limits"),
             ))
         })
     }
@@ -328,7 +334,7 @@ pub trait AppApi: Send + Sync + 'static {
         Box::pin(async {
             Err(AppError::new(
                 "unsupported",
-                "this server's speed limits can't be changed",
+                text!("this server's speed limits can't be changed"),
             ))
         })
     }
@@ -338,7 +344,7 @@ pub trait AppApi: Send + Sync + 'static {
         let _ = ip;
         Err(AppError::new(
             "unsupported",
-            "this server doesn't ban peers",
+            text!("this server doesn't ban peers"),
         ))
     }
 
@@ -350,13 +356,13 @@ pub trait AppApi: Send + Sync + 'static {
         peers: Vec<String>,
     ) -> BoxFuture<Result<AddPeersReport, AppError>> {
         let _ = peers;
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no torrent {id}", id))) })
     }
 
     /// The certificate an SSL torrent shows its peers, without its private key. Needs
     /// `torrents:read`.
     fn certificate(&self, id: TorrentId) -> BoxFuture<Result<StoredCertificate, AppError>> {
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no torrent {id}", id))) })
     }
 
     /// Give an SSL torrent its certificate, or with `None` take it away. Needs
@@ -367,7 +373,7 @@ pub trait AppApi: Send + Sync + 'static {
         files: Option<CertificateFiles>,
     ) -> BoxFuture<Result<SslStatus, AppError>> {
         let _ = files;
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no torrent {id}", id))) })
     }
 
     fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {
@@ -377,12 +383,12 @@ pub trait AppApi: Send + Sync + 'static {
     /// Where each piece stands. `None` while that isn't known: its files are being checked,
     /// or it waits for its metadata.
     fn pieces(&self, id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no torrent {id}", id))) })
     }
 
     /// The torrent's `.torrent` file, with the trackers it has now.
     fn export_torrent(&self, id: TorrentId) -> BoxFuture<Result<ExportedTorrent, AppError>> {
-        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+        Box::pin(async move { Err(AppError::new("not_found", text!("no torrent {id}", id))) })
     }
 
     /// A stream of events from now on. A receiver that falls behind skips ahead (`Lagged`).
@@ -417,7 +423,7 @@ pub trait AppApi: Send + Sync + 'static {
         Box::pin(async {
             Err(AppError::new(
                 "unsupported",
-                "this server doesn't take release candidates",
+                text!("this server doesn't take release candidates"),
             ))
         })
     }
@@ -435,7 +441,7 @@ pub trait AppApi: Send + Sync + 'static {
         Box::pin(async {
             Err(AppError::new(
                 "unsupported",
-                "this server doesn't take blocklists",
+                text!("this server doesn't take blocklists"),
             ))
         })
     }

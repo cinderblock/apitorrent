@@ -252,6 +252,7 @@ async fn a_file_in_the_way_is_left_alone() {
             .move_error
             .as_ref()
             .unwrap()
+            .to_string()
             .ends_with("already exists")
     );
     assert_eq!(std::fs::read(new.join(a)).unwrap(), b"theirs");

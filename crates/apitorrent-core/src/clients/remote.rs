@@ -12,6 +12,7 @@
 //! the user stopped there by hand can be taken over without one. Anything else is an error,
 //! never a take-over.
 
+use apitorrent_text::{Text, text};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
@@ -38,7 +39,7 @@ pub async fn look<I: Installation>(
     dir: &Path,
     ids: &[String],
     login: Option<&ClientLogin>,
-) -> Result<HashMap<String, bool>, String> {
+) -> Result<HashMap<String, bool>, Text> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -67,7 +68,7 @@ pub async fn pause<I: Installation>(
     dir: &Path,
     ids: &[String],
     login: Option<&ClientLogin>,
-) -> Result<TakeOver, String> {
+) -> Result<TakeOver, Text> {
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
@@ -122,7 +123,7 @@ pub async fn recheck<I: Installation>(
     host: &Host,
     dir: &Path,
     ids: &[String],
-) -> Result<Rechecked, String> {
+) -> Result<Rechecked, Text> {
     if ids.is_empty() {
         return Ok(Rechecked::default());
     }
@@ -187,7 +188,7 @@ async fn reach<I: Installation>(
     host: &Host,
     dir: &Path,
     login: Option<&ClientLogin>,
-) -> Result<Reached<I>, String> {
+) -> Result<Reached<I>, Text> {
     // At an address the user gave there is one, whatever that machine's processes say.
     let given = login
         .and_then(|l| l.url.as_deref())
@@ -226,12 +227,12 @@ async fn listed<I: Installation>(
     remote: &I::Remote,
     dir: &Path,
     ids: &[String],
-) -> Result<Vec<Listed>, String> {
+) -> Result<Vec<Listed>, Text> {
     let client = I::KIND;
     let listed = remote
         .torrents(ids)
         .await
-        .map_err(|e| format!("couldn't ask {client} about them: {e}"))?;
+        .map_err(|e| text!("couldn't ask {client} about them", client; e))?;
     let missing: Vec<String> = ids
         .iter()
         .filter(|id| !listed.iter().any(|t| &t.id == *id))
@@ -241,11 +242,11 @@ async fn listed<I: Installation>(
         && let Some(saved) = states::<I>(host, dir, missing).await?
         && !saved.is_empty()
     {
-        return Err(format!(
-            "the {client} at {} doesn't have {} of these torrents, and this one's files \
-                 do: it is another {client}",
-            remote.address(),
-            saved.len()
+        return Err(text!(
+            "the {client} at {address} doesn't have {saved} of these torrents, but the files they were imported from do: it is another {client}",
+            client,
+            address = remote.address(),
+            saved = saved.len()
         ));
     }
     Ok(listed)
@@ -257,7 +258,7 @@ async fn stop_and_wait<I: Installation>(
     remote: &I::Remote,
     dir: &Path,
     torrents: &[Listed],
-) -> Result<(), String> {
+) -> Result<(), Text> {
     let client = I::KIND;
     let ids: Vec<String> = torrents.iter().map(|t| t.id.clone()).collect();
     if ids.is_empty() {
@@ -266,16 +267,17 @@ async fn stop_and_wait<I: Installation>(
     remote
         .stop(&ids)
         .await
-        .map_err(|e| format!("{client} didn't take the request to stop them: {e}"))?;
+        .map_err(|e| text!("{client} didn't take the request to stop them", client; e))?;
     let running = wait_until_stopped(remote, &ids, STOP_TIMEOUT)
         .await
-        .map_err(|e| format!("couldn't check that {client} stopped them: {e}"))?;
+        .map_err(|e| text!("couldn't check that {client} stopped them", client; e))?;
     if let Some(t) = running.first() {
-        return Err(format!(
-            "{client} still runs {} ({}) {}s after being asked to stop it",
-            t.name,
-            t.state,
-            STOP_TIMEOUT.as_secs()
+        return Err(text!(
+            "{client} still runs {name} ({state}) {seconds}s after being asked to stop it",
+            client,
+            name = t.name,
+            state = t.state,
+            seconds = STOP_TIMEOUT.as_secs()
         ));
     }
     // Its `stopped` goes before apitorrent's `started`: one client quits, then another
@@ -356,7 +358,7 @@ async fn stopped_by_its_files<I: Installation>(
     dir: &Path,
     ids: &[String],
     why: &AskError,
-) -> Result<HashMap<String, bool>, String> {
+) -> Result<HashMap<String, bool>, Text> {
     if let Some(saved) = states::<I>(host, dir, ids.to_vec()).await?
         && saved.values().all(|&stopped| stopped)
     {
@@ -371,37 +373,46 @@ async fn stopped_by_its_files<I: Installation>(
 }
 
 /// Why its torrents can't be stopped, and what would help.
-fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> String {
-    let (client, remote) = (I::KIND, I::REMOTE);
-    let runs = format!("{client} runs with {}", dir.display());
-    let otherwise = if I::SAVES_STOPS {
-        format!("stop them in {client} yourself, or close it")
-    } else {
-        format!("or close {client}")
+fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> Text {
+    let (client, remote) = (I::KIND, I::remote());
+    let problem = match why {
+        AskError::Off => text!(
+            "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in \
+             {client}'s settings.",
+            remote,
+            client
+        ),
+        AskError::NotInstalled => text!(
+            "To stop its torrents, apitorrent needs its {remote}, and that isn't installed. \
+             Install it in {client}.",
+            remote,
+            client
+        ),
+        AskError::NeedsLogin => text!("Its {remote} asks for a login. Enter it.", remote),
+        AskError::Refused => text!(
+            "Its {remote} refused that username and password. Check them.",
+            remote
+        ),
+        e => text!(
+            "It couldn't be reached to stop them there: {why}.",
+            why = e.text()
+        ),
     };
-    match why {
-        AskError::Off => format!(
-            "{runs}, and its {remote}, which apitorrent uses to stop torrents, is off. Turn it \
-             on in {client}'s settings, {otherwise}"
-        ),
-        AskError::NotInstalled => format!(
-            "{runs}, and its {remote}, which apitorrent uses to stop torrents, isn't \
-             installed. Install it in {client}, {otherwise}"
-        ),
-        AskError::NeedsLogin => {
-            format!("{runs}, and its {remote} asks for a login. Give it, {otherwise}")
-        }
-        AskError::Refused => format!(
-            "{runs}, and its {remote} refused that username and password. Check them, {otherwise}"
-        ),
-        e => {
-            let instead = if I::SAVES_STOPS {
-                format!("Stop them in {client} yourself, or close it")
-            } else {
-                format!("Close {client}")
-            };
-            format!("{runs}, and couldn't be reached to stop them there: {e}. {instead}")
-        }
+    let dir = dir.display();
+    if I::SAVES_STOPS {
+        text!(
+            "{client} runs with {dir}. {problem} Or stop them in {client} yourself, or close it.",
+            client,
+            dir,
+            problem
+        )
+    } else {
+        text!(
+            "{client} runs with {dir}. {problem} Or close {client}.",
+            client,
+            dir,
+            problem
+        )
     }
 }
 
@@ -411,7 +422,7 @@ async fn states<I: Installation>(
     host: &Host,
     dir: &Path,
     ids: Vec<String>,
-) -> Result<Option<HashMap<String, bool>>, String> {
+) -> Result<Option<HashMap<String, bool>>, Text> {
     let dir = dir.to_path_buf();
     host.read(move |places| {
         I::locate(&places(I::KIND), &dir)
@@ -420,7 +431,7 @@ async fn states<I: Installation>(
             .transpose()
     })
     .await?
-    .map_err(|e| format!("couldn't read what {} saved about them: {e}", I::KIND))
+    .map_err(|e| text!("couldn't read what {kind} saved about them", kind = I::KIND; e))
 }
 
 #[cfg(test)]

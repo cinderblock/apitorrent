@@ -1,7 +1,7 @@
 {
   "id": "cloudflare-dns",
   "name": "Cloudflare DNS",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Publishes ACME DNS-01 records through Cloudflare's DNS API, so apitorrent can get certificates (wildcards too) for names whose zone is on Cloudflare. Give it an API token limited to the zone, with Zone > DNS > Edit and Zone > Zone > Read, and start the daemon with --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.",
   "author": "apitorrent",
   "apiVersion": 1,

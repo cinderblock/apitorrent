@@ -1,0 +1,8 @@
+{
+  "Cloudflare DNS": "Cloudflare DNS",
+  "Publishes ACME DNS-01 records through Cloudflare's DNS API, so apitorrent can get certificates (wildcards too) for names whose zone is on Cloudflare. Give it an API token limited to the zone, with Zone > DNS > Edit and Zone > Zone > Read, and start the daemon with --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns.": "通过 Cloudflare 的 DNS API 发布 ACME DNS-01 记录，让 apitorrent 能为区域托管在 Cloudflare 的域名获取证书（包括通配符证书）。请提供仅限该区域的 API 令牌，权限为 Zone > DNS > Edit 和 Zone > Zone > Read，并用 --acme-challenge dns-01 --acme-dns-plugin cloudflare-dns 启动守护进程。",
+  "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "API 令牌（Zone > DNS > Edit 和 Zone > Zone > Read，仅限此区域）",
+  "Zone ID (leave empty to find the zone from the name)": "区域 ID（留空则根据域名查找区域）",
+  "TTL of the records, in seconds": "记录的 TTL（秒）",
+  "API address (change it only to test against a mock)": "API 地址（仅在使用模拟服务测试时更改）"
+}

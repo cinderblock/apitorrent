@@ -6,6 +6,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api, ApiRequestError } from "../api/client";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { describeError } from "../auth/flow";
@@ -168,7 +169,7 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
       )}
       <div className="player-status" role="status">
         {problem ? (
-          <p className="error-text">{problem.text}</p>
+          <p className="error-text">{said(problem.text)}</p>
         ) : waiting && say ? (
           <p className="muted">{waitingFor(torrent, finished)}</p>
         ) : (

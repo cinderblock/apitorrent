@@ -1,0 +1,17 @@
+{
+  "RSS feeds": "RSS 订阅",
+  "Polls RSS, Atom, and JSON feeds, offers the items whose titles pass each feed's filters to the server's rules, and adds their torrents and magnet links (each item once) unless a feed is set to leave that to the rules.": "定期检查 RSS、Atom 和 JSON 订阅源，将标题符合各订阅源筛选条件的条目提供给服务器的规则，并添加其种子和磁力链接（每个条目只添加一次），除非订阅源设置为交由规则处理。",
+  "Feeds": "订阅源",
+  "Name": "名称",
+  "Feed URL": "订阅源 URL",
+  "Enabled": "启用",
+  "Include titles matching (regular expression, empty for all)": "包含标题匹配的条目（正则表达式，留空则包含全部）",
+  "Exclude titles matching (regular expression)": "排除标题匹配的条目（正则表达式）",
+  "Label": "分类",
+  "Folder, relative to the download directory": "文件夹，相对于下载目录",
+  "Add paused": "添加后暂停",
+  "Add items directly (off: only offer them to rules)": "直接添加条目（关闭：仅提供给规则）",
+  "Check every (minutes)": "检查间隔（分钟）",
+  "Add items already in a feed when it is added (otherwise only new ones)": "添加订阅源时，也添加其中已有的条目（否则仅添加新条目）",
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "允许提供 .torrent 链接的其他主机（URL 或主机，例如 *.example.org）"
+}

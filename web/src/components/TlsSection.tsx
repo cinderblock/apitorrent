@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { TlsCertificateSource } from "../api/generated/TlsCertificateSource";
 import type { TlsStatus } from "../api/generated/TlsStatus";
@@ -23,7 +24,7 @@ export function TlsSection() {
     api.tls().then(setStatus, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  if (error) return <SettingCard><p className="error-text">{error}</p></SettingCard>;
+  if (error) return <SettingCard><p className="error-text">{said(error)}</p></SettingCard>;
   if (!status) return <SettingCard><p className="muted"><Trans>Loading…</Trans></p></SettingCard>;
   if (!status.enabled) {
     return (

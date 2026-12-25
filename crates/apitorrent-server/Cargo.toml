@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-auth.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dlna.workspace = true

@@ -5,6 +5,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
+use apitorrent_text::{Text, text};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpStream, UdpSocket};
 
@@ -55,6 +56,19 @@ pub(crate) enum WireError {
     #[error("no answer within {0:?}")]
     Timeout(Duration),
 }
+
+impl WireError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Malformed => text!("malformed answer"),
+            Self::Io(e) => Text::from(e),
+            Self::Timeout(_) => text!("it didn't answer in time"),
+        }
+    }
+}
+
+apitorrent_text::told!(WireError);
 
 /// Lowercase, no trailing dot.
 pub(crate) fn canonical(name: &str) -> String {

@@ -6,6 +6,7 @@
 //! that maps the root to a local path (a network share) reads the marker through that path
 //! before it trusts the mapping, so "open folder" never lands in the wrong place.
 
+use apitorrent_text::{Text, text};
 use std::path::Path;
 
 use apitorrent_tracker::{Strict, unbound_http_client};
@@ -102,7 +103,7 @@ const MAX_MARKER_BYTES: usize = 4096;
 /// a message for the admin rather than an error: the check is advisory.
 pub(crate) async fn check_web_locator(id: &str, locator: &ShareLocator) -> LocatorCheck {
     let Some(url) = locator.web_marker_url() else {
-        return failed("It isn't a web locator.".into());
+        return failed(text!("It isn't a web locator."));
     };
     let client = match unbound_http_client(Strict {
         user_agent: concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
@@ -110,15 +111,16 @@ pub(crate) async fn check_web_locator(id: &str, locator: &ShareLocator) -> Locat
         connect_timeout: std::time::Duration::from_secs(10),
     }) {
         Ok(c) => c,
-        Err(e) => return failed(format!("Couldn't check it: {e}")),
+        Err(e) => return failed(text!("Couldn't check it"; e)),
     };
     let mut response = match client.get(&url).send().await {
         Ok(r) => r,
         Err(e) => {
-            return failed(format!(
-                "The daemon couldn't fetch {url}: {}. Links still show: browsers may reach \
+            return failed(text!(
+                "The daemon couldn't fetch {url}: {why}. Links still show: browsers may reach \
                  it where the daemon can't.",
-                describe(&e)
+                url,
+                why = Text::of(&e)
             ));
         }
     };
@@ -126,18 +128,27 @@ pub(crate) async fn check_web_locator(id: &str, locator: &ShareLocator) -> Locat
     match status.as_u16() {
         200 => {}
         401 | 403 => {
-            return failed(format!(
+            return failed(text!(
                 "{url} answered HTTP {status}: the server needs a sign-in or refuses \
-                 dotfiles, so it can't be checked from here. Links still show."
+                 dotfiles, so it can't be checked from here. Links still show.",
+                url,
+                status = status.to_string()
             ));
         }
         404 => {
-            return failed(format!(
+            return failed(text!(
                 "{url} wasn't found (HTTP 404): the URL may not be this folder, or the \
-                 server hides dotfiles."
+                 server hides dotfiles.",
+                url
             ));
         }
-        _ => return failed(format!("{url} answered HTTP {status}.")),
+        _ => {
+            return failed(text!(
+                "{url} answered HTTP {status}.",
+                url,
+                status = status.to_string()
+            ));
+        }
     }
     let mut body = Vec::new();
     loop {
@@ -149,41 +160,37 @@ pub(crate) async fn check_web_locator(id: &str, locator: &ShareLocator) -> Locat
                 }
             }
             Ok(None) => break,
-            Err(e) => return failed(format!("Reading {url} failed: {}", describe(&e))),
+            Err(e) => {
+                return failed(text!(
+                    "Reading {url} failed: {why}",
+                    url,
+                    why = Text::of(&e)
+                ));
+            }
         }
     }
     match RootMarker::parse(&body) {
         Some(m) if m.id == id => LocatorCheck {
             verified: true,
-            message: "Serves this folder: its marker file matches.".into(),
+            message: text!("Serves this folder: its marker file matches."),
         },
-        Some(_) => failed(format!(
-            "{url} is another storage root's marker, so this URL serves a different folder."
+        Some(_) => failed(text!(
+            "{url} is another storage root's marker, so this URL serves a different folder.",
+            url
         )),
-        None => failed(format!(
+        None => failed(text!(
             "{url} answered, but not with this folder's marker file: the URL may serve \
-             another folder, or answer every path with one page."
+             another folder, or answer every path with one page.",
+            url
         )),
     }
 }
 
-fn failed(message: String) -> LocatorCheck {
+fn failed(message: Text) -> LocatorCheck {
     LocatorCheck {
         verified: false,
         message,
     }
-}
-
-/// reqwest's top-level message hides the cause ("error sending request"); add the chain.
-pub(crate) fn describe(e: &dyn std::error::Error) -> String {
-    let mut out = e.to_string();
-    let mut source = e.source();
-    while let Some(s) = source {
-        out.push_str(": ");
-        out.push_str(&s.to_string());
-        source = s.source();
-    }
-    out
 }
 
 #[cfg(test)]

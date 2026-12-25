@@ -1,0 +1,12 @@
+{
+  "Ubuntu releases": "Ubuntu 发布",
+  "Offers the torrents of supported Ubuntu releases (LTS only, or all) for the flavors and architecture you choose to the server's rules as they come out; a rule keeps the latest and can keep a stable \"latest\" path. Can also add them directly.": "在受支持的 Ubuntu 版本（仅 LTS 或全部）发布时，将所选衍生版和架构的种子提供给服务器的规则；规则会保留最新版本，并可维护固定的“latest”路径。也可以直接添加这些种子。",
+  "Images": "映像",
+  "Architecture": "架构",
+  "Releases": "版本",
+  "Also add every torrent directly, without a rule": "同时直接添加每个种子，无需规则",
+  "Label (direct adds)": "分类（直接添加）",
+  "Folder, relative to the download directory (direct adds)": "文件夹，相对于下载目录（直接添加）",
+  "Add paused (direct adds)": "添加后暂停（直接添加）",
+  "Check every (hours)": "检查间隔（小时）"
+}

@@ -2,6 +2,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useId, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { SslStatus } from "../api/generated/SslStatus";
 import { describeError } from "../auth/flow";
@@ -69,7 +70,7 @@ export function CertificateFields({ value, onChange, disabled = false }: { value
       />
       {problem && (
         <p className="error-text" role="alert">
-          {problem}
+          {said(problem)}
         </p>
       )}
       <ul className="certificate-parts" role="status">
@@ -171,7 +172,7 @@ export function CertificateEditor({ id, ssl, refetch, readOnly }: { id: string; 
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
     </div>

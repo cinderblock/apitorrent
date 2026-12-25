@@ -1,6 +1,7 @@
 //! The disks a space's storage is on, with their free space and how much of each the
 //! space's torrents use (`GET /api/v1/storage`), for the status bar.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -45,5 +46,5 @@ pub struct StorageVolume {
     pub torrents_left: u64,
     /// Why the filesystem couldn't be read (a drive that is offline, say); the byte counts
     /// are then 0.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }

@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 # A stub resolver whose sockets we open, so lookups go through the interface.
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio"] }
 # Interfaces, their addresses, gateways, and DNS servers.

@@ -97,3 +97,4 @@ a noun before it ("в папке {dir}", "торрент «{name}»").
 | backup | резервная копия | |
 | restore | восстановить | |
 | B, KiB, MiB, GiB, TiB, PiB | Б, КиБ, МиБ, ГиБ, ТиБ, ПиБ | rates: КиБ/с, МиБ/с |
+| locator (of a storage root) | адрес общего ресурса | where other computers reach the folder, such as `smb://…` |

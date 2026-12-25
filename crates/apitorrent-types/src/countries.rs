@@ -1,5 +1,6 @@
 //! Peers' countries: looked up on the server, in a database kept there.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -50,5 +51,5 @@ pub struct PeerCountriesStatus {
     pub built_at: Option<i64>,
     pub downloading: bool,
     /// Why the file couldn't be read or downloaded last time; null once it could.
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }

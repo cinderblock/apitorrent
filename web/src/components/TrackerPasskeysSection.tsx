@@ -6,6 +6,7 @@ import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { ReplacePasskeyReport } from "../api/generated/ReplacePasskeyReport";
 import type { TrackerPasskey } from "../api/generated/TrackerPasskey";
@@ -90,7 +91,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
               <Trans>Cancel</Trans>
             </button>
           </div>
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{said(error)}</p>}
         </form>
       )}
     </li>
@@ -146,7 +147,7 @@ export function TrackerPasskeysSection() {
           ))}
         </ul>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </SettingCard>
   );
 }

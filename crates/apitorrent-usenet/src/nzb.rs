@@ -1,5 +1,6 @@
 //! NZB files: which articles make up which files.
 
+use apitorrent_text::{Text, text};
 use std::borrow::Cow;
 
 use apitorrent_metainfo::sanitize;
@@ -14,14 +15,25 @@ const MAX_ID: usize = 480;
 
 /// Why a file isn't an NZB file we can use.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum NzbError {
-    #[error("this isn't an NZB file")]
     NotNzb,
-    #[error("the NZB file is damaged: {0}")]
     Damaged(String),
-    #[error("the NZB file lists no articles")]
     Empty,
 }
+
+impl NzbError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotNzb => text!("this isn't an NZB file"),
+            Self::Damaged(why) => text!("the NZB file is damaged"; why),
+            Self::Empty => text!("the NZB file lists no articles"),
+        }
+    }
+}
+
+apitorrent_text::told!(NzbError);
 
 /// What an NZB file describes: one post, usually of several files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

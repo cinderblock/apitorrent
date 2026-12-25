@@ -1,6 +1,7 @@
 //! Saving a torrent's files from the server to this computer: one as it is, or several as a
 //! zip. The page asks for one here, and then it is up to `save_queue`.
 
+use apitorrent_text::{Text, text};
 use std::path::Path;
 
 use serde::Serialize;
@@ -22,7 +23,7 @@ const MAX_PLAYLIST: usize = 16 * 1024;
 pub struct Refusal {
     pub status: u16,
     pub code: String,
-    pub message: String,
+    pub message: Text,
 }
 
 /// Whether an API path is a torrent's files in a zip (`…/torrents/<id>/archive`, with `files`).
@@ -67,7 +68,7 @@ pub async fn check_content(
     at: u64,
 ) -> CmdResult<Option<Refusal>> {
     if !is_file_content(&path) && !is_archive(&path) {
-        return Err(format!("not a torrent's files: {path}"));
+        return Err(text!("not a torrent's files: {path}", path));
     }
     let answer = state
         .backend()
@@ -98,7 +99,7 @@ pub async fn save_content<R: Runtime>(
         let active = state.active.read().await;
         active.as_ref().map(|a| a.profile.id.clone())
     };
-    let from = from.ok_or("not connected: choose a profile first")?;
+    let from = from.ok_or(text!("not connected: choose a profile first"))?;
     // Before asking where, so that nobody picks a place for nothing.
     if let Some(refused) = check_content(state.clone(), path.clone(), 0).await? {
         return Err(refused.message);
@@ -107,7 +108,7 @@ pub async fn save_content<R: Runtime>(
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("*");
-    let kind = extension.to_uppercase();
+    let kind = Text::raw(extension.to_uppercase());
     let Some(to) = ask_where(&window, &name, &kind, extension).await? else {
         return Ok(false);
     };
@@ -151,7 +152,7 @@ pub fn saves_clear(state: State<'_, AppState>) {
 #[allow(clippy::needless_pass_by_value)]
 pub fn saves_at_once(state: State<'_, AppState>, at_once: Option<u32>) -> CmdResult<()> {
     if at_once == Some(0) {
-        return Err("at least one at a time".to_owned());
+        return Err(text!("at least one at a time"));
     }
     state.saves.set_at_once(at_once);
     Ok(())
@@ -165,15 +166,15 @@ pub async fn save_playlist<R: Runtime>(
     text: String,
 ) -> CmdResult<bool> {
     if !text.starts_with("#EXTM3U\n") || text.len() > MAX_PLAYLIST {
-        return Err("not a playlist".to_owned());
+        return Err(text!("not a playlist"));
     }
     let name = format!("{}.m3u8", name.trim_end_matches(".m3u8"));
-    let Some(to) = ask_where(&window, &name, "Playlist", "m3u8").await? else {
+    let Some(to) = ask_where(&window, &name, &text!("Playlist"), "m3u8").await? else {
         return Ok(false);
     };
     tokio::fs::write(&to, text)
         .await
-        .map_err(|e| format!("can't write {}: {e}", to.display()))?;
+        .map_err(|e| text!("can't write {path}", path = to.display(); e))?;
     Ok(true)
 }
 

@@ -1,6 +1,7 @@
 //! HTTP to a client's remote control, over a [`Line`]. Straight to it, without following it
 //! elsewhere. Each request has a connection of its own: there are few of them.
 
+use apitorrent_text::text;
 use std::sync::Arc;
 
 use http_body_util::{BodyExt as _, Full, Limited};
@@ -59,7 +60,7 @@ impl Http {
         given: bool,
         pin: Option<&PinnedCert>,
     ) -> Result<Self, AskError> {
-        let wrong = || AskError::Other(format!("{address} can't be used"));
+        let wrong = || AskError::Other(text!("{address} can't be used", address));
         let host = base.host_str().ok_or_else(wrong)?;
         let port = base.port_or_known_default().ok_or_else(wrong)?;
         let named = match base.port() {
@@ -134,11 +135,16 @@ impl Http {
     }
 
     fn late(&self) -> AskError {
-        AskError::Other(format!("at {}, it didn't answer in time", self.address))
+        AskError::Other(text!(
+            "at {address}, it didn't answer in time",
+            address = self.address
+        ))
     }
 
     fn failed(&self, e: &(dyn std::error::Error + 'static)) -> AskError {
-        AskError::Other(format!("at {}: {}", self.address, chain(e)))
+        AskError::Other(
+            text!("at {address}, the connection failed", address = self.address; chain(e)),
+        )
     }
 
     fn request(&self, ask: Ask<'_>) -> Result<Request<Full<Bytes>>, AskError> {

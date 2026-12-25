@@ -4,6 +4,7 @@
 //! the [`Net`] or the [`Proxy`], and everything above a single request stays the same (see
 //! [`crate::strict`]).
 
+use apitorrent_text::text;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
@@ -29,7 +30,7 @@ use tokio_rustls::TlsConnector;
 
 use crate::error::{BoxError, RequestError};
 use crate::guarded::is_redirect;
-use crate::strict::{TOO_MANY, may_follow};
+use crate::strict::{may_follow, too_many};
 
 /// Sends single requests over a bound [`Net`], or through a proxy.
 pub(crate) struct BoundClient {
@@ -98,7 +99,7 @@ impl BoundClient {
             && let Some(location) = response.headers().get(header::LOCATION)
         {
             if followed == max {
-                return Err(RequestError::failed(TOO_MANY));
+                return Err(RequestError::failed(too_many()));
             }
             followed += 1;
             let location = location.to_str().map_err(RequestError::failed)?;
@@ -179,7 +180,9 @@ impl tower_service::Service<Uri> for Through {
         Box::pin(async move {
             tokio::time::timeout(this.route.connect_timeout, this.open(&to))
                 .await
-                .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "connecting took too long"))?
+                .map_err(|_| {
+                    io::Error::new(io::ErrorKind::TimedOut, text!("connecting took too long"))
+                })?
                 .map(TokioIo::new)
         })
     }
@@ -237,7 +240,7 @@ impl Route {
         if found.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("{host} has no address that can be reached"),
+                text!("{host} has no address that can be reached", host),
             ));
         }
         Ok(found)

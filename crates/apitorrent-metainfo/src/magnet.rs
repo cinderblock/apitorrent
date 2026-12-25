@@ -1,5 +1,6 @@
 //! Magnet links (BEP 9, with BEP 52 `btmh` hashes and BEP 53 file selection).
 
+use apitorrent_text::{Text, text};
 use std::fmt::Write as _;
 use std::ops::RangeInclusive;
 
@@ -24,18 +25,31 @@ pub struct Magnet {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum MagnetError {
-    #[error("not a magnet link")]
     NotMagnet,
-    #[error("no BitTorrent info-hash (`xt=urn:btih:` or `xt=urn:btmh:`)")]
     NoInfoHash,
-    #[error("malformed info-hash `{0}`")]
     BadInfoHash(String),
-    #[error("conflicting info-hashes")]
     ConflictingHashes,
-    #[error("malformed file selection `{0}`")]
     BadSelection(String),
 }
+
+impl MagnetError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::NotMagnet => text!("not a magnet link"),
+            Self::NoInfoHash => text!("no BitTorrent info-hash (`xt=urn:btih:` or `xt=urn:btmh:`)"),
+            Self::BadInfoHash(hash) => text!("malformed info-hash `{hash}`", hash),
+            Self::ConflictingHashes => text!("conflicting info-hashes"),
+            Self::BadSelection(selection) => {
+                text!("malformed file selection `{selection}`", selection)
+            }
+        }
+    }
+}
+
+apitorrent_text::told!(MagnetError);
 
 /// Characters that must be escaped in a magnet parameter value.
 const VALUE: &AsciiSet = &CONTROLS

@@ -13,6 +13,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
+use apitorrent_text::{Text, text};
 use axum::Router;
 use axum::body::{Body, BodyDataStream, Bytes};
 use axum::extract::{ConnectInfo, Request};
@@ -68,19 +69,30 @@ impl EmbeddedStream {
             .next()
             .await
             .transpose()
-            .map_err(|e| EmbeddedError::Broken(e.to_string()))
+            .map_err(|e| EmbeddedError::Broken(Text::raw(e)))
     }
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum EmbeddedError {
-    #[error("the answer broke off: {0}")]
-    Broken(String),
-    #[error("bad request: {0}")]
-    BadRequest(String),
-    #[error("the embedded server has stopped")]
+    Broken(Text),
+    BadRequest(Text),
     Stopped,
 }
+
+impl EmbeddedError {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Broken(why) => text!("the answer broke off"; why),
+            Self::BadRequest(why) => text!("bad request"; why),
+            Self::Stopped => text!("the embedded server has stopped"),
+        }
+    }
+}
+
+apitorrent_text::told!(EmbeddedError);
 
 /// The API, served in-process. Cheap to clone; the server stops when the last clone drops.
 #[derive(Clone, Debug)]
@@ -119,8 +131,14 @@ fn loopback() -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, 0))
 }
 
-/// Mark a request as in-process. The peer address is loopback, for the audit log.
+/// Mark a request as in-process. The peer address is loopback, for the audit log. Whoever asks
+/// reads the language of this process.
 async fn mark(mut req: Request) -> Request {
+    if let Some(l) = apitorrent_text::current() {
+        let tag = HeaderValue::from_static(l.tag());
+        let headers = req.headers_mut();
+        headers.entry(header::ACCEPT_LANGUAGE).or_insert(tag);
+    }
     req.extensions_mut().insert(InProcess);
     req.extensions_mut().insert(ConnectInfo(loopback()));
     req
@@ -176,9 +194,9 @@ impl Embedded {
         content_type: Option<&str>,
     ) -> Result<EmbeddedResponse, EmbeddedError> {
         let method = Method::from_bytes(method.as_bytes())
-            .map_err(|_| EmbeddedError::BadRequest(format!("bad method {method}")))?;
+            .map_err(|_| EmbeddedError::BadRequest(text!("bad method {method}", method)))?;
         if !path.starts_with('/') {
-            return Err(EmbeddedError::BadRequest(format!("not a path: {path}")));
+            return Err(EmbeddedError::BadRequest(text!("not a path: {path}", path)));
         }
         let mut req = Request::builder()
             .method(method)
@@ -186,12 +204,12 @@ impl Embedded {
             .header(header::HOST, EMBEDDED_HOST);
         if let Some(ct) = content_type {
             let ct = HeaderValue::from_str(ct)
-                .map_err(|_| EmbeddedError::BadRequest("bad content type".into()))?;
+                .map_err(|_| EmbeddedError::BadRequest(text!("bad content type")))?;
             req = req.header(header::CONTENT_TYPE, ct);
         }
         let req = req
             .body(body.map_or_else(Body::empty, Body::from))
-            .map_err(|e| EmbeddedError::BadRequest(e.to_string()))?;
+            .map_err(|e| EmbeddedError::BadRequest(Text::raw(e)))?;
         let resp = self
             .inner
             .app
@@ -207,7 +225,7 @@ impl Embedded {
             .map(str::to_owned);
         let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
-            .map_err(|e| EmbeddedError::BadRequest(e.to_string()))?
+            .map_err(|e| EmbeddedError::BadRequest(Text::raw(e)))?
             .to_vec();
         Ok(EmbeddedResponse {
             status,
@@ -225,7 +243,7 @@ impl Embedded {
         if_range: Option<&str>,
     ) -> Result<EmbeddedStream, EmbeddedError> {
         if !path.starts_with('/') {
-            return Err(EmbeddedError::BadRequest(format!("not a path: {path}")));
+            return Err(EmbeddedError::BadRequest(text!("not a path: {path}", path)));
         }
         let mut req = Request::builder()
             .uri(path)
@@ -238,7 +256,7 @@ impl Embedded {
         }
         let req = req
             .body(Body::empty())
-            .map_err(|e| EmbeddedError::BadRequest(e.to_string()))?;
+            .map_err(|e| EmbeddedError::BadRequest(Text::raw(e)))?;
         let app = self.inner.app.clone();
         let resp = app.oneshot(req).await.map_err(|_| EmbeddedError::Stopped)?;
         let (parts, body) = resp.into_parts();

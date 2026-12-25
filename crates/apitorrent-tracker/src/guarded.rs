@@ -11,7 +11,7 @@
 //! hosts a plugin may ask. [`PublicFetch`] is the plain download of a file: whole
 //! ([`get`](PublicFetch::get)), or as it comes ([`open`](PublicFetch::open)).
 
-use std::error::Error;
+use apitorrent_text::{Text, text};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,11 +35,11 @@ const MAX_REDIRECTS: usize = 10;
 pub struct PublicOnly {
     net: Net,
     /// Added to the error about a name without a public address.
-    advice: &'static str,
+    advice: Option<Text>,
 }
 
 impl PublicOnly {
-    pub fn new(net: Net, advice: &'static str) -> Self {
+    pub fn new(net: Net, advice: Option<Text>) -> Self {
         Self { net, advice }
     }
 }
@@ -52,9 +52,12 @@ impl Resolve for PublicOnly {
             let found = net.resolve(&host, 0).await?;
             let kept = keep_reachable(&host, found);
             if kept.is_empty() {
-                return Err(
-                    format!("{host} points only to local or private addresses{advice}").into(),
-                );
+                let why = text!("{host} points only to local or private addresses", host);
+                return Err(match advice {
+                    Some(advice) => text!("{why}; {advice}", why, advice),
+                    None => why,
+                }
+                .into());
             }
             Ok(Box::new(kept.into_iter()) as Addrs)
         })
@@ -82,7 +85,7 @@ impl Resolve for LocalOnly {
             let mut found = net.resolve(&host, 0).await?;
             found.retain(|a| !is_public(a.ip()));
             if found.is_empty() {
-                return Err(format!("{host} has no address on this server's network").into());
+                return Err(text!("{host} has no address on this server's network", host).into());
             }
             Ok(Box::new(found.into_iter()) as Addrs)
         })
@@ -143,19 +146,19 @@ pub fn is_redirect(status: u16) -> bool {
 
 /// Where a redirect from `url` leads. Never from HTTPS to plain HTTP; the caller checks the
 /// rest of the URL as it did the first. The error is worded for the user.
-pub fn next_hop(url: &Url, location: &str) -> Result<Url, String> {
+pub fn next_hop(url: &Url, location: &str) -> Result<Url, Text> {
     let next = url
         .join(location)
-        .map_err(|e| format!("bad redirect location: {e}"))?;
+        .map_err(|e| text!("bad redirect location"; e))?;
     if url.scheme() == "https" && next.scheme() == "http" {
-        return Err("it redirects from HTTPS to unencrypted HTTP".to_owned());
+        return Err(text!("it redirects from HTTPS to unencrypted HTTP"));
     }
     Ok(next)
 }
 
 /// A response's whole body, unless it is over `max` bytes. The error is worded for the user.
-pub async fn read_capped(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
-    let over = || format!("the download is over the limit of {max} bytes");
+pub async fn read_capped(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>, Text> {
+    let over = || text!("the download is over the limit of {max} bytes", max);
     if resp
         .content_length()
         .is_some_and(|n| usize::try_from(n).unwrap_or(usize::MAX) > max)
@@ -163,29 +166,13 @@ pub async fn read_capped(mut resp: reqwest::Response, max: usize) -> Result<Vec<
         return Err(over());
     }
     let mut out = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| describe(&e.without_url()))? {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| Text::of(&e.without_url()))? {
         if out.len() + chunk.len() > max {
             return Err(over());
         }
         out.extend_from_slice(&chunk);
     }
     Ok(out)
-}
-
-/// reqwest's top-level message is vague ("error sending request"); the cause chain says
-/// what happened (a certificate error, a refused connection, a resolver refusal).
-pub fn describe(e: &dyn Error) -> String {
-    let mut msg = e.to_string();
-    let mut source = e.source();
-    while let Some(s) = source {
-        let s_text = s.to_string();
-        if !msg.contains(&s_text) {
-            msg.push_str(": ");
-            msg.push_str(&s_text);
-        }
-        source = s.source();
-    }
-    msg
 }
 
 /// What a URL led to.
@@ -225,11 +212,11 @@ pub struct Line {
 impl Line {
     /// Run `work`, unless the network changes first: then it is dropped, with the
     /// connections it holds. The error is worded for the user.
-    pub async fn hold<F: Future>(&self, work: F) -> Result<F::Output, String> {
+    pub async fn hold<F: Future>(&self, work: F) -> Result<F::Output, Text> {
         self.net
             .hold_from(self.generation, work)
             .await
-            .map_err(|e| e.to_string())
+            .map_err(Text::raw)
     }
 }
 
@@ -237,13 +224,13 @@ impl Line {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenError {
     /// It may not be asked: trying again won't help.
-    Refused(String),
+    Refused(Text),
     /// The network or the server failed.
-    Failed(String),
+    Failed(Text),
 }
 
 impl OpenError {
-    pub fn into_message(self) -> String {
+    pub fn into_message(self) -> Text {
         match self {
             Self::Refused(m) | Self::Failed(m) => m,
         }
@@ -266,7 +253,7 @@ impl PublicFetch {
     pub fn new(net: Net, strict: Strict<'_>, proxy: Option<Proxy>) -> Result<Self, TrackerError> {
         let timeout = strict.timeout;
         let host: Option<Arc<str>> = proxy.as_ref().map(|p| p.host.as_str().into());
-        let resolver = Arc::new(PublicOnly::new(net.clone(), ""));
+        let resolver = Arc::new(PublicOnly::new(net.clone(), None));
         let rules = Rules {
             proxy,
             redirects: None,
@@ -282,19 +269,19 @@ impl PublicFetch {
     }
 
     /// Download what is at `url`, up to `max` bytes.
-    pub async fn get(&self, url: &str, max: usize) -> Result<Fetched, String> {
+    pub async fn get(&self, url: &str, max: usize) -> Result<Fetched, Text> {
         tokio::time::timeout(self.timeout, self.follow(url, max))
             .await
             .map_err(|_| {
-                format!(
-                    "the download took longer than {} seconds",
-                    self.timeout.as_secs()
+                text!(
+                    "the download took longer than {seconds} seconds",
+                    seconds = self.timeout.as_secs()
                 )
             })?
     }
 
-    async fn follow(&self, url: &str, max: usize) -> Result<Fetched, String> {
-        let url = Url::parse(url.trim()).map_err(|e| format!("it isn't a URL: {e}"))?;
+    async fn follow(&self, url: &str, max: usize) -> Result<Fetched, Text> {
+        let url = Url::parse(url.trim()).map_err(|e| text!("it isn't a URL"; e))?;
         let answer = match self.open(url, |_| HeaderMap::new()).await {
             Ok(Opened::Magnet(uri)) => return Ok(Fetched::Magnet(uri)),
             Ok(Opened::Answer(answer)) => answer,
@@ -302,7 +289,10 @@ impl PublicFetch {
         };
         let status = answer.response.status();
         if !status.is_success() {
-            return Err(format!("the website answered HTTP {status}"));
+            return Err(text!(
+                "the website answered HTTP {status}",
+                status = status.to_string()
+            ));
         }
         let body = read_capped(answer.response, max);
         answer.line.hold(body).await?.map(Fetched::Body)
@@ -321,7 +311,7 @@ impl PublicFetch {
             let (generation, client) = self
                 .http
                 .client()
-                .map_err(|e| OpenError::Failed(e.to_string()))?;
+                .map_err(|e| OpenError::Failed(e.text()))?;
             let line = Line {
                 net: self.http.net().clone(),
                 generation,
@@ -332,7 +322,7 @@ impl PublicFetch {
                 .hold(client.send(request))
                 .await
                 .map_err(OpenError::Failed)?
-                .map_err(|e| OpenError::Failed(describe(&e)))?;
+                .map_err(|e| OpenError::Failed(Text::of(&e)))?;
             let location = response
                 .headers()
                 .get(reqwest::header::LOCATION)
@@ -352,27 +342,28 @@ impl PublicFetch {
                 line,
             }));
         }
-        Err(OpenError::Refused("too many redirects".to_owned()))
+        Err(OpenError::Refused(text!("too many redirects")))
     }
 
     /// Whether this URL may be asked, as the first one or after a redirect.
-    fn check(&self, url: &Url) -> Result<(), String> {
+    fn check(&self, url: &Url) -> Result<(), Text> {
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(format!(
-                "only HTTP and HTTPS URLs work, not {}",
-                url.scheme()
+            return Err(text!(
+                "only HTTP and HTTPS URLs work, not {scheme}",
+                scheme = url.scheme()
             ));
         }
-        let host = url.host().ok_or("the URL has no host name")?;
+        let host = url.host().ok_or(text!("the URL has no host name"))?;
         let local = is_local_host(&host)
             || self.proxy.as_ref().is_some_and(|proxy| {
                 matches!(host, Host::Domain(name)
                     if is_near_proxy(name, proxy))
             });
         if local {
-            return Err(format!(
+            return Err(text!(
                 "{host} is an address on the server or its network; only public addresses \
-                 are allowed"
+                 are allowed",
+                host = host.to_string()
             ));
         }
         Ok(())
@@ -486,11 +477,14 @@ mod tests {
             "http://2130706433/a",
         ] {
             let e = direct.get(url, 1000).await.unwrap_err();
-            assert!(e.contains("only public addresses"), "{url}: {e}");
+            assert!(
+                e.to_string().contains("only public addresses"),
+                "{url}: {e}"
+            );
         }
         for url in ["ftp://example.com/a", "file:///etc/passwd"] {
             let e = direct.get(url, 1000).await.unwrap_err();
-            assert!(e.contains("only HTTP and HTTPS"), "{url}: {e}");
+            assert!(e.to_string().contains("only HTTP and HTTPS"), "{url}: {e}");
         }
     }
 
@@ -528,8 +522,8 @@ mod tests {
             ("gone?passkey=secret", "HTTP 404"),
         ] {
             let e = get(path).await.unwrap_err();
-            assert!(e.contains(why), "{path}: {e}");
-            assert!(!e.contains("secret"), "{e}");
+            assert!(e.to_string().contains(why), "{path}: {e}");
+            assert!(!e.to_string().contains("secret"), "{e}");
         }
     }
 

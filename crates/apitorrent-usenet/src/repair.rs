@@ -11,6 +11,7 @@
 //! PAR2 files come from strangers. What they claim is checked before anything is made of it
 //! ([`believable`]).
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -67,14 +68,25 @@ pub enum Checked {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[error("{}", self.text())]
 pub enum Failed {
-    #[error("stopped")]
     Stopped,
-    #[error("the post can't be repaired: {0}")]
-    Hopeless(String),
-    #[error(transparent)]
+    Hopeless(Text),
     Disk(#[from] io::Error),
 }
+
+impl Failed {
+    /// What to tell a person.
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Stopped => text!("stopped"),
+            Self::Hopeless(why) => text!("the post can't be repaired"; why),
+            Self::Disk(e) => Text::from(e),
+        }
+    }
+}
+
+apitorrent_text::told!(Failed);
 
 /// Whether the download in `part` is being repaired: then what was fetched is on the move, and
 /// nothing is to be fetched again.
@@ -290,7 +302,7 @@ fn mend(
         Err(RepairError::Io { path, error } | RepairError::Commit { path, error }) => {
             Err(io::Error::new(error.kind(), format!("{}: {error}", name_of(&path))).into())
         }
-        Err(e) => Err(Failed::Hopeless(e.to_string())),
+        Err(e) => Err(Failed::Hopeless(Text::of(&e))),
     }
 }
 

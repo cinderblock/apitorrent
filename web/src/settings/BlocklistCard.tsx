@@ -5,6 +5,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { BlocklistSettings } from "../api/generated/BlocklistSettings";
 import type { BlocklistStatus } from "../api/generated/BlocklistStatus";
@@ -78,19 +79,19 @@ function BlocklistState({ saved, unsaved, mayRefresh }: { saved: BlocklistSettin
     return () => clearInterval(timer);
   }, [saved, busy, take, fail]);
 
-  if (!status) return error ? <p className="error-text">{error}</p> : null;
+  if (!status) return error ? <p className="error-text">{said(error)}</p> : null;
   const { text, problem } = blocklistLines(status, saved.enabled, formatDateTime);
   if (!saved.enabled && text.length === 0) return null;
   return (
     <div className="s-row s-state">
       <div className="s-row-text" role="status">
-        {problem && <div className="error-text">{problem}</div>}
+        {problem && <div className="error-text">{said(problem)}</div>}
         {text.map((line) => (
           <div key={line} className="s-row-desc">
             {line}
           </div>
         ))}
-        {error && <div className="error-text">{error}</div>}
+        {error && <div className="error-text">{said(error)}</div>}
       </div>
       {saved.enabled && mayRefresh && (
         <div className="s-row-control">

@@ -23,6 +23,7 @@ mod dns;
 mod interface;
 mod pin;
 
+use apitorrent_text::{Text, text};
 use std::fmt;
 use std::future::Future;
 use std::io;
@@ -494,10 +495,10 @@ impl Net {
         if to.ip().is_loopback() && !link.loopback {
             return Err(io::Error::new(
                 io::ErrorKind::AddrNotAvailable,
-                format!(
-                    "{} is this machine, which can't be reached through {}",
-                    to.ip(),
-                    link.interface
+                text!(
+                    "{ip} is this machine, which can't be reached through {interface}",
+                    ip = to.ip(),
+                    interface = link.interface
                 ),
             ));
         }
@@ -594,7 +595,7 @@ impl Net {
     /// interface has an address in, and given up when the network changes.
     pub async fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         if is_i2p_host(host) {
-            return Err(io::Error::other(ONLY_OVER_I2P));
+            return Err(io::Error::other(only_over_i2p()));
         }
         let state = self.state();
         let Some(link) = state.link()? else {
@@ -641,7 +642,9 @@ impl Net {
 }
 
 /// Why an I2P name gets no connection on the ordinary network.
-pub const ONLY_OVER_I2P: &str = "an I2P address, which can only be reached over I2P";
+pub fn only_over_i2p() -> Text {
+    text!("an I2P address, which can only be reached over I2P")
+}
 
 /// Whether a host name is an I2P name. Only an I2P router can look those up. A DNS server
 /// couldn't, and would learn what somebody here is after, so none is ever asked, and nor is a
@@ -657,7 +660,7 @@ pub fn is_i2p_host(host: &str) -> bool {
 fn no_address(host: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::NotFound,
-        format!("{host} has no address that can be reached"),
+        text!("{host} has no address that can be reached", host),
     )
 }
 
@@ -666,10 +669,10 @@ fn source(link: &Link, v6: bool) -> io::Result<IpAddr> {
     link.source(v6).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::AddrNotAvailable,
-            format!(
-                "the network interface {} has no {} address",
-                link.interface,
-                if v6 { "IPv6" } else { "IPv4" }
+            text!(
+                "the network interface {interface} has no {v4} address",
+                interface = link.interface,
+                v4 = if v6 { "IPv6" } else { "IPv4" }
             ),
         )
     })

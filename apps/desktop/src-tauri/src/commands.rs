@@ -2,6 +2,7 @@
 //! beyond the web app itself: it never sees an API token, never makes a network request of
 //! its own, and can only open files through a verified path mapping.
 
+use apitorrent_text::{Text, text};
 use std::path::PathBuf;
 
 use futures_util::StreamExt as _;
@@ -19,7 +20,7 @@ use crate::mapping::{self, MappingStatus, PathMapping, RemotePath};
 use crate::profiles::{self, Profile, ProfileKind, token_key};
 use crate::state::{self, AppState, ConnectionView};
 
-pub(crate) type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, Text>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,9 +39,9 @@ pub struct DesktopState {
     pub profiles: Vec<ProfileView>,
     pub active_id: Option<String>,
     pub connection: Option<ConnectionView>,
-    pub connect_error: Option<String>,
+    pub connect_error: Option<Text>,
     /// A problem with the saved profiles, shown once.
-    pub notice: Option<String>,
+    pub notice: Option<Text>,
 }
 
 fn view(state: &AppState, p: &Profile) -> ProfileView {
@@ -127,7 +128,7 @@ pub async fn profile_save<R: Runtime>(
             true
         }
         (Some(_), ProfileKind::Local(_)) => {
-            return Err("only a server profile can be paired".into());
+            return Err(text!("only a server profile can be paired"));
         }
         (None, ProfileKind::Remote(r)) => {
             // A pasted token (or removing it) replaces the device credential.
@@ -149,12 +150,14 @@ pub async fn profile_save<R: Runtime>(
         if !t.is_empty()
             && (t.len() > 512 || t.chars().any(|c| c.is_whitespace() || c.is_control()))
         {
-            return Err("that doesn't look like an API token (they start with apt_)".into());
+            return Err(text!(
+                "that doesn't look like an API token (they start with apt_)"
+            ));
         }
     }
     let is_active = {
         let mut store = state.store.lock().expect("not poisoned");
-        store.upsert(profile.clone()).map_err(|e| e.to_string())?;
+        store.upsert(profile.clone())?;
         store.active().is_some_and(|a| a.id == profile.id)
     };
     if let Some(t) = token {
@@ -165,9 +168,9 @@ pub async fn profile_save<R: Runtime>(
         } else {
             state.secrets.set(&key, t)
         };
-        r.map_err(|e| {
-            format!("the profile was saved, but the system keychain refused the token: {e}")
-        })?;
+        r.map_err(
+            |e| text!("the profile was saved, but the system keychain refused the token"; e),
+        )?;
     }
     if is_active {
         state::connect(&app, &state, profile.clone()).await?;
@@ -193,20 +196,16 @@ pub async fn profile_delete<R: Runtime>(
     }
     // A paired device is removed on the server too (read before the profile goes).
     let device = paired_device(&state, &id);
-    state
-        .store
-        .lock()
-        .expect("not poisoned")
-        .remove(&id)
-        .map_err(|e| e.to_string())?;
+    state.store.lock().expect("not poisoned").remove(&id)?;
     if let Some((profile, device, credential)) = device
         && let ProfileKind::Remote(r) = &profile.kind
     {
         crate::pairing::sign_out(&r.base_url, &r.trust, &credential, &device.id).await;
     }
-    state.secrets.delete(&token_key(&id)).map_err(|e| {
-        format!("the profile was removed, but its token is still in the keychain: {e}")
-    })
+    state
+        .secrets
+        .delete(&token_key(&id))
+        .map_err(|e| text!("the profile was removed, but its token is still in the keychain"; e))
 }
 
 /// Make a profile the active one and connect with it. The UI reloads afterwards.
@@ -221,8 +220,8 @@ pub async fn profile_activate<R: Runtime>(
         let p = store
             .get(&id)
             .cloned()
-            .ok_or_else(|| format!("no profile with id {id}"))?;
-        store.set_active(Some(&id)).map_err(|e| e.to_string())?;
+            .ok_or_else(|| text!("no profile with id {id}", id))?;
+        store.set_active(Some(&id))?;
         p
     };
     state::connect(&app, &state, profile).await
@@ -241,7 +240,7 @@ pub async fn profile_disconnect<R: Runtime>(
         .lock()
         .expect("not poisoned")
         .set_active(None)
-        .map_err(|e| e.to_string())
+        .map_err(Into::into)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -253,7 +252,7 @@ pub struct ProbeView {
     pub presented_code: Option<String>,
     /// Whether `trust` accepts the server.
     pub accepted: bool,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// Show what a server presents and whether a trust setting accepts it. Sends nothing but a
@@ -261,9 +260,7 @@ pub struct ProbeView {
 #[tauri::command]
 pub async fn trust_probe(base_url: String, trust: Option<Trust>) -> CmdResult<ProbeView> {
     let trust = trust.unwrap_or(Trust::Os);
-    let p = apitorrent_client::probe(&base_url, &trust)
-        .await
-        .map_err(|e| e.to_string())?;
+    let p = apitorrent_client::probe(&base_url, &trust).await?;
     Ok(ProbeView {
         presented: p.presented.map(|h| h.to_hex()),
         presented_code: p.presented.map(|h| h.pairing_code()),
@@ -278,30 +275,31 @@ pub async fn trust_probe(base_url: String, trust: Option<Trust>) -> CmdResult<Pr
 #[tauri::command]
 pub async fn trust_pair(base_url: String, code: String) -> CmdResult<Trust> {
     // First learn the key the server presents (whether or not anything trusts it yet).
-    let seen = apitorrent_client::probe(&base_url, &Trust::Os)
-        .await
-        .map_err(|e| e.to_string())?;
+    let seen = apitorrent_client::probe(&base_url, &Trust::Os).await?;
     let Some(presented) = seen.presented else {
-        return Err("the server didn't present a certificate (is the URL https://?)".into());
+        return Err(text!(
+            "the server didn't present a certificate (is the URL https://?)"
+        ));
     };
     if !presented.matches_code(&code) {
-        return Err(format!(
-            "the server presents the key with code {presented}, which isn't the code you \
+        return Err(text!(
+            "the server presents the key with code {code}, which isn't the code you \
              typed. Don't pair: check that the code came from this server, and that nothing \
-             sits between you and it."
+             sits between you and it.",
+            code = presented
         ));
     }
     // Then connect again trusting only that key, which also proves the server holds it.
     let trust = Trust::Pinned {
         spki_sha256: presented,
     };
-    let p = apitorrent_client::probe(&base_url, &trust)
-        .await
-        .map_err(|e| e.to_string())?;
+    let p = apitorrent_client::probe(&base_url, &trust).await?;
     match (p.presented, p.verdict) {
         (Some(again), Ok(())) if again == presented => Ok(trust),
         (_, Err(e)) => Err(e),
-        _ => Err("the server presented a different key the second time; don't pair".into()),
+        _ => Err(text!(
+            "the server presented a different key the second time; don't pair"
+        )),
     }
 }
 
@@ -369,8 +367,8 @@ pub async fn sync_open(
             Ok(s) => s,
             Err(e) => {
                 let _ = channel.send(SyncEvent::Close {
-                    code: close_code_for(&e),
-                    reason: e,
+                    code: close_code_for(&e.to_string()),
+                    reason: e.to_string(),
                 });
                 return;
             }
@@ -473,7 +471,7 @@ async fn cached_roots(
 
 async fn active_remote(state: &AppState) -> CmdResult<(Profile, Backend)> {
     let active = state.active.read().await;
-    let a = active.as_ref().ok_or("not connected")?;
+    let a = active.as_ref().ok_or(text!("not connected"))?;
     Ok((a.profile.clone(), a.backend.clone()))
 }
 
@@ -520,7 +518,7 @@ pub async fn mapping_suggestions(
         mapping::suggestions(&roots, &read_file, cfg!(windows), &mounts)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(Text::raw)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -539,11 +537,11 @@ pub enum PathAction {
 async fn locate(state: &AppState, save_path: &str, file: Option<&str>) -> CmdResult<PathBuf> {
     let (profile, backend) = active_remote(state).await?;
     let remote = RemotePath::parse(save_path)
-        .ok_or_else(|| format!("{save_path} isn't an absolute path"))?;
+        .ok_or_else(|| text!("{path} isn't an absolute path", path = save_path))?;
     let remote = match file {
         Some(f) => remote
             .join_relative(f)
-            .ok_or_else(|| format!("{f} isn't a plain relative path"))?,
+            .ok_or_else(|| text!("{path} isn't a plain relative path", path = f))?,
         None => remote,
     };
     let mappings = match &profile.kind {
@@ -558,7 +556,10 @@ async fn locate(state: &AppState, save_path: &str, file: Option<&str>) -> CmdRes
         ProfileKind::Remote(r) => r.mappings.clone(),
     };
     let (index, local) = mapping::to_local(&mappings, &remote).ok_or_else(|| {
-        format!("no path mapping covers {save_path}; add one in this profile's settings")
+        text!(
+            "no path mapping covers {path}; add one in this profile's settings",
+            path = save_path
+        )
     })?;
     if let ProfileKind::Remote(_) = profile.kind {
         // Check the mapping now, not just when it was saved: a share can be unmounted or
@@ -566,10 +567,10 @@ async fn locate(state: &AppState, save_path: &str, file: Option<&str>) -> CmdRes
         let roots = cached_roots(state, &backend, &profile.id).await?;
         let status = mapping::verify(&mappings[index], &roots, &read_file);
         if !status.verified {
-            return Err(format!(
-                "the mapping for {} isn't verified: {}",
-                mappings[index].remote,
-                status.problem.unwrap_or_default()
+            return Err(text!(
+                "the mapping for {remote} isn't verified: {problem}",
+                remote = mappings[index].remote,
+                problem = status.problem.unwrap_or_default()
             ));
         }
     }
@@ -586,9 +587,9 @@ pub async fn path_action(
 ) -> CmdResult<()> {
     let path = locate(&state, &save_path, file.as_deref()).await?;
     if !path.exists() {
-        return Err(format!(
-            "{} doesn't exist (yet): nothing of it may be downloaded, or the share may be out of date",
-            path.display()
+        return Err(text!(
+            "{path} doesn't exist (yet): nothing of it may be downloaded, or the share may be out of date",
+            path = path.display()
         ));
     }
     match action {
@@ -600,24 +601,21 @@ pub async fn path_action(
                     .map(std::path::Path::to_path_buf)
                     .unwrap_or(path)
             };
-            tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| e.to_string())
+            tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(Text::raw)
         }
-        PathAction::Reveal => {
-            tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())
-        }
+        PathAction::Reveal => tauri_plugin_opener::reveal_item_in_dir(&path).map_err(Text::raw),
         PathAction::Open => {
             if path.is_dir() {
-                return tauri_plugin_opener::open_path(&path, None::<&str>)
-                    .map_err(|e| e.to_string());
+                return tauri_plugin_opener::open_path(&path, None::<&str>).map_err(Text::raw);
             }
             if mapping::runs_code_when_opened(&path) {
-                return Err(format!(
-                    "{} is a program or script, so apitorrent won't open it; use \"Show in \
+                return Err(text!(
+                    "{path} is a program or script, so apitorrent won't open it; use \"Show in \
                      folder\" and open it yourself if you trust it",
-                    path.display()
+                    path = path.display()
                 ));
             }
-            tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| e.to_string())
+            tauri_plugin_opener::open_path(&path, None::<&str>).map_err(Text::raw)
         }
     }
 }
@@ -627,7 +625,7 @@ pub async fn path_action(
 pub async fn path_available(
     state: State<'_, AppState>,
     save_path: String,
-) -> CmdResult<Option<String>> {
+) -> CmdResult<Option<Text>> {
     Ok(locate(&state, &save_path, None).await.err())
 }
 
@@ -667,8 +665,8 @@ pub fn device_pair_open(state: State<'_, AppState>, pairing_id: String) -> CmdRe
     let url = state
         .pairings
         .approve_url(&pairing_id)
-        .ok_or("this pairing is over; start again")?;
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+        .ok_or(text!("this pairing is over; start again"))?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(Text::raw)
 }
 
 /// Open the web UI in the default browser, signed in: ask the server, as this device, for a
@@ -679,10 +677,9 @@ pub fn device_pair_open(state: State<'_, AppState>, pairing_id: String) -> CmdRe
 pub async fn browser_sign_in(state: State<'_, AppState>) -> CmdResult<()> {
     let backend = state.backend().await?;
     let Backend::Remote(remote) = &backend else {
-        return Err(
+        return Err(text!(
             "this connection runs the engine on this computer, which has no separate web sign-in"
-                .into(),
-        );
+        ));
     };
     let r = backend
         .request("POST", "/api/v1/auth/devices/browser-link", None, None)
@@ -691,13 +688,10 @@ pub async fn browser_sign_in(state: State<'_, AppState>) -> CmdResult<()> {
         return Err(crate::pairing::error_message(r.status, &r.body));
     }
     let link: apitorrent_types::auth::BrowserLink =
-        serde_json::from_slice(&r.body).map_err(|e| e.to_string())?;
-    let mut url = remote
-        .base_url()
-        .join("enroll")
-        .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&r.body).map_err(Text::raw)?;
+    let mut url = remote.base_url().join("enroll").map_err(Text::raw)?;
     url.set_fragment(Some(&format!("token={}", link.token)));
-    tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|e| e.to_string())
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(Text::raw)
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -744,11 +738,11 @@ pub async fn pick_folder<R: Runtime>(
     });
     let Some(picked) = rx
         .await
-        .map_err(|_| "the folder picker closed unexpectedly")?
+        .map_err(|_| text!("the folder picker closed unexpectedly"))?
     else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let path = picked.into_path().map_err(Text::raw)?;
     Ok(Some(path.display().to_string()))
 }
 
@@ -812,7 +806,7 @@ fn is_backup_upload(path: &str) -> bool {
 pub(crate) async fn ask_where<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
     name: &str,
-    kind: &str,
+    kind: &Text,
     extension: &str,
 ) -> CmdResult<Option<PathBuf>> {
     use tauri_plugin_dialog::DialogExt as _;
@@ -822,13 +816,13 @@ pub(crate) async fn ask_where<R: Runtime>(
         .file()
         .set_parent(window)
         .set_file_name(file_name(name))
-        .add_filter(kind, &[extension])
+        .add_filter(kind.shown(), &[extension])
         .save_file(move |picked| {
             let _ = tx.send(picked);
         });
     rx.await
-        .map_err(|_| "the save dialog closed unexpectedly")?
-        .map(|picked| picked.into_path().map_err(|e| e.to_string()))
+        .map_err(|_| text!("the save dialog closed unexpectedly"))?
+        .map(|picked| picked.into_path().map_err(Text::raw))
         .transpose()
 }
 
@@ -840,18 +834,18 @@ pub async fn save_backup<R: Runtime>(
     state: State<'_, AppState>,
     path: String,
 ) -> CmdResult<bool> {
-    let name = backup_name(&path).ok_or_else(|| format!("not a backup's path: {path}"))?;
+    let name = backup_name(&path).ok_or_else(|| text!("not a backup's path: {path}", path))?;
     let backend = state.backend().await?;
     let (kind, extension) = if name.ends_with(".age") {
-        ("age", "age")
+        (text!("Encrypted backup"), "age")
     } else {
-        ("Zip", "zip")
+        (text!("Backup"), "zip")
     };
-    let Some(to) = ask_where(&window, name, kind, extension).await? else {
+    let Some(to) = ask_where(&window, name, &kind, extension).await? else {
         return Ok(false);
     };
-    let failed = |e: std::io::Error| format!("can't write {}: {e}", to.display());
-    let folder = to.parent().ok_or("a file can't be saved there")?;
+    let failed = |e: std::io::Error| text!("can't write {path}", path = to.display(); e);
+    let folder = to.parent().ok_or(text!("a file can't be saved there"))?;
     // Readable by this user only, as `tempfile` makes it: a backup holds secrets.
     let part = tempfile::NamedTempFile::new_in(folder).map_err(failed)?;
     backend
@@ -872,7 +866,7 @@ pub async fn open_backup<R: Runtime>(
 ) -> CmdResult<Option<apitorrent_types::backup::OpenedBackup>> {
     use tauri_plugin_dialog::DialogExt as _;
     if !is_backup_upload(&path) {
-        return Err(format!("not where backups are read: {path}"));
+        return Err(text!("not where backups are read: {path}", path));
     }
     let backend = state.backend().await?;
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -880,19 +874,19 @@ pub async fn open_backup<R: Runtime>(
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Zip, age", &["zip", "age"])
+        .add_filter(text!("Backup").shown(), &["zip", "age"])
         .pick_file(move |picked| {
             let _ = tx.send(picked);
         });
     let Some(picked) = rx
         .await
-        .map_err(|_| "the file picker closed unexpectedly")?
+        .map_err(|_| text!("the file picker closed unexpectedly"))?
     else {
         return Ok(None);
     };
-    let from = picked.into_path().map_err(|e| e.to_string())?;
-    let file =
-        std::fs::File::open(&from).map_err(|e| format!("can't read {}: {e}", from.display()))?;
+    let from = picked.into_path().map_err(Text::raw)?;
+    let file = std::fs::File::open(&from)
+        .map_err(|e| text!("can't read {path}", path = from.display(); e))?;
     backend.open_backup(&path, file).await.map(Some)
 }
 
@@ -911,7 +905,7 @@ pub async fn save_torrent<R: Runtime>(
     let (r, kind, extension) = match ids {
         None if is_torrent_file(&path) => (
             backend.request("GET", &path, None, None).await?,
-            "Torrent",
+            text!("Torrent"),
             "torrent",
         ),
         Some(ids) if is_torrents_zip(&path) => {
@@ -920,13 +914,13 @@ pub async fn save_torrent<R: Runtime>(
             let json = Some("application/json");
             (
                 backend.request("POST", &path, Some(body), json).await?,
-                "Zip",
+                text!("Zip file"),
                 "zip",
             )
         }
-        _ => return Err(format!("not a .torrent's path: {path}")),
+        _ => return Err(text!("not a .torrent's path: {path}", path)),
     };
-    save_answer(&window, r, &name, kind, extension).await
+    save_answer(&window, r, &name, &kind, extension).await
 }
 
 /// Save the server's log, at an API path, where the user says. `false` when the user cancels.
@@ -937,11 +931,11 @@ pub async fn save_log<R: Runtime>(
     path: String,
 ) -> CmdResult<bool> {
     if !is_log_file(&path) {
-        return Err(format!("not the log's path: {path}"));
+        return Err(text!("not the log's path: {path}", path));
     }
     let backend = state.backend().await?;
     let r = backend.request("GET", &path, None, None).await?;
-    save_answer(&window, r, "apitorrent-log.txt", "Text", "txt").await
+    save_answer(&window, r, "apitorrent-log.txt", &text!("Text"), "txt").await
 }
 
 /// Write what the server answered where the user says. `false` when the user cancels.
@@ -949,7 +943,7 @@ async fn save_answer<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
     r: apitorrent_client::RawResponse,
     name: &str,
-    kind: &str,
+    kind: &Text,
     extension: &str,
 ) -> CmdResult<bool> {
     if r.status != 200 {
@@ -960,8 +954,8 @@ async fn save_answer<R: Runtime>(
     };
     tokio::task::spawn_blocking(move || std::fs::write(&to, r.body).map_err(|e| (to, e)))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|(to, e)| format!("can't write {}: {e}", to.display()))?;
+        .map_err(Text::raw)?
+        .map_err(|(to, e)| text!("can't write {path}", path = to.display(); e))?;
     Ok(true)
 }
 

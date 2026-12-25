@@ -4,6 +4,7 @@
 //! Every step works in the unfinished download's folder, and picks up what an earlier run
 //! left there. [`finish`](crate::finish) then gives the files their place.
 
+use apitorrent_text::{Text, text};
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
@@ -70,7 +71,7 @@ pub struct Unpacking {
     /// To try on its archives, after the one in the NZB file.
     pub passwords: Vec<String>,
     /// Whether the disk has room for this many more bytes. The error says why not.
-    pub room: Arc<dyn Fn(u64) -> Result<(), String> + Send + Sync>,
+    pub room: Arc<dyn Fn(u64) -> Result<(), Text> + Send + Sync>,
 }
 
 impl std::fmt::Debug for Unpacking {
@@ -121,10 +122,10 @@ impl Get {
         match blocking(move || unpack(&part, &nzb, &passwords, &watch)).await? {
             Err(Error::Stopped) => Ok(Ended::Paused),
             Err(e @ (Error::PasswordNeeded | Error::WrongPassword)) => {
-                Err(Stopped::NeedsPassword(e.to_string()))
+                Err(Stopped::NeedsPassword(e.text()))
             }
-            Err(e @ (Error::NoRoom(_) | Error::Io { .. })) => Err(Stopped::Disk(e.to_string())),
-            Err(e) => Err(Stopped::CantUnpack(e.to_string())),
+            Err(e @ (Error::NoRoom(_) | Error::Io { .. })) => Err(Stopped::Disk(e.text())),
+            Err(e) => Err(Stopped::CantUnpack(e.text())),
             Ok(()) => Ok(Ended::Complete),
         }
     }
@@ -163,11 +164,14 @@ impl Get {
                 Some(Checked::Short(blocks)) => repair::volumes(&self.nzb, &chosen, blocks),
             };
             if more.is_empty() {
-                let why = lost.unwrap_or_else(|| "some of its files are damaged".into());
+                let why = lost.unwrap_or_else(|| text!("some of its files are damaged"));
                 return Err(Stopped::Incomplete(if recovery.is_empty() {
                     why
                 } else {
-                    format!("{why}, and there isn't enough recovery data to repair it")
+                    text!(
+                        "{why}, and there isn't enough recovery data to repair it",
+                        why
+                    )
                 }));
             }
             chosen.extend(more);
@@ -198,8 +202,8 @@ impl Get {
         match done.unwrap_or_else(|e| Err(io::Error::other(e).into())) {
             Ok(checked) => Ok(Some(checked)),
             Err(Failed::Stopped) => Ok(None),
-            Err(e @ Failed::Hopeless(_)) => Err(Stopped::Incomplete(e.to_string())),
-            Err(Failed::Disk(e)) => Err(Stopped::Disk(e.to_string())),
+            Err(e @ Failed::Hopeless(_)) => Err(Stopped::Incomplete(e.text())),
+            Err(Failed::Disk(e)) => Err(Stopped::Disk(Text::from(e))),
         }
     }
 }
@@ -207,13 +211,13 @@ impl Get {
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, Stopped> {
     tokio::task::spawn_blocking(f)
         .await
-        .map_err(|e| Stopped::Disk(e.to_string()))
+        .map_err(|e| Stopped::Disk(Text::raw(e)))
 }
 
 /// Whether the files that the PAR2 sets have nothing to say about are here too, but for
 /// trifles. `names` are those of the files they cover.
 fn nothing_else_is_lost(part: &Path, nzb: &Nzb, names: &[String]) -> Result<bool, Stopped> {
-    let disk = |e: io::Error| Stopped::Disk(e.to_string());
+    let disk = |e: io::Error| Stopped::Disk(Text::from(e));
     let covered: HashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
     let spent = repair::spent(part).map_err(disk)?;
     let is_covered = |n: &usize| {
@@ -282,7 +286,7 @@ pub(crate) fn files_in(dir: &Path) -> io::Result<Vec<String>> {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let name = entry.file_name().into_string();
-            let name = name.map_err(|_| io::Error::other("a file's name isn't text"))?;
+            let name = name.map_err(|_| io::Error::other(text!("a file's name isn't text")))?;
             let kind = entry.file_type()?;
             if kind.is_dir() {
                 add(&entry.path(), &format!("{above}{name}/"), out)?;
@@ -350,11 +354,8 @@ fn unpack(
     passwords: &[String],
     watch: &Arc<dyn Watch>,
 ) -> Result<(), Error> {
-    let io = |doing: &str| {
-        let doing = doing.to_owned();
-        move |error| Error::Io { doing, error }
-    };
-    let ready = ready(part, nzb).map_err(io("couldn't read the download's folder"))?;
+    let io = |doing: Text| move |error| Error::Io { doing, error };
+    let ready = ready(part, nzb).map_err(io(text!("couldn't read the download's folder")))?;
     let all = part.join(UNPACKED);
     for packed in archives(&ready) {
         let into = all.join(&packed.folder);
@@ -371,16 +372,17 @@ fn unpack(
         let working = all.join("working");
         match fs::remove_dir_all(&working) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                return Err(io("couldn't clear the folder to unpack to")(e));
+                return Err(io(text!("couldn't clear the folder to unpack to"))(e));
             }
             _ => {}
         }
-        fs::create_dir_all(&all).map_err(io("couldn't make the folder to unpack to"))?;
+        fs::create_dir_all(&all).map_err(io(text!("couldn't make the folder to unpack to")))?;
         let done = Archive::open(packed.found.kind, parts, passwords, Limits::default())
             .and_then(|a| a.unpack(&working, watch));
         match done {
             Ok(()) => {
-                fs::rename(&working, &into).map_err(io("couldn't keep what was unpacked"))?;
+                fs::rename(&working, &into)
+                    .map_err(io(text!("couldn't keep what was unpacked")))?;
             }
             Err(e @ (Error::Refused(_) | Error::Unsupported(_))) => {
                 tracing::warn!(error = %e, "an archive in a Usenet post stays packed");
@@ -394,7 +396,7 @@ fn unpack(
 struct Follow {
     stop: CancellationToken,
     steps: Arc<Steps>,
-    room: Arc<dyn Fn(u64) -> Result<(), String> + Send + Sync>,
+    room: Arc<dyn Fn(u64) -> Result<(), Text> + Send + Sync>,
 }
 
 impl Watch for Follow {
@@ -408,7 +410,7 @@ impl Watch for Follow {
         self.steps.set(Now::Unpacking(part));
     }
 
-    fn room(&self, more: u64) -> Result<(), String> {
+    fn room(&self, more: u64) -> Result<(), Text> {
         (self.room)(more)
     }
 }

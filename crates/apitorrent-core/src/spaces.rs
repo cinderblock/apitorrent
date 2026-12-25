@@ -5,6 +5,7 @@
 //! torrent in two spaces is one swarm in the engine with one entry per space; see
 //! `Core::spawn_entry` and `Core::place_secondaries`.
 
+use apitorrent_text::{Text, text};
 use std::path::{Component, Path, PathBuf};
 
 use apitorrent_engine::limits::GroupLimits;
@@ -58,9 +59,9 @@ pub fn normalize_space_icon(raw: Option<&str>) -> Result<Option<String>, CoreErr
         return Ok(None);
     }
     if s.chars().any(char::is_control) {
-        return Err(CoreError::InvalidRequest(
-            "a space's icon cannot contain control characters".into(),
-        ));
+        return Err(CoreError::InvalidRequest(text!(
+            "a space's icon cannot contain control characters"
+        )));
     }
     let scalar_count = s.chars().count();
     let visible_count = s
@@ -68,9 +69,9 @@ pub fn normalize_space_icon(raw: Option<&str>) -> Result<Option<String>, CoreErr
         .filter(|&c| !matches!(c, '\u{FE0E}' | '\u{FE0F}'))
         .count();
     if scalar_count > 8 || s.len() > 32 || (!s.contains('\u{200D}') && visible_count > 2) {
-        return Err(CoreError::InvalidRequest(
-            "a space's icon must be 1 or 2 characters".into(),
-        ));
+        return Err(CoreError::InvalidRequest(text!(
+            "a space's icon must be 1 or 2 characters"
+        )));
     }
     Ok(Some(s.to_owned()))
 }
@@ -85,35 +86,37 @@ pub fn normalize_space_color(raw: Option<&str>) -> Result<Option<String>, CoreEr
         return Ok(None);
     }
     if !SPACE_COLORS.contains(&s.as_str()) {
-        return Err(CoreError::InvalidRequest(format!(
-            "unknown space color {:?} (expected one of: {})",
-            raw.trim(),
-            SPACE_COLORS.join(", ")
+        return Err(CoreError::InvalidRequest(text!(
+            "unknown space color \"{color}\" (expected one of: {colors})",
+            color = raw.trim(),
+            colors = SPACE_COLORS.join(", ")
         )));
     }
     Ok(Some(s))
 }
 
 pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
-    let absolute = |p: &str, what: &str| {
+    let absolute = |p: &str, what: Text| {
         let path = Path::new(p);
         if path.is_absolute() && plain(path) {
             Ok(())
         } else {
-            Err(CoreError::InvalidRequest(format!(
-                "{what} must be an absolute path without `..`: {p}"
+            Err(CoreError::InvalidRequest(text!(
+                "{what}: \"{path}\" isn't an absolute path without `..`",
+                what,
+                path = p
             )))
         }
     };
     for r in &s.storage_roots {
-        absolute(r, "a storage root")?;
+        absolute(r, text!("Storage root"))?;
     }
     if let Some(d) = &s.download_dir {
-        absolute(d, "the download folder")?;
+        absolute(d, text!("Download folder"))?;
         if !within_roots(&s.storage_roots, Path::new(d)) {
-            return Err(CoreError::InvalidRequest(
-                "the download folder must be inside one of the space's storage roots".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the download folder must be inside one of the space's storage roots"
+            )));
         }
     }
     if let Some(own) = s.networks.as_ref().and_then(|n| n.own.as_ref()) {
@@ -122,20 +125,20 @@ pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
     let mut labels = std::collections::HashSet::new();
     for r in &s.folder_rules {
         if r.label.trim().is_empty() || r.folder.trim().is_empty() {
-            return Err(CoreError::InvalidRequest(
-                "a folder rule needs a label and a folder".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "a folder rule needs a label and a folder"
+            )));
         }
         if !labels.insert(r.label.as_str()) {
-            return Err(CoreError::InvalidRequest(format!(
-                "label {:?} has two folder rules",
-                r.label
+            return Err(CoreError::InvalidRequest(text!(
+                "label \"{label}\" has two folder rules",
+                label = r.label
             )));
         }
         if !plain(Path::new(&r.folder)) {
-            return Err(CoreError::InvalidRequest(format!(
-                "folder {:?} must not contain `..`",
-                r.folder
+            return Err(CoreError::InvalidRequest(text!(
+                "folder \"{folder}\" must not contain `..`",
+                folder = r.folder
             )));
         }
     }
@@ -379,13 +382,13 @@ impl Core {
     pub async fn create_space(&self, mut req: CreateSpaceRequest) -> Result<Space, CoreError> {
         let slug = req.slug.trim().to_owned();
         if !valid_slug(&slug) {
-            return Err(CoreError::InvalidRequest(
-                "a space's slug is 1 to 40 lowercase letters, digits and dashes".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "a space's slug is 1 to 40 lowercase letters, digits and dashes"
+            )));
         }
         let name = req.name.trim().to_owned();
         if name.is_empty() {
-            return Err(CoreError::InvalidRequest("a space needs a name".into()));
+            return Err(CoreError::InvalidRequest(text!("a space needs a name")));
         }
         req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
         req.settings.networks.get_or_insert_default();
@@ -430,7 +433,7 @@ impl Core {
         let mut space = self.space(id)?;
         let name = req.name.trim().to_owned();
         if name.is_empty() {
-            return Err(CoreError::InvalidRequest("a space needs a name".into()));
+            return Err(CoreError::InvalidRequest(text!("a space needs a name")));
         }
         req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
         if req.settings.networks.is_none() {
@@ -470,7 +473,7 @@ impl Core {
         if let Some(name) = req.name {
             let trimmed = name.trim().to_owned();
             if trimmed.is_empty() {
-                return Err(CoreError::InvalidRequest("a space needs a name".into()));
+                return Err(CoreError::InvalidRequest(text!("a space needs a name")));
             }
             space.name = trimmed;
         }
@@ -525,21 +528,21 @@ impl Core {
     pub async fn delete_space(&self, id: SpaceId) -> Result<(), CoreError> {
         self.space(id)?;
         if id == DEFAULT_SPACE {
-            return Err(CoreError::InvalidRequest(
-                "the default space can't be deleted".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the default space can't be deleted"
+            )));
         }
         if self.inner.automation.space_in_use(id)? {
-            return Err(CoreError::InvalidRequest(
-                "the space still has rules, channels or subscriptions".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the space still has rules, channels or subscriptions"
+            )));
         }
         // What it did until now is the server's too.
         self.count_transfer();
         if !self.db(move |db| db.delete_space(id)).await? {
-            return Err(CoreError::InvalidRequest(
-                "the space still has torrents; remove them first".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "the space still has torrents; remove them first"
+            )));
         }
         self.inner
             .spaces
@@ -577,9 +580,9 @@ impl Core {
             Some(p) => {
                 let p = PathBuf::from(p);
                 if !p.is_absolute() {
-                    return Err(CoreError::InvalidRequest(
-                        "save path must be absolute".into(),
-                    ));
+                    return Err(CoreError::InvalidRequest(text!(
+                        "save path must be absolute"
+                    )));
                 }
                 p
             }
@@ -621,20 +624,20 @@ impl Core {
     pub fn check_save_path(&self, space: SpaceId, path: &Path) -> Result<(), CoreError> {
         let s = self.space(space)?;
         if !plain(path) {
-            return Err(CoreError::InvalidRequest(
-                "save path must not contain `..`".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "save path must not contain `..`"
+            )));
         }
         if crate::trash::inside(path) {
-            return Err(CoreError::InvalidRequest(
-                "a torrent can't be saved in the trash".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "a torrent can't be saved in the trash"
+            )));
         }
         if !within_roots(&s.settings.storage_roots, path) {
-            return Err(CoreError::InvalidRequest(format!(
-                "{} is outside space {}'s storage roots",
-                path.display(),
-                s.slug
+            return Err(CoreError::InvalidRequest(text!(
+                "{folder} is outside space {space}'s storage roots",
+                folder = path.display(),
+                space = s.slug
             )));
         }
         Ok(())

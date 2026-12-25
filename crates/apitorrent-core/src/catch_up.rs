@@ -15,6 +15,7 @@
 //!
 //! A torrent nothing happened to costs a comparison.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -232,7 +233,7 @@ struct Now {
     have: Option<Bitfield>,
     check_missing: bool,
     /// Why starting it would lose what there is of it.
-    missing: Option<String>,
+    missing: Option<Text>,
 }
 
 /// `ran` says whether the client was running it until just now.
@@ -274,12 +275,19 @@ fn compare(here: &Here, there: Option<&There>, ran: bool, slug: &str, roots: &[S
     let check_missing = have.as_ref().is_some_and(|h| !h.is_full())
         && (ran || unsure || written_since(saved_at, &place.paths()));
     let lost = most == 0 && !here.moved_files && have.as_ref().is_some_and(|h| !h.none_set());
-    let missing = lost.then(|| match outside {
-        Some(at) => format!(
-            "it is in {} now, outside space {slug}'s storage roots",
-            at.display()
-        ),
-        None => format!("none of its files are in {}", place.save_path.display()),
+    let missing = lost.then(|| {
+        if let Some(at) = outside {
+            text!(
+                "it is in {folder} now, outside space {space}'s storage roots",
+                folder = at.display(),
+                space = slug
+            )
+        } else {
+            text!(
+                "none of its files are in {folder}",
+                folder = place.save_path.display()
+            )
+        }
     });
     Now {
         place,
@@ -328,7 +336,7 @@ impl Core {
         ran: bool,
         at: i64,
         unless_missing: bool,
-    ) -> Result<Option<String>, CoreError> {
+    ) -> Result<Option<Text>, CoreError> {
         let _turn = self.inner.catching_up.lock().await;
         let k = key.clone();
         let row = self
@@ -384,7 +392,7 @@ impl Core {
         row: &ImportedRow,
         saved: Option<&Saved>,
         ran: bool,
-    ) -> Result<Option<String>, CoreError> {
+    ) -> Result<Option<Text>, CoreError> {
         let key = &row.key;
         let theirs = saved.and_then(|s| Some((s, s.get(row.source_id())?)));
         let choices = row.choices();
@@ -672,7 +680,7 @@ impl Core {
         there: There,
         ran: bool,
         space: &Space,
-    ) -> Result<Option<String>, CoreError> {
+    ) -> Result<Option<Text>, CoreError> {
         let key = &row.key;
         let here = Here {
             torrent: there.planned.torrent.clone(),
@@ -687,10 +695,10 @@ impl Core {
         let there = there.expect("given");
         if client_import::root_of(roots, &now.place.save_path).is_none() {
             // Left as a link: it downloads where it was going to.
-            return Ok(Some(format!(
-                "it is in {} now, outside space {}'s storage roots",
-                now.place.save_path.display(),
-                space.slug
+            return Ok(Some(text!(
+                "it is in {folder} now, outside space {space}'s storage roots",
+                folder = now.place.save_path.display(),
+                space = space.slug
             )));
         }
         let extra = Extra::from(&there);

@@ -2,6 +2,7 @@ import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 
+import { said } from "../i18n/said";
 import { forwardArrow, isolate } from "../i18n/direction";
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
 import type { AddSource } from "../api/generated/AddSource";
@@ -894,7 +895,7 @@ export function AddTorrent({
                           <div className="add-item-meta">
                             {entry.inspecting && <span><Trans>Inspecting…</Trans></span>}
                             {entry.inspectError && (
-                              <span className="error-text">{entry.inspectError}</span>
+                              <span className="error-text">{said(entry.inspectError)}</span>
                             )}
                             {entry.post && (
                               <>
@@ -1116,7 +1117,7 @@ export function AddTorrent({
                             {inspect?.needsLogin ? (
                               login.sent ? <span className="error-text"><Trans>The server didn&apos;t accept these credentials.</Trans></span> : <span><Trans>The server for this link needs credentials.</Trans></span>
                             ) : (
-                              inspect?.error && <span className="error-text">{inspect.error}</span>
+                              inspect?.error && <span className="error-text">{said(inspect.error)}</span>
                             )}
                             {size !== null && <span>{formatBytes(size)}</span>}
                             {linked && size === null && <span><Trans>Size unknown</Trans></span>}
@@ -1454,7 +1455,7 @@ export function AddTorrent({
             <ul className="outcomes" role="alert" ref={outcomeList}>
               {outcomes.map((o, i) => (
                 <li key={i} className={o.error ? "error-text" : "ok-text"}>
-                  <bdi>{o.name}</bdi>: {o.error ?? tr`added`}
+                  <bdi>{o.name}</bdi>: {said(o.error ?? tr`added`)}
                 </li>
               ))}
             </ul>

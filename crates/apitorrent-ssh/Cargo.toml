@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-text.workspace = true
 apitorrent-import.workspace = true
 futures-util.workspace = true
 # SSH in Rust, on the aws-lc-rs that rustls already uses. RSA and ECDSA host keys and AES are what

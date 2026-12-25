@@ -8,6 +8,7 @@
 //! learns about the torrent from environment variables ([`variables`]). Batch files are
 //! refused, because `cmd` runs what a variable expands to.
 
+use apitorrent_text::{Text, text};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::str::FromStr;
@@ -39,31 +40,31 @@ pub struct Program {
 }
 
 impl FromStr for Program {
-    type Err = String;
+    type Err = Text;
 
-    fn from_str(s: &str) -> Result<Self, String> {
+    fn from_str(s: &str) -> Result<Self, Text> {
         let s = s.trim();
         let words = if s.starts_with('[') {
             serde_json::from_str::<Vec<String>>(s)
-                .map_err(|e| format!("not a JSON list of a program and its arguments: {e}"))?
+                .map_err(|e| text!("not a JSON list of a program and its arguments"; e))?
         } else {
             vec![s.to_owned()]
         };
         let mut words = words.into_iter();
         let path = PathBuf::from(words.next().unwrap_or_default());
         if !path.is_absolute() {
-            return Err(format!(
-                "`{}` is not a full path. Give the program's full path, or a JSON list such as \
+            return Err(text!(
+                "`{program}` is not a full path. Give the program's full path, or a JSON list such as \
                  [\"/usr/bin/python3\", \"/opt/done.py\"]",
-                path.display()
+                program = path.display()
             ));
         }
         if run_by_cmd(&path) {
-            return Err(format!(
-                "{} runs in cmd, which would run parts of a torrent's name as commands. Use a \
+            return Err(text!(
+                "{program} runs in cmd, which would run parts of a torrent's name as commands. Use a \
                  program, or a PowerShell script: [\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\", \
                  \"-File\", \"C:\\\\done.ps1\"]",
-                path.display()
+                program = path.display()
             ));
         }
         Ok(Self {
@@ -91,17 +92,17 @@ fn run_by_cmd(path: &std::path::Path) -> bool {
 
 impl Program {
     /// Whether there is a program to run at its path.
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Text> {
         let at = self.path.display();
-        let meta = std::fs::metadata(&self.path).map_err(|e| format!("{at}: {e}"))?;
+        let meta = std::fs::metadata(&self.path).map_err(|e| text!("{at}", at; e))?;
         if !meta.is_file() {
-            return Err(format!("{at} is not a file"));
+            return Err(text!("{path} is not a file", path = at));
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
             if meta.permissions().mode() & 0o111 == 0 {
-                return Err(format!("{at} is not executable (chmod +x)"));
+                return Err(text!("{path} is not executable (chmod +x)", path = at));
             }
         }
         Ok(())
@@ -352,7 +353,7 @@ mod tests {
         }
         for cmd in ["done.bat", "DONE.CMD", "done.bat. ", "cmd.exe", "cmd"] {
             let e = format!("{ROOT}{cmd}").parse::<Program>().unwrap_err();
-            assert!(e.contains("runs in cmd"), "{cmd}: {e}");
+            assert!(e.to_string().contains("runs in cmd"), "{cmd}: {e}");
         }
     }
 
@@ -364,7 +365,13 @@ mod tests {
             args: Vec::new(),
         };
         assert!(at("missing").check().is_err());
-        assert!(at("").check().unwrap_err().contains("not a file"));
+        assert!(
+            at("")
+                .check()
+                .unwrap_err()
+                .to_string()
+                .contains("not a file")
+        );
         std::fs::write(dir.path().join("file"), "").unwrap();
         assert_eq!(at("file").check().is_ok(), cfg!(windows));
     }

@@ -1,6 +1,7 @@
 //! Creating a torrent from files on the daemon's machine (`POST
 //! /api/v1/torrents/create/jobs`). Server admins only, as for browsing its folders.
 
+use apitorrent_text::Text;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::ToSchema;
@@ -73,5 +74,5 @@ pub struct CreatedTorrent {
     /// It was added to the space, seeding in place.
     pub seeding: bool,
     /// Why it wasn't, when the request asked for that.
-    pub seed_problem: Option<String>,
+    pub seed_problem: Option<Text>,
 }

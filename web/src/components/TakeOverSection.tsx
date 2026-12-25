@@ -6,6 +6,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { said } from "../i18n/said";
 import { ApiRequestError, api } from "../api/client";
 import type { ImportSource } from "../api/generated/ImportSource";
 import { trackJob, useJob } from "../jobs";
@@ -105,7 +106,7 @@ export function TakeOverList({ slug, empty = null, hint = null }: { slug: string
         </div>
       )}
       {running && tracked && <JobProgress job={tracked.job} />}
-      {outcome?.kind === "failed" && <p className="error-text">{outcome.message}</p>}
+      {outcome?.kind === "failed" && <p className="error-text">{said(outcome.message)}</p>}
       {report && (
         <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
           {report.takenOver + report.leftStopped > 0 &&
@@ -116,7 +117,7 @@ export function TakeOverList({ slug, empty = null, hint = null }: { slug: string
         </p>
       )}
       {report && <SkippedList skipped={report.skipped} />}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
     </>
   );
 }

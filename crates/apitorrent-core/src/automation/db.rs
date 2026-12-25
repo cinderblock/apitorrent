@@ -5,6 +5,7 @@
 //! Specs (rules, channels, subscriptions) are stored as JSON: they are only ever read
 //! whole, and new optional fields need no migration.
 
+use apitorrent_text::Text;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -139,7 +140,7 @@ pub struct RuleRow {
     pub spec: RuleSpec,
     pub created_at: i64,
     pub updated_at: i64,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 /// What a rule took, with the bookkeeping the API doesn't show.
@@ -162,7 +163,7 @@ pub struct AliasRow {
     pub candidate_id: Option<String>,
     pub method: Option<AliasMethod>,
     pub updated_at: Option<i64>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 #[derive(Debug, Clone)]
@@ -187,7 +188,7 @@ pub struct SubscriptionRow {
     pub revision: Option<u64>,
     pub entries: u32,
     pub last_checked: Option<i64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     pub created_at: i64,
 }
 
@@ -487,7 +488,7 @@ impl AutoDb {
         )? > 0)
     }
 
-    pub fn set_rule_error(&self, id: &str, error: Option<&str>) -> DbResult<()> {
+    pub fn set_rule_error(&self, id: &str, error: Option<&Text>) -> DbResult<()> {
         self.conn.execute(
             "UPDATE rules SET error = ?2 WHERE id = ?1",
             params![id, error],
@@ -885,7 +886,7 @@ impl AutoDb {
                     r.get::<_, Option<i64>>(4)?,
                     r.get::<_, i64>(5)?,
                     r.get::<_, Option<i64>>(6)?,
-                    r.get::<_, Option<String>>(7)?,
+                    r.get::<_, Option<Text>>(7)?,
                     r.get::<_, i64>(8)?,
                     r.get::<_, SpaceId>(9)?,
                 ))
@@ -954,7 +955,7 @@ impl AutoDb {
         &self,
         id: &str,
         now: i64,
-        error: Option<&str>,
+        error: Option<&Text>,
         accepted: Option<(u64, u32)>,
         publisher_key: Option<&str>,
     ) -> DbResult<()> {

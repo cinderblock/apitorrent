@@ -17,6 +17,7 @@
 //!   I/O on a thread of its own, never more than one call at a time, so it holds up neither the
 //!   other folders nor a shutdown.
 
+use apitorrent_text::{Text, text};
 use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -86,23 +87,23 @@ pub(crate) struct WatchState {
 
 /// Tidy and check the folders' settings, as far as they can be without the disk: a drive that
 /// isn't mounted now is no reason to refuse.
-pub(crate) fn clean(folders: &mut [WatchFolder]) -> Result<(), String> {
+pub(crate) fn clean(folders: &mut [WatchFolder]) -> Result<(), Text> {
     if folders.len() > MAX_FOLDERS {
-        return Err(format!("at most {MAX_FOLDERS} watch folders"));
+        return Err(text!("at most {most} watch folders", most = MAX_FOLDERS));
     }
     let mut seen = HashSet::new();
     for f in folders {
         f.path = f.path.trim().to_owned();
         let path = Path::new(&f.path);
         if !path.is_absolute() {
-            return Err(format!(
-                "a watch folder must be a full path on the server: {:?}",
-                f.path
+            return Err(text!(
+                "a watch folder must be a full path on the server: \"{path}\"",
+                path = f.path
             ));
         }
         // Comparing by components ignores a trailing slash.
         if !seen.insert(path.components().collect::<PathBuf>()) {
-            return Err(format!("{} is watched more than once", f.path));
+            return Err(text!("{path} is watched more than once", path = f.path));
         }
     }
     Ok(())
@@ -267,9 +268,9 @@ enum Outcome {
     Added,
     AlreadyHere,
     /// It isn't a torrent, as far as it has arrived.
-    NotATorrent(String),
+    NotATorrent(Text),
     /// It couldn't be added now.
-    Later(String),
+    Later(Text),
 }
 
 /// What is known about a file in the folder.
@@ -324,7 +325,7 @@ impl Watcher {
             Err(e) => {
                 // Going on would add them all again.
                 tracing::error!(folder = %self.folder.path, error = %e, "watch folder off: can't tell which files were added");
-                self.problem(Some("the server's database can't be read".into()));
+                self.problem(Some(text!("the server's database can't be read")));
                 return;
             }
         }
@@ -356,19 +357,19 @@ impl Watcher {
             Ok(found) => found,
             Err(e) => {
                 self.problem(Some(match e.kind() {
-                    std::io::ErrorKind::NotFound => "there is no such folder".into(),
+                    std::io::ErrorKind::NotFound => text!("there is no such folder"),
                     std::io::ErrorKind::PermissionDenied => {
-                        "the server isn't allowed to read it".into()
+                        text!("the server isn't allowed to read it")
                     }
-                    _ => e.to_string(),
+                    _ => Text::from(e),
                 }));
                 return Ok(took);
             }
         };
         if self.core.space(self.folder.space).is_err() {
-            self.problem(Some(
-                "the space its torrents go to is gone: choose another".into(),
-            ));
+            self.problem(Some(text!(
+                "the space its torrents go to is gone: choose another"
+            )));
             return Ok(took);
         }
         self.problem(None);
@@ -418,16 +419,17 @@ impl Watcher {
         let outcome = match self.disk(move || read(&p, stamp, max)).await? {
             // Changed since the look: the next one sees it anew.
             Ok(None) => return Ok(()),
-            Ok(Some(bytes)) if bytes.len() > max => {
-                Outcome::NotATorrent(format!("it is larger than {} MiB", max / (1024 * 1024)))
-            }
+            Ok(Some(bytes)) if bytes.len() > max => Outcome::NotATorrent(text!(
+                "it is larger than {size}",
+                size = format!("{} MiB", max / (1024 * 1024))
+            )),
             Ok(Some(bytes)) => match kind {
                 Kind::Magnet => self.add_magnets(&bytes).await,
                 Kind::Torrent => self.add_torrent(&bytes).await,
                 Kind::Nzb => self.add_nzb(name, bytes).await,
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => Outcome::Later(format!("it can't be read: {e}")),
+            Err(e) => Outcome::Later(text!("it can't be read"; e)),
         };
         let settle = self.pace.settle;
         let retry = self.pace.retry;
@@ -446,7 +448,7 @@ impl Watcher {
             }
             Outcome::NotATorrent(_) if seen.since.elapsed() < settle => Ok(()),
             Outcome::NotATorrent(why) => {
-                tracing::warn!(folder = %self.folder.path, file = name, why, "watch folder: not a torrent");
+                tracing::warn!(folder = %self.folder.path, file = name, %why, "watch folder: not a torrent");
                 self.finish(
                     name,
                     stamp,
@@ -458,7 +460,7 @@ impl Watcher {
             }
             Outcome::Later(why) => {
                 if seen.tries == 0 {
-                    tracing::warn!(folder = %self.folder.path, file = name, why, "watch folder: couldn't add a file; trying again");
+                    tracing::warn!(folder = %self.folder.path, file = name, %why, "watch folder: couldn't add a file; trying again");
                 }
                 let wait = retry.saturating_mul(1 << seen.tries.min(8)).min(MAX_RETRY);
                 seen.tries += 1;
@@ -475,7 +477,7 @@ impl Watcher {
         name: &str,
         stamp: Stamp,
         state: WatchedState,
-        why: Option<String>,
+        why: Option<Text>,
         after: AfterAdding,
     ) -> Result<(), Stopped> {
         let path = Path::new(&self.folder.path).join(name);
@@ -512,18 +514,17 @@ impl Watcher {
             }
         }
         let left = moved.err().map(|e| {
-            let what = if after == AfterAdding::Delete {
-                "deleted"
+            if after == AfterAdding::Delete {
+                text!("the file couldn't be deleted, so it stays"; e)
             } else {
-                "renamed"
-            };
-            format!("the file couldn't be {what}, so it stays: {e}")
+                text!("the file couldn't be renamed, so it stays"; e)
+            }
         });
-        let message: Vec<String> = why.into_iter().chain(left).collect();
+        let message: Vec<Text> = why.into_iter().chain(left).collect();
         self.list(
             name,
             state,
-            (!message.is_empty()).then(|| message.join(". ")),
+            (!message.is_empty()).then(|| apitorrent_text::in_a_row(message)),
         );
         Ok(())
     }
@@ -540,7 +541,7 @@ impl Watcher {
         let (raw, nzb) = match read_nzb(bytes).await {
             Ok(read) => read,
             Err(CoreError::InvalidRequest(why)) => return Outcome::NotATorrent(why),
-            Err(e) => return Outcome::Later(e.to_string()),
+            Err(e) => return Outcome::Later(e.text()),
         };
         let post = Post {
             raw,
@@ -557,7 +558,7 @@ impl Watcher {
         };
         match self.core.add_post(self.folder.space, request, post).await {
             Ok(_) => Outcome::Added,
-            Err(e) => Outcome::Later(e.to_string()),
+            Err(e) => Outcome::Later(e.text()),
         }
     }
 
@@ -571,11 +572,15 @@ impl Watcher {
             .filter(|l| !l.is_empty())
             .collect();
         if lines.is_empty() {
-            return Outcome::NotATorrent("there is no magnet link in it".into());
+            return Outcome::NotATorrent(text!("there is no magnet link in it"));
         }
         for (i, line) in lines.iter().enumerate() {
             if let Err(e) = Magnet::parse(line) {
-                return Outcome::NotATorrent(format!("line {}: {e}", i + 1));
+                return Outcome::NotATorrent(text!(
+                    "line {line}: {why}",
+                    line = i + 1,
+                    why = e.text()
+                ));
             }
         }
         let mut outcome = Outcome::AlreadyHere;
@@ -597,7 +602,7 @@ impl Watcher {
             Ok(_) => Outcome::Added,
             Err(CoreError::Duplicate) => Outcome::AlreadyHere,
             Err(CoreError::InvalidTorrent(why)) => Outcome::NotATorrent(why),
-            Err(e) => Outcome::Later(e.to_string()),
+            Err(e) => Outcome::Later(e.text()),
         }
     }
 
@@ -612,12 +617,12 @@ impl Watcher {
         loop {
             tokio::select! {
                 r = &mut answer => {
-                    return Ok(r.unwrap_or_else(|_| Err(std::io::Error::other("reading it failed"))));
+                    return Ok(r.unwrap_or_else(|_| Err(std::io::Error::other(text!("reading it failed")))));
                 }
                 () = tokio::time::sleep(self.pace.slow), if !told => {
                     told = true;
                     tracing::warn!(folder = %self.folder.path, "watch folder doesn't answer");
-                    self.problem(Some("it isn't answering; a network drive may be away".into()));
+                    self.problem(Some(text!("it isn't answering; a network drive may be away")));
                 }
                 _ = self.stop.changed() => return Err(Stopped),
             }
@@ -639,7 +644,7 @@ impl Watcher {
         );
     }
 
-    fn problem(&self, problem: Option<String>) {
+    fn problem(&self, problem: Option<Text>) {
         self.with_status(|s| {
             if problem.is_none() {
                 s.checked_at = Some(now_ms());
@@ -656,7 +661,7 @@ impl Watcher {
         });
     }
 
-    fn list(&self, name: &str, state: WatchedState, message: Option<String>) {
+    fn list(&self, name: &str, state: WatchedState, message: Option<Text>) {
         self.with_status(|s| {
             s.files.retain(|f| f.name != name);
             let file = WatchedFile {
@@ -719,9 +724,11 @@ impl Core {
                 continue;
             }
             self.check_watch_folder(f).map_err(|e| match e {
-                CoreError::InvalidRequest(why) => {
-                    CoreError::InvalidRequest(format!("watch folder {}: {why}", f.path))
-                }
+                CoreError::InvalidRequest(why) => CoreError::InvalidRequest(text!(
+                    "watch folder {path}: {why}",
+                    path = f.path,
+                    why
+                )),
                 e => e,
             })?;
         }
@@ -731,7 +738,7 @@ impl Core {
     fn check_watch_folder(&self, f: &mut WatchFolder) -> Result<(), CoreError> {
         let space: SpaceId = f.space;
         if self.space(space).is_err() {
-            return Err(CoreError::InvalidRequest("there is no such space".into()));
+            return Err(CoreError::InvalidRequest(text!("there is no such space")));
         }
         let o = &mut f.options;
         o.tags = crate::tags::checked(&o.tags)?;
@@ -747,9 +754,9 @@ impl Core {
                 .iter()
                 .any(|s| path == self.download_dir(s.id))
         {
-            return Err(CoreError::InvalidRequest(
-                "torrents download to it: use a folder of its own".into(),
-            ));
+            return Err(CoreError::InvalidRequest(text!(
+                "torrents download to it: use a folder of its own"
+            )));
         }
         // The source doesn't matter for what is checked here.
         let source = AddSource::Magnet { uri: String::new() };

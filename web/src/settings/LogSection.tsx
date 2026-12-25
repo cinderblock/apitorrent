@@ -5,6 +5,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { said } from "../i18n/said";
 import { logApi, logFilePath } from "../api/client";
 import type { LogLevel } from "../api/generated/LogLevel";
 import type { ServerLogPage } from "../api/generated/ServerLogPage";
@@ -135,7 +136,7 @@ export function LogView({ log, error, onSave }: { log: ServerLogPage | null; err
           <Trans context="save the file here">Download</Trans>
         </button>
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{said(error)}</p>}
       {!log && !error && <p className="muted"><Trans>Loading…</Trans></p>}
       {log && lines.length === 0 && (
         <Empty>{log.entries.length === 0 ? <Trans>Nothing logged yet.</Trans> : <Trans>No lines match. New ones that do will show here.</Trans>}</Empty>

@@ -1,6 +1,7 @@
 //! HTTP `CONNECT` (RFC 7231 §4.3.6): ask the proxy for a tunnel, then use the connection
 //! as the tunnel.
 
+use apitorrent_text::text;
 use std::io;
 
 use apitorrent_netif::Connection;
@@ -47,7 +48,7 @@ async fn read_head(stream: &mut Connection) -> io::Result<Vec<u8>> {
             if e.kind() == io::ErrorKind::UnexpectedEof {
                 io::Error::new(
                     io::ErrorKind::ConnectionAborted,
-                    "proxy: closed the connection before answering",
+                    text!("proxy: closed the connection before answering"),
                 )
             } else {
                 e
@@ -60,7 +61,7 @@ async fn read_head(stream: &mut Connection) -> io::Result<Vec<u8>> {
         if head.len() > MAX_HEAD {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "proxy: response head too long",
+                text!("proxy: response head too long"),
             ));
         }
     }
@@ -78,18 +79,18 @@ fn check_status(head: &[u8]) -> io::Result<()> {
     if !version.starts_with("HTTP/1.") || code == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("proxy: not an HTTP response: {line:?}"),
+            text!("proxy: not an HTTP response: \"{line}\"", line),
         ));
     }
     match code {
         200..=299 => Ok(()),
         407 => Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("proxy: authentication required or refused ({line})"),
+            text!("proxy: authentication required or refused ({line})", line),
         )),
         _ => Err(io::Error::new(
             io::ErrorKind::ConnectionRefused,
-            format!("proxy: {line}"),
+            text!("proxy: {line}", line),
         )),
     }
 }

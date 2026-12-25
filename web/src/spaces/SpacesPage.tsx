@@ -7,6 +7,7 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
+import { said } from "../i18n/said";
 import { isolate } from "../i18n/direction";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
@@ -220,7 +221,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       </section>
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {said(error)}
         </p>
       )}
       {editing && (
