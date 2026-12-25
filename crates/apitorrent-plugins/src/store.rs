@@ -500,6 +500,15 @@ impl Store {
         Ok((entries, jobs))
     }
 
+    /// Whether an instance keeps anything.
+    pub fn keeps_data(&self, plugin: &str) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM kv WHERE plugin_id = ?1)",
+            [plugin],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Give an instance all of `kept`. Returns `false`, and changes nothing, if it keeps
     /// something already.
     pub fn restore_data(&self, plugin: &str, (entries, jobs): &Kept) -> Result<bool> {

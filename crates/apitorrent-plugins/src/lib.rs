@@ -1035,6 +1035,9 @@ impl PluginHost {
             ));
         }
         let key = instance_key(id, space);
+        if self.inner.store.keeps_data(&key)? {
+            return Ok(false);
+        }
         // One that runs may have read that there is nothing.
         self.stop_instance(&key).await;
         let kept = (data.entries, data.jobs);
