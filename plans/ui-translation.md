@@ -95,6 +95,9 @@ plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins,
 - A `›` turns around by itself in right-to-left text, in CSS `content` too. Mirroring it as well turns it back.
 - A `Text` in the server is a template and its values until it is serialized. `Text::raw(e)`, `format!`, and `to_string()`
   of one of our own errors lose that: the reader gets English. An audit on 2026-12-25 corrected about 200 places.
+  `Text::of(&e)` keeps it, also for an error type that only prints one.
+- `text!` in code for some systems only: write `apitorrent_text::text!`. An import is unused on the others, and only CI
+  lints for macOS.
 - What is kept in the database or a file goes through `storing` (`apitorrent-text`), or it stays in the language of
   whoever happened to cause it. `ToSql` does it for a column.
 - A bundled plugin whose texts change needs a new version: servers take each version once.
