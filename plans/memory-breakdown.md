@@ -97,10 +97,15 @@ Split the resident memory the OS reports into parts that are each measured, not 
     our performance to be the BEST").
     - [ ] Rerun S2, S1 over TCP, S5-0 and S5-10k on master: the published numbers predate steps
       15 to 17.
-    - [ ] Say where the S2 peak goes: pieces in progress, finished pieces waiting to be hashed and
+    - [x] Say where the S2 peak goes: pieces in progress, finished pieces waiting to be hashed and
       written, messages waiting for the torrent's task, uTP buffers, or kept by the allocator.
     - [ ] Fix the largest first, and rerun after each. Speed must not drop.
     - [ ] The 8 MiB that every state gained by 2026-12-21 (ISSUES.md).
+    - [x] Compile and link settings (the user, 2026-12-24): thin LTO, as releases use, stays. Fat
+      LTO used the same CPU and memory (18 downloads each) for a 5% smaller program that took 18
+      minutes to build instead of 11. Not a CPU-specific build (releases run anywhere), and not
+      `panic = "abort"` (panics are caught on purpose). Not tried: profile-guided optimization.
+      It can't touch the half of a download's CPU time that is the kernel's.
 
 ## Findings
 
@@ -226,6 +231,25 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
     blocks), 500 requests per peer (8 MiB), and uTP's reorder buffers (4 MiB window).
   - Writing blocks to disk as they arrive would need the least memory, but unverified data
     would then be in the user's files. Try tighter limits first.
+
+- Downloading, measured (2026-12-23 and 24; S2 without CPU pinning, so not comparable with the
+  published numbers; six runs each):
+  - The peak was 181 to 214 MiB, median 188, and 66 to 138 MiB of it was 40 to 69 pieces partly
+    here. Fast peers shared every piece, so each waited in memory for the slowest peer. Pieces
+    being written (0 or 1) and queued messages (0 to 2) were nothing.
+  - Now a fast peer leads pieces of its own (`pick_leading` in `picker.rs`), and leaves alone what
+    a slow one is sending. Peak 48 to 52 MiB, median 50, with 4 pieces partly here.
+  - What is left is mostly kept by the allocator. Giving each large buffer back at once
+    (`mmap_threshold` 256 KiB) took typical use from about 42 to 28 MiB, for about 5% more CPU.
+  - Runs differed by up to 4 s only after the last byte: the torrent's task flushed the whole
+    download to disk before it said so (`piece_gained`). It races with the flusher of completed
+    files, so it didn't happen every time, and older builds have it too. Flushed beside the task,
+    every one of 36 downloads says it is finished within 0.8 s of the last byte.
+  - 18 downloads with all of it: peak 40 to 55 MiB, median 50. The host was busy (8 cores of
+    another job), and TCP lost packets in about half the runs. The rest took 42.9 to 43.9 s.
+- A server that just started holds 4.0 MiB of live heap and 14.2 MiB that the allocator kept.
+  Building the routes builds the whole OpenAPI document and drops it, a likely source. Trims came
+  only past 32 MiB of spare memory, so none ever ran. They now also come at 4 MiB when quiet.
 
 ## Open questions
 
