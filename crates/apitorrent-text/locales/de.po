@@ -566,7 +566,7 @@ msgstr "das Voranstellen von {prefix} vor die Namen übersprungener Dateien"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "adds torrents from trackers it names automatically"
-msgstr "fügt Torrents von genannten Trackern automatisch hinzu"
+msgstr "fügt Torrents von den angegebenen Trackern automatisch hinzu"
 
 #: crates/apitorrent-import/src/biglybt/tags.rs
 msgid "all downloads together"
@@ -676,7 +676,7 @@ msgstr "Fordert die laufende Instanz auf, ihr Fenster auf diesem Desktop anzuzei
 
 #: apps/desktop/src-tauri/src/saving.rs
 msgid "at least one at a time"
-msgstr "mindestens einer gleichzeitig"
+msgstr "mindestens eine Datei gleichzeitig"
 
 #: crates/apitorrent-core/src/saved_filters.rs
 msgid "at most {max} saved filters"
@@ -1023,7 +1023,7 @@ msgstr "die Geschwindigkeitslimits für den ganzen Server ändern"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "change torrents' trackers, and add peers to torrents"
-msgstr "die Tracker von Torrents ändern und Torrents Peers hinzufügen"
+msgstr "die Tracker von Torrents ändern und Peers zu Torrents hinzufügen"
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "channels"
@@ -1241,7 +1241,7 @@ msgstr "eine Kopie der Dateien konnte hier nicht aufbewahrt werden"
 
 #: crates/apitorrent-usenet/src/post.rs
 msgid "couldn't keep what was unpacked"
-msgstr "das Entpackte konnte nicht aufbewahrt werden"
+msgstr "die entpackten Dateien konnten nicht gespeichert werden"
 
 #: apps/desktop/src-tauri/src/local.rs
 #: crates/apitorrent-tls/src/lib.rs
@@ -1603,7 +1603,7 @@ msgstr "geben Sie entweder `url` oder `nzb` an, nicht beides"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "give only one of `url`, `nzb`, and `result`"
-msgstr "geben Sie nur `url`, `nzb` oder `result` an"
+msgstr "geben Sie nur eines von `url`, `nzb` und `result` an"
 
 #: crates/apitorrent-server/src/folder_routes.rs
 msgid "give the folder's full path"
@@ -1611,7 +1611,7 @@ msgstr "geben Sie den vollständigen Pfad des Ordners an"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "give the full path of the file or folder to share"
-msgstr "geben Sie den vollständigen Pfad der Datei oder des Ordners an, die geteilt werden sollen"
+msgstr "geben Sie den vollständigen Pfad der Datei oder des Ordners zum Teilen an"
 
 #: crates/apitorrent-core/src/moving/connect.rs
 msgid "give the machine's address, a port, and a username there"
@@ -1951,7 +1951,7 @@ msgstr "größer als {size} MiB"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 msgid "it is off, because its API token isn't in the backup. Enter the token, and turn it on"
-msgstr "ausgeschaltet, weil das API-Token nicht im Backup ist. Geben Sie das Token ein, und schalten Sie es ein"
+msgstr "ausgeschaltet, weil das API-Token nicht im Backup ist. Geben Sie das Token ein, und schalten Sie das Abonnement ein"
 
 #: crates/apitorrent-core/src/usenet.rs
 msgid "it is off, because its password isn't in the backup. Enter the password, and turn it on"
@@ -2892,7 +2892,7 @@ msgstr "keine minisign-Signatur"
 
 #: crates/apitorrent-client/src/trust.rs
 msgid "not a pairing code: expected the SHA-256 of the server's public key, as 64 hex digits or base64"
-msgstr "kein Kopplungscode: erwartet wird der SHA-256 des öffentlichen Schlüssels des Servers, als 64 Hexadezimalziffern oder base64"
+msgstr "kein Kopplungscode: Erwartet wird der SHA-256 des öffentlichen Schlüssels des Servers, als 64 Hexadezimalziffern oder base64"
 
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "not a part of the file"
@@ -2986,7 +2986,7 @@ msgstr "nicht verbunden: Wählen Sie zuerst ein Profil"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "not enough free space to reserve the files: they need {needed}, and the disk has {free} free"
-msgstr "nicht genug freier Speicherplatz, um die Dateien zu reservieren: Sie brauchen {needed}, und auf dem Datenträger sind {free} frei"
+msgstr "nicht genug freier Speicherplatz, um Platz für die Dateien zu reservieren: Benötigt werden {needed}, und auf dem Datenträger sind {free} frei"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "not found"
@@ -3054,11 +3054,11 @@ msgstr "einer der zugehörigen Passkeys gehört hier jemand anderem"
 
 #: crates/apitorrent-engine/src/storage.rs
 msgid "only a file in the save directory can be adopted"
-msgstr "nur eine Datei im Speicherverzeichnis kann übernommen werden"
+msgstr "nur eine Datei im Speicherordner kann übernommen werden"
 
 #: crates/apitorrent-engine/src/storage.rs
 msgid "only a file in the save directory can be relocated"
-msgstr "nur eine Datei im Speicherverzeichnis kann verlegt werden"
+msgstr "nur eine Datei im Speicherordner kann verschoben werden"
 
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "only a finished torrent can be cross-seeded"
@@ -3120,7 +3120,7 @@ msgstr "nur http:// und https:// werden unterstützt"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "only http:// and https:// locators can be checked from the server"
-msgstr "nur Adressen mit http:// und https:// können vom Server aus geprüft werden"
+msgstr "nur Freigabeadressen mit http:// und https:// können vom Server aus geprüft werden"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "only SOCKS5 proxies carry UDP"
@@ -3172,7 +3172,7 @@ msgstr "Peer-Austausch"
 
 #: crates/apitorrent-engine/src/peer.rs
 msgid "peer went silent"
-msgstr "der Peer ist verstummt"
+msgstr "der Peer sendet nichts mehr"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "peers can't be added to a private torrent: they come from its tracker alone"
@@ -3196,7 +3196,7 @@ msgstr "das Plugin `{plugin}` stellt die Rolle `dns-provider` nicht bereit (es m
 
 #: crates/apitorrent-server/src/plugin_routes.rs
 msgid "plugin request bodies are limited to 8 MiB"
-msgstr "der Text von Plugin-Anfragen ist auf 8 MiB begrenzt"
+msgstr "der Inhalt von Plugin-Anfragen ist auf 8 MiB begrenzt"
 
 #: crates/apitorrent-plugins/src/lib.rs
 msgid "plugin {id} doesn't have that role"
@@ -3296,7 +3296,7 @@ msgstr "Proxy: hat Benutzername und Passwort abgelehnt"
 
 #: crates/apitorrent-proxy/src/http.rs
 msgid "proxy: response head too long"
-msgstr "Proxy: Kopf der Antwort zu lang"
+msgstr "Proxy: Antwort-Header zu lang"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: the username and password must each be at most 255 bytes"
@@ -3332,7 +3332,7 @@ msgstr "Beenden"
 
 #: crates/apitorrent-engine/src/ban.rs
 msgid "range mixes IPv4 and IPv6"
-msgstr "der Bereich mischt IPv4 und IPv6"
+msgstr "der Adressbereich mischt IPv4 und IPv6"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "re-authenticate with your passkey"
@@ -3456,7 +3456,7 @@ msgstr "geben Sie an, welche Tags gesetzt werden sollen"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "Scanning files"
-msgstr "Dateien werden gesucht"
+msgstr "Dateien werden erfasst"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "see all downloads from links and Usenet"
@@ -3697,7 +3697,7 @@ msgstr "das ist der letzte Server-Admin; er kann nicht deaktiviert werden"
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "that is the last server admin; make someone else one first"
-msgstr "das ist der letzte Server-Admin; ernennen Sie zuerst jemand anderen"
+msgstr "das ist der letzte Server-Admin; ernennen Sie zuerst jemand anderen dazu"
 
 #: crates/apitorrent-core/src/passkeys.rs
 msgid "that is the passkey they already have"
@@ -3787,7 +3787,7 @@ msgstr "das API-Token enthält ungültige Zeichen"
 
 #: crates/apitorrent-auth/src/devices.rs
 msgid "the app pinned the key with code {pinned}, but this server serves {served}: something between the app and the server answered instead. Don't pair over this network until that is explained."
-msgstr "die App hat den Schlüssel mit dem Code {pinned} angeheftet, dieser Server verwendet aber {served}: Etwas zwischen der App und dem Server hat statt seiner geantwortet. Koppeln Sie nicht über dieses Netzwerk, bis das geklärt ist."
+msgstr "die App hat den Schlüssel mit dem Code {pinned} angeheftet, dieser Server verwendet aber {served}: Etwas zwischen der App und dem Server hat stattdessen geantwortet. Koppeln Sie nicht über dieses Netzwerk, bis das geklärt ist."
 
 #: crates/apitorrent-unpack/src/lib.rs
 msgid "the archive is damaged"
@@ -4122,7 +4122,7 @@ msgstr "die Datei ist keine MaxMind-Datenbank"
 
 #: crates/apitorrent-engine/src/storage.rs
 msgid "the file isn't in the save directory"
-msgstr "die Datei liegt nicht im Speicherverzeichnis"
+msgstr "die Datei liegt nicht im Speicherordner"
 
 #: crates/apitorrent-unpack/src/catalog.rs
 msgid "the file isn't known yet"
@@ -4174,7 +4174,7 @@ msgstr "die Dateien konnten nicht in den Papierkorb gelegt werden, daher wurden 
 
 #: crates/apitorrent-core/src/trash.rs
 msgid "the files couldn't go to the trash: {error}. {stuck} of them are there and couldn't go back"
-msgstr "die Dateien konnten nicht in den Papierkorb gelegt werden: {error}. Dort liegen und nicht zurückgelegt werden konnten: {stuck}"
+msgstr "die Dateien konnten nicht in den Papierkorb gelegt werden: {error}. Anzahl der Dateien, die dort liegen und nicht zurückgelegt werden konnten: {stuck}"
 
 #: crates/apitorrent-core/src/dedupe.rs
 msgid "the files differ"
@@ -4381,7 +4381,7 @@ msgstr "der Name ist zu lang: {name} Byte, und das Limit ist {most}"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "the name of {file} has characters a torrent can't store: rename it first"
-msgstr "der Name von {file} enthält Zeichen, die ein Torrent nicht speichern kann: Benennen Sie die Datei zuerst um"
+msgstr "der Name von {file} enthält Zeichen, die ein Torrent nicht speichern kann: Benennen Sie den Eintrag zuerst um"
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "the name TVs see can have at most {most} characters, all of them printable"
@@ -4581,7 +4581,7 @@ msgstr "der private Schlüssel gehört nicht zum Zertifikat"
 
 #: crates/apitorrent-engine/src/ssl.rs
 msgid "the private key has a passphrase; give it without one"
-msgstr "der private Schlüssel hat eine Passphrase; geben Sie ihn ohne an"
+msgstr "der private Schlüssel hat eine Passphrase; geben Sie ihn ohne Passphrase an"
 
 #: crates/apitorrent-engine/src/ssl.rs
 msgid "the private key isn't the certificate's"
@@ -4695,7 +4695,7 @@ msgstr "der Remote-Pfad ist kein absoluter Serverpfad"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "the request body is over {limit} bytes"
-msgstr "der Anfragetext überschreitet {limit} Byte"
+msgstr "der Inhalt der Anfrage überschreitet {limit} Byte"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "the request took longer than {seconds} s"
@@ -4810,7 +4810,7 @@ msgstr "der Server hat beim zweiten Mal einen anderen Schlüssel vorgelegt; kopp
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "the server presents the key with code {code}, which isn't the code you typed. Don't pair: check that the code came from this server, and that nothing sits between you and it."
-msgstr "der Server legt den Schlüssel mit dem Code {code} vor, und das ist nicht der eingegebene Code. Koppeln Sie nicht: Prüfen Sie, ob der Code von diesem Server stammt und ob nichts zwischen Ihnen und ihm sitzt."
+msgstr "der Server legt den Schlüssel mit dem Code {code} vor, und das ist nicht der eingegebene Code. Koppeln Sie nicht: Prüfen Sie, ob der Code von diesem Server stammt und ob sich nichts zwischen Ihnen und dem Server befindet."
 
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server refused the login"
@@ -5103,7 +5103,7 @@ msgstr "die Website hat mit HTTP {status} geantwortet"
 
 #: crates/apitorrent-core/src/blocklist.rs
 msgid "the zip holds no file"
-msgstr "die Zip-Datei enthält keine Datei"
+msgstr "die ZIP-Datei enthält keine Datei"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "the {client} at {address} doesn't have {saved} of these torrents, but the files they were imported from do: it is another {client}"
@@ -5249,7 +5249,7 @@ msgstr "es gibt nichts zu teilen: Alle Dateien sind leer, oder es gibt keine"
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "there isn't enough free disk space to copy {size}: free some, or choose another folder"
-msgstr "zum Kopieren von {size} ist nicht genug Speicherplatz frei: Geben Sie welchen frei, oder wählen Sie einen anderen Ordner"
+msgstr "zum Kopieren von {size} ist nicht genug Speicherplatz frei: Geben Sie Speicherplatz frei, oder wählen Sie einen anderen Ordner"
 
 #: crates/apitorrent-core/src/unpack.rs
 msgid "there isn't enough free space on the disk"
@@ -5301,7 +5301,7 @@ msgstr "Dieser Computer"
 
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "this connection failed earlier; connect again"
-msgstr "diese Verbindung ist bereits fehlgeschlagen; verbinden Sie erneut"
+msgstr "diese Verbindung ist bereits fehlgeschlagen; verbinden Sie sich erneut"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "this connection runs the engine on this computer, which has no separate web sign-in"
@@ -5326,7 +5326,7 @@ msgstr "diese Einladung gewährt auch Rechte, die nur ein Server-Admin widerrufe
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "this invitation makes a new server admin, so it can only create a new account; a server admin promotes existing users on the Users page"
-msgstr "diese Einladung ernennt einen neuen Server-Admin und kann daher nur ein neues Konto erstellen; bestehende Benutzer befördert ein Server-Admin auf der Seite „Benutzer“"
+msgstr "diese Einladung ernennt einen neuen Server-Admin und kann daher nur ein neues Konto erstellen; bestehende Benutzer ernennt ein Server-Admin auf der Seite „Benutzer“ dazu"
 
 #: crates/apitorrent-engine/src/i2p.rs
 msgid "this is our own address"
@@ -5816,7 +5816,7 @@ msgstr "WebSocket-Anfragen brauchen einen Origin-Header"
 
 #: crates/apitorrent-mount/src/fuse.rs
 msgid "what an earlier run left mounted there can't be unmounted"
-msgstr "was ein früherer Lauf dort eingebunden hinterlassen hat, kann nicht ausgehängt werden"
+msgstr "was ein früherer Start dort eingehängt hinterlassen hat, kann nicht ausgehängt werden"
 
 #: crates/apitorrent-i2p/src/sam.rs
 msgid "what answers at {router} isn't an I2P router's SAM interface"
@@ -5938,7 +5938,7 @@ msgstr "Ihre Rolle in diesem Bereich erlaubt nur Lesezugriff"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "Zip file"
-msgstr "Zip-Datei"
+msgstr "ZIP-Datei"
 
 #: crates/apitorrent-import/src/http.rs
 msgid "{address} can't be used"
@@ -6018,7 +6018,7 @@ msgstr "{client} läuft mit {dir}. {problem} Oder stoppen Sie die Torrents selbs
 
 #: crates/apitorrent-core/src/trash.rs
 msgid "{client} still has it, and uses its files. Remove it and keep the files, or take it over first"
-msgstr "noch in {client} vorhanden, das die Dateien verwendet. Entfernen Sie den Torrent und behalten Sie die Dateien, oder übernehmen Sie ihn zuerst"
+msgstr "{client} hat den Torrent noch und verwendet seine Dateien. Entfernen Sie ihn hier und behalten Sie die Dateien, oder übernehmen Sie ihn zuerst"
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "{client} still has it; its files can be renamed once it runs here"
@@ -6038,16 +6038,16 @@ msgstr "{count, plural, one {# Datei, die sich in der letzten Stunde geändert h
 
 #: crates/apitorrent-core/src/leftovers.rs
 msgid "{count, plural, one {# file with a name that isn't valid text is} other {# files with a name that isn't valid text are}} left out."
-msgstr "{count, plural, one {# Datei, deren Name kein gültiger Text ist, ist} other {# Dateien, deren Namen kein gültiger Text sind, sind}} nicht aufgeführt."
+msgstr "{count, plural, one {# Datei, deren Name kein gültiger Text ist, wird} other {# Dateien, deren Namen kein gültiger Text sind, werden}} nicht aufgeführt."
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{count, plural, one {# magnet link came in paused: {client} is still fetching its metadata. Resume it here once {client} has the metadata or is closed.} other {# magnet links came in paused: {client} is still fetching their metadata. Resume them here once {client} has the metadata or is closed.}}"
-msgstr "{count, plural, one {# Magnet-Link wurde pausiert importiert: {client} lädt seine Metadaten noch. Setzen Sie ihn hier fort, sobald {client} die Metadaten hat oder geschlossen ist.} other {# Magnet-Links wurden pausiert importiert: {client} lädt ihre Metadaten noch. Setzen Sie sie hier fort, sobald {client} die Metadaten hat oder geschlossen ist.}}"
+msgstr "{count, plural, one {# Magnet-Link wurde pausiert importiert: {client} lädt dessen Metadaten noch. Setzen Sie ihn hier fort, sobald {client} die Metadaten hat oder geschlossen ist.} other {# Magnet-Links wurden pausiert importiert: {client} lädt deren Metadaten noch. Setzen Sie sie hier fort, sobald {client} die Metadaten hat oder geschlossen ist.}}"
 
 #: crates/apitorrent-import/src/biglybt/files.rs
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "{count, plural, one {# of its files is} other {# of its files are}} in a folder apart from the others, so it comes in paused"
-msgstr "{count, plural, one {# seiner Dateien liegt} other {# seiner Dateien liegen}} in einem anderen Ordner als die übrigen, daher wird der Torrent pausiert importiert"
+msgstr "{count, plural, one {# Datei liegt} other {# seiner Dateien liegen}} in einem anderen Ordner als die übrigen, daher wird der Torrent pausiert importiert"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "{count, plural, one {# of {kind}'s own downloads (updates, for example) is} other {# of {kind}'s own downloads (updates, for example) are}} left out"
@@ -6248,7 +6248,7 @@ msgstr "es warten bereits {most} Torrents auf die Suche"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{n, plural, one {# torrent} other {# torrents}} would start running: the import first pauses them in {client}, if it is running"
-msgstr "{n, plural, one {# Torrent würde} other {# Torrents würden}} starten: Der Import pausiert sie zuerst in {client}, falls es läuft"
+msgstr "{n, plural, one {# Torrent würde starten: Der Import pausiert ihn zuerst in {client}, falls das Programm läuft} other {# Torrents würden starten: Der Import pausiert sie zuerst in {client}, falls das Programm läuft}}"
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} doesn't have all its files: leave it out, or leave out the extra files"
@@ -6348,7 +6348,7 @@ msgstr "{path} existiert bereits"
 
 #: crates/apitorrent-core/src/automation/alias.rs
 msgid "{path} already exists and wasn't made by this alias; move it away first"
-msgstr "{path} existiert bereits und wurde nicht von diesem Alias erstellt; verschieben Sie das zuerst"
+msgstr "{path} existiert bereits und wurde nicht von diesem Alias erstellt; verschieben Sie die Datei zuerst"
 
 #: crates/apitorrent-core/src/backup/plan.rs
 msgid "{path} can't be used because it contains \"..\" or is in the trash"
@@ -6573,7 +6573,7 @@ msgstr "{url}: Öffentliche URLs müssen mit https:// beginnen"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "{url}: public URLs must be https; browsers only allow passkeys on secure origins"
-msgstr "{url}: Öffentliche URLs müssen https verwenden; Browser erlauben Passkeys nur bei sicherer Herkunft"
+msgstr "{url}: Öffentliche URLs müssen https verwenden; Browser erlauben Passkeys nur auf sicheren Ursprüngen"
 
 #: crates/apitorrent-engine/src/webseed.rs
 msgid "{url}: response too large"

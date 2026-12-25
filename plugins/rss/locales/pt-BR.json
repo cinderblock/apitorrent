@@ -6,7 +6,7 @@
   "Feed URL": "URL do feed",
   "Enabled": "Ativado",
   "Include titles matching (regular expression, empty for all)": "Incluir títulos que correspondam a (expressão regular, em branco para todos)",
-  "Exclude titles matching (regular expression)": "Excluir títulos que correspondam a (expressão regular)",
+  "Exclude titles matching (regular expression)": "Ignorar títulos que correspondam a (expressão regular)",
   "Label": "Rótulo",
   "Folder, relative to the download directory": "Pasta, relativa à pasta de download",
   "Add paused": "Adicionar pausado",

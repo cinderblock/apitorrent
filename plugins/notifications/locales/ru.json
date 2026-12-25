@@ -1,6 +1,6 @@
 {
   "Notifications": "Уведомления",
-  "Sends a message when a torrent or file from a link is added, finishes, or has an error. Supports ntfy, Pushover, Gotify, email, Telegram, Slack, Discord, and webhooks. Fill in the ones you want, save, and press Send a test. Secret fields aren't shown again after saving. Each space has its own settings.": "Отправляет сообщение, когда торрент или файл по ссылке добавлен, завершён или возникла ошибка. Поддерживает ntfy, Pushover, Gotify, электронную почту, Telegram, Slack, Discord и вебхуки. Заполните нужные поля, сохраните и нажмите «Отправить тест». Секретные поля после сохранения больше не показываются. У каждого пространства свои настройки.",
+  "Sends a message when a torrent or file from a link is added, finishes, or has an error. Supports ntfy, Pushover, Gotify, email, Telegram, Slack, Discord, and webhooks. Fill in the ones you want, save, and press Send a test. Secret fields aren't shown again after saving. Each space has its own settings.": "Отправляет сообщение, когда торрент или файл по ссылке добавлен, завершён или при его загрузке возникла ошибка. Поддерживает ntfy, Pushover, Gotify, электронную почту, Telegram, Slack, Discord и вебхуки. Заполните нужные поля, сохраните и нажмите «Отправить тест». Секретные поля после сохранения больше не показываются. У каждого пространства свои настройки.",
   "When a download is added": "Когда загрузка добавлена",
   "When a download finishes": "Когда загрузка завершена",
   "When a download has an error": "Когда в загрузке возникла ошибка",

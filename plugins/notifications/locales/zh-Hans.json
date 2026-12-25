@@ -25,7 +25,7 @@
   "Telegram bot token": "Telegram 机器人令牌",
   "In Telegram, send /newbot to @BotFather. It answers with the token.": "在 Telegram 中向 @BotFather 发送 /newbot，它会回复令牌。",
   "Telegram chat ID": "Telegram 聊天 ID",
-  "Your own ID, or a group's or channel's. A bot such as @userinfobot tells you yours. Send your own bot a message first: it can't start a chat.": "你自己的 ID，或者群组或频道的 ID。@userinfobot 等机器人可以告诉你自己的 ID。请先给你的机器人发一条消息：机器人不能主动发起聊天。",
+  "Your own ID, or a group's or channel's. A bot such as @userinfobot tells you yours. Send your own bot a message first: it can't start a chat.": "你自己的 ID，或者群组或频道的 ID。@userinfobot 等机器人可以查到你的 ID。请先给你的机器人发一条消息：机器人不能主动发起聊天。",
   "Slack webhook URL": "Slack Webhook URL",
   "At api.slack.com/apps: your app, Incoming Webhooks, Add New Webhook.": "在 api.slack.com/apps 中：你的应用，Incoming Webhooks，Add New Webhook。",
   "Pushover user key": "Pushover 用户密钥",

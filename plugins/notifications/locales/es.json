@@ -13,7 +13,7 @@
   "Email address": "Dirección de correo",
   "Where to send email. Separate several with commas.": "Adónde enviar el correo. Si son varias direcciones, separarlas con comas.",
   "Mail server": "Servidor de correo",
-  "The SMTP server your email account sends through, such as smtp.example.com. The port is 465 for TLS and 587 for STARTTLS. For another, add it: smtp.example.com:2525. For a server on your own network, use its IP address.": "El servidor SMTP con el que envía la cuenta de correo, como smtp.example.com. El puerto es 465 para TLS y 587 para STARTTLS. Para usar otro, añadirlo: smtp.example.com:2525. Para un servidor de la red propia, usar su dirección IP.",
+  "The SMTP server your email account sends through, such as smtp.example.com. The port is 465 for TLS and 587 for STARTTLS. For another, add it: smtp.example.com:2525. For a server on your own network, use its IP address.": "El servidor SMTP a través del que la cuenta envía correo, como smtp.example.com. El puerto es 465 para TLS y 587 para STARTTLS. Para usar otro, añadirlo: smtp.example.com:2525. Para un servidor de la red propia, usar su dirección IP.",
   "Mail server encryption": "Cifrado del servidor de correo",
   "Email is always encrypted. Use STARTTLS if your provider gives port 587.": "El correo siempre se cifra. Usar STARTTLS si el proveedor indica el puerto 587.",
   "Mail server username": "Nombre de usuario del servidor de correo",

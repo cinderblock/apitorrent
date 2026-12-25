@@ -5,7 +5,7 @@
   "When a download finishes": "Wenn ein Download fertig ist",
   "When a download has an error": "Wenn ein Download einen Fehler hat",
   "ntfy topic": "ntfy-Topic",
-  "Subscribe to the same topic in the ntfy app. Anyone who knows it can read your messages, so generate one.": "Abonnieren Sie dasselbe Topic in der ntfy-App. Wer es kennt, kann Ihre Nachrichten lesen, lassen Sie es daher generieren.",
+  "Subscribe to the same topic in the ntfy app. Anyone who knows it can read your messages, so generate one.": "Abonnieren Sie dasselbe Topic in der ntfy-App. Wer es kennt, kann Ihre Nachrichten lesen, generieren Sie daher eines.",
   "ntfy server": "ntfy-Server",
   "Change it only if you use another server. For one on your own network, use its IP address.": "Nur ändern, wenn Sie einen anderen Server verwenden. Für einen im eigenen Netzwerk dessen IP-Adresse verwenden.",
   "ntfy access token": "ntfy-Zugriffstoken",

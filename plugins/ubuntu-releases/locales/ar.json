@@ -1,6 +1,6 @@
 {
   "Ubuntu releases": "إصدارات Ubuntu",
-  "Offers the torrents of supported Ubuntu releases (LTS only, or all) for the flavors and architecture you choose to the server's rules as they come out; a rule keeps the latest and can keep a stable \"latest\" path. Can also add them directly.": "تعرض على قواعد الخادم تورنتات إصدارات Ubuntu المدعومة (LTS فقط، أو كلها) فور صدورها، للنكهات والمعمارية التي تختارها؛ وتحتفظ القاعدة بأحدث إصدار، ويمكنها إبقاء مسار «latest» ثابت. ويمكن للإضافة أيضًا إضافتها مباشرةً.",
+  "Offers the torrents of supported Ubuntu releases (LTS only, or all) for the flavors and architecture you choose to the server's rules as they come out; a rule keeps the latest and can keep a stable \"latest\" path. Can also add them directly.": "تعرض على قواعد الخادم تورنتات إصدارات Ubuntu المدعومة (LTS فقط، أو كلها) فور صدورها، للنكهات والمعمارية التي تختارها؛ وتحتفظ القاعدة بأحدث إصدار، ويمكنها إبقاء مسار «latest» ثابتًا. ويمكن للإضافة أيضًا إضافتها مباشرةً.",
   "Images": "الصور",
   "Architecture": "المعمارية",
   "Releases": "الإصدارات",

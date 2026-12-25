@@ -276,11 +276,11 @@ msgstr "un enlace funciona de 1 a {most} horas"
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "a list in it can't be read ({what})"
-msgstr "no se puede leer una lista que contiene ({what})"
+msgstr "no se puede leer una de sus listas ({what})"
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "a list in it is too large ({what})"
-msgstr "una lista que contiene es demasiado grande ({what})"
+msgstr "una de sus listas es demasiado grande ({what})"
 
 #: crates/apitorrent-types/src/share.rs
 msgid "a locator can't have a query or fragment"
@@ -364,7 +364,7 @@ msgstr "un patrón que omite archivos no puede estar vacío"
 
 #: crates/apitorrent-core/src/settings.rs
 msgid "a peer port and the DHT port must differ"
-msgstr "un puerto para pares y el puerto de la DHT deben ser distintos"
+msgstr "un puerto de pares y el puerto de la DHT deben ser distintos"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "a plugin reaches those only through a grant that names the IP address"
@@ -1209,7 +1209,7 @@ msgstr "no se pudo comprobar que {client} los detuvo"
 
 #: apps/desktop/src-tauri/src/local.rs
 msgid "couldn't choose the peer port"
-msgstr "no se pudo elegir el puerto para pares"
+msgstr "no se pudo elegir el puerto de pares"
 
 #: crates/apitorrent-usenet/src/post.rs
 msgid "couldn't clear the folder to unpack to"
@@ -1349,7 +1349,7 @@ msgstr "no se pudo leer {path}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "couldn't remove {path}"
-msgstr "no se pudo quitar {path}"
+msgstr "no se pudo eliminar {path}"
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "couldn't rename it, so nothing changed"
@@ -1411,7 +1411,7 @@ msgstr "no se pudo escribir {path}"
 
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "cross-seed searches a day must be at least 1"
-msgstr "las búsquedas de siembra cruzada al día deben ser al menos 1"
+msgstr "debe haber al menos 1 búsqueda de siembra cruzada al día"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "database error"
@@ -2132,7 +2132,7 @@ msgstr "su archivo .torrent no está ahí"
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "its .torrent file lacks the hashes to check {count} of its pieces with"
-msgstr "a su archivo .torrent le faltan los hashes para verificar algunas de sus piezas ({count})"
+msgstr "a su archivo .torrent le faltan los hashes para verificar {count} de sus piezas"
 
 #: crates/apitorrent-core/src/backup/plan.rs
 msgid "its .torrent in the backup belongs to another torrent"
@@ -2452,11 +2452,11 @@ msgstr "su velocidad de subida cuando otros torrents están ocupados ({n} B/s)"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "Its {remote} asks for a login. Enter it."
-msgstr "Su acceso ({remote}) pide iniciar sesión. Hay que introducir los datos."
+msgstr "Su {remote} pide iniciar sesión. Hay que introducir los datos."
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "Its {remote} refused that username and password. Check them."
-msgstr "Su acceso ({remote}) rechazó ese nombre de usuario y contraseña. Hay que comprobarlos."
+msgstr "Su {remote} rechazó ese nombre de usuario y contraseña. Hay que comprobarlos."
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "join an invitation from a signed-in browser"
@@ -3452,7 +3452,7 @@ msgstr "hay que indicar a qué archivo o carpeta se le cambia el nombre"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "say which tags to put on"
-msgstr "hay que indicar qué etiquetas se ponen"
+msgstr "hay que indicar qué etiquetas añadir"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "Scanning files"
@@ -3721,11 +3721,11 @@ msgstr "eso no es el nombre de una cabecera"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "that isn't a server's address: it looks like https://files.example"
-msgstr "eso no es la dirección de un servidor: tiene la forma https://files.example"
+msgstr "eso no es la dirección de un servidor: debe tener la forma https://files.example"
 
 #: crates/apitorrent-core/src/usenet.rs
 msgid "that isn't a server's name: it looks like news.example.com"
-msgstr "eso no es el nombre de un servidor: tiene la forma news.example.com"
+msgstr "eso no es el nombre de un servidor: debe tener la forma news.example.com"
 
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
@@ -3787,7 +3787,7 @@ msgstr "el token de la API contiene caracteres no válidos"
 
 #: crates/apitorrent-auth/src/devices.rs
 msgid "the app pinned the key with code {pinned}, but this server serves {served}: something between the app and the server answered instead. Don't pair over this network until that is explained."
-msgstr "la aplicación fijó la clave con el código {pinned}, pero este servidor presenta {served}: respondió algo situado entre la aplicación y el servidor. No conviene vincular por esta red hasta aclararlo."
+msgstr "la aplicación fijó la clave con el código {pinned}, pero este servidor presenta {served}: respondió algo situado entre la aplicación y el servidor. No vincular por esta red hasta aclararlo."
 
 #: crates/apitorrent-unpack/src/lib.rs
 msgid "the archive is damaged"
@@ -3875,7 +3875,7 @@ msgstr "la autoridad de certificación (ACME) no dio ningún certificado"
 
 #: crates/apitorrent-tls/src/acme/mod.rs
 msgid "the certificate authority didn't accept the order"
-msgstr "la autoridad de certificación no aceptó el pedido"
+msgstr "la autoridad de certificación no aceptó la solicitud"
 
 #: crates/apitorrent-tls/src/acme/mod.rs
 msgid "the certificate authority didn't confirm {name}"
@@ -4457,15 +4457,15 @@ msgstr "las direcciones de escucha para pares deben tener todas el mismo puerto:
 
 #: crates/apitorrent-core/src/settings.rs
 msgid "the peer port and the DHT port must differ"
-msgstr "el puerto para pares y el puerto de la DHT deben ser distintos"
+msgstr "el puerto de pares y el puerto de la DHT deben ser distintos"
 
 #: crates/apitorrent-engine/src/port_check.rs
 msgid "the peer port isn't listening"
-msgstr "el puerto para pares no está escuchando"
+msgstr "el puerto de pares no está escuchando"
 
 #: crates/apitorrent-engine/src/webrtc.rs
 msgid "the peer port isn't open"
-msgstr "el puerto para pares no está abierto"
+msgstr "el puerto de pares no está abierto"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "the piece size must be a power of two from 16 KiB to 128 MiB"
@@ -4598,7 +4598,7 @@ msgstr "el perfil se guardó, pero el llavero del sistema rechazó el token"
 #: crates/apitorrent-deluge/src/lib.rs
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "the proxy (no host or port set)"
-msgstr "el proxy (sin host o puerto definido)"
+msgstr "el proxy (sin host ni puerto definidos)"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "the proxy (unknown type {n})"
@@ -4806,11 +4806,11 @@ msgstr "el servidor no tiene permiso para leer {path}"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "the server presented a different key the second time; don't pair"
-msgstr "el servidor presentó una clave distinta la segunda vez; no conviene vincular"
+msgstr "el servidor presentó una clave distinta la segunda vez; no vincular"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "the server presents the key with code {code}, which isn't the code you typed. Don't pair: check that the code came from this server, and that nothing sits between you and it."
-msgstr "el servidor presenta la clave con el código {code}, que no es el código escrito. No conviene vincular: hay que comprobar que el código viene de este servidor y que no hay nada en medio de la conexión."
+msgstr "el servidor presenta la clave con el código {code}, que no es el código escrito. No vincular: hay que comprobar que el código viene de este servidor y que no hay nada en medio de la conexión."
 
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server refused the login"
@@ -5107,7 +5107,7 @@ msgstr "el zip no contiene ningún archivo"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "the {client} at {address} doesn't have {saved} of these torrents, but the files they were imported from do: it is another {client}"
-msgstr "a {client} en {address} le faltan torrents de estos ({saved}), pero los archivos de los que se importaron sí los tienen: es otra instancia de {client}"
+msgstr "{client} en {address} no tiene {saved} de estos torrents, pero los archivos de los que se importaron sí los tienen: es otra instancia de {client}"
 
 #: crates/apitorrent-auth/src/backup.rs
 msgid "their id isn't one"
@@ -5521,11 +5521,11 @@ msgstr "falló la configuración de TLS"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in {client}'s settings."
-msgstr "Para detener sus torrents, apitorrent necesita su acceso ({remote}), y está desactivado. Hay que activarlo en los ajustes de {client}."
+msgstr "Para detener sus torrents, apitorrent necesita su {remote}, pero esa función está desactivada. Hay que activarla en los ajustes de {client}."
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that isn't installed. Install it in {client}."
-msgstr "Para detener sus torrents, apitorrent necesita su acceso ({remote}), y no está instalado. Hay que instalarlo en {client}."
+msgstr "Para detener sus torrents, apitorrent necesita su {remote}, pero ese componente no está instalado. Hay que instalarlo en {client}."
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "tokens expire after 1 to 3650 days, or never"
@@ -5719,7 +5719,7 @@ msgstr "subir a {rate} KiB/s cuando un torrent ha sembrado lo suficiente"
 
 #: crates/apitorrent-portmap/src/lib.rs
 msgid "UPnP isn't used while bound to a network interface"
-msgstr "UPnP no se usa mientras haya una interfaz de red fijada"
+msgstr "UPnP no se usa mientras apitorrent esté ligado a una interfaz de red"
 
 #: crates/apitorrent-portmap/src/lib.rs
 msgid "UPnP: {why}"
@@ -5824,7 +5824,7 @@ msgstr "lo que responde en {router} no es la interfaz SAM de un router I2P"
 
 #: crates/apitorrent-import/src/qbittorrent/web.rs
 msgid "what answers isn't qBittorrent's Web API"
-msgstr "lo que responde no es la Web API de qBittorrent"
+msgstr "lo que responde no es la API web de qBittorrent"
 
 #: crates/apitorrent-import/src/rtorrent/rpc.rs
 msgid "what answers isn't rTorrent's XML-RPC"
@@ -6236,11 +6236,11 @@ msgstr "{minutes} minutos de siembra"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{missing} of its {checked} files are missing from {dir}, or are smaller than expected"
-msgstr "de sus {checked} archivos, faltan en {dir} o son más pequeños de lo esperado: {missing}"
+msgstr "hay archivos que faltan en {dir} o son más pequeños de lo esperado ({missing} de {checked})"
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "{missing} of its {wanted} files aren't in {save} on {machine}"
-msgstr "de sus {wanted} archivos, no están en {save} en {machine}: {missing}"
+msgstr "en {machine}, hay archivos que no están en {save} ({missing} de {wanted})"
 
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "{most} torrents are waiting to be searched for already"
@@ -6501,7 +6501,7 @@ msgstr "{size} de estos archivos no se pueden enlazar en {save_path}, que puede 
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "{taken} of its {total} files are in {save} already. Move them away, or put the others there too"
-msgstr "ya están en {save} {taken} de sus {total} archivos. Hay que moverlos a otro sitio, o poner ahí también los demás"
+msgstr "ya hay archivos de este torrent en {save} ({taken} de {total}). Hay que moverlos a otro sitio, o poner ahí también los demás"
 
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "{target} doesn't exist (NXDOMAIN from a non-authoritative server)"
@@ -6593,7 +6593,7 @@ msgstr "{url}: entre las barras, la ruta solo puede tener letras, dígitos y - .
 
 #: crates/apitorrent-core/src/export.rs
 msgid "{waiting} of the {total} have no .torrent file yet: their magnet links are still waiting for metadata"
-msgstr "aún no tienen archivo .torrent {waiting} de los {total}: sus enlaces magnet siguen a la espera de los metadatos"
+msgstr "{waiting} de los {total} aún no tienen archivo .torrent: sus enlaces magnet siguen a la espera de los metadatos"
 
 #: crates/apitorrent-core/src/spaces.rs
 msgid "{what}: \"{path}\" isn't an absolute path without `..`"

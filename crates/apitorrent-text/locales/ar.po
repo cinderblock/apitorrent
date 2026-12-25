@@ -276,11 +276,11 @@ msgstr "يعمل الرابط لمدة من ساعة واحدة إلى {most} س
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "a list in it can't be read ({what})"
-msgstr "تتعذّر قراءة قائمة فيه ({what})"
+msgstr "تتعذّر قراءة قائمة فيها ({what})"
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "a list in it is too large ({what})"
-msgstr "قائمة فيه كبيرة جدًا ({what})"
+msgstr "قائمة فيها كبيرة جدًا ({what})"
 
 #: crates/apitorrent-types/src/share.rs
 msgid "a locator can't have a query or fragment"
@@ -445,7 +445,7 @@ msgstr "تحتاج المساحة إلى اسم"
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "a space whose media is shared doesn't exist"
-msgstr "إحدى المساحات المشتركة وسائطها غير موجودة"
+msgstr "إحدى المساحات التي تُشارك وسائطها غير موجودة"
 
 #: crates/apitorrent-core/src/spaces.rs
 msgid "a space's icon cannot contain control characters"
@@ -648,7 +648,7 @@ msgstr "يتعذّر على apitorrent قراءته: شغّل apitorrent بال�
 
 #: crates/apitorrent-core/src/db/backup.rs
 msgid "apitorrent didn't make its database"
-msgstr "لم ينشئ apitorrent قاعدة بياناته"
+msgstr "لم ينشئ apitorrent قاعدة بياناتها"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 #: crates/apitorrent-core/src/backup/more.rs
@@ -859,7 +859,7 @@ msgstr "نوع محتوى غير صالح"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "bad extension handshake"
-msgstr "مصافحة إضافات غير صالحة"
+msgstr "مصافحة امتدادات غير صالحة"
 
 #: crates/apitorrent-engine/src/peer.rs
 msgid "bad handshake"
@@ -1117,7 +1117,7 @@ msgstr "النسخ"
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "Copying what it got meanwhile"
-msgstr "نسخ ما وصل إليه في هذه الأثناء"
+msgstr "نسخ ما حصل عليه في هذه الأثناء"
 
 #: crates/apitorrent-client/src/remote.rs
 msgid "could not build the WebSocket URL"
@@ -2197,7 +2197,7 @@ msgstr "لا يمكن استخدام مجموعه الاختباري"
 
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "its code in the backup is another plugin's"
-msgstr "شيفرته في النسخة الاحتياطية تعود إلى إضافة أخرى"
+msgstr "شيفرتها في النسخة الاحتياطية تعود إلى إضافة أخرى"
 
 #: crates/apitorrent-core/src/backup/more.rs
 msgid "its credentials can't be used"
@@ -2213,11 +2213,11 @@ msgstr "تشغل بياناتها مساحة أكبر من المتاح للإض
 
 #: crates/apitorrent-core/src/db/backup.rs
 msgid "its database can't be read"
-msgstr "تتعذّر قراءة قاعدة بياناته"
+msgstr "تتعذّر قراءة قاعدة بياناتها"
 
 #: crates/apitorrent-core/src/db/backup.rs
 msgid "its database is damaged: {sound}"
-msgstr "قاعدة بياناته تالفة: {sound}"
+msgstr "قاعدة بياناتها تالفة: {sound}"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "its display name: {name}"
@@ -2549,7 +2549,7 @@ msgstr "إجابة غير سليمة الصيغة"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "malformed credential"
-msgstr "بيانات اعتماد غير سليمة الصيغة"
+msgstr "بيانات دخول غير سليمة الصيغة"
 
 #: crates/apitorrent-metainfo/src/magnet.rs
 msgid "malformed file selection `{selection}`"
@@ -3120,7 +3120,7 @@ msgstr "لا يُدعم سوى http:// وhttps://"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "only http:// and https:// locators can be checked from the server"
-msgstr "لا يمكن التحقق من الخادم إلا من عناوين المشاركة التي تبدأ بـ http:// أو https://"
+msgstr "لا يمكن للخادم التحقق إلا من عناوين المشاركة التي تبدأ بـ http:// أو https://"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "only SOCKS5 proxies carry UDP"
@@ -3272,7 +3272,7 @@ msgstr "الوكيل: أغلق الاتصال قبل أن يجيب"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: gave a name as its relay address"
-msgstr "الوكيل: قدّم اسمًا بدلًا من عنوان الترحيل"
+msgstr "الوكيل: قدّم اسم مضيف كعنوان للترحيل"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: not a SOCKS5 reply"
@@ -5115,7 +5115,7 @@ msgstr "معرّفه غير صالح"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 msgid "their key can't be used: {why}"
-msgstr "لا يمكن استخدام مفتاحه: {why}"
+msgstr "لا يمكن استخدام مفتاحها: {why}"
 
 #: crates/apitorrent-auth/src/backup.rs
 msgid "their password can't be checked by this version"
@@ -5415,7 +5415,7 @@ msgstr "ليس لهذه الإضافة إعدادات"
 
 #: crates/apitorrent-core/src/search.rs
 msgid "this result is a Usenet post, not a torrent"
-msgstr "هذه النتيجة منشور على Usenet، وليست تورنت"
+msgstr "هذه النتيجة منشور على Usenet، وليست تورنتًا"
 
 #: crates/apitorrent-core/src/search.rs
 msgid "this search isn't kept any more: search again"
@@ -6055,7 +6055,7 @@ msgstr "{count, plural, zero {لم يُستبعد أي من تنزيلات {kind
 
 #: crates/apitorrent-import/src/utorrent/settings.rs
 msgid "{count, plural, one {# other seed} other {# other seeds}}"
-msgstr "{count, plural, zero {لا باذرين آخرين} one {باذر آخر واحد} two {باذران آخران} few {# باذرين آخرين} many {# باذرًا آخر} other {# باذر آخر}}"
+msgstr "{count, plural, zero {لا باذرين آخرين} one {باذر آخر واحد} two {باذرين آخرين} few {# باذرين آخرين} many {# باذرًا آخر} other {# باذر آخر}}"
 
 #: crates/apitorrent-usenet/src/download.rs
 msgid "{count, plural, one {# part is} other {# parts are}} missing from all Usenet servers"
@@ -6248,7 +6248,7 @@ msgstr "عدد التورنتات التي تنتظر البحث عنها بلغ
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{n, plural, one {# torrent} other {# torrents}} would start running: the import first pauses them in {client}, if it is running"
-msgstr "{n, plural, zero {لن يبدأ أي تورنت بالعمل} one {سيبدأ تورنت واحد بالعمل} two {سيبدأ تورنتان بالعمل} few {ستبدأ # تورنتات بالعمل} many {سيبدأ # تورنتًا بالعمل} other {سيبدأ # تورنت بالعمل}}: يوقفها الاستيراد أولًا مؤقتًا في {client}، إن كان يعمل"
+msgstr "{n, plural, zero {لن يبدأ أي تورنت بالعمل في {client}} one {سيبدأ تورنت واحد بالعمل: يوقفه الاستيراد مؤقتًا في {client} أولًا، إن كان يعمل} two {سيبدأ تورنتان بالعمل: يوقفهما الاستيراد مؤقتًا في {client} أولًا، إن كان يعمل} few {ستبدأ # تورنتات بالعمل: يوقفها الاستيراد مؤقتًا في {client} أولًا، إن كان يعمل} many {سيبدأ # تورنتًا بالعمل: يوقفها الاستيراد مؤقتًا في {client} أولًا، إن كان يعمل} other {سيبدأ # تورنت بالعمل: يوقفها الاستيراد مؤقتًا في {client} أولًا، إن كان يعمل}}"
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} doesn't have all its files: leave it out, or leave out the extra files"

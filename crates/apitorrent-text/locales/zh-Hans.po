@@ -566,7 +566,7 @@ msgstr "在跳过的文件名称前添加 {prefix}"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "adds torrents from trackers it names automatically"
-msgstr "自动添加来自其指定 Tracker 的种子"
+msgstr "自动将来自其指定 Tracker 的种子归入此分类"
 
 #: crates/apitorrent-import/src/biglybt/tags.rs
 msgid "all downloads together"
@@ -1051,7 +1051,7 @@ msgstr "请选择要邀请加入的空间"
 
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Close the other copy and start here"
-msgstr "关闭另一个并在此处启动"
+msgstr "关闭另一个 apitorrent 并在此处启动"
 
 #: crates/apitorrent-engine/src/peer.rs
 msgid "closed by peer"
@@ -1349,7 +1349,7 @@ msgstr "无法读取 {path}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "couldn't remove {path}"
-msgstr "无法移除 {path}"
+msgstr "无法删除 {path}"
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "couldn't rename it, so nothing changed"
@@ -1499,7 +1499,7 @@ msgstr "没有分类的下载"
 
 #: crates/apitorrent-core/src/speeds.rs
 msgid "each period of the speed schedule needs a day"
-msgstr "速度计划的每个时段都需要指定星期"
+msgstr "速度计划的每个时段都需要指定星期几"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "enabled"
@@ -1551,7 +1551,7 @@ msgstr "应有 {expected} 个区块哈希，实际有 {found} 个"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "fetch to {origin} is not allowed: the plugin has no network grant for it"
-msgstr "不允许获取 {origin}：插件没有相应的网络授权"
+msgstr "不允许向 {origin} 发起请求：插件没有相应的网络授权"
 
 #: crates/apitorrent-core/src/automation/rules.rs
 msgid "fetching {url}"
@@ -1563,7 +1563,7 @@ msgstr "文件在回收站中最多保留 {most} 天；0 表示一直保留到�
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "files with its names are in {save} already, and {wrong} of its pieces aren't right there. Move them away to have it copied"
-msgstr "{save} 中已有同名文件，且其中 {wrong} 个区块不正确。请将它们移走，以便重新复制"
+msgstr "{save} 中已有同名文件，且其中 {wrong} 个区块不正确。请将它们移走，以便将文件复制过来"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "finish signing in first"
@@ -1652,7 +1652,7 @@ msgstr "正在计算哈希"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "have for piece {piece} of {pieces}"
-msgstr "收到区块 {piece} 的 have，但共有 {pieces} 个区块"
+msgstr "收到区块 {piece} 的 have，但总共只有 {pieces} 个区块"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "have_all without the fast extension"
@@ -2540,7 +2540,7 @@ msgstr "低优先级"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "lt_donthave for piece {piece} of {pieces}"
-msgstr "收到区块 {piece} 的 lt_donthave，但共有 {pieces} 个区块"
+msgstr "收到区块 {piece} 的 lt_donthave，但总共只有 {pieces} 个区块"
 
 #: crates/apitorrent-portmap/src/natpmp.rs
 #: crates/apitorrent-tls/src/acme/wire.rs
@@ -2756,7 +2756,7 @@ msgstr "没有 ID 为 {id} 的配置"
 
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "no referral for {target}"
-msgstr "没有 {target} 的转介"
+msgstr "没有 {target} 的委派记录"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "no second factor is pending"
@@ -2986,7 +2986,7 @@ msgstr "未连接：请先选择配置"
 
 #: crates/apitorrent-engine/src/torrent.rs
 msgid "not enough free space to reserve the files: they need {needed}, and the disk has {free} free"
-msgstr "可用空间不足，无法为文件预留空间：需要 {needed}，磁盘剩余 {free}"
+msgstr "可用空间不足，无法为文件预留磁盘空间：需要 {needed}，磁盘剩余 {free}"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "not found"
@@ -3026,7 +3026,7 @@ msgstr "那里的 {address} 没有任何响应"
 
 #: crates/apitorrent-import/src/rtorrent/rpc.rs
 msgid "nothing answers at {address}. If it isn't running, its session folder has an old rtorrent.lock: remove that"
-msgstr "{address} 没有任何响应。如果它未在运行，则其会话文件夹中有旧的 rtorrent.lock：请将其移除"
+msgstr "{address} 没有任何响应。如果它未在运行，则其会话文件夹中有旧的 rtorrent.lock：请将其删除"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
 msgid "nothing came for a while"
@@ -3272,7 +3272,7 @@ msgstr "代理：在响应之前关闭了连接"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: gave a name as its relay address"
-msgstr "代理：以名称作为中继地址"
+msgstr "代理：以主机名作为中继地址"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: not a SOCKS5 reply"
@@ -3895,7 +3895,7 @@ msgstr "证书为 X.509 版本 1；请向发布者索取版本 3 的证书"
 
 #: crates/apitorrent-server/src/listen.rs
 msgid "the change was already undone, or replaced by another"
-msgstr "更改已被撤消，或已被其他更改取代"
+msgstr "更改已被撤销，或已被其他更改取代"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "the comment is too long"
@@ -4186,7 +4186,7 @@ msgstr "{name} 的文件正从另一台计算机传来。请在移动完成后�
 
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the films being played take all of the space for copies"
-msgstr "正在播放的影片占用了副本的全部空间"
+msgstr "正在播放的影片占用了副本的全部可用空间"
 
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the folder for copies of films must be a full path without `..`, and not in the trash: \"{folder}\""
@@ -4774,7 +4774,7 @@ msgstr "服务器未出示证书（URL 是否以 https:// 开头？）"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't accept the token (any more)"
-msgstr "服务器不（再）接受该令牌"
+msgstr "服务器不接受该令牌（可能已失效）"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't accept the token: it has to be one for playing media"
@@ -4903,7 +4903,7 @@ msgstr "签名使用的是另一个密钥"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"
-msgstr "最小大小大于最大大小"
+msgstr "大小下限大于上限"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "the source is too long"
@@ -5095,7 +5095,7 @@ msgstr "用户：{why}"
 
 #: crates/apitorrent-plugins/src/watchdog.rs
 msgid "the watchdog stopped it: its code ran for more than {ms} ms without yielding"
-msgstr "已被看门狗停止：其代码连续运行超过 {ms} 毫秒而未让出"
+msgstr "已被看门狗停止：其代码连续运行超过 {ms} 毫秒而未让出控制权"
 
 #: crates/apitorrent-tracker/src/guarded.rs
 msgid "the website answered HTTP {status}"
@@ -5326,7 +5326,7 @@ msgstr "此邀请还授予了只有服务器管理员才能撤销的权限"
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "this invitation makes a new server admin, so it can only create a new account; a server admin promotes existing users on the Users page"
-msgstr "此邀请会创建新的服务器管理员，因此只能用于创建新账号；现有用户由服务器管理员在“用户”页面提升"
+msgstr "此邀请会创建新的服务器管理员，因此只能用于创建新账号；现有用户应由服务器管理员在“用户”页面提升为管理员"
 
 #: crates/apitorrent-engine/src/i2p.rs
 msgid "this is our own address"
@@ -5448,7 +5448,7 @@ msgstr "此服务器不接受屏蔽列表"
 
 #: crates/apitorrent-plugin-api/src/app.rs
 msgid "this server doesn't take release candidates"
-msgstr "此服务器不接受候选发布"
+msgstr "此服务器不接受发布候选项"
 
 #: crates/apitorrent-server/src/update_routes.rs
 msgid "this server doesn't update itself"
@@ -5571,7 +5571,7 @@ msgstr "重定向次数过多"
 
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "too many referrals for {target}"
-msgstr "{target} 的转介过多"
+msgstr "{target} 的委派次数过多"
 
 #: crates/apitorrent-rtc/src/lib.rs
 msgid "too many WebRTC connections are open or being made"
@@ -5695,7 +5695,7 @@ msgstr "无法读取的 .torrent"
 
 #: crates/apitorrent-metainfo/src/error.rs
 msgid "unsupported meta version {version}"
-msgstr "不支持的元版本 {version}"
+msgstr "不支持的元数据版本 {version}"
 
 #: crates/apitorrent-client/src/remote.rs
 msgid "unsupported scheme `{scheme}`; use https://"
@@ -5808,7 +5808,7 @@ msgstr "Web Remote 插件"
 
 #: crates/apitorrent-import/src/qbittorrent/discover.rs
 msgid "Web UI"
-msgstr "Web UI"
+msgstr "Web 界面"
 
 #: crates/apitorrent-server/src/authn.rs
 msgid "WebSocket requests need an Origin header"
@@ -5816,7 +5816,7 @@ msgstr "WebSocket 请求需要 Origin 标头"
 
 #: crates/apitorrent-mount/src/fuse.rs
 msgid "what an earlier run left mounted there can't be unmounted"
-msgstr "无法卸载先前运行时在那里留下的挂载"
+msgstr "无法卸载先前运行时在那里残留的挂载点"
 
 #: crates/apitorrent-i2p/src/sam.rs
 msgid "what answers at {router} isn't an I2P router's SAM interface"
@@ -5872,7 +5872,7 @@ msgstr "你是此空间的最后一个管理员；离开前请先将其他人设
 
 #: crates/apitorrent-auth/src/spaces.rs
 msgid "you are this space's last admin; make someone else its admin before you step down"
-msgstr "你是此空间的最后一个管理员；卸任前请先将其他人设为管理员"
+msgstr "你是此空间的最后一个管理员；放弃管理员权限前请先将其他人设为管理员"
 
 #: crates/apitorrent-auth/src/enroll.rs
 #: crates/apitorrent-server/src/user_routes.rs
@@ -5962,7 +5962,7 @@ msgstr "{address} 指定了服务器，但没有指定共享（\\\\host\\share�
 
 #: crates/apitorrent-types/src/share.rs
 msgid "{address} names no export (nfs://host/export)"
-msgstr "{address} 没有指定导出（nfs://host/export）"
+msgstr "{address} 没有指定导出路径（nfs://host/export）"
 
 #: crates/apitorrent-types/src/share.rs
 msgid "{address} names no share (smb://host/share)"
@@ -6252,7 +6252,7 @@ msgstr "{n, plural, other {# 个种子}}会开始运行：如果 {client} 正在
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} doesn't have all its files: leave it out, or leave out the extra files"
-msgstr "{name} 的文件不完整：请去掉该种子，或去掉额外的文件"
+msgstr "{name} 的文件不完整：请去掉该种子，或不包含额外文件"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "{name} is a name on a local network; {advice}"
@@ -6364,7 +6364,7 @@ msgstr "{path} 不存在"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "{path} doesn't exist (yet): nothing of it may be downloaded, or the share may be out of date"
-msgstr "{path}（尚）不存在：可能还没有下载任何内容，或者共享的内容尚未刷新"
+msgstr "{path} 尚不存在：可能还没有下载任何内容，或者共享的内容尚未刷新"
 
 #: crates/apitorrent-deluge/src/rpc/auth.rs
 msgid "{path} has no account named \"{username}\""
@@ -6424,7 +6424,7 @@ msgstr "{path} 不是此服务器上的完整路径"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
 msgid "{path} isn't a name that can be kept"
-msgstr "{path} 不是可以保留的名称"
+msgstr "{path} 不是可以保存的名称"
 
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "{path} isn't a plain relative path"

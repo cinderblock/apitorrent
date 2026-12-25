@@ -24,7 +24,7 @@ msgstr "“{host}” não é um nome de host nem um endereço IP para o roteador
 
 #: crates/apitorrent-tls/src/acme/mod.rs
 msgid "\"{name}\" is not a public DNS name (IP addresses and single-label names can't get ACME certificates)"
-msgstr "“{name}” não é um nome DNS público (endereços IP e nomes de um só rótulo não podem obter certificados ACME)"
+msgstr "“{name}” não é um nome DNS público (endereços IP e nomes de uma só parte não podem obter certificados ACME)"
 
 #: crates/apitorrent-core/src/settings.rs
 msgid "\"{name}\" is not the name of a network interface"
@@ -48,7 +48,7 @@ msgstr "“{url}” não é uma URL de tracker http, https, udp, ws ou wss"
 
 #: crates/apitorrent-plugin-api/src/network.rs
 msgid "`*` is only allowed as the whole first label (*.example.com)"
-msgstr "`*` só é permitido como o primeiro rótulo inteiro (*.example.com)"
+msgstr "`*` só é permitido como toda a primeira parte (*.example.com)"
 
 #: crates/apitorrent-core/src/automation/mod.rs
 msgid "`id` must be 1 to 512 characters"
@@ -268,7 +268,7 @@ msgstr "uma pasta da biblioteca deve ser um caminho absoluto"
 
 #: crates/apitorrent-i2p/src/sam.rs
 msgid "a line without an end"
-msgstr "uma linha sem fim"
+msgstr "uma linha sem quebra de linha"
 
 #: crates/apitorrent-auth/src/links.rs
 msgid "a link works for 1 to {most} hours"
@@ -284,7 +284,7 @@ msgstr "uma das listas dele é grande demais ({what})"
 
 #: crates/apitorrent-types/src/share.rs
 msgid "a locator can't have a query or fragment"
-msgstr "um localizador não pode ter query nem fragmento"
+msgstr "um localizador não pode ter parâmetros de consulta nem fragmento"
 
 #: crates/apitorrent-core/src/certificates.rs
 msgid "a magnet link doesn't say whether it is an SSL torrent; add its .torrent file, or give the certificate once its metadata is here"
@@ -477,7 +477,7 @@ msgstr "já há torrents sendo assumidos neste espaço"
 
 #: crates/apitorrent-unpack/src/lib.rs
 msgid "a TAR archive is only read in place"
-msgstr "um arquivo TAR só é lido no próprio lugar"
+msgstr "um arquivo TAR só é lido diretamente, sem extrair"
 
 #: crates/apitorrent-core/src/speeds.rs
 msgid "a time in the speed schedule must be from 00:00 to 23:59"
@@ -521,7 +521,7 @@ msgstr "um curinga não pode ser usado em um endereço IP"
 
 #: crates/apitorrent-plugin-api/src/network.rs
 msgid "a wildcard needs at least two labels, like *.example.com"
-msgstr "um curinga precisa de pelo menos dois rótulos, como *.example.com"
+msgstr "um curinga precisa de pelo menos duas partes, como *.example.com"
 
 #: crates/apitorrent-core/src/inside.rs
 msgid "a ZIP archive split into .z01, .z02, and so on can't be read"
@@ -936,7 +936,7 @@ msgstr "este sistema não permite vincular a uma interface de rede"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "block peer connections to and from the IP addresses on its own blocklist, for the whole server"
-msgstr "bloquear conexões de peers de e para os endereços IP da sua própria lista de bloqueio, em todo o servidor"
+msgstr "bloquear conexões de peers de e para os endereços IP da própria lista de bloqueio dele, em todo o servidor"
 
 #: crates/apitorrent-i2p/src/sam.rs
 msgid "can't be reached over I2P"
@@ -1411,7 +1411,7 @@ msgstr "não foi possível gravar {path}"
 
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "cross-seed searches a day must be at least 1"
-msgstr "as buscas de cross-seed por dia devem ser pelo menos 1"
+msgstr "o número de buscas de cross-seed por dia deve ser pelo menos 1"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "database error"
@@ -1935,7 +1935,7 @@ msgstr "agora está em {folder}, fora das raízes de armazenamento do espaço {s
 
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "it is larger than all copies may be together"
-msgstr "é maior do que todas as cópias juntas podem ser"
+msgstr "é maior do que o espaço permitido para todas as cópias juntas"
 
 #: crates/apitorrent-core/src/blocklist.rs
 msgid "it is larger than {max} MiB"
@@ -2415,16 +2415,16 @@ msgstr "não foi possível ler o estado dele"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "its state: rTorrent has none saved, so it comes in paused"
-msgstr "o estado: o rTorrent não tem nenhum salvo, por isso é importado em pausa"
+msgstr "o estado: o rTorrent não tem nenhum salvo, por isso é importado pausado"
 
 #: crates/apitorrent-import/src/transmission/mod.rs
 msgid "its state: Transmission has none saved, so it comes in paused"
-msgstr "o estado: o Transmission não tem nenhum salvo, por isso é importado em pausa"
+msgstr "o estado: o Transmission não tem nenhum salvo, por isso é importado pausado"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "its state: {kind} stopped it with an error, so it comes in paused"
-msgstr "o estado: o {kind} o parou com um erro, por isso é importado em pausa"
+msgstr "o estado: o {kind} o parou com um erro, por isso é importado pausado"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "its tags and categories are left out"
@@ -2613,7 +2613,7 @@ msgstr "indique o rótulo a publicar"
 
 #: crates/apitorrent-server/src/automation_routes.rs
 msgid "name the source: ?source=plugin:rss"
-msgstr "indique a origem: ?source=plugin:rss"
+msgstr "indique a fonte: ?source=plugin:rss"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "name the tag to publish"
@@ -3272,7 +3272,7 @@ msgstr "proxy: fechou a conexão antes de responder"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: gave a name as its relay address"
-msgstr "proxy: deu um nome como endereço de retransmissão"
+msgstr "proxy: retornou um nome de host como endereço de retransmissão"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: not a SOCKS5 reply"
@@ -3432,11 +3432,11 @@ msgstr "o grupo de ratio {number} do ruTorrent"
 
 #: crates/apitorrent-core/src/spaces.rs
 msgid "save path must be absolute"
-msgstr "o caminho de salvamento deve ser absoluto"
+msgstr "a pasta de salvamento deve ser um caminho absoluto"
 
 #: crates/apitorrent-core/src/spaces.rs
 msgid "save path must not contain `..`"
-msgstr "o caminho de salvamento não pode conter `..`"
+msgstr "a pasta de salvamento não pode conter `..`"
 
 #: crates/apitorrent-core/src/plugin_api.rs
 msgid "savePath `{requested}` must be relative to the download directory"
@@ -3742,7 +3742,7 @@ msgstr "essa não é a frase secreta deste backup"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "that it is in the archive, so it comes in paused"
-msgstr "o fato de estar arquivado, por isso é importado em pausa"
+msgstr "o fato de estar arquivado, por isso é importado pausado"
 
 #: crates/apitorrent-auth/src/enroll.rs
 #: crates/apitorrent-auth/src/lib.rs
@@ -4058,7 +4058,7 @@ msgstr "o feed está malformado"
 
 #: crates/apitorrent-core/src/automation/channel.rs
 msgid "the feed is signed by a different key than the one pinned for this subscription ({presented}); if the publisher really changed its key, subscribe again"
-msgstr "o feed está assinado com uma chave diferente da fixada para esta assinatura ({presented}); se o publicador realmente mudou a chave, assine o canal de novo"
+msgstr "o feed está assinado digitalmente com uma chave diferente da fixada para esta assinatura de canal ({presented}); se o publicador realmente mudou a chave, assine o canal de novo"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "the feed's revision went backwards ({revision} after {before}); refused"
@@ -4210,7 +4210,7 @@ msgstr "a pasta tem mais de {most} arquivos"
 
 #: crates/apitorrent-core/src/library_index.rs
 msgid "the folder is being walked"
-msgstr "a pasta está sendo percorrida"
+msgstr "a pasta está sendo examinada"
 
 #: crates/apitorrent-mount/src/fuse.rs
 msgid "the folder isn't empty"
@@ -4473,7 +4473,7 @@ msgstr "o tamanho do pedaço deve ser uma potência de dois, de 16 KiB a 128 MiB
 
 #: crates/apitorrent-import/src/biglybt/files.rs
 msgid "the pieces it has: their order in its files is the client's own until it finishes, so it comes in paused"
-msgstr "os pedaços que ele tem: a ordem deles nos arquivos é própria do cliente até a conclusão, por isso é importado em pausa"
+msgstr "os pedaços que ele tem: a ordem deles nos arquivos é própria do cliente até a conclusão, por isso é importado pausado"
 
 #: crates/apitorrent-auth/src/devices.rs
 msgid "the platform must be at most 128 characters without control characters"
@@ -4493,7 +4493,7 @@ msgstr "o plugin não tem essa rota"
 
 #: crates/apitorrent-plugins/src/runtime.rs
 msgid "the plugin host panicked: {msg}"
-msgstr "o host de plugins entrou em pânico: {msg}"
+msgstr "o host de plugins sofreu uma falha crítica: {msg}"
 
 #: crates/apitorrent-plugins/src/lib.rs
 msgid "the plugin is disabled"
@@ -4719,7 +4719,7 @@ msgstr "a janela de salvar fechou inesperadamente"
 
 #: crates/apitorrent-core/src/automation/mod.rs
 msgid "the save path `{path}` must be absolute, or relative to the download directory with no `..`"
-msgstr "o caminho de salvamento `{path}` deve ser absoluto, ou relativo à pasta de download e sem `..`"
+msgstr "a pasta de salvamento `{path}` deve ser um caminho absoluto, ou relativo à pasta de download e sem `..`"
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "the search isn't one a player would send"
@@ -5063,7 +5063,7 @@ msgstr "a assinatura da atualização não é válida"
 
 #: crates/apitorrent-client/src/remote.rs
 msgid "the URL can't have a query or fragment"
-msgstr "a URL não pode ter query nem fragmento"
+msgstr "a URL não pode ter parâmetros de consulta nem fragmento"
 
 #: crates/apitorrent-core/src/from_url.rs
 msgid "the URL doesn't lead to a .torrent file"
@@ -5115,7 +5115,7 @@ msgstr "o id dessa pessoa não é válido"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 msgid "their key can't be used: {why}"
-msgstr "não é possível usar a chave dessa pessoa: {why}"
+msgstr "não é possível usar a chave deles: {why}"
 
 #: crates/apitorrent-auth/src/backup.rs
 msgid "their password can't be checked by this version"
@@ -5382,7 +5382,7 @@ msgstr "este link só faz login depois que uma chave de acesso é criada"
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "this link signs in to an account that exists; it can't be used to join"
-msgstr "este link serve para entrar em uma conta que já existe; não dá para usá-lo para participar"
+msgstr "este link serve para entrar em uma conta que já existe; não pode ser usado para aceitar um convite"
 
 #: crates/apitorrent-portmap/src/lib.rs
 msgid "this machine's network has no router"
@@ -5759,7 +5759,7 @@ msgstr "usar somente a interface de rede {name} (escolha-a em Configurações �
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "using only {others}, so it comes in paused"
-msgstr "usar somente {others}, por isso é importado em pausa"
+msgstr "usar somente {others}, por isso é importado pausado"
 
 #: crates/apitorrent-engine/src/peer.rs
 msgid "uTP is off"
@@ -5852,11 +5852,11 @@ msgstr "o endereço em que este servidor escuta não é escolhido nas configura�
 
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "which files it skips: they can't be told apart, so it comes in paused"
-msgstr "quais arquivos ele ignora: não é possível distingui-los, por isso é importado em pausa"
+msgstr "quais arquivos ele ignora: não é possível distingui-los, por isso é importado pausado"
 
 #: crates/apitorrent-engine/src/peer.rs
 msgid "write failed"
-msgstr "falha na gravação"
+msgstr "falha no envio"
 
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Yes: {replace}\nNo: {retry}\nCancel: Do nothing"
@@ -6042,12 +6042,12 @@ msgstr "{count, plural, one {# arquivo cujo nome não é texto válido ficou} ma
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{count, plural, one {# magnet link came in paused: {client} is still fetching its metadata. Resume it here once {client} has the metadata or is closed.} other {# magnet links came in paused: {client} is still fetching their metadata. Resume them here once {client} has the metadata or is closed.}}"
-msgstr "{count, plural, one {# link magnético foi importado em pausa: o {client} ainda está buscando os metadados dele. Retome-o aqui quando o {client} tiver os metadados ou estiver fechado.} many {# de links magnéticos foram importados em pausa: o {client} ainda está buscando os metadados deles. Retome-os aqui quando o {client} tiver os metadados ou estiver fechado.} other {# links magnéticos foram importados em pausa: o {client} ainda está buscando os metadados deles. Retome-os aqui quando o {client} tiver os metadados ou estiver fechado.}}"
+msgstr "{count, plural, one {# link magnético foi importado pausado: o {client} ainda está buscando os metadados dele. Retome-o aqui quando o {client} tiver os metadados ou estiver fechado.} many {# de links magnéticos foram importados pausados: o {client} ainda está buscando os metadados deles. Retome-os aqui quando o {client} tiver os metadados ou estiver fechado.} other {# links magnéticos foram importados pausados: o {client} ainda está buscando os metadados deles. Retome-os aqui quando o {client} tiver os metadados ou estiver fechado.}}"
 
 #: crates/apitorrent-import/src/biglybt/files.rs
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "{count, plural, one {# of its files is} other {# of its files are}} in a folder apart from the others, so it comes in paused"
-msgstr "{count, plural, one {# dos arquivos dele está em uma pasta separada} many {# dos arquivos dele estão em uma pasta separada} other {# dos arquivos dele estão em uma pasta separada}} dos demais, por isso é importado em pausa"
+msgstr "{count, plural, one {# dos arquivos dele está} many {# dos arquivos dele estão} other {# dos arquivos dele estão}} em uma pasta separada da dos demais, por isso é importado pausado"
 
 #: crates/apitorrent-import/src/biglybt/mod.rs
 msgid "{count, plural, one {# of {kind}'s own downloads (updates, for example) is} other {# of {kind}'s own downloads (updates, for example) are}} left out"
@@ -6248,7 +6248,7 @@ msgstr "já há {most} torrents esperando para serem buscados"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{n, plural, one {# torrent} other {# torrents}} would start running: the import first pauses them in {client}, if it is running"
-msgstr "{n, plural, one {# torrent começaria a ser executado} many {# de torrents começariam a ser executados} other {# torrents começariam a ser executados}} aqui: a importação primeiro faz a pausa no {client}, se ele estiver em execução"
+msgstr "{n, plural, one {# torrent começaria a ser executado aqui: a importação primeiro o pausa} many {# de torrents começariam a ser executados aqui: a importação primeiro os pausa} other {# torrents começariam a ser executados aqui: a importação primeiro os pausa}} no {client}, se ele estiver em execução"
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} doesn't have all its files: leave it out, or leave out the extra files"
@@ -6613,7 +6613,7 @@ msgstr "{why}, e não há dados de recuperação suficientes para o reparo"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{why}. Everything was imported paused; resuming a torrent here tries again to pause it in {client} first."
-msgstr "{why}. Tudo foi importado em pausa; ao retomar um torrent aqui, há primeiro uma nova tentativa de pausá-lo no {client}."
+msgstr "{why}. Tudo foi importado pausado; ao retomar um torrent aqui, há primeiro uma nova tentativa de pausá-lo no {client}."
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{why}. What isn't running here yet is paused here, and can still be moved over."

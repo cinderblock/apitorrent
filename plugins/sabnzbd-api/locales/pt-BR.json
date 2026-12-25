@@ -1,6 +1,6 @@
 {
   "SABnzbd API": "API do SABnzbd",
-  "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.": "Fala a API do SABnzbd, para que Sonarr, Radarr, Prowlarr e outros clientes do SABnzbd possam enviar ao apitorrent os downloads da Usenet. Configure neles /api/v1/plugins/sabnzbd-api como URL base (ou uma porta de --plugin-listen), com um token de API do apitorrent como chave de API. Categorias são rótulos.",
+  "Speaks SABnzbd's API, so Sonarr, Radarr, Prowlarr, and other SABnzbd clients can send apitorrent their Usenet downloads. Point them at /api/v1/plugins/sabnzbd-api as the URL base (or at a --plugin-listen port), with an apitorrent API token as the API key. Categories are labels.": "Implementa a API do SABnzbd, para que Sonarr, Radarr, Prowlarr e outros clientes do SABnzbd possam enviar ao apitorrent os downloads da Usenet. Configure neles /api/v1/plugins/sabnzbd-api como URL base (ou uma porta de --plugin-listen), com um token de API do apitorrent como chave de API. Categorias são rótulos.",
   "Categories": "Categorias",
   "The categories clients can choose. Labels your Usenet downloads already have are always listed.": "As categorias que os clientes podem escolher. Os rótulos que seus downloads da Usenet já têm são sempre listados.",
   "Allowed NZB hosts": "Hosts de NZB permitidos",

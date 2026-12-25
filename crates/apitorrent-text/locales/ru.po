@@ -632,7 +632,7 @@ msgstr "в этом пространстве уже создаётся друг�
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "answer torrent searches, and have the server download the torrents you pick from the results"
-msgstr "отвечать на поиск торрентов и поручать серверу скачивать торренты, которые вы выберете в результатах"
+msgstr "отвечать на поисковые запросы по торрентам и поручать серверу скачивать торренты, которые вы выберете в результатах"
 
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "apitorrent (PID {pid}) is already running, but didn't respond within 3 seconds."
@@ -1254,7 +1254,7 @@ msgstr "не удалось создать папку для распаковк�
 
 #: crates/apitorrent-core/src/unpack.rs
 msgid "couldn't make the folders above {folder}"
-msgstr "не удалось создать папки, в которых должна находиться {folder}"
+msgstr "не удалось создать родительские папки для папки {folder}"
 
 #: crates/apitorrent-core/src/unpack.rs
 #: crates/apitorrent-unpack/src/out.rs
@@ -1275,7 +1275,7 @@ msgstr "не удалось переместить новую программу
 
 #: crates/apitorrent-update/src/install.rs
 msgid "couldn't move {path} aside"
-msgstr "не удалось убрать {path} в сторону"
+msgstr "не удалось временно переименовать {path}"
 
 #: apps/desktop/src-tauri/src/links.rs
 msgid "couldn't open {name}: {why}"
@@ -1951,19 +1951,19 @@ msgstr "размер больше {size} МиБ"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 msgid "it is off, because its API token isn't in the backup. Enter the token, and turn it on"
-msgstr "выключено, потому что в резервной копии нет токена API. Введите токен и включите снова"
+msgstr "подписка выключена, потому что в резервной копии нет токена API. Введите токен и включите её снова"
 
 #: crates/apitorrent-core/src/usenet.rs
 msgid "it is off, because its password isn't in the backup. Enter the password, and turn it on"
-msgstr "выключено, потому что в резервной копии нет пароля. Введите пароль и включите снова"
+msgstr "сервер выключен, потому что в резервной копии нет пароля. Введите пароль и включите его снова"
 
 #: crates/apitorrent-core/src/backup/more.rs
 msgid "it is paused: the key in its link isn't in the backup, so add it again with the full link"
-msgstr "приостановлено: в резервной копии нет ключа из ссылки, поэтому добавьте загрузку заново с полной ссылкой"
+msgstr "загрузка приостановлена: в резервной копии нет ключа из ссылки, поэтому добавьте её заново с полной ссылкой"
 
 #: crates/apitorrent-core/src/backup/more.rs
 msgid "it is paused: what was downloaded isn't there any more, so it would start from the beginning"
-msgstr "приостановлено: скачанного уже нет на месте, поэтому загрузка началась бы с начала"
+msgstr "загрузка приостановлена: скачанного уже нет на месте, поэтому она началась бы с начала"
 
 #: crates/apitorrent-core/src/automation/saved.rs
 msgid "it is signed with another key here, so its subscribers have to subscribe again"
@@ -2005,7 +2005,7 @@ msgstr "нет ответа; возможно, сетевой диск недо�
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "it isn't from a link"
-msgstr "загружается не по ссылке"
+msgstr "это не загрузка по ссылке"
 
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "it isn't in the trash's own folder"
@@ -2492,7 +2492,7 @@ msgstr "исключение из очереди Deluge (очередь apitorre
 
 #: crates/apitorrent-core/src/spaces.rs
 msgid "label \"{label}\" has two folder rules"
-msgstr "для метки «{label}» есть два правила папки"
+msgstr "для метки «{label}» заданы два правила для папки"
 
 #: crates/apitorrent-core/src/settings.rs
 msgid "label \"{label}\" is in more than one group"
@@ -2653,7 +2653,7 @@ msgstr "нет ответа"
 
 #: crates/apitorrent-ssh/src/sftp.rs
 msgid "no answer about {path}"
-msgstr "нет ответа о {path}"
+msgstr "нет ответа по пути {path}"
 
 #: crates/apitorrent-portmap/src/natpmp.rs
 msgid "no answer from {address}"
@@ -2904,7 +2904,7 @@ msgstr "это не путь: {path}"
 
 #: crates/apitorrent-core/src/by_hand.rs
 msgid "not a peer's address and port, like 203.0.113.5:6881 or [2001:db8::1]:6881, nor a name on I2P ending in .b32.i2p: number {bad}"
-msgstr "это не адрес и порт пира, как 203.0.113.5:6881 или [2001:db8::1]:6881, и не имя в I2P, которое заканчивается на .b32.i2p: номер {bad}"
+msgstr "это не адрес и порт пира (например, 203.0.113.5:6881 или [2001:db8::1]:6881) и не имя в I2P, которое заканчивается на .b32.i2p: № {bad}"
 
 #: apps/desktop/src-tauri/src/saving.rs
 msgid "not a playlist"
@@ -3010,7 +3010,7 @@ msgstr "резервные копии читаются не отсюда: {path}
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "notes are at most {most} characters without control characters"
-msgstr "заметка может содержать не более {most} симв. и не должна содержать управляющих символов"
+msgstr "максимальная длина заметки в символах: {most}; управляющие символы не допускаются"
 
 #: crates/apitorrent-import/src/line.rs
 msgid "nothing answers"
@@ -3272,7 +3272,7 @@ msgstr "прокси: соединение закрыто до получени�
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: gave a name as its relay address"
-msgstr "прокси: вместо адреса ретрансляции получено имя"
+msgstr "прокси: в качестве адреса ретрансляции указано имя хоста"
 
 #: crates/apitorrent-proxy/src/udp.rs
 msgid "proxy: not a SOCKS5 reply"
@@ -3316,7 +3316,7 @@ msgstr "прокси: {line}"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "publish DNS records for certificates (DNS provider)"
-msgstr "публиковать записи DNS для сертификатов (провайдер DNS)"
+msgstr "публиковать записи DNS для сертификатов (DNS-провайдер)"
 
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "qBittorrent's settings couldn't be read, so its own settings and limits are taken as its defaults"
@@ -3456,7 +3456,7 @@ msgstr "укажите, какие теги добавлять"
 
 #: crates/apitorrent-core/src/create.rs
 msgid "Scanning files"
-msgstr "Поиск файлов"
+msgstr "Сканирование файлов"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "see all downloads from links and Usenet"
@@ -3705,7 +3705,7 @@ msgstr "этот пасскей уже используется в этих то
 
 #: crates/apitorrent-core/src/certificates.rs
 msgid "that is too long for a certificate"
-msgstr "это слишком длинно для сертификата"
+msgstr "данные слишком длинные для сертификата"
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "that is your only way to sign in; add another passkey first"
@@ -3721,11 +3721,11 @@ msgstr "это не имя заголовка"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "that isn't a server's address: it looks like https://files.example"
-msgstr "это не адрес сервера: он выглядит как https://files.example"
+msgstr "это не адрес сервера: нужен адрес вида https://files.example"
 
 #: crates/apitorrent-core/src/usenet.rs
 msgid "that isn't a server's name: it looks like news.example.com"
-msgstr "это не имя сервера: оно выглядит как news.example.com"
+msgstr "это не имя сервера: нужно имя вида news.example.com"
 
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
@@ -4707,7 +4707,7 @@ msgstr "у роутера нет адреса IPv4"
 
 #: crates/apitorrent-core/src/automation/rules.rs
 msgid "the rule \"{name}\" already keeps an alias at that path"
-msgstr "по этому пути уже ведёт псевдоним правила «{name}»"
+msgstr "по этому пути уже находится псевдоним правила «{name}»"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "the same torrent in another space uses files there; move that one instead, or choose another folder"
@@ -5196,7 +5196,7 @@ msgstr "опубликованных релизов пока нет"
 
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "there is no Recycle Bin for files on {drive}"
-msgstr "для файлов на {drive} нет корзины"
+msgstr "для файлов на диске {drive} нет корзины"
 
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "there is no Recycle Bin for it"
@@ -5525,7 +5525,7 @@ msgstr "Чтобы остановить торренты в этом клиен�
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that isn't installed. Install it in {client}."
-msgstr "Чтобы остановить торренты в этом клиенте, apitorrent нужна его функция «{remote}», а она не установлена. Установите её в {client}."
+msgstr "Чтобы остановить торренты в этом клиенте, apitorrent нужен его компонент «{remote}», а он не установлен. Установите его в {client}."
 
 #: crates/apitorrent-auth/src/lib.rs
 msgid "tokens expire after 1 to 3650 days, or never"
@@ -6022,7 +6022,7 @@ msgstr "торрент ещё есть в {client}, и его файлы там 
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "{client} still has it; its files can be renamed once it runs here"
-msgstr "торрент ещё принадлежит {client}; файлы можно будет переименовать, когда он заработает здесь"
+msgstr "торрент ещё в {client}; его файлы можно будет переименовать, когда он заработает здесь"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "{client} still runs {name} ({state}) {seconds}s after being asked to stop it"
@@ -6063,7 +6063,7 @@ msgstr "{count, plural, one {# часть отсутствует} few {# час�
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "{count, plural, one {# tracker} other {# trackers}} turned off there"
-msgstr "{count, plural, one {# трекер, отключённый} few {# трекера, отключённые} many {# трекеров, отключённых} other {# трекера, отключённых}} в клиенте"
+msgstr "{count, plural, one {# трекер, отключённый} few {# трекера, отключённых} many {# трекеров, отключённых} other {# трекера, отключённых}} в клиенте"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{count} file priorities for {files} files"
@@ -6087,7 +6087,7 @@ msgstr "{dir}: ни одной части этого пути не сущест�
 
 #: crates/apitorrent-core/src/create.rs
 msgid "{file} changed while it was being read"
-msgstr "{file} изменился во время чтения"
+msgstr "файл {file} изменился во время чтения"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{file} doesn't exist yet or is from another version of apitorrent: the report assumes the space is empty"
@@ -6122,7 +6122,7 @@ msgstr "{folder} вне корневых папок хранилища прос�
 
 #: crates/apitorrent-core/src/unpack.rs
 msgid "{folder} is there already, with something else in it"
-msgstr "{folder} уже существует, и в ней находится что-то другое"
+msgstr "папка {folder} уже существует, и в ней находится что-то другое"
 
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "{folder} isn't a folder"
@@ -6135,7 +6135,7 @@ msgstr "{folder} — не папка на этом сервере"
 #: crates/apitorrent-plugins/src/lib.rs
 #: crates/apitorrent-plugins/src/search.rs
 msgid "{from} answered {status} {status_text}"
-msgstr "{from} отвечает {status} {status_text}"
+msgstr "{from}: ответ {status} {status_text}"
 
 #: crates/apitorrent-core/src/trash.rs
 msgid "{gone} of {count} went to the trash, and then it stopped"
@@ -6143,7 +6143,7 @@ msgstr "в корзину перемещено {gone} из {count}, затем �
 
 #: crates/apitorrent-engine/src/port_check.rs
 msgid "{host} answered {status}"
-msgstr "{host} отвечает {status}"
+msgstr "{host}: ответ {status}"
 
 #: crates/apitorrent-proxy/src/lib.rs
 msgid "{host} has no address"
@@ -6232,7 +6232,7 @@ msgstr "{marker} не найден: подключён ли общий ресу�
 
 #: crates/apitorrent-import/src/utorrent/settings.rs
 msgid "{minutes} minutes of seeding"
-msgstr "минут раздачи: {minutes}"
+msgstr "{minutes} мин раздачи"
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{missing} of its {checked} files are missing from {dir}, or are smaller than expected"
@@ -6248,7 +6248,7 @@ msgstr "очередь поиска заполнена, торрентов в н
 
 #: crates/apitorrent-core/src/client_import.rs
 msgid "{n, plural, one {# torrent} other {# torrents}} would start running: the import first pauses them in {client}, if it is running"
-msgstr "{n, plural, one {# торрент начнёт} few {# торрента начнут} many {# торрентов начнут} other {# торрента начнут}} работать: сначала импорт приостановит их в {client}, если этот клиент запущен"
+msgstr "{n, plural, one {# торрент начал бы работать: сначала импорт приостановит его} few {# торрента начали бы работать: сначала импорт приостановит их} many {# торрентов начали бы работать: сначала импорт приостановит их} other {# торрента начали бы работать: сначала импорт приостановит их}} в {client}, если этот клиент запущен"
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} doesn't have all its files: leave it out, or leave out the extra files"
@@ -6332,7 +6332,7 @@ msgstr "отключено для этого торрента: {off}"
 
 #: crates/apitorrent-plugins/src/fetch.rs
 msgid "{origin} redirected, and the request said redirect: \"error\""
-msgstr "{origin} перенаправляет запрос, а в запросе указано redirect: \"error\""
+msgstr "сервер {origin} перенаправил запрос, а в запросе указано redirect: \"error\""
 
 #: crates/apitorrent-core/src/inside.rs
 msgid "{part} is missing"
@@ -6348,7 +6348,7 @@ msgstr "{path} уже существует"
 
 #: crates/apitorrent-core/src/automation/alias.rs
 msgid "{path} already exists and wasn't made by this alias; move it away first"
-msgstr "{path} уже существует и создан не этим псевдонимом; сначала переместите его в другое место"
+msgstr "по пути {path} уже существует файл, созданный не этим псевдонимом; сначала переместите его в другое место"
 
 #: crates/apitorrent-core/src/backup/plan.rs
 msgid "{path} can't be used because it contains \"..\" or is in the trash"
@@ -6497,7 +6497,7 @@ msgstr "неполных файлов: {short}; в файле NZB перечис
 
 #: crates/apitorrent-core/src/pack.rs
 msgid "{size} of these files can't be linked into {save_path}, which may be on another disk: choose a folder on the same disk, or copy the files instead"
-msgstr "для {size} этих файлов нельзя создать ссылки в {save_path}: возможно, это другой диск. Выберите папку на том же диске или скопируйте файлы"
+msgstr "для части этих файлов ({size}) нельзя создать жёсткие ссылки в {save_path}: возможно, это другой диск. Выберите папку на том же диске или скопируйте файлы"
 
 #: crates/apitorrent-core/src/moving/one.rs
 msgid "{taken} of its {total} files are in {save} already. Move them away, or put the others there too"
@@ -6505,7 +6505,7 @@ msgstr "в папке {save} уже есть файлы торрента: {taken
 
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "{target} doesn't exist (NXDOMAIN from a non-authoritative server)"
-msgstr "{target} не существует (NXDOMAIN от неавторитетного сервера)"
+msgstr "{target} не существует (NXDOMAIN от неавторитативного сервера)"
 
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "{to} can't be used because it contains \"..\""
