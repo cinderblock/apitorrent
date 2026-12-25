@@ -1589,32 +1589,56 @@ pub(crate) struct TorrentActor {
     /// Requests for pieces of the info dictionary, waiting for it to be read. Not empty only
     /// while a read is under way.
     info_wanted: Vec<(PeerKey, u32)>,
-    /// Files just completed, for [`spawn_flusher`].
-    flusher: mpsc::UnboundedSender<Vec<usize>>,
+    /// What to flush, for [`spawn_flusher`].
+    flusher: mpsc::UnboundedSender<Flush>,
+}
+
+/// What [`spawn_flusher`] is asked to flush.
+#[derive(Debug)]
+enum Flush {
+    /// Files just completed.
+    Files(Vec<usize>),
+    /// Everything written: the download finished.
+    All,
 }
 
 /// Flushes completed files to disk off the torrent's task, in the order they completed,
 /// and sends each one's [`FileEvent`] once it is flushed, so nobody moves a file whose
 /// bytes are only in the OS's cache. On the torrent's task, each flush stalled every
-/// peer of the torrent. Ends when the torrent drops its sender.
+/// peer of the torrent, and a finished download took seconds to say so. Ends when the
+/// torrent drops its sender.
 fn spawn_flusher(
     storage: Arc<dyn Storage>,
     events: tokio::sync::broadcast::Sender<FileEvent>,
     torrent: InfoHashes,
-) -> mpsc::UnboundedSender<Vec<usize>> {
-    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<usize>>();
+) -> mpsc::UnboundedSender<Flush> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<Flush>();
     tokio::spawn(async move {
-        while let Some(mut files) = rx.recv().await {
-            // Files that completed during the last flush go in this one.
-            while let Ok(more) = rx.try_recv() {
-                files.extend(more);
+        while let Some(first) = rx.recv().await {
+            let mut files = Vec::new();
+            let mut all = false;
+            // What was asked for during the last flush goes in this one.
+            let mut next = Some(first);
+            while let Some(flush) = next {
+                match flush {
+                    Flush::Files(more) => files.extend(more),
+                    Flush::All => all = true,
+                }
+                next = rx.try_recv().ok();
             }
             let storage = storage.clone();
             let these = files.clone();
-            match tokio::task::spawn_blocking(move || storage.sync_files(&these)).await {
+            let flushed = tokio::task::spawn_blocking(move || {
+                if all {
+                    storage.sync()
+                } else {
+                    storage.sync_files(&these)
+                }
+            });
+            match flushed.await {
                 Ok(Ok(())) => {}
-                Ok(Err(e)) => tracing::warn!(error = %e, "could not flush completed files"),
-                Err(e) => tracing::warn!(error = %e, "flushing completed files failed"),
+                Ok(Err(e)) => tracing::warn!(error = %e, "could not flush the download"),
+                Err(e) => tracing::warn!(error = %e, "flushing the download failed"),
             }
             for file in files {
                 let _ = events.send(FileEvent { torrent, file });
@@ -5127,11 +5151,12 @@ impl TorrentActor {
             .unwrap_or_default();
         if !completed.is_empty() {
             // The flusher reports them once they are on disk.
-            let _ = self.flusher.send(completed);
+            let _ = self.flusher.send(Flush::Files(completed));
         }
         if !self.finished && self.picker.as_ref().is_some_and(Picker::is_finished) {
             self.finished = true;
-            let _ = self.storage.sync();
+            // Off this task: gigabytes may still be only in the OS's cache.
+            let _ = self.flusher.send(Flush::All);
             tracing::info!(torrent = %self.info_hashes.id_string(), "download complete");
             let now = Instant::now();
             for e in &mut self.entries {

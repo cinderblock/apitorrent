@@ -339,6 +339,9 @@ pub struct FileStorage {
     foreign_parts: Vec<ForeignParts>,
     /// Placement changes run one at a time. Only its holder changes where a file is.
     moving: Mutex<()>,
+    /// Flushes run one at a time: a file counts as flushed from when its flush starts, so
+    /// another caller must wait for it to end.
+    flushing: Mutex<()>,
     /// Copies to other volumes stop (see [`Storage::stop_moves`]).
     stop_moves: AtomicBool,
     /// Files get their whole space before they are written.
@@ -399,6 +402,7 @@ impl FileStorage {
             reserves: false,
             cant_reserve: AtomicBool::new(false),
             stop_filling: AtomicBool::new(false),
+            flushing: Mutex::new(()),
         }
     }
 
@@ -1409,12 +1413,14 @@ impl Storage for FileStorage {
     }
 
     fn sync(&self) -> io::Result<()> {
+        let _one = self.flushing.lock().expect("flush lock poisoned");
         let all: Vec<usize> = (0..self.files.len()).collect();
         self.flush(&all)?;
         self.parts.sync()
     }
 
     fn sync_files(&self, files: &[usize]) -> io::Result<()> {
+        let _one = self.flushing.lock().expect("flush lock poisoned");
         let parts = files.iter().any(|&i| {
             self.files[i]
                 .placement
