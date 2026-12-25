@@ -332,16 +332,25 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          # The bundler downloads its tools as it goes, and gives up on the first error. What is
+          # built is kept, so another try is quick.
+          build() {
+            for try in 1 2 3; do
+              bunx "$TAURI_CLI" build --ci "$@" && return
+              [ "$try" = 3 ] || { echo "::warning::try $try failed"; sleep 60; }
+            done
+            return 1
+          }
           if [ "$HAS_SIGNING_KEY" = true ]; then
             # The bundler checks the updater's public key when it makes updater bundles,
             # and tauri.conf.json leaves it empty (the app sets it at runtime): give it the
             # committed one.
             pubkey="$(tr -d '\r\n' < ../../../release/update-signing.pub)"
             config="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$pubkey\"}}}"
-            bunx "$TAURI_CLI" build --ci --config "$config"
+            build --config "$config"
           else
             echo "::notice::No TAURI_SIGNING_PRIVATE_KEY secret: building without updater bundles"
-            bunx "$TAURI_CLI" build --ci
+            build
           fi
       # The macOS updater bundle is plain `apitorrent.app.tar.gz`: name its version and arch.
       - name: Name the macOS updater bundle
