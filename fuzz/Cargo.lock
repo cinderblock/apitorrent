@@ -40,17 +40,18 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
+ "apitorrent-text",
  "apitorrent-types",
  "flate2",
  "rustls",
@@ -63,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -79,9 +80,10 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-fetch"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-metainfo",
+ "apitorrent-text",
  "apitorrent-tracker",
  "base64",
  "hex",
@@ -114,10 +116,11 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-i2p"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "base64",
  "data-encoding",
  "rand",
@@ -128,10 +131,11 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
+ "apitorrent-text",
  "apitorrent-types",
  "data-encoding",
  "futures-util",
@@ -160,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "libc",
  "memory-stats",
@@ -170,9 +174,10 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
+ "apitorrent-text",
  "data-encoding",
  "hex",
  "percent-encoding",
@@ -183,8 +188,9 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
+ "apitorrent-text",
  "hickory-resolver",
  "netdev",
  "socket2",
@@ -195,23 +201,35 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-netif",
+ "apitorrent-text",
  "base64",
  "tokio",
  "tokio-socks",
 ]
 
 [[package]]
+name = "apitorrent-text"
+version = "0.6.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "utoipa",
+]
+
+[[package]]
 name = "apitorrent-tracker"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-i2p",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-wire",
  "base64",
  "futures-util",
@@ -239,8 +257,9 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-types"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
+ "apitorrent-text",
  "serde",
  "serde_json",
  "ts-rs",
@@ -249,9 +268,10 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-unpack"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-metainfo",
+ "apitorrent-text",
  "rars",
  "sevenz-rust2",
  "sha2",
@@ -262,12 +282,13 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-usenet"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-fetch",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-proxy",
+ "apitorrent-text",
  "apitorrent-unpack",
  "crc32fast",
  "encoding_rs",
@@ -287,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
