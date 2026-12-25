@@ -234,6 +234,10 @@ impl Tls {
     fn new(root: Root, ours: &PeerCertificate) -> Result<Self, CertificateProblem> {
         let dates = root.dates();
         let mine = (ours.facts.valid_from, ours.facts.valid_until);
+        if dates.1 < mine.0 {
+            // The root ends before ours begins: there is no time when both are right.
+            return Err(CertificateProblem::RootExpired);
+        }
         // Dates pass, and are looked at whenever it matters. For the rest, ask what peers would
         // make of it at a time when they are right.
         let from = mine.0.max(dates.0);
