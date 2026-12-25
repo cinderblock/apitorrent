@@ -15,6 +15,9 @@ import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { AddDownloadRequest } from "./generated/AddDownloadRequest";
 import type { AddDownloadResponse } from "./generated/AddDownloadResponse";
 import type { DownloadLink } from "./generated/DownloadLink";
+import type { FollowedClient } from "./generated/FollowedClient";
+import type { FollowRequest } from "./generated/FollowRequest";
+import type { UpdateFollowRequest } from "./generated/UpdateFollowRequest";
 import type { DownloadLoginRequest } from "./generated/DownloadLoginRequest";
 import type { DownloadPasswordRequest } from "./generated/DownloadPasswordRequest";
 import type { EditDownloadRequest } from "./generated/EditDownloadRequest";
@@ -422,6 +425,13 @@ export const api = {
   /** The same, in the background: answers at once with the job. */
   startTakeOver: (slug: string | null = null, logins: TakeOverLogin[] = []) =>
     requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [], logins } satisfies TakeOverRequest),
+  /** The clients whose new torrents are imported into the space as they appear. */
+  followedClients: (slug: string | null = null) => requestIn<FollowedClient[]>(slug, "GET", "/import/following"),
+  /** Import a client's new torrents from now on. */
+  followClient: (req: FollowRequest, slug: string | null = null) => requestIn<FollowedClient>(slug, "POST", "/import/following", req),
+  updateFollowedClient: (id: number, req: UpdateFollowRequest, slug: string | null = null) => requestIn<void>(slug, "PUT", `/import/following/${id}`, req),
+  /** Import no more of them. What came in stays. */
+  unfollowClient: (id: number, slug: string | null = null) => requestIn<void>(slug, "DELETE", `/import/following/${id}`),
   /** What another client holds, as the space `slug` (or the page's) would import it. */
   previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
     requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),

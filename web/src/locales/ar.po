@@ -514,6 +514,10 @@ msgstr "{count, plural, zero {لا خانات} one {خانة واحدة} two {خ
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, zero {ولا مرة} one {مرة واحدة} two {مرتان} few {# مرات} many {# مرة} other {# مرة}}"
 
+#: src/components/FollowedClients.tsx
+msgid "{count, plural, one {# torrent imported.} other {# torrents imported.}}"
+msgstr "{count, plural, zero {لم يُستورد أي تورنت.} one {استُورد تورنت واحد.} two {استُورد تورنتان.} few {استُوردت # تورنتات.} many {استُورد # تورنتًا.} other {استُورد # تورنت.}}"
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr "{count, plural, zero {لا تورنتات في {folder}.} one {تورنت واحد في {folder}.} two {تورنتان في {folder}.} few {# تورنتات في {folder}.} many {# تورنتًا في {folder}.} other {# تورنت في {folder}.}}"
@@ -2987,6 +2991,10 @@ msgstr "يتوفر apitorrent {latestVersion} (الإصدار الحالي {curr
 msgid "apitorrent adds the <0>.torrent</0>, <1>.magnet</1>, and <2>.nzb</2> files put in these folders, each folder with its own options. Invalid files are renamed to end in <3>.failed</3>; other file types are left alone. A <4>.magnet</4> file holds magnet links, one per line."
 msgstr "يضيف apitorrent ملفات <0>.torrent</0> و<1>.magnet</1> و<2>.nzb</2> الموضوعة في هذه المجلدات، ولكل مجلد خياراته الخاصة. تُعاد تسمية الملفات غير الصالحة لتنتهي بـ <3>.failed</3>؛ وتُترك أنواع الملفات الأخرى كما هي. يحتوي ملف <4>.magnet</4> على روابط مغناطيسية، رابط في كل سطر."
 
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent checks {client} every minute and imports new torrents added there, using the choices above. Torrents you leave unticked or later remove here won't be imported. New torrents can take a few minutes to appear. You can stop importing anytime under Settings → Import."
+msgstr "يتحقق apitorrent من {client} كل دقيقة ويستورد التورنتات الجديدة المضافة إليه بالخيارات المحددة أعلاه. لا تُستورد التورنتات التي تتركها دون تحديد أو تزيلها من هنا لاحقًا. قد يستغرق ظهور التورنتات الجديدة بضع دقائق. يمكنك إيقاف الاستيراد في أي وقت من الإعدادات ← الاستيراد."
+
 #: src/desktop/DesktopProblem.tsx
 msgid "apitorrent couldn't reach the server."
 msgstr "تعذّر على apitorrent الوصول إلى الخادم."
@@ -3010,6 +3018,10 @@ msgstr "يسجّل apitorrent الدخول إلى الجهاز الآخر عبر
 #: src/components/ClientLoginFields.tsx
 msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
 msgstr "يوقف apitorrent التورنتات في {name} عن طريق {interface}، وهي تطلب تسجيل الدخول."
+
+#: src/components/ImportWizard.tsx
+msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
+msgstr "سيستورد apitorrent من الآن التورنتات الجديدة المضافة إلى {name}. يمكنك متابعة الحالة أو إيقاف الاستيراد من الإعدادات ← الاستيراد."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -5289,6 +5301,18 @@ msgstr "يحتفظ كل منها بتاريخي إضافته إلى {client} و�
 msgid "Each metadata condition needs a field name."
 msgstr "يحتاج كل شرط بيانات وصفية إلى اسم حقل."
 
+#: src/components/FollowedClients.tsx
+msgid "Each one is added here, paused. Nothing changes in {client} until you take it over."
+msgstr "يُضاف كل تورنت إلى هنا متوقفًا مؤقتًا. ولا يتغير شيء في {client} حتى تتولّاه."
+
+#: src/components/FollowedClients.tsx
+msgid "Each one is stopped in {client}, then started here if it was running there. If {client} requires a login, the torrent waits here, paused, because apitorrent doesn't store logins."
+msgstr "يُوقف كل تورنت في {client}، ثم يبدأ هنا إذا كان يعمل هناك. وإذا كان {client} يتطلب تسجيل الدخول، ينتظر التورنت هنا متوقفًا مؤقتًا، لأن apitorrent لا يخزّن بيانات تسجيل الدخول."
+
+#: src/components/FollowedClients.tsx
+msgid "Each one waits here, paused, until {client} is closed. Then the ones that were running there start here."
+msgstr "ينتظر كل تورنت هنا متوقفًا مؤقتًا حتى يُغلق {client}. ثم تبدأ هنا التورنتات التي كانت تعمل هناك."
+
 #: src/spaces/SpacesPage.tsx
 msgid "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
 msgstr "لكل مساحة تورنتاتها ومجلداتها وحدودها وتسمياتها وقواعدها وأعضاؤها، خلف منفذ أنداد واحد. صفحاتها على <0>/s/<slug>/</0>؛ والرمز المميز لـ API المُنشأ في مساحة لا يعمل إلا فيها، وبهذا يصل برنامج يتعامل مع qBittorrent (مثل Sonarr وRadarr) إلى المساحة الصحيحة. التورنت نفسه في مساحتين يُنزَّل مرة واحدة، وتحصل كل مساحة على نسختها من الملفات (رابط ثابت حيث يسمح القرص)."
@@ -5987,6 +6011,7 @@ msgstr "المجلد على هذا الحاسوب"
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/FollowedClients.tsx
 #: src/components/LibrarySection.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/StorageStatus.tsx
@@ -6635,6 +6660,10 @@ msgstr "تبقى التورنتات المستوردة متوقفة مؤقتًا
 msgid "Importing"
 msgstr "جارٍ الاستيراد"
 
+#: src/components/FollowedClients.tsx
+msgid "Importing new torrents from {name}"
+msgstr "استيراد التورنتات الجديدة من {name}"
+
 #: src/components/ImportWizardOptions.tsx
 #: src/components/multiDetailModel.ts
 #: src/format.ts
@@ -7096,6 +7125,11 @@ msgstr "إبقاء المجلد"
 msgid "Keep free on each disk"
 msgstr "المساحة المتروكة خالية على كل قرص"
 
+#: src/components/ImportWizard.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Keep importing new torrents"
+msgstr "مواصلة استيراد التورنتات الجديدة"
+
 #: src/components/OtherMachine.tsx
 #: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
@@ -7322,9 +7356,17 @@ msgstr "آخر فحص {lastPassAt}."
 msgid "Last checked <0/>."
 msgstr "آخر تحقق <0/>."
 
+#: src/components/FollowedClients.tsx
+msgid "Last checked: {date}."
+msgstr "آخر تحقق: {date}."
+
 #: src/components/TlsSection.tsx
 msgid "Last error"
 msgstr "آخر خطأ"
+
+#: src/components/FollowedClients.tsx
+msgid "Last imported: {date}."
+msgstr "آخر استيراد: {date}."
 
 #: src/components/reachability.ts
 msgid "last incoming {lastIncoming}"
@@ -8393,6 +8435,14 @@ msgstr "مساحة جديدة…"
 msgid "New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have."
 msgstr "تستخدم التورنتات الجديدة هذه المتتبعات أيضًا، بعد متتبعاتها. ولا تستخدمها التورنتات الخاصة أبدًا. وتحتفظ التورنتات الموجودة والمستوردة بمتتبعاتها."
 
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {client}"
+msgstr "التورنتات الجديدة من {client}"
+
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {name}"
+msgstr "التورنتات الجديدة من {name}"
+
 #: src/components/DetailPane.tsx
 msgid "Newer version"
 msgstr "إصدار أحدث"
@@ -8719,6 +8769,10 @@ msgstr "لا يوجد في هذه المساحة تورنت يحمل مفتاح 
 msgid "No torrent matches."
 msgstr "لا يوجد تورنت مطابق."
 
+#: src/components/FollowedClients.tsx
+msgid "No torrents imported yet."
+msgstr "لم تُستورد أي تورنتات بعد."
+
 #: src/App.tsx
 msgid "No torrents match this view yet. {loading}"
 msgstr "لا توجد تورنتات تطابق هذا العرض بعد. {loading}"
@@ -8915,6 +8969,7 @@ msgstr "غير مفصَّلة على هذا النظام"
 msgid "Not carried"
 msgstr "لا يُنقل"
 
+#: src/components/FollowedClients.tsx
 #: src/components/library.ts
 #: src/components/Updates.tsx
 msgid "Not checked yet."
@@ -8944,6 +8999,10 @@ msgstr "غير موجودة"
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not group"
 msgstr "ليس المجموعة"
+
+#: src/components/FollowedClients.tsx
+msgid "Not imported or taken over yet. apitorrent keeps trying."
+msgstr "لم تُستورد أو لم يجرِ تولّيها بعد. يواصل apitorrent المحاولة."
 
 #: src/components/ImportWizard.tsx
 msgid "Not in {name}'s list"
@@ -12510,6 +12569,10 @@ msgstr "إلغاء استبعاد «{value}»"
 msgid "Stop for now"
 msgstr "إيقاف في الوقت الحالي"
 
+#: src/components/FollowedClients.tsx
+msgid "Stop importing new torrents"
+msgstr "إيقاف استيراد التورنتات الجديدة"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Stop publishing"
 msgstr "إيقاف النشر"
@@ -12735,6 +12798,10 @@ msgstr "إزالة {name} من القائمة"
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "تولّي الكل ({total})"
+
+#: src/components/FollowedClients.tsx
+msgid "Take over automatically"
+msgstr "التولّي تلقائيًا"
 
 #: src/rules/cleanup.ts
 msgid "take the label off"
@@ -13880,6 +13947,10 @@ msgstr "التورنتات"
 msgid "torrents {size}"
 msgstr "التورنتات {size}"
 
+#: src/components/ImportWizardOptions.tsx
+msgid "Torrents added to {client} later won't be imported."
+msgstr "لن تُستورد التورنتات التي تُضاف إلى {client} لاحقًا."
+
 #: src/components/ImportWizard.tsx
 msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr "تُحفظ التورنتات التي نُقلت بالفعل. يمكنك المحاولة مجددًا بأمان: كل ما هو موجود هنا يبقى كما هو."
@@ -14752,6 +14823,10 @@ msgstr "مشاهد (قراءة فقط)"
 msgctxt "color"
 msgid "Violet"
 msgstr "بنفسجي"
+
+#: src/components/FollowedClients.tsx
+msgid "Wait here, paused"
+msgstr "الانتظار هنا مع الإيقاف المؤقت"
 
 #: src/components/reachability.ts
 msgid "waiting"

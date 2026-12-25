@@ -9,6 +9,7 @@ import { said } from "../i18n/said";
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
 import { CopyableValue } from "../components/CopyableValue";
+import { FollowedClients } from "../components/FollowedClients";
 import { FoundClients } from "../components/FoundClients";
 import { OtherMachine } from "../components/OtherMachine";
 import { TakeOverSection } from "../components/TakeOverSection";
@@ -110,6 +111,7 @@ export function ImportSection({ onImport }: { onImport: () => void }) {
             <Trans>Import from another client…</Trans>
           </button>
         </div>
+        <FollowedClients />
       </SettingCard>
       <SettingCard
         title={tr`Move from another machine`}

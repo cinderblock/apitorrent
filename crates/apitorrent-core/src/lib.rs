@@ -27,6 +27,7 @@ mod export;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
+pub mod following;
 mod from_url;
 mod i2p;
 mod identity_removed;
@@ -618,6 +619,8 @@ struct Inner {
     countries: countries::CountriesState,
     /// How the watch folders are doing (see `watch_folders`).
     watch: crate::watch_folders::WatchState,
+    /// The clients whose new torrents are imported (see `following`).
+    following: following::Following,
     /// The alternative speed limits' switch (see `speeds`).
     alt_speeds: speeds::AltSpeedsState,
     /// The programs run when torrents are added or finish (see `programs`), once set.
@@ -790,6 +793,7 @@ impl Core {
                 blocklist: blocklist::BlocklistState::default(),
                 countries: countries::CountriesState::default(),
                 watch: crate::watch_folders::WatchState::default(),
+                following: following::Following::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
@@ -840,6 +844,7 @@ impl Core {
         tokio::spawn(core.clone().mover());
         tokio::spawn(core.clone().blocklist_loop());
         tokio::spawn(core.clone().watch_loop());
+        tokio::spawn(core.clone().follow_loop());
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
         tokio::spawn(core.clone().unpack_loop());
@@ -2139,14 +2144,7 @@ impl Core {
         let present: HashSet<String> = if req.new_space {
             HashSet::new()
         } else {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let pending = self.inner.pending.read().expect("pending lock poisoned");
-            torrents
-                .keys()
-                .chain(pending.keys())
-                .filter(|k| k.space == space)
-                .map(|k| k.id.clone())
-                .collect()
+            self.present(space)
         };
         let roots: &[String] = if req.new_space || elsewhere {
             &[]
@@ -2356,6 +2354,36 @@ impl Core {
         req: apitorrent_types::ImportRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
+        let pick = req.options.settings;
+        if pick.any() {
+            progress.phase(text!("Reading {client}'s state", client), 0);
+            let origin = ImportOrigin::here(client, req.config_dir.clone());
+            let state = load_client(origin).await?;
+            self.take_client_settings(space, &state, pick).await?;
+        }
+        self.import_torrents(space, client, req, progress).await
+    }
+
+    /// The ids of the space's torrents, magnet links still without metadata too.
+    fn present(&self, space: SpaceId) -> HashSet<String> {
+        let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+        let pending = self.inner.pending.read().expect("pending lock poisoned");
+        torrents
+            .keys()
+            .chain(pending.keys())
+            .filter(|k| k.space == space)
+            .map(|k| k.id.clone())
+            .collect()
+    }
+
+    /// An import, without taking the client's own settings.
+    async fn import_torrents(
+        &self,
+        space: SpaceId,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
+        progress: &Progress,
+    ) -> Result<apitorrent_types::ImportReport, CoreError> {
         use apitorrent_types::{ImportReport, ImportSkip};
         /// Torrents written to the database per transaction: few commits, and the database
         /// isn't held long at a time.
@@ -2365,22 +2393,12 @@ impl Core {
         let origin = ImportOrigin::here(client, req.config_dir.clone());
         let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
-        self.take_client_settings(space, &state, pick).await?;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
             .map(|m| (m.from.clone(), m.to.clone()))
             .collect();
-        let present: HashSet<String> = {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let pending = self.inner.pending.read().expect("pending lock poisoned");
-            torrents
-                .keys()
-                .chain(pending.keys())
-                .filter(|k| k.space == space)
-                .map(|k| k.id.clone())
-                .collect()
-        };
+        let present = self.present(space);
         let download_dir = self.download_dir(space);
         let first_position = self.next_queue_position(space);
         progress.phase(text!("Reading the torrents"), 0);

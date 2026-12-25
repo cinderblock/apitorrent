@@ -666,3 +666,175 @@ async fn another_clients_files_are_not_leftovers() {
     assert!(l.files.is_empty());
     core.shutdown().await.unwrap();
 }
+
+/// Follow `dir` into the default space, leaving `leave_out` out.
+async fn follow(core: &Core, dir: &Path, take_over: bool, leave_out: &[&str]) -> i64 {
+    core.set_follow_pace(apitorrent_core::following::Pace {
+        look: Duration::from_millis(50),
+        retry: Duration::from_millis(50),
+    });
+    let req = apitorrent_types::following::FollowRequest {
+        client: ClientKind::Qbittorrent,
+        config_dir: dir.to_string_lossy().into_owned(),
+        path_map: Vec::new(),
+        options: apitorrent_types::ImportOptions::default(),
+        take_over,
+        leave_out: leave_out.iter().map(|&s| s.to_owned()).collect(),
+    };
+    core.follow(DEFAULT_SPACE, req).await.unwrap().id
+}
+
+/// Wait until the client was looked at a few more times.
+async fn looked_at(core: &Core) {
+    for _ in 0..4 {
+        let at = || async { core.followed(DEFAULT_SPACE).await.unwrap()[0].last_checked };
+        let before = at().await;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        while at().await == before {
+            assert!(tokio::time::Instant::now() < deadline, "it isn't looked at");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+}
+
+/// What a followed client gets comes in and waits there. What was left out, or removed here,
+/// stays out, across a restart too, and nothing comes in once it isn't followed any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_followed_clients_new_torrents_come_in() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let save = root.path().join("torrents");
+    let add = |name| with_torrent(root.path(), &save, name, true);
+    let (dir, first) = add("first");
+    let left_out = add("left out").1;
+    let has = |core: &Core, id: &str| core.store().get(&Key::new(DEFAULT_SPACE, id)).is_some();
+
+    let core = Core::start(cfg.clone()).await.unwrap();
+    follow(&core, &dir, false, &[&left_out.to_uppercase()]).await;
+    until("the one that wasn't left out", || has(&core, &first)).await;
+    let second = add("second").1;
+    until("a new one", || has(&core, &second)).await;
+    let t = core.store().get(&Key::new(DEFAULT_SPACE, &second)).unwrap();
+    assert_eq!(t.state, TorrentState::Paused);
+    assert!(t.waiting_in.is_some(), "it still runs there");
+    core.remove(&Key::new(DEFAULT_SPACE, &second), false)
+        .await
+        .unwrap();
+    looked_at(&core).await;
+    assert!(!has(&core, &second), "it was removed here");
+    assert!(!has(&core, &left_out));
+    let seen = core.followed(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert_eq!((seen.imported, &seen.problem), (2, &None), "{seen:?}");
+    assert!(seen.waiting.is_empty(), "{seen:?}");
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    let core = Core::start(cfg).await.unwrap();
+    let id = follow(&core, &dir, false, &[]).await;
+    assert_eq!(id, seen.id, "the same installation is followed once");
+    looked_at(&core).await;
+    assert!(!has(&core, &second) && !has(&core, &left_out));
+    core.unfollow(DEFAULT_SPACE, id).await.unwrap();
+    let third = add("third").1;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!has(&core, &third), "it isn't followed any more");
+    assert!(core.unfollow(DEFAULT_SPACE, id).await.is_err());
+    core.shutdown().await.unwrap();
+}
+
+/// Taking over what comes in leaves the space's other imports waiting, and a torrent stopped
+/// there stays stopped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_followed_clients_new_torrents_are_taken_over() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let add = |name, runs| with_torrent(root.path(), &save, name, runs);
+    let (dir, before) = add("before", true);
+    let core = Core::start(config(root.path())).await.unwrap();
+    import_paused(&core, &dir).await;
+    let get = |id: &str| core.store().get(&Key::new(DEFAULT_SPACE, id));
+
+    let id = follow(&core, &dir, true, &[]).await;
+    let (running, stopped) = (add("running", true).1, add("stopped", false).1);
+    until("seeding", || {
+        get(&running).is_some_and(|t| t.state == TorrentState::Seeding)
+    })
+    .await;
+    until("the stopped one", || {
+        get(&stopped).is_some_and(|t| t.waiting_in.is_none())
+    })
+    .await;
+    assert_eq!(get(&stopped).unwrap().state, TorrentState::Paused);
+    assert!(get(&before).unwrap().waiting_in.is_some(), "not touched");
+
+    core.set_follow_take_over(DEFAULT_SPACE, id, false)
+        .await
+        .unwrap();
+    let waits = add("waits", true).1;
+    until("one that waits", || get(&waits).is_some()).await;
+    looked_at(&core).await;
+    assert!(get(&waits).unwrap().waiting_in.is_some());
+    core.shutdown().await.unwrap();
+}
+
+/// A torrent that can't be read or imported yet is reported, and comes in once it can. A
+/// client's folder that is gone is a problem that passes too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_followed_client_is_tried_again() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let (dir, id) = qbittorrent(root.path(), &save);
+    let file = dir.join("BT_backup").join(format!("{id}.torrent"));
+    let whole = std::fs::read(&file).unwrap();
+    std::fs::write(&file, &whole[..whole.len() / 2]).unwrap();
+    let core = Core::start(config(root.path())).await.unwrap();
+    follow(&core, &dir, false, &[]).await;
+    looked_at(&core).await;
+    let seen = core.followed(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert_eq!((seen.warnings.len(), seen.imported), (1, 0), "{seen:?}");
+
+    // Whole, but saved where the space may not.
+    let roots = |root: PathBuf| {
+        let space = core.space(DEFAULT_SPACE).unwrap();
+        let mut settings = space.settings.clone();
+        settings.storage_roots = vec![root.to_string_lossy().into_owned()];
+        let (name, description) = (space.name.clone(), space.description.clone());
+        apitorrent_types::spaces::UpdateSpaceRequest {
+            name,
+            description,
+            settings,
+        }
+    };
+    let elsewhere = root.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    core.update_space(DEFAULT_SPACE, roots(elsewhere))
+        .await
+        .unwrap();
+    std::fs::write(&file, &whole).unwrap();
+    looked_at(&core).await;
+    let seen = core.followed(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert_eq!((seen.waiting.len(), seen.imported), (1, 0), "{seen:?}");
+    assert_eq!(seen.waiting[0].name, "Show");
+    assert!(seen.warnings.is_empty(), "{seen:?}");
+
+    let away = root.path().join("away");
+    std::fs::rename(&dir, &away).unwrap();
+    looked_at(&core).await;
+    let seen = core.followed(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert!(seen.problem.is_some(), "{seen:?}");
+    std::fs::rename(&away, &dir).unwrap();
+    core.update_space(DEFAULT_SPACE, roots(root.path().to_path_buf()))
+        .await
+        .unwrap();
+    until("the one that may come in now", || {
+        core.store().get(&Key::new(DEFAULT_SPACE, &id)).is_some()
+    })
+    .await;
+    looked_at(&core).await;
+    let seen = core.followed(DEFAULT_SPACE).await.unwrap().remove(0);
+    assert!(
+        seen.problem.is_none() && seen.waiting.is_empty(),
+        "{seen:?}"
+    );
+    core.shutdown().await.unwrap();
+}

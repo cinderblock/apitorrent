@@ -19,7 +19,7 @@ import { trackJob, useJob } from "../jobs";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
 import { CLIENTS, clientInfo, clientName, leftStopped } from "./clients";
 import type { ImportPick, JobRef, NewSpaceSeed } from "./importDialog";
-import { ImportWizardOptions } from "./ImportWizardOptions";
+import { ImportWizardOptions, type Follow } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
 import { ownSpace } from "./oneClick";
 import { SkippedList } from "./SkippedList";
@@ -32,6 +32,8 @@ import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, newSpaceFor, rootsOf, 
 type Target = { kind: "existing"; slug: string } | { kind: "new" };
 
 const ANY = "\u0000any";
+
+const NO_FOLLOW: Follow = { on: false, takeOver: false };
 
 function message(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : String(err);
@@ -77,6 +79,9 @@ export function ImportWizard({
   const [created, setCreated] = useState<string | null>(null);
   const [options, setOptions] = useState<ImportOptions>(DEFAULT_OPTIONS);
   const [paused, setPaused] = useState(true);
+  const [follow, setFollow] = useState<Follow>(NO_FOLLOW);
+  // Going on importing was started, with nothing to import now.
+  const [following, setFollowing] = useState(false);
   // The client's login, when it asks for one before it stops torrents.
   const [login, setLogin] = useState<LoginDraft>(NO_LOGIN);
   const [busy, setBusy] = useState(false);
@@ -156,6 +161,7 @@ export function ImportWizard({
     setNewRoots("");
     setCreated(null);
     setTicked(new Set());
+    setFollow(NO_FOLLOW);
     setError(null);
     findInstalls();
   }
@@ -173,6 +179,7 @@ export function ImportWizard({
       setLogin(NO_LOGIN);
       setFilter(NO_FILTER);
       setOptions(DEFAULT_OPTIONS);
+      setFollow(NO_FOLLOW);
       // One whose files weren't found would download them again: only if it's ticked by hand.
       setTicked(new Set(p.torrents.filter((t) => importable(t) && t.filesProblem === null).map((t) => t.id)));
       if (chosen.kind === "new") {
@@ -248,9 +255,17 @@ export function ImportWizard({
       const filter = { labels: [], excludeLabels: [], trackers: [], savePaths: [], complete: null, paused: null, name: null, ids: [...ticked] };
       // Name the space even when it's the page's, so the job stays tied to it if the page moves on.
       const where = slug ?? ctx?.current.slug ?? null;
-      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options, login: paused ? null : loginOf(login), takeOver: false }, where);
-      trackJob(where, job);
-      setJobRef({ slug: where, id: job.id });
+      // No ids would mean every torrent.
+      if (ticked.size > 0) {
+        const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options, login: paused ? null : loginOf(login), takeOver: false }, where);
+        trackJob(where, job);
+        setJobRef({ slug: where, id: job.id });
+      }
+      if (follow.on) {
+        const leaveOut = preview.torrents.filter((t) => !ticked.has(t.id)).map((t) => t.id);
+        await api.followClient({ client, configDir: configDir.trim(), pathMap: pathMap(), options, takeOver: follow.takeOver, leaveOut }, where);
+        if (ticked.size === 0) setFollowing(true);
+      }
     } catch (err) {
       setError(message(err));
     } finally {
@@ -275,6 +290,7 @@ export function ImportWizard({
           failed={importJob ? importFailed : moveFailed}
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
           done={takeOver && <TakeOverResult report={takeOver} />}
+          error={error}
           // What was written before it failed stays, and is left alone the next time.
           note={importFailed !== null ? tr`Torrents already brought over are kept. It is safe to try again: anything already here stays as it is.` : null}
           onClose={onClose}
@@ -330,6 +346,17 @@ export function ImportWizard({
                 <Trans>Open space {elsewhere}</Trans>
               </button>
             )}
+            <button type="button" className="primary" onClick={onClose}>
+              <Trans>Done</Trans>
+            </button>
+          </div>
+        </>
+      ) : following ? (
+        <>
+          <p>
+            <Trans>apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import.</Trans>
+          </p>
+          <div className="actions">
             <button type="button" className="primary" onClick={onClose}>
               <Trans>Done</Trans>
             </button>
@@ -615,6 +642,8 @@ export function ImportWizard({
             defaultSpace={chosen.kind === "existing" && chosen.slug === "default"}
             paused={paused}
             setPaused={setPaused}
+            follow={follow}
+            setFollow={setFollow}
           />
           {!paused && tickedTorrents.some((t) => !t.paused) && (
             <ClientLoginFields client={client} reach={preview.reach} draft={login} setDraft={setLogin} />
@@ -628,8 +657,8 @@ export function ImportWizard({
             <button type="button" onClick={onClose}>
               <Trans>Cancel</Trans>
             </button>
-            <button type="button" className="primary" disabled={busy || ticked.size === 0 || newSpaceProblem !== null} onClick={() => void runImport()}>
-              {busy ? tr`Starting…` : tr`Import ${{ count: ticked.size }} (${{ size: formatBytes(tickedSize) }})`}
+            <button type="button" className="primary" disabled={busy || (ticked.size === 0 && !follow.on) || newSpaceProblem !== null} onClick={() => void runImport()}>
+              {busy ? tr`Starting…` : ticked.size === 0 && follow.on ? tr`Keep importing new torrents` : tr`Import ${{ count: ticked.size }} (${{ size: formatBytes(tickedSize) }})`}
             </button>
           </div>
         </div>
@@ -645,6 +674,7 @@ function JobView({
   failed,
   progress,
   done,
+  error,
   note,
   onClose,
 }: {
@@ -653,6 +683,8 @@ function JobView({
   failed: string | null;
   progress: ReactNode;
   done: ReactNode;
+  /** What else went wrong when it was started. */
+  error: string | null;
   note: string | null;
   onClose: () => void;
 }) {
@@ -662,6 +694,7 @@ function JobView({
       {running && progress}
       {running && <p className="hint muted"><Trans>This runs on the server: close this and keep working. Its progress stays in the corner of the page.</Trans></p>}
       {failed && <p className="error-text">{said(failed)}</p>}
+      {error && <p className="error-text">{said(error)}</p>}
       {note && <p className="hint">{note}</p>}
       {!running && done}
       <div className="actions">

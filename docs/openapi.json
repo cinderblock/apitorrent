@@ -5701,6 +5701,126 @@
         ],
         "type": "object"
       },
+      "FollowRequest": {
+        "description": "`POST /api/v1/import/following`: import the torrents a client on this machine gets from now\non, as they appear there. The same installation again changes the choices, and leaves out\nwhat was left out before too.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind"
+          },
+          "configDir": {
+            "description": "The client's config directory on the machine running apitorrent.",
+            "type": "string"
+          },
+          "leaveOut": {
+            "description": "Torrents the client has now that stay out, by info-hash. Whatever else it has that the\nspace doesn't is imported too.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ImportOptions",
+            "description": "What of each torrent comes over. The client's own settings aren't taken again."
+          },
+          "pathMap": {
+            "description": "As in an import.",
+            "items": {
+              "$ref": "#/components/schemas/PathMapping"
+            },
+            "type": "array"
+          },
+          "takeOver": {
+            "description": "Take each new torrent over: stop it there, then run it here if it ran there. Otherwise\nit waits, paused here, until it is taken over by hand.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client",
+          "configDir"
+        ],
+        "type": "object"
+      },
+      "FollowedClient": {
+        "description": "A client whose new torrents are imported as they appear.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind"
+          },
+          "configDir": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "description": "How many torrents came in this way.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastChecked": {
+            "description": "When its files were last read, in Unix milliseconds; null if not since the server\nstarted.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lastImport": {
+            "description": "When the last one did, in Unix milliseconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why its new torrents can't be read now. It is tried again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "description": "Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "takeOver": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "New torrents that couldn't be imported or taken over yet, and why. They are tried again.",
+            "items": {
+              "$ref": "#/components/schemas/ImportSkip"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "What else couldn't be read at the last look, such as a torrent it was just saving.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "configDir",
+          "takeOver",
+          "since",
+          "imported",
+          "waiting",
+          "warnings"
+        ],
+        "type": "object"
+      },
       "ForceStartRequest": {
         "description": "`PUT /torrents/{id}/force-start`: run the torrent whatever the queue says, starting it\nif it is paused. It still takes one of the queue's slots, and still stops at its seed\nlimits. Kept across restarts, until this turns it off or the torrent is paused.",
         "properties": {
@@ -16043,6 +16163,19 @@
         ],
         "type": "string"
       },
+      "UpdateFollowRequest": {
+        "description": "`PUT /api/v1/import/following/{id}`.",
+        "properties": {
+          "takeOver": {
+            "description": "For the torrents that come in from now on.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "takeOver"
+        ],
+        "type": "object"
+      },
       "UpdatePhase": {
         "enum": [
           "idle",
@@ -19518,6 +19651,163 @@
         "summary": "The folders on the server, for picking one.",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/import/following": {
+      "get": {
+        "description": "Admins of the space only.",
+        "operationId": "followedClients",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FollowedClient"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The clients whose new torrents are imported as they appear.",
+        "tags": [
+          "Import"
+        ]
+      },
+      "post": {
+        "description": "Its files are read every minute. Admins of the space only.",
+        "operationId": "followClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowedClient"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Import a client's new torrents as they appear.",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/import/following/{id}": {
+      "delete": {
+        "description": "Admins of the space only. What came in stays.",
+        "operationId": "unfollowClient",
+        "parameters": [
+          {
+            "description": "The move's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Import no more new torrents from a client.",
+        "tags": [
+          "Import"
+        ]
+      },
+      "put": {
+        "description": "Admins of the space only.",
+        "operationId": "updateFollowedClient",
+        "parameters": [
+          {
+            "description": "The move's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFollowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Choose what happens to a client's new torrents.",
+        "tags": [
+          "Import"
         ]
       }
     },

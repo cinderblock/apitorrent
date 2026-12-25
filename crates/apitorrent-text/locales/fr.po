@@ -2206,6 +2206,10 @@ msgstr "lecture impossible"
 msgid "it can't be read there"
 msgstr "lecture impossible sur cette machine"
 
+#: crates/apitorrent-core/src/following.rs
+msgid "it couldn't be imported"
+msgstr "importation impossible"
+
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "It couldn't be reached to stop them there: {why}."
 msgstr "Impossible de joindre ce client pour les y arrêter : {why}."

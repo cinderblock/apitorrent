@@ -7,6 +7,13 @@ import type { ImportPreview } from "../api/generated/ImportPreview";
 import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
 import { formatBytes } from "../format";
 import { carried, labelAfter, renameLabel, settingRows } from "./clientImport";
+import { ArrivalChoice, arrivalWords } from "./FollowedClients";
+
+/** Whether to go on importing what the client gets later, and what becomes of it. */
+export interface Follow {
+  on: boolean;
+  takeOver: boolean;
+}
 
 /** One option: a tick box (or a fixed tick), its name, and what it means for the ticked torrents. */
 function Row({
@@ -57,6 +64,8 @@ export function ImportWizardOptions({
   defaultSpace,
   paused,
   setPaused,
+  follow,
+  setFollow,
 }: {
   /** The client's name. */
   client: string;
@@ -70,6 +79,8 @@ export function ImportWizardOptions({
   defaultSpace: boolean;
   paused: boolean;
   setPaused: (on: boolean) => void;
+  follow: Follow;
+  setFollow: (f: Follow) => void;
 }) {
   const c = carried(ticked, preview.settings.seedLimits);
   const set = <K extends keyof ImportOptions>(k: K) => (v: ImportOptions[K]) => setOptions({ ...o, [k]: v });
@@ -339,6 +350,24 @@ export function ImportWizardOptions({
                 : plural({ torrents: c.running }, { one: `# torrent running in ${client} is paused there, then started here. The rest come over paused.`, other: `# torrents running in ${client} are paused there, then started here. The rest come over paused.` })
         }
       />
+
+      <Row
+        title={t`Keep importing new torrents`}
+        on={follow.on}
+        set={(on) => setFollow({ ...follow, on })}
+        detail={
+          follow.on
+            ? t`apitorrent checks ${client} every minute and imports new torrents added there, using the choices above. Torrents you leave unticked or later remove here won't be imported. New torrents can take a few minutes to appear. You can stop importing anytime under Settings → Import.`
+            : t`Torrents added to ${client} later won't be imported.`
+        }
+      >
+        {follow.on && (
+          <div className="field">
+            <ArrivalChoice takeOver={follow.takeOver} setTakeOver={(takeOver) => setFollow({ ...follow, takeOver })} client={client} />
+            <span className="muted">{arrivalWords(client, follow.takeOver, closeFirst)}</span>
+          </div>
+        )}
+      </Row>
 
       <div className="carry-row">
         <div className="carry-head">

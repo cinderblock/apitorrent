@@ -514,6 +514,10 @@ msgstr "{count, plural, other {# 个槽位}}"
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, other {# 次}}"
 
+#: src/components/FollowedClients.tsx
+msgid "{count, plural, one {# torrent imported.} other {# torrents imported.}}"
+msgstr "{count, plural, other {已导入 # 个种子。}}"
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr "{count, plural, other {{folder} 中有 # 个种子。}}"
@@ -2987,6 +2991,10 @@ msgstr "apitorrent {latestVersion} 可供更新（当前为 {currentVersion}）�
 msgid "apitorrent adds the <0>.torrent</0>, <1>.magnet</1>, and <2>.nzb</2> files put in these folders, each folder with its own options. Invalid files are renamed to end in <3>.failed</3>; other file types are left alone. A <4>.magnet</4> file holds magnet links, one per line."
 msgstr "apitorrent 会添加放入这些文件夹的 <0>.torrent</0>、<1>.magnet</1> 和 <2>.nzb</2> 文件，每个文件夹有各自的选项。无效的文件会重命名为以 <3>.failed</3> 结尾；其他类型的文件不作处理。<4>.magnet</4> 文件包含磁力链接，每行一个。"
 
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent checks {client} every minute and imports new torrents added there, using the choices above. Torrents you leave unticked or later remove here won't be imported. New torrents can take a few minutes to appear. You can stop importing anytime under Settings → Import."
+msgstr "apitorrent 每分钟检查一次 {client}，并按上面的选项导入其中新添加的种子。未勾选的种子，以及之后从这里移除的种子，都不会导入。新种子可能需要几分钟才会出现。可以随时在“设置 → 导入”中停止导入。"
+
 #: src/desktop/DesktopProblem.tsx
 msgid "apitorrent couldn't reach the server."
 msgstr "apitorrent 无法连接服务器。"
@@ -3010,6 +3018,10 @@ msgstr "apitorrent 通过 SSH 登录另一台机器，使用运行客户端的�
 #: src/components/ClientLoginFields.tsx
 msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
 msgstr "apitorrent 通过 {name} 的{interface}停止其中的种子，需要登录。"
+
+#: src/components/ImportWizard.tsx
+msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
+msgstr "apitorrent 现在会导入 {name} 中新添加的种子。可以在“设置 → 导入”中查看状态或停止导入。"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -5289,6 +5301,18 @@ msgstr "每个种子保留在 {client} 中的添加和完成日期。"
 msgid "Each metadata condition needs a field name."
 msgstr "每个元数据条件都需要字段名。"
 
+#: src/components/FollowedClients.tsx
+msgid "Each one is added here, paused. Nothing changes in {client} until you take it over."
+msgstr "每个种子都会添加到这里并保持暂停。在接管之前，{client} 中不会有任何改变。"
+
+#: src/components/FollowedClients.tsx
+msgid "Each one is stopped in {client}, then started here if it was running there. If {client} requires a login, the torrent waits here, paused, because apitorrent doesn't store logins."
+msgstr "每个种子会先在 {client} 中停止，如果原本在那里运行，则随后在此开始。如果 {client} 需要登录，种子会在此暂停等待，因为 apitorrent 不保存登录信息。"
+
+#: src/components/FollowedClients.tsx
+msgid "Each one waits here, paused, until {client} is closed. Then the ones that were running there start here."
+msgstr "每个种子都会在此暂停等待，直到 {client} 关闭。之后，原本在那里运行的种子会在此开始。"
+
 #: src/spaces/SpacesPage.tsx
 msgid "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
 msgstr "每个空间都有自己的种子、文件夹、限制、分类、规则和成员，共用一个节点端口。其页面位于 <0>/s/<slug>/</0>；在某个空间创建的 API 令牌只在该空间有效，qBittorrent 客户端（Sonarr、Radarr）就是这样进入正确空间的。两个空间中的同一种子只下载一次，每个空间都有自己的文件副本（磁盘支持时使用硬链接）。"
@@ -5987,6 +6011,7 @@ msgstr "此计算机上的文件夹"
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/FollowedClients.tsx
 #: src/components/LibrarySection.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/StorageStatus.tsx
@@ -6635,6 +6660,10 @@ msgstr "导入的种子在另一个客户端中停止之前，在此处保持暂
 msgid "Importing"
 msgstr "正在导入"
 
+#: src/components/FollowedClients.tsx
+msgid "Importing new torrents from {name}"
+msgstr "正在导入 {name} 中的新种子"
+
 #: src/components/ImportWizardOptions.tsx
 #: src/components/multiDetailModel.ts
 #: src/format.ts
@@ -7096,6 +7125,11 @@ msgstr "保留文件夹"
 msgid "Keep free on each disk"
 msgstr "每个磁盘保留的可用空间"
 
+#: src/components/ImportWizard.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Keep importing new torrents"
+msgstr "持续导入新种子"
+
 #: src/components/OtherMachine.tsx
 #: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
@@ -7322,9 +7356,17 @@ msgstr "上次检查：{lastPassAt}。"
 msgid "Last checked <0/>."
 msgstr "上次检查：<0/>。"
 
+#: src/components/FollowedClients.tsx
+msgid "Last checked: {date}."
+msgstr "上次检查：{date}。"
+
 #: src/components/TlsSection.tsx
 msgid "Last error"
 msgstr "上次错误"
+
+#: src/components/FollowedClients.tsx
+msgid "Last imported: {date}."
+msgstr "上次导入：{date}。"
 
 #: src/components/reachability.ts
 msgid "last incoming {lastIncoming}"
@@ -8393,6 +8435,14 @@ msgstr "新建空间…"
 msgid "New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have."
 msgstr "新种子除使用自己的 Tracker 外，之后还会使用这些 Tracker。私有种子绝不使用。已有的种子和导入的种子保留原有的 Tracker。"
 
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {client}"
+msgstr "{client} 中的新种子"
+
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {name}"
+msgstr "{name} 中的新种子"
+
 #: src/components/DetailPane.tsx
 msgid "Newer version"
 msgstr "更新版本"
@@ -8719,6 +8769,10 @@ msgstr "此空间中没有种子的 Tracker 包含 Passkey。"
 msgid "No torrent matches."
 msgstr "没有符合的种子。"
 
+#: src/components/FollowedClients.tsx
+msgid "No torrents imported yet."
+msgstr "尚未导入种子。"
+
 #: src/App.tsx
 msgid "No torrents match this view yet. {loading}"
 msgstr "暂时没有符合此视图的种子。{loading}"
@@ -8915,6 +8969,7 @@ msgstr "此系统上无细分数据"
 msgid "Not carried"
 msgstr "不迁入"
 
+#: src/components/FollowedClients.tsx
 #: src/components/library.ts
 #: src/components/Updates.tsx
 msgid "Not checked yet."
@@ -8944,6 +8999,10 @@ msgstr "未找到"
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not group"
 msgstr "排除分组"
+
+#: src/components/FollowedClients.tsx
+msgid "Not imported or taken over yet. apitorrent keeps trying."
+msgstr "尚未导入或接管。apitorrent 会继续尝试。"
 
 #: src/components/ImportWizard.tsx
 msgid "Not in {name}'s list"
@@ -12510,6 +12569,10 @@ msgstr "不再排除“{value}”"
 msgid "Stop for now"
 msgstr "暂时停止"
 
+#: src/components/FollowedClients.tsx
+msgid "Stop importing new torrents"
+msgstr "停止导入新种子"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Stop publishing"
 msgstr "停止发布"
@@ -12735,6 +12798,10 @@ msgstr "从列表中移除 {name}"
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "全部接管（{total} 个）"
+
+#: src/components/FollowedClients.tsx
+msgid "Take over automatically"
+msgstr "自动接管"
 
 #: src/rules/cleanup.ts
 msgid "take the label off"
@@ -13880,6 +13947,10 @@ msgstr "种子"
 msgid "torrents {size}"
 msgstr "种子 {size}"
 
+#: src/components/ImportWizardOptions.tsx
+msgid "Torrents added to {client} later won't be imported."
+msgstr "之后添加到 {client} 的种子不会导入。"
+
 #: src/components/ImportWizard.tsx
 msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr "已迁入的种子会保留。可以放心重试：已在这里的内容保持不变。"
@@ -14752,6 +14823,10 @@ msgstr "查看者（只读）"
 msgctxt "color"
 msgid "Violet"
 msgstr "紫罗兰色"
+
+#: src/components/FollowedClients.tsx
+msgid "Wait here, paused"
+msgstr "在此暂停等待"
 
 #: src/components/reachability.ts
 msgid "waiting"

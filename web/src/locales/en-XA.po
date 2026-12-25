@@ -514,6 +514,10 @@ msgstr ""
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "{count, plural, one {# torrent imported.} other {# torrents imported.}}"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr ""
@@ -2987,6 +2991,10 @@ msgstr ""
 msgid "apitorrent adds the <0>.torrent</0>, <1>.magnet</1>, and <2>.nzb</2> files put in these folders, each folder with its own options. Invalid files are renamed to end in <3>.failed</3>; other file types are left alone. A <4>.magnet</4> file holds magnet links, one per line."
 msgstr ""
 
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent checks {client} every minute and imports new torrents added there, using the choices above. Torrents you leave unticked or later remove here won't be imported. New torrents can take a few minutes to appear. You can stop importing anytime under Settings → Import."
+msgstr ""
+
 #: src/desktop/DesktopProblem.tsx
 msgid "apitorrent couldn't reach the server."
 msgstr ""
@@ -3009,6 +3017,10 @@ msgstr ""
 
 #: src/components/ClientLoginFields.tsx
 msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -5289,6 +5301,18 @@ msgstr ""
 msgid "Each metadata condition needs a field name."
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "Each one is added here, paused. Nothing changes in {client} until you take it over."
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Each one is stopped in {client}, then started here if it was running there. If {client} requires a login, the torrent waits here, paused, because apitorrent doesn't store logins."
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Each one waits here, paused, until {client} is closed. Then the ones that were running there start here."
+msgstr ""
+
 #: src/spaces/SpacesPage.tsx
 msgid "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
 msgstr ""
@@ -5987,6 +6011,7 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/FollowedClients.tsx
 #: src/components/LibrarySection.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/StorageStatus.tsx
@@ -6635,6 +6660,10 @@ msgstr ""
 msgid "Importing"
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "Importing new torrents from {name}"
+msgstr ""
+
 #: src/components/ImportWizardOptions.tsx
 #: src/components/multiDetailModel.ts
 #: src/format.ts
@@ -7096,6 +7125,11 @@ msgstr ""
 msgid "Keep free on each disk"
 msgstr ""
 
+#: src/components/ImportWizard.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Keep importing new torrents"
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 #: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
@@ -7322,8 +7356,16 @@ msgstr ""
 msgid "Last checked <0/>."
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "Last checked: {date}."
+msgstr ""
+
 #: src/components/TlsSection.tsx
 msgid "Last error"
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Last imported: {date}."
 msgstr ""
 
 #: src/components/reachability.ts
@@ -8393,6 +8435,14 @@ msgstr ""
 msgid "New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have."
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {client}"
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {name}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Newer version"
 msgstr ""
@@ -8719,6 +8769,10 @@ msgstr ""
 msgid "No torrent matches."
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "No torrents imported yet."
+msgstr ""
+
 #: src/App.tsx
 msgid "No torrents match this view yet. {loading}"
 msgstr ""
@@ -8915,6 +8969,7 @@ msgstr ""
 msgid "Not carried"
 msgstr ""
 
+#: src/components/FollowedClients.tsx
 #: src/components/library.ts
 #: src/components/Updates.tsx
 msgid "Not checked yet."
@@ -8943,6 +8998,10 @@ msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not group"
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Not imported or taken over yet. apitorrent keeps trying."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -12510,6 +12569,10 @@ msgstr ""
 msgid "Stop for now"
 msgstr ""
 
+#: src/components/FollowedClients.tsx
+msgid "Stop importing new torrents"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "Stop publishing"
 msgstr ""
@@ -12734,6 +12797,10 @@ msgstr ""
 
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Take over automatically"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -13880,6 +13947,10 @@ msgstr ""
 msgid "torrents {size}"
 msgstr ""
 
+#: src/components/ImportWizardOptions.tsx
+msgid "Torrents added to {client} later won't be imported."
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr ""
@@ -14751,6 +14822,10 @@ msgstr ""
 #: src/spaces/spaceSwitcherModel.ts
 msgctxt "color"
 msgid "Violet"
+msgstr ""
+
+#: src/components/FollowedClients.tsx
+msgid "Wait here, paused"
 msgstr ""
 
 #: src/components/reachability.ts

@@ -2746,6 +2746,14 @@ button.link.danger-text {
   border-inline-start: 3px solid var(--accent);
 }
 
+/* As wide as its choices, with the grid's own gap below. */
+.found-card .segmented,
+.carry .segmented {
+  justify-self: start;
+  align-self: start;
+  margin-bottom: 0;
+}
+
 /* Signing in to another machine, and the lists of a move's torrents. */
 .other-machine {
   display: grid;
@@ -2917,6 +2925,9 @@ button.link.danger-text {
 }
 .carry-row > :is(table, ul, .field) {
   margin-inline-start: calc(1rem + 6px);
+}
+.carry-row > .field {
+  margin-top: 4px;
 }
 .carry-labels td,
 .carry-labels th {

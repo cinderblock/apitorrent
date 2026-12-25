@@ -454,6 +454,11 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::force_start))
         .routes(routes!(routes::find_clients))
         .routes(routes!(routes::imports_waiting))
+        .routes(routes!(routes::followed_clients, routes::follow_client))
+        .routes(routes!(
+            routes::update_followed_client,
+            routes::unfollow_client
+        ))
         .routes(routes!(routes::take_over))
         .routes(routes!(routes::start_take_over))
         .routes(routes!(routes::connect_machine))

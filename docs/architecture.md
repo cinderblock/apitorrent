@@ -2463,6 +2463,17 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   torrents"). The import writes its rows 64 torrents to a
   transaction and probes each save path's volume once, rather than several commits and a
   probe per torrent.
+- **Going on importing** (`apitorrent_core::following`). `POST …/import/following` follows a client
+  on this machine into the space: its files are read every minute, and what is new is imported,
+  paused, with the path mapping and options given (never the client's own settings).
+  `followed_torrents` remembers what is dealt with, under the client's id and ours: imported, found
+  here, or left out by the user (`leaveOut`). So a torrent removed here doesn't come back, and
+  `Which::Except` skips reading those. A new torrent comes in at the second look that finds it, since
+  clients save it in several files, and a leftover waits until the client lists it: Deluge writes
+  the `.torrent` file at once and its list only every few minutes. With `takeOver`, those that came
+  in (`followed_take_overs`, never what else waits in the space) are taken over at once. No login is
+  stored, so where one is needed they wait. Failures are tried again every 5 minutes, and
+  `GET …/import/following` has them with their reasons. It isn't in backups.
 - **Private trackers.** Imported torrents announce as apitorrent everywhere. The wizard's
   "What comes over" and the CLI report's "Private" line list the private torrents'
   tracker hosts, to check that each lists apitorrent before starting them here.

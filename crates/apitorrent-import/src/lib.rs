@@ -37,6 +37,8 @@ pub enum Which<'a> {
     All,
     /// Those with these ids, as [`ClientTorrent::id`] has them.
     These(&'a HashSet<String>),
+    /// All but those.
+    Except(&'a HashSet<String>),
 }
 
 impl Which<'_> {
@@ -45,6 +47,7 @@ impl Which<'_> {
         match self {
             Self::All => true,
             Self::These(ids) => ids.contains(id),
+            Self::Except(ids) => !ids.contains(id),
         }
     }
 }

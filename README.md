@@ -175,7 +175,8 @@ Most of this is built.
   anything, and never changes your downloaded files. Users, their sessions, the sign-in log, and the
   trash list are added, and settings are replaced, only if you choose to. Automation rules come back
   turned off, and new plugins wait for your approval. Not in a backup: the downloaded files
-  themselves, the server's HTTPS certificate and SSH keys, and imports and file moves in progress.
+  themselves, the server's HTTPS certificate and SSH keys, imports and file moves in progress, and which clients
+  it keeps importing from.
 - **Encrypted backups.** A backup has passwords, tracker passkeys, private keys, and API tokens for
   other servers, plus hashes of your users' passwords, sessions, and API tokens. Encrypt it with a
   passphrase, or make one without secrets, users, and plugin settings and data. Encrypted backups
@@ -933,6 +934,13 @@ when changed from its default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
 What can't come over is listed too. Afterwards it offers to take them over
 at once, and to go on to the next installation.
+
+If new torrents are still added to the other client, tick "Keep importing new torrents" in the
+wizard. apitorrent reads that client's files every minute and imports new torrents with the
+choices you made. They can wait in apitorrent, paused, or be taken over automatically. Torrents
+you leave unticked or later remove from apitorrent won't be imported. Settings → Import shows
+when it last checked, lists anything it couldn't import or take over yet, and lets you stop
+importing.
 
 A torrent runs in only one client at a time. apitorrent asks the other client to
 pause an imported torrent, and starts it here only after it has stopped there. Taking

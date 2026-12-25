@@ -63,6 +63,12 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "under way: it is about another client as it is now",
     ),
     ("move_torrents", "under way, with `moves`"),
+    (
+        "followed_clients",
+        "about a client on this machine, which a restored server may not be on",
+    ),
+    ("followed_torrents", "with `followed_clients`"),
+    ("followed_take_overs", "with `followed_clients`"),
 ];
 
 /// What a backup holds of `meta`, beside the settings, and whether that is a secret.

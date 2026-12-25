@@ -2206,6 +2206,10 @@ msgstr "nicht lesbar"
 msgid "it can't be read there"
 msgstr "dort nicht lesbar"
 
+#: crates/apitorrent-core/src/following.rs
+msgid "it couldn't be imported"
+msgstr "konnte nicht importiert werden"
+
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "It couldn't be reached to stop them there: {why}."
 msgstr "Zum Stoppen der Torrents kam dort keine Verbindung zustande: {why}."

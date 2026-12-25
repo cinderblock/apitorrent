@@ -12,6 +12,7 @@ use serde::Deserialize;
 use apitorrent_core::CoreError;
 use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
+use apitorrent_types::following::{FollowRequest, FollowedClient, UpdateFollowRequest};
 use apitorrent_types::moves;
 use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
 use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
@@ -1543,6 +1544,100 @@ pub(crate) async fn forget_move(
         return e.into_response();
     }
     match s.core.forget_move(here.id(), id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// The clients whose new torrents are imported as they appear.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/import/following",
+    operation_id = "followedClients",
+    tag = "Import",
+    responses((status = 200, body = Vec<FollowedClient>))
+)]
+pub(crate) async fn followed_clients(State(s): State<AppState>, here: Here) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.followed(here.id()).await {
+        Ok(f) => Json(f).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Import a client's new torrents as they appear.
+///
+/// Its files are read every minute. Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/following",
+    operation_id = "followClient",
+    tag = "Import",
+    responses((status = 200, body = FollowedClient))
+)]
+pub(crate) async fn follow_client(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<FollowRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.follow(here.id(), req).await {
+        Ok(f) => Json(f).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Choose what happens to a client's new torrents.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    put,
+    path = "/import/following/{id}",
+    operation_id = "updateFollowedClient",
+    tag = "Import",
+    responses((status = 204))
+)]
+pub(crate) async fn update_followed_client(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<i64>,
+    Json(req): Json<UpdateFollowRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    let done = s.core.set_follow_take_over(here.id(), id, req.take_over);
+    match done.await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Import no more new torrents from a client.
+///
+/// Admins of the space only. What came in stays.
+#[utoipa::path(
+    delete,
+    path = "/import/following/{id}",
+    operation_id = "unfollowClient",
+    tag = "Import",
+    responses((status = 204))
+)]
+pub(crate) async fn unfollow_client(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.unfollow(here.id(), id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => Failure(e).into_response(),
     }

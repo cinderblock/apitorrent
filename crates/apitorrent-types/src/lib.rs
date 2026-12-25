@@ -26,6 +26,7 @@ pub mod downloads;
 pub mod files;
 pub mod filters;
 pub mod folders;
+pub mod following;
 pub mod i2p;
 pub mod leftovers;
 pub mod library;
