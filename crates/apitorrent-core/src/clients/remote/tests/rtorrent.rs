@@ -265,7 +265,7 @@ async fn its_files_never_answer_for_it() {
             "{e}"
         );
         assert!(
-            e.to_string().contains("or close rTorrent") && !e.to_string().contains("yourself"),
+            e.to_string().contains("Or close rTorrent") && !e.to_string().contains("yourself"),
             "{e}"
         );
     }

@@ -32,4 +32,10 @@ settings: Record<string, unknown> | null,
  * reader's feeds, a compatibility API's clients). Otherwise the plugin is global: one
  * instance, managed by server admins, working on the `default` space.
  */
-spaceAware: boolean, };
+spaceAware: boolean, 
+/**
+ * The name, the description, and the settings' titles and descriptions in other languages:
+ * `{ "de": { "<the text above>": "<in German>" } }`. The server answers each reader with
+ * the texts in their language, and leaves this out.
+ */
+translations?: { [key in string]: { [key in string]: string } }, };

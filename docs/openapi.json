@@ -18,9 +18,13 @@
             "type": "array"
           },
           "lastError": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "lastIssuedMs": {
@@ -702,10 +706,14 @@
             "type": "string"
           },
           "detail": {
-            "description": "For `failed`, what went wrong, in English.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "For `failed`, what went wrong."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "outcome": {
@@ -758,10 +766,14 @@
       "AliasStatus": {
         "properties": {
           "error": {
-            "description": "Why the last update didn't happen (a file in use is retried).",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the last update didn't happen (a file in use is retried)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "file": {
@@ -970,7 +982,7 @@
             "type": "string"
           },
           "message": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           }
         },
         "required": [
@@ -1090,10 +1102,14 @@
             "type": "boolean"
           },
           "problem": {
-            "description": "Why they can't be read any further.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why they can't be read any further."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "state": {
@@ -1347,10 +1363,14 @@
         "description": "`GET /backups`: the backups on the server, and what is under way.",
         "properties": {
           "error": {
-            "description": "Why the last one failed, or why the folder can't be read.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the last one failed, or why the folder can't be read."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "files": {
@@ -1467,10 +1487,14 @@
         "description": "`GET /blocklist`: the list in force, and how its last refresh went.",
         "properties": {
           "error": {
-            "description": "Why the last refresh failed; null after one that worked.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the last refresh failed; null after one that worked."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "failedAt": {
@@ -1649,7 +1673,7 @@
             "type": "string"
           },
           "message": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           }
         },
         "required": [
@@ -2313,7 +2337,7 @@
             "description": "The free space on its drive can't be told.",
             "properties": {
               "error": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               },
               "kind": {
                 "enum": [
@@ -2392,7 +2416,7 @@
             "description": "Acting on it failed a moment ago; the rule tries again in a few minutes.",
             "properties": {
               "error": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               },
               "kind": {
                 "enum": [
@@ -2420,10 +2444,14 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why it couldn't; the torrent is as it was, and the rule tries again later.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it couldn't; the torrent is as it was, and the rule tries again later."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -2852,10 +2880,14 @@
             "type": "string"
           },
           "problem": {
-            "description": "Why it can't be imported from, if it can't.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be imported from, if it can't."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "running": {
@@ -2981,7 +3013,7 @@
             "description": "It runs and can't be asked, and why.",
             "properties": {
               "message": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               },
               "state": {
                 "enum": [
@@ -3064,7 +3096,7 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               }
             },
             "required": [
@@ -3084,7 +3116,7 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               }
             },
             "required": [
@@ -3102,7 +3134,7 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               }
             },
             "required": [
@@ -3721,10 +3753,14 @@
             "type": "string"
           },
           "seedProblem": {
-            "description": "Why it wasn't, when the request asked for that.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it wasn't, when the request asked for that."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "seeding": {
@@ -3927,7 +3963,7 @@
         "description": "An indexer that couldn't be asked.",
         "properties": {
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           },
           "indexer": {
             "type": "string"
@@ -4758,10 +4794,14 @@
             ]
           },
           "message": {
-            "description": "Why it stopped, waits to try again, or last began again from the start.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it stopped, waits to try again, or last began again from the start."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -4891,10 +4931,14 @@
             ]
           },
           "reason": {
-            "description": "Why, for `unusable`, and for an older release kept for its tag.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why, for `unusable`, and for an older release kept for its tag."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "source": {
@@ -5906,8 +5950,8 @@
             "description": "Its torrents wait. It is tried again.",
             "properties": {
               "detail": {
-                "description": "Why, in English.",
-                "type": "string"
+                "$ref": "#/components/schemas/Text",
+                "description": "Why."
               },
               "state": {
                 "enum": [
@@ -6144,7 +6188,7 @@
           "labelOptions": {
             "description": "Label and client-wide options that don't carry over, in plain words.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           },
@@ -6181,7 +6225,7 @@
           },
           "warnings": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           }
@@ -6249,10 +6293,14 @@
             "type": "boolean"
           },
           "filesProblem": {
-            "description": "What is wrong with the files the client says it has, when apitorrent can't find or\nread them: started here, it would download them again.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "What is wrong with the files the client says it has, when apitorrent can't find or\nread them: started here, it would download them again."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "firstLast": {
@@ -6290,7 +6338,7 @@
           "notCarried": {
             "description": "Options set there that don't carry over, in plain words.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           },
@@ -6307,10 +6355,14 @@
             "type": "boolean"
           },
           "problem": {
-            "description": "Why it can't be imported (outside the space's storage roots, unreadable).",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be imported (outside the space's storage roots, unreadable)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "progress": {
@@ -6450,7 +6502,7 @@
           "warnings": {
             "description": "Problems that didn't stop the import.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           }
@@ -6585,10 +6637,14 @@
             "description": "Its encryption settings, as the nearest of apitorrent's."
           },
           "encryptionNote": {
-            "description": "How its encryption maps, when it isn't one to one (incoming and outgoing set\ndifferently, say).",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "How its encryption maps, when it isn't one to one (incoming and outgoing set\ndifferently, say)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "maxActive": {
@@ -6668,7 +6724,7 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           }
         },
         "required": [
@@ -7107,7 +7163,7 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "$ref": "#/components/schemas/Text"
               }
             },
             "required": [
@@ -7139,8 +7195,8 @@
             "type": "integer"
           },
           "phase": {
-            "description": "What it is doing now, in a few words (\"Reading Deluge's state\").",
-            "type": "string"
+            "$ref": "#/components/schemas/Text",
+            "description": "What it is doing now, in a few words (\"Reading Deluge's state\")."
           },
           "total": {
             "description": "0 while the size of the work isn't known yet.",
@@ -7216,10 +7272,14 @@
         "description": "`GET /leftovers`: the last look for files no torrent uses, or the one under way.",
         "properties": {
           "error": {
-            "description": "Why it failed.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it failed."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "files": {
@@ -7258,7 +7318,7 @@
           "notes": {
             "description": "What it left out, and what it couldn't find out, one sentence each.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           },
@@ -7305,10 +7365,14 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why the last walk failed (the folder is gone, say).",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the last walk failed (the folder is gone, say)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "files": {
@@ -7536,8 +7600,8 @@
         "description": "What the daemon found when it fetched a web locator's marker file. Advisory: the\ndaemon may not reach a URL browsers can (its own public address, say), so a failed\ncheck doesn't hide the web UI's links.",
         "properties": {
           "message": {
-            "description": "What happened, to show the admin.",
-            "type": "string"
+            "$ref": "#/components/schemas/Text",
+            "description": "What happened, to show the admin."
           },
           "verified": {
             "description": "The URL served this root's marker.",
@@ -7822,10 +7886,14 @@
             ]
           },
           "problem": {
-            "description": "Why nothing, or not everything, can be kept.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why nothing, or not everything, can be kept."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "size": {
@@ -7960,10 +8028,14 @@
             ]
           },
           "problem": {
-            "description": "Why it couldn't be asked the last time.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it couldn't be asked the last time."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "url": {
@@ -8374,10 +8446,14 @@
             ]
           },
           "reason": {
-            "description": "Why it couldn't be moved.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it couldn't be moved."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "size": {
@@ -8629,10 +8705,14 @@
             ]
           },
           "problem": {
-            "description": "Why the peer port can't be opened although the interface is up.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the peer port can't be opened although the interface is up."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "reachability": {
@@ -8689,10 +8769,14 @@
             "type": "integer"
           },
           "problem": {
-            "description": "Why it isn't used right now.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it isn't used right now."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "tls": {
@@ -8720,10 +8804,14 @@
       "NewsServerTest": {
         "properties": {
           "problem": {
-            "description": "Why it doesn't work. `null` when it does.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it doesn't work. `null` when it does."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -9076,10 +9164,14 @@
             "type": "boolean"
           },
           "error": {
-            "description": "Why the file couldn't be read or downloaded last time; null once it could.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the file couldn't be read or downloaded last time; null once it could."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -9155,7 +9247,7 @@
           "newCapabilities": {
             "description": "What it asks for beyond what is granted now, in words. Everything, for a new plugin.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           }
@@ -9367,10 +9459,14 @@
             "type": "boolean"
           },
           "error": {
-            "description": "Why the plugin last stopped on its own, if it did.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the plugin last stopped on its own, if it did."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "granted": {
@@ -9498,6 +9594,22 @@
             "description": "Run one instance per space, each with its own settings, data and torrents (an RSS\nreader's feeds, a compatibility API's clients). Otherwise the plugin is global: one\ninstance, managed by server admins, working on the `default` space.",
             "type": "boolean"
           },
+          "translations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "The name, the description, and the settings' titles and descriptions in other languages:\n`{ \"de\": { \"<the text above>\": \"<in German>\" } }`. The server answers each reader with\nthe texts in their language, and leaves this out.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "version": {
             "description": "Any non-empty version string (`1.2.0`, `2026.11.08`). Installing a different version\nof an installed plugin is an upgrade.",
             "type": "string"
@@ -9591,9 +9703,13 @@
         "description": "Whether the service got through, or why there's no answer.",
         "properties": {
           "error": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "open": {
@@ -9666,10 +9782,14 @@
         "description": "The router's port forwards, as last tried.",
         "properties": {
           "error": {
-            "description": "Why there are none, after the last attempt.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why there are none, after the last attempt."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "externalIp": {
@@ -10153,10 +10273,14 @@
         "description": "`GET /read-only-folder`: how the read-only folder is doing.",
         "properties": {
           "error": {
-            "description": "The same in the system's words.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "The same in the system's words."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "problem": {
@@ -10693,10 +10817,14 @@
             "type": "string"
           },
           "problem": {
-            "description": "Why it can't be added.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be added."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "space": {
@@ -10717,7 +10845,7 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           }
         },
         "required": [
@@ -10772,10 +10900,14 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why it stopped. What was restored until then stays.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it stopped. What was restored until then stays."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "more": {
@@ -10886,10 +11018,14 @@
             "type": "string"
           },
           "problem": {
-            "description": "Why they can't be added.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why they can't be added."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "serverAdmin": {
@@ -11025,10 +11161,14 @@
             "type": "integer"
           },
           "detail": {
-            "description": "More about it, in English.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "More about it."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "why": {
@@ -11333,10 +11473,14 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why the last pass couldn't run the rule (a bad pattern, say).",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the last pass couldn't run the rule (a bad pattern, say)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "id": {
@@ -11378,9 +11522,13 @@
             "type": "string"
           },
           "error": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "source": {
@@ -11674,7 +11822,7 @@
       "SearchProblem": {
         "properties": {
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           },
           "plugin": {
             "type": "string"
@@ -11690,10 +11838,14 @@
         "description": "How far one source is.",
         "properties": {
           "error": {
-            "description": "Why it failed.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it failed."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "found": {
@@ -13557,10 +13709,14 @@
             ]
           },
           "error": {
-            "description": "Why the filesystem couldn't be read (a drive that is offline, say); the byte counts\nare then 0.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why the filesystem couldn't be read (a drive that is offline, say); the byte counts\nare then 0."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "fileSystem": {
@@ -13720,9 +13876,13 @@
             ]
           },
           "lastError": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -14042,6 +14202,9 @@
         ],
         "type": "object"
       },
+      "Text": {
+        "type": "string"
+      },
       "TextMatch": {
         "properties": {
           "mode": {
@@ -14243,10 +14406,14 @@
             "type": "string"
           },
           "problem": {
-            "description": "Why it couldn't be unpacked.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it couldn't be unpacked."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "state": {
@@ -14505,10 +14672,14 @@
             "type": "integer"
           },
           "moveError": {
-            "description": "Why moving it failed, the last time it was tried.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why moving it failed, the last time it was tried."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "movedTo": {
@@ -14925,7 +15096,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CertificateProblem",
-                "description": "Why an SSL torrent can't connect to its peers, which `error` says in English. While it\nshould run, its state is `error`. Daemons from before SSL torrents don't send it."
+                "description": "Why an SSL torrent can't connect to its peers, which `error` says in words. While it\nshould run, its state is `error`. Daemons from before SSL torrents don't send it."
               },
               {
                 "type": "null"
@@ -14958,9 +15129,13 @@
             "type": "integer"
           },
           "error": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "forced": {
@@ -15216,9 +15391,13 @@
         "description": "A tracker and how its last announce went.",
         "properties": {
           "error": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "leechers": {
@@ -15606,7 +15785,7 @@
           "problems": {
             "description": "What couldn't be done, one sentence each; what they are about stays in the trash.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           }
@@ -15711,9 +15890,13 @@
             "type": "integer"
           },
           "problem": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "public": {
@@ -15786,7 +15969,7 @@
             "type": "string"
           },
           "why": {
-            "type": "string"
+            "$ref": "#/components/schemas/Text"
           }
         },
         "required": [
@@ -15964,10 +16147,14 @@
             "type": "string"
           },
           "installsDisabledReason": {
-            "description": "Why installs are off, when they are.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why installs are off, when they are."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "installsEnabled": {
@@ -15975,10 +16162,14 @@
             "type": "boolean"
           },
           "lastError": {
-            "description": "The last check's or install's failure, cleared by the next success.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "The last check's or install's failure, cleared by the next success."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "latest": {
@@ -16188,10 +16379,14 @@
             "type": "string"
           },
           "problem": {
-            "description": "Why it can't be looked through.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be looked through."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -16210,10 +16405,14 @@
             "type": "integer"
           },
           "message": {
-            "description": "What went wrong, if anything did.",
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "What went wrong, if anything did."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -16270,7 +16469,7 @@
           "problems": {
             "description": "Addresses it can't listen on, and why. It keeps trying.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Text"
             },
             "type": "array"
           },
@@ -23771,6 +23970,15 @@
             "description": "`1`: send the downloads that aren't torrents, too.",
             "in": "query",
             "name": "downloads",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The language of the messages, such as `de`: a browser can't set the `Accept-Language` of\na WebSocket, which is what counts otherwise.",
+            "in": "query",
+            "name": "lang",
             "required": false,
             "schema": {
               "type": "string"

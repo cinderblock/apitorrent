@@ -28,6 +28,7 @@ mod language;
 mod template;
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -40,6 +41,12 @@ use serde::{Deserialize, Serialize};
 pub use language::{InLanguage, Language, current, in_language, set_default, with_language};
 #[doc(hidden)]
 pub use template::fits;
+
+/// What `english`, a text without placeholders, is in the current language, if that has it. For
+/// words that don't come from a [`text!`]; the extraction has to find those some other way.
+pub fn translated(english: &str) -> Option<&'static str> {
+    catalog::translation(current()?, english)
+}
 
 /// Comes before the detail in a text written for someone, so that a client can set the detail
 /// apart. It is invisible (U+2063, "invisible separator").
@@ -187,6 +194,9 @@ impl Text {
             }
             let io = c.downcast_ref::<std::io::Error>();
             if let Some(Value::Text(ours)) = io.map(ToValue::to_value) {
+                return ours;
+            }
+            if let Some(ours) = printed(c) {
                 return ours;
             }
             cause = c.source();
@@ -400,7 +410,41 @@ fn colon(language: Option<Language>) -> &'static str {
 /// English.
 impl fmt::Display for Text {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        PRINTED.with_borrow_mut(|printed| {
+            if let Printed::Nothing = printed {
+                *printed = Printed::First(self.clone());
+            }
+        });
         f.pad(&self.write(None))
+    }
+}
+
+/// What was printed while [`printed`] looks.
+enum Printed {
+    NotLooking,
+    Nothing,
+    First(Text),
+}
+
+thread_local! {
+    static PRINTED: RefCell<Printed> = const { RefCell::new(Printed::NotLooking) };
+}
+
+/// The text of ours that is all `e` prints, as most of our error types do. They can't be asked
+/// for it, because here their type isn't known.
+fn printed(e: &dyn std::error::Error) -> Option<Text> {
+    struct Stop;
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            PRINTED.set(Printed::NotLooking);
+        }
+    }
+    let _stop = Stop;
+    PRINTED.set(Printed::Nothing);
+    let words = e.to_string();
+    match PRINTED.replace(Printed::NotLooking) {
+        Printed::First(text) if !text.is_raw() && text.write(None) == words => Some(text),
+        _ => None,
     }
 }
 
@@ -740,6 +784,25 @@ mod tests {
         assert_eq!(Text::of(&e), ours);
         let e = Outer(std::io::Error::other("EIO"));
         assert_eq!(Text::of(&e), Text::raw("it failed: EIO"));
+    }
+
+    #[test]
+    fn an_error_that_prints_our_message_says_it() {
+        #[derive(Debug)]
+        struct Ours(&'static str, Text);
+        impl fmt::Display for Ours {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}{}", self.0, self.1)
+            }
+        }
+        impl std::error::Error for Ours {}
+        let why = text!("{name} is gone", name = "a"; "EIO");
+        assert_eq!(Text::of(&Ours("", why.clone())), why);
+        let outer = text!("it failed: {why}", why);
+        assert_eq!(Text::of(&Ours("", outer.clone())), outer);
+        // Not when it says more than that.
+        let more = Text::of(&Ours("then ", why));
+        assert_eq!(more, Text::raw("then a is gone: EIO"));
     }
 
     #[test]

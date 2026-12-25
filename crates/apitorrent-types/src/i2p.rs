@@ -141,7 +141,7 @@ pub enum I2pState {
     },
     /// Its torrents wait. It is tried again.
     Problem {
-        /// Why, in English.
+        /// Why.
         detail: Text,
     },
 }

@@ -166,7 +166,7 @@ async fn without_its_plugin_it_has_to_be_closed() {
             m.recheck(&[A]).await.unwrap_err(),
         ] {
             assert!(
-                e.to_string().contains(want) && e.to_string().contains("or close BiglyBT"),
+                e.to_string().contains(want) && e.to_string().contains("Or close BiglyBT"),
                 "{e}"
             );
         }

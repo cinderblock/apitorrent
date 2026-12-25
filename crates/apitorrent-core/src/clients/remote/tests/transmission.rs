@@ -274,7 +274,7 @@ async fn a_refusal_says_what_to_do() {
         (403, "add it to Transmission's whitelist"),
         (421, "host whitelist"),
         (404, "no Transmission at that path"),
-        (500, "it answered 500"),
+        (500, "it answered HTTP 500"),
     ] {
         let mut fake = Fake::new(true, &[(A, 6)]);
         fake.refuses = Some(status);

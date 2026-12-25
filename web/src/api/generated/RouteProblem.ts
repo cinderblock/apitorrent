@@ -7,6 +7,6 @@ export type RouteProblem = {
  */
 at: number, why: RouteProblemKind, 
 /**
- * More about it, in English.
+ * More about it.
  */
 detail: string | null, };

@@ -252,7 +252,7 @@ pub struct RouteProblem {
     /// Which stop of the path can't be reached or used, from 0.
     pub at: u32,
     pub why: RouteProblemKind,
-    /// More about it, in English.
+    /// More about it.
     pub detail: Option<Text>,
 }
 
