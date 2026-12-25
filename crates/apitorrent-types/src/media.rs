@@ -15,6 +15,8 @@ use crate::spaces::SpaceId;
 pub struct MediaSettings {
     /// What TVs see, and what a token for playing media can read. Empty: nothing.
     pub shared: Vec<MediaShare>,
+    /// Folders on this server whose media is shared too, for files that belong to no torrent.
+    pub folders: Vec<MediaFolder>,
     /// The media server for TVs.
     pub tvs: TvSettings,
     /// Copies of what TVs play from other servers.
@@ -58,6 +60,20 @@ pub struct MediaShare {
     /// Only those with this label; null: all in the space.
     #[serde(default)]
     pub label: Option<String>,
+}
+
+/// A folder on this server whose films, music, and pictures are shared, with all that is in it.
+/// It is only read. A file in it that belongs to a torrent here is left out: it is shared if its
+/// torrent is. Links in it aren't followed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaFolder {
+    /// Its full path.
+    pub path: String,
+    /// The space it is shared from: a token for playing media sees what its space shares.
+    #[ts(type = "number")]
+    pub space: SpaceId,
 }
 
 /// The media server for the TVs, consoles, and players on a network (DLNA). They don't sign
@@ -128,6 +144,21 @@ pub struct MediaStatus {
     pub tvs: TvStatus,
     pub servers: Vec<MediaServer>,
     pub cache: MediaCacheStatus,
+    /// The shared folders, in the order of the setting.
+    pub folders: Vec<MediaFolderStatus>,
+}
+
+/// What was found in a shared folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaFolderStatus {
+    pub path: String,
+    /// How many films, songs, and pictures are in it, also those of torrents; null while it is
+    /// looked through for the first time.
+    pub files: Option<u32>,
+    /// Why it can't be read.
+    pub problem: Option<Text>,
 }
 
 /// The copies of what TVs play from other servers.
@@ -212,7 +243,8 @@ pub struct MediaEntry {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub size: Option<u64>,
-    /// When its torrent was added.
+    /// When its torrent was added, or the file in a shared folder last changed. In ms since the
+    /// Unix epoch.
     #[serde(default)]
     #[ts(type = "number | null")]
     pub added_at: Option<i64>,

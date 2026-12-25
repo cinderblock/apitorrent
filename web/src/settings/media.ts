@@ -4,6 +4,8 @@
 import { plural, t } from "@lingui/core/macro";
 
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
+import type { MediaFolder } from "../api/generated/MediaFolder";
+import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaShare } from "../api/generated/MediaShare";
 import type { TvStatus } from "../api/generated/TvStatus";
@@ -29,6 +31,25 @@ export function withShares(shared: readonly MediaShare[], space: number, now: "e
   const at = shared.findIndex((s) => s.space === space);
   if (at < 0) return [...shared, ...mine];
   return [...shared.slice(0, at), ...mine, ...shared.slice(at).filter((s) => s.space !== space)];
+}
+
+/** `folders` with one more that `space` shares; the same when it does already. */
+export function withFolder(folders: readonly MediaFolder[], space: number, path: string): MediaFolder[] {
+  const there = folders.some((f) => f.space === space && f.path === path);
+  return there ? [...folders] : [...folders, { path, space }];
+}
+
+/** What was found in a shared folder; null until it is saved and looked through. */
+export function folderLine(path: string, status: readonly MediaFolderStatus[]): Line | null {
+  const s = status.find((f) => f.path === path);
+  if (!s) return null;
+  if (s.problem !== null) return { text: t`Can't read this folder: ${{ problem: s.problem }}`, problem: true };
+  if (s.files === null) return { text: t`Looking for films, music, and pictures…`, problem: false };
+  if (s.files === 0) return { text: t`No films, music, or pictures found`, problem: false };
+  return {
+    text: plural(s.files, { one: "# film, song, or picture found, including any that belong to torrents", other: "# films, songs, and pictures found, including any that belong to torrents" }),
+    problem: false,
+  };
 }
 
 /** What has to be fixed before the setting can be saved, as the daemon would say. */

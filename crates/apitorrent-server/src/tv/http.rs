@@ -374,17 +374,16 @@ async fn file(
             None => pass(&tv, &entry, kind, &method, &headers, &who).await,
         }
     } else {
-        let found = tv.core.media_file(View::All, &id).await;
-        let (key, index) = match found {
-            Ok(f) => f,
+        let place = match tv.core.media_file(View::All, &id).await {
+            Ok(p) => p,
             Err(e) => return unavailable(&e),
         };
-        let file = match tv.core.open(&key, index, None).await {
+        let file = match tv.core.open_media(&place).await {
             Ok(f) => f,
             Err(e) => return bare(&refusal(&e)),
         };
         let (tag, access) = (format!("\"{id}\""), Access::tv(&tv.core, &id));
-        outgoing(Source::Torrent(file), tag, access)
+        outgoing(Source::Media(file), tag, access)
             .send(&method, &headers)
             .await
     };

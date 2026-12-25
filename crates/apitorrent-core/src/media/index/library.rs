@@ -9,8 +9,7 @@ use apitorrent_dlna::criteria::plain;
 use apitorrent_types::spaces::SpaceId;
 
 use super::names::{Name, parse, readable};
-use super::{Builder, File, Node, What, media_name, natural_title};
-use crate::Key;
+use super::{Builder, File, Node, Place, What, media_name, natural_title};
 use crate::automation::version::Chunk;
 
 /// A film in a share's folder.
@@ -52,23 +51,23 @@ pub(super) struct Library {
 impl Builder {
     /// Make the library of a space from its shares' films. `of` goes behind its folders' names.
     pub(super) fn library(&mut self, space: SpaceId, of: &str, videos: Vec<Video>) -> Library {
-        let mut torrents: BTreeMap<Key, Vec<Video>> = BTreeMap::new();
-        // Two shares can have the same torrent.
-        let mut same: HashMap<(Key, usize), Vec<usize>> = HashMap::new();
+        let mut torrents: BTreeMap<String, Vec<Video>> = BTreeMap::new();
+        // Two shares can have the same torrent, and a shared folder can be in another.
+        let mut same: HashMap<Place, Vec<usize>> = HashMap::new();
         for v in videos {
             let Some(f) = self.film(&v) else {
                 continue;
             };
-            let key = f.key.clone();
-            let nodes = same.entry((key.clone(), f.index)).or_default();
+            let torrent = f.torrent.clone();
+            let nodes = same.entry(f.place.clone()).or_default();
             nodes.push(v.node);
             if nodes.len() == 1 {
-                torrents.entry(key).or_default().push(v);
+                torrents.entry(torrent).or_default().push(v);
             }
         }
         let (mut films, mut episodes) = (Vec::new(), Vec::new());
-        for (key, videos) in torrents {
-            self.sort_out(&key, videos, &mut films, &mut episodes);
+        for (torrent, videos) in torrents {
+            self.sort_out(&torrent, videos, &mut films, &mut episodes);
         }
         let id = self.hash(&format!("library {space}"), 4);
         let mut library = Library::default();
@@ -100,7 +99,7 @@ impl Builder {
     /// Tell a torrent's films and episodes apart.
     fn sort_out(
         &self,
-        key: &Key,
+        id: &str,
         mut videos: Vec<Video>,
         films: &mut Vec<Item>,
         episodes: &mut Vec<Episode>,
@@ -150,7 +149,7 @@ impl Builder {
         let extras = if own.is_empty() { "" } else { " (extras)" };
         films.extend(own.into_iter().map(|(v, file)| film(v, &file)));
         if left.len() > 1 {
-            let id = self.hash(&format!("torrent {}", key.id), 16);
+            let id = self.hash(&format!("torrent {id}"), 16);
             let inside = left.into_iter().map(|(v, _)| by_name(v)).collect();
             films.push(Item {
                 title: format!("{}{extras}", film_title(&torrent)),
@@ -230,9 +229,9 @@ impl Builder {
         let space = self.index.nodes[folder].space;
         let film = self.film(v)?.clone();
         self.index.twins.insert(v.node);
-        let torrent = self.hash(&format!("torrent {}", film.key.id), 16);
+        let torrent = self.hash(&format!("torrent {}", film.torrent), 16);
         Some(self.add(Node {
-            id: format!("{id}.{torrent}.f{}", film.index),
+            id: format!("{id}.{torrent}.f{}", film.number),
             parent: Some(folder),
             title,
             full,

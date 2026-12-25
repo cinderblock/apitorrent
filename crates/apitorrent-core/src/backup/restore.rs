@@ -247,6 +247,10 @@ impl Staged {
         s.media
             .shared
             .retain_mut(|m| ids.get(&m.space).inspect(|id| m.space = **id).is_some());
+        s.media.folders.retain_mut(|f| {
+            f.path = here_string(&f.path, map);
+            ids.get(&f.space).inspect(|id| f.space = **id).is_some()
+        });
         // The network interfaces are this machine's. Settings without a password would keep
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);

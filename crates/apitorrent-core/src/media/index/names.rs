@@ -17,7 +17,7 @@ const SOFT: &[&str] = &[
 
 /// A name taken apart.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Name {
+pub(in crate::media) struct Name {
     pub title: String,
     pub year: Option<u16>,
     /// It is a show, or a part of one.
@@ -30,7 +30,7 @@ pub(super) struct Name {
 
 /// Which part of a show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Mark {
+pub(in crate::media) struct Mark {
     /// `None`: more than one, or the name doesn't say.
     pub season: Option<u32>,
     /// `S01E02`, `E02`, or a date.
@@ -252,7 +252,7 @@ fn text(words: &[&str]) -> String {
 }
 
 /// Take a name apart, without a file's ending.
-pub(super) fn parse(name: &str) -> Name {
+pub(in crate::media) fn parse(name: &str) -> Name {
     let spaced = readable(name);
     let words: Vec<&str> = spaced.split_whitespace().collect();
     let tag = words.iter().position(|w| is_tag(w));

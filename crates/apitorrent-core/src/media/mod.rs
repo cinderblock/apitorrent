@@ -1,23 +1,25 @@
 //! Sharing films, music, and pictures with the TVs on a network, and with other apitorrent
 //! servers.
 //!
-//! The settings say which torrents are shared: nothing, until someone picks some. [`Index`]
-//! turns those into folders and files under ids that say nothing about the torrents. TVs see
+//! The settings say which torrents and [`folders`] are shared: nothing, until someone picks some.
+//! [`Index`] turns those into folders and files under ids that say nothing about the torrents. TVs see
 //! all of it (the server crate has their protocol); a token for playing media sees what its
 //! space shares.
 
 mod cache;
+mod folders;
 mod index;
 pub(crate) mod servers;
 
 use apitorrent_text::{Text, text};
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use apitorrent_dlna::Criteria;
 use apitorrent_types::media::{
-    MediaEntry, MediaPage, MediaSettings, MediaShare, MediaStatus, TvStatus,
+    MediaEntry, MediaFolder, MediaPage, MediaSettings, MediaShare, MediaStatus, TvStatus,
 };
 use apitorrent_types::spaces::SpaceId;
 use futures_util::StreamExt as _;
@@ -25,8 +27,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, OnceCell};
 
 pub use cache::Cached;
-use index::{FileIn, Index, ShareIn, TorrentIn, media_name};
-pub use index::{ROOT, View};
+pub use folders::OpenMedia;
+use index::{FileIn, Index, ShareIn, Shared, TorrentIn, media_name};
+pub use index::{Place, ROOT, View};
 pub use servers::Passing;
 
 use crate::content::{is_here, split, wanted};
@@ -48,6 +51,7 @@ const AT_ONCE: usize = 256;
 pub const MOST_ENTRIES: usize = 1000;
 
 const MAX_SHARES: usize = 100;
+const MAX_FOLDERS: usize = 100;
 const MAX_NAME: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -89,6 +93,12 @@ pub fn validate(s: &MediaSettings) -> Result<(), Text> {
         return Err(text!(
             "at most {most} spaces and labels can be shared",
             most = MAX_SHARES
+        ));
+    }
+    if s.folders.len() > MAX_FOLDERS {
+        return Err(text!(
+            "at most {most} folders can be shared",
+            most = MAX_FOLDERS
         ));
     }
     if s.tvs.name.chars().count() > MAX_NAME || s.tvs.name.chars().any(char::is_control) {
@@ -159,6 +169,7 @@ pub(crate) struct MediaState {
     settings: AtomicU64,
     tvs: Mutex<TvStatus>,
     servers: servers::Servers,
+    folders: folders::Folders,
     cache: cache::CacheState,
     /// Held while a server is added or removed.
     changing: tokio::sync::Mutex<()>,
@@ -170,8 +181,9 @@ struct Built {
     index: Arc<Index>,
     fingerprint: u64,
     shares: Vec<MediaShare>,
-    /// The torrents map's write count before.
-    writes: u64,
+    folders: Vec<MediaFolder>,
+    /// The torrents map's write count before, and the count of changes in the folders.
+    writes: (u64, u64),
     at: Instant,
     took: Duration,
     used: Instant,
@@ -188,6 +200,7 @@ impl Default for MediaState {
             settings: AtomicU64::new(0),
             tvs: Mutex::default(),
             servers: servers::Servers::default(),
+            folders: folders::Folders::default(),
             cache: cache::CacheState::default(),
             changing: tokio::sync::Mutex::default(),
         }
@@ -226,11 +239,13 @@ impl Core {
     pub async fn media_status(&self) -> Result<MediaStatus, CoreError> {
         let servers = self.other_media_servers().await?;
         let cache = self.media_cache_status();
+        let folders = self.folder_status();
         let tvs = self.inner.media.tvs.lock();
         Ok(MediaStatus {
             tvs: tvs.unwrap_or_else(PoisonError::into_inner).clone(),
             servers,
             cache,
+            folders,
         })
     }
 
@@ -306,8 +321,8 @@ impl Core {
         .ok_or(MediaError::NotFound)
     }
 
-    /// Which torrent's file a shared one is, by its number there.
-    pub async fn media_file(&self, view: View, id: &str) -> Result<(Key, usize), MediaError> {
+    /// Where a shared file is.
+    pub async fn media_file(&self, view: View, id: &str) -> Result<Place, MediaError> {
         let index = self.shared_media().await?;
         index.file(view, id).ok_or(MediaError::NotFound)
     }
@@ -315,22 +330,28 @@ impl Core {
     /// What is shared now, or was a few seconds ago.
     async fn shared_media(&self) -> Result<Arc<Index>, MediaError> {
         let state = &self.inner.media;
-        let shares = self.settings().media.shared;
+        let settings = self.settings().media;
+        let (shares, folders) = (settings.shared, settings.folders);
         let mut built = state.built.lock().await;
-        let writes = self.inner.torrents.writes();
+        self.look_at_folders(&folders);
+        let writes = || (self.inner.torrents.writes(), state.folders.changes());
         if let Some(b) = built.as_mut() {
-            let fresh = if b.writes == writes {
+            let fresh = if b.writes == writes() {
                 FRESH_UNCHANGED
             } else {
                 FRESH
             };
-            if b.shares == shares && b.at.elapsed() < fresh.max(b.took * SHARE_OF_TIME) {
+            let same = b.shares == shares && b.folders == folders;
+            if same && b.at.elapsed() < fresh.max(b.took * SHARE_OF_TIME) {
                 b.used = Instant::now();
                 return Ok(b.index.clone());
             }
         }
+        let files = self.folder_files(&folders).await;
+        let writes = writes();
         let started = Instant::now();
-        let index = self.find_media(&shares).await.map_err(|e| {
+        let found = self.find_media(&shares, &folders, files).await;
+        let index = found.map_err(|e| {
             tracing::error!(error = %e, "couldn't list the shared media");
             MediaError::NotFound
         })?;
@@ -347,6 +368,7 @@ impl Core {
             index: index.clone(),
             fingerprint,
             shares,
+            folders,
             writes,
             at: Instant::now(),
             took: started.elapsed(),
@@ -366,16 +388,23 @@ impl Core {
                 let mut built = inner.media.built.lock().await;
                 if built.as_ref().is_none_or(|b| b.used.elapsed() >= KEEP) {
                     *built = None;
+                    inner.media.folders.forget();
                     return;
                 }
             }
         });
     }
 
-    /// Look through the shared torrents.
-    async fn find_media(&self, shares: &[MediaShare]) -> Result<Index, CoreError> {
+    /// Look through the shared torrents, and what was found in the shared folders.
+    async fn find_media(
+        &self,
+        shares: &[MediaShare],
+        folders: &[MediaFolder],
+        files: Vec<Arc<Vec<folders::OnDisk>>>,
+    ) -> Result<Index, CoreError> {
         let identity = self.media_identity().await?;
-        let titles = self.share_titles(shares);
+        let titles = self.share_titles(shares, folders);
+        let first = shares.len();
         let core = self.clone();
         let shares = shares.to_vec();
         let (mut torrents, stopped) = tokio::task::spawn_blocking(move || core.shared(&shares))
@@ -386,7 +415,10 @@ impl Core {
             .map(|(mut t, torrent, handle)| async move {
                 let have = handle.have().await?;
                 let layout = apitorrent_engine::layout::Layout::from_info(&torrent.info);
-                t.files.retain(|f| is_here(&layout, &have, f.index));
+                t.files.retain(|f| match f.place {
+                    Place::Torrent(_, index) => is_here(&layout, &have, index),
+                    Place::Disk(_) => true,
+                });
                 Some(t)
             })
             .buffer_unordered(16)
@@ -394,29 +426,39 @@ impl Core {
             .collect::<Vec<_>>()
             .await;
         torrents.extend(checked);
+        let core = self.clone();
         let index = tokio::task::spawn_blocking(move || {
+            if files.iter().any(|f| !f.is_empty()) {
+                let theirs = core.torrent_paths();
+                for (at, files) in files.iter().enumerate() {
+                    let free = files.iter().filter(|f| !theirs.contains(&f.path));
+                    torrents.extend(folders::releases(first + at, free));
+                }
+            }
             Index::build(identity.secret.as_bytes(), titles, torrents)
         });
         Ok(index.await.expect("sorting the shared media panicked"))
     }
 
     /// What the folders of the shares are called: the label, or the space for all of it. Two
-    /// spaces' labels with one name get their space's name too.
-    fn share_titles(&self, shares: &[MediaShare]) -> Vec<ShareIn> {
+    /// spaces' labels with one name get their space's name too, and a folder with a name that is
+    /// taken that of the folder it is in.
+    fn share_titles(&self, shares: &[MediaShare], folders: &[MediaFolder]) -> Vec<ShareIn> {
         let same = |label: &String| {
             let with = shares.iter().filter(|s| s.label.as_ref() == Some(label));
             with.count() > 1
         };
-        shares
+        let space_name = |id: SpaceId| {
+            let space = self.space(id);
+            space.map_or_else(|_| id.to_string(), |s| s.name)
+        };
+        let mut all: Vec<ShareIn> = shares
             .iter()
             .map(|s| {
-                let space = || {
-                    self.space(s.space)
-                        .map_or_else(|_| s.space.to_string(), |s| s.name)
-                };
+                let space = || space_name(s.space);
                 ShareIn {
                     space: s.space,
-                    label: s.label.clone(),
+                    what: Shared::Torrents(s.label.clone()),
                     space_name: space(),
                     title: match &s.label {
                         Some(l) if same(l) => format!("{l} ({})", space()),
@@ -425,7 +467,27 @@ impl Core {
                     },
                 }
             })
-            .collect()
+            .collect();
+        let name = |path: Option<&Path>| {
+            let name = path.and_then(Path::file_name);
+            name.map(|n| n.to_string_lossy().into_owned())
+        };
+        for f in folders {
+            let path = Path::new(&f.path);
+            let mut title = name(Some(path)).unwrap_or_else(|| f.path.clone());
+            if all.iter().any(|s| s.title == title)
+                && let Some(parent) = name(path.parent())
+            {
+                title = format!("{title} ({parent})");
+            }
+            all.push(ShareIn {
+                space: f.space,
+                what: Shared::Folder(f.path.clone()),
+                space_name: space_name(f.space),
+                title,
+            });
+        }
+        all
     }
 
     /// The media files of the shared torrents. Of the stopped ones that lack something, all
@@ -471,7 +533,8 @@ impl Core {
                         media_name(name).is_some()
                     })
                     .map(|(index, (path, f))| FileIn {
-                        index,
+                        place: Place::Torrent(key.clone(), index),
+                        number: index.to_string(),
                         path: split(path),
                         length: f.length,
                     })
@@ -481,7 +544,8 @@ impl Core {
                 }
                 let found = TorrentIn {
                     share: *share,
-                    key: key.clone(),
+                    within: Vec::new(),
+                    id: key.id.clone(),
                     name: e.name().to_owned(),
                     added_at: e.added_at,
                     files,
@@ -512,15 +576,40 @@ impl Core {
             }
         }
         s.shared = seen;
+        let mut seen: Vec<MediaFolder> = Vec::new();
+        for folder in std::mem::take(&mut s.folders) {
+            let folder = MediaFolder {
+                path: folder.path.trim().to_owned(),
+                space: folder.space,
+            };
+            if self.space(folder.space).is_err() {
+                return Err(CoreError::InvalidRequest(text!(
+                    "a space whose media is shared doesn't exist"
+                )));
+            }
+            let path = Path::new(&folder.path);
+            let up = path.components().any(|c| c == Component::ParentDir);
+            if !path.is_absolute() || up {
+                return Err(CoreError::InvalidRequest(text!(
+                    "a shared folder must be a full path on the server: \"{path}\"",
+                    path = folder.path
+                )));
+            }
+            if !seen.contains(&folder) {
+                seen.push(folder);
+            }
+        }
+        s.folders = seen;
         Ok(())
     }
 
     /// A deleted space's id may go to a new one, which didn't choose to share anything.
     pub(crate) async fn stop_sharing(&self, space: SpaceId) -> Result<(), CoreError> {
         let mut s = self.settings();
-        let before = s.media.shared.len();
+        let before = s.media.clone();
         s.media.shared.retain(|m| m.space != space);
-        if s.media.shared.len() == before {
+        s.media.folders.retain(|m| m.space != space);
+        if s.media == before {
             return Ok(());
         }
         self.set_settings(s).await

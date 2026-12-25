@@ -132,6 +132,11 @@ msgstr "{0, plural, other {# 个文件，{size}}}"
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 个文件}}"
 
+#. placeholder {0}: s.files
+#: src/settings/media.ts
+msgid "{0, plural, one {# film, song, or picture found, including any that belong to torrents} other {# films, songs, and pictures found, including any that belong to torrents}}"
+msgstr "{0, plural, other {找到 # 个影片、歌曲和图片，包括属于种子的文件}}"
+
 #. placeholder {0}: s.reclaimableFiles
 #: src/components/library.ts
 msgid "{0, plural, one {# identical copy} other {# identical copies}}"
@@ -2377,6 +2382,7 @@ msgid "Add a copy"
 msgstr "添加副本"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/MediaCards.tsx
 msgid "Add a folder…"
 msgstr "添加文件夹…"
 
@@ -3533,6 +3539,7 @@ msgstr "无法连接到服务器"
 msgid "Can't read this disk: {error}"
 msgstr "无法读取此磁盘：{error}"
 
+#: src/settings/media.ts
 #: src/settings/WatchFoldersCard.tsx
 msgid "Can't read this folder: {problem}"
 msgstr "无法读取此文件夹：{problem}"
@@ -5831,8 +5838,8 @@ msgid "Filled area"
 msgstr "填充区域"
 
 #: src/settings/MediaCards.tsx
-msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
-msgstr "种子中的影片、音乐和图片，供网络中的电视、游戏机和播放器使用，也供其他 apitorrent 服务器使用。"
+msgid "Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "种子和文件夹中的影片、音乐和图片，供网络中的电视、游戏机和播放器使用，也供其他 apitorrent 服务器使用。"
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -6023,6 +6030,10 @@ msgstr "文件夹路径"
 msgid "Folder rules are \"label = folder\": {l}"
 msgstr "文件夹规则的格式为“分类 = 文件夹”：{l}"
 
+#: src/settings/MediaCards.tsx
+msgid "Folder to share"
+msgstr "要共享的文件夹"
+
 #: src/components/ServerFolders.tsx
 msgid "Folders and files in {here}"
 msgstr "{here} 中的文件夹和文件"
@@ -6038,6 +6049,10 @@ msgstr "{here} 中的文件夹"
 #: src/settings/ServerSections.tsx
 msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
 msgstr "存放种子以外文件的文件夹，例如媒体文件夹。新种子会复用其中相同的文件。apitorrent 只读取它们，绝不会更改、移动或删除其中的文件。"
+
+#: src/settings/MediaCards.tsx
+msgid "Folders shared from {space}"
+msgstr "从 {space} 共享的文件夹"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
@@ -6094,6 +6109,10 @@ msgstr "例如：10.2.0.1"
 #: src/settings/ServerSections.tsx
 msgid "For example: tv, anime"
 msgstr "例如：tv, anime"
+
+#: src/settings/MediaCards.tsx
+msgid "For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them."
+msgstr "用于服务器上不属于任何种子的影片、音乐和图片。这些文件夹中属于某个种子的文件，只有在该种子已共享时才会共享。apitorrent 只读取这些文件夹，绝不会更改或删除其中的文件。"
 
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
@@ -7773,6 +7792,10 @@ msgstr "正在查找更改… 目前 {files, plural, other {# 个文件}}。"
 msgid "Looking for files…"
 msgstr "正在查找文件…"
 
+#: src/settings/media.ts
+msgid "Looking for films, music, and pictures…"
+msgstr "正在查找影片、音乐和图片…"
+
 #: src/components/CrossSeedDialog.tsx
 msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
 msgstr "在索引站上查找相同的文件。如果某个种子的文件已全部存在，则会添加、校验并做种，无需下载。已有文件只会被链接，绝不会被更改。"
@@ -8554,6 +8577,10 @@ msgstr "没有找到不属于任何种子的文件。"
 #: src/components/library.ts
 msgid "No files."
 msgstr "没有文件。"
+
+#: src/settings/media.ts
+msgid "No films, music, or pictures found"
+msgstr "未找到影片、音乐或图片"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "No folder chosen yet"
@@ -11926,6 +11953,10 @@ msgstr "由所有空间共享；由服务器管理员管理。"
 #: src/settings/ServerSections.tsx
 msgid "Shared by the group's torrents"
 msgstr "由分组内的种子共享"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared folders"
+msgstr "共享文件夹"
 
 #: src/settings/MediaCards.tsx
 msgid "Shared from {space}"

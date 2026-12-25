@@ -1,26 +1,27 @@
-// Sharing films, music, and pictures: which torrents' media is shared, whether TVs find it
+// Sharing films, music, and pictures: which torrents' and folders' media is shared, whether TVs find it
 // (DLNA), the other apitorrent servers whose shared media TVs see here too, and the copies of
 // what plays from those.
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { said } from "../i18n/said";
 import { mediaApi } from "../api/client";
 import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
+import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaStatus } from "../api/generated/MediaStatus";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { ServerFolderField } from "../components/ServerFolders";
+import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
 import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { GIB, TV_PORT, cacheLines, sharesOf, tvLines, withShares, type Shares } from "./media";
+import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvLines, withFolder, withShares, type Shares } from "./media";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -58,6 +59,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         spaces={spaces}
         interfaces={overview?.interfaces ?? null}
         status={status?.tvs ?? null}
+        found={status?.folders ?? []}
         others={(status?.servers.length ?? 0) > 0}
         error={error}
         onChange={(media) => update({ media })}
@@ -94,6 +96,7 @@ export function MediaView({
   spaces,
   interfaces,
   status,
+  found,
   others,
   error,
   onChange,
@@ -104,27 +107,38 @@ export function MediaView({
   /** The server's interfaces; null while they aren't known. */
   interfaces: readonly NetworkInterface[] | null;
   status: TvStatus | null;
+  /** What is in the shared folders. */
+  found: readonly MediaFolderStatus[];
   /** There are other servers whose media TVs see here. */
   others: boolean;
   error: string | null;
   onChange: (v: MediaSettings) => void;
 }) {
-  const { shared, tvs } = value;
+  const { shared, folders, tvs } = value;
   const setTvs = (patch: Partial<TvSettings>) => onChange({ ...value, tvs: { ...tvs, ...patch } });
   const lines = status && saved.tvs.enabled ? tvLines(status, saved.tvs.interface) : [];
   return (
     <SettingCard
       title={t`Shared media`}
-      description={t`Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers.`}
+      description={t`Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers.`}
     >
       {spaces.map((s) => (
-        <SpaceShares
-          key={s.id}
-          space={s}
-          only={spaces.length === 1}
-          {...sharesOf(shared, s.id)}
-          onChange={(now) => onChange({ ...value, shared: withShares(shared, s.id, now) })}
-        />
+        <Fragment key={s.id}>
+          <SpaceShares
+            space={s}
+            only={spaces.length === 1}
+            {...sharesOf(shared, s.id)}
+            onChange={(now) => onChange({ ...value, shared: withShares(shared, s.id, now) })}
+          />
+          <SpaceFolders
+            space={s}
+            only={spaces.length === 1}
+            paths={folders.filter((f) => f.space === s.id).map((f) => f.path)}
+            found={found}
+            onAdd={(path) => onChange({ ...value, folders: withFolder(folders, s.id, path) })}
+            onRemove={(path) => onChange({ ...value, folders: folders.filter((f) => f.space !== s.id || f.path !== path) })}
+          />
+        </Fragment>
       ))}
       <ToggleRow
         label={t`Media server for TVs (DLNA)`}
@@ -156,7 +170,7 @@ export function MediaView({
         >
           <AmountInput id="s-tv-port" value={tvs.port} max={65535} placeholder={String(TV_PORT)} onChange={(port) => setTvs({ port })} />
         </SettingRow>
-        {shared.length === 0 && !others && (
+        {shared.length === 0 && folders.length === 0 && !others && (
           <Note>
             <Trans>Nothing is shared yet, so TVs see an empty server.</Trans>
           </Note>
@@ -236,6 +250,62 @@ function SpaceShares({
             />
           </SettingRow>
         </div>
+      )}
+    </>
+  );
+}
+
+/** Folders on the server that a space shares, for files that belong to no torrent. */
+function SpaceFolders({
+  space,
+  only,
+  paths,
+  found,
+  onAdd,
+  onRemove,
+}: {
+  space: SpaceName;
+  only: boolean;
+  paths: string[];
+  found: readonly MediaFolderStatus[];
+  onAdd: (path: string) => void;
+  onRemove: (path: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <>
+      <SettingRow
+        label={only ? t`Shared folders` : t`Folders shared from ${{ space: space.name }}`}
+        description={t`For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them.`}
+      >
+        <button type="button" onClick={() => setPicking(true)}>
+          <Trans>Add a folder…</Trans>
+        </button>
+      </SettingRow>
+      {paths.length > 0 && (
+        <div className="s-nested">
+          {paths.map((path) => {
+            const line = folderLine(path, found);
+            return (
+              <SettingRow key={path} label={path} description={line && <span className={line.problem ? "error-text" : undefined}>{said(line.text)}</span>}>
+                <button type="button" aria-label={t`Remove ${{ name: path }}`} onClick={() => onRemove(path)}>
+                  <Trans>Remove</Trans>
+                </button>
+              </SettingRow>
+            );
+          })}
+        </div>
+      )}
+      {picking && (
+        <ServerFolderPicker
+          title={t`Folder to share`}
+          start={paths.at(-1)}
+          onPick={(path) => {
+            onAdd(path);
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
       )}
     </>
   );

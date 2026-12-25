@@ -262,18 +262,18 @@ pub(crate) async fn shared_content(
         let file = s.core.media_file(view, &id).await?;
         Ok::<_, MediaError>((entry, file))
     };
-    let (entry, (key, index)) = match found.await {
+    let (entry, place) = match found.await {
         Ok(f) => f,
         Err(e) => return failed(&e),
     };
     let ending = entry.ending.unwrap_or_default();
-    let file = match s.core.open(&key, index, None).await {
+    let file = match s.core.open_media(&place).await {
         Ok(f) => f,
         Err(e) => return refusal(&e),
     };
     let user = ctx.principal.as_ref().map_or("", |p| &p.user.id);
     let answer = Outgoing {
-        file: Source::Torrent(file),
+        file: Source::Media(file),
         tag: format!("\"{id}\""),
         content_type: media_type(&ending).map_or("application/octet-stream", |t| t.mime),
         started,

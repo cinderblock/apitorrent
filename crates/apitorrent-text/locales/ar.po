@@ -511,6 +511,10 @@ msgstr "يجب أن يكون عدد الاتصالات بالخادم من 1 إ�
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "يجب أن يكون عدد أحرف اسم الخادم من 1 إلى {most}، وأن تكون كلها قابلة للطباعة"
 
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "a shared folder must be a full path on the server: \"{path}\""
+msgstr "يجب أن يكون المجلد المشترك مسارًا كاملًا على الخادم: «{path}»"
+
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "a size must be at least a byte"
 msgstr "يجب ألا يقل الحجم عن بايت واحد"
@@ -834,6 +838,10 @@ msgstr "الحد الأقصى لعدد القنوات هو {most}"
 #: crates/apitorrent-types/src/filters.rs
 msgid "at most {most} characters each"
 msgstr "الحد الأقصى لعدد أحرف كل منها هو {most}"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "at most {most} folders can be shared"
+msgstr "الحد الأقصى لعدد المجلدات المشتركة هو {most}"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "at most {most} in one condition"
@@ -4999,6 +5007,7 @@ msgstr "تراجع تنقيح الخلاصة ({revision} بعد {before})؛ رُ
 msgid "the feed's signature doesn't verify"
 msgstr "تعذّر التحقق من توقيع الخلاصة"
 
+#: crates/apitorrent-core/src/media/folders.rs
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "the file can't be read"
 msgstr "تتعذّر قراءة الملف"

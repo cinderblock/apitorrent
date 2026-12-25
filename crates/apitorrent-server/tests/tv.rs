@@ -13,7 +13,9 @@ use axum::http::StatusCode;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
-use apitorrent_types::media::{MediaKind, MediaPage, MediaSettings, MediaShare, TvState};
+use apitorrent_types::media::{
+    MediaFolder, MediaKind, MediaPage, MediaSettings, MediaShare, TvState,
+};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 
 use common::files::*;
@@ -494,19 +496,125 @@ async fn the_media_of_another_server() {
     tv.stop().await;
 }
 
+/// Films on the disk that belong to no torrent, next to one that does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_folder_is_shared() {
+    let (s, _) = Server::with(&films()).await;
+    let folder = s.root.path().join("downloads");
+    let film = data(200_000, 9);
+    for (path, bytes) in [
+        ("more/Alps.2020.1080p/alps.mkv", &film[..]),
+        ("more/Lake.2019.1080p/lake.mkv", b"lake"),
+        ("more/notes.txt", b"secret"),
+    ] {
+        let at = folder.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    let shared = |space| MediaFolder {
+        path: folder.to_str().unwrap().to_owned(),
+        space,
+    };
+    let mut media = s.core.settings().media;
+    media.folders = vec![shared(DEFAULT_SPACE)];
+    set(&s.core, media.clone()).await;
+    let tv = Tv::start(&s.core, Vec::new()).await;
+
+    // The torrent's own film isn't in it: the torrents aren't shared.
+    let top = tv.browse("0").await;
+    let movies = tv.browse(crate::folder(&top, "Movies")).await;
+    assert!(
+        movies.contains("<dc:title>Alps (2020)</dc:title>"),
+        "{movies}"
+    );
+    assert!(movies.contains("<dc:title>Lake (2019)</dc:title>"));
+    assert_eq!(movies.matches("<dc:title>").count(), 2, "{movies}");
+    let below = tv.browse(crate::folder(&top, "downloads")).await;
+    assert!(below.contains("<dc:title>more</dc:title>"), "{below}");
+    assert!(!below.contains("pack"), "{below}");
+    let more = tv.browse(attribute(&below, "id", 0)).await;
+    assert!(more.contains("Alps 2020 1080p"), "{more}");
+    let root = s.root.path().to_str().unwrap();
+    assert!(!format!("{top}{movies}{below}{more}").contains(root));
+
+    // It plays, whole and in part.
+    let path = paths(&movies)[0].clone();
+    assert!(tv.get(&path).await.body == film);
+    let part = format!(
+        "GET {path} HTTP/1.1\r\nHost: {}\r\nRange: bytes=199000-\r\n",
+        tv.at
+    );
+    let r = tv.ask(&part, "").await;
+    assert_eq!(r.status, 206);
+    assert!(r.body == film[199_000..]);
+    let status = s.core.media_status().await.unwrap().folders;
+    assert_eq!((status.len(), &status[0].problem), (1, &None));
+    // The two films, and the torrent's film and picture.
+    assert_eq!(status[0].files, Some(4));
+
+    // With the torrents shared too, each film is there once.
+    media = s.core.settings().media;
+    media.shared = everything();
+    set(&s.core, media.clone()).await;
+    let named = |text: &str| format!(r#"dc:title contains "{text}""#);
+    assert_eq!(tv.find("0", &named("alps"), 0).await.1, "1");
+    assert_eq!(tv.find("0", &named("tom and jerry"), 0).await.1, "1");
+
+    // Gone from the disk, and then no longer shared.
+    std::fs::remove_file(folder.join("more/Lake.2019.1080p/lake.mkv")).unwrap();
+    let lake = paths(&movies)[1].clone();
+    assert_eq!(tv.get(&lake).await.status, 404);
+    media.folders.clear();
+    set(&s.core, media.clone()).await;
+    assert_eq!(tv.get(&path).await.status, 404);
+
+    // One that isn't there says so, and the rest goes on.
+    let mut missing = shared(DEFAULT_SPACE);
+    missing.path.push_str("-none");
+    media.folders = vec![missing];
+    set(&s.core, media.clone()).await;
+    assert!(tv.browse("0").await.contains("<dc:title>Movies</dc:title>"));
+    let status = s.core.media_status().await.unwrap().folders;
+    assert!(status[0].problem.is_some() && status[0].files.is_none());
+
+    // Not by a path that could be anywhere, nor for a space that isn't there.
+    for bad in [
+        MediaFolder {
+            path: "films".into(),
+            space: DEFAULT_SPACE,
+        },
+        MediaFolder {
+            path: folder.join("..").to_str().unwrap().to_owned(),
+            space: DEFAULT_SPACE,
+        },
+        shared(99),
+    ] {
+        let mut settings = s.core.settings();
+        settings.media.folders = vec![bad.clone()];
+        assert!(s.core.set_settings(settings).await.is_err(), "{bad:?}");
+    }
+    tv.stop().await;
+}
+
 /// A deleted space's number goes to the next one, which chose to share nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_deleted_space_shares_nothing() {
     let s = Server::new().await;
     let (space, _) = s.space("films").await;
     let shared = vec![MediaShare { space, label: None }];
+    let folders = vec![MediaFolder {
+        path: s.root.path().to_str().unwrap().to_owned(),
+        space,
+    }];
     let media = MediaSettings {
         shared,
+        folders,
         ..MediaSettings::default()
     };
     set(&s.core, media.clone()).await;
     s.core.delete_space(space).await.unwrap();
-    assert!(s.core.settings().media.shared.is_empty());
+    let now = s.core.settings().media;
+    assert!(now.shared.is_empty() && now.folders.is_empty());
     let mut settings = s.core.settings();
     settings.media = media;
     assert!(s.core.set_settings(settings).await.is_err());

@@ -7,12 +7,12 @@ import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { GIB, cacheLines, mediaProblem, sharesOf, trimMedia, tvLines, withShares } from "./media";
+import { GIB, cacheLines, folderLine, mediaProblem, sharesOf, trimMedia, tvLines, withFolder, withShares } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
-const OFF: MediaSettings = { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: NO_COPIES };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], tvs: { enabled: true, interface: "eth0", port: 8743, name: "Attic" }, cache: NO_COPIES };
+const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: NO_COPIES };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", port: 8743, name: "Attic" }, cache: NO_COPIES };
 const status = (patch: Partial<TvStatus> = {}): TvStatus => ({ state: "on", address: "192.0.2.7:8743", public: false, problem: null, playing: 0, ...patch });
 const eth = (name: string, addresses: string[], up = true): NetworkInterface => ({ name, up, addresses });
 
@@ -47,10 +47,62 @@ describe("what is shared", () => {
   });
 });
 
+describe("shared folders", () => {
+  const folders = [
+    { path: "/srv/films", space: 1 },
+    { path: "/srv/music", space: 2 },
+  ];
+
+  test("each is shared once from a space", () => {
+    expect(withFolder(folders, 1, "/srv/films")).toEqual(folders);
+    expect(withFolder(folders, 2, "/srv/films")).toEqual([...folders, { path: "/srv/films", space: 2 }]);
+  });
+
+  test("say what is in them, or why not", () => {
+    const status = [
+      { path: "/srv/films", files: 2, problem: null },
+      { path: "/srv/music", files: null, problem: "it isn't there" },
+      { path: "/srv/new", files: null, problem: null },
+    ];
+    expect(folderLine("/srv/films", status)).toMatchObject({ problem: false });
+    expect(folderLine("/srv/films", status)!.text).toStartWith("2 films, songs, and pictures found");
+    expect(folderLine("/srv/music", status)).toMatchObject({ problem: true });
+    expect(folderLine("/srv/music", status)!.text).toContain("it isn't there");
+    expect(folderLine("/srv/new", status)).toMatchObject({ problem: false });
+    // Not saved yet.
+    expect(folderLine("/srv/other", status)).toBeNull();
+  });
+
+  test("are listed with their space", () => {
+    const html = renderToStaticMarkup(
+      <MediaView
+        value={{ ...ON, shared: [], folders }}
+        saved={ON}
+        spaces={[
+          { id: 1, name: "Home" },
+          { id: 2, name: "Band" },
+        ]}
+        interfaces={[]}
+        status={null}
+        found={[{ path: "/srv/films", files: 2, problem: null }]}
+        others={false}
+        error={null}
+        onChange={() => {}}
+      />,
+    );
+    const [home, band] = html.split("Folders shared from Band");
+    expect(home).toContain("Remove /srv/films");
+    expect(home).toContain("2 films, songs, and pictures");
+    expect(home).not.toContain("/srv/music");
+    expect(band).toContain("Remove /srv/music");
+    expect(html).not.toContain("Nothing is shared yet");
+  });
+});
+
 describe("the media server for TVs", () => {
   const render = (value: MediaSettings, s: TvStatus | null, interfaces: NetworkInterface[] = []) =>
     renderToStaticMarkup(
-      <MediaView value={value} saved={value} spaces={[{ id: 1, name: "Home" }]} interfaces={interfaces} status={s} others={false} error={null} onChange={() => {}} />,
+      <MediaView value={value} saved={value} spaces={[{ id: 1, name: "Home" }]} interfaces={interfaces} status={s} found={[]} others={false} error={null} onChange={() => {}} />,
     );
 
   test("asks nothing more until it is on, and then says who can see it", () => {

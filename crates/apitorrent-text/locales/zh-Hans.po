@@ -511,6 +511,10 @@ msgstr "每个服务器可以有 1 到 {most} 个连接"
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "服务器名称必须为 1 到 {most} 个可打印字符"
 
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "a shared folder must be a full path on the server: \"{path}\""
+msgstr "共享文件夹必须是服务器上的完整路径：“{path}”"
+
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "a size must be at least a byte"
 msgstr "大小至少为 1 字节"
@@ -834,6 +838,10 @@ msgstr "最多 {most} 个频道"
 #: crates/apitorrent-types/src/filters.rs
 msgid "at most {most} characters each"
 msgstr "每个最多 {most} 个字符"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "at most {most} folders can be shared"
+msgstr "最多可共享 {most} 个文件夹"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "at most {most} in one condition"
@@ -4999,6 +5007,7 @@ msgstr "订阅源的修订版倒退（{before} 之后出现 {revision}）；已�
 msgid "the feed's signature doesn't verify"
 msgstr "订阅源的签名未通过验证"
 
+#: crates/apitorrent-core/src/media/folders.rs
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "the file can't be read"
 msgstr "无法读取文件"

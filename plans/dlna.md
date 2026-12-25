@@ -54,6 +54,13 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - In a share's folder, torrents with one file and with several are sorted together, and names are
   shown with spaces for dots.
 
+- A file in a shared folder that belongs to a torrent, of any space, is left to that torrent: it knows
+  whether it is finished, and whether its space shares it. So nothing is there twice, and sharing a
+  folder can't show another space's downloads.
+- Which files on disk belong together is guessed from the folders' names (`media::folders::releases`):
+  `Films/` holds several releases, `Film.2020.1080p/` is one, and `Season 1`, `CD2`, or `Subs` make the
+  folder around them one.
+
 ## Parts
 
 - `crates/apitorrent-dlna`: the protocol, without I/O: SSDP, descriptions, SOAP, DIDL-Lite, search.
@@ -83,15 +90,16 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   of a real library of 660 torrents: built in 0.24 s, and a search takes 0.04 s, both in a debug build
 - [x] A single other server's folders are at the top, without a folder named after it (the user,
   2026-12-25: "I don't like the seed box folder"). The server at home needs an update for it
+- [x] Shared folders (the user, 2026-12-25: "you can share it all"), for films on the server that belong
+  to no torrent. Read-only, no links followed, one list for each space
+- [ ] Shared folders on the user's own servers, once they have the update: turn it on for the finished
+  downloads only, and check on the TV that the older films are there and the other space's aren't
 - [ ] Searching on the user's own player, once both servers have it
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
 
 ## Open questions
 
-- Share a folder on the server too, not only torrents? Many films there belong to no torrent in
-  apitorrent (see the first finding). Asked 2026-12-25; the user first chose to import what
-  Deluge had. Recommended: yes, read-only.
 - Folders such as Recently Added and By Year, and sorting for players that ask for it? Lists always go
   out from A to Z now, and players may sort them again. Asked 2026-12-25. Recommended: the folders
   first, since they work on any player.

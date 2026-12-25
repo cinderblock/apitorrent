@@ -72,8 +72,11 @@ impl Tv {
             port,
             name: "Den & <TV>".into(),
         };
-        let cache = core.settings().media.cache;
-        let media = MediaSettings { shared, tvs, cache };
+        let media = MediaSettings {
+            shared,
+            tvs,
+            ..core.settings().media
+        };
         set(core, media).await;
         let (stop, stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), async move {

@@ -1396,16 +1396,24 @@ next to a film are included, for TVs that support them.
 
 It is off until a server admin turns it on in Settings → Media:
 
-1. Choose what to share: everything in a [space](#spaces), or only some labels. At first, nothing is
-   shared.
+1. Choose what to share: everything in a [space](#spaces) or only some labels, plus any folders on the
+   server. At first, nothing is shared.
 2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
 At the top, **Movies** lists films by title and year, and **Shows** groups episodes by show and season.
 Both sort from file and torrent names only, with no internet lookup, so a video not named like an
 episode goes in **Movies**. Below them, each space or label you share is a folder with everything,
-torrent by torrent, including music and pictures. If your player has search, it looks through this
-server and any other apitorrent servers shown here, ignoring dots, dashes, and accents.
+torrent by torrent, including music and pictures. Any folders you share on the server appear there too.
+If your player has search, it looks through this server and any other apitorrent servers shown here,
+ignoring dots, dashes, and accents.
+
+**Files that aren't in a torrent.** Share a folder on the server to add films, music, and pictures that
+don't belong to any torrent, such as older downloads. Films go in **Movies** and **Shows** with the rest,
+and new files show up within a few minutes. apitorrent only reads the folder, and never changes anything
+in it. A file that belongs to one of your torrents is shared only if that torrent is, so nothing is
+listed twice and unshared torrents stay private. Hidden files, symbolic links, and other file types are
+left out.
 
 **DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
 choose one you trust. Only devices on that network can connect. They see the names of your torrents

@@ -132,6 +132,11 @@ msgstr "{0, plural, one {# файл, {size}} few {# файла, {size}} many {# 
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
 
+#. placeholder {0}: s.files
+#: src/settings/media.ts
+msgid "{0, plural, one {# film, song, or picture found, including any that belong to torrents} other {# films, songs, and pictures found, including any that belong to torrents}}"
+msgstr "{0, plural, one {Найден # фильм, песня или изображение, включая файлы торрентов} few {Найдено # фильма, песни и изображения, включая файлы торрентов} many {Найдено # фильмов, песен и изображений, включая файлы торрентов} other {Найдено # фильма, песни и изображения, включая файлы торрентов}}"
+
 #. placeholder {0}: s.reclaimableFiles
 #: src/components/library.ts
 msgid "{0, plural, one {# identical copy} other {# identical copies}}"
@@ -2377,6 +2382,7 @@ msgid "Add a copy"
 msgstr "Добавить копию"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/MediaCards.tsx
 msgid "Add a folder…"
 msgstr "Добавить папку…"
 
@@ -3533,6 +3539,7 @@ msgstr "нет связи с сервером"
 msgid "Can't read this disk: {error}"
 msgstr "Не удаётся прочитать этот диск: {error}"
 
+#: src/settings/media.ts
 #: src/settings/WatchFoldersCard.tsx
 msgid "Can't read this folder: {problem}"
 msgstr "Не удаётся прочитать эту папку: {problem}"
@@ -5831,8 +5838,8 @@ msgid "Filled area"
 msgstr "Заливка"
 
 #: src/settings/MediaCards.tsx
-msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
-msgstr "Фильмы, музыка и изображения из ваших торрентов — для телевизоров, консолей и плееров в вашей сети и для других ваших серверов apitorrent."
+msgid "Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "Фильмы, музыка и изображения из ваших торрентов и папок — для телевизоров, консолей и плееров в вашей сети и для других ваших серверов apitorrent."
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -6023,6 +6030,10 @@ msgstr "путь к папке"
 msgid "Folder rules are \"label = folder\": {l}"
 msgstr "Правила папок записываются как «метка = папка»: {l}"
 
+#: src/settings/MediaCards.tsx
+msgid "Folder to share"
+msgstr "Папка для общего доступа"
+
 #: src/components/ServerFolders.tsx
 msgid "Folders and files in {here}"
 msgstr "Папки и файлы в {here}"
@@ -6038,6 +6049,10 @@ msgstr "Папки в {here}"
 #: src/settings/ServerSections.tsx
 msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
 msgstr "Папки с файлами вне торрентов, например медиатека. Новые торренты используют подходящие файлы из них. apitorrent только читает эти папки: он никогда не меняет, не перемещает и не удаляет файлы в них."
+
+#: src/settings/MediaCards.tsx
+msgid "Folders shared from {space}"
+msgstr "Общие папки из пространства «{space}»"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
@@ -6094,6 +6109,10 @@ msgstr "Например: 10.2.0.1"
 #: src/settings/ServerSections.tsx
 msgid "For example: tv, anime"
 msgstr "Например: tv, anime"
+
+#: src/settings/MediaCards.tsx
+msgid "For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them."
+msgstr "Для фильмов, музыки и изображений на сервере, которые не входят ни в один торрент. К файлам в этих папках, которые принадлежат торренту, доступ открыт, только если он открыт к самому торренту. apitorrent только читает эти папки и никогда не изменяет и не удаляет файлы в них."
 
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
@@ -7773,6 +7792,10 @@ msgstr "Поиск изменений… Пока {files, plural, one {# фай�
 msgid "Looking for files…"
 msgstr "Поиск файлов…"
 
+#: src/settings/media.ts
+msgid "Looking for films, music, and pictures…"
+msgstr "Поиск фильмов, музыки и изображений…"
+
 #: src/components/CrossSeedDialog.tsx
 msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
 msgstr "Ищет те же файлы на ваших индексаторах. Торрент, все файлы которого уже здесь, добавляется, проверяется и раздаётся без скачивания. На имеющиеся файлы только создаются ссылки, сами они никогда не меняются."
@@ -8554,6 +8577,10 @@ msgstr "Файлов без торрента не найдено."
 #: src/components/library.ts
 msgid "No files."
 msgstr "Нет файлов."
+
+#: src/settings/media.ts
+msgid "No films, music, or pictures found"
+msgstr "Фильмы, музыка и изображения не найдены"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "No folder chosen yet"
@@ -11926,6 +11953,10 @@ msgstr "Общий для всех пространств; им управляе
 #: src/settings/ServerSections.tsx
 msgid "Shared by the group's torrents"
 msgstr "Общее для торрентов группы"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared folders"
+msgstr "Общие папки"
 
 #: src/settings/MediaCards.tsx
 msgid "Shared from {space}"

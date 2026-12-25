@@ -23,7 +23,8 @@ entries: number | null,
  */
 ending: string | null, size: number | null, 
 /**
- * When its torrent was added.
+ * When its torrent was added, or the file in a shared folder last changed. In ms since the
+ * Unix epoch.
  */
 addedAt: number | null, 
 /**

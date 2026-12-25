@@ -27,8 +27,7 @@ use apitorrent_auth::{Auth, Principal};
 use apitorrent_core::content::{CantRead, ContentError, Open};
 use apitorrent_core::in_use::{InUse, Use};
 use apitorrent_core::inside::Which;
-use apitorrent_core::media::Cached;
-use apitorrent_core::media::View;
+use apitorrent_core::media::{Cached, OpenMedia, View};
 use apitorrent_core::{Core, Key};
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::unpack::{ArchiveContents, SetArchiveFilesRequest};
@@ -459,6 +458,7 @@ pub(crate) async fn send_file(
 /// What a file is read from.
 pub(crate) enum Source {
     Torrent(Open),
+    Media(OpenMedia),
     /// The copy of one on another server.
     Copy(Cached),
 }
@@ -467,6 +467,7 @@ impl Source {
     fn length(&self) -> u64 {
         match self {
             Self::Torrent(f) => f.length(),
+            Self::Media(f) => f.length(),
             Self::Copy(f) => f.length(),
         }
     }
@@ -474,6 +475,7 @@ impl Source {
     async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, ContentError> {
         match self {
             Self::Torrent(f) => f.read(from, len).await,
+            Self::Media(f) => f.read(from, len).await,
             Self::Copy(f) => f.read(from, len).await,
         }
     }

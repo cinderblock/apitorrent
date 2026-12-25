@@ -132,6 +132,11 @@ msgstr "{0, plural, one {# fichier, {size}} many {# de fichiers, {size}} other {
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# fichier} many {# de fichiers} other {# fichiers}}"
 
+#. placeholder {0}: s.files
+#: src/settings/media.ts
+msgid "{0, plural, one {# film, song, or picture found, including any that belong to torrents} other {# films, songs, and pictures found, including any that belong to torrents}}"
+msgstr "{0, plural, one {# film, morceau ou image trouvé, y compris dans des torrents} many {# films, morceaux et images trouvés, y compris dans des torrents} other {# films, morceaux et images trouvés, y compris dans des torrents}}"
+
 #. placeholder {0}: s.reclaimableFiles
 #: src/components/library.ts
 msgid "{0, plural, one {# identical copy} other {# identical copies}}"
@@ -2377,6 +2382,7 @@ msgid "Add a copy"
 msgstr "Ajouter une copie"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/MediaCards.tsx
 msgid "Add a folder…"
 msgstr "Ajouter un dossier…"
 
@@ -3533,6 +3539,7 @@ msgstr "serveur injoignable"
 msgid "Can't read this disk: {error}"
 msgstr "Impossible de lire ce disque : {error}"
 
+#: src/settings/media.ts
 #: src/settings/WatchFoldersCard.tsx
 msgid "Can't read this folder: {problem}"
 msgstr "Impossible de lire ce dossier : {problem}"
@@ -5831,8 +5838,8 @@ msgid "Filled area"
 msgstr "Zone remplie"
 
 #: src/settings/MediaCards.tsx
-msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
-msgstr "Films, musique et images de vos torrents, pour les téléviseurs, les consoles et les lecteurs de votre réseau, et pour vos autres serveurs apitorrent."
+msgid "Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "Films, musique et images de vos torrents et dossiers, pour les téléviseurs, les consoles et les lecteurs de votre réseau, et pour vos autres serveurs apitorrent."
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -6023,6 +6030,10 @@ msgstr "chemin du dossier"
 msgid "Folder rules are \"label = folder\": {l}"
 msgstr "Les règles de dossiers s’écrivent « étiquette = dossier » : {l}"
 
+#: src/settings/MediaCards.tsx
+msgid "Folder to share"
+msgstr "Dossier à partager"
+
 #: src/components/ServerFolders.tsx
 msgid "Folders and files in {here}"
 msgstr "Dossiers et fichiers dans {here}"
@@ -6038,6 +6049,10 @@ msgstr "Dossiers dans {here}"
 #: src/settings/ServerSections.tsx
 msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
 msgstr "Dossiers de fichiers hors torrents, comme un dossier multimédia. Les nouveaux torrents réutilisent les fichiers correspondants. apitorrent ne fait que les lire : il ne modifie, ne déplace et ne supprime jamais leurs fichiers."
+
+#: src/settings/MediaCards.tsx
+msgid "Folders shared from {space}"
+msgstr "Dossiers partagés depuis {space}"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
@@ -6094,6 +6109,10 @@ msgstr "Par exemple : 10.2.0.1"
 #: src/settings/ServerSections.tsx
 msgid "For example: tv, anime"
 msgstr "Par exemple : tv, anime"
+
+#: src/settings/MediaCards.tsx
+msgid "For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them."
+msgstr "Pour les films, la musique et les images du serveur qui ne sont dans aucun torrent. Les fichiers de ces dossiers qui appartiennent à un torrent ne sont partagés que si ce torrent l’est. apitorrent ne fait que lire ces dossiers, et n’y modifie ni n’y supprime jamais de fichiers."
 
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
@@ -7773,6 +7792,10 @@ msgstr "Recherche de changements… {files, plural, one {# fichier} many {# de
 msgid "Looking for files…"
 msgstr "Recherche de fichiers…"
 
+#: src/settings/media.ts
+msgid "Looking for films, music, and pictures…"
+msgstr "Recherche de films, de musique et d’images…"
+
 #: src/components/CrossSeedDialog.tsx
 msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
 msgstr "Recherche les mêmes fichiers sur vos indexeurs. Un torrent dont tous les fichiers sont déjà ici est ajouté, vérifié et partagé sans rien télécharger. Vos fichiers sont seulement liés, jamais modifiés."
@@ -8554,6 +8577,10 @@ msgstr "Aucun fichier sans torrent n’a été trouvé."
 #: src/components/library.ts
 msgid "No files."
 msgstr "Aucun fichier."
+
+#: src/settings/media.ts
+msgid "No films, music, or pictures found"
+msgstr "Aucun film, musique ou image trouvé"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "No folder chosen yet"
@@ -11926,6 +11953,10 @@ msgstr "Partagé par tous les espaces ; un admin du serveur le gère."
 #: src/settings/ServerSections.tsx
 msgid "Shared by the group's torrents"
 msgstr "Communes à tous les torrents du groupe"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared folders"
+msgstr "Dossiers partagés"
 
 #: src/settings/MediaCards.tsx
 msgid "Shared from {space}"

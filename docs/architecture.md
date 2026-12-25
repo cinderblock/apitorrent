@@ -2092,6 +2092,13 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     of its own. Names are guessed at, so whatever is no episode counts as a film, and the shares' own
     folders still have everything. A search from the top finds such a film once, under a title that
     names its show.
+  - *Folders* (`media::folders`, `Settings.media.folders`) add what is on the disk and in no torrent.
+    A folder is looked through in the background, at most once a minute, and only while someone asks;
+    the first question waits four seconds for it. Files at the path of any torrent's file, in any
+    space, are left out: only the torrent knows whether it is finished and shared. `releases` groups
+    the rest as torrents would have them, by the folders' names, so the library sorts them the same
+    way. Links aren't followed, and a file is opened only if its path still has none in it. The id of
+    such a file is made from its path, size, and time, so changed content has another id.
   - *Search* compares titles as `criteria::plain` has them: without case, accents, and punctuation.
 - **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4

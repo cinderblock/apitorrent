@@ -10,6 +10,7 @@ mod names;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::PathBuf;
 
 use apitorrent_dlna::criteria::{Candidate, plain};
 use apitorrent_dlna::{Criteria, Kind, media_type};
@@ -20,6 +21,7 @@ use aws_lc_rs::hmac;
 use crate::Key;
 use crate::automation::version::{Chunk, natural};
 use library::Video;
+pub(super) use names::parse;
 use names::readable;
 
 /// The id of the top folder.
@@ -31,18 +33,39 @@ const MOST_SUBTITLES: usize = 8;
 #[derive(Debug, Clone)]
 pub(super) struct ShareIn {
     pub space: SpaceId,
-    pub label: Option<String>,
+    pub what: Shared,
     pub title: String,
     /// What its space is called.
     pub space_name: String,
 }
 
-/// A torrent in a share, with the files of it that can be had.
+/// What a share shares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Shared {
+    /// A space's torrents: all, or those with a label.
+    Torrents(Option<String>),
+    /// A folder on disk, by its path.
+    Folder(String),
+}
+
+/// Where a shared file is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Place {
+    /// In a torrent, by its number there.
+    Torrent(Key, usize),
+    Disk(PathBuf),
+}
+
+/// A torrent in a share, with the files of it that can be had. Or files on disk that belong
+/// together as a torrent's do.
 #[derive(Debug, Clone)]
 pub(super) struct TorrentIn {
     /// Its share's place in the list.
     pub share: usize,
-    pub key: Key,
+    /// The folders it is in, below the share's.
+    pub within: Vec<String>,
+    /// What tells it from the others in its space.
+    pub id: String,
     pub name: String,
     pub added_at: i64,
     pub files: Vec<FileIn>,
@@ -50,7 +73,10 @@ pub(super) struct TorrentIn {
 
 #[derive(Debug, Clone)]
 pub(super) struct FileIn {
-    pub index: usize,
+    pub place: Place,
+    /// What tells it from the torrent's others. On disk it names the path, so the id has only a
+    /// hash of it.
+    pub number: String,
     /// Its folders and its name, as shown.
     pub path: Vec<String>,
     pub length: u64,
@@ -79,8 +105,10 @@ enum What {
 
 #[derive(Debug, Clone)]
 struct File {
-    key: Key,
-    index: usize,
+    place: Place,
+    /// Its torrent, and what tells it from the others there.
+    torrent: String,
+    number: String,
     kind: Kind,
     ending: String,
     size: u64,
@@ -124,7 +152,8 @@ pub(super) fn media_name(name: &str) -> Option<(&str, String, Kind)> {
 
 /// A media file on its way into the index.
 struct Media {
-    index: usize,
+    place: Place,
+    number: String,
     folders: Vec<String>,
     stem: String,
     ending: String,
@@ -153,11 +182,12 @@ impl Index {
             .collect();
         let mut folders = Vec::with_capacity(shares.len());
         for s in shares {
-            let label = s
-                .label
-                .as_deref()
-                .map_or(String::new(), |l| format!("/{l}"));
-            let id = b.hash(&format!("share {}{label}", s.space), 4);
+            let id = match &s.what {
+                Shared::Torrents(None) => format!("share {}", s.space),
+                Shared::Torrents(Some(label)) => format!("share {}/{label}", s.space),
+                Shared::Folder(path) => format!("folder {} {path}", s.space),
+            };
+            let id = b.hash(&id, 4);
             let at = b.add(Node {
                 id,
                 parent: None,
@@ -171,9 +201,34 @@ impl Index {
             });
             folders.push(at);
         }
+        // The folders between a share and what is in it, with their contents.
+        let mut between: BTreeMap<(usize, Vec<String>), (usize, Vec<usize>)> = BTreeMap::new();
         for t in torrents {
             let share = t.share;
-            children[share].extend(b.torrent(folders[share], t));
+            let mut at = folders[share];
+            for n in 1..=t.within.len() {
+                let path = (share, t.within[..n].to_vec());
+                if let Some((there, _)) = between.get(&path) {
+                    at = *there;
+                    continue;
+                }
+                let new = b.between(folders[share], at, &t.within[..n]);
+                match between.get_mut(&(share, t.within[..n - 1].to_vec())) {
+                    Some((_, siblings)) => siblings.push(new),
+                    None => children[share].push(new),
+                }
+                between.insert(path, (new, Vec::new()));
+                at = new;
+            }
+            let within = (share, t.within.clone());
+            let node = b.torrent(at, t);
+            match between.get_mut(&within) {
+                Some((_, siblings)) => siblings.extend(node),
+                None => children[share].extend(node),
+            }
+        }
+        for (at, children) in between.into_values() {
+            b.fill_share(at, children);
         }
         for (share, children) in children.into_iter().enumerate() {
             b.fill_share(folders[share], children);
@@ -221,10 +276,10 @@ impl Index {
         self.node(view, id).map(|n| self.entry(n))
     }
 
-    /// The torrent and the number of a file.
-    pub(super) fn file(&self, view: View, id: &str) -> Option<(Key, usize)> {
+    /// Where a file is.
+    pub(super) fn file(&self, view: View, id: &str) -> Option<Place> {
         match &self.node(view, id)?.what {
-            What::File(f) => Some((f.key.clone(), f.index)),
+            What::File(f) => Some(f.place.clone()),
             What::Folder { .. } => None,
         }
     }
@@ -392,7 +447,25 @@ impl Builder {
         }
     }
 
-    /// Add a torrent to a share: as a file when it has one, else as a folder. `None` when there
+    /// Add a folder that is between a share and what is in it.
+    fn between(&mut self, share: usize, parent: usize, path: &[String]) -> usize {
+        let of = &self.index.nodes[share];
+        let hash = self.hash(&format!("between {}", path.join("/")), 8);
+        let node = Node {
+            id: format!("{}.b{hash}", of.id),
+            parent: Some(parent),
+            title: path.last().map_or_else(String::new, |n| readable(n)),
+            full: None,
+            alias: None,
+            space: of.space,
+            what: What::Folder {
+                children: Vec::new(),
+            },
+        };
+        self.add(node)
+    }
+
+    /// Add a torrent to a share, or to a folder in it: as a file when it has one, else as a folder. `None` when there
     /// is nothing to play in it.
     fn torrent(&mut self, share: usize, t: TorrentIn) -> Option<usize> {
         let mut media: Vec<Media> = Vec::new();
@@ -401,8 +474,13 @@ impl Builder {
                 continue;
             };
             if let Some((stem, ending, kind)) = media_name(&name) {
+                let number = match &f.place {
+                    Place::Torrent(..) => f.number,
+                    Place::Disk(_) => self.hash(&format!("file {}", f.number), 8),
+                };
                 media.push(Media {
-                    index: f.index,
+                    place: f.place,
+                    number,
                     folders: f.path,
                     stem: stem.to_owned(),
                     ending,
@@ -421,12 +499,12 @@ impl Builder {
             common = common.min(both.take_while(|(a, b)| a == b).count());
         }
         let of = &self.index.nodes[share];
-        let hash = self.hash(&format!("torrent {}", t.key.id), 16);
+        let hash = self.hash(&format!("torrent {}", t.id), 16);
         let mut one = One {
             id: format!("{}.{hash}", of.id),
             name: t.name.clone(),
             space: of.space,
-            key: t.key,
+            torrent: t.id,
             added_at: t.added_at,
             only_film: media.iter().filter(|m| m.kind == Kind::Video).count() == 1,
             subtitles: subtitles.into_iter().map(|m| (m, None)).collect(),
@@ -519,7 +597,7 @@ struct One {
     id: String,
     name: String,
     space: SpaceId,
-    key: Key,
+    torrent: String,
     added_at: i64,
     only_film: bool,
     /// With the node each has, once a film uses it.
@@ -529,15 +607,16 @@ struct One {
 impl One {
     fn node(&self, parent: usize, m: &Media, title: String, subtitles: Vec<usize>) -> Node {
         Node {
-            id: format!("{}.f{}", self.id, m.index),
+            id: format!("{}.f{}", self.id, m.number),
             parent: Some(parent),
             title,
             full: None,
             alias: None,
             space: self.space,
             what: What::File(File {
-                key: self.key.clone(),
-                index: m.index,
+                place: m.place.clone(),
+                torrent: self.torrent.clone(),
+                number: m.number.clone(),
                 kind: m.kind,
                 ending: m.ending.clone(),
                 size: m.length,
@@ -565,14 +644,16 @@ mod tests {
     fn torrent(share: usize, id: &str, name: &str, files: &[&str]) -> TorrentIn {
         TorrentIn {
             share,
-            key: Key::new(1, id),
+            within: Vec::new(),
+            id: id.to_owned(),
             name: name.to_owned(),
             added_at: 5,
             files: files
                 .iter()
                 .enumerate()
                 .map(|(index, p)| FileIn {
-                    index,
+                    place: Place::Torrent(Key::new(1, id), index),
+                    number: index.to_string(),
                     path: p.split('/').map(str::to_owned).collect(),
                     length: 100,
                 })
@@ -583,9 +664,17 @@ mod tests {
     fn share(space: SpaceId, label: Option<&str>) -> ShareIn {
         ShareIn {
             space,
-            label: label.map(str::to_owned),
+            what: Shared::Torrents(label.map(str::to_owned)),
             title: label.unwrap_or("Space").to_owned(),
             space_name: format!("Space {space}"),
+        }
+    }
+
+    /// The number of a file in its torrent.
+    fn number(i: &Index, id: &str) -> usize {
+        match i.file(View::All, id).unwrap() {
+            Place::Torrent(_, n) => n,
+            Place::Disk(p) => panic!("{p:?} is in no torrent"),
         }
     }
 
@@ -638,8 +727,8 @@ mod tests {
         // A file is no folder, and a folder no file.
         assert!(i.children(View::All, &films.entries[1].id, 0, 9).is_none());
         assert!(i.file(View::All, &films.entries[0].id).is_none());
-        let (key, index) = i.file(View::All, &films.entries[1].id).unwrap();
-        assert_eq!((key, index), (Key::new(1, "aa"), 0));
+        let file = i.file(View::All, &films.entries[1].id).unwrap();
+        assert_eq!(file, Place::Torrent(Key::new(1, "aa"), 0));
     }
 
     #[test]
@@ -704,7 +793,7 @@ mod tests {
         let show = all(&i, &top.entries[1].id);
         assert_eq!(titles(&show), ["E1", "E10"]);
         let of = |n: usize| {
-            let file = |s: &MediaSubtitle| i.file(View::All, &s.id).unwrap().1;
+            let file = |s: &MediaSubtitle| number(&i, &s.id);
             show.entries[n]
                 .subtitles
                 .iter()
@@ -808,7 +897,7 @@ mod tests {
             ]
         );
         let file = i.file(View::All, &season.entries[3].id).unwrap();
-        assert_eq!(file, (Key::new(1, "a"), 0));
+        assert_eq!(file, Place::Torrent(Key::new(1, "a"), 0));
         // The share still has all of it, with a season next to its episodes.
         let flat = titles(&at(&i, &["Space"])).join("|");
         let together = "The Alps S01 1080p|the alps S01E02 Up 2160p WEB-DL";
@@ -840,7 +929,7 @@ mod tests {
         let i = Index::build(b"secret", vec![share(1, None)], vec![film, disc]);
         let films = at(&i, &["Movies"]);
         assert_eq!(titles(&films), ["Alps (2020)", "Sea (2020)"]);
-        assert_eq!(i.file(View::All, &films.entries[1].id).unwrap().1, 1);
+        assert_eq!(number(&i, &films.entries[1].id), 1);
         let c = r#"dc:title contains "sample" and upnp:class derivedfrom "object.item""#;
         let c = Criteria::parse(c).unwrap();
         assert_eq!(i.search(View::All, ROOT, &c, 0, 9).unwrap().total, 1);

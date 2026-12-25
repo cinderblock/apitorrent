@@ -511,6 +511,10 @@ msgstr "un servidor puede tener entre 1 y {most} conexiones"
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "el nombre de un servidor debe tener de 1 a {most} caracteres imprimibles"
 
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "a shared folder must be a full path on the server: \"{path}\""
+msgstr "una carpeta compartida debe ser una ruta completa del servidor: “{path}”"
+
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "a size must be at least a byte"
 msgstr "un tamaño debe ser de al menos un byte"
@@ -834,6 +838,10 @@ msgstr "como máximo {most} canales"
 #: crates/apitorrent-types/src/filters.rs
 msgid "at most {most} characters each"
 msgstr "como máximo {most} caracteres cada uno"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "at most {most} folders can be shared"
+msgstr "se pueden compartir como máximo {most} carpetas"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "at most {most} in one condition"
@@ -4999,6 +5007,7 @@ msgstr "la revisión del feed retrocedió ({revision} después de {before}); se 
 msgid "the feed's signature doesn't verify"
 msgstr "la firma del feed no es válida"
 
+#: crates/apitorrent-core/src/media/folders.rs
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "the file can't be read"
 msgstr "no se puede leer el archivo"
