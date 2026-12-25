@@ -9,7 +9,6 @@
 //! show what was on the disk before, so it is never used, and [`Tails`] deals with the price of
 //! doing without it.
 
-use apitorrent_text::text;
 use std::collections::HashMap;
 use std::fs::{File, Metadata};
 use std::io;
@@ -161,7 +160,10 @@ fn refused(e: &io::Error) -> bool {
 /// The error of work that was told to stop.
 #[cfg(any(target_os = "linux", target_os = "android", windows))]
 fn told_to_stop() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, text!("stopped"))
+    io::Error::new(
+        io::ErrorKind::Interrupted,
+        apitorrent_text::text!("stopped"),
+    )
 }
 
 /// A step at a time, so that a file system that takes long over it can be stopped. Not glibc's
