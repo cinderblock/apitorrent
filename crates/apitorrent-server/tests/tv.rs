@@ -474,16 +474,20 @@ async fn the_media_of_another_server() {
         assert!(total == "1" && !none.contains("<item"));
     }
 
-    // It goes away: the rest is as quick as ever.
+    // It goes away.
     stop_seedbox.send(()).unwrap();
     drop(seedbox);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let started = Instant::now();
     // What was just listed is still good.
     assert!(tv.browse("0").await.contains("Movies"));
     // Anything else can't be had: its folder says which server is missing.
     let mut two = metadata;
     (two[0].1, two[1].1, two[4].1) = ("0", "BrowseDirectChildren", "2");
+    let top = unescaped(&tv.soap("Browse", &two).await.text());
+    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
+    // Whoever found that out waited for it: Windows takes two seconds to say that nothing listens
+    // at a port. From then on it is left alone, and the rest is as quick as ever.
+    let started = Instant::now();
     let top = unescaped(&tv.soap("Browse", &two).await.text());
     assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
     assert!(started.elapsed() < Duration::from_secs(1));
