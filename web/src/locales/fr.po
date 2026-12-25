@@ -715,7 +715,11 @@ msgid "{days, plural, one {# day ago} other {# days ago}}"
 msgstr "{days, plural, one {il y a # jour} many {il y a # de jours} other {il y a # jours}}"
 
 #: src/components/torrentSearchModel.ts
+msgid "{days, plural, one {# day} other {# days}}"
+msgstr "{days, plural, one {# jour} many {# de jours} other {# jours}}"
+
 #: src/rules/cleanup.ts
+msgctxt "after “for”"
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# jour} many {# de jours} other {# jours}}"
 

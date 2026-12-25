@@ -45,7 +45,7 @@ export function formatMinutes(minutes: number): string {
   const short = (n: number) => (Number.isInteger(n) ? n : Number(n.toFixed(1)));
   if (minutes < 60) return t`${minutes} min`;
   if (minutes < 48 * 60) return plural({ hours: short(minutes / 60) }, { one: "# hour", other: "# hours" });
-  return plural({ days: short(minutes / 60 / 24) }, { one: "# day", other: "# days" });
+  return t({ context: "after “for”", message: plural({ days: short(minutes / 60 / 24) }, { one: "# day", other: "# days" }) });
 }
 
 function formatRatio(ratio: number): string {

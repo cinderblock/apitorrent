@@ -17,7 +17,7 @@ names, paths, and addresses.
 | seeding | البذر | status: "يبذر" |
 | super-seeding | البذر الفائق | |
 | web seed | باذر ويب | |
-| leecher | منزِّل، منزِّلون | a peer still downloading |
+| leecher | مُنزِّل، مُنزِّلون | a peer still downloading |
 | peer | ند، أنداد | |
 | swarm | السرب | |
 | tracker | متتبع، متتبعات | |
@@ -39,7 +39,7 @@ names, paths, and addresses.
 | pause, paused | إيقاف مؤقت، متوقف مؤقتًا | |
 | resume | استئناف | |
 | stop, stopped | إيقاف، متوقف | |
-| download, upload | تنزيل، رفع | |
+| download, upload | تنزيل، رفع | status: "قيد التنزيل" |
 | rate, speed | معدل، سرعة | |
 | limit | حد، حدود | |
 | alternative speed limits | حدود السرعة البديلة | |

@@ -207,7 +207,7 @@ msgstr "{0, plural, zero {لا تورنتات} one {تورنت واحد} two {ت
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "{0, plural, one {<0>#</0> leecher} other {<1>#</1> leechers}}"
-msgstr "{0, plural, zero {<1>#</1> منزِّل} one {<0>#</0> منزِّل} two {<1>#</1> منزِّلان} few {<1>#</1> منزِّلين} many {<1>#</1> منزِّلًا} other {<1>#</1> منزِّل}}"
+msgstr "{0, plural, zero {<1>#</1> مُنزِّل} one {<0>#</0> مُنزِّل} two {<1>#</1> مُنزِّلان} few {<1>#</1> مُنزِّلين} many {<1>#</1> مُنزِّلًا} other {<1>#</1> مُنزِّل}}"
 
 #. placeholder {0}: t.maxPeers
 #: src/components/MultiDetailPane.tsx
@@ -656,7 +656,7 @@ msgstr "مساحة القرص منخفضة: {count}"
 
 #: src/components/memory.ts
 msgid "{count} more spaces"
-msgstr "{count} مساحات أخرى"
+msgstr "مساحات أخرى: {count}"
 
 #: src/components/BulkEdit.tsx
 msgid "{count} of {n}"
@@ -715,9 +715,13 @@ msgid "{days, plural, one {# day ago} other {# days ago}}"
 msgstr "{days, plural, zero {اليوم} one {قبل يوم واحد} two {قبل يومين} few {قبل # أيام} many {قبل # يومًا} other {قبل # يوم}}"
 
 #: src/components/torrentSearchModel.ts
-#: src/rules/cleanup.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, zero {0 يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}"
+
+#: src/rules/cleanup.ts
+msgctxt "after “for”"
+msgid "{days, plural, one {# day} other {# days}}"
+msgstr "{days, plural, zero {0 يوم} one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}"
 
 #: src/users/format.ts
 msgid "{days, plural, one {in # day} other {in # days}}"
@@ -725,7 +729,7 @@ msgstr "{days, plural, zero {خلال أقل من يوم} one {خلال يوم �
 
 #: src/components/SeedLimitsFields.tsx
 msgid "{days} days {hours} h"
-msgstr "{days} يوم و{hours} س"
+msgstr "{days} ي {hours} س"
 
 #: src/components/JobProgress.tsx
 msgid "{done} of {total}"
@@ -737,7 +741,7 @@ msgstr "{done} من {total} · "
 
 #: src/settings/RestoreBackup.tsx
 msgid "{done} of {total} torrents done"
-msgstr "اكتمل {done} من {total} من التورنتات"
+msgstr "التورنتات المكتملة: {done} من {total}"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these. They aren't announced to trackers again."
@@ -942,7 +946,7 @@ msgstr "اسم مستخدم {label}"
 
 #: src/components/StatusTips.tsx
 msgid "{leechers, plural, one {# leecher} other {# leechers}}"
-msgstr "{leechers, plural, zero {لا منزِّلين} one {منزِّل واحد} two {منزِّلان} few {# منزِّلين} many {# منزِّلًا} other {# منزِّل}}"
+msgstr "{leechers, plural, zero {لا مُنزِّلين} one {مُنزِّل واحد} two {مُنزِّلان} few {# مُنزِّلين} many {# مُنزِّلًا} other {# مُنزِّل}}"
 
 #: src/settings/RestoreBackup.tsx
 msgid "{left, plural, one {# item is already here, has expired, or can't be used on this server.} other {# items are already here, have expired, or can't be used on this server.}}"
@@ -2649,7 +2653,7 @@ msgstr "بعد إضافة تورنت"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "After you change your passkey on a tracker's site, put the new one here: every torrent in this space that uses the old one gets the new one. Only the first and last characters are shown."
-msgstr "بعد تغيير مفتاحك الخاص (passkey) على موقع المتتبع، ضع الجديد هنا: كل تورنت في هذه المساحة يستخدم القديم يحصل على الجديد. ولا تُعرض إلا الأحرف الأولى والأخيرة."
+msgstr "بعد تغيير مفتاح المتتبع (passkey) على موقعه، ضع الجديد هنا: كل تورنت في هذه المساحة يستخدم القديم يحصل على الجديد. ولا تُعرض إلا الأحرف الأولى والأخيرة."
 
 #: src/auth/AccountPage.tsx
 msgid "Again"
@@ -3128,7 +3132,7 @@ msgstr "حجمه {input} GiB على الأقل"
 
 #: src/settings/MakeBackup.tsx
 msgid "At least {MIN_PASSPHRASE} characters"
-msgstr "{MIN_PASSPHRASE} من الأحرف على الأقل"
+msgstr "{MIN_PASSPHRASE} أحرف على الأقل"
 
 #: src/plugins/SchemaForm.tsx
 msgid "at least {minimum}"
@@ -4748,7 +4752,7 @@ msgstr "حذف"
 
 #: src/users/UsersPage.tsx
 msgid "Delete {name}, with their passkeys, tokens and memberships?"
-msgstr "هل تريد حذف {name}، مع مفاتيح المرور والرموز المميزة والعضويات؟"
+msgstr "هل تريد حذف {name} مع مفاتيح مروره ورموزه المميزة وعضوياته؟"
 
 #: src/components/SaveFilters.tsx
 msgid "Delete <0>{name}</0>? The torrents stay."
@@ -5177,7 +5181,7 @@ msgstr "إجمالي التنزيل"
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Downloading"
-msgstr "ينزّل"
+msgstr "قيد التنزيل"
 
 #: src/settings/ServerSections.tsx
 msgid "Downloading and seeding together"
@@ -5701,7 +5705,7 @@ msgstr "الخلاصات، وما تجلبه الإضافات وترسله با�
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Fetching metadata"
-msgstr "يجلب البيانات الوصفية"
+msgstr "جلب البيانات الوصفية"
 
 #: src/rules/RuleEditor.tsx
 msgid "field (flavor)"
@@ -6504,7 +6508,7 @@ msgstr "I2P متصل"
 
 #: src/components/StatusBar.tsx
 msgid "I2P connecting"
-msgstr "I2P يتصل"
+msgstr "جارٍ الاتصال بـ I2P"
 
 #: src/components/torrentNetwork.ts
 msgid "I2P doesn't hide your IP address when you use both networks. Peers and trackers on the Internet see it, and anyone on both networks can link it to the I2P address that these torrents use."
@@ -8709,7 +8713,7 @@ msgstr "لا توجد رموز مميزة."
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "No torrent in this space has a passkey in its trackers."
-msgstr "لا يوجد في هذه المساحة تورنت يحمل مفتاحًا خاصًا (passkey) في متتبعاته."
+msgstr "لا يوجد في هذه المساحة تورنت يحمل مفتاح متتبع (passkey) في متتبعاته."
 
 #: src/components/ImportWizard.tsx
 msgid "No torrent matches."
@@ -8753,7 +8757,7 @@ msgstr "لا عناصر في قائمة سلة المهملات لاستعادت
 
 #: src/rules/CleanupEditor.tsx
 msgid "No upload for {input} hours of seeding"
-msgstr "دون رفع خلال {input} ساعة من البذر"
+msgstr "دون رفع لمدة {input} ساعة من البذر"
 
 #: src/rules/cleanup.ts
 msgid "no upload for {time}"
@@ -8761,7 +8765,7 @@ msgstr "دون رفع منذ {time}"
 
 #: src/rules/CleanupEditor.tsx
 msgid "No upload for this many hours of seeding"
-msgstr "دون رفع خلال هذا العدد من ساعات البذر"
+msgstr "دون رفع لمدة هذا العدد من ساعات البذر"
 
 #: src/auth/flow.ts
 msgid "No Usenet server is set up. An admin can add one in Settings → Transfers."
@@ -9053,7 +9057,7 @@ msgstr "لا شيء"
 
 #: src/components/TorrentSearch.tsx
 msgid "Nothing found for “{query}”."
-msgstr "لم يُعثر على شيء عن «{query}»."
+msgstr "لم يُعثر على نتائج لـ «{query}»."
 
 #: src/rules/CleanupPreview.tsx
 msgid "Nothing has been changed."
@@ -9319,7 +9323,7 @@ msgstr "لا تُثبَّت إلا الإصدارات الموقّعة بمفت�
 
 #: src/settings/LeftoversCard.tsx
 msgid "Only the biggest {listed} are listed."
-msgstr "لا يُدرج سوى أكبر {listed}."
+msgstr "لا تُدرج سوى أكبر الملفات ({listed})."
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Only the file in the watch folder. The torrent stays in apitorrent."
@@ -10969,7 +10973,7 @@ msgstr "إعادة محاولة ما فشل…"
 
 #: src/format.ts
 msgid "Retrying"
-msgstr "يعيد المحاولة"
+msgstr "إعادة المحاولة"
 
 #: src/settings/ServerSections.tsx
 msgid "Reuse files"
@@ -12010,7 +12014,7 @@ msgstr "يعرض الملفات المكتملة من كل المساحات في
 
 #: src/components/MultiDetailPane.tsx
 msgid "Side-by-side compare is available for up to {max} torrents"
-msgstr "المقارنة جنبًا إلى جنب متاحة حتى {max} تورنت"
+msgstr "المقارنة جنبًا إلى جنب متاحة لما يصل إلى {max} من التورنتات"
 
 #: src/auth/LoginPage.tsx
 #: src/components/AddTorrent.tsx
@@ -12272,7 +12276,7 @@ msgstr "المساحة"
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"
 msgid "Space"
-msgstr "المسافة"
+msgstr "مسافة"
 
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
@@ -12516,7 +12520,7 @@ msgstr "توقف على {host}، ولم يبدأ هنا: {reason}. أعد الم
 
 #: src/components/Sidebar.tsx
 msgid "Stopped on an error"
-msgstr "توقف بسبب خطأ"
+msgstr "متوقف بسبب خطأ"
 
 #: src/settings/networks.ts
 msgid "Stopped: {why}"
@@ -12623,7 +12627,7 @@ msgstr "السرب"
 
 #: src/components/TorrentTable.tsx
 msgid "Swarm leechers"
-msgstr "منزِّلو السرب"
+msgstr "مُنزِّلو السرب"
 
 #: src/components/TorrentTable.tsx
 msgid "Swarm seeds"
@@ -13225,11 +13229,11 @@ msgstr "يطلب الخادم كلمة مرور، وتطبيق سطح المكت
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the .torrent file…"
-msgstr "يجري الخادم تنزيل ملف التورنت…"
+msgstr "ينزّل الخادم ملف التورنت…"
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the NZB file…"
-msgstr "يجري الخادم تنزيل ملف NZB…"
+msgstr "ينزّل الخادم ملف NZB…"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "The server itself can always open the web UI, at 127.0.0.1."
@@ -14322,7 +14326,7 @@ msgstr "فُك الضغط: {files}، {size}"
 
 #: src/format.ts
 msgid "Unpacking"
-msgstr "يفك الضغط"
+msgstr "قيد فك الضغط"
 
 #: src/components/Unpacking.tsx
 msgid "Unpacking archives"
