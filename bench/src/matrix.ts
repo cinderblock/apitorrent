@@ -272,6 +272,17 @@ const toTcp = (o: Pick<CellOpts, 'scenario' | 'profile' | 'peers' | 'rounds'> & 
 
 const toTcp1 = () => toTcp({ scenario: 'T1', profile: 'P1', peers: [ref('transmission', 'P1')], rounds: 5 });
 
+/** What uTP downloads cost in CPU, against TCP (plans/adaptive-transport.md, step 8). To RAM. */
+const utpCpu = () =>
+  (['qbittorrent', 'transmission'] as const).flatMap(seeder =>
+    (['utp', 'tcp'] as const).map(transport =>
+      cell('apitorrent', {
+        scenario: 'CPU', kind: 'download', tier: 'equalized', transport, fixture: 'single-4g',
+        profile: 'P1', storage: 'tmpfs', peers: [ref(seeder, 'P1')], rounds: 2,
+      }),
+    ),
+  );
+
 function toTcp2(): Cell[] {
   // Further away than in T1. At 20 ms a libtorrent seeder fills the link over uTP, and so do four
   // of Transmission: the download is over before a move could pay off.
@@ -294,6 +305,7 @@ export const SUITES: Record<string, () => Cell[]> = {
   night4,
   'to-tcp-1': toTcp1,
   'to-tcp-2': toTcp2,
+  'utp-cpu': utpCpu,
 };
 
 export function suiteCells(name: string): Cell[] {
