@@ -17,7 +17,7 @@ The user, 2026-12-23: yes to preparing a release with the copies of what TVs pla
 - [x] CI green on `release-0.6.0`: `12c5a635`, run 51497184351
 - [x] The user's yes, given on the condition that the tag sits on the rewritten history. It does: `12c5a635` has none of the old commits, and a scan of its history and files found no private names
 - [x] Published 2026-12-24 1:50 AM PST (09:50Z): `release.yml` 51554790878, `smoke.yml` on the draft 51559229283 and on the published release 51559749191, image tags, apt and dnf repositories, and Homebrew (`73f4e9b0`) all passed
-- [ ] The always-on server at home takes the new image: turn on the copies there, with the folder left empty
+- [x] The always-on server at home runs 0.6.0, with the copies on and the folder left empty (2026-12-25). Checked over DLNA: once a player had 15 MiB of a 61 MiB video, all of it was there, and a replay came from the copy with the same bytes
 
 ## Findings
 
