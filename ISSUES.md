@@ -13,15 +13,16 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
-## About 8 MiB more memory in every state since 2026-12-21
+## Downloads peak about 8 to 12 MiB higher since 2026-12-21
 
-Found 2026-12-22 by the client benchmarks. With no torrents, `apitorrentd` idles at 14.5 MiB of
-anonymous memory at `ff404207`, against 6.6 MiB at `aafc9163` (the day before) and 5.3 MiB at
-`36e080af` (2026-12-16). Single downloads peak about 8 to 12 MiB higher too, for example 32.8
-against 21.2 MiB in S1 over TCP. With 1,000 and 10,000 torrents memory went down in the same
-builds. Reproduce: the S5-0 cell in `bench/`, or start `apitorrentd` with no torrents in a memory
-cgroup and read `anon` from `memory.stat` after a few minutes; `git log aafc9163..ff404207 --
-crates` has the candidates. Why it matters: small servers, and it is now most of the idle memory.
+Found 2026-12-22 by the client benchmarks: S1 over TCP peaked at 32.8 MiB of anonymous memory at
+`ff404207`, against 21.2 MiB at `aafc9163` (the day before). Still so on 2026-12-25: the median
+peak of six downloads was 32 MiB. A server with no torrents starts at 17 to 24 MiB too, and since
+`f7e8ca6c` gives about 8 MiB back, but only after two to three minutes. Trimming once, as soon as
+the server listens, changed neither number: after a minute it still held about 21 MiB.
+Reproduce: S1 over TCP in `bench/`, or start `apitorrentd` with no torrents and read `anon` from
+its cgroup's `memory.stat` in the first two minutes; `git log aafc9163..ff404207 -- crates` has
+the candidates. Why it matters: small servers.
 
 ## A torrent of 1,000 files takes a second longer to get going
 

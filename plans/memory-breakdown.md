@@ -93,14 +93,15 @@ Split the resident memory the OS reports into parts that are each measured, not 
       not under "Everything else".
 17. [x] Idle torrents leave their piece hashes in the database (`shelf.rs`; the user's yes,
     2026-12-23; 3b75bca6). On the seedbox since 2026-12-23 2:58 PM PST: metadata 71.5 -> 13.4 MiB.
-18. [ ] Memory while downloading, then while idle with no torrents (the user, 2026-12-23: "we want all
+18. [x] Memory while downloading, then while idle with no torrents (the user, 2026-12-23: "we want all
     our performance to be the BEST").
-    - [ ] Rerun S2, S1 over TCP, S5-0 and S5-10k on master: the published numbers predate steps
-      15 to 17.
+    - [x] Rerun S2, S1 over TCP, S5-0 and S5-10k: the published numbers predate steps 15 to 17.
+      Done without CPU pinning, so the published tables stay as they are.
     - [x] Say where the S2 peak goes: pieces in progress, finished pieces waiting to be hashed and
       written, messages waiting for the torrent's task, uTP buffers, or kept by the allocator.
-    - [ ] Fix the largest first, and rerun after each. Speed must not drop.
-    - [ ] The 8 MiB that every state gained by 2026-12-21 (ISSUES.md).
+    - [x] Fix the largest first, and rerun after each. Speed must not drop.
+    - [x] The 8 MiB that every state gained by 2026-12-21: given back when idle. Downloads still
+      peak higher, which stays in ISSUES.md.
     - [x] Compile and link settings (the user, 2026-12-24): thin LTO, as releases use, stays. Fat
       LTO used the same CPU and memory (18 downloads each) for a 5% smaller program that took 18
       minutes to build instead of 11. Not a CPU-specific build (releases run anywhere), and not
@@ -250,6 +251,16 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 - A server that just started holds 4.0 MiB of live heap and 14.2 MiB that the allocator kept.
   Building the routes builds the whole OpenAPI document and drops it, a likely source. Trims came
   only past 32 MiB of spare memory, so none ever ran. They now also come at 4 MiB when quiet.
+- Before step 18 and after it (2026-12-25; harness, no CPU pinning, anonymous memory):
+  - No torrents (S5-0, two runs before and three after, one of those with the host busy): 17 to
+    18 MiB throughout before; now the same for two minutes, then 9 to 10 MiB. Three servers of
+    each build outside the harness, after seven minutes: 23 to 24 MiB before, 14 to 17 MiB now.
+  - 10,000 torrents (S5-10k, three runs each): no real change, median peak 291 and 288 MiB.
+  - One seeder (S1 over TCP, six runs each): no real change, median peak 29 and 32 MiB (28 to 36
+    in all), with the same CPU time.
+  - Tried and dropped: one trim as soon as the server listens. A minute later it still held about
+    21 MiB, and S1 peaked the same. So most of what a start leaves is freed after that, or can't
+    be returned yet.
 
 ## Open questions
 
