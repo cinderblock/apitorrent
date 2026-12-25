@@ -17,7 +17,8 @@ pub struct MemoryUsage {
     /// Windows), in bytes; null when the system doesn't say.
     #[ts(type = "number | null")]
     pub process: Option<u64>,
-    /// Bytes of pieces being downloaded, across every torrent on the server.
+    /// Bytes set aside for pieces being downloaded, across every torrent on the server. A
+    /// piece takes up memory once its first block is here.
     #[ts(type = "number")]
     pub pieces_used: u64,
     /// The most `piecesUsed` may reach.

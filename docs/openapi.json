@@ -8138,7 +8138,7 @@
             "type": "integer"
           },
           "piecesUsed": {
-            "description": "Bytes of pieces being downloaded, across every torrent on the server.",
+            "description": "Bytes set aside for pieces being downloaded, across every torrent on the server. A\npiece takes up memory once its first block is here.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"

@@ -186,7 +186,7 @@ impl Core {
                 Held {
                     space: k.space,
                     swarm: &k.id,
-                    pieces: e.handle.memory_used(),
+                    pieces: heap.pieces,
                     state: heap.state,
                     connections: heap.connections,
                     copy: Arc::as_ptr(&e.torrent).addr(),

@@ -709,17 +709,21 @@ pub struct TorrentHandle {
     pub(crate) heap: Arc<HeapCounters>,
 }
 
-/// What a torrent holds on the heap besides its pieces and metadata. Its task writes it about
-/// once a tick; the handles read it.
+/// What a torrent holds on the heap besides its metadata. Its task writes it about once a
+/// tick; the handles read it.
 #[derive(Debug, Default)]
 pub(crate) struct HeapCounters {
+    pieces: AtomicU64,
     state: AtomicU64,
     connections: AtomicU64,
 }
 
-/// A torrent's heap memory besides its pieces and metadata (see [`TorrentHandle::heap`]).
+/// A torrent's heap memory besides its metadata (see [`TorrentHandle::heap`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TorrentHeap {
+    /// Pieces partly here or being written. Less than [`TorrentHandle::memory_used`], which
+    /// counts a piece from when it is first asked for.
+    pub pieces: u64,
     /// Its live state: the piece picker, hashes, file table, trackers, and the peers it
     /// knows of but isn't connected to.
     pub state: u64,
@@ -728,16 +732,18 @@ pub struct TorrentHeap {
 }
 
 impl TorrentHandle {
-    /// Bytes of piece data this torrent holds in memory right now: its share of
-    /// [`crate::Session::memory_used`].
+    /// Bytes set aside for the pieces this torrent has started: its share of
+    /// [`crate::Session::memory_used`]. A piece takes up memory once its first block is here.
     pub fn memory_used(&self) -> u64 {
         self.memory.load(Ordering::Relaxed)
     }
 
-    /// Heap memory the torrent holds besides its pieces and metadata, as of its last tick
+    /// Heap memory the torrent holds besides its metadata, as of its last tick
     /// (every second while active, every 30 while idle).
     pub fn heap(&self) -> TorrentHeap {
         TorrentHeap {
+            // What is set aside is always current: nothing is held once it is 0.
+            pieces: (self.heap.pieces.load(Ordering::Relaxed)).min(self.memory_used()),
             state: self.heap.state.load(Ordering::Relaxed),
             connections: self.heap.connections.load(Ordering::Relaxed),
         }
@@ -5934,6 +5940,9 @@ impl TorrentActor {
             + library
             + self.error.as_ref().map_or(0, heap::string)
             + heap::path(&self.started_path);
+        let pieces = self.buffers.values().map(heap::vec).sum::<u64>()
+            + self.writing as u64 * self.layout.piece_length();
+        self.heap.pieces.store(pieces, Ordering::Relaxed);
         self.heap.state.store(state, Ordering::Relaxed);
         self.heap.connections.store(connections, Ordering::Relaxed);
     }

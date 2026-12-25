@@ -944,7 +944,7 @@ impl Session {
         self.shared.route(None).identity.peer_id
     }
 
-    /// Bytes of piece data held in memory right now, across all torrents.
+    /// Bytes set aside right now for the pieces being downloaded, across all torrents.
     pub fn memory_used(&self) -> u64 {
         self.shared.memory.used()
     }
