@@ -117,8 +117,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
 - [ ] 7. On hold unless the user picks idea 1 up again (open question 2). Yielding
       test, then ask the user about the default. Docs, then merge.
-- [ ] 8. Idea 2: profile the current build. Go or stop. **Next; needs a slot.**
-- [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
+- [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
+      not most of it (see "Where uTP's CPU goes").
+- [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
 
 ## The run
 
@@ -187,6 +188,41 @@ and closed the new one as a duplicate. The 100 ms we wait after the close would 
 amount that varies. The client didn't log that TCP failed to open or shake hands, which fits. But the run
 kept only the lines about moving, not the reason a peer closed, so the records can't prove it.
 
+## Where uTP's CPU goes
+
+2026-12-24, 8:49–9:08 PM PST, engine as of `c9923ade`, suite `utp-cpu`: one seeder, 20 ms, 4 GiB to RAM,
+the switch off. Records: `bench/results/2026-12-24-utp-cpu/`, not part of the published results. Medians of
+rounds 1 and 2, per GiB:
+
+| Seeder, transport | Time | CPU | User | Kernel | Packets in | Packets out |
+| --- | --- | --- | --- | --- | --- | --- |
+| qBittorrent, uTP | 44.8 s | 9.7 s | 3.8 s | 5.9 s | 769k | 686k |
+| qBittorrent, TCP | 37.8 s | 5.2 s | 1.8 s | 3.4 s | 770k | 373k |
+| Transmission, uTP | 97.7 s | 9.3 s | 3.8 s | 5.4 s | 800k | 795k |
+| Transmission, TCP | 49.9 s | 5.0 s | 1.8 s | 3.1 s | 770k | 382k |
+
+All of the qBittorrent uTP runs are marked tainted, because the seeder's own thread reached 86–96% of a
+core. So their time is partly the seeder's limit, but their CPU per GiB is ours, and it is steady.
+
+**Stop, by the rule under "Idea 2".** `perf` needs root on the build server, and this step had no yes for
+that. So this is an estimate from totals, not a profile:
+
+- uTP costs 4.3–4.5 s per GiB more than TCP: about 2 s in our own code, and 2.3–2.5 s in the kernel.
+- A small C program timed the calls for 1,402-byte datagrams on loopback: `recvfrom` 0.55 µs a packet,
+  `recvmmsg` with 32 at a time 0.40 µs, `epoll_wait` 0.9 µs, and `sendto` 2.7 µs. The last one is too high,
+  since on loopback it includes delivery to the receiver.
+- With the packet counts above, that makes about 0.4 s per GiB for receiving, at most 1.9 s for sending, and
+  about 0.4 s for waiting: **at most about 2.7 s of 9.7 s, or 28%**. That matches the extra kernel time over TCP.
+- For it to be most of the CPU, these calls would have to be over 80% of all kernel time. A TCP download needs
+  3.1–3.4 s of kernel time for the same data, so that is very unlikely, but only a profile would rule it out.
+- Plain batched receiving would save about 0.1 s per GiB in the calls themselves. Merged packets (GRO) were
+  not measured.
+
+**We send about one acknowledgement for every packet we receive**, twice as many packets out as TCP. The
+driver means to answer several packets at once ("so ACKs coalesce" in `socket.rs`), but they reach it one at a
+time, so there is rarely anything to combine. Sending is the dearest of these calls, so this is the
+larger saving, and it needs no new crate (open question 3).
+
 ## Findings
 
 From reading code on 2026-12-23. None of it has been tested against a running client.
@@ -252,6 +288,10 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
    once. When the move works it is about 1.6x as fast. The step: log why the peer closed, find out what
    Transmission waits for, fix the handover, and repeat `to-tcp-1` (about 25 minutes in a slot). Under 1.25x
    again, or any run that ends up back on uTP, stops it for good.
+3. Acknowledge every second packet instead, in place of idea 2? Recommendation: yes, as one small step. At
+   most about 1 s of 9.7 s per GiB less CPU (10%), measured with `utp-cpu` before and after. It must still
+   answer at once for lost or reordered packets and at the end of a burst, and the sender's window growth
+   must not get slower, because LEDBAT and slow start count acknowledgements or acknowledged bytes.
 
 ## Things not to do
 
