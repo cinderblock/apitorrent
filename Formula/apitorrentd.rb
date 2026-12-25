@@ -12,19 +12,19 @@ class Apitorrentd < Formula
   on_macos do
     depends_on arch: :arm64
     on_arm do
-      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.0/apitorrentd-v0.6.0-aarch64-apple-darwin.tar.gz"
-      sha256 "1c6757f9efafd616857f883c8730f01d1f0c94426e93c31cea629c08fbd1fefb"
+      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.1/apitorrentd-v0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "ddd362ad0b68c6f3f36de28c612f21a238352a2fff81121992a9f014f4de622a"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.0/apitorrentd-v0.6.0-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "9f2e266b08ffc4f64850796801fb8ee3c399ab4c63807379e0f292d9a31c7ce6"
+      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.1/apitorrentd-v0.6.1-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "4d1f1f5fe3ff7bee62961dcd7fda03d3f9b4544751fb392465e72204f51455fa"
     end
     on_intel do
-      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.0/apitorrentd-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "1af100a4176b86086108cddb2a582b2e7baa0e9289eec25a877cdf6c177f5cef"
+      url "https://github.com/cinderblock/apitorrent/releases/download/v0.6.1/apitorrentd-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "377e858917745f8982a29e3898d4c544848a9bf12bf3f48de3eafb64488ec8ed"
     end
   end
 
