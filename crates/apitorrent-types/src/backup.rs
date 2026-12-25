@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools, reason = "independent choices")]
 pub struct BackupSettings {
     /// Days between two automatic backups; 0 makes none.
     pub every_days: u32,
@@ -18,6 +19,10 @@ pub struct BackupSettings {
     pub folder: String,
     /// Encrypt automatic backups with the saved passphrase. Without one, they fail.
     pub encrypt: bool,
+    /// Automatic backups have the list of what is in the trash. The files stay where they are.
+    pub include_trash: bool,
+    /// Automatic backups have the sign-in log.
+    pub include_sign_in_log: bool,
     /// Write-only: the API never sends it back (see `passphrase_set`). A settings update
     /// without it keeps the saved passphrase; an empty string removes it. It is never part of a
     /// backup.
@@ -35,6 +40,8 @@ impl Default for BackupSettings {
             keep: 5,
             folder: String::new(),
             encrypt: false,
+            include_trash: false,
+            include_sign_in_log: false,
             passphrase: None,
             passphrase_set: false,
         }
@@ -61,9 +68,18 @@ pub struct MakeBackupRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub passphrase: Option<String>,
-    /// Leave out passwords, passkeys in tracker addresses, certificates, users, and the
-    /// settings of plugins.
+    /// Leave out passwords, passkeys in tracker addresses, certificates, keys, users, everything
+    /// that lets someone in, the sign-in log, and the settings and data of plugins.
     pub without_secrets: bool,
+    /// With the list of what is in the trash. Left out, it is as the settings say for automatic
+    /// ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub include_trash: Option<bool>,
+    /// With the sign-in log. Left out, it is as the settings say for automatic ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub include_sign_in_log: Option<bool>,
 }
 
 impl std::fmt::Debug for MakeBackupRequest {
@@ -199,6 +215,117 @@ pub struct RestorePreview {
     /// Empty where nobody signs in.
     pub users: Vec<RestoreUser>,
     pub plugins: Vec<RestorePlugin>,
+    /// Everything else in it, one entry for each kind of thing that it has.
+    pub more: Vec<RestoreMore>,
+}
+
+/// What a choice in [`RestoreRequest`] brings back, beside torrents, settings, rules, users, and
+/// plugins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RestorePart {
+    Downloads,
+    Services,
+    Extras,
+    Access,
+    Trash,
+    SignInLog,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RestoreKind {
+    /// Files from links and from Usenet.
+    Downloads,
+    UsenetServers,
+    /// Credentials saved for the servers of links.
+    ServerLogins,
+    /// Other servers whose shared media is shown here.
+    MediaServers,
+    Channels,
+    Subscriptions,
+    /// How TVs know this server, and its addresses on I2P.
+    Identities,
+    SavedFilters,
+    LibraryFolders,
+    /// Files in watch folders that were added already.
+    WatchedFiles,
+    /// How much the server and each space transferred: one for each.
+    TransferTotals,
+    /// Torrents that were searched for elsewhere.
+    CrossSeeds,
+    /// Torrents that took files from others here.
+    FileReuse,
+    Sessions,
+    ApiTokens,
+    Devices,
+    /// Invitations, and links for signing in.
+    Invitations,
+    FileLinks,
+    Trash,
+    SignInLog,
+}
+
+/// Things of one kind in a backup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestoreMore {
+    /// The choice that restores them.
+    pub part: RestorePart,
+    pub kind: RestoreKind,
+    pub total: u32,
+    /// Those that would be added: the others are here, have expired, or can't be used here.
+    pub to_add: u32,
+}
+
+impl RestoreMore {
+    pub fn new(kind: RestoreKind, total: u32, to_add: u32) -> Self {
+        Self {
+            part: kind.part(),
+            kind,
+            total,
+            to_add,
+        }
+    }
+}
+
+impl RestoreKind {
+    pub fn part(self) -> RestorePart {
+        match self {
+            Self::Downloads => RestorePart::Downloads,
+            Self::UsenetServers
+            | Self::ServerLogins
+            | Self::MediaServers
+            | Self::Channels
+            | Self::Subscriptions
+            | Self::Identities => RestorePart::Services,
+            Self::SavedFilters
+            | Self::LibraryFolders
+            | Self::WatchedFiles
+            | Self::TransferTotals
+            | Self::CrossSeeds
+            | Self::FileReuse => RestorePart::Extras,
+            Self::Sessions
+            | Self::ApiTokens
+            | Self::Devices
+            | Self::Invitations
+            | Self::FileLinks => RestorePart::Access,
+            Self::Trash => RestorePart::Trash,
+            Self::SignInLog => RestorePart::SignInLog,
+        }
+    }
+}
+
+/// How many things of one kind were restored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Restored {
+    pub kind: RestoreKind,
+    pub added: u32,
 }
 
 /// An automation rule in a backup. It would be added switched off.
@@ -231,10 +358,11 @@ pub struct RestoreUser {
     pub problem: Option<String>,
 }
 
-/// A plugin that was installed when the backup was made. Its code isn't in the backup.
+/// A plugin that was installed when the backup was made.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools, reason = "independent facts")]
 pub struct RestorePlugin {
     pub id: String,
     pub name: String,
@@ -243,6 +371,10 @@ pub struct RestorePlugin {
     pub installed: bool,
     /// The backup has settings of it.
     pub settings: bool,
+    /// The backup has its code, so it can be installed here.
+    pub code: bool,
+    /// The backup has what it keeps.
+    pub data: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -280,7 +412,7 @@ pub struct RestoreFolder {
 }
 
 /// `POST /backups/restore`: restore a backup, in the background.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent choices")]
@@ -305,6 +437,31 @@ pub struct RestoreRequest {
     /// Replace the settings of plugins that are installed here with the backup's.
     #[serde(default)]
     pub plugin_settings: bool,
+    /// Install the plugins that aren't here, with their settings: they wait for approval. And
+    /// give plugins that keep nothing here what they kept.
+    #[serde(default)]
+    pub plugins: bool,
+    /// Add the downloads from links and Usenet that aren't here.
+    #[serde(default)]
+    pub downloads: bool,
+    /// Add the Usenet servers, saved credentials, media servers, channels, and subscriptions that
+    /// aren't here, and be the same server for TVs and on I2P, if this one is new there.
+    #[serde(default)]
+    pub services: bool,
+    /// Add saved filters, library folders, transfer totals, and what is known about files in
+    /// watch folders, cross-seeds, and reused files.
+    #[serde(default)]
+    pub extras: bool,
+    /// Add the sessions, API tokens, paired devices, invitations, and links that aren't here, of
+    /// users who are. Needs a recent sign-in.
+    #[serde(default)]
+    pub access: bool,
+    /// List what is still in the trash.
+    #[serde(default)]
+    pub trash: bool,
+    /// Add the sign-in log's entries. Needs a recent sign-in.
+    #[serde(default)]
+    pub sign_in_log: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -327,7 +484,11 @@ pub struct RestoreStatus {
     pub users_added: u32,
     /// How many plugins got their settings back.
     pub plugins_restored: u32,
-    /// The rules, users, and plugins that couldn't be restored, and why.
+    /// How many were installed, and wait for approval.
+    pub plugins_installed: u32,
+    /// Everything else, by its kind.
+    pub more: Vec<Restored>,
+    /// What else couldn't be restored, or needs something done, and why.
     pub problems: Vec<RestoreSkip>,
     /// Why it stopped. What was restored until then stays.
     pub error: Option<String>,

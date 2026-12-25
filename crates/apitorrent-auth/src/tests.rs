@@ -1,7 +1,10 @@
 //! Store-level tests that don't need an authenticator. Passkey ceremonies are covered end to
 //! end in `apitorrent-server`'s tests, which drive a software authenticator over HTTP.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
+
+use apitorrent_types::backup::{RestoreKind, RestoreMore};
 
 use super::*;
 
@@ -1570,4 +1573,89 @@ fn registration_tokens_from_the_command_line() {
         register(&f, &late.token, None),
         Err(AuthError::InvalidRegistrationToken)
     ));
+}
+
+/// What lets people in comes back with a backup, as far as it still counts, and nothing else.
+#[test]
+fn access_from_a_backup() {
+    let old = fixture(PasswordMode::Fallback);
+    let session = old
+        .auth
+        .setup_with_password(
+            &old.last_token(),
+            "Admin",
+            None,
+            "correct horse battery",
+            &meta(),
+        )
+        .unwrap()
+        .secret;
+    let p = old.auth.authenticate_session(&session).unwrap().unwrap();
+    let token = |name: &str, days: Option<u32>| CreateTokenRequest {
+        name: name.into(),
+        scope: TokenScope::Full,
+        purpose: TokenPurpose::Api,
+        expires_in_days: days,
+    };
+    let make = |t: &CreateTokenRequest| old.auth.create_token(&p, t, &meta()).unwrap().token;
+    let (kept, short) = (make(&token("kept", None)), make(&token("short", Some(1))));
+    let access = old.auth.access_to_save().unwrap();
+    let log = old.auth.log_to_save().unwrap();
+    // Only hashes of secrets are in it.
+    let text = access.to_string();
+    for secret in [&kept, &short, &session] {
+        assert!(!text.contains(secret.as_str()));
+    }
+
+    let new = fixture(PasswordMode::Fallback);
+    let admin = new.admin();
+    new.clock.advance(Duration::from_hours(48));
+    let users = HashMap::from([(p.user.id.clone(), admin.user.id.clone())]);
+    let spaces = HashMap::from([(1, 1)]);
+    let ids = saved_access::Ids {
+        users: &users,
+        spaces: &spaces,
+    };
+    let of = |done: &[RestoreMore], kind: RestoreKind| {
+        let of = done.iter().find(|m| m.kind == kind).unwrap();
+        (of.total, of.to_add)
+    };
+    let looked = new.auth.add_saved_access(&access, ids, true).unwrap();
+    assert_eq!(of(&looked, RestoreKind::ApiTokens), (2, 1), "one expired");
+    assert!(new.auth.authenticate_token(&kept).unwrap().is_none());
+    // Not for people who aren't here.
+    let nobody = HashMap::new();
+    let others = saved_access::Ids {
+        users: &nobody,
+        spaces: &spaces,
+    };
+    let done = new.auth.add_saved_access(&access, others, false).unwrap();
+    assert!(done.iter().all(|m| m.to_add == 0), "{done:?}");
+
+    let done = new.auth.add_saved_access(&access, ids, false).unwrap();
+    assert_eq!(done, looked);
+    let back = new.auth.authenticate_token(&kept).unwrap().unwrap();
+    assert_eq!(back.user.id, admin.user.id);
+    assert!(new.auth.authenticate_token(&short).unwrap().is_none());
+    let again = new.auth.add_saved_access(&access, ids, false).unwrap();
+    assert!(again.iter().all(|m| m.to_add == 0), "{again:?}");
+
+    let entries = |n: u32| RestoreMore::new(RestoreKind::SignInLog, count(&log), n);
+    let looked = new.auth.add_saved_log(&log, ids, true).unwrap();
+    assert!(looked.to_add > 0);
+    assert_eq!(looked, entries(looked.to_add));
+    assert_eq!(new.auth.add_saved_log(&log, ids, false).unwrap(), looked);
+    assert_eq!(
+        new.auth.add_saved_log(&log, ids, false).unwrap(),
+        entries(0)
+    );
+
+    // A restored session lets its user in, but counts as no recent sign-in.
+    let back = new.auth.authenticate_session(&session).unwrap().unwrap();
+    assert_eq!(back.user.id, admin.user.id);
+    assert!(new.auth.require_recent(&back).is_err());
+}
+
+fn count(log: &serde_json::Value) -> u32 {
+    u32::try_from(log.as_array().unwrap().len()).unwrap()
 }

@@ -21,6 +21,9 @@ use apitorrent_usenet::post::{Get, Steps, Unpacking};
 use serde::{Deserialize, Serialize};
 use url::Host;
 
+use apitorrent_types::backup::RestoreKind;
+
+use crate::backup::{Tally, why};
 use crate::db::downloads::DownloadRow;
 use crate::{Core, CoreError, engine_space};
 
@@ -267,6 +270,72 @@ impl Core {
         self.db(move |db| db.put_news_server(&row)).await?;
         self.news_servers_changed().await?;
         Ok(id)
+    }
+
+    /// Add the servers from a backup that aren't here. `secrets`: it has their passwords.
+    /// `dry`: only count them.
+    pub(crate) async fn add_saved_news_servers(
+        &self,
+        saved: Vec<NewsServerRow>,
+        secrets: bool,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::UsenetServers);
+        let mut here = self.db(|db| db.news_servers()).await?;
+        for s in saved {
+            out.total += 1;
+            let same = |h: &NewsServerRow| {
+                h.id == s.id || (&h.host, h.port, &h.username) == (&s.host, s.port, &s.username)
+            };
+            if here.iter().any(same) {
+                continue;
+            }
+            let host = s.host.clone();
+            if s.id.len() != 16 || !s.id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                out.problem(host, "apitorrent didn't write it".into());
+                continue;
+            }
+            if here.len() >= MAX_SERVERS {
+                out.problem(
+                    host,
+                    format!("there can be at most {MAX_SERVERS} Usenet servers"),
+                );
+                continue;
+            }
+            let without_password = !secrets && !s.username.is_empty();
+            let new = SaveNewsServer {
+                host: s.host,
+                port: s.port,
+                tls: s.tls,
+                username: s.username,
+                password: Some(s.password),
+                connections: s.connections,
+                priority: s.priority,
+                enabled: s.enabled && !without_password,
+            };
+            let row = match checked(s.id, new, None) {
+                Ok(row) => row,
+                Err(e) => {
+                    out.problem(host, why(&e));
+                    continue;
+                }
+            };
+            here.push(row.clone());
+            out.added += 1;
+            if dry {
+                continue;
+            }
+            self.db(move |db| db.put_news_server(&row)).await?;
+            if without_password {
+                let why = "it is off, because its password isn't in the backup. Enter the \
+                           password, and turn it on";
+                out.problem(host, why.into());
+            }
+        }
+        if !dry && out.added > 0 {
+            self.news_servers_changed().await?;
+        }
+        Ok(out)
     }
 
     pub async fn change_news_server(&self, id: &str, new: SaveNewsServer) -> Result<(), CoreError> {

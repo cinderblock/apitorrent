@@ -12,9 +12,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
+use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::transfer::{HistoryRange, TransferHistory, TransferTotals};
 
+use crate::backup::Tally;
+use crate::db::backup::HistoryRow;
 use crate::db::transfer::{Moved, Tier, TotalsRow};
 use crate::{Core, CoreError, engine_space, now_ms};
 
@@ -202,6 +205,54 @@ impl Core {
             }
         }
         saved
+    }
+
+    /// Add what a backup made at `made_at` counted, with the ids of its spaces as they are here:
+    /// for the server and for each space, only if counting began here after that, as otherwise
+    /// some would count twice. `dry`: only say how many that would be.
+    pub(crate) async fn add_saved_transfer(
+        &self,
+        mut totals: BTreeMap<SpaceId, TotalsRow>,
+        mut history: Vec<HistoryRow>,
+        made_at: i64,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::TransferTotals);
+        out.total = u32::try_from(totals.len()).unwrap_or(u32::MAX);
+        // Those without a count start one now.
+        self.count_transfer();
+        let _saving = self.inner.transfer.saving.lock().await;
+        {
+            let t = self.transfer();
+            // Counting begins at a whole second.
+            let made_second = made_at / 1000 * 1000;
+            totals.retain(|space, saved| {
+                (0..=made_at).contains(&saved.since)
+                    && t.totals
+                        .get(space)
+                        .is_none_or(|here| here.since >= made_second && here.since > saved.since)
+            });
+        }
+        out.added = u32::try_from(totals.len()).unwrap_or(u32::MAX);
+        if dry || totals.is_empty() {
+            return Ok(out);
+        }
+        history.retain(|h| {
+            Tier::with_width(h.width).is_some_and(|t| t.start_of(h.start) == h.start)
+                && (0..=made_at / 1000).contains(&h.start)
+                && totals.contains_key(&h.space)
+        });
+        let saved = totals.clone();
+        self.db(move |db| db.add_earlier_transfers(&saved, &history))
+            .await?;
+        let mut t = self.transfer();
+        for (space, saved) in totals {
+            let here = t.totals.entry(space).or_default();
+            here.since = saved.since;
+            here.moved.add(saved.moved);
+            here.start.add(saved.start);
+        }
+        Ok(out)
     }
 
     /// Forget a deleted space's counts. The server's own keep what it moved.

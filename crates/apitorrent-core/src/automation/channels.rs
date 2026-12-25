@@ -32,8 +32,8 @@ use crate::{Core, CoreError, Key};
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The most channels and subscriptions an instance keeps.
-const MAX_CHANNELS: usize = 100;
-const MAX_SUBSCRIPTIONS: usize = 100;
+pub(super) const MAX_CHANNELS: usize = 100;
+pub(super) const MAX_SUBSCRIPTIONS: usize = 100;
 /// The most entries one channel publishes.
 const MAX_ENTRIES: usize = 1000;
 
@@ -49,7 +49,7 @@ pub(crate) fn subscription_source(id: &str) -> String {
 impl Core {
     // --- Publishing ---------------------------------------------------------------------
 
-    fn check_channel(spec: &ChannelSpec) -> Result<(), CoreError> {
+    pub(super) fn check_channel(spec: &ChannelSpec) -> Result<(), CoreError> {
         if spec.name.trim().is_empty() || spec.name.len() > 200 {
             return Err(invalid("a channel's name must be 1 to 200 characters"));
         }
@@ -67,7 +67,11 @@ impl Core {
         }
     }
 
-    async fn check_selector(&self, space: SpaceId, spec: &ChannelSpec) -> Result<(), CoreError> {
+    pub(super) async fn check_selector(
+        &self,
+        space: SpaceId,
+        spec: &ChannelSpec,
+    ) -> Result<(), CoreError> {
         if let ChannelSelector::Rule { rule_id } = &spec.selector {
             let id = rule_id.clone();
             let found = self.auto_db(move |db| db.rule(&id)).await?;
@@ -208,7 +212,8 @@ impl Core {
             issued_at: now_ms(),
             entries,
         };
-        Ok(self.auto().key.sign(&doc))
+        let key = self.auto().key.read().expect("channel key lock poisoned");
+        Ok(key.sign(&doc))
     }
 
     /// The torrents a channel lists, in a stable order.
@@ -389,7 +394,10 @@ impl Core {
 
     /// Check a subscription and settle its trust: a pairing code becomes the full hash of
     /// the key the publisher presents, if the code names it.
-    async fn settle_subscription(&self, spec: &mut SubscriptionSpec) -> Result<(), CoreError> {
+    pub(super) async fn settle_subscription(
+        &self,
+        spec: &mut SubscriptionSpec,
+    ) -> Result<(), CoreError> {
         if spec.name.trim().is_empty() || spec.name.len() > 200 {
             return Err(invalid("a subscription's name must be 1 to 200 characters"));
         }

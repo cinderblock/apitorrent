@@ -911,9 +911,17 @@ impl Core {
         if self.stopping() {
             return;
         }
-        let root = match self.media_identity().await {
+        // One that never kept anything has nothing to clear, and needs no identity yet: a backup
+        // may still bring its own.
+        let own = if s.enabled {
+            self.media_identity().await.map(Some)
+        } else {
+            self.stored_media_identity().await
+        };
+        let root = match own {
+            Ok(None) => return,
             // Two servers may share a folder, and mustn't delete each other's copies.
-            Ok(own) => {
+            Ok(Some(own)) => {
                 let folder = if s.folder.is_empty() {
                     self.inner.config.data_dir.clone()
                 } else {

@@ -13,7 +13,16 @@ encrypt?: boolean,
  */
 passphrase?: string, 
 /**
- * Leave out passwords, passkeys in tracker addresses, certificates, users, and the
- * settings of plugins.
+ * Leave out passwords, passkeys in tracker addresses, certificates, keys, users, everything
+ * that lets someone in, the sign-in log, and the settings and data of plugins.
  */
-withoutSecrets: boolean, };
+withoutSecrets: boolean, 
+/**
+ * With the list of what is in the trash. Left out, it is as the settings say for automatic
+ * ones.
+ */
+includeTrash?: boolean, 
+/**
+ * With the sign-in log. Left out, it is as the settings say for automatic ones.
+ */
+includeSignInLog?: boolean, };

@@ -93,7 +93,30 @@ pub struct InstanceMemory {
     pub rust: u64,
 }
 
-/// What a backup has of a plugin: not its code, and not the data it keeps.
+/// What an instance of a plugin keeps.
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginData {
+    /// Of a space-aware plugin. The default one is also that of a plugin's only instance.
+    pub space: SpaceId,
+    /// Its key-value data. Each value is JSON.
+    pub entries: Vec<(String, String)>,
+    /// When its scheduled jobs ran last (Unix milliseconds).
+    #[serde(default)]
+    pub jobs: Vec<(String, i64)>,
+}
+
+/// It may hold secrets.
+impl std::fmt::Debug for PluginData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginData")
+            .field("space", &self.space)
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a backup has of a plugin.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginBackup {
@@ -107,6 +130,11 @@ pub struct PluginBackup {
     /// Those of a space-aware plugin's instances in other spaces than the default one.
     #[serde(default)]
     pub spaces: Vec<(SpaceId, serde_json::Value)>,
+    /// What installs it.
+    #[serde(default)]
+    pub bundle: Option<PluginBundle>,
+    #[serde(default)]
+    pub data: Vec<PluginData>,
 }
 
 impl std::fmt::Debug for PluginBackup {
@@ -124,8 +152,12 @@ pub trait PluginService: Send + Sync + 'static {
     /// What each running instance holds in memory.
     fn memory(&self) -> Vec<InstanceMemory>;
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError>;
-    /// The approved plugins with their settings, for a backup.
+    /// The plugins with their code, settings, and data, for a backup. Of one with two versions,
+    /// the approved one.
     fn backup(&self) -> Result<Vec<PluginBackup>, PluginError>;
+    /// Give an instance what it kept when a backup was made. `Ok(false)` if it keeps something
+    /// already: nothing changes.
+    fn restore_data(&self, id: String, data: PluginData) -> BoxFuture<Result<bool, PluginError>>;
     /// Install a new plugin, or a new version of an installed one. A new plugin, or a
     /// version that asks for more than was granted, waits for [`Self::approve`].
     fn install(

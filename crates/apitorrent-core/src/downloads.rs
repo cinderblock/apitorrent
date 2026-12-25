@@ -530,6 +530,31 @@ impl Core {
         self.downloads_changed();
     }
 
+    /// Add a download from a backup, with its NZB file if it needs one. The caller asks for
+    /// [`Self::saved_downloads_added`] after the last.
+    pub(crate) async fn add_saved_download(
+        &self,
+        row: DownloadRow,
+        nzb: Option<Vec<u8>>,
+    ) -> Result<(), CoreError> {
+        let kept = row.clone();
+        self.db(move |db| {
+            if let Some(nzb) = nzb {
+                db.put_download_post(&kept.id, &nzb)?;
+            }
+            db.put_download(&kept)
+        })
+        .await?;
+        let entry = self.download_entry(row, None);
+        self.downloads_map().insert(entry.row.id.clone(), entry);
+        Ok(())
+    }
+
+    pub(crate) async fn saved_downloads_added(&self) {
+        self.apply_queue().await;
+        self.downloads_changed();
+    }
+
     /// Download what an NZB file lists.
     pub(crate) async fn add_post(
         &self,
@@ -1445,7 +1470,7 @@ fn is_torrent(head: &[u8]) -> bool {
 }
 
 /// The unfinished file's name. Two downloads of the same name don't share one.
-fn part_name(name: &str, id: &str) -> String {
+pub(crate) fn part_name(name: &str, id: &str) -> String {
     let ending = format!(".{}.part", &id[..8]);
     let mut end = name.len().min(sanitize::MAX_COMPONENT_BYTES - ending.len());
     while !name.is_char_boundary(end) {

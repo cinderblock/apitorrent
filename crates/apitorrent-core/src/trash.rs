@@ -21,9 +21,11 @@ use apitorrent_engine::fileid::{self, FileIdentity};
 use apitorrent_engine::moves;
 use apitorrent_engine::storage::Placement;
 use apitorrent_metainfo::FileEntry;
+use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::trash::{TrashItem, TrashReason, TrashReport, TrashStatus};
 
+use crate::backup::Tally;
 use crate::db::TrashRow;
 use crate::{Core, CoreError, Entry, Key, now_ms, relocate};
 
@@ -138,6 +140,69 @@ impl Core {
                 })
                 .collect(),
         })
+    }
+
+    /// List items from a backup again, as far as their files are still in the trash and aren't
+    /// listed. Their spaces and folders are those here already. `dry`: only count them.
+    pub(crate) async fn add_saved_trash(
+        &self,
+        saved: Vec<(TrashRow, Vec<Trashed>)>,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::Trash);
+        let _items = self.inner.trash.items.lock().await;
+        let mut listed = self
+            .db(|db| {
+                let mut listed = HashSet::new();
+                for row in db.trash(true)?.into_iter().chain(db.trash(false)?) {
+                    let files = db.trash_files(row.id)?.map(|(_, files)| files);
+                    listed.extend(files.into_iter().flatten().map(|f| f.at));
+                }
+                Ok(listed)
+            })
+            .await?;
+        let tops = self.trash_tops();
+        // The last one that went there is the first in the list.
+        for (mut row, files) in saved.into_iter().rev() {
+            out.total += 1;
+            if files.iter().any(|f| listed.contains(&f.at)) {
+                continue;
+            }
+            let t = tops.clone();
+            let (folders, files) = blocking(move || {
+                let mut folders: Vec<PathBuf> = Vec::new();
+                let mut there = files;
+                there.retain_mut(|f| {
+                    let Some(folder) = disk::folder_of(f, &t) else {
+                        return false;
+                    };
+                    if !folders.contains(&folder) {
+                        folders.push(folder);
+                    }
+                    f.frees = f.frees.min(f.bytes);
+                    true
+                });
+                (folders, there)
+            })
+            .await;
+            if files.is_empty() {
+                out.problem(row.name, "its files aren't in the trash any more".into());
+                continue;
+            }
+            out.added += 1;
+            listed.extend(files.iter().map(|f| f.at.clone()));
+            if dry {
+                continue;
+            }
+            row.folders = folders;
+            row.trashed_at = row.trashed_at.min(now_ms());
+            self.db(move |db| {
+                let id = db.begin_trash(&row, &files)?;
+                db.finish_trash(id, None)
+            })
+            .await?;
+        }
+        Ok(out)
     }
 
     /// Delete items for good. Ones that aren't there (any more) are skipped.

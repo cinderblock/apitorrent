@@ -74,7 +74,7 @@ pub(super) fn move_completed_here(m: &mut MoveCompleted, map: &[(String, String)
 
 impl Target {
     /// `path` from the backup, if the space's torrents may use it.
-    fn place(&self, path: &str, map: &[(String, String)]) -> Result<PathBuf, String> {
+    pub(super) fn place(&self, path: &str, map: &[(String, String)]) -> Result<PathBuf, String> {
         let at = here(path, map);
         if !at.is_absolute() {
             return Err(format!("{path} isn't a full path on this server"));

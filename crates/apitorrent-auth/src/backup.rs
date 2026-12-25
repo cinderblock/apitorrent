@@ -1,8 +1,7 @@
 //! Users in a backup of the server, and adding them from one.
 //!
-//! - A backup has who there is and how they sign in: password hashes, and the public keys of
-//!   passkeys. It never has sessions, API tokens, paired devices, or links. One that was
-//!   revoked must not work again.
+//! - Here is who there is and how they sign in: password hashes, and the public keys of
+//!   passkeys. Sessions, API tokens, paired devices, and links are in [`crate::saved_access`].
 //! - Adding never changes who is here. A backup may come from anywhere, so everything in it is
 //!   checked, and the caller makes sure that a server admin who signed in recently asks for it.
 

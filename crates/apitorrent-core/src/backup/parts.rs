@@ -1,6 +1,6 @@
-//! What a backup has beside the database, each part as JSON: automation rules, users, and
-//! which plugins there were. Users and plugins are in crates of their own; the server says how
-//! to reach them ([`BackupSources`]).
+//! What a backup has beside the database, each part as JSON: automation rules, channels, users
+//! and what lets them in, and plugins. Users and plugins are in crates of their own; the server
+//! says how to reach them ([`BackupSources`]).
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -8,7 +8,8 @@ use std::sync::{Arc, Weak};
 
 use apitorrent_plugin_api::{PluginBackup, PluginService};
 use apitorrent_types::automation::{RuleItem, RuleItemState};
-use apitorrent_types::backup::RestoreUser;
+use apitorrent_types::backup::{RestoreMore, RestoreUser};
+use apitorrent_types::cleanup::CleanupLogEntry;
 use apitorrent_types::spaces::SpaceId;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -16,24 +17,51 @@ use serde_json::Value;
 use zip::ZipArchive;
 
 use super::secrets::Stripper;
-use crate::automation::db::{ItemRow, RuleRow};
+use crate::automation::db::ItemRow;
+use crate::automation::rules::RuleToSave;
+use crate::automation::saved::SavedChannels;
 
 pub(super) const RULES: &str = "rules.json";
 pub(super) const USERS: &str = "users.json";
 pub(super) const PLUGINS: &str = "plugins.json";
-/// Real ones are far smaller.
-const MAX_BYTES: u64 = 256 * 1024 * 1024;
+pub(super) const CHANNELS: &str = "channels.json";
+pub(super) const ACCESS: &str = "access.json";
+pub(super) const SIGN_IN_LOG: &str = "sign-in-log.json";
+/// Each plugin may keep some megabytes. No other part gets near.
+const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// The people who sign in. What a backup says about one is for the implementation alone.
+/// The ids here of the users and spaces in a backup.
+#[derive(Debug, Clone, Default)]
+pub struct IdsHere {
+    pub users: HashMap<String, String>,
+    pub spaces: HashMap<SpaceId, SpaceId>,
+}
+
+/// The people who sign in, and what lets them in. What a backup says about them is for the
+/// implementation alone.
 pub trait BackupUsers: Send + Sync + 'static {
-    /// All of them, with password hashes and the public keys of passkeys, and never with
-    /// sessions, tokens, or devices.
+    /// All of them, with password hashes and the public keys of passkeys.
     fn export(&self) -> Result<Vec<Value>, String>;
     /// What adding them would do, in the same order.
     fn preview(&self, users: &[Value]) -> Result<Vec<RestoreUser>, String>;
     /// Add one, whose spaces have the ids here that `spaces` says. `Ok(false)` if they are
     /// here: nothing changes.
     fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, String>;
+    /// The ids here of those of them who are here, by their ids in the backup.
+    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, String>;
+    /// Their sessions, API tokens, paired devices, invitations, and links.
+    fn export_access(&self) -> Result<Value, String>;
+    /// Add what isn't here and still counts. `dry`: only say what would be added.
+    fn add_access(
+        &self,
+        access: &Value,
+        ids: &IdsHere,
+        dry: bool,
+    ) -> Result<Vec<RestoreMore>, String>;
+    /// The sign-in log.
+    fn export_log(&self) -> Result<Value, String>;
+    /// Add the entries that aren't here. `dry`: only say how many that would be.
+    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, String>;
 }
 
 /// Where backups get what isn't the core's.
@@ -66,6 +94,19 @@ pub(super) struct SavedRule {
     /// [`SavedItem`]s.
     #[serde(default)]
     pub items: Vec<Value>,
+    /// [`SavedCleanup`]s, oldest first.
+    #[serde(default)]
+    pub cleanups: Vec<Value>,
+}
+
+/// Something a clean-up rule did.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedCleanup {
+    #[serde(flatten)]
+    entry: CleanupLogEntry,
+    /// The torrent has matched ever since.
+    live: bool,
 }
 
 /// Something a rule took.
@@ -81,7 +122,12 @@ struct SavedItem {
 
 impl SavedRule {
     /// `without`: leave out what may be a secret.
-    pub fn new(rule: &RuleRow, items: Vec<ItemRow>, without: Option<&mut Stripper>) -> Self {
+    pub fn new(saved: RuleToSave, without: Option<&mut Stripper>) -> Self {
+        let RuleToSave {
+            rule,
+            items,
+            cleanups,
+        } = saved;
         let mut spec = serde_json::to_value(&rule.spec).expect("a rule serializes");
         let mut items: Vec<Value> = items
             .into_iter()
@@ -99,8 +145,18 @@ impl SavedRule {
                 serde_json::to_value(item).expect("a rule's item serializes")
             })
             .collect();
+        let mut cleanups: Vec<Value> = cleanups
+            .into_iter()
+            .map(|(entry, live)| {
+                let c = SavedCleanup { entry, live };
+                serde_json::to_value(c).expect("what a rule did serializes")
+            })
+            .collect();
         if let Some(without) = without {
             without.json(&mut spec);
+            for c in &mut cleanups {
+                without.json(c);
+            }
             // An item is found by its id. One whose id has a passkey in it is no use without.
             items.retain(|item| {
                 let mut changed = item.clone();
@@ -109,11 +165,12 @@ impl SavedRule {
             });
         }
         Self {
-            id: rule.id.clone(),
+            id: rule.id,
             space: rule.space,
             spec,
             created_at: rule.created_at,
             items,
+            cleanups,
         }
     }
 
@@ -149,6 +206,18 @@ impl SavedRule {
             })
             .collect()
     }
+
+    /// What it did, for a space where `here` says which torrents there are.
+    pub fn cleanups(&self, here: impl Fn(&str) -> bool) -> Vec<(CleanupLogEntry, bool)> {
+        self.cleanups
+            .iter()
+            .filter_map(|v| serde_json::from_value::<SavedCleanup>(v.clone()).ok())
+            .map(|c| {
+                let live = c.live && here(&c.entry.torrent_id);
+                (c.entry, live)
+            })
+            .collect()
+    }
 }
 
 /// Everything a backup has beside the database.
@@ -157,19 +226,34 @@ pub(super) struct Parts {
     pub rules: Vec<SavedRule>,
     pub users: Vec<Value>,
     pub plugins: Vec<PluginBackup>,
+    pub channels: SavedChannels,
+    /// Null: it has none.
+    pub access: Value,
+    /// Null: it has none.
+    pub sign_in_log: Value,
 }
 
 impl Parts {
     /// Each part's name in the file, and what is in it.
-    pub fn files(&self) -> [(&'static str, Vec<u8>); 3] {
+    pub fn files(&self) -> std::io::Result<Vec<(&'static str, Vec<u8>)>> {
         fn json<T: Serialize>(v: &T) -> Vec<u8> {
             serde_json::to_vec(v).expect("a backup's parts serialize")
         }
-        [
+        let files = vec![
             (RULES, json(&self.rules)),
             (USERS, json(&self.users)),
             (PLUGINS, json(&self.plugins)),
-        ]
+            (CHANNELS, json(&self.channels)),
+            (ACCESS, json(&self.access)),
+            (SIGN_IN_LOG, json(&self.sign_in_log)),
+        ];
+        // Better now than when someone needs it.
+        match files.iter().find(|(_, json)| json.len() as u64 > MAX_BYTES) {
+            Some((name, _)) => Err(std::io::Error::other(format!(
+                "{name} is too large for a backup"
+            ))),
+            None => Ok(files),
+        }
     }
 
     /// `Err` says what is wrong with the file.
@@ -178,6 +262,9 @@ impl Parts {
             rules: part(zip, RULES, "rules")?,
             users: part(zip, USERS, "users")?,
             plugins: part(zip, PLUGINS, "plugins")?,
+            channels: part(zip, CHANNELS, "channels")?,
+            access: part(zip, ACCESS, "sessions and API tokens")?,
+            sign_in_log: part(zip, SIGN_IN_LOG, "sign-ins")?,
         })
     }
 }

@@ -19,7 +19,7 @@ use crate::fingerprint::{self, Fingerprint};
 use crate::{Core, CoreError, EngineState, Key, dedupe, folders, now_ms};
 
 /// The meta key of the dedupe totals over the instance's life (JSON `[bytes, files]`).
-const TOTALS_KEY: &str = "library_dedupe_totals";
+pub(crate) const TOTALS_KEY: &str = "library_dedupe_totals";
 /// How often a dedupe pass runs (report or merge), the first a few minutes after start.
 const DEDUPE_EVERY: Duration = Duration::from_hours(1);
 const DEDUPE_FIRST: Duration = Duration::from_mins(3);
@@ -103,6 +103,25 @@ impl Core {
         tokio::spawn(self.clone().dedupe_loop());
         tokio::spawn(self.clone().scan_loop());
         tokio::spawn(self.clone().hash_loop());
+    }
+
+    /// Go on counting what deduplicating saved from where a backup's count was, if nothing was
+    /// counted here.
+    pub(crate) async fn restore_dedupe_totals(&self, json: String) -> Result<(), CoreError> {
+        let Ok((bytes, files)) = serde_json::from_str::<(u64, u64)>(&json) else {
+            return Err(CoreError::InvalidRequest(
+                "the totals of deduplicating can't be read".into(),
+            ));
+        };
+        {
+            let mut s = self.lib().status.lock().expect("library lock poisoned");
+            if s.reclaimed_files > 0 {
+                return Ok(());
+            }
+            s.reclaimed_bytes = bytes;
+            s.reclaimed_files = files;
+        }
+        self.db(move |db| db.set_meta(TOTALS_KEY, &json)).await
     }
 
     /// Wait for `d`, a wake-up, or shutdown. False on shutdown.

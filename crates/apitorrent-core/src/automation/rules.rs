@@ -12,6 +12,7 @@ use apitorrent_types::automation::{
     AliasStatus, DryRun, DryRunEntry, DryRunRequest, DryRunVerdict, RuleInfo, RuleItem,
     RuleItemState, RuleSpec, StoredCandidate, SupersededAction,
 };
+use apitorrent_types::cleanup::CleanupLogEntry;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::{AddSource, AddTorrentRequest, FilePriority, TorrentSummary};
 
@@ -30,6 +31,15 @@ const SHOWN_CLEANUPS: usize = 100;
 
 fn invalid(e: impl Into<String>) -> CoreError {
     CoreError::InvalidRequest(e.into())
+}
+
+/// A rule for a backup.
+pub(crate) struct RuleToSave {
+    pub rule: RuleRow,
+    pub items: Vec<ItemRow>,
+    /// What a clean-up rule did, oldest first, and whether that still keeps it from doing it
+    /// again (see `AutoDb::live_cleanups`).
+    pub cleanups: Vec<(CleanupLogEntry, bool)>,
 }
 
 /// What a take produced.
@@ -192,14 +202,34 @@ impl Core {
         self.rule(space, &id).await
     }
 
-    /// Every rule of every space, with what it took, for a backup.
-    pub(crate) async fn rules_to_save(&self) -> Result<Vec<(RuleRow, Vec<ItemRow>)>, CoreError> {
+    /// Every rule of every space, with what it took and what it did, for a backup.
+    pub(crate) async fn rules_to_save(&self) -> Result<Vec<RuleToSave>, CoreError> {
         self.auto_db(|db| {
             db.rules()?
                 .into_iter()
                 .map(|r| {
-                    let items = db.items(&r.id)?;
-                    Ok((r, items))
+                    let live: HashSet<String> = db
+                        .live_cleanups(&r.id)?
+                        .into_iter()
+                        .map(|e| e.torrent_id)
+                        .collect();
+                    let mut seen = HashSet::new();
+                    let mut cleanups: Vec<_> = db
+                        .cleanups(&r.id, usize::MAX)?
+                        .into_iter()
+                        // Newest first: only the last thing done to a torrent can be live.
+                        .map(|e| {
+                            let last = seen.insert(e.torrent_id.clone());
+                            let live = last && live.contains(&e.torrent_id);
+                            (e, live)
+                        })
+                        .collect();
+                    cleanups.reverse();
+                    Ok(RuleToSave {
+                        items: db.items(&r.id)?,
+                        cleanups,
+                        rule: r,
+                    })
                 })
                 .collect()
         })
@@ -222,15 +252,15 @@ impl Core {
         self.check_rule(space, spec, None).await
     }
 
-    /// Add a rule from a backup, switched off, with what it took. It keeps its id, so it is
-    /// known as the same one. Its alias takes over no file that is there.
+    /// Add a rule from a backup, switched off, with what it took and did. It keeps its id, so it
+    /// is known as the same one. Its alias takes over no file that is there.
     pub(crate) async fn add_saved_rule(
         &self,
         space: SpaceId,
         id: String,
         mut spec: RuleSpec,
         created_at: i64,
-        items: Vec<ItemRow>,
+        (items, cleanups): (Vec<ItemRow>, Vec<(CleanupLogEntry, bool)>),
     ) -> Result<(), CoreError> {
         self.check_saved_rule(space, &mut spec).await?;
         spec.enabled = false;
@@ -243,6 +273,9 @@ impl Core {
                 return Ok(false);
             }
             db.insert_saved_rule(space, &id, &spec, created_at, alias.as_ref(), &items)?;
+            for (e, live) in &cleanups {
+                db.log_cleanup(&id, e, *live)?;
+            }
             Ok(true)
         })
         .await?

@@ -279,13 +279,8 @@ async fn a_certificate_lasts() {
     let preview = new.read_backup(backup).await.unwrap().preview.unwrap();
     let request = RestoreRequest {
         token: preview.token.clone(),
-        folders: Vec::new(),
         torrents: true,
-        paused: false,
-        settings: false,
-        rules: false,
-        users: false,
-        plugin_settings: false,
+        ..RestoreRequest::default()
     };
     new.restore_backup(request).unwrap();
     let until = tokio::time::Instant::now() + Duration::from_secs(30);

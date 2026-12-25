@@ -1004,6 +1004,35 @@ mod tests {
         }
     }
 
+    /// A new table goes in a backup (`saved`, `backup::parts`), or here with a reason not to.
+    #[test]
+    fn someone_decided_about_every_table() {
+        let saved = [
+            "channels",
+            "cleanups",
+            "rule_items",
+            "rules",
+            "subscriptions",
+        ];
+        // Found out again by the next pass.
+        let left_out = ["aliases", "candidates"];
+        let db = AutoDb::open_in_memory().unwrap();
+        let mut stmt = db
+            .conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .unwrap();
+        let mut there: Vec<String> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|t: &String| !t.starts_with("sqlite_"))
+            .collect();
+        there.sort();
+        let mut decided = [&saved[..], &left_out[..]].concat();
+        decided.sort_unstable();
+        assert_eq!(there, decided);
+    }
+
     #[test]
     fn candidates_upsert_keep_metainfo_and_prune() {
         let mut db = AutoDb::open_in_memory().unwrap();

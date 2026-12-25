@@ -1310,6 +1310,16 @@
             "description": "A folder on the server, as a full path. Empty for the one in the data directory.",
             "type": "string"
           },
+          "includeSignInLog": {
+            "default": false,
+            "description": "Automatic backups have the sign-in log.",
+            "type": "boolean"
+          },
+          "includeTrash": {
+            "default": false,
+            "description": "Automatic backups have the list of what is in the trash. The files stay where they are.",
+            "type": "boolean"
+          },
           "keep": {
             "default": 5,
             "description": "How many automatic backups stay: a new one takes the place of the oldest. Those a\nperson made stay until a person deletes them.",
@@ -7643,6 +7653,22 @@
               "null"
             ]
           },
+          "includeSignInLog": {
+            "default": null,
+            "description": "With the sign-in log. Left out, it is as the settings say for automatic ones.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "includeTrash": {
+            "default": null,
+            "description": "With the list of what is in the trash. Left out, it is as the settings say for automatic\nones.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "passphrase": {
             "default": null,
             "description": "With what. Left out, the saved passphrase.",
@@ -7653,7 +7679,7 @@
           },
           "withoutSecrets": {
             "default": false,
-            "description": "Leave out passwords, passkeys in tracker addresses, certificates, users, and the\nsettings of plugins.",
+            "description": "Leave out passwords, passkeys in tracker addresses, certificates, keys, users, everything\nthat lets someone in, the sign-in log, and the settings and data of plugins.",
             "type": "boolean"
           }
         },
@@ -10341,9 +10367,84 @@
         ],
         "type": "object"
       },
-      "RestorePlugin": {
-        "description": "A plugin that was installed when the backup was made. Its code isn't in the backup.",
+      "RestoreKind": {
+        "enum": [
+          "downloads",
+          "usenetServers",
+          "serverLogins",
+          "mediaServers",
+          "channels",
+          "subscriptions",
+          "identities",
+          "savedFilters",
+          "libraryFolders",
+          "watchedFiles",
+          "transferTotals",
+          "crossSeeds",
+          "fileReuse",
+          "sessions",
+          "apiTokens",
+          "devices",
+          "invitations",
+          "fileLinks",
+          "trash",
+          "signInLog"
+        ],
+        "type": "string"
+      },
+      "RestoreMore": {
+        "description": "Things of one kind in a backup.",
         "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RestoreKind"
+          },
+          "part": {
+            "$ref": "#/components/schemas/RestorePart",
+            "description": "The choice that restores them."
+          },
+          "toAdd": {
+            "description": "Those that would be added: the others are here, have expired, or can't be used here.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part",
+          "kind",
+          "total",
+          "toAdd"
+        ],
+        "type": "object"
+      },
+      "RestorePart": {
+        "description": "What a choice in `RestoreRequest` brings back, beside torrents, settings, rules, users, and\nplugins.",
+        "enum": [
+          "downloads",
+          "services",
+          "extras",
+          "access",
+          "trash",
+          "signInLog"
+        ],
+        "type": "string"
+      },
+      "RestorePlugin": {
+        "description": "A plugin that was installed when the backup was made.",
+        "properties": {
+          "code": {
+            "description": "The backup has its code, so it can be installed here.",
+            "type": "boolean"
+          },
+          "data": {
+            "description": "The backup has what it keeps.",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -10367,7 +10468,9 @@
           "name",
           "version",
           "installed",
-          "settings"
+          "settings",
+          "code",
+          "data"
         ],
         "type": "object"
       },
@@ -10391,6 +10494,13 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "more": {
+            "description": "Everything else in it, one entry for each kind of thing that it has.",
+            "items": {
+              "$ref": "#/components/schemas/RestoreMore"
+            },
+            "type": "array"
           },
           "networks": {
             "description": "The network interfaces that the backup keeps torrents to, of those that would use any\ninterface here. Restoring never changes which ones this server and its spaces use.",
@@ -10496,13 +10606,26 @@
           "withoutPasskeys",
           "rules",
           "users",
-          "plugins"
+          "plugins",
+          "more"
         ],
         "type": "object"
       },
       "RestoreRequest": {
         "description": "`POST /backups/restore`: restore a backup, in the background.",
         "properties": {
+          "access": {
+            "description": "Add the sessions, API tokens, paired devices, invitations, and links that aren't here, of\nusers who are. Needs a recent sign-in.",
+            "type": "boolean"
+          },
+          "downloads": {
+            "description": "Add the downloads from links and Usenet that aren't here.",
+            "type": "boolean"
+          },
+          "extras": {
+            "description": "Add saved filters, library folders, transfer totals, and what is known about files in\nwatch folders, cross-seeds, and reused files.",
+            "type": "boolean"
+          },
           "folders": {
             "items": {
               "$ref": "#/components/schemas/FolderMapping"
@@ -10517,12 +10640,24 @@
             "description": "Replace the settings of plugins that are installed here with the backup's.",
             "type": "boolean"
           },
+          "plugins": {
+            "description": "Install the plugins that aren't here, with their settings: they wait for approval. And\ngive plugins that keep nothing here what they kept.",
+            "type": "boolean"
+          },
           "rules": {
             "description": "Add the automation rules that aren't here, switched off.",
             "type": "boolean"
           },
+          "services": {
+            "description": "Add the Usenet servers, saved credentials, media servers, channels, and subscriptions that\naren't here, and be the same server for TVs and on I2P, if this one is new there.",
+            "type": "boolean"
+          },
           "settings": {
             "description": "Replace the settings, and those of spaces that are here, with the backup's.",
+            "type": "boolean"
+          },
+          "signInLog": {
+            "description": "Add the sign-in log's entries. Needs a recent sign-in.",
             "type": "boolean"
           },
           "token": {
@@ -10530,6 +10665,10 @@
           },
           "torrents": {
             "description": "Add the torrents that aren't here, and the spaces they are in.",
+            "type": "boolean"
+          },
+          "trash": {
+            "description": "List what is still in the trash.",
             "type": "boolean"
           },
           "users": {
@@ -10639,6 +10778,19 @@
               "null"
             ]
           },
+          "more": {
+            "description": "Everything else, by its kind.",
+            "items": {
+              "$ref": "#/components/schemas/Restored"
+            },
+            "type": "array"
+          },
+          "pluginsInstalled": {
+            "description": "How many were installed, and wait for approval.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "pluginsRestored": {
             "description": "How many plugins got their settings back.",
             "format": "int32",
@@ -10646,7 +10798,7 @@
             "type": "integer"
           },
           "problems": {
-            "description": "The rules, users, and plugins that couldn't be restored, and why.",
+            "description": "What else couldn't be restored, or needs something done, and why.",
             "items": {
               "$ref": "#/components/schemas/RestoreSkip"
             },
@@ -10710,6 +10862,8 @@
           "rulesAdded",
           "usersAdded",
           "pluginsRestored",
+          "pluginsInstalled",
+          "more",
           "problems"
         ],
         "type": "object"
@@ -10748,6 +10902,24 @@
           "serverAdmin",
           "disabled",
           "here"
+        ],
+        "type": "object"
+      },
+      "Restored": {
+        "description": "How many things of one kind were restored.",
+        "properties": {
+          "added": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RestoreKind"
+          }
+        },
+        "required": [
+          "kind",
+          "added"
         ],
         "type": "object"
       },
@@ -17714,7 +17886,7 @@
     },
     "/backups/restore": {
       "post": {
-        "description": "Server admins only. With `users`, only from a browser or the desktop app, and soon after\nsigning in: it lets people in.",
+        "description": "Server admins only. With `users`, `access`, or `signInLog`, only from a browser or the\ndesktop app, and soon after signing in: it lets people in, or changes what is known of who\ncame in.",
         "operationId": "restoreBackup",
         "requestBody": {
           "content": {

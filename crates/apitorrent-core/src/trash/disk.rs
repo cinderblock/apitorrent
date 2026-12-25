@@ -310,6 +310,28 @@ pub(crate) fn delete(files: &[Trashed], folders: &[PathBuf]) -> Vec<(Trashed, St
     stay
 }
 
+/// The item's folder that `f` is in, if it is really in a trash below one of `tops`, and would
+/// go back to where that trash's files are from.
+pub(crate) fn folder_of(f: &Trashed, tops: &[PathBuf]) -> Option<PathBuf> {
+    if !(crate::spaces::plain(&f.at) && crate::spaces::plain(&f.from)) {
+        return None;
+    }
+    let trash =
+        f.at.ancestors()
+            .filter(|a| a.file_name().is_some_and(|n| n == FOLDER))
+            .last()?;
+    let top = trash.parent()?;
+    let mut below = f.at.strip_prefix(trash).ok()?.components();
+    let folder = trash.join(below.next()?);
+    let below = below.as_path();
+    let there = std::fs::symlink_metadata(&f.at).is_ok_and(|m| !m.is_dir() && m.len() == f.bytes);
+    let ok = there
+        && f.from == top.join(below)
+        && tops.iter().any(|t| top.starts_with(t))
+        && really_in(f.at.parent()?, &folder);
+    ok.then_some(folder)
+}
+
 /// Whether `dir` is in an item's `folder` with no link on the way there from the trash.
 fn really_in(dir: &Path, folder: &Path) -> bool {
     let Ok(below) = dir.strip_prefix(folder) else {

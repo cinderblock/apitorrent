@@ -106,7 +106,7 @@ fn gone() -> CoreError {
 }
 
 /// The name to save under, once it and the filters are fine.
-fn checked_name(req: &SaveFilterRequest) -> Result<String, CoreError> {
+pub(crate) fn checked_name(req: &SaveFilterRequest) -> Result<String, CoreError> {
     req.filters.check().map_err(CoreError::InvalidRequest)?;
     let name = req.name.trim();
     if name.is_empty() {

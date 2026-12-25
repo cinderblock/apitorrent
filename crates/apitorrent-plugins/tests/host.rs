@@ -1039,3 +1039,37 @@ async fn secrets_in_lists_stay_with_the_plugin() {
     }
     assert!(!format!("{failed:?}").contains("tok-tok"), "{failed:?}");
 }
+
+/// A plugin moves to another server with what it stored, and runs there only once approved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_from_a_backup() {
+    let caps = || PluginCapabilities {
+        kv: true,
+        ..probe_caps()
+    };
+    let count = "const n = (await api.kv.get('n') ?? 0) + 1; await api.kv.set('n', n); return n;";
+    let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let h = host(old.path(), FakeApp::new());
+    run(&h, probing("counter", caps(), count)).await;
+    assert_eq!(probe(&h, "counter").await, 1);
+    assert_eq!(probe(&h, "counter").await, 2);
+    let saved = h.backup().unwrap().remove(0);
+    assert_eq!(saved.data.len(), 1);
+
+    let h = host(new.path(), FakeApp::new());
+    let there = h.install(saved.bundle.unwrap()).await.unwrap();
+    assert!(there.needs_approval);
+    let restore = || h.restore_data("counter".into(), saved.data[0].clone());
+    assert!(restore().await.unwrap());
+    assert_eq!(
+        h.get("counter").unwrap().status,
+        PluginStatus::AwaitingApproval
+    );
+    h.approve("counter".into(), "1.0.0".into()).await.unwrap();
+    h.set_enabled("counter".into(), true).await.unwrap();
+    wait_status(&h, "counter", PluginStatus::Running).await;
+    assert_eq!(probe(&h, "counter").await, 3);
+    // It has data of its own now, which stays.
+    assert!(!restore().await.unwrap());
+    assert_eq!(probe(&h, "counter").await, 4);
+}

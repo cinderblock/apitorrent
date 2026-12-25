@@ -6,8 +6,10 @@
 //!   stays as it is. Settings are only replaced if that was asked for.
 //! - No file is touched. A torrent starts by itself only if the files the backup had are
 //!   there and unchanged (`plan`); otherwise it is paused, so nothing is downloaded over them.
-//! - Rules come back switched off, and users only if that was asked for: a backup may come from
-//!   anywhere, and neither may start something, or let someone in, unseen.
+//! - Rules come back switched off, plugins wait for approval, and users and sessions come back
+//!   only if that was asked for: a backup may come from anywhere, and nothing may start
+//!   something, or let someone in, unseen.
+//! - What isn't a torrent, a setting, a rule, a user, or a plugin is in `more`.
 //! - An encrypted one waits for its passphrase ([`Locked`]), unless the saved one opens it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,12 +20,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use age::secrecy::SecretString;
+use apitorrent_plugin_api::{PluginData, PluginError, PluginService};
 use apitorrent_types::Settings;
 use apitorrent_types::automation::RuleSpec;
 use apitorrent_types::backup::{
-    FolderMapping, OpenedBackup, PreviewRestoreRequest, RestoreFolder, RestorePlugin,
+    FolderMapping, OpenedBackup, PreviewRestoreRequest, RestoreFolder, RestoreMore, RestorePlugin,
     RestorePreview, RestoreRequest, RestoreRule, RestoreSkip, RestoreSpace, RestoreStatus,
-    RestoreUser, UnlockBackupRequest,
+    RestoreUser, Restored, UnlockBackupRequest,
 };
 use apitorrent_types::i2p::{I2pSettings, RouterWay};
 use apitorrent_types::network::ProxyWay;
@@ -33,7 +36,8 @@ use apitorrent_types::spaces::{
 use tempfile::{NamedTempFile, TempDir};
 use zip::ZipArchive;
 
-use super::parts::{Parts, SavedRule};
+use super::more::{Cx, Tally};
+use super::parts::{IdsHere, Parts, SavedRule};
 use super::plan::{Planned, Target, here, here_string, move_completed_here};
 use super::{DATABASE, FORMAT, MANIFEST, Manifest, blocking, crypt, secrets, why};
 use crate::adapters::Link;
@@ -51,17 +55,17 @@ const MAX_MANIFEST: u64 = 64 * 1024;
 const MAX_RATIO: u64 = 200;
 const MIN_LIMIT: u64 = 64 * 1024 * 1024;
 
-type Map = Vec<(String, String)>;
+pub(super) type Map = Vec<(String, String)>;
 
 /// A backup that was read, and can be restored.
 pub(crate) struct Staged {
     token: String,
-    manifest: Manifest,
+    pub(super) manifest: Manifest,
     /// Closed before its folder goes.
-    db: Mutex<Database>,
+    pub(super) db: Mutex<Database>,
     spaces: Vec<Space>,
     settings: Option<Settings>,
-    parts: Parts,
+    pub(super) parts: Parts,
     /// When it was last looked at.
     used: Mutex<Instant>,
     _dir: TempDir,
@@ -207,7 +211,7 @@ impl Staged {
     }
 
     /// Its settings for this server, which has `now`. `ids` has the ids of its spaces here.
-    fn settings_here(
+    pub(super) fn settings_here(
         &self,
         map: &Map,
         now: &Settings,
@@ -633,8 +637,10 @@ impl Core {
         let users = self.backup_sources().and_then(|s| s.users);
         let plugins = self.backup_plugins()?;
         let (live, keys) = (self.settings(), self.keys_here());
+        let more = Box::pin(self.preview_more(&staged, &map, &going, req.settings)).await?;
         blocking(move || {
             let mut out = preview(&staged, &map, &going, &live, &keys)?;
+            out.more = more;
             out.rules = rules;
             if let Some(users) = users
                 && !staged.parts.users.is_empty()
@@ -654,11 +660,77 @@ impl Core {
                     installed: plugins.as_ref().is_some_and(|here| here.get(&p.id).is_ok()),
                     settings: has_settings(&p.settings)
                         || p.spaces.iter().any(|(_, s)| has_settings(s)),
+                    code: p.bundle.is_some(),
+                    data: !p.data.is_empty(),
                 })
                 .collect();
             Ok(out)
         })
         .await
+    }
+
+    /// What would become of everything else.
+    async fn preview_more(
+        &self,
+        staged: &Arc<Staged>,
+        map: &Map,
+        going: &[Going],
+        settings: bool,
+    ) -> Result<Vec<RestoreMore>, CoreError> {
+        let targets: HashMap<SpaceId, Target> = going
+            .iter()
+            .filter_map(|g| Some((g.space.id, g.target.clone().ok()?)))
+            .collect();
+        let s = staged.clone();
+        let saved =
+            blocking(move || s.db.lock().expect("backup lock poisoned").torrent_names()).await?;
+        let mut torrents = self.keys_here();
+        torrents.extend(saved.into_iter().filter_map(|(key, _)| {
+            let target = targets.get(&key.space)?;
+            Some(Key::new(target.space, key.id))
+        }));
+        let users = self.backup_sources().and_then(|s| s.users);
+        let mut ids = self.users_here(staged).await?;
+        for user in &staged.parts.users {
+            if let Some(id) = user["id"].as_str() {
+                ids.entry(id.to_owned()).or_insert_with(|| id.to_owned());
+            }
+        }
+        let cx = Cx {
+            staged: staged.clone(),
+            map: map.clone(),
+            ids: IdsHere {
+                users: ids,
+                spaces: targets.iter().map(|(id, t)| (*id, t.space)).collect(),
+            },
+            targets,
+            torrents,
+            settings,
+            dry: true,
+        };
+        let mut all = vec![self.more_downloads(&cx, &HashMap::new(), false).await?];
+        all.extend(self.more_services(&cx).await?);
+        all.push(self.more_identities(&cx).await?);
+        all.extend(self.more_extras(&cx).await?);
+        all.push(self.more_watched_files(&cx).await?);
+        if let Some(users) = users {
+            all.extend(self.more_access(&cx, users.clone()).await?);
+            all.extend(self.more_sign_in_log(&cx, users).await?);
+        }
+        all.push(self.more_trash(&cx).await?);
+        let there = all.iter().filter(|t| t.total > 0);
+        Ok(there.map(Tally::shown).collect())
+    }
+
+    /// The ids here of the backup's users who are here.
+    async fn users_here(&self, staged: &Arc<Staged>) -> Result<HashMap<String, String>, CoreError> {
+        let Some(users) = self.backup_sources().and_then(|s| s.users) else {
+            // Whoever uses a server without sign-in.
+            return Ok(HashMap::from([("local".to_owned(), "local".to_owned())]));
+        };
+        let staged = staged.clone();
+        let ids = blocking(move || users.ids(&staged.parts.users)).await;
+        ids.map_err(|e| CoreError::Io(io::Error::other(format!("the users: {e}"))))
     }
 
     /// What would become of its rules. `settings`: spaces get theirs from the backup first, so
@@ -706,15 +778,17 @@ impl Core {
     /// Restore a backup that was read, in the background; [`Self::backups`] says how far it is.
     pub fn restore_backup(&self, req: RestoreRequest) -> Result<(), CoreError> {
         let staged = self.staged(&req.token)?;
-        if !(req.torrents || req.settings || req.rules || req.users || req.plugin_settings) {
+        if !(req.settings || req.plugin_settings || req.sign_in_log || needs_spaces(&req)) {
             return Err(CoreError::InvalidRequest("nothing to restore".into()));
         }
-        if req.users && self.backup_sources().is_none_or(|s| s.users.is_none()) {
+        if (req.users || req.access || req.sign_in_log)
+            && self.backup_sources().is_none_or(|s| s.users.is_none())
+        {
             return Err(CoreError::InvalidRequest(
                 "nobody signs in to this server, so it has no users".into(),
             ));
         }
-        if req.plugin_settings && self.backup_plugins()?.is_none() {
+        if (req.plugins || req.plugin_settings) && self.backup_plugins()?.is_none() {
             return Err(CoreError::InvalidRequest(
                 "plugins are turned off on this server".into(),
             ));
@@ -794,7 +868,7 @@ impl Core {
                     };
                     self.update_space(l.id, req).await?;
                 }
-                None if (req.torrents || req.rules || req.users) && g.target.is_ok() => {
+                None if needs_spaces(req) && g.target.is_ok() => {
                     let req = CreateSpaceRequest {
                         slug,
                         name,
@@ -817,14 +891,42 @@ impl Core {
             .into_iter()
             .filter_map(|g| Some((g.space.id, g.live?.id)))
             .collect();
+        let mut cx = Cx {
+            staged: staged.clone(),
+            map: map.clone(),
+            ids: IdsHere {
+                users: HashMap::new(),
+                spaces: ids.clone(),
+            },
+            targets: HashMap::new(),
+            torrents: HashSet::new(),
+            settings: req.settings,
+            dry: false,
+        };
+        // The settings may turn on what uses these.
+        if req.settings || req.extras {
+            let files = self.more_watched_files(&cx).await?;
+            self.restored(files);
+        }
+        if req.services {
+            let identities = self.more_identities(&cx).await?;
+            self.restored(identities);
+        }
         if req.settings {
             if let Some(s) = staged.settings_here(map, &self.settings(), &ids) {
                 self.set_settings(s).await?;
             }
+            self.more_speeds(&cx).await?;
             self.restore_status(|r| r.settings_restored = true);
         }
+        // The queue goes on after what is here, in the backup's order.
+        let first: HashMap<SpaceId, u32> = ids
+            .values()
+            .map(|space| (*space, self.next_queue_position(*space)))
+            .collect();
         if req.torrents {
-            self.restore_torrents(staged, map, req.paused).await?;
+            self.restore_torrents(staged, map, &first, req.paused)
+                .await?;
         }
         if req.rules {
             self.restore_rules(staged, map, &ids).await?;
@@ -846,19 +948,102 @@ impl Core {
             })
             .await;
         }
-        if req.plugin_settings
-            && let Some(plugins) = plugins
-        {
-            for p in &staged.parts.plugins {
-                if plugins.get(&p.id).is_err() {
+        // After users and torrents, which it is about.
+        cx.ids.users = self.users_here(staged).await?;
+        cx.torrents = self.keys_here();
+        cx.targets = self
+            .going(staged, map, false)
+            .into_iter()
+            .filter(|g| g.live.is_some())
+            .filter_map(|g| Some((g.space.id, g.target.ok()?)))
+            .collect();
+        Box::pin(self.restore_more(&cx, req, &first)).await?;
+        if let Some(plugins) = plugins.filter(|_| req.plugins || req.plugin_settings) {
+            self.restore_plugins(&cx, req, &*plugins).await;
+        }
+        Ok(())
+    }
+
+    async fn restore_more(
+        &self,
+        cx: &Cx,
+        req: &RestoreRequest,
+        first: &HashMap<SpaceId, u32>,
+    ) -> Result<(), CoreError> {
+        if req.downloads {
+            let t = self.more_downloads(cx, first, req.paused).await?;
+            self.restored(t);
+        }
+        if req.services {
+            for t in self.more_services(cx).await? {
+                self.restored(t);
+            }
+        }
+        if req.extras {
+            for t in self.more_extras(cx).await? {
+                self.restored(t);
+            }
+        }
+        if let Some(users) = self.backup_sources().and_then(|s| s.users) {
+            if req.access {
+                for t in self.more_access(cx, users.clone()).await? {
+                    self.restored(t);
+                }
+            }
+            if req.sign_in_log {
+                for t in self.more_sign_in_log(cx, users).await? {
+                    self.restored(t);
+                }
+            }
+        }
+        if req.trash {
+            let t = self.more_trash(cx).await?;
+            self.restored(t);
+        }
+        Ok(())
+    }
+
+    /// Say how many things of a kind were restored.
+    fn restored(&self, t: Tally) {
+        for p in t.problems {
+            self.restore_problem(p.name, p.reason);
+        }
+        if t.total > 0 {
+            let (kind, added) = (t.kind, t.added);
+            self.restore_status(|r| r.more.push(Restored { kind, added }));
+        }
+    }
+
+    /// Install the plugins that aren't here, and give plugins back their settings and data, as
+    /// far as that was asked for. A new one waits for approval.
+    async fn restore_plugins(&self, cx: &Cx, req: &RestoreRequest, plugins: &dyn PluginService) {
+        for p in &cx.staged.parts.plugins {
+            let problem = |e: PluginError| self.restore_problem(p.name.clone(), e.to_string());
+            let mut new = false;
+            if plugins.get(&p.id).is_err() {
+                let Some(bundle) = p.bundle.clone().filter(|_| req.plugins) else {
+                    continue;
+                };
+                if bundle.manifest.id != p.id {
+                    problem(PluginError::InvalidRequest(
+                        "its code in the backup is another plugin's".into(),
+                    ));
                     continue;
                 }
+                if let Err(e) = plugins.install(bundle).await {
+                    problem(e);
+                    continue;
+                }
+                new = true;
+                self.restore_status(|r| r.plugins_installed += 1);
+            }
+            let (mut restored, mut failed) = (false, false);
+            if new || req.plugin_settings {
                 let own = std::iter::once((DEFAULT_SPACE, &p.settings));
                 let others = p
                     .spaces
                     .iter()
-                    .filter_map(|(space, s)| Some((*ids.get(space)?, s)));
-                let (mut restored, mut failed) = (false, false);
+                    .filter_map(|(space, s)| Some((*cx.ids.spaces.get(space)?, s)));
                 for (space, settings) in own.chain(others) {
                     if !has_settings(settings) {
                         continue;
@@ -868,14 +1053,33 @@ impl Core {
                         Ok(_) => restored = true,
                         Err(e) => {
                             failed = true;
-                            self.restore_problem(p.name.clone(), e.to_string());
+                            problem(e);
                         }
                     }
                 }
-                self.restore_status(|r| r.plugins_restored += u32::from(restored && !failed));
             }
+            for data in p.data.iter().filter(|_| req.plugins) {
+                let space = match data.space {
+                    DEFAULT_SPACE => DEFAULT_SPACE,
+                    other => match cx.ids.spaces.get(&other) {
+                        Some(here) => *here,
+                        None => continue,
+                    },
+                };
+                let data = PluginData {
+                    space,
+                    ..data.clone()
+                };
+                match plugins.restore_data(p.id.clone(), data).await {
+                    Ok(given) => restored |= given,
+                    Err(e) => {
+                        failed = true;
+                        problem(e);
+                    }
+                }
+            }
+            self.restore_status(|r| r.plugins_restored += u32::from(restored && !failed));
         }
-        Ok(())
     }
 
     fn restore_problem(&self, name: String, reason: String) {
@@ -900,8 +1104,9 @@ impl Core {
             }
             let added = match (rule_here(rule, map), ids.get(&rule.space)) {
                 (Ok(spec), Some(space)) => {
-                    let items = rule.items(|t| torrents.contains(&Key::new(*space, t)));
-                    self.add_saved_rule(*space, rule.id.clone(), spec, rule.created_at, items)
+                    let there = |t: &str| torrents.contains(&Key::new(*space, t));
+                    let past = (rule.items(there), rule.cleanups(there));
+                    self.add_saved_rule(*space, rule.id.clone(), spec, rule.created_at, past)
                         .await
                         .map_err(|e| why(&e))
                 }
@@ -920,6 +1125,7 @@ impl Core {
         &self,
         staged: &Arc<Staged>,
         map: &Map,
+        first: &HashMap<SpaceId, u32>,
         paused: bool,
     ) -> Result<(), CoreError> {
         let targets: HashMap<SpaceId, Result<Target, String>> = self
@@ -944,12 +1150,6 @@ impl Core {
             }
         }
         self.restore_status(|r| r.total = u32::try_from(todo.len()).unwrap_or(u32::MAX));
-        // The queue goes on after what is here, in the backup's order.
-        let first: HashMap<SpaceId, u32> = targets
-            .values()
-            .flatten()
-            .map(|t| (t.space, self.next_queue_position(t.space)))
-            .collect();
         let mut held_dirs = HashMap::new();
         let mut held = Vec::new();
         let map = Arc::new(map.clone());
@@ -983,7 +1183,7 @@ impl Core {
                 (out, dirs)
             })
             .await;
-            self.add_planned(planned, &first, &mut held).await?;
+            self.add_planned(planned, first, &mut held).await?;
         }
         self.apply_queue().await;
         self.refresh();
@@ -1175,6 +1375,19 @@ fn rule_here(rule: &SavedRule, map: &Map) -> Result<RuleSpec, String> {
     Ok(spec)
 }
 
+/// Whether what is asked for goes in spaces, so that those that aren't here are made.
+fn needs_spaces(req: &RestoreRequest) -> bool {
+    req.torrents
+        || req.rules
+        || req.users
+        || req.plugins
+        || req.downloads
+        || req.services
+        || req.extras
+        || req.access
+        || req.trash
+}
+
 fn has_settings(v: &serde_json::Value) -> bool {
     v.as_object().is_some_and(|o| !o.is_empty())
 }
@@ -1244,6 +1457,7 @@ fn preview(
         rules: Vec::new(),
         users: Vec::<RestoreUser>::new(),
         plugins: Vec::new(),
+        more: Vec::new(),
     };
     let ids: HashMap<SpaceId, SpaceId> = going
         .iter()

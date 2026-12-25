@@ -22,6 +22,14 @@ folder: string,
  */
 encrypt: boolean, 
 /**
+ * Automatic backups have the list of what is in the trash. The files stay where they are.
+ */
+includeTrash: boolean, 
+/**
+ * Automatic backups have the sign-in log.
+ */
+includeSignInLog: boolean, 
+/**
  * Write-only: the API never sends it back (see `passphrase_set`). A settings update
  * without it keeps the saved passphrase; an empty string removes it. It is never part of a
  * backup.

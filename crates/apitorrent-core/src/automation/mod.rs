@@ -24,7 +24,8 @@ mod cleanup;
 pub(crate) mod db;
 pub mod matcher;
 mod plan;
-mod rules;
+pub(crate) mod rules;
+pub(crate) mod saved;
 pub mod version;
 
 use std::collections::{HashMap, HashSet};
@@ -61,7 +62,9 @@ pub const MAX_METAINFO: usize = 16 * 1024 * 1024;
 /// The automation state a [`Core`] holds.
 pub(crate) struct Automation {
     db: Arc<Mutex<AutoDb>>,
-    key: ChannelKey,
+    /// Replaced only by the one in a backup, when there are no channels.
+    key: RwLock<ChannelKey>,
+    key_file: PathBuf,
     fetcher: RwLock<Option<Arc<dyn SourceFetcher>>>,
     /// Run a pass now.
     wake: Notify,
@@ -101,10 +104,12 @@ impl Automation {
     /// Open `automation.db` and the channel key in `data_dir`.
     pub(crate) fn open(data_dir: &Path) -> Result<Self, CoreError> {
         let db = AutoDb::open(&data_dir.join("automation.db"))?;
-        let key = ChannelKey::load_or_create(&data_dir.join("automation").join("channel-key.p8"))?;
+        let key_file = data_dir.join("automation").join("channel-key.p8");
+        let key = RwLock::new(ChannelKey::load_or_create(&key_file)?);
         Ok(Self {
             db: Arc::new(Mutex::new(db)),
             key,
+            key_file,
             fetcher: RwLock::new(None),
             wake: Notify::new(),
             poll_wake: Notify::new(),
@@ -217,7 +222,11 @@ impl Core {
 
     /// The instance's channel signing key (Ed25519, base64): what subscribers pin.
     pub fn channel_public_key(&self) -> String {
-        self.auto().key.public_base64()
+        self.auto()
+            .key
+            .read()
+            .expect("channel key lock poisoned")
+            .public_base64()
     }
 
     /// Store candidates from a source (`plugin:<id>`, or `channel:<id>` internally), for one

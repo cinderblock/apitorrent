@@ -104,6 +104,9 @@ pub(crate) struct VersionRow {
     pub sha256: String,
 }
 
+/// An instance's key-value data, and when its jobs ran last.
+pub(crate) type Kept = (Vec<(String, String)>, Vec<(String, i64)>);
+
 #[derive(Debug)]
 pub(crate) struct Store {
     conn: Mutex<Connection>,
@@ -483,6 +486,49 @@ impl Store {
         Ok(())
     }
 
+    /// All that an instance keeps, and when its jobs ran.
+    pub fn data(&self, plugin: &str) -> Result<Kept> {
+        let db = self.db();
+        let entries = db
+            .prepare("SELECT key, value FROM kv WHERE plugin_id = ?1 ORDER BY key")?
+            .query_map([plugin], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let jobs = db
+            .prepare("SELECT job, last_run FROM schedule WHERE plugin_id = ?1 ORDER BY job")?
+            .query_map([plugin], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok((entries, jobs))
+    }
+
+    /// Give an instance all of `kept`. Returns `false`, and changes nothing, if it keeps
+    /// something already.
+    pub fn restore_data(&self, plugin: &str, (entries, jobs): &Kept) -> Result<bool> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let keeps: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM kv WHERE plugin_id = ?1)",
+            [plugin],
+            |r| r.get(0),
+        )?;
+        if keeps {
+            return Ok(false);
+        }
+        for (key, value) in entries {
+            tx.execute(
+                "INSERT OR REPLACE INTO kv (plugin_id, key, value) VALUES (?1, ?2, ?3)",
+                params![plugin, key, value],
+            )?;
+        }
+        for (job, at) in jobs {
+            tx.execute(
+                "INSERT OR REPLACE INTO schedule (plugin_id, job, last_run) VALUES (?1, ?2, ?3)",
+                params![plugin, job, (*at).min(now_ms())],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The last version of a bundled plugin that was offered, if any was. Kept when the
     /// plugin is uninstalled.
     pub fn offered(&self, plugin: &str) -> Result<Option<String>> {
@@ -531,6 +577,42 @@ mod tests {
         // A `%` or `_` in a prefix is literal.
         assert!(s.kv_set("a", "50%", "1", 1000).unwrap());
         assert_eq!(s.kv_list("a", "5%", 10).unwrap(), Vec::<String>::new());
+    }
+
+    /// A new table goes in a backup (see `PluginHost::backup`), or in the list of those left out.
+    #[test]
+    fn someone_decided_about_every_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(dir.path()).unwrap();
+        let mut there: Vec<String> = s
+            .db()
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        there.sort();
+        let saved = ["kv", "plugins", "schedule", "space_settings", "versions"];
+        // Which bundled plugins this installation has offered: a new one offers them itself.
+        let left_out = ["offers"];
+        let mut decided = [&saved[..], &left_out].concat();
+        decided.sort_unstable();
+        assert_eq!(there, decided);
+    }
+
+    #[test]
+    fn data_comes_back_to_an_instance_without_any() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(dir.path()).unwrap();
+        s.kv_set("a", "k", "1", 100).unwrap();
+        s.set_last_run("a", "j", 5).unwrap();
+        let kept = s.data("a").unwrap();
+        assert!(s.restore_data("b", &kept).unwrap());
+        assert_eq!(s.data("b").unwrap(), kept);
+        s.kv_set("b", "k", "2", 100).unwrap();
+        assert!(!s.restore_data("b", &kept).unwrap());
+        assert_eq!(s.kv_get("b", "k").unwrap().as_deref(), Some("2"));
     }
 
     #[test]

@@ -39,7 +39,7 @@ test("changed settings are named by their section", () => {
 });
 
 test("the settings' checks", () => {
-  const b = { everyDays: 1, keep: 5, folder: "", encrypt: false, passphraseSet: false };
+  const b = { everyDays: 1, keep: 5, folder: "", encrypt: false, passphraseSet: false, includeTrash: false, includeSignInLog: false };
   expect(backupProblem(b)).toBeNull();
   expect(backupProblem({ ...b, folder: "/mnt/backups" })).toBeNull();
   expect(backupProblem({ ...b, keep: 0 })).toContain("at least one");
@@ -57,7 +57,7 @@ describe("the backups on the server", () => {
   const now: Backups = { folder: "/data/backups", files: [file, { ...file, name: "apitorrent-auto-backup-20261220T081530Z.zip", automatic: true }], making: false, error: null, restore: null };
   const render = (n: Backups | null, busy = false, folderChanged = false, encryptionChanged = false) =>
     renderToStaticMarkup(
-      <BackupList now={n} busy={busy} folderChanged={folderChanged} encryptionChanged={encryptionChanged} encrypt={false} passphraseSet={false} onMake={noop} onRestoreFile={noop} onRestorePicked={noop} onRestore={noop} onSave={noop} onDelete={noop} />,
+      <BackupList now={n} busy={busy} folderChanged={folderChanged} encryptionChanged={encryptionChanged} encrypt={false} passphraseSet={false} includeTrash={false} includeSignInLog={false} onMake={noop} onRestoreFile={noop} onRestorePicked={noop} onRestore={noop} onSave={noop} onDelete={noop} />,
     );
 
   test("each can be downloaded, restored, and deleted after asking", () => {
@@ -75,14 +75,16 @@ describe("the backups on the server", () => {
   });
 
   test("a backup made by hand starts out like the automatic ones, and needs a passphrase to be encrypted", () => {
-    const make = (encrypt: boolean, passphraseSet: boolean) =>
-      renderToStaticMarkup(<MakeBackup encrypt={encrypt} passphraseSet={passphraseSet} busy={false} onMake={noop} onCancel={noop} />);
+    const make = (encrypt: boolean, passphraseSet: boolean, more = false) =>
+      renderToStaticMarkup(<MakeBackup encrypt={encrypt} passphraseSet={passphraseSet} includeTrash={more} includeSignInLog={more} busy={false} onMake={noop} onCancel={noop} />);
     expect(make(false, false)).toMatch(/class="primary">Back up</);
     expect(make(false, false)).not.toContain("s-make-passphrase");
     expect(make(true, false)).toMatch(/class="primary" disabled="">Back up</);
     const saved = make(true, true);
     expect(saved).toMatch(/class="primary">Back up</);
     expect(saved).toContain("Leave blank to use the saved passphrase");
+    expect(make(false, false)).not.toContain('checked=""');
+    expect(make(false, false, true).match(/checked=""/g)).toHaveLength(2);
   });
 
   test("a new folder has to be saved before a backup goes there", () => {
@@ -127,6 +129,7 @@ describe("what restoring would do", () => {
     rules: [],
     users: [],
     plugins: [],
+    more: [],
   };
   const render = (p: RestorePreview, unsaved = false) =>
     renderToStaticMarkup(<RestoreView preview={p} busy={false} unsaved={unsaved} onLook={noop} onRestore={noop} onCancel={noop} />);
@@ -134,7 +137,7 @@ describe("what restoring would do", () => {
   test("says it all before anything happens", () => {
     const html = render(preview);
     for (const said of [
-      "Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces&#x27; settings, and plugin settings are replaced only if you choose that below.",
+      "Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below.",
       "Add 9 torrents",
       "The backup has 12 torrents. 2 are already on this server and stay as they are.",
       "Creates the space TV.",
@@ -167,7 +170,7 @@ describe("what restoring would do", () => {
 
   test("rules, users, and plugin settings are choices of their own", () => {
     const user = { displayName: "", serverAdmin: false, disabled: false, here: false, problem: null };
-    const plugin = { version: "1.2.0", installed: true, settings: true };
+    const plugin = { version: "1.2.0", installed: true, settings: true, code: true, data: false };
     const full = {
       ...preview,
       rules: [
@@ -191,20 +194,48 @@ describe("what restoring would do", () => {
       "1 automation rule can&#x27;t be added",
       "Odd: its folder is outside the space",
       "Add 2 users",
-      "ana (server admin) and bo (disabled). Passwords stay the same.",
+      "ana (server admin) and bo (disabled). They can sign in right away with their existing passwords.",
       "1 is already on this server and stays as it is.",
       "Replace the settings of 1 plugin",
-      "Not installed here: Extra 1.2.0. To restore its settings, install it,",
+      "Install 1 plugin",
+      "Extra 1.2.0. New plugins come with their settings and data, and don&#x27;t run until you approve them.",
     ]) {
       expect(html).toContain(said);
     }
-    // Torrents and rules, which start nothing. Users and settings only by hand.
-    expect(html.match(/checked=""/g)).toHaveLength(2);
+    // Torrents, rules, and new plugins, which start nothing. Users and settings only by hand.
+    expect(html.match(/checked=""/g)).toHaveLength(3);
     // Rules alone are enough, and bring the spaces they are in.
     const alone = render({ ...full, toAdd: 0, folders: [], settings: [], spaces: preview.spaces.slice(0, 1) });
     expect(alone).toContain("Creates the space TV.");
     expect(alone).toMatch(/<button type="button" class="primary">Restore</);
     expect(render(preview)).not.toContain("automation rule");
+  });
+
+  test("everything else is there too, and what lets people in only by hand", () => {
+    const html = render({
+      ...preview,
+      more: [
+        { part: "downloads", kind: "downloads", total: 5, toAdd: 3 },
+        { part: "services", kind: "usenetServers", total: 1, toAdd: 1 },
+        { part: "services", kind: "channels", total: 2, toAdd: 2 },
+        { part: "extras", kind: "savedFilters", total: 4, toAdd: 0 },
+        { part: "access", kind: "apiTokens", total: 2, toAdd: 2 },
+        { part: "signInLog", kind: "signInLog", total: 9, toAdd: 9 },
+      ],
+    });
+    for (const said of [
+      "Add 3 downloads",
+      "2 items are already here, have expired, or can&#x27;t be used on this server.",
+      "Adds 1 Usenet server and 2 channels.",
+      "No saved filters, library folders, or history to add",
+      "Adds 2 API tokens.",
+      "Add 9 entries to the sign-in log",
+    ]) {
+      expect(html).toContain(said);
+    }
+    // Torrents, downloads, and services.
+    expect(html.match(/checked=""/g)).toHaveLength(3);
+    expect(html).not.toContain("trash list");
   });
 
   test("a backup without passkeys says which torrents wait for theirs", () => {
@@ -263,6 +294,8 @@ describe("what restoring would do", () => {
       rulesAdded: 0,
       usersAdded: 0,
       pluginsRestored: 0,
+      pluginsInstalled: 0,
+      more: [],
       problems: [],
       error: null,
     };
@@ -276,8 +309,8 @@ describe("what restoring would do", () => {
     const settingsOnly = say({ ...st, running: false, added: 0, settingsRestored: true });
     expect(settingsOnly).not.toContain("Added 0");
     expect(settingsOnly).toContain("The settings were replaced");
-    const others = say({ ...st, running: false, added: 0, rulesAdded: 2, usersAdded: 1, pluginsRestored: 1, withoutPasskeys: 1, problems: [{ name: "Odd", reason: "no such space" }] });
-    for (const said of ["Added 2 automation rules, turned off.", "Added 1 user.", "Restored the settings of 1 plugin.", "1 torrent is paused because its tracker passkey", "1 item wasn&#x27;t restored", "Odd: no such space"]) {
+    const others = say({ ...st, running: false, added: 0, rulesAdded: 2, usersAdded: 1, pluginsRestored: 1, pluginsInstalled: 2, more: [{ kind: "downloads", added: 3 }, { kind: "channels", added: 0 }], withoutPasskeys: 1, problems: [{ name: "Odd", reason: "no such space" }] });
+    for (const said of ["Added 2 automation rules, turned off.", "Added 1 user.", "Installed 2 plugins.", "Restored the settings or data of 1 plugin.", "Also restored: 3 downloads.", "1 torrent is paused because its tracker passkey", "1 item needs your attention", "Odd: no such space"]) {
       expect(others).toContain(said);
     }
     expect(others).not.toContain("Added 0");

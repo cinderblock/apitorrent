@@ -25,6 +25,7 @@ mod limit;
 mod links;
 mod password;
 mod registration;
+pub mod saved_access;
 mod secret;
 mod spaces;
 mod store;

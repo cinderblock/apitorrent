@@ -1,5 +1,5 @@
 //! Backups of the server: making, downloading, and restoring them. Server admins only: a backup
-//! holds every space's tracker passkeys, and everyone's password hashes.
+//! holds every space's tracker passkeys, and everyone's password hashes and sessions.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -14,10 +14,12 @@ use futures_util::StreamExt as _;
 
 use apitorrent_auth::Auth;
 use apitorrent_auth::backup::SavedUser;
+use apitorrent_auth::saved_access::Ids;
 use apitorrent_core::CoreError;
-use apitorrent_core::backup::{BackupSources, BackupUsers};
+use apitorrent_core::backup::{BackupSources, BackupUsers, IdsHere};
 use apitorrent_types::backup::{
-    MakeBackupRequest, PreviewRestoreRequest, RestoreRequest, RestoreUser, UnlockBackupRequest,
+    MakeBackupRequest, PreviewRestoreRequest, RestoreMore, RestoreRequest, RestoreUser,
+    UnlockBackupRequest,
 };
 use apitorrent_types::spaces::SpaceId;
 use serde_json::Value;
@@ -37,6 +39,13 @@ struct Users(Auth);
 /// A user as the backup has them. `Err` for one this version can't read.
 fn saved(user: &Value) -> Result<SavedUser, String> {
     serde_json::from_value(user.clone()).map_err(|e| format!("this version can't read them: {e}"))
+}
+
+fn ids_of(here: &IdsHere) -> Ids<'_> {
+    Ids {
+        users: &here.users,
+        spaces: &here.spaces,
+    }
 }
 
 impl BackupUsers for Users {
@@ -71,6 +80,39 @@ impl BackupUsers for Users {
     fn add(&self, user: &Value, spaces: &HashMap<SpaceId, SpaceId>) -> Result<bool, String> {
         self.0
             .add_saved_user(&saved(user)?, spaces)
+            .map_err(|e| e.to_string())
+    }
+
+    fn ids(&self, users: &[Value]) -> Result<HashMap<String, String>, String> {
+        let text = |u: &Value, k: &str| u[k].as_str().map(ToOwned::to_owned);
+        let users = users
+            .iter()
+            .filter_map(|u| Some((text(u, "id")?, text(u, "name")?)));
+        self.0.ids_of_saved_users(users).map_err(|e| e.to_string())
+    }
+
+    fn export_access(&self) -> Result<Value, String> {
+        self.0.access_to_save().map_err(|e| e.to_string())
+    }
+
+    fn add_access(
+        &self,
+        access: &Value,
+        ids: &IdsHere,
+        dry: bool,
+    ) -> Result<Vec<RestoreMore>, String> {
+        self.0
+            .add_saved_access(access, ids_of(ids), dry)
+            .map_err(|e| e.to_string())
+    }
+
+    fn export_log(&self) -> Result<Value, String> {
+        self.0.log_to_save().map_err(|e| e.to_string())
+    }
+
+    fn add_log(&self, log: &Value, ids: &IdsHere, dry: bool) -> Result<RestoreMore, String> {
+        self.0
+            .add_saved_log(log, ids_of(ids), dry)
             .map_err(|e| e.to_string())
     }
 }
@@ -341,8 +383,9 @@ pub(crate) async fn preview(
 
 /// Restore the opened backup, in the background.
 ///
-/// Server admins only. With `users`, only from a browser or the desktop app, and soon after
-/// signing in: it lets people in.
+/// Server admins only. With `users`, `access`, or `signInLog`, only from a browser or the
+/// desktop app, and soon after signing in: it lets people in, or changes what is known of who
+/// came in.
 #[utoipa::path(
     post,
     path = "/backups/restore",
@@ -359,8 +402,15 @@ pub(crate) async fn restore(
         Ok(p) => p,
         Err(e) => return e.into_response(),
     };
-    let users = req.users;
-    if users
+    let with: Vec<&str> = [
+        (req.users, "users"),
+        (req.access, "access"),
+        (req.sign_in_log, "the sign-in log"),
+    ]
+    .into_iter()
+    .filter_map(|(asked, what)| asked.then_some(what))
+    .collect();
+    if !with.is_empty()
         && let AuthMode::Enabled(auth) = &s.auth
         && let Err(e) = auth.require_recent(p)
     {
@@ -369,8 +419,12 @@ pub(crate) async fn restore(
     match s.core.restore_backup(req) {
         Ok(()) => {
             if let AuthMode::Enabled(auth) = &s.auth {
-                let detail = if users { "with users" } else { "" };
-                auth.audit("backup_restored", p, &ctx.meta, detail);
+                let detail = if with.is_empty() {
+                    String::new()
+                } else {
+                    format!("with {}", with.join(", "))
+                };
+                auth.audit("backup_restored", p, &ctx.meta, &detail);
             }
             StatusCode::ACCEPTED.into_response()
         }

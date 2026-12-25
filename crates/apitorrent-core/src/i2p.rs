@@ -188,8 +188,12 @@ pub(crate) fn status(r: I2pReport) -> I2pStatus {
     }
 }
 
-/// Our keys on I2P, in the database. Backups leave them out, like everything of `meta` but the
-/// settings: whoever has them can take our place there.
+/// Where our keys for each address are, in the database.
+pub(crate) const ALONE_KEY: &str = "i2p_keys";
+pub(crate) const MIXED_KEY: &str = "i2p_keys_mixed";
+
+/// Our keys on I2P, in the database. Whoever has them can take our place there, so a backup
+/// without secrets lacks them.
 pub(crate) struct StoredKeys(pub(crate) Arc<Mutex<Database>>);
 
 impl fmt::Debug for StoredKeys {
@@ -200,8 +204,8 @@ impl fmt::Debug for StoredKeys {
 
 fn meta_key(of: I2pAddress) -> &'static str {
     match of {
-        I2pAddress::Alone => "i2p_keys",
-        I2pAddress::Mixed => "i2p_keys_mixed",
+        I2pAddress::Alone => ALONE_KEY,
+        I2pAddress::Mixed => MIXED_KEY,
     }
 }
 

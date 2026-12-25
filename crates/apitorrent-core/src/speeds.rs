@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Core, CoreError, now_ms};
 
 /// Where the switch is stored, so it outlasts a restart.
-const SWITCH_KEY: &str = "alt-speeds-switch";
+pub(crate) const SWITCH_KEY: &str = "alt-speeds-switch";
 const DAY_MINUTES: u16 = 24 * 60;
 /// Far more than a week of distinct changes needs.
 const MAX_PERIODS: usize = 100;
@@ -211,6 +211,16 @@ impl Core {
         let json = serde_json::to_string(&switch).expect("the switch serializes");
         self.db(move |db| db.set_meta(SWITCH_KEY, &json)).await?;
         self.alt_speeds().switch = switch;
+        Ok(())
+    }
+
+    /// Set the switch as a backup has it, after its settings.
+    pub(crate) async fn restore_switch(&self, json: &str) -> Result<(), CoreError> {
+        let switch = serde_json::from_str(json).map_err(|e| {
+            CoreError::InvalidRequest(format!("the alternative speeds switch can't be read: {e}"))
+        })?;
+        self.store_switch(switch).await?;
+        self.apply_speeds();
         Ok(())
     }
 

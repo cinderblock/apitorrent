@@ -8,7 +8,7 @@
 
 mod cache;
 mod index;
-mod servers;
+pub(crate) mod servers;
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -32,7 +32,7 @@ use crate::content::{is_here, split, wanted};
 use crate::{Core, CoreError, Key};
 
 /// Where this server's id for TVs, and the secret behind the ids of what it shares, are.
-const IDENTITY_KEY: &str = "media_identity";
+pub(crate) const IDENTITY_KEY: &str = "media_identity";
 /// How long what was found stays good, at least.
 const FRESH: Duration = Duration::from_secs(5);
 /// The same, when no torrent changed since.
@@ -106,6 +106,11 @@ impl std::fmt::Debug for Identity {
             .field("device", &self.device)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether this is a stored [`Identity`] that can be read.
+pub(crate) fn is_identity(stored: &str) -> bool {
+    serde_json::from_str::<Identity>(stored).is_ok()
 }
 
 impl Identity {
@@ -213,6 +218,12 @@ impl Core {
             servers,
             cache,
         })
+    }
+
+    /// Its identity, if it ever needed one.
+    async fn stored_media_identity(&self) -> Result<Option<Identity>, CoreError> {
+        let stored = self.db(|db| db.meta(IDENTITY_KEY)).await?;
+        Ok(stored.and_then(|s| serde_json::from_str(&s).ok()))
     }
 
     pub async fn media_identity(&self) -> Result<Identity, CoreError> {

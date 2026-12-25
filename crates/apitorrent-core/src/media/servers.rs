@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
 use apitorrent_dlna::{Criteria, Kind, media_type};
+use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::media::{
     AddMediaServerRequest, MediaEntry, MediaKind, MediaPage, MediaServer,
 };
@@ -26,10 +27,11 @@ use tokio::sync::OnceCell;
 
 use super::cache::Cached;
 use super::{MOST_ENTRIES, MediaError, ROOT, View};
+use crate::backup::Tally;
 use crate::{Core, CoreError};
 
 /// Where the servers are kept, tokens included, as other secrets of this database are.
-const SERVERS_KEY: &str = "media_servers";
+pub(crate) const SERVERS_KEY: &str = "media_servers";
 /// How long a server may take to list something.
 const ANSWER_WITHIN: Duration = Duration::from_secs(6);
 /// How long it may take to start sending a file: it may have to download that part first.
@@ -503,6 +505,59 @@ impl Core {
         })
         .await?;
         Ok(server.shown())
+    }
+
+    /// Add the servers from a backup that aren't here. `stored` is what it has under
+    /// [`SERVERS_KEY`]. `dry`: only count them.
+    pub(crate) async fn add_saved_media_servers(
+        &self,
+        stored: &str,
+        dry: bool,
+    ) -> Result<Tally, CoreError> {
+        let mut out = Tally::new(RestoreKind::MediaServers);
+        let saved: Vec<Stored> = serde_json::from_str(stored)
+            .map_err(|e| invalid(format!("the backup's media servers can't be read: {e}")))?;
+        let mut here = self.media_server_list().await?;
+        let mut new = Vec::new();
+        for s in saved {
+            out.total += 1;
+            let same = |h: &Arc<Server>| {
+                h.stored.id == s.id || (&h.stored.url, &h.stored.token) == (&s.url, &s.token)
+            };
+            if here.iter().any(same) {
+                continue;
+            }
+            let name = s.name.clone();
+            let id_ok = s.id.len() == 8 && s.id.bytes().all(|b| b.is_ascii_hexdigit());
+            let name_ok = (1..=MAX_NAME).contains(&name.chars().count())
+                && !name.chars().any(char::is_control);
+            let url_ok = apitorrent_client::remote::parse_base_url(&s.url).is_ok();
+            if !(id_ok && name_ok && url_ok) {
+                out.problem(name, "apitorrent didn't write it".into());
+                continue;
+            }
+            if here.len() >= MAX_SERVERS {
+                out.problem(name, format!("at most {MAX_SERVERS} servers"));
+                continue;
+            }
+            match Server::new(s) {
+                Ok(server) => {
+                    let server = Arc::new(server);
+                    here.push(server.clone());
+                    new.push(server);
+                    out.added += 1;
+                }
+                Err(e) => out.problem(name, e.to_string()),
+            }
+        }
+        if !dry && !new.is_empty() {
+            self.change_media_servers(move |all| {
+                all.extend(new);
+                Ok(())
+            })
+            .await?;
+        }
+        Ok(out)
     }
 
     /// Show a server's media no longer, and forget its token.

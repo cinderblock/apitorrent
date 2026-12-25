@@ -88,7 +88,7 @@ const BASE: Settings = {
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
   readOnlyFolder: { enabled: false, path: "", everyone: false },
-  backup: { everyDays: 0, keep: 5, folder: "", encrypt: false, passphraseSet: false },
+  backup: { everyDays: 0, keep: 5, folder: "", encrypt: false, passphraseSet: false, includeTrash: false, includeSignInLog: false },
   media: { shared: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: { enabled: false, folder: "", maxSize: 50 * 1024 ** 3 } },
 };
 

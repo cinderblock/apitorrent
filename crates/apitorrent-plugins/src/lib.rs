@@ -52,10 +52,11 @@ use tokio::sync::{mpsc, oneshot, watch};
 use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
-    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
-    PluginApiScope, PluginBackup, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
-    PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole,
-    PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
+    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PLUGIN_BUNDLE_FORMAT,
+    PendingPlugin, PluginApiScope, PluginBackup, PluginBundle, PluginCapabilities, PluginData,
+    PluginError, PluginHttpRequest, PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel,
+    PluginManifest, PluginRole, PluginRouteAuth, PluginService, PluginSettings, PluginStatus,
+    capabilities, schema, validate,
 };
 
 pub use fetch::{CurrentProxy, FetchConfig};
@@ -530,7 +531,8 @@ impl PluginHost {
     /// The spaces a plugin runs instances in: one per space for a space-aware plugin (when
     /// the app has spaces), else `None`, its single global instance.
     fn instance_spaces(&self, row: &PluginRow) -> Result<Vec<Option<SpaceId>>, PluginError> {
-        let Some(version) = &row.active_version else {
+        // Before approval none runs, but it can have settings and data.
+        let Some(version) = row.active_version.as_ref().or(row.pending_version.as_ref()) else {
             return Ok(vec![None]);
         };
         if self.manifest(&row.id, version)?.space_aware {
@@ -554,6 +556,7 @@ impl PluginHost {
         self.row(id).is_ok_and(|row| {
             row.active_version
                 .as_ref()
+                .or(row.pending_version.as_ref())
                 .and_then(|v| self.manifest(id, v).ok())
                 .is_some_and(|m| m.space_aware)
         })
@@ -1010,6 +1013,38 @@ impl PluginHost {
         (self.space_aware_id(id) && space != DEFAULT_SPACE).then_some(space)
     }
 
+    async fn restore_data_inner(&self, id: &str, data: PluginData) -> Result<bool, PluginError> {
+        let _lock = self.inner.lifecycle.lock().await;
+        let row = self.row(id)?;
+        let space = self.space_aware_id(id).then_some(data.space);
+        if space.is_none() && data.space != DEFAULT_SPACE {
+            return Err(PluginError::InvalidRequest(
+                "it no longer keeps data for each space".to_owned(),
+            ));
+        }
+        let size = data.entries.iter().map(|(k, v)| k.len() + v.len());
+        if size.sum::<usize>() > self.inner.config.kv_quota {
+            return Err(PluginError::InvalidRequest(
+                "its data takes more room than a plugin has".to_owned(),
+            ));
+        }
+        let json = |v: &String| serde_json::from_str::<serde::de::IgnoredAny>(v).is_ok();
+        if !data.entries.iter().all(|(_, v)| json(v)) {
+            return Err(PluginError::InvalidRequest(
+                "its data can't be read".to_owned(),
+            ));
+        }
+        let key = instance_key(id, space);
+        // One that runs may have read that there is nothing.
+        self.stop_instance(&key).await;
+        let kept = (data.entries, data.jobs);
+        let restored = self.inner.store.restore_data(&key, &kept);
+        if row.enabled && row.active_version.is_some() {
+            self.start_instance(&row, space)?;
+        }
+        Ok(restored?)
+    }
+
     fn settings_inner(&self, id: &str, space: SpaceId) -> Result<PluginSettings, PluginError> {
         let row = self.row(id)?;
         let schema = self.settings_schema(&row)?;
@@ -1329,12 +1364,37 @@ impl PluginService for PluginHost {
     fn backup(&self) -> Result<Vec<PluginBackup>, PluginError> {
         let mut out = Vec::new();
         for row in self.inner.store.plugins()? {
-            let Some(version) = &row.active_version else {
+            let Some(version) = row.active_version.as_ref().or(row.pending_version.as_ref()) else {
                 continue;
             };
-            let manifest = self.manifest(&row.id, version)?;
-            let mut spaces = Vec::new();
-            for space in self.instance_spaces(&row)?.into_iter().flatten() {
+            let stored =
+                self.inner.store.version(&row.id, version)?.ok_or_else(|| {
+                    PluginError::Internal(format!("version {version} is missing"))
+                })?;
+            let manifest = stored.manifest;
+            let bundle = match self.inner.store.read_code(&stored.sha256) {
+                Ok(code) => Some(PluginBundle {
+                    format: PLUGIN_BUNDLE_FORMAT,
+                    manifest: manifest.clone(),
+                    code,
+                }),
+                // It doesn't start here either. That shouldn't cost everything else its backup.
+                Err(e) => {
+                    tracing::error!(plugin = %row.id, error = %e, "a plugin's code can't be backed up");
+                    None
+                }
+            };
+            let (mut spaces, mut data) = (Vec::new(), Vec::new());
+            for space in self.instance_spaces(&row)? {
+                let (entries, jobs) = self.inner.store.data(&instance_key(&row.id, space))?;
+                let space = space.unwrap_or(DEFAULT_SPACE);
+                if !(entries.is_empty() && jobs.is_empty()) {
+                    data.push(PluginData {
+                        space,
+                        entries,
+                        jobs,
+                    });
+                }
                 if space != DEFAULT_SPACE
                     && let Some(settings) = self.inner.store.space_settings(&row.id, space)?
                 {
@@ -1347,10 +1407,17 @@ impl PluginService for PluginHost {
                 enabled: row.enabled,
                 settings: row.settings,
                 spaces,
+                bundle,
+                data,
                 id: row.id,
             });
         }
         Ok(out)
+    }
+
+    fn restore_data(&self, id: String, data: PluginData) -> BoxFuture<Result<bool, PluginError>> {
+        let host = self.clone();
+        Box::pin(async move { host.restore_data_inner(&id, data).await })
     }
 
     fn route_auth(&self, id: &str, method: &str, path: &str) -> Option<PluginRouteAuth> {

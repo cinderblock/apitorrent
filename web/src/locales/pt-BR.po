@@ -144,8 +144,8 @@ msgstr "{0, plural, one {# já está neste servidor e fica como está.} many {# 
 
 #. placeholder {0}: status.problems.length
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# item wasn't restored} other {# items weren't restored}}"
-msgstr "{0, plural, one {# item não foi restaurado} many {# de itens não foram restaurados} other {# itens não foram restaurados}}"
+msgid "{0, plural, one {# item needs your attention} other {# items need your attention}}"
+msgstr "{0, plural, one {# item precisa da sua atenção} many {# de itens precisam da sua atenção} other {# itens precisam da sua atenção}}"
 
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
@@ -261,15 +261,30 @@ msgstr "{0, plural, one {# usuário adicionado.} many {# de usuários adicionado
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, one {Cria o espaço {spaces}.} many {Cria os espaços {spaces}.} other {Cria os espaços {spaces}.}}"
 
+#. placeholder {0}: toInstall.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Install # plugin} other {Install # plugins}}"
+msgstr "{0, plural, one {Instalar # plugin} many {Instalar # de plugins} other {Instalar # plugins}}"
+
+#. placeholder {0}: status.pluginsInstalled
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Installed # plugin. Approve it on the Plugins page to run it.} other {Installed # plugins. Approve them on the Plugins page to run them.}}"
+msgstr "{0, plural, one {# plugin instalado. Aprove-o na página Plugins para que ele seja executado.} many {# de plugins instalados. Aprove-os na página Plugins para que eles sejam executados.} other {# plugins instalados. Aprove-os na página Plugins para que eles sejam executados.}}"
+
 #. placeholder {0}: ready.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Replace the settings of # plugin} other {Replace the settings of # plugins}}"
 msgstr "{0, plural, one {Substituir as configurações de # plugin} many {Substituir as configurações de # de plugins} other {Substituir as configurações de # plugins}}"
 
+#. placeholder {0}: withData.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Restore the data of # plugin} other {Restore the data of # plugins}}"
+msgstr "{0, plural, one {Restaurar os dados de # plugin} many {Restaurar os dados de # de plugins} other {Restaurar os dados de # plugins}}"
+
 #. placeholder {0}: status.pluginsRestored
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {Restored the settings of # plugin.} other {Restored the settings of # plugins.}}"
-msgstr "{0, plural, one {Configurações de # plugin restauradas.} many {Configurações de # de plugins restauradas.} other {Configurações de # plugins restauradas.}}"
+msgid "{0, plural, one {Restored the settings or data of # plugin.} other {Restored the settings or data of # plugins.}}"
+msgstr "{0, plural, one {Configurações ou dados de # plugin restaurados.} many {Configurações ou dados de # de plugins restaurados.} other {Configurações ou dados de # plugins restaurados.}}"
 
 #. placeholder {0}: open.length
 #: src/desktop/SavesStatus.tsx
@@ -291,11 +306,6 @@ msgstr "{0, plural, one {O backup tem # torrent.} many {O backup tem # de torren
 msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
 msgstr "{0, plural, one {O nome, a descrição ou as configurações do espaço {spaces} serão substituídos.} many {Os nomes, as descrições ou as configurações dos espaços {spaces} serão substituídos.} other {Os nomes, as descrições ou as configurações dos espaços {spaces} serão substituídos.}}"
 
-#. placeholder {0}: missing.length
-#: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {To restore its settings, install it, then open this backup again.} other {To restore their settings, install them, then open this backup again.}}"
-msgstr "{0, plural, one {Para restaurar as configurações dele, instale-o e abra este backup de novo.} many {Para restaurar as configurações deles, instale-os e abra este backup de novo.} other {Para restaurar as configurações deles, instale-os e abra este backup de novo.}}"
-
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
@@ -303,8 +313,8 @@ msgstr "{0, plural, one {Tentativas demais. Tente novamente em # segundo.} many 
 
 #. placeholder {0}: newRules.length
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {Turn it on once you've checked it.} other {Turn them on once you've checked them.}}"
-msgstr "{0, plural, one {Ative-a depois de conferi-la.} many {Ative-as depois de conferi-las.} other {Ative-as depois de conferi-las.}}"
+msgid "{0, plural, one {Turn it on once you've reviewed it.} other {Turn them on once you've reviewed them.}}"
+msgstr "{0, plural, one {Ative-a depois de revisá-la.} many {Ative-as depois de revisá-las.} other {Ative-as depois de revisá-las.}}"
 
 #: src/components/StatusTips.tsx
 msgid "{active} active · {inFlight} in flight"
@@ -934,6 +944,10 @@ msgstr "Nome de usuário do {label}"
 msgid "{leechers, plural, one {# leecher} other {# leechers}}"
 msgstr "{leechers, plural, one {# leecher} many {# de leechers} other {# leechers}}"
 
+#: src/settings/RestoreBackup.tsx
+msgid "{left, plural, one {# item is already here, has expired, or can't be used on this server.} other {# items are already here, have expired, or can't be used on this server.}}"
+msgstr "{left, plural, one {# item já está aqui, expirou ou não pode ser usado neste servidor.} many {# de itens já estão aqui, expiraram ou não podem ser usados neste servidor.} other {# itens já estão aqui, expiraram ou não podem ser usados neste servidor.}}"
+
 #: src/components/JobProgress.tsx
 msgid "{left, plural, one {# needs attention.} other {# need attention.}}"
 msgstr "{left, plural, one {# precisa de atenção.} many {# precisam de atenção.} other {# precisam de atenção.}}"
@@ -1020,9 +1034,65 @@ msgstr "{more, plural, one {e mais #} many {e mais #} other {e mais #}}"
 msgid "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
 msgstr "{more, plural, one {Mostrar mais # linha antiga} many {Mostrar linhas antigas (mais #)} other {Mostrar linhas antigas (mais #)}}"
 
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# API token} other {# API tokens}}"
+msgstr "{n, plural, one {# token de API} many {# de tokens de API} other {# tokens de API}}"
+
 #: src/settings/RestoreBackup.tsx
 msgid "{n, plural, one {# automation rule can't be added} other {# automation rules can't be added}}"
 msgstr "{n, plural, one {# regra de automação não pode ser adicionada} many {# de regras de automação não podem ser adicionadas} other {# regras de automação não podem ser adicionadas}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# channel} other {# channels}}"
+msgstr "{n, plural, one {# canal} many {# de canais} other {# canais}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# download} other {# downloads}}"
+msgstr "{n, plural, one {# download} many {# de downloads} other {# downloads}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# invitation or recovery link} other {# invitations or recovery links}}"
+msgstr "{n, plural, one {# convite ou link de recuperação} many {# de convites ou links de recuperação} other {# convites ou links de recuperação}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# item in the trash} other {# items in the trash}}"
+msgstr "{n, plural, one {# item na lixeira} many {# de itens na lixeira} other {# itens na lixeira}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# library folder} other {# library folders}}"
+msgstr "{n, plural, one {# pasta da biblioteca} many {# de pastas da biblioteca} other {# pastas da biblioteca}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# media server} other {# media servers}}"
+msgstr "{n, plural, one {# servidor de mídia} many {# de servidores de mídia} other {# servidores de mídia}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# paired device} other {# paired devices}}"
+msgstr "{n, plural, one {# dispositivo pareado} many {# de dispositivos pareados} other {# dispositivos pareados}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# saved filter} other {# saved filters}}"
+msgstr "{n, plural, one {# filtro salvo} many {# de filtros salvos} other {# filtros salvos}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# server identity (for sharing media with TVs, or for I2P)} other {# server identities (for sharing media with TVs, or for I2P)}}"
+msgstr "{n, plural, one {# identidade do servidor (para compartilhar mídia com TVs ou para I2P)} many {# de identidades do servidor (para compartilhar mídia com TVs ou para I2P)} other {# identidades do servidor (para compartilhar mídia com TVs ou para I2P)}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# session} other {# sessions}}"
+msgstr "{n, plural, one {# sessão} many {# de sessões} other {# sessões}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# shared link to a file} other {# shared links to files}}"
+msgstr "{n, plural, one {# link compartilhado para um arquivo} many {# de links compartilhados para arquivos} other {# links compartilhados para arquivos}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# sign-in log entry} other {# sign-in log entries}}"
+msgstr "{n, plural, one {# entrada do log de logins} many {# de entradas do log de logins} other {# entradas do log de logins}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# subscription} other {# subscriptions}}"
+msgstr "{n, plural, one {# assinatura} many {# de assinaturas} other {# assinaturas}}"
 
 #: src/components/announce.ts
 #: src/components/BulkEdit.tsx
@@ -1034,9 +1104,29 @@ msgstr "{n, plural, one {# torrent} many {# de torrents} other {# torrents}}"
 msgid "{n, plural, one {# tracker} other {# trackers}}"
 msgstr "{n, plural, one {# tracker} many {# de trackers} other {# trackers}}"
 
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# transfer history} other {# transfer histories}}"
+msgstr "{n, plural, one {# histórico de transferência} many {# de históricos de transferência} other {# históricos de transferência}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {# Usenet server} other {# Usenet servers}}"
+msgstr "{n, plural, one {# servidor Usenet} many {# de servidores Usenet} other {# servidores Usenet}}"
+
 #: src/settings/RestoreBackup.tsx
 msgid "{n, plural, one {# user can't be added} other {# users can't be added}}"
 msgstr "{n, plural, one {# usuário não pode ser adicionado} many {# de usuários não podem ser adicionados} other {# usuários não podem ser adicionados}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {a record of reused files for # torrent} other {records of reused files for # torrents}}"
+msgstr "{n, plural, one {registro de arquivos reutilizados de # torrent} many {registros de arquivos reutilizados de # de torrents} other {registros de arquivos reutilizados de # torrents}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {Add # download} other {Add # downloads}}"
+msgstr "{n, plural, one {Adicionar # download} many {Adicionar # de downloads} other {Adicionar # downloads}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {Add # entry to the sign-in log} other {Add # entries to the sign-in log}}"
+msgstr "{n, plural, one {Adicionar # entrada ao log de logins} many {Adicionar # de entradas ao log de logins} other {Adicionar # entradas ao log de logins}}"
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't change the tags of # download} other {Couldn't change the tags of # downloads}}"
@@ -1074,6 +1164,10 @@ msgstr "{n, plural, one {Não foi possível retomar # download} many {Não foi p
 msgid "{n, plural, one {Couldn't turn off force start for # download} other {Couldn't turn off force start for # downloads}}"
 msgstr "{n, plural, one {Não foi possível desativar o início forçado de # download} many {Não foi possível desativar o início forçado de # de downloads} other {Não foi possível desativar o início forçado de # downloads}}"
 
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {cross-seed results for # torrent} other {cross-seed results for # torrents}}"
+msgstr "{n, plural, one {resultados de cross-seed de # torrent} many {resultados de cross-seed de # de torrents} other {resultados de cross-seed de # torrents}}"
+
 #: src/components/JobProgress.tsx
 msgid "{n, plural, one {Imported # torrent, skipped {skipped}.} other {Imported # torrents, skipped {skipped}.}}"
 msgstr "{n, plural, one {# torrent importado, ignorados: {skipped}.} many {# de torrents importados, ignorados: {skipped}.} other {# torrents importados, ignorados: {skipped}.}}"
@@ -1081,6 +1175,18 @@ msgstr "{n, plural, one {# torrent importado, ignorados: {skipped}.} many {# de 
 #: src/components/JobProgress.tsx
 msgid "{n, plural, one {Imported # torrent.} other {Imported # torrents.}}"
 msgstr "{n, plural, one {# torrent importado.} many {# de torrents importados.} other {# torrents importados.}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{n, plural, one {Restore # item to the trash list} other {Restore # items to the trash list}}"
+msgstr "{n, plural, one {Restaurar # item na lista da lixeira} many {Restaurar # de itens na lista da lixeira} other {Restaurar # itens na lista da lixeira}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {saved credentials for # download server} other {saved credentials for # download servers}}"
+msgstr "{n, plural, one {credenciais salvas de # servidor de download} many {credenciais salvas de # de servidores de download} other {credenciais salvas de # servidores de download}}"
+
+#: src/settings/restoreMore.ts
+msgid "{n, plural, one {watch folder history for # file} other {watch folder history for # files}}"
+msgstr "{n, plural, one {histórico de pastas monitoradas de # arquivo} many {histórico de pastas monitoradas de # de arquivos} other {histórico de pastas monitoradas de # arquivos}}"
 
 #: src/rules/RulesPage.tsx
 msgid "{n} from {source}"
@@ -1316,6 +1422,10 @@ msgstr "{pieces, plural, one {# pedaço.} many {# de pedaços.} other {# pedaço
 #: src/components/PiecesTab.tsx
 msgid "{pieces, plural, one {Each square is # piece.} other {Each square is # pieces, filled as they arrive.}}"
 msgstr "{pieces, plural, one {Cada quadrado representa # pedaço.} many {Cada quadrado representa # de pedaços e é preenchido à medida que eles chegam.} other {Cada quadrado representa # pedaços e é preenchido à medida que eles chegam.}}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{plugins}. New plugins come with their settings and data, and don't run until you approve them."
+msgstr "{plugins}. Os plugins novos vêm com suas configurações e seus dados, e só são executados depois que você os aprovar."
 
 #: src/components/ImportWizard.tsx
 msgid "{problem}. If you start it here, any missing data is downloaded again."
@@ -1924,12 +2034,12 @@ msgid "90 days"
 msgstr "90 dias"
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup contains your tracker passkeys, proxy password, archive passwords, SSL torrents' private keys, plugin settings, and scrambled copies (hashes) of your users' passwords. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out."
-msgstr "Um backup contém suas passkeys de trackers, a senha do proxy, as senhas de arquivos compactados, as chaves privadas dos torrents SSL, as configurações dos plugins e cópias embaralhadas (hashes) das senhas dos seus usuários. Criptografe-o ou guarde-o com o mesmo cuidado que teria com uma senha. Ao fazer um backup manualmente, você também pode deixar tudo isso de fora."
+msgid "A backup contains your tracker passkeys, passwords and tokens for proxies, Usenet, and other servers, archive passwords, private keys, plugin settings and data, and hashes (one-way copies) of your users' passwords, sessions, and API tokens. Encrypt it, or store it as safely as you would a password. When you make a backup by hand, you can also leave these out."
+msgstr "Um backup contém suas passkeys de trackers, senhas e tokens de proxies, da Usenet e de outros servidores, senhas de arquivos compactados, chaves privadas, configurações e dados de plugins, além de hashes (cópias irreversíveis) das senhas, sessões e tokens de API dos seus usuários. Criptografe-o ou guarde-o com o mesmo cuidado que uma senha. Ao fazer um backup manualmente, você também pode deixar tudo isso de fora."
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users, automation rules, and plugin settings. It doesn't include downloaded files, API tokens, the server's HTTPS certificate, or the plugins themselves."
-msgstr "Um backup é um arquivo com os torrents (progresso, rótulos, tags e limites), os espaços e as configurações deste servidor. Ele também tem seus usuários, regras de automação e configurações de plugins. Ele não inclui arquivos baixados, tokens de API, o certificado HTTPS do servidor nem os próprios plugins."
+msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It also has your users and their sessions, automation rules, plugins, and everything else the server keeps. It doesn't include downloaded files, the server's HTTPS certificate, or its SSH keys."
+msgstr "Um backup é um arquivo com os torrents deste servidor (progresso, rótulos, tags e limites), os espaços e as configurações. Ele também tem seus usuários e as sessões deles, as regras de automação, os plugins e tudo mais que o servidor guarda. Ele não inclui os arquivos baixados, o certificado HTTPS do servidor nem as chaves SSH dele."
 
 #: src/settings/model.ts
 msgid "A blocklist of addresses, and peers banned for bad data or by hand"
@@ -2358,6 +2468,10 @@ msgstr "Adicionar pausado"
 msgid "Add peers"
 msgstr "Adicionar peers"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Add saved filters, library folders, and history"
+msgstr "Adicionar filtros salvos, pastas da biblioteca e histórico"
+
 #: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 msgid "Add server"
@@ -2367,6 +2481,10 @@ msgstr "Adicionar servidor"
 #: src/settings/NewsServersCard.tsx
 msgid "Add server…"
 msgstr "Adicionar servidor…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Add servers, channels, and subscriptions"
+msgstr "Adicionar servidores, canais e assinaturas"
 
 #: src/components/QuickTagsDialog.tsx
 #: src/rules/cleanup.ts
@@ -2499,6 +2617,10 @@ msgstr "Endereço a banir"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Adds .added to its name."
 msgstr "Adiciona .added ao nome dele."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Adds {what}."
+msgstr "Adiciona: {what}."
 
 #: src/users/format.ts
 msgid "admin"
@@ -2689,6 +2811,10 @@ msgstr "Remover também os arquivos do disco"
 msgid "Also remove the files from disk ({sizeText})"
 msgstr "Remover também os arquivos do disco ({sizeText})"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Also restored: {what}."
+msgstr "Também restaurado: {what}."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Also serve the web UI and API to other devices, like the daemon does"
 msgstr "Oferecer também a interface web e a API a outros dispositivos, como o daemon faz"
@@ -2830,6 +2956,10 @@ msgstr "Qualquer pessoa com um destes links pode baixar o arquivo ou a pasta del
 #: src/rules/RuleEditor.tsx
 msgid "anything"
 msgstr "qualquer coisa"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links."
+msgstr "Tudo o que foi revogado depois deste backup voltará a funcionar: sessões, tokens de API, dispositivos pareados, convites e links."
 
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
@@ -5632,6 +5762,10 @@ msgstr "Os arquivos podem ser devolvidos da lixeira, e o espaço deles só é li
 msgid "Files downloaded from links and Usenet, and torrents added by a link to a .torrent file."
 msgstr "Arquivos baixados de links e da Usenet, e torrents adicionados por um link para um arquivo .torrent."
 
+#: src/settings/RestoreBackup.tsx
+msgid "Files from links and Usenet. Unfinished ones come back paused if their files aren't there any more."
+msgstr "Arquivos de links e da Usenet. Os downloads não concluídos voltam pausados se os arquivos deles não estiverem mais lá."
+
 #: src/components/fileSettings.ts
 msgid "Files go straight into the save folder. Folders inside the top one stay."
 msgstr "Os arquivos vão direto para a pasta de salvamento. As pastas dentro da principal são mantidas."
@@ -6534,6 +6668,22 @@ msgstr "Em pedaços com falha demais"
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr "Incluir os arquivos .torrent (senão, só links magnéticos)"
+
+#: src/settings/MakeBackup.tsx
+msgid "Include the list of what's in the trash"
+msgstr "Incluir a lista do que está na lixeira"
+
+#: src/settings/MakeBackup.tsx
+msgid "Include the sign-in log"
+msgstr "Incluir o log de logins"
+
+#: src/settings/BackupsCard.tsx
+msgid "Include the sign-in log in automatic backups"
+msgstr "Incluir o log de logins nos backups automáticos"
+
+#: src/settings/BackupsCard.tsx
+msgid "Include the trash list in automatic backups"
+msgstr "Incluir a lista da lixeira nos backups automáticos"
 
 #: src/rules/CleanupEditor.tsx
 msgid "Include unfinished torrents"
@@ -7599,8 +7749,8 @@ msgid "Low space ({folder})"
 msgstr "Pouco espaço em disco ({folder})"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings, existing spaces' settings, and plugin settings are replaced only if you choose that below."
-msgstr "Feito em {madeAt} pelo apitorrent {version}. A restauração nunca remove torrents nem espaços, e nunca altera seus arquivos baixados. As configurações do servidor, as dos espaços existentes e as dos plugins só são substituídas se você escolher isso abaixo."
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below."
+msgstr "Feito {madeAt} pelo apitorrent {version}. Restaurar nunca remove nada e nunca altera seus arquivos baixados. As configurações do servidor, dos espaços e dos plugins só são substituídas se você marcá-las abaixo."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -8331,6 +8481,10 @@ msgstr "Nenhum download aqui ainda."
 msgid "No downloads in this space yet."
 msgstr "Nenhum download neste espaço ainda."
 
+#: src/settings/RestoreBackup.tsx
+msgid "No downloads to add"
+msgstr "Nenhum download a adicionar"
+
 #: src/components/MultiDetailPane.tsx
 msgid "No files available yet."
 msgstr "Nenhum arquivo disponível ainda."
@@ -8473,10 +8627,6 @@ msgstr "Nenhum peer conectado nestes torrents."
 msgid "No peers connected."
 msgstr "Nenhum peer conectado."
 
-#: src/settings/RestoreBackup.tsx
-msgid "No plugin settings to restore"
-msgstr "Nenhuma configuração de plugin a restaurar"
-
 #: src/plugins/PluginsPage.tsx
 msgid "No plugins installed."
 msgstr "Nenhum plugin instalado."
@@ -8505,6 +8655,10 @@ msgstr "Nenhuma regra ainda."
 msgid "No running torrents use I2P. apitorrent will connect to the router when one does."
 msgstr "Nenhum torrent em execução usa o I2P. O apitorrent vai se conectar ao roteador quando algum usar."
 
+#: src/settings/RestoreBackup.tsx
+msgid "No saved filters, library folders, or history to add"
+msgstr "Nenhum filtro salvo, pasta da biblioteca ou histórico a adicionar"
+
 #: src/desktop/ServerSwitcher.tsx
 msgid "No servers match “{query}”."
 msgstr "Nenhum servidor corresponde a “{query}”."
@@ -8517,9 +8671,21 @@ msgstr "Nenhum servidor salvo ainda."
 msgid "No servers saved yet. To get started, add a server, or run apitorrent on this computer."
 msgstr "Nenhum servidor salvo ainda. Para começar, adicione um servidor ou execute o apitorrent neste computador."
 
+#: src/settings/RestoreBackup.tsx
+msgid "No servers, channels, or subscriptions to add"
+msgstr "Nenhum servidor, canal ou assinatura a adicionar"
+
+#: src/settings/RestoreBackup.tsx
+msgid "No sessions, API tokens, or links to restore"
+msgstr "Nenhuma sessão, token de API ou link a restaurar"
+
 #: src/App.tsx
 msgid "No sign-in (development mode)"
 msgstr "Sem login (modo de desenvolvimento)"
+
+#: src/settings/RestoreBackup.tsx
+msgid "No sign-in log entries to add"
+msgstr "Nenhuma entrada a adicionar ao log de logins"
 
 #: src/rules/RulesPage.tsx
 msgid "No source has offered anything yet."
@@ -8580,6 +8746,10 @@ msgstr "Sem trackers. No I2P, os peers vêm só dos trackers, da troca de peers 
 #: src/components/DetailPane.tsx
 msgid "No trackers. Peers come from the DHT, peer exchange, and the local network."
 msgstr "Sem trackers. Os peers vêm do DHT, da troca de peers (PEX) e da rede local."
+
+#: src/settings/RestoreBackup.tsx
+msgid "No trash list items to restore"
+msgstr "Nenhum item da lista da lixeira a restaurar"
 
 #: src/rules/CleanupEditor.tsx
 msgid "No upload for {input} hours of seeding"
@@ -8774,10 +8944,6 @@ msgstr "Fora da lista do {name}"
 #: src/components/FilesTreeTab.tsx
 msgid "Not in folder"
 msgstr "Fora da pasta"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Not installed here: {plugins}."
-msgstr "Não instalados aqui: {plugins}."
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not label"
@@ -9123,6 +9289,10 @@ msgstr "Só para este navegador ou aplicativo; vale na hora."
 msgid "Only for this browser or app; changing the language reloads the page. Translations are machine-made, and <0>corrections are welcome</0>."
 msgstr "Só para este navegador ou aplicativo; ao mudar o idioma, a página é recarregada. As traduções são feitas por máquina, e <0>correções são bem-vindas</0>."
 
+#: src/settings/RestoreBackup.tsx
+msgid "Only for users who are already on this server or ticked above. People stay signed in, and their API tokens, paired devices, and shared links keep working."
+msgstr "Só para usuários que já estão neste servidor ou foram marcados acima. Eles continuam conectados, e seus tokens de API, dispositivos pareados e links compartilhados continuam funcionando."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Only if no accounts exist"
 msgstr "Só se não existirem contas"
@@ -9154,6 +9324,10 @@ msgstr "Só os {listed} maiores estão na lista."
 #: src/settings/WatchFoldersCard.tsx
 msgid "Only the file in the watch folder. The torrent stays in apitorrent."
 msgstr "Só o arquivo na pasta monitorada. O torrent fica no apitorrent."
+
+#: src/settings/MakeBackup.tsx
+msgid "Only the list, not the files."
+msgstr "Só a lista, não os arquivos."
 
 #: src/settings/LogSection.tsx
 msgid "Only the newest lines are kept, here from {when} <0>({utc})</0>."
@@ -9497,10 +9671,6 @@ msgstr "Senhas"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "As senhas e os cookies de sessão passam então pela rede sem criptografia, e os navegadores não oferecem chaves de acesso. Se puder, use um proxy reverso com TLS."
-
-#: src/settings/RestoreBackup.tsx
-msgid "Passwords stay the same. Passkeys for signing in work only if this server has the same address as the old one."
-msgstr "As senhas continuam as mesmas. As passkeys de login só funcionam se este servidor tiver o mesmo endereço que o antigo."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -9857,6 +10027,10 @@ msgstr "Os plugins marcados como <0>Por espaço</0> são executados separadament
 #: src/plugins/PluginsPage.tsx
 msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
 msgstr "Os plugins são executados dentro do apitorrent, cada um em seu próprio ambiente isolado. Um plugin só pode fazer o que você aprova."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Plugins that are already on this server get their data back only if they have none here."
+msgstr "Os plugins que já estão neste servidor só recebem seus dados de volta se não tiverem nenhum aqui."
 
 #: src/settings/routes.ts
 msgid "plus the blocklist"
@@ -10637,6 +10811,10 @@ msgstr "Substituir certificado"
 msgid "Replace saved API token"
 msgstr "Substituir o token de API salvo"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Replace settings with the ones from the backup"
+msgstr "Substituir as configurações pelas do backup"
+
 #: src/settings/ServerSections.tsx
 msgid "Replace the extra copies with links to one."
 msgstr "Substituir as cópias extras por links para uma só."
@@ -10723,6 +10901,10 @@ msgstr "Restaurar um backup"
 msgid "Restore from a file…"
 msgstr "Restaurar de um arquivo…"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Restore sessions, API tokens, and links"
+msgstr "Restaurar sessões, tokens de API e links"
+
 #: src/settings/BackupsCard.tsx
 msgid "Restore…"
 msgstr "Restaurar…"
@@ -10738,10 +10920,6 @@ msgstr "Para restaurar, é preciso ter a frase secreta. Se você a perder, ningu
 #: src/settings/BackupsCard.tsx
 msgid "Restoring them needs the passphrase. If you lose it, nobody can open them, so keep a copy somewhere other than this server."
 msgstr "Para restaurá-los, é preciso ter a frase secreta. Se você a perder, ninguém poderá abri-los; por isso, guarde uma cópia dela em algum lugar fora deste servidor."
-
-#: src/settings/BackupsCard.tsx
-msgid "Restoring users needs a fresh sign-in."
-msgstr "Para restaurar usuários, é preciso fazer login de novo."
 
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
@@ -11840,6 +12018,10 @@ msgstr "A comparação lado a lado está disponível para até {max} torrents"
 msgid "Sign in"
 msgstr "Entrar"
 
+#: src/settings/BackupsCard.tsx
+msgid "Sign in again to restore users, sessions, API tokens, or the sign-in log."
+msgstr "Entre novamente para restaurar usuários, sessões, tokens de API ou o log de logins."
+
 #: src/components/DownloadDetail.tsx
 msgid "Sign in and download"
 msgstr "Entrar e baixar"
@@ -12824,6 +13006,10 @@ msgstr "O link"
 msgid "The link works for"
 msgstr "O link funciona por"
 
+#: src/settings/BackupsCard.tsx
+msgid "The list of what's in the trash, not the files."
+msgstr "A lista do que está na lixeira, não os arquivos."
+
 #: src/settings/LogSection.tsx
 msgid "The log starts empty each time the server starts, most recently {when} <0>({utc})</0>."
 msgstr "O log começa vazio cada vez que o servidor inicia. A última vez foi em {when} <0>({utc})</0>."
@@ -13236,6 +13422,10 @@ msgstr "Usam as interfaces: peers, DHT, descoberta local, trackers, web seeds, c
 msgid "They already match."
 msgstr "Elas já são iguais."
 
+#: src/settings/RestoreBackup.tsx
+msgid "They can sign in right away with their existing passwords. Passkeys for signing in work only if this server has the same address as the old one."
+msgstr "Eles podem entrar imediatamente com as senhas que já usam. As chaves de acesso só funcionam se este servidor tiver o mesmo endereço que o antigo."
+
 #: src/settings/WebNetworkCard.tsx
 msgid "This address no longer opens the web UI. Use a new one:"
 msgstr "Este endereço não abre mais a interface web. Use um novo:"
@@ -13243,6 +13433,10 @@ msgstr "Este endereço não abre mais a interface web. Use um novo:"
 #: src/settings/KeepNetworkPage.tsx
 msgid "This address works"
 msgstr "Este endereço funciona"
+
+#: src/settings/MakeBackup.tsx
+msgid "This also leaves out users, sessions, API tokens, the sign-in log, plugin settings and data, and the certificates and private keys of SSL torrents. Torrents from private trackers come back paused until you enter their tracker passkeys again."
+msgstr "Isso também deixa de fora os usuários, as sessões, os tokens de API, o log de logins, as configurações e os dados de plugins, e os certificados e chaves privadas dos torrents SSL. Os torrents de trackers privados voltam pausados até que você insira de novo as passkeys dos trackers."
 
 #: src/auth/AccountPage.tsx
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
@@ -13261,8 +13455,8 @@ msgid "This backup is encrypted"
 msgstr "Este backup está criptografado"
 
 #: src/settings/RestoreBackup.tsx
-msgid "This backup was made without passwords and tracker passkeys, so it has no users or plugin settings either."
-msgstr "Este backup foi feito sem senhas nem passkeys de trackers, então também não tem usuários nem configurações de plugins."
+msgid "This backup was made without passwords and tracker passkeys, so it has no users, sessions, API tokens, plugin settings, or plugin data."
+msgstr "Este backup foi feito sem senhas e passkeys de trackers, então não tem usuários, sessões, tokens de API, configurações de plugins nem dados de plugins."
 
 #: src/components/PlayerDialog.tsx
 msgid "This browser can't play this file's format. Try another player."
@@ -13421,6 +13615,10 @@ msgstr "Esta parte ainda não foi baixada, porque o disco do servidor está chei
 #: src/plugins/PluginsPage.tsx
 msgid "This plugin has no settings."
 msgstr "Este plugin não tem configurações."
+
+#: src/settings/RestoreBackup.tsx
+msgid "This restores only the list, not the files. An item comes back only if its files are still in the trash folder."
+msgstr "Isso restaura só a lista, não os arquivos. Um item só volta se os arquivos dele ainda estiverem na pasta da lixeira."
 
 #: src/settings/I2pCard.tsx
 msgid "This router isn't on the same computer as apitorrent. The connection to it isn't encrypted, so anyone on the network between them can see your I2P traffic."
@@ -14150,6 +14348,10 @@ msgstr "Cancelar assinatura"
 msgid "Untick all shown"
 msgstr "Desmarcar todos os visíveis"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Untick this if the old server keeps running: two servers can't share one identity."
+msgstr "Desmarque esta opção se o servidor antigo continuar em execução: dois servidores não podem ter a mesma identidade."
+
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
 msgstr "até {until}"
@@ -14347,10 +14549,6 @@ msgstr "Use o caminho completo da pasta no servidor."
 msgid "Use the original name"
 msgstr "Usar o nome original"
 
-#: src/settings/RestoreBackup.tsx
-msgid "Use the settings from the backup"
-msgstr "Usar as configurações do backup"
-
 #: src/settings/TrashCard.tsx
 msgid "Use the trash by default"
 msgstr "Usar a lixeira por padrão"
@@ -14443,10 +14641,6 @@ msgstr "Nome de usuário e senha"
 #: src/users/UsersPage.tsx
 msgid "Users"
 msgstr "Usuários"
-
-#: src/settings/MakeBackup.tsx
-msgid "Users, plugin settings, and SSL torrents' certificates and private keys are left out too. Torrents from private trackers come back paused and need their tracker passkeys again before you resume them."
-msgstr "Os usuários, as configurações dos plugins e os certificados e chaves privadas dos torrents SSL também ficam de fora. Os torrents de trackers privados voltam pausados e precisam das passkeys de trackers de novo antes de você retomá-los."
 
 #: src/settings/PeerCountriesCard.tsx
 msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
@@ -14976,6 +15170,11 @@ msgstr "Enquanto esta interface está inativa, os torrents na I2P esperam."
 #: src/settings/I2pCard.tsx
 msgid "While this is off, torrents that are only on I2P wait."
 msgstr "Enquanto isso está desativado, torrents que estão só no I2P esperam."
+
+#: src/settings/BackupsCard.tsx
+#: src/settings/MakeBackup.tsx
+msgid "Who signed in, when, and from which IP address."
+msgstr "Quem entrou, quando e de qual endereço IP."
 
 #: src/settings/routes.ts
 msgid "Whoever opens the web UI, and programs that use the API."

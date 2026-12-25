@@ -28,4 +28,36 @@ users: boolean,
 /**
  * Replace the settings of plugins that are installed here with the backup's.
  */
-pluginSettings: boolean, };
+pluginSettings: boolean, 
+/**
+ * Install the plugins that aren't here, with their settings: they wait for approval. And
+ * give plugins that keep nothing here what they kept.
+ */
+plugins: boolean, 
+/**
+ * Add the downloads from links and Usenet that aren't here.
+ */
+downloads: boolean, 
+/**
+ * Add the Usenet servers, saved credentials, media servers, channels, and subscriptions that
+ * aren't here, and be the same server for TVs and on I2P, if this one is new there.
+ */
+services: boolean, 
+/**
+ * Add saved filters, library folders, transfer totals, and what is known about files in
+ * watch folders, cross-seeds, and reused files.
+ */
+extras: boolean, 
+/**
+ * Add the sessions, API tokens, paired devices, invitations, and links that aren't here, of
+ * users who are. Needs a recent sign-in.
+ */
+access: boolean, 
+/**
+ * List what is still in the trash.
+ */
+trash: boolean, 
+/**
+ * Add the sign-in log's entries. Needs a recent sign-in.
+ */
+signInLog: boolean, };
