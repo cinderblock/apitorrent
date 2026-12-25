@@ -81,6 +81,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] A real TV: works (the user, 2026-12-25)
 - [x] Movies and shows, tolerant search, and search over all servers (2026-12-25). Tried on the names
   of a real library of 660 torrents: built in 0.24 s, and a search takes 0.04 s, both in a debug build
+- [x] A single other server's folders are at the top, without a folder named after it (the user,
+  2026-12-25: "I don't like the seed box folder"). The server at home needs an update for it
 - [ ] Searching on the user's own player, once both servers have it
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
@@ -90,8 +92,12 @@ Not tested: a search from a real player, and multicast on Windows and macOS with
 - Share a folder on the server too, not only torrents? Many films there belong to no torrent in
   apitorrent (see the first finding). Asked 2026-12-25; the user first chose to import what
   Deluge had. Recommended: yes, read-only.
-- With one other server and nothing shared here, open straight to its Movies and Shows, without the
-  folder named after it? Asked 2026-12-25. Recommended: yes.
+- Folders such as Recently Added and By Year, and sorting for players that ask for it? Lists always go
+  out from A to Z now, and players may sort them again. Asked 2026-12-25. Recommended: the folders
+  first, since they work on any player.
+- Posters? The files seldom come with pictures, so they would have to come from TMDB, which needs an
+  API key and sees the titles: off by default. Asked 2026-12-25. Recommended: yes, after one film and
+  one show tried on the user's own TV, because some TVs draw their own icon for folders.
 
 ## Findings
 

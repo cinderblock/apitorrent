@@ -409,8 +409,37 @@ async fn the_media_of_another_server() {
     seedbox.core.add_media_server(back).await.unwrap();
 
     let tv = Tv::start(&home.core, everything()).await;
+    // It is all there is: its folders are at the top.
     let top = tv.browse("0").await;
-    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
+    assert!(!top.contains("Seedbox"), "{top}");
+    assert_eq!(top.matches(r#"parentID="0""#).count(), 2, "{top}");
+    let movies = folder(&top, "Movies");
+    let metadata = [
+        ("ObjectID", movies),
+        ("BrowseFlag", "BrowseMetadata"),
+        ("Filter", "*"),
+        ("StartingIndex", "0"),
+        ("RequestedCount", "0"),
+        ("SortCriteria", ""),
+    ];
+    let itself = tv.soap("Browse", &metadata).await.text();
+    assert!(unescaped(&itself).contains(r#"parentID="0""#), "{itself}");
+    let mut of_the_top = metadata;
+    of_the_top[0].1 = "0";
+    let itself = unescaped(&tv.soap("Browse", &of_the_top).await.text());
+    assert!(itself.contains(r#"childCount="2""#), "{itself}");
+
+    // Next to another server, each has a folder.
+    let second = other("Second", &url, &token);
+    let second = home.core.add_media_server(second).await.unwrap().id;
+    let top = tv.browse("0").await;
+    for name in ["Seedbox", "Second"] {
+        assert!(
+            top.contains(&format!("<dc:title>{name}</dc:title>")),
+            "{top}"
+        );
+    }
+    home.core.remove_media_server(&second).await.unwrap();
     let there = tv.browse(&format!("~{added}")).await;
     // What the seedbox shares itself, and not what it shows of others.
     assert_eq!(there.matches("<container").count(), 2, "{there}");
@@ -448,7 +477,13 @@ async fn the_media_of_another_server() {
     drop(seedbox);
     tokio::time::sleep(Duration::from_millis(300)).await;
     let started = Instant::now();
-    assert!(tv.browse("0").await.contains("Seedbox"));
+    // What was just listed is still good.
+    assert!(tv.browse("0").await.contains("Movies"));
+    // Anything else can't be had: its folder says which server is missing.
+    let mut two = metadata;
+    (two[0].1, two[1].1, two[4].1) = ("0", "BrowseDirectChildren", "2");
+    let top = unescaped(&tv.soap("Browse", &two).await.text());
+    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
     assert!(started.elapsed() < Duration::from_secs(1));
     let other = r#"dc:title contains "spike""#;
     assert_eq!(tv.find("0", other, 0).await.1, "0");

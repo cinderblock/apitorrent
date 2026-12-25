@@ -1,4 +1,5 @@
-//! Other apitorrent servers whose shared media TVs see here, each as a folder of its own.
+//! Other apitorrent servers whose shared media TVs see here, each as a folder of its own. A
+//! single one takes the place of the top folder when this server has nothing of its own to show.
 //!
 //! They are asked with a token that reads their shared media and nothing else, and what they
 //! send is passed on. What plays is kept too, if the settings say so (see [`super::cache`]).
@@ -6,8 +7,8 @@
 //! can't go in circles.
 //!
 //! **A server that is off holds up nothing but its own folder.** The top folder is made without
-//! asking anyone; an answer is waited for only a few seconds, and after a failure the server
-//! isn't asked again for a while.
+//! asking anyone but a single server that takes its place; an answer is waited for only a few
+//! seconds, and after a failure the server isn't asked again for a while.
 
 use apitorrent_text::{Text, text};
 use std::collections::HashMap;
@@ -210,6 +211,13 @@ impl Server {
             size: None,
             added_at: None,
             subtitles: Vec::new(),
+        }
+    }
+
+    /// What is in its own folder is in the top folder instead.
+    fn at_the_top(&self, entry: &mut MediaEntry) {
+        if entry.parent.as_ref() == Some(&self.top()) {
+            entry.parent = None;
         }
     }
 
@@ -610,8 +618,30 @@ impl Core {
         })
     }
 
+    /// The server whose folders are at the top in place of one named after it: there is nothing
+    /// else to see here.
+    async fn only_server(&self) -> Result<Option<Arc<Server>>, MediaError> {
+        let mut servers = self.servers_or_none().await;
+        if servers.len() != 1 {
+            return Ok(None);
+        }
+        let own = self
+            .media_children(View::All, ROOT, 0, MOST_ENTRIES)
+            .await?;
+        let empty = own.entries.iter().all(|e| e.entries == Some(0));
+        Ok(servers.pop().filter(|_| empty))
+    }
+
     /// What TVs see: a folder or a file, here or on another server.
     pub async fn tv_entry(&self, id: &str) -> Result<MediaEntry, MediaError> {
+        let mut entry = self.listed_entry(id).await?;
+        if let Some(only) = self.only_server().await? {
+            only.at_the_top(&mut entry);
+        }
+        Ok(entry)
+    }
+
+    async fn listed_entry(&self, id: &str) -> Result<MediaEntry, MediaError> {
         let Some((server, there)) = elsewhere(id) else {
             return self.media_entry(View::All, id).await;
         };
@@ -653,6 +683,16 @@ impl Core {
         }
         if folder != ROOT {
             return self.media_children(View::All, folder, from, most).await;
+        }
+        if let Some(only) = self.only_server().await? {
+            // At least one is asked for, also when only their number is wanted.
+            let page = Box::pin(self.tv_children(&only.top(), from, most.max(1))).await;
+            // Otherwise its folder below says at least which server doesn't answer.
+            if let Ok(mut page) = page {
+                page.entries.truncate(most);
+                page.entries.iter_mut().for_each(|e| only.at_the_top(e));
+                return Ok(page);
+            }
         }
         let mut top = self
             .media_children(View::All, ROOT, 0, MOST_ENTRIES)

@@ -2110,7 +2110,8 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   backup), asks through `apitorrent-client`, and passes files through with their ranges.
   `/media/shared` has only the server's own media in it, never that of a third one. So there is one
   hop, and two servers that show each other don't loop. The top folder is drawn without asking
-  anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+  anyone, except when there is one other server and nothing of its own to show: then that server's
+  folders take its place, or a folder with its name while it can't be reached. A listing waits six seconds at most, and a server that didn't answer is left alone for 30.
   A search from the top asks all of them at once, and leaves out those that don't answer.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.

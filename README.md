@@ -1410,8 +1410,9 @@ and files, but no trackers, file paths on the server, or anything else in apitor
 - **Not on TVs yet**: files inside archives.
 
 **From your other servers.** An apitorrent at home can also show the media of your other apitorrent
-servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, and the
-other server doesn't need DLNA.
+servers, such as a seedbox. Each one is a folder on the TV. If there is only one, and the server at home
+has no media of its own to show, the TV opens straight to that server's Movies and Shows. Everything plays
+through the server at home, and the other server doesn't need DLNA.
 
 1. On the other server, open Settings → Media, choose what to share, and save. Leave DLNA off.
 2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
