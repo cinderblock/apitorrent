@@ -14,6 +14,8 @@ Where it stands (published, pinned, 2026-12-22; S2, four seeders, 4 GiB):
 - Measure before changing, one change at a time. Speed and memory must not get worse.
 - Changes must help every platform where possible. Linux-only batching comes on top.
 
+- Profiling (the user, 2026-12-25: "yes, run sudo perf record on the build host"): only `perf record`, only on apitorrent's own process in a test container. Reading the kernel's function names needs root too, and that wasn't asked for: record system calls instead (`raw_syscalls`).
+
 ## Who does what
 
 [adaptive-transport.md](adaptive-transport.md) (branch `t3/adaptive-transport`, not on master yet) already has the user's yes for two parts, so they are not done here: fewer uTP acknowledgements (its step 11), and moving held-back peers from uTP to TCP (its idea 1), which is also the likeliest gain in speed with four seeders. Batching with a new crate (its idea 2) stopped by its own rule.
@@ -24,7 +26,7 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 
 1. [ ] Baseline of current master: S2 and S1 over uTP, time, CPU (ours and the kernel's), and memory.
 2. [ ] The uTP driver reads its socket itself: no allocation, channel, or second task per packet. Written, and the crate's tests pass. Next: compare with the baseline (`cpu-base` and `cpu-direct`), then commit or drop.
-3. [ ] A profile, if the user says yes to `sudo perf record` on the build host. Then the largest item in our own code, over uTP and over TCP.
+3. [ ] A profile, then the largest item in our own code, over uTP and over TCP.
 4. [ ] Before and after with S2, S1, S4 (seeding), and the lossy link (S7), together with the acknowledgement change once that is merged.
 
 ## Findings
@@ -39,7 +41,7 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 
 ## Open questions
 
-1. May this work use `sudo perf record` on the build host, on apitorrent's own process? Recommendation: yes. Without it, changes go by totals and guesses.
+None.
 
 ## Not to do
 
