@@ -8234,7 +8234,7 @@ msgstr "即将用满：{percent} 可用。"
 
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "Needed when a media server runs as a different user. Anyone with an account on the server can then read finished files from every space."
-msgstr "媒体服务器以其他用户身份运行时需要此项。之后，在服务器上拥有账户的任何人都可以读取所有空间中已完成的文件。"
+msgstr "媒体服务器以其他用户身份运行时需要此项。之后，在服务器上拥有账号的任何人都可以读取所有空间中已完成的文件。"
 
 #: src/components/clients.ts
 msgid "needs {toClose} closed first"
@@ -9344,7 +9344,7 @@ msgstr "仅限这些接口"
 
 #: src/settings/NewsServersCard.tsx
 msgid "Only used for parts other servers don't have. Good for an account with a data limit."
-msgstr "仅用于下载其他服务器没有的部分。适合有流量限制的账户。"
+msgstr "仅用于下载其他服务器没有的部分。适合有流量限制的账号。"
 
 #: src/components/BulkEdit.tsx
 msgid "Only what you change is applied. Everything else stays as each torrent has it."
@@ -12796,7 +12796,7 @@ msgstr "该文件夹不在此空间的存储根目录内。"
 
 #: src/settings/McpCard.tsx
 msgid "The address is <0>{address}</0>. Each person makes an AI assistant token on their Account page, under API tokens."
-msgstr "地址是 <0>{address}</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+msgstr "地址是 <0>{address}</0>。每个人在自己的账号页面的“API 令牌”中创建 AI 助手令牌。"
 
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
@@ -14576,7 +14576,7 @@ msgstr "使用此服务器"
 
 #: src/settings/McpCard.tsx
 msgid "Use your server's address with <0>/mcp</0> at the end. Each person makes an AI assistant token on their Account page, under API tokens."
-msgstr "使用服务器的地址，并在末尾加上 <0>/mcp</0>。每个人在自己的账户页面的“API 令牌”中创建 AI 助手令牌。"
+msgstr "使用服务器的地址，并在末尾加上 <0>/mcp</0>。每个人在自己的账号页面的“API 令牌”中创建 AI 助手令牌。"
 
 #: src/components/StorageStatus.tsx
 msgid "Used"

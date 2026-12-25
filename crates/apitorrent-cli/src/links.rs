@@ -15,7 +15,7 @@ const NAMED: usize = 20;
 pub(crate) async fn link(api: &Api, args: &Link, out: Output) -> Result<()> {
     let found = find(api, std::slice::from_ref(&args.torrent)).await?;
     let [t] = &found[..] else {
-        return Err(Problem::Usage("a link is to a file of one torrent".into()));
+        return Err(Problem::Usage(say!("a link is to a file of one torrent")));
     };
     let d: TorrentDetail = api.get(&format!("/torrents/{}", t.id)).await?;
     let file = pick(&d.files, args.file.as_deref())?;
@@ -35,10 +35,13 @@ pub(crate) async fn link(api: &Api, args: &Link, out: Output) -> Result<()> {
     // Beside the link and not with it, so that a player can be given the output as it is.
     if !out.json {
         eprintln!(
-            "Whoever has this link can download {} for {}, or until you revoke it on your \
-             account page:",
-            clean(&made.link.name),
-            duration(u64::from(args.hours) * 3600)
+            "{}",
+            say!(
+                "Whoever has this link can download {name} for {time}, or until you revoke it on \
+                 your account page:",
+                name = clean(&made.link.name),
+                time = duration(u64::from(args.hours) * 3600)
+            )
         );
     }
     out.show(&made, || format!("{}\n", made.url))
@@ -65,8 +68,11 @@ fn pick<'a>(files: &'a [TorrentFile], wanted: Option<&str>) -> Result<&'a Torren
     match matches[..] {
         [f] => Ok(f),
         [] => Err(Problem::NotFound(match wanted {
-            Some(w) => format!("none of its files has `{}` in its name", clean(w)),
-            None => "its files aren't known yet".to_owned(),
+            Some(w) => say!(
+                "none of its files has `{text}` in its name",
+                text = clean(w)
+            ),
+            None => say!("its files aren't known yet"),
         })),
         _ => {
             let mut which: Vec<String> = matches
@@ -75,10 +81,12 @@ fn pick<'a>(files: &'a [TorrentFile], wanted: Option<&str>) -> Result<&'a Torren
                 .map(|f| format!("  {}", clean(&f.path)))
                 .collect();
             if matches.len() > NAMED {
-                which.push(format!("  and {} more", matches.len() - NAMED));
+                let count = matches.len() - NAMED;
+                which.push(format!("  {}", say!("and {count} more", count)));
             }
             Err(Problem::NotFound(format!(
-                "say which file with --file; a part of its name is enough:\n{}",
+                "{}\n{}",
+                say!("say which file with --file; a part of its name is enough:"),
                 which.join("\n")
             )))
         }

@@ -1,5 +1,5 @@
-// The texts of the server, the desktop app, and the command line: every `text!("…")` in the Rust
-// source. Their catalogs are in crates/apitorrent-text/locales, in the same format as the UI's.
+// The texts of the server, the desktop app, and the command line: every `text!("…")` and `say!("…")`
+// in the Rust source, and the command line's help, which is in the comments of its options. Their catalogs are in crates/apitorrent-text/locales, in the same format as the UI's.
 
 import { Glob } from "bun";
 
@@ -52,7 +52,26 @@ export function templates(source: string): string[] {
     .replaceAll("\r\n", "\n")
     .replace(/\n(?:pub(?:\([a-z]+\))? )?mod tests \{[\s\S]*/, "\n")
     .replace(/^\s*\/\/.*$/gm, "");
-  return [...text.matchAll(/\btext!\s*[({]\s*(?=")/g)].map((m) => literal(text, m.index + m[0].length).text).filter(hasWords);
+  return [...text.matchAll(/\b(?:text|say)!\s*[({]\s*(?=")/g)].map((m) => literal(text, m.index + m[0].length).text).filter(hasWords);
+}
+
+/** Where the command line's options are, with their help in `///` comments. */
+const HELP = "crates/apitorrent-cli/src/args.rs";
+
+/** The paragraphs of the command line's help, as clap makes them. */
+export function helpParagraphs(source: string): string[] {
+  const text = source.replaceAll("\r\n", "\n").replace(/\n#\[cfg\(test\)\][\s\S]*/, "\n");
+  const comments = [...text.matchAll(/(?:^[ ]*\/\/\/.*\n)+/gm)].flatMap(m =>
+    m[0]
+      .split("\n")
+      .map(line => line.replace(/^\s*\/\/\/ ?/, "").trim())
+      .join("\n")
+      .split(/\n{2,}/)
+      .map(p => p.trim().replaceAll("\n", " ")),
+  );
+  const after = [...text.matchAll(/AFTER_HELP: &str = (?=")/g)].flatMap(m => literal(text, m.index + m[0].length).text.split("\n\n"));
+  // A line to type is the same in every language.
+  return [...comments, ...after].filter(p => p !== "" && !p.startsWith("  "));
 }
 
 /** Every text in the source, with the files it is in. */
@@ -62,7 +81,8 @@ export async function scan(): Promise<Map<string, string[]>> {
     for (const raw of new Glob(pattern).scanSync(ROOT)) {
       const file = raw.replaceAll("\\", "/");
       if (TESTS.test(file)) continue;
-      for (const t of templates(await Bun.file(`${ROOT}/${file}`).text())) {
+      const source = await Bun.file(`${ROOT}/${file}`).text();
+      for (const t of [...templates(source), ...(file === HELP ? helpParagraphs(source) : [])]) {
         if (!found.has(t)) found.set(t, new Set());
         found.get(t)!.add(file);
       }

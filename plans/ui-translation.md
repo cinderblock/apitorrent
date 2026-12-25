@@ -23,7 +23,8 @@ plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins,
   shape and its codes are unchanged.
 - **The words of the system, a tracker, or another program stay as they are**, and the UI shows them smaller below the
   sentence (the user, 2026-12-25: "except for debug references").
-- **The command line** speaks the system's language. `--json` and exit codes are the same in every language.
+- **The command line** speaks the terminal's language, or else the system's. `--json`, `apitorrent mcp`, and exit codes are
+  the same in every language. clap has only English, so `help.rs` puts its help and its complaints in the reader's.
 - **The language is active before the app's modules load.** `main.tsx` starts i18n, then imports
   `root.tsx`. So `t` works everywhere, label tables at module level included, and one way of
   marking text covers everything. The cost: changing the language reloads the page.
@@ -39,7 +40,7 @@ plugins' texts, and the command line. Asked 2026-12-19; the server, the plugins,
 5. What the server and the desktop app's own dialogs, menus, and notifications say: `crates/apitorrent-text`, about 1,630
    messages. ✅
 6. The bundled plugins' names, descriptions, and settings, and what a plugin asks to be allowed to do. ✅
-7. The command line: its help, its output, and its errors.
+7. The command line: its help, its output, and its errors, about 290 texts more. ✅
 
 ## How to mark text
 

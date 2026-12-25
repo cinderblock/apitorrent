@@ -5,6 +5,9 @@ Arabic, and Simplified Chinese, including what the server says when something fa
 default, they match your browser's or device's language. To pick another, open **Settings → Appearance → Language**, or use
 the language menu on the sign-in page. Each browser or app keeps its own choice.
 
+The `apitorrent` command speaks them too: your terminal's language (`LC_ALL`, `LC_MESSAGES`, or `LANG`), or else your
+system's. For English, run it with `LC_ALL=C`. Its `--json` output is the same in every language.
+
 What the system, a tracker, or another program said stays in its own words, in smaller type below the message.
 
 **The translations are machine-made.** If you speak the language, you will likely spot awkward wording, and every
@@ -20,7 +23,7 @@ correction is welcome.
   [Arabic](../web/src/locales/ar.po), or [Simplified Chinese](../web/src/locales/zh-Hans.po). Click the
   pencil icon on GitHub to edit it in your browser, or use a program such as Poedit. Leave each `msgid` (the English text)
   as it is, change the `msgstr` below it, and propose your changes. Two kinds of text are elsewhere: the server's messages
-  are in [`crates/apitorrent-text/locales`](../crates/apitorrent-text/locales), in the same format, and a plugin's name,
+  and the `apitorrent` command's are in [`crates/apitorrent-text/locales`](../crates/apitorrent-text/locales), in the same format, and a plugin's name,
   description, and settings are in its `locales` folder in [`plugins`](../plugins), as `"English": "translation"`.
 
 If the same term is wrong everywhere, such as the word for "seed", mention it once in an issue and name it. Shared terms
@@ -77,6 +80,13 @@ text!("{count, plural, one {# file is} other {# files are}} missing", count = mi
   in any language later.
 - `{why}`, `{what}`, `{problem}`, `{advice}`, `{note}`, and `{remote}` hold another message, already translated. `{remote}`
   is what an import calls the other client's connection; in Arabic, its values are feminine.
+
+### The command line
+
+What `apitorrent` prints for people is written with `say!`, which takes what `text!` takes and gives a string. Its help is
+in the `///` comments in [`args.rs`](../crates/apitorrent-cli/src/args.rs), where each paragraph is a text of its own;
+`i18n:extract` finds both. Use `//` there for a comment that isn't help. `--json` and `apitorrent mcp` are for programs, and
+stay in English. `y` and `yes` answer a question in every language, beside the letter in the translation of `[y/N]`.
 
 ### A plugin's texts
 

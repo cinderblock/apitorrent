@@ -19,10 +19,15 @@ impl Api {
         let prefix = match space {
             None => "/api/v1".to_owned(),
             Some(s) if apitorrent_types::spaces::valid_slug(s) => format!("/s/{s}/api/v1"),
-            Some(s) => return Err(Problem::Usage(format!("not a space's short name: {s}"))),
+            Some(name) => {
+                return Err(Problem::Usage(say!(
+                    "not a space's short name: {name}",
+                    name
+                )));
+            }
         };
         Ok(Self {
-            remote,
+            remote: remote.for_reader(),
             space: space.map(str::to_owned),
             prefix,
         })
@@ -75,13 +80,15 @@ impl Api {
 }
 
 fn json(body: &impl Serialize) -> Result<Vec<u8>> {
-    serde_json::to_vec(body).map_err(|e| Problem::Failed(format!("couldn't write JSON: {e}")))
+    serde_json::to_vec(body)
+        .map_err(|e| Problem::Failed(say!("couldn't write JSON"; e.to_string())))
 }
 
 fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     serde_json::from_slice(body).map_err(|e| {
-        Problem::Failed(format!(
-            "the server's answer isn't what this version knows: {e}. Is one of them much older?"
+        Problem::Failed(say!(
+            "the server's answer isn't what this version knows. Is one of them much older?";
+            e.to_string()
         ))
     })
 }

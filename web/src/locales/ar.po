@@ -5511,7 +5511,7 @@ msgstr "أدخل كلمة المرور"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Entries from a subscribed channel become candidates from <0>channel:<id></0>; your rules decide which to take. TLS is always verified: trust the publisher's certificate through this computer, a private CA, or its pairing code (pinned)."
-msgstr "تصبح إدخالات القناة المشترَك فيها إصدارات مرشّحة من <0>channel:<id></0>؛ وتحدد قواعدك ما يؤخذ منها. يُتحقق من TLS دائمًا: ثق بشهادة الناشر عبر هذا الحاسوب أو مرجع CA خاص أو رمز إقرانه (مثبَّت)."
+msgstr "تصبح إدخالات القناة المشترَك فيها إصدارات مرشّحة من <0>channel:<id></0>؛ وتحدد قواعدك ما يؤخذ منها. يُتحقق من TLS دائمًا: ثق بشهادة الناشر عبر هذا الحاسوب أو سلطة CA خاصة أو رمز إقرانه (مثبَّت)."
 
 #: src/components/DetailPane.tsx
 #: src/components/multiDetailModel.ts
@@ -6894,7 +6894,7 @@ msgstr "وهو منفصل عن الوكيل المحدد ضمن «الوكيل»
 
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
-msgstr "غير مرتبط بمفتاح خادم (يثق بالخادم عن طريق مرجع مصدِّق)."
+msgstr "غير مرتبط بمفتاح خادم (يثق بالخادم عن طريق سلطة تصديق)."
 
 #: src/settings/MediaCards.tsx
 msgid "It must start with https://"
@@ -10126,20 +10126,20 @@ msgstr "خاص"
 
 #: src/desktop/ProfilesPanel.tsx
 msgid "private CA"
-msgstr "مرجع CA خاص"
+msgstr "سلطة CA خاصة"
 
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Private CA"
-msgstr "مرجع CA خاص"
+msgstr "سلطة CA خاصة"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Private CA ({caCount} loaded)"
-msgstr "مرجع CA خاص (المحمَّل: {caCount})"
+msgstr "سلطة CA خاصة (المحمَّل: {caCount})"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Private CA (no file chosen)"
-msgstr "مرجع CA خاص (لم يُختر ملف)"
+msgstr "سلطة CA خاصة (لم يُختر ملف)"
 
 #: src/components/Certificate.tsx
 msgid "Private key added"
@@ -13703,11 +13703,11 @@ msgstr "هذا المتتبع على I2P، والتورنت ليس كذلك"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
-msgstr "عبر مرجع CA خاص"
+msgstr "عبر سلطة CA خاصة"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through this computer (a public CA)"
-msgstr "عبر هذا الحاسوب (مرجع CA عام)"
+msgstr "عبر هذا الحاسوب (سلطة CA عامة)"
 
 #: src/settings/altSpeeds.ts
 msgid "Thu"
@@ -14109,7 +14109,7 @@ msgstr "الوكلاء العكسيون الموثوقون <0>(عناوين أو
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Trusts certificates from a public CA or already trusted by this computer."
-msgstr "يثق بالشهادات الصادرة عن مرجع CA عام أو التي يثق بها هذا الحاسوب بالفعل."
+msgstr "يثق بالشهادات الصادرة عن سلطة CA عامة أو التي يثق بها هذا الحاسوب بالفعل."
 
 #: src/auth/AuthGate.tsx
 #: src/components/crossSeedModel.ts

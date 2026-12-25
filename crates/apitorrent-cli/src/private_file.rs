@@ -36,10 +36,9 @@ pub(crate) fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
     {
         use std::os::unix::fs::PermissionsExt as _;
         if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
-            return Err(io::Error::other(format!(
-                "other users can read it, and it holds your sign-ins. Make it yours alone: \
-                 chmod 600 '{}'",
-                path.display()
+            return Err(io::Error::other(apitorrent_text::text!(
+                "other users can read it, and it holds your sign-ins. Make it yours alone: {command}",
+                command = format!("chmod 600 '{}'", path.display())
             )));
         }
     }

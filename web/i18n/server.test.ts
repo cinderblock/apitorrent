@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { hasWords, literal, parse, serialize, templates } from "./server";
+import { hasWords, helpParagraphs, literal, parse, serialize, templates } from "./server";
 
 describe("the texts in Rust source", () => {
   test("a literal reads as Rust reads it", () => {
@@ -18,6 +18,29 @@ fn a() { text!("can't read {path}", path = p; e); text!("{a}: {b}", a, b);
 mod tests { fn b() { text!("in a test") } }
 `;
     expect(templates(source)).toEqual(["can't read {path}", "at most {most} tags"]);
+  });
+
+  test("the command line's help is found by paragraph", () => {
+    const source = `
+const AFTER_HELP: &str = "\\
+Name it by \\
+its id:
+
+  apitorrent list";
+// Not shown.
+struct A {
+    /// One that goes
+    /// on. Default: none.
+    ///
+    /// And more.
+    #[arg(long)]
+    a: bool,
+}
+#[cfg(test)]
+/// A test.
+mod tests {}
+`;
+    expect(helpParagraphs(source)).toEqual(["One that goes on. Default: none.", "And more.", "Name it by its id:"]);
   });
 
   test("placeholders alone aren't words", () => {

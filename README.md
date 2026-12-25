@@ -246,7 +246,7 @@ Most of this is built.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
 - **In your language.** English, German, Spanish, French, Brazilian Portuguese, Russian,
-  Arabic, and Simplified Chinese. The translations are machine-made, and
+  Arabic, and Simplified Chinese, on the command line too. The translations are machine-made, and
   [corrections are welcome](docs/translating.md).
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
   Telegram, Slack, Pushover, Gotify, Discord, or a webhook when a torrent is added, finishes,
@@ -1523,6 +1523,8 @@ apitorrent remove 3fa9 --trash
 - **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no match or several
   matches, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
   trusted.
+- **Your language.** It speaks your terminal's or your system's, if apitorrent has it. `LC_ALL=C`
+  gives English. `--json` and the exit codes are the same in every language.
 - **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
   says where each shell's goes.
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
