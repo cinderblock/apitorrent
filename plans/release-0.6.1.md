@@ -12,11 +12,11 @@ The user, 2026-12-25: yes to publishing 0.6.1 with everything on `master` since 
 - [x] Version 0.6.1 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.1.md`
 - [x] Gemini's review of the notes
-- [ ] CI green on the commit to tag
+- [x] CI green on the tag: run 51836895796
 - [x] Tag `v0.6.1` on `e054a762`, at 11:01 AM PST, before CI was done, to save time. Publishing still waits for CI on the tag (run 51836895796)
-- [ ] `release.yml` (run 51833258799) makes the draft. Its body is the notes on `master`, which are newer than the tag's
-- [ ] `smoke.yml` on the draft
-- [ ] Publish. Then `image-tags.yml`, `packages.yml`, the Homebrew commit, and `smoke.yml` again
+- [x] `release.yml` (run 51833258799, third try) made the draft. Its body is the notes on `master`, which are newer than the tag's
+- [x] `smoke.yml` on the draft: 51840740401
+- [x] Published 2026-12-25 12:17 PM PST (20:17Z). `image-tags.yml`, `packages.yml`, Homebrew (`78e55e7c`), and `smoke.yml` on the published release (51842566431) all passed
 - [x] The always-on server at home runs 0.6.1 since 11:22 AM PST, from the tag's image before the release is published (the user, 2026-12-25: yes). Searching from the top there finds things on the other server
 
 ## Findings
