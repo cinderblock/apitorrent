@@ -4877,6 +4877,9 @@ impl TorrentActor {
         );
         let blocks = if self.reputation.on_parole(&peer.addr.host()) {
             picker.pick_exclusive(key, &peer.has, want, max_new)
+        } else if peer.rate_down * secs >= self.layout.piece_length() {
+            // It sends a whole piece within the time its queue covers, so it needs no help.
+            picker.pick_leading(key, &peer.has, want, max_new)
         } else {
             picker.pick(key, &peer.has, want, max_new)
         };
