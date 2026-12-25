@@ -114,9 +114,10 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
       a refused TCP connection changes nothing.
 - [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
 - [x] 6a. The run with real clients, prepared (see "The run").
-- [ ] 6b. The run, in a build server slot. Go or stop. **Next; needs a slot.**
-- [ ] 7. Yielding test, then ask the user about the default. Docs, then merge.
-- [ ] 8. Idea 2: profile the current build. Go or stop.
+- [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
+- [ ] 7. On hold unless the user picks idea 1 up again (open question 2). Yielding
+      test, then ask the user about the default. Docs, then merge.
+- [ ] 8. Idea 2: profile the current build. Go or stop. **Next; needs a slot.**
 - [ ] 9. Idea 2: choose the crate, receive batches, send batches: one step each.
 
 ## The run
@@ -158,6 +159,33 @@ bench/bench.sh run to-tcp-2 --quiet-cores 3 --until <end of the slot>   # new BE
 
 After the warmup runs of each suite, check that the peers were on uTP with the switch off, and that
 the log lines are there with it on, before spending the rest of the slot.
+
+## The first run
+
+2026-12-24, 8:06–8:28 PM PST, commit `c9923ade`. Records: `bench/results/2026-12-24-to-tcp-1/`. They are
+not part of the published results. All 12 runs finished, and none was tainted.
+
+| Switch | Counted runs | Median |
+| --- | --- | --- |
+| Off | 97.7, 98.7, 97.7, 97.7, 97.7 s | 97.7 s |
+| On | 63.7, 104.7, 104.7, 104.7, 105.7 s | 104.7 s |
+
+**0.93x as fast, so `to-tcp-2` was not run and idea 1 stops here by its own rule.** The median hides two
+different results:
+
+- **The move worked in 2 of 6 runs with the switch on** (the warmup, 59.9 s, and round 1, 63.7 s). Then
+  the rate went from 51 MB/s over uTP to 105–119 MB/s over TCP. Data came over TCP from second
+  28–30, after about 4 s of waiting for the unchoke.
+- **It failed in the other 4.** Each time the client saw the signs and tried TCP, at about the same second.
+  It was then back on uTP over a new connection, without any data over TCP, and stayed there, because an
+  address gets one try. That cost about 7 s: the reconnect, 3 s without an unchoke, and a second slow start.
+- With the switch off, the peer stayed on uTP in all 6 runs.
+- The decision itself (`held_back.rs`) was right in all 6.
+
+Likely cause, not confirmed: Transmission still counted the old uTP connection when the TCP handshake came,
+and closed the new one as a duplicate. The 100 ms we wait after the close would then be too short, by an
+amount that varies. The client didn't log that TCP failed to open or shake hands, which fits. But the run
+kept only the lines about moving, not the reason a peer closed, so the records can't prove it.
 
 ## Findings
 
@@ -220,6 +248,10 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 1. On by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
    The user decides.
+2. Give idea 1 one more try? The rule says stop, and only the user can set it aside. Recommendation: yes,
+   once. When the move works it is about 1.6x as fast. The step: log why the peer closed, find out what
+   Transmission waits for, fix the handover, and repeat `to-tcp-1` (about 25 minutes in a slot). Under 1.25x
+   again, or any run that ends up back on uTP, stops it for good.
 
 ## Things not to do
 
