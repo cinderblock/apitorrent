@@ -13,8 +13,12 @@ The user, 2026-12-25: yes to publishing 0.6.1 with everything on `master` since 
 - [x] Notes: `release/notes/v0.6.1.md`
 - [x] Gemini's review of the notes
 - [ ] CI green on the commit to tag
-- [ ] Tag `v0.6.1`: `release.yml` makes the draft
+- [x] Tag `v0.6.1` on `e054a762`, at 11:01 AM PST, before CI was done, to save time. Publishing still waits for CI on the tag (run 51836895796)
+- [ ] `release.yml` (run 51833258799) makes the draft. Its body is the notes on `master`, which are newer than the tag's
 - [ ] `smoke.yml` on the draft
 - [ ] Publish. Then `image-tags.yml`, `packages.yml`, the Homebrew commit, and `smoke.yml` again
-- [ ] Start the always-on server's update by hand once 0.6.1 is published, instead of waiting for its schedule (the user, 2026-12-25: yes)
-- [ ] The always-on server at home runs 0.6.1, and a search on a player there finds things on the other server
+- [x] The always-on server at home runs 0.6.1 since 11:22 AM PST, from the tag's image before the release is published (the user, 2026-12-25: yes). Searching from the top there finds things on the other server
+
+## Findings
+
+- **The Linux desktop bundle failed twice on `http status: 503`** (2026-12-25): the Tauri bundler downloads small tools from GitHub while it builds the AppImage, and gives up on the first error. The release workflow now tries again, up to three times. The tag has the old workflow, so for 0.6.1 the job is run again.

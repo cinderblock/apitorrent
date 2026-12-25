@@ -85,8 +85,19 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
 
+## Open questions
+
+- Share a folder on the server too, not only torrents? Many films there belong to no torrent in
+  apitorrent (see the first finding). Asked 2026-12-25; the user first chose to import what
+  Deluge had. Recommended: yes, read-only.
+- With one other server and nothing shared here, open straight to its Movies and Shows, without the
+  folder named after it? Asked 2026-12-25. Recommended: yes.
+
 ## Findings
 
+- What the TV doesn't list can be on the same disk all the same (2026-12-25): torrents that only
+  Deluge has, and files whose torrents are gone from both. Compare with the disk, not only with
+  apitorrent's list.
 - "Some files don't show up" (the user, 2026-12-25): every finished file was listed. Missing were only
   torrents that are stopped with nothing downloaded. But folders came before files, and `A.B` was
   sorted far from `A - B`, so parts of one show were hundreds of entries apart.
