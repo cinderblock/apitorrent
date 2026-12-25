@@ -2,18 +2,25 @@
 //!
 //! What gets an id here is what others can see. An id is made with a secret of this server, so
 //! it says nothing about its torrent, and stays the same as long as the file is shared.
+//!
+//! Films are there twice: in the folder of their share, and sorted in the [`library`].
 
-use std::collections::{BTreeMap, HashMap};
+mod library;
+mod names;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use apitorrent_dlna::criteria::Candidate;
+use apitorrent_dlna::criteria::{Candidate, plain};
 use apitorrent_dlna::{Criteria, Kind, media_type};
 use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage, MediaSubtitle};
 use apitorrent_types::spaces::SpaceId;
 use aws_lc_rs::hmac;
 
 use crate::Key;
-use crate::automation::version::natural;
+use crate::automation::version::{Chunk, natural};
+use library::Video;
+use names::readable;
 
 /// The id of the top folder.
 pub const ROOT: &str = "0";
@@ -26,6 +33,8 @@ pub(super) struct ShareIn {
     pub space: SpaceId,
     pub label: Option<String>,
     pub title: String,
+    /// What its space is called.
+    pub space_name: String,
 }
 
 /// A torrent in a share, with the files of it that can be had.
@@ -53,6 +62,10 @@ struct Node {
     /// `None`: in the top folder.
     parent: Option<usize>,
     title: String,
+    /// What it is called where its folders don't show: an episode with its show.
+    full: Option<String>,
+    /// Another name it is found by.
+    alias: Option<String>,
     /// The space of its share.
     space: SpaceId,
     what: What,
@@ -64,7 +77,7 @@ enum What {
     File(File),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct File {
     key: Key,
     index: usize,
@@ -95,7 +108,10 @@ impl View {
 pub(super) struct Index {
     nodes: Vec<Node>,
     ids: HashMap<String, usize>,
-    shares: Vec<usize>,
+    /// The folders at the top: the library's, then the shares'.
+    top: Vec<usize>,
+    /// The shares' films that the library has too.
+    twins: HashSet<usize>,
 }
 
 /// A media file's name without its ending, and the ending in lower case; `None` for a file that
@@ -128,8 +144,14 @@ impl Index {
         let mut b = Builder {
             secret: hmac::Key::new(hmac::HMAC_SHA256, secret),
             index: Self::default(),
+            videos: Vec::new(),
         };
         let mut children = vec![Vec::new(); shares.len()];
+        let spaces: BTreeMap<SpaceId, String> = shares
+            .iter()
+            .map(|s| (s.space, s.space_name.clone()))
+            .collect();
+        let mut folders = Vec::with_capacity(shares.len());
         for s in shares {
             let label = s
                 .label
@@ -140,20 +162,39 @@ impl Index {
                 id,
                 parent: None,
                 title: s.title,
+                full: None,
+                alias: None,
                 space: s.space,
                 what: What::Folder {
                     children: Vec::new(),
                 },
             });
-            b.index.shares.push(at);
+            folders.push(at);
         }
         for t in torrents {
             let share = t.share;
-            children[share].extend(b.torrent(b.index.shares[share], t));
+            children[share].extend(b.torrent(folders[share], t));
         }
         for (share, children) in children.into_iter().enumerate() {
-            b.fill(b.index.shares[share], children);
+            b.fill_share(folders[share], children);
         }
+        let mut videos: BTreeMap<SpaceId, Vec<Video>> = BTreeMap::new();
+        for v in std::mem::take(&mut b.videos) {
+            let space = b.index.nodes[v.node].space;
+            videos.entry(space).or_default().push(v);
+        }
+        let (mut films, mut shows) = (Vec::new(), Vec::new());
+        for (space, videos) in videos {
+            let of = if spaces.len() > 1 {
+                format!(" ({})", spaces[&space])
+            } else {
+                String::new()
+            };
+            let library = b.library(space, &of, videos);
+            films.extend(library.films);
+            shows.extend(library.shows);
+        }
+        b.index.top = [films, shows, folders].concat();
         b.index
     }
 
@@ -161,7 +202,7 @@ impl Index {
     pub(super) fn fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
         for n in &self.nodes {
-            (&n.id, &n.title).hash(&mut h);
+            (&n.id, &n.title, &n.full).hash(&mut h);
             if let What::File(f) = &n.what {
                 f.subtitles.len().hash(&mut h);
             }
@@ -210,8 +251,8 @@ impl Index {
 
     fn children_of(&self, view: View, id: &str) -> Option<Vec<usize>> {
         if id == ROOT {
-            let shares = self.shares.iter().copied();
-            return Some(shares.filter(|&at| view.shows(&self.nodes[at])).collect());
+            let top = self.top.iter().copied();
+            return Some(top.filter(|&at| view.shows(&self.nodes[at])).collect());
         }
         match &self.node(view, id)?.what {
             What::Folder { children } => Some(children.clone()),
@@ -219,7 +260,8 @@ impl Index {
         }
     }
 
-    /// What fits, anywhere in a folder; `None` when there is no such folder.
+    /// What fits, anywhere in a folder; `None` when there is no such folder. From the top, a film
+    /// that the library has too is found once.
     pub(super) fn search(
         &self,
         view: View,
@@ -232,6 +274,9 @@ impl Index {
         let mut left = self.children_of(view, id)?;
         left.reverse();
         while let Some(at) = left.pop() {
+            if id == ROOT && self.twins.contains(&at) {
+                continue;
+            }
             let n = &self.nodes[at];
             let class = match &n.what {
                 What::Folder { children } => {
@@ -244,11 +289,16 @@ impl Index {
                 id: &n.id,
                 parent: n.parent.map_or(ROOT, |at| &self.nodes[at].id),
                 title: &n.title,
+                others: [n.full.as_deref(), n.alias.as_deref()],
                 class,
             });
             if fits {
                 if found.total as usize >= from && found.entries.len() < most {
-                    found.entries.push(self.entry(n));
+                    let mut e = self.entry(n);
+                    if let Some(full) = &n.full {
+                        e.title.clone_from(full);
+                    }
+                    found.entries.push(e);
                 }
                 found.total += 1;
             }
@@ -298,9 +348,16 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// How a title is sorted, whether it has spaces, dots, or dashes in it.
+fn natural_title(title: &str) -> Vec<Chunk> {
+    natural(&plain(title))
+}
+
 struct Builder {
     secret: hmac::Key,
     index: Index,
+    /// The films in the shares.
+    videos: Vec<Video>,
 }
 
 impl Builder {
@@ -321,6 +378,15 @@ impl Builder {
             let n = &self.index.nodes[at];
             (matches!(n.what, What::File(_)), natural(&n.title))
         });
+        if let What::Folder { children: c } = &mut self.index.nodes[at].what {
+            *c = children;
+        }
+    }
+
+    /// The same for a share. Whether a torrent is a folder or a file says nothing there, so all
+    /// are sorted together: a season next to a single episode.
+    fn fill_share(&mut self, at: usize, mut children: Vec<usize>) {
+        children.sort_by_cached_key(|&at| natural_title(&self.index.nodes[at].title));
         if let What::Folder { children: c } = &mut self.index.nodes[at].what {
             *c = children;
         }
@@ -358,6 +424,7 @@ impl Builder {
         let hash = self.hash(&format!("torrent {}", t.key.id), 16);
         let mut one = One {
             id: format!("{}.{hash}", of.id),
+            name: t.name.clone(),
             space: of.space,
             key: t.key,
             added_at: t.added_at,
@@ -366,7 +433,7 @@ impl Builder {
         };
         if let [m] = &media[..] {
             let title = media_name(&t.name).map_or(&*t.name, |(stem, ..)| stem);
-            return Some(self.file(&mut one, share, m, title.to_owned()));
+            return Some(self.file(&mut one, share, m, readable(title)));
         }
         let mut tree = Tree::default();
         for m in &media {
@@ -377,7 +444,7 @@ impl Builder {
             folder.files.push(m);
         }
         let id = one.id.clone();
-        Some(self.folder(&mut one, share, (id, t.name), "", &tree))
+        Some(self.folder(&mut one, share, (id, readable(&t.name)), "", &tree))
     }
 
     fn folder(
@@ -392,6 +459,8 @@ impl Builder {
             id,
             parent: Some(parent),
             title,
+            full: None,
+            alias: None,
             space: one.space,
             what: What::Folder {
                 children: Vec::new(),
@@ -401,10 +470,10 @@ impl Builder {
         for (name, inner) in &tree.folders {
             let path = format!("{path}/{name}");
             let id = format!("{}.d{}", one.id, self.hash(&format!("folder {path}"), 8));
-            children.push(self.folder(one, at, (id, (*name).to_owned()), &path, inner));
+            children.push(self.folder(one, at, (id, readable(name)), &path, inner));
         }
         for m in &tree.files {
-            children.push(self.file(one, at, m, m.stem.clone()));
+            children.push(self.file(one, at, m, readable(&m.stem)));
         }
         self.fill(at, children);
         at
@@ -432,13 +501,23 @@ impl Builder {
                 subtitles.push(at);
             }
         }
-        self.add(one.node(parent, m, title, subtitles))
+        let node = self.add(one.node(parent, m, title, subtitles));
+        if m.kind == Kind::Video {
+            self.videos.push(Video {
+                node,
+                torrent: one.name.clone(),
+                folders: m.folders.clone(),
+                stem: m.stem.clone(),
+            });
+        }
+        node
     }
 }
 
 /// The torrent that is being added.
 struct One {
     id: String,
+    name: String,
     space: SpaceId,
     key: Key,
     added_at: i64,
@@ -453,6 +532,8 @@ impl One {
             id: format!("{}.f{}", self.id, m.index),
             parent: Some(parent),
             title,
+            full: None,
+            alias: None,
             space: self.space,
             what: What::File(File {
                 key: self.key.clone(),
@@ -504,6 +585,7 @@ mod tests {
             space,
             label: label.map(str::to_owned),
             title: label.unwrap_or("Space").to_owned(),
+            space_name: format!("Space {space}"),
         }
     }
 
@@ -513,6 +595,14 @@ mod tests {
 
     fn all(i: &Index, id: &str) -> MediaPage {
         i.children(View::All, id, 0, 100).unwrap()
+    }
+
+    /// What is in the folder that these titles lead to.
+    fn at(i: &Index, path: &[&str]) -> MediaPage {
+        path.iter().fold(all(i, ROOT), |p, title| {
+            let folder = p.entries.iter().find(|e| e.title == *title);
+            all(i, &folder.unwrap_or_else(|| panic!("{title}: {p:?}")).id)
+        })
     }
 
     #[test]
@@ -534,10 +624,10 @@ mod tests {
             ],
         );
         let top = all(&i, ROOT);
-        assert_eq!(titles(&top), ["films", "Space"]);
-        assert_eq!(top.entries[1].entries, Some(0));
-        let films = all(&i, &top.entries[0].id);
-        assert_eq!(titles(&films), ["Album", "Alps.2020"]);
+        assert_eq!(titles(&top), ["Movies (Space 1)", "films", "Space"]);
+        assert_eq!(top.entries[2].entries, Some(0));
+        let films = all(&i, &top.entries[1].id);
+        assert_eq!(titles(&films), ["Album", "Alps 2020"]);
         assert_eq!(films.entries[1].kind, MediaKind::Video);
         let album = all(&i, &films.entries[0].id);
         assert_eq!(titles(&album), ["CD1", "CD2", "cover"]);
@@ -563,8 +653,11 @@ mod tests {
             ],
         );
         let top = i.children(View::Space(2), ROOT, 0, 9).unwrap();
-        assert_eq!(top.total, 1);
-        let inside = i.children(View::Space(2), &top.entries[0].id, 0, 9);
+        assert_eq!(titles(&top), ["Movies (Space 2)", "Space"]);
+        for e in &top.entries {
+            assert!(i.children(View::Space(1), &e.id, 0, 9).is_none());
+        }
+        let inside = i.children(View::Space(2), &top.entries[1].id, 0, 9);
         let file = &inside.unwrap().entries[0].id;
         assert!(i.file(View::Space(2), file).is_some());
         assert!(i.file(View::Space(1), file).is_none());
@@ -572,7 +665,7 @@ mod tests {
         let found = i
             .search(View::Space(1), ROOT, &Criteria::any(), 0, 9)
             .unwrap();
-        assert_eq!(titles(&found), ["Space", "A"]);
+        assert_eq!(titles(&found), ["Movies (Space 1)", "A", "Space"]);
     }
 
     #[test]
@@ -604,10 +697,11 @@ mod tests {
                 torrent(0, "bb", "Film", &["Film/film.mkv", "Film/Subs/English.srt"]),
             ],
         );
-        let top = all(&i, &all(&i, ROOT).entries[0].id);
-        assert_eq!(titles(&top), ["Show", "Film"]);
-        assert_eq!(top.entries[1].subtitles.len(), 1);
-        let show = all(&i, &top.entries[0].id);
+        let top = at(&i, &["Space"]);
+        assert_eq!(titles(&top), ["Film", "Show"]);
+        assert_eq!(top.entries[0].subtitles.len(), 1);
+        assert_eq!(at(&i, &["Movies"]).entries[0].subtitles.len(), 1);
+        let show = all(&i, &top.entries[1].id);
         assert_eq!(titles(&show), ["E1", "E10"]);
         let of = |n: usize| {
             let file = |s: &MediaSubtitle| i.file(View::All, &s.id).unwrap().1;
@@ -639,6 +733,117 @@ mod tests {
         assert_eq!(find(photos, 0).total, 2);
         let named = r#"dc:title contains "alps" and upnp:class derivedfrom "object.item""#;
         assert_eq!(find(named, 0).entries[0].kind, MediaKind::Video);
+    }
+
+    #[test]
+    fn library() {
+        let season = [
+            "A/The.Alps.S01E10.Down.1080p.WEB-DL.mkv",
+            "A/The.Alps.S01E02.Up.1080p.WEB-DL.mkv",
+            "A/Bloopers.mkv",
+        ];
+        let sea = [
+            "Sea/Sea.One.2001.mkv",
+            "Sea/Sea.Two.2003.mkv",
+            "Sea/x.mkv",
+            "Sea/y.mkv",
+        ];
+        let cliff = ["Cliff/Season 3/E5.mkv", "Cliff/Season 3/E10.mkv"];
+        let films: [(&str, &str, &[&str]); 12] = [
+            ("a", "The.Alps.S01.1080p", &season),
+            ("b", "The Alps (2022) S02E01 (2160p WEB-DL)", &["x.mkv"]),
+            ("c", "the.alps.S01E02.Up.2160p.WEB-DL", &["x.mkv"]),
+            ("d", "Lake.2020.1080p.WEB-DL", &["lk.mkv"]),
+            ("e", "Lake 2020 2160p BluRay", &["lk.mkv"]),
+            ("f", "Sea", &sea),
+            ("g", "Alps.S00E01.mkv", &["Alps.S00E01.mkv"]),
+            ("h", "River.2005.S01E01", &["r.mkv"]),
+            ("i", "River.1963.S01E01", &["r.mkv"]),
+            ("j", "Song", &["song.mp3"]),
+            ("k", "Cliff", &cliff),
+            ("l", "Cliff.E02.Up.1080p", &["Cliff.E02.Up.1080p.mkv"]),
+        ];
+        let torrents = |share| films.iter().map(move |(id, n, f)| torrent(share, id, n, f));
+        // One torrent in two shares is in the library once.
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None), share(1, Some("films"))],
+            torrents(0).chain(torrents(1)).collect(),
+        );
+        assert_eq!(
+            titles(&all(&i, ROOT)),
+            ["Movies", "Shows", "Space", "films"]
+        );
+        assert_eq!(
+            titles(&at(&i, &["Movies"])),
+            [
+                "Lake (2020) [1080p WEB-DL]",
+                "Lake (2020) [2160p BluRay]",
+                "Sea (extras)",
+                "Sea One (2001)",
+                "Sea Two (2003)",
+            ]
+        );
+        assert_eq!(titles(&at(&i, &["Movies", "Sea (extras)"])), ["x", "y"]);
+        assert_eq!(
+            titles(&at(&i, &["Shows"])),
+            ["Alps", "Cliff", "River (1963)", "River (2005)", "The Alps"]
+        );
+        assert_eq!(titles(&at(&i, &["Shows", "Alps"])), ["Specials"]);
+        assert_eq!(
+            titles(&at(&i, &["Shows", "The Alps"])),
+            ["Season 1", "Season 2"]
+        );
+        let cliff = |season| at(&i, &["Shows", "Cliff", season]);
+        assert_eq!(titles(&cliff("Season 1")), ["E02 Up"]);
+        assert_eq!(titles(&cliff("Season 3")), ["E05", "E10"]);
+        let season = at(&i, &["Shows", "The Alps", "Season 1"]);
+        assert_eq!(
+            titles(&season),
+            [
+                "Bloopers",
+                "S01E02 Up [1080p WEB-DL]",
+                "S01E02 Up [2160p WEB-DL]",
+                "S01E10 Down",
+            ]
+        );
+        let file = i.file(View::All, &season.entries[3].id).unwrap();
+        assert_eq!(file, (Key::new(1, "a"), 0));
+        // The share still has all of it, with a season next to its episodes.
+        let flat = titles(&at(&i, &["Space"])).join("|");
+        let together = "The Alps S01 1080p|the alps S01E02 Up 2160p WEB-DL";
+        assert!(flat.contains(together), "{flat}");
+        assert_eq!(i.ids.len(), i.nodes.len());
+
+        let find = |text: &str| {
+            let c =
+                format!(r#"upnp:class derivedfrom "object.item" and dc:title contains "{text}""#);
+            let c = Criteria::parse(&c).unwrap();
+            i.search(View::All, ROOT, &c, 0, 99).unwrap()
+        };
+        // Once, and it says of what it is an episode.
+        for text in ["the alps s01e10", "The.Alps.S01E10", "s01e10 down 1080p"] {
+            assert_eq!(titles(&find(text)), ["The Alps S01E10 Down"], "{text}");
+        }
+        assert_eq!(titles(&find("sea one")), ["Sea One (2001)"]);
+        assert_eq!(find("song").total, 2);
+    }
+
+    #[test]
+    fn what_is_not_worth_watching_is_only_in_the_share() {
+        let film = ["A/alps.mkv", "A/Sample/alps-sample.mkv"];
+        let mut film = torrent(0, "a", "Alps.2020.1080p", &film);
+        film.files[1].length = 1;
+        let disc = ["BDMV/STREAM/1.m2ts", "BDMV/STREAM/2.m2ts"];
+        let mut disc = torrent(0, "b", "Sea 2020 BluRay", &disc);
+        disc.files[0].length = 1;
+        let i = Index::build(b"secret", vec![share(1, None)], vec![film, disc]);
+        let films = at(&i, &["Movies"]);
+        assert_eq!(titles(&films), ["Alps (2020)", "Sea (2020)"]);
+        assert_eq!(i.file(View::All, &films.entries[1].id).unwrap().1, 1);
+        let c = r#"dc:title contains "sample" and upnp:class derivedfrom "object.item""#;
+        let c = Criteria::parse(c).unwrap();
+        assert_eq!(i.search(View::All, ROOT, &c, 0, 9).unwrap().total, 1);
     }
 
     #[test]

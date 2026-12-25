@@ -72,8 +72,7 @@ async fn a_tv_finds_browses_and_plays() {
 
     // The space, the torrent, its files.
     let top = tv.browse("0").await;
-    let folder = attribute(&top, "id", 0).to_owned();
-    let torrents = tv.browse(&folder).await;
+    let torrents = tv.browse(folder(&top, "Default")).await;
     assert!(torrents.contains("<dc:title>pack</dc:title>"), "{torrents}");
     let list = tv.browse(attribute(&torrents, "id", 0)).await;
     assert!(
@@ -119,23 +118,18 @@ async fn a_tv_finds_browses_and_plays() {
     assert_eq!(r.header("content-type"), "image/jpeg");
     assert!(r.body == files[2].1);
 
-    let r = tv
-        .soap(
-            "Search",
-            &[
-                ("ContainerID", "0"),
-                (
-                    "SearchCriteria",
-                    r#"upnp:class derivedfrom "object.item.videoItem""#,
-                ),
-                ("Filter", "*"),
-                ("StartingIndex", "0"),
-                ("RequestedCount", "10"),
-                ("SortCriteria", ""),
-            ],
-        )
-        .await;
-    assert!(r.text().contains("<TotalMatches>1</TotalMatches>"));
+    // The same film, sorted.
+    let sorted = tv.browse(folder(&top, "Movies")).await;
+    assert!(sorted.contains("<dc:title>Tom &amp; Jerry</dc:title>"));
+    let again = common::tv::paths(&sorted);
+    assert_ne!(&again[0], film);
+    assert!(tv.get(&again[0]).await.body == files[0].1);
+    assert_eq!(&again[1], subtitles);
+
+    let films = r#"upnp:class derivedfrom "object.item.videoItem""#;
+    assert_eq!(tv.find("0", films, 0).await.1, "1");
+    let named = r#"dc:title contains "tom and jerry""#;
+    assert_eq!(tv.find("0", named, 0).await.1, "1");
 
     let at = tv.at;
     tv.stop().await;
@@ -419,8 +413,8 @@ async fn the_media_of_another_server() {
     assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
     let there = tv.browse(&format!("~{added}")).await;
     // What the seedbox shares itself, and not what it shows of others.
-    assert_eq!(there.matches("<container").count(), 1, "{there}");
-    let torrents = tv.browse(attribute(&there, "id", 0)).await;
+    assert_eq!(there.matches("<container").count(), 2, "{there}");
+    let torrents = tv.browse(folder(&there, "Default")).await;
     let list = tv.browse(attribute(&torrents, "id", 0)).await;
     let paths = paths(&list);
     let [_, film, subtitles] = &paths[..] else {
@@ -439,6 +433,16 @@ async fn the_media_of_another_server() {
     assert_eq!(r.header("content-range"), "bytes 299990-299999/300000");
     assert!(tv.get(subtitles).await.body == files[1].1);
 
+    // A search from the top finds it, and a server's own folder too.
+    let named = r#"dc:title contains "jerry""#;
+    for from in ["0", &format!("~{added}")] {
+        let (found, total) = tv.find(from, named, 0).await;
+        assert_eq!(total, "1");
+        assert!(tv.get(&common::tv::paths(&found)[0]).await.body == files[0].1);
+        let (none, total) = tv.find(from, named, 1).await;
+        assert!(total == "1" && !none.contains("<item"));
+    }
+
     // It goes away: the rest is as quick as ever.
     stop_seedbox.send(()).unwrap();
     drop(seedbox);
@@ -446,6 +450,8 @@ async fn the_media_of_another_server() {
     let started = Instant::now();
     assert!(tv.browse("0").await.contains("Seedbox"));
     assert!(started.elapsed() < Duration::from_secs(1));
+    let other = r#"dc:title contains "spike""#;
+    assert_eq!(tv.find("0", other, 0).await.1, "0");
 
     home.core.remove_media_server(&added).await.unwrap();
     assert!(!tv.browse("0").await.contains("Seedbox"));

@@ -1393,6 +1393,12 @@ It is off until a server admin turns it on in Settings → Media:
 2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
+At the top, **Movies** lists films by title and year, and **Shows** groups episodes by show and season.
+Both sort from file and torrent names only, with no internet lookup, so a video not named like an
+episode goes in **Movies**. Below them, each space or label you share is a folder with everything,
+torrent by torrent, including music and pictures. If your player has search, it looks through this
+server and any other apitorrent servers shown here, ignoring dots, dashes, and accents.
+
 **DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
 choose one you trust. Only devices on that network can connect. They see the names of your torrents
 and files, but no trackers, file paths on the server, or anything else in apitorrent.

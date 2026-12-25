@@ -172,7 +172,7 @@ impl Home {
     /// What is in the film's folder, looked up from the top as a TV does.
     async fn list(&self) -> String {
         let share = self.tv.browse(&format!("~{}", self.id)).await;
-        let torrents = self.tv.browse(attribute(&share, "id", 0)).await;
+        let torrents = self.tv.browse(folder(&share, "Default")).await;
         self.tv.browse(attribute(&torrents, "id", 0)).await
     }
 

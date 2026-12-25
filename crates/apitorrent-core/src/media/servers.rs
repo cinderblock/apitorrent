@@ -665,8 +665,8 @@ impl Core {
         })
     }
 
-    /// Part of what fits a player's search. At the top that is this server's own media: another
-    /// server is searched from its folder on.
+    /// Part of what fits a player's search. At the top that is this server's own media, and then
+    /// what each of the others finds. One that can't be asked is left out.
     pub async fn tv_search(
         &self,
         folder: &str,
@@ -675,13 +675,50 @@ impl Core {
         most: usize,
     ) -> Result<MediaPage, MediaError> {
         let Some((server, id)) = elsewhere(folder) else {
-            return self
+            let page = self
                 .media_search(View::All, folder, criteria, from, most)
-                .await;
+                .await?;
+            return Ok(if folder == ROOT {
+                self.search_servers(page, criteria, from, most.min(MOST_ENTRIES))
+                    .await
+            } else {
+                page
+            });
         };
         Criteria::parse(criteria).ok_or(MediaError::BadSearch)?;
         let server = self.media_server(server).await?;
         server.page(id, Some(criteria), from, most).await
+    }
+
+    /// Add what the other servers find to a page of what this one does.
+    async fn search_servers(
+        &self,
+        mut page: MediaPage,
+        criteria: &str,
+        from: usize,
+        most: usize,
+    ) -> MediaPage {
+        let servers = self.servers_or_none().await;
+        // All at once: several that are off take no longer than one.
+        let asked = servers.iter().map(|s| async move {
+            let first = s.page(None, Some(criteria), 0, 1).await;
+            first.map_or(0, |p| p.total as usize)
+        });
+        let totals = futures_util::future::join_all(asked).await;
+        let mut before = page.total as usize;
+        for (server, total) in servers.iter().zip(totals) {
+            let skip = from.saturating_sub(before);
+            let left = most.saturating_sub(page.entries.len());
+            if skip < total && left > 0 {
+                let Ok(p) = server.page(None, Some(criteria), skip, left).await else {
+                    continue;
+                };
+                page.entries.extend(p.entries);
+            }
+            before += total;
+        }
+        page.total = u32::try_from(before).unwrap_or(u32::MAX);
+        page
     }
 
     /// A file on another server, or the part of it that `range` asks for.

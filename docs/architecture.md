@@ -2084,6 +2084,12 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   minutes without a question. Ids are an HMAC of the space and torrent under a key of this server
   (`meta.media_identity`), so they say nothing about the torrent. An unfinished file is listed while
   its torrent runs, and reading it goes through the same `content` code as playing in the browser.
+  - *The library.* `Movies` and `Shows` are made per space from the names (`index::names` takes them
+    apart, `index::library` sorts). Each film in them is a second entry for the same file, with an id
+    of its own. Names are guessed at, so whatever is no episode counts as a film, and the shares' own
+    folders still have everything. A search from the top finds such a film once, under a title that
+    names its show.
+  - *Search* compares titles as `criteria::plain` has them: without case, accents, and punctuation.
 - **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
   address of the one interface that was chosen, and has no route of the API or web UI.
@@ -2102,6 +2108,7 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   `/media/shared` has only the server's own media in it, never that of a third one. So there is one
   hop, and two servers that show each other don't loop. The top folder is drawn without asking
   anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+  A search from the top asks all of them at once, and leaves out those that don't answer.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
   - *What is fetched next.* Each film has one task with one request at a time. It gets what a player

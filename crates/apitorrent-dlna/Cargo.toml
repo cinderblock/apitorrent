@@ -12,6 +12,7 @@ repository.workspace = true
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 quick-xml = "0.42"
 thiserror.workspace = true
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 proptest.workspace = true

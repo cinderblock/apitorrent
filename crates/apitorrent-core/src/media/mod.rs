@@ -417,6 +417,7 @@ impl Core {
                 ShareIn {
                     space: s.space,
                     label: s.label.clone(),
+                    space_name: space(),
                     title: match &s.label {
                         Some(l) if same(l) => format!("{l} ({})", space()),
                         Some(l) => l.clone(),

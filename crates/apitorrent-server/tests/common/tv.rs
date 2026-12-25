@@ -133,6 +133,27 @@ impl Tv {
         unescaped(between(&r.text(), "<Result>", "</Result>"))
     }
 
+    /// What a player finds: the document that lists it, unescaped, and how many there are in all.
+    pub async fn find(&self, folder: &str, criteria: &str, from: u32) -> (String, String) {
+        let r = self
+            .soap(
+                "Search",
+                &[
+                    ("ContainerID", folder),
+                    ("SearchCriteria", criteria),
+                    ("Filter", "*"),
+                    ("StartingIndex", &from.to_string()),
+                    ("RequestedCount", "10"),
+                    ("SortCriteria", ""),
+                ],
+            )
+            .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        let text = r.text();
+        let total = between(&text, "<TotalMatches>", "</TotalMatches>").to_owned();
+        (unescaped(between(&text, "<Result>", "</Result>")), total)
+    }
+
     pub async fn stop(self) {
         self.stop.send(()).unwrap();
         self.task.await.unwrap();
@@ -203,6 +224,14 @@ pub fn attribute<'a>(list: &'a str, name: &str, n: usize) -> &'a str {
     let start = format!(" {name}=\"");
     let found = list.split(&start).nth(n + 1).expect(name);
     found.split('"').next().unwrap()
+}
+
+/// The id of the folder in a list that is called `title`.
+pub fn folder<'a>(list: &'a str, title: &str) -> &'a str {
+    let title = format!("<dc:title>{title}</dc:title>");
+    let (before, _) = list.split_once(&title).expect(&title);
+    let (_, id) = before.rsplit_once("<container id=\"").expect(&title);
+    id.split('"').next().unwrap()
 }
 
 /// Paths of the files in a list.

@@ -39,8 +39,20 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - TLS as in the desktop app: the system's CAs, or the server's key after comparing its pairing code.
 - The first level is drawn without asking anyone. A server that didn't answer is left alone for 30
   seconds, and a folder of it is empty meanwhile.
-- A search from the top looks through this server's media only; inside another server's folder it is
-  passed on.
+- A search from the top looks through this server's media and then the other servers' (2026-12-25;
+  before, only this server's). Players search from the top, so at home it found nothing.
+
+### Movies and shows (asked for by the user, 2026-12-25)
+- "Alternate view": `Movies` and `Shows` (show, season, episode) come first at the top, one pair for
+  each space, and the shares' folders stay as they are. No setting.
+- The server that has the torrents sorts them. One that shows another's media passes the folders on,
+  so it needs no update for them; it does for the search from the top.
+- Sorted by names only: nothing is looked up on the internet.
+- Whatever is no episode is in `Movies`. Two versions of one film get the rest of their names in
+  brackets. Shows with one name and different years are kept apart.
+- Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
+- In a share's folder, torrents with one file and with several are sorted together, and names are
+  shown with spaces for dots.
 
 ## Parts
 
@@ -66,11 +78,19 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   for the list of torrents. Once revoked, the first server says the token isn't accepted.
 - [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
 - [x] Settings → Media, a section of its own (the user said yes, 2026-12-23)
-- [ ] A real TV: only the user can try
+- [x] A real TV: works (the user, 2026-12-25)
+- [x] Movies and shows, tolerant search, and search over all servers (2026-12-25). Tried on the names
+  of a real library of 660 torrents: built in 0.24 s, and a search takes 0.04 s, both in a debug build
+- [ ] Searching on the user's own player, once both servers have it
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
 
 ## Findings
+
+- "Some files don't show up" (the user, 2026-12-25): every finished file was listed. Missing were only
+  torrents that are stopped with nothing downloaded. But folders came before files, and `A.B` was
+  sorted far from `A - B`, so parts of one show were hundreds of entries apart.
+- The streams of a show on Blu-ray have numbers for names, so its season folder lists numbers.
 
 - quick-xml 0.42 hands out `&str`; `decode`/`to_vec` of older versions are gone.
 - `url::form_urlencoded::Serializer` isn't `Send`. Kept across an `await`, it makes axum say only

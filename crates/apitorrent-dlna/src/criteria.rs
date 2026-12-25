@@ -1,6 +1,9 @@
 //! What a player searches for (`SearchCriteria`):
 //! `upnp:class derivedfrom "object.item.videoItem" and dc:title contains "alps"`.
 
+use unicode_normalization::UnicodeNormalization as _;
+use unicode_normalization::char::is_combining_mark;
+
 /// How deep parentheses may go.
 const MAX_DEPTH: usize = 16;
 /// Longer than any player writes.
@@ -18,8 +21,17 @@ enum Expr {
     Any,
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
-    Is(Property, Relation, String),
+    Is(Property, Relation, Value),
     Exists(Property, bool),
+}
+
+/// What a property is compared with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Value {
+    /// In lower case.
+    lower: String,
+    /// As [`plain`] makes it.
+    plain: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +64,36 @@ pub struct Candidate<'a> {
     pub id: &'a str,
     pub parent: &'a str,
     pub title: &'a str,
+    /// Other titles it is found by.
+    pub others: [Option<&'a str>; 2],
     pub class: &'a str,
+}
+
+/// A title as people type it: lower-case words with one space between them, without accents and
+/// punctuation. `Tom.&.Zoë's_Alps` is `tom and zoes alps`.
+pub fn plain(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    let mut gap = false;
+    for c in title.nfkd().flat_map(char::to_lowercase) {
+        if is_combining_mark(c) || matches!(c, '\'' | '’' | '‘' | '`') {
+            continue;
+        }
+        let and = c == '&';
+        if !and && !c.is_alphanumeric() {
+            gap = true;
+            continue;
+        }
+        if (gap || and) && !out.is_empty() {
+            out.push(' ');
+        }
+        if and {
+            out.push_str("and");
+        } else {
+            out.push(c);
+        }
+        gap = and;
+    }
+    out
 }
 
 impl Criteria {
@@ -94,23 +135,54 @@ impl Expr {
                 let Some(has) = p.of(c) else {
                     return false;
                 };
-                // Titles and classes are compared without case.
-                let (has, value) = (has.to_lowercase(), value.to_lowercase());
+                if *p != Property::Title {
+                    return relation.holds(has, value);
+                }
+                let mut titles = std::iter::once(has).chain(c.others.into_iter().flatten());
                 match relation {
-                    Relation::Equal => has == value,
-                    Relation::NotEqual => has != value,
-                    Relation::Less => has < value,
-                    Relation::LessOrEqual => has <= value,
-                    Relation::Greater => has > value,
-                    Relation::GreaterOrEqual => has >= value,
-                    Relation::Contains => has.contains(&value),
-                    Relation::DoesNotContain => !has.contains(&value),
-                    Relation::StartsWith => has.starts_with(&value),
-                    Relation::DerivedFrom => has
-                        .strip_prefix(value.as_str())
-                        .is_some_and(|r| r.is_empty() || r.starts_with('.')),
+                    Relation::NotEqual | Relation::DoesNotContain => {
+                        titles.all(|t| relation.fits(t, value))
+                    }
+                    _ => titles.any(|t| relation.fits(t, value)),
                 }
             }
+        }
+    }
+}
+
+impl Relation {
+    /// For titles: dots, dashes, and accents make no difference.
+    fn fits(self, has: &str, value: &Value) -> bool {
+        let v = value.plain.as_str();
+        if v.is_empty() {
+            return self.holds(has, value);
+        }
+        match self {
+            Self::Equal => plain(has) == v,
+            Self::NotEqual => plain(has) != v,
+            Self::Contains => plain(has).contains(v),
+            Self::DoesNotContain => !plain(has).contains(v),
+            Self::StartsWith => plain(has).starts_with(v),
+            _ => self.holds(has, value),
+        }
+    }
+
+    /// Compared without case.
+    fn holds(self, has: &str, value: &Value) -> bool {
+        let (has, value) = (has.to_lowercase(), value.lower.as_str());
+        match self {
+            Self::Equal => has == value,
+            Self::NotEqual => has != value,
+            Self::Less => *has < *value,
+            Self::LessOrEqual => *has <= *value,
+            Self::Greater => *has > *value,
+            Self::GreaterOrEqual => *has >= *value,
+            Self::Contains => has.contains(value),
+            Self::DoesNotContain => !has.contains(value),
+            Self::StartsWith => has.starts_with(value),
+            Self::DerivedFrom => has
+                .strip_prefix(value)
+                .is_some_and(|r| r.is_empty() || r.starts_with('.')),
         }
     }
 }
@@ -258,7 +330,13 @@ impl<'a> Parser<'a> {
             _ => return None,
         };
         match self.next()? {
-            Token::Text(value) => Some(Expr::Is(property, relation, value.clone())),
+            Token::Text(value) => {
+                let value = Value {
+                    lower: value.to_lowercase(),
+                    plain: plain(value),
+                };
+                Some(Expr::Is(property, relation, value))
+            }
             _ => None,
         }
     }
@@ -276,6 +354,7 @@ mod tests {
                 id: "a.b",
                 parent: "a",
                 title: "The \"Alps\"",
+                others: [Some("Zoë.&.Tom's_S01E02"), None],
                 class: "object.item.videoItem",
             })
     }
@@ -290,6 +369,10 @@ mod tests {
             r#"dc:title="the \"alps\"""#,
             r#"upnp:class derivedFrom "object.item.videoItem" and (dc:title contains "x" or dc:title startsWith "the")"#,
             r#"dc:title doesNotContain "sea""#,
+            r#"dc:title contains "zoe and toms s01e02""#,
+            r#"dc:title contains "tom's.s01""#,
+            r#"dc:title startsWith "zoe""#,
+            r#"dc:title contains """#,
         ] {
             assert!(found(yes), "{yes}");
         }
@@ -298,6 +381,8 @@ mod tests {
             r#"upnp:artist contains "alps""#,
             r#"dc:title contains "alps" and dc:title contains "sea""#,
             "upnp:artist exists true",
+            r#"dc:title doesNotContain "zoe""#,
+            r#"dc:title != "the alps""#,
         ] {
             assert!(!found(no), "{no}");
         }
