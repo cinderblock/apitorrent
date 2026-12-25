@@ -11,7 +11,7 @@ The user, 2026-12-25: yes to publishing 0.6.1 with everything on `master` since 
 
 - [x] Version 0.6.1 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.1.md`
-- [ ] Gemini's review of the notes
+- [x] Gemini's review of the notes
 - [ ] CI green on the commit to tag
 - [ ] Tag `v0.6.1`: `release.yml` makes the draft
 - [ ] `smoke.yml` on the draft
