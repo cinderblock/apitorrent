@@ -29,7 +29,7 @@ language takes one file. Asked 2026-12-19.
 3. German, Spanish, French, Brazilian Portuguese, and Simplified Chinese, with the language choice in Settings →
    Appearance, on the sign-in page, and "Automatic" for the browser's. Numbers, dates, and sizes follow it. ✅
 4. Russian and Arabic, with the interface mirrored in Arabic, and names in either direction safe in every language
-   (asked 2026-12-24). ✅
+   (asked 2026-12-24). ✅ Wording reviewed by Gemini 4 Neon and corrected the same day; no native speaker has read it yet.
 5. Plugins: translations of a plugin's own name, description and settings form in its
    manifest, then a data-only "language pack" plugin type.
 6. Finer error codes where the server's messages still show through.
@@ -82,6 +82,9 @@ language takes one file. Asked 2026-12-19.
 - Arabic uses the digits 0 to 9 (`chooseFormat`): some variants would mix two kinds with ports and versions.
 - Texts used in several places that Arabic or Russian would inflect differently, and that need a `context` each if a
   speaker finds them wrong: "# torrents" and "# trackers" (alone, and in a sentence), "Default", "none", and "# sets".
+- For an Arabic speaker to decide: whether "و" before a Latin word takes a space, and "جارٍ" or "تجري" for work in
+  progress. The review wanted changes to both; they were left as they are.
+- A `›` turns around by itself in right-to-left text, in CSS `content` too. Mirroring it as well turns it back.
 - Merging a branch from before the conversion: keep the branch's change, mark its text, then let
   `bun run lint` and the extraction find what's left.
 
