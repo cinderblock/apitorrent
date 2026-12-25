@@ -18,6 +18,14 @@ uTP stays the first choice, and still gives way when the link is full.
 - The published benchmark numbers don't change. A new benchmark needs a slot on the build server.
 - Builds and tests run on the build server only.
 
+- Idea 1 gets one more try (the user, 2026-12-25: "yes"): fix the handover and repeat `to-tcp-1`. Under 1.25x
+  again, or any run that ends up back on uTP, stops it for good.
+- Fewer acknowledgements, in place of idea 2 (the user, 2026-12-25: "sure. seems reasonable. why not
+  fewer?"). Try every 2nd, 4th, and 8th packet, and keep the fewest that slows no sender and yields no
+  worse. Always answer at once for lost or reordered packets, and soon after the last packet of a burst.
+  The risks of going lower: burstier sending, slower growth in senders that count acknowledgements, and
+  fewer delay samples for LEDBAT. At most about 1 s of 9.7 s per GiB is saved at every 2nd.
+
 ## Idea 1: design
 
 **First version: downloads only, on connections we opened.** Uploads stay on uTP, because giving
@@ -115,11 +123,15 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
 - [x] 6a. The run with real clients, prepared (see "The run").
 - [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
-- [ ] 7. On hold unless the user picks idea 1 up again (open question 2). Yielding
+- [ ] 7. Only if step 12 is a go for idea 1. Yielding
       test, then ask the user about the default. Docs, then merge.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
+- [ ] 10. Idea 1, one more try: log why a moved peer closes, find out in Transmission's source what it waits
+      for, and fix the handover, with loopback tests. **Next.**
+- [ ] 11. Fewer acknowledgements: every 2nd, 4th, or 8th packet, set by a hidden option, with simulator tests.
+- [ ] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with each acknowledgement rate.
 
 ## The run
 
@@ -221,7 +233,7 @@ that. So this is an estimate from totals, not a profile:
 **We send about one acknowledgement for every packet we receive**, twice as many packets out as TCP. The
 driver means to answer several packets at once ("so ACKs coalesce" in `socket.rs`), but they reach it one at a
 time, so there is rarely anything to combine. Sending is the dearest of these calls, so this is the
-larger saving, and it needs no new crate (open question 3).
+larger saving, and it needs no new crate (steps 11 and 12).
 
 ## Findings
 
@@ -284,14 +296,6 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 1. On by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
    The user decides.
-2. Give idea 1 one more try? The rule says stop, and only the user can set it aside. Recommendation: yes,
-   once. When the move works it is about 1.6x as fast. The step: log why the peer closed, find out what
-   Transmission waits for, fix the handover, and repeat `to-tcp-1` (about 25 minutes in a slot). Under 1.25x
-   again, or any run that ends up back on uTP, stops it for good.
-3. Acknowledge every second packet instead, in place of idea 2? Recommendation: yes, as one small step. At
-   most about 1 s of 9.7 s per GiB less CPU (10%), measured with `utp-cpu` before and after. It must still
-   answer at once for lost or reordered packets and at the end of a burst, and the sender's window growth
-   must not get slower, because LEDBAT and slow start count acknowledgements or acknowledged bytes.
 
 ## Things not to do
 
