@@ -3257,6 +3257,10 @@ msgstr "aucun dossier parent n’est sur le même disque"
 msgid "no host"
 msgstr "aucun hôte"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "aucune mise à jour installée n’attend de redémarrage"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "sans limite"

@@ -3257,6 +3257,10 @@ msgstr "nenhuma pasta acima dele está na unidade dele"
 msgid "no host"
 msgstr "sem host"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "nenhuma atualização instalada está aguardando uma reinicialização"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "sem limite"

@@ -3257,6 +3257,10 @@ msgstr "kein übergeordneter Ordner liegt auf demselben Laufwerk"
 msgid "no host"
 msgstr "kein Host"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "kein installiertes Update wartet auf einen Neustart"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "kein Limit"

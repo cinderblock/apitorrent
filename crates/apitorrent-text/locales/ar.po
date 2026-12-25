@@ -3257,6 +3257,10 @@ msgstr "لا يوجد مجلد أعلى منه على القرص نفسه"
 msgid "no host"
 msgstr "لا يوجد مضيف"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "لا يوجد تحديث مثبَّت ينتظر إعادة التشغيل"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "دون حد"

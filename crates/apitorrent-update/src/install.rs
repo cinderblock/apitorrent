@@ -153,6 +153,14 @@ pub fn swap(mut staged: Staged, exe: &Path) -> Result<(), UpdateError> {
     Ok(())
 }
 
+/// Put `staged` in place of an update that was installed and hasn't started. The running program
+/// is elsewhere by now, so nothing has to be moved aside, on Windows neither.
+pub fn swap_waiting(mut staged: Staged, exe: &Path) -> Result<(), UpdateError> {
+    swap_atomic(&staged.path, exe)?;
+    staged.kept = true;
+    Ok(())
+}
+
 /// Put the file `new` in place of `exe`, the way this platform needs (see the module
 /// docs). `new` must be on the same filesystem.
 pub fn swap_file(new: &Path, exe: &Path) -> Result<(), UpdateError> {
@@ -163,7 +171,8 @@ pub fn swap_file(new: &Path, exe: &Path) -> Result<(), UpdateError> {
     }
 }
 
-/// Unix: rename over the old file, which keeps running from its unlinked inode.
+/// Rename over the old file. On Unix a running one keeps running from its unlinked inode; Windows
+/// allows it only for one that isn't running.
 pub(crate) fn swap_atomic(new: &Path, exe: &Path) -> Result<(), UpdateError> {
     #[cfg(unix)]
     {

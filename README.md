@@ -1595,6 +1595,20 @@ web UI it restarts by itself: under systemd it exits and lets the unit restart i
 `Restart=on-failure`), otherwise it starts itself again. Settings → Updates can turn the
 daily check off, or install new releases automatically.
 
+The restart waits until nobody has watched or downloaded a file from the server for 10 minutes, so it doesn't cut
+off a film. Torrents' peers don't count, because they reconnect by themselves. After 24 hours it takes the next moment when
+no file is being sent. **Restart now**, in the same places, doesn't wait, and neither does a release that is signed as an
+urgent security fix.
+
+A script of your own that replaces the program can ask the same question. Run this as the daemon's user (or root), with the
+daemon's settings:
+
+```sh
+apitorrentd ready-to-restart   # exit code 0: now is fine, 3: not yet, 1: it can't tell
+```
+
+With `--waited <seconds>`, how long the script has been waiting, the 24 hours apply there too.
+
 Packages that keep apitorrent up to date themselves run it with `--no-update-check` (or
 `APITORRENT_NO_UPDATE_CHECK=true`): no daily check, no update endpoints and no update
 buttons. `apitorrentd update --check` still says what's new; `apitorrentd update` refuses

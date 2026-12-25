@@ -9,7 +9,9 @@
  *   platform's entry carries the installer's own signature (`<file>.sig`).
  *
  *   bun scripts/release-manifests.ts --dir <files> --tag v1.2.3 --repo owner/name
- *     [--server https://github.com] [--version-from Cargo.toml]
+ *     [--server https://github.com] [--version-from Cargo.toml] [--urgent]
+ *
+ * `--urgent` marks a security fix that servers shouldn't wait with until nobody is watching.
  *
  * The tag must match the workspace version in Cargo.toml: a daemon built as 0.1.0 but
  * released as 1.2.3 would see "1.2.3 is newer" forever after installing it.
@@ -33,6 +35,8 @@ export interface DaemonManifest {
   version: string;
   pubDate: string;
   notesUrl: string;
+  /** An urgent security fix: servers restart into it at once, whoever is watching. */
+  urgent?: true;
   assets: DaemonAsset[];
 }
 
@@ -50,6 +54,7 @@ export interface Release {
   /** `https://github.com/owner/name`. */
   repoUrl: string;
   pubDate: string;
+  urgent: boolean;
 }
 
 export function downloadUrl(r: Release, name: string): string {
@@ -116,6 +121,7 @@ export function daemonManifest(r: Release, files: FileInfo[]): DaemonManifest {
     version: r.version,
     pubDate: r.pubDate,
     notesUrl: `${r.repoUrl}/releases/tag/${encodeURIComponent(r.tag)}`,
+    ...(r.urgent && { urgent: true }),
     assets,
   };
 }
@@ -168,6 +174,7 @@ async function main(): Promise<void> {
     tag,
     repoUrl: `${arg("server", "https://github.com")}/${arg("repo")}`,
     pubDate: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    urgent: args.includes("--urgent"),
   };
   const names = (await readdir(dir)).sort();
   const files: FileInfo[] = [];

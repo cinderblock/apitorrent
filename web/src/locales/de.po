@@ -8779,6 +8779,10 @@ msgstr "Keine Benutzer hinzuzufügen"
 msgid "Nobody is banned."
 msgstr "Niemand ist gesperrt."
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "Im Moment sieht sich niemand eine Datei von diesem Server an oder lädt eine herunter. Bleibt es dabei, startet der Server innerhalb von 10 Minuten automatisch neu."
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "Knoten"
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr "Neu starten"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "Wird neu gestartet…"
 
@@ -12211,6 +12219,10 @@ msgstr "Manche Router haben mit vielen gleichzeitig Mühe"
 msgid "Someone invited you."
 msgstr "Sie wurden eingeladen."
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "Jemand sieht sich gerade eine Datei von diesem Server an oder lädt sie herunter. Der Server startet automatisch neu, sobald 10 Minuten lang niemand eine Datei von ihm angesehen oder heruntergeladen hat. Nach 24 Stunden Wartezeit startet er neu, sobald keine Dateien gesendet werden. Ein Neustart jetzt unterbricht alle, die gerade etwas ansehen oder herunterladen."
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "Wer bereits ein Konto hat, kann ihn angemeldet öffnen und mit diesem Konto beitreten."
@@ -13174,6 +13186,10 @@ msgstr "Die Anfrage ist abgelaufen. Versuchen Sie es erneut."
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "Die Anfrage wurde auf dem Server abgelehnt."
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "Der Neustart wartet, bis niemand mehr eine Datei von diesem Server ansieht oder herunterlädt. Torrents verzögern ihn nicht, und dringende Sicherheitsupdates warten nicht."
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -14406,6 +14422,14 @@ msgstr "Update verfügbar: {version}"
 #: src/settings/routes.ts
 msgid "Update checks"
 msgstr "Update-Prüfung"
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "Update bereit, Neustart in Kürze"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "Update bereit, wartet auf das Ende der Wiedergabe"
 
 #: src/components/Updates.tsx
 msgid "Update to {version}"

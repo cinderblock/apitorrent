@@ -16048,6 +16048,7 @@
           "idle",
           "checking",
           "installing",
+          "waiting",
           "restarting"
         ],
         "type": "string"
@@ -16085,7 +16086,7 @@
       "UpdateSettings": {
         "properties": {
           "autoInstall": {
-            "description": "Install a new release as soon as a check finds it (and restart). Off by default:\nan admin installs from the UI, the API or `apitorrentd update`.",
+            "description": "Install a new release as soon as a check finds it, and restart when nobody is watching\nor downloading a file from the server. Off by default:\nan admin installs from the UI, the API or `apitorrentd update`.",
             "type": "boolean"
           },
           "checkDaily": {
@@ -16188,6 +16189,17 @@
           },
           "settings": {
             "$ref": "#/components/schemas/UpdateSettings"
+          },
+          "waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateWaiting",
+                "description": "The installed update that waits for its restart, if there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16219,6 +16231,30 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "UpdateWaiting": {
+        "description": "An installed update that hasn't started yet.\n\nThe server restarts once nothing was sent to anyone for ten minutes. After a day, the next\nmoment when nothing is being sent will do.",
+        "properties": {
+          "inUse": {
+            "description": "Whether someone is watching or downloading a file now. If not, the ten minutes are\nrunning.",
+            "type": "boolean"
+          },
+          "sinceMs": {
+            "description": "When it was installed. A later one that takes its place doesn't change this.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version that starts then.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "sinceMs",
+          "inUse"
+        ],
         "type": "object"
       },
       "UpdatedVersions": {
@@ -24072,7 +24108,7 @@
     },
     "/system/update/install": {
       "post": {
-        "description": "Server admins only. Its signature is checked first. The server restarts a moment after the\nanswer.",
+        "description": "Server admins only. Its signature is checked first. The server restarts once nobody has\nwatched or downloaded a file from it for ten minutes, which can be a moment after the answer.\nAfter a day, the next moment when nothing is being sent will do, and an urgent security fix\ndoesn't wait at all.",
         "operationId": "installUpdate",
         "responses": {
           "202": {
@@ -24097,6 +24133,38 @@
           }
         },
         "summary": "Install the newest version, and restart.",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/system/update/restart": {
+      "post": {
+        "description": "Server admins only. Whoever is watching or downloading a file is interrupted. It is refused\nwith 409 `no_update_waiting` when no installed update is waiting.",
+        "operationId": "restartForUpdate",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "Started. It goes on in the background."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Restart into the installed update now.",
         "tags": [
           "Updates"
         ]

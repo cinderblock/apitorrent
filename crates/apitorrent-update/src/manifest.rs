@@ -24,6 +24,9 @@ pub struct Manifest {
     pub pub_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_url: Option<String>,
+    /// An urgent security fix: the daemon restarts into it at once, whoever is watching.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub urgent: bool,
     pub assets: Vec<ManifestAsset>,
 }
 
@@ -123,6 +126,7 @@ mod tests {
             version: "1.2.3".to_owned(),
             pub_date: None,
             notes_url: None,
+            urgent: false,
             assets: vec![ManifestAsset {
                 target: "x86_64-unknown-linux-gnu".to_owned(),
                 url: "https://example.com/apitorrentd".to_owned(),

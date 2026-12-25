@@ -8779,6 +8779,10 @@ msgstr "لا مستخدمين لإضافتهم"
 msgid "Nobody is banned."
 msgstr "لا أحد محظور."
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "لا أحد يشاهد ملفًا من هذا الخادم أو ينزّله الآن. إذا بقي الأمر كذلك، يُعاد تشغيل الخادم تلقائيًا خلال 10 دقائق."
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "العُقد"
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr "إعادة التشغيل"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "إعادة التشغيل الآن"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "جارٍ إعادة التشغيل…"
 
@@ -12211,6 +12219,10 @@ msgstr "بعض الموجّهات لا تتحمل الكثير منها دفعة
 msgid "Someone invited you."
 msgstr "دعاك أحدهم."
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "هناك من يشاهد ملفًا من هذا الخادم أو ينزّله. يُعاد تشغيل الخادم تلقائيًا بعد مرور 10 دقائق دون أن يشاهد أحد ملفًا منه أو ينزّله. وبعد 24 ساعة من الانتظار، يُعاد تشغيله حالما لا يكون هناك ملف قيد الإرسال. إعادة التشغيل الآن تقطع أي مشاهدة أو تنزيل جارٍ."
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "يمكن لمن لديه حساب بالفعل فتحه بعد تسجيل الدخول والانضمام بذلك الحساب."
@@ -13174,6 +13186,10 @@ msgstr "انتهت صلاحية الطلب. حاول مجددًا."
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "رُفض الطلب على الخادم."
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "تنتظر إعادة التشغيل حتى لا يكون هناك من يشاهد ملفًا من هذا الخادم أو ينزّله. لا تؤخرها التورنتات، ولا تنتظر إصلاحات الأمان العاجلة."
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -14406,6 +14422,14 @@ msgstr "يتوفر تحديث: {version}"
 #: src/settings/routes.ts
 msgid "Update checks"
 msgstr "التحقق من التحديثات"
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "التحديث جاهز، وإعادة التشغيل قريبًا"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "التحديث جاهز، بانتظار انتهاء التشغيل"
 
 #: src/components/Updates.tsx
 msgid "Update to {version}"

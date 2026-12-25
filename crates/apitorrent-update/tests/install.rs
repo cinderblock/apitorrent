@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use apitorrent_update::{
     Manifest, ManifestAsset, Source, UpdateError, UpdateKey, Updater, UpdaterConfig, manifest,
@@ -14,6 +15,8 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+
+use apitorrent_types::update::UpdatePhase;
 use sha2::Digest as _;
 
 const TARGET: &str = "test-target";
@@ -89,11 +92,16 @@ impl Server {
     /// Publish release `version` with `binary`, its manifest signed by `signer`.
     /// `tamper` changes the served binary after the manifest has hashed it.
     fn publish(&self, version: &str, binary: &[u8], signer: &Key, tamper: bool) {
+        self.publish_as(version, binary, signer, tamper, false);
+    }
+
+    fn publish_as(&self, version: &str, binary: &[u8], signer: &Key, tamper: bool, urgent: bool) {
         let m = Manifest {
             product: manifest::PRODUCT.into(),
             version: version.into(),
             pub_date: None,
             notes_url: None,
+            urgent,
             assets: vec![ManifestAsset {
                 target: TARGET.into(),
                 url: self.url("apitorrentd-bin"),
@@ -184,10 +192,9 @@ async fn a_signed_newer_release_installs() {
     assert_eq!(done.to.to_string(), "1.1.0");
     assert_eq!(std::fs::read(&exe).unwrap(), b"the new binary");
     assert!(installed.borrow_and_update().is_some());
-    assert_eq!(
-        u.status().phase,
-        apitorrent_types::update::UpdatePhase::Restarting
-    );
+    let status = u.status();
+    assert_eq!(status.phase, UpdatePhase::Waiting);
+    assert_eq!(status.waiting.unwrap().version, "1.1.0");
     // Windows leaves the old binary aside for the next start; Unix leaves nothing.
     let left = leftovers(&exe);
     if cfg!(windows) {
@@ -198,6 +205,83 @@ async fn a_signed_newer_release_installs() {
     }
     // The check time persisted.
     assert!(dir.path().join("update.json").exists());
+}
+
+/// Whether the daemon ends within a moment, with somebody watching until `quiet`.
+async fn restarts(u: &Updater, quiet: impl Future<Output = ()>) -> bool {
+    tokio::select! {
+        () = async { tokio::join!(u.restart_when(quiet), u.restarting()); } => true,
+        () = tokio::time::sleep(Duration::from_secs(2)) => false,
+    }
+}
+
+#[tokio::test]
+async fn the_new_version_starts_at_a_quiet_moment() {
+    let server = Server::start().await;
+    let key = Key::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (u, exe) = updater(&server, dir.path(), Some(key.public()));
+    server.publish("1.1.0", b"new", &key, false);
+    // Nothing is installed.
+    let e = u.restart_now().unwrap_err();
+    assert!(matches!(e, UpdateError::NothingWaiting), "{e}");
+    assert!(!restarts(&u, std::future::ready(())).await);
+
+    let first = u.install().await.unwrap();
+    assert!(!restarts(&u, std::future::pending()).await);
+    // Stopped now, for whatever reason, it isn't started again.
+    assert_eq!(u.to_start(), None);
+    // A check meanwhile changes nothing, and neither does installing the same again.
+    assert_eq!(u.check().await.unwrap().phase, UpdatePhase::Waiting);
+    assert_eq!(u.install().await.unwrap(), first);
+
+    // A newer one takes its place, and has waited as long. This works on Windows too, where the
+    // program that runs was moved aside.
+    server.publish("1.2.0", b"newer", &key, false);
+    let second = u.install().await.unwrap();
+    assert_eq!(std::fs::read(&exe).unwrap(), b"newer");
+    assert_eq!(second.to.to_string(), "1.2.0");
+    assert_eq!(second.since_ms, first.since_ms);
+    // One that can't be had leaves it be.
+    server.publish("1.3.0", b"broken", &key, true);
+    u.install().await.unwrap_err();
+    assert_eq!(std::fs::read(&exe).unwrap(), b"newer");
+    assert_eq!(u.status().waiting.unwrap().version, "1.2.0");
+
+    assert!(restarts(&u, std::future::ready(())).await);
+    assert_eq!(u.to_start(), Some(second));
+    let status = u.status();
+    assert_eq!(
+        (status.phase, status.waiting),
+        (UpdatePhase::Restarting, None)
+    );
+}
+
+#[tokio::test]
+async fn an_admin_need_not_wait() {
+    let server = Server::start().await;
+    let key = Key::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (u, _) = updater(&server, dir.path(), Some(key.public()));
+    server.publish("1.1.0", b"new", &key, false);
+    u.install().await.unwrap();
+    assert!(!restarts(&u, std::future::pending()).await);
+    assert_eq!(u.restart_now().unwrap().waiting.unwrap().version, "1.1.0");
+    assert!(restarts(&u, std::future::pending()).await);
+}
+
+#[tokio::test]
+async fn an_urgent_fix_does_not_wait() {
+    let server = Server::start().await;
+    let key = Key::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (u, _) = updater(&server, dir.path(), Some(key.public()));
+    server.publish("1.1.0", b"new", &key, false);
+    u.install().await.unwrap();
+    assert!(!restarts(&u, std::future::pending()).await);
+    server.publish_as("1.1.1", b"fixed", &key, false, true);
+    u.install().await.unwrap();
+    assert!(restarts(&u, std::future::pending()).await);
 }
 
 #[tokio::test]

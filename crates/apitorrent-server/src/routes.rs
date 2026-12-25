@@ -425,7 +425,7 @@ pub(crate) async fn export_many(
     }
     let keys: Vec<_> = req.ids.into_iter().map(|id| here.key(id)).collect();
     match s.core.export_torrents(&keys).await {
-        Ok(zip) => save_as("torrents.zip", "application/zip", file_body(zip)),
+        Ok(zip) => save_as("torrents.zip", "application/zip", file_body(&s.core, zip)),
         Err(e) => Failure::from(e).into_response(),
     }
 }

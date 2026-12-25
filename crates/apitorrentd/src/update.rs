@@ -6,12 +6,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
 
+use apitorrent_core::in_use::InUse;
 use apitorrent_server::{UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 use apitorrent_types::update::{UpdateSettings, UpdateStatus};
 use apitorrent_update::restart::{RESTART_EXIT_CODE, Restart};
-use apitorrent_update::{Installed, UpdateError, Updater, UpdaterConfig};
+use apitorrent_update::{UpdateError, Updater, UpdaterConfig};
 
 /// `apitorrentd update`.
 #[derive(Debug, clap::Args)]
@@ -54,7 +54,7 @@ fn failure(e: &UpdateError) -> UpdateFailure {
         code: e.code().to_owned(),
         message: e.text(),
         kind: match e {
-            UpdateError::Busy => UpdateFailureKind::Busy,
+            UpdateError::Busy | UpdateError::NothingWaiting => UpdateFailureKind::Busy,
             UpdateError::Disabled(_) => UpdateFailureKind::Disabled,
             _ => UpdateFailureKind::Failed,
         },
@@ -62,54 +62,89 @@ fn failure(e: &UpdateError) -> UpdateFailure {
 }
 
 /// The updater as the API server sees it.
-#[derive(Debug)]
-pub(crate) struct Service(pub(crate) Updater);
+#[derive(Debug, Clone)]
+struct Service {
+    updater: Updater,
+    in_use: InUse,
+}
+
+impl Service {
+    /// With whether someone is what a waiting update waits for.
+    fn told(&self, mut s: UpdateStatus) -> UpdateStatus {
+        if let Some(w) = &mut s.waiting {
+            w.in_use = self.in_use.is_open();
+        }
+        s
+    }
+}
 
 impl UpdateService for Service {
     fn status(&self) -> UpdateStatus {
-        self.0.status()
+        self.told(self.updater.status())
     }
 
     fn check(&self) -> UpdateFuture<Result<UpdateStatus, UpdateFailure>> {
-        let u = self.0.clone();
-        Box::pin(async move { u.check().await.map_err(|e| failure(&e)) })
-    }
-
-    fn install(&self) -> UpdateFuture<Result<UpdateStatus, UpdateFailure>> {
-        let u = self.0.clone();
+        let s = self.clone();
         Box::pin(async move {
-            u.install().await.map_err(|e| failure(&e))?;
-            Ok(u.status())
+            let status = s.updater.check().await.map_err(|e| failure(&e))?;
+            Ok(s.told(status))
         })
     }
 
+    fn install(&self) -> UpdateFuture<Result<UpdateStatus, UpdateFailure>> {
+        let s = self.clone();
+        Box::pin(async move {
+            s.updater.install().await.map_err(|e| failure(&e))?;
+            Ok(s.status())
+        })
+    }
+
+    fn restart_now(&self) -> Result<UpdateStatus, UpdateFailure> {
+        let status = self.updater.restart_now().map_err(|e| failure(&e))?;
+        Ok(self.told(status))
+    }
+
     fn set_settings(&self, settings: UpdateSettings) -> Result<UpdateStatus, UpdateFailure> {
-        self.0.set_settings(settings).map_err(|e| failure(&e))
+        let status = self
+            .updater
+            .set_settings(settings)
+            .map_err(|e| failure(&e))?;
+        Ok(self.told(status))
     }
 }
 
-pub(crate) fn service(u: &Updater) -> Arc<dyn UpdateService> {
-    Arc::new(Service(u.clone()))
+pub(crate) fn service(u: &Updater, in_use: &InUse) -> Arc<dyn UpdateService> {
+    Arc::new(Service {
+        updater: u.clone(),
+        in_use: in_use.clone(),
+    })
 }
 
-/// Resolves once an install has put a new binary in place, after a moment for the API's
-/// answer to reach the admin who asked. Never resolves without an updater.
-pub(crate) async fn installed(u: Option<Updater>) {
-    let Some(u) = u else {
-        return std::future::pending().await;
-    };
-    let mut rx = u.installed();
-    if rx.wait_for(Option::is_some).await.is_err() {
-        return std::future::pending().await;
+/// Restart into an installed update when nobody is watching or downloading a file.
+pub(crate) fn restart_when_quiet(u: &Updater, in_use: &InUse) {
+    let (u, in_use) = (u.clone(), in_use.clone());
+    tokio::spawn(async move {
+        let mut installed = u.installed();
+        let quiet = async {
+            let _ = installed.wait_for(Option::is_some).await;
+            in_use.quiet(tokio::time::Instant::now()).await;
+        };
+        u.restart_when(quiet).await;
+    });
+}
+
+/// Resolves when the daemon should end to start an installed update. Never without an updater.
+pub(crate) async fn restarting(u: Option<Updater>) {
+    match u {
+        Some(u) => u.restarting().await,
+        None => std::future::pending().await,
     }
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    tracing::info!("restarting into the new version");
 }
 
-/// After a clean shutdown: start the new binary, if one was installed.
+/// After a clean shutdown: start the new binary, if that is what the daemon ended for.
 pub(crate) fn restart_if_installed(u: Option<&Updater>) -> Option<ExitCode> {
     let u = u?;
-    let done: Installed = u.installed().borrow().clone()?;
+    let done = u.to_start()?;
     let exe = u.exe().to_path_buf();
     match apitorrent_update::restart::how_now() {
         Restart::Exit => {

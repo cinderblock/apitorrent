@@ -260,8 +260,7 @@ impl Zip {
         // One chunk waits while the last one goes out.
         let (tx, rx) = mpsc::channel(1);
         tokio::spawn(async move {
-            let _slot = slot;
-            let work = self.write(&from, part, access, &tx);
+            let work = self.write(&from, part, access, &tx, &slot);
             let result = tokio::select! {
                 r = work => r,
                 // Whoever wanted it is gone.
@@ -283,8 +282,14 @@ impl Zip {
         part: Range<u64>,
         mut access: Access,
         tx: &mpsc::Sender<io::Result<Bytes>>,
+        slot: &Slot,
     ) -> io::Result<()> {
-        let mut out = Out { tx, at: 0, part };
+        let mut out = Out {
+            tx,
+            slot,
+            at: 0,
+            part,
+        };
         // Where each file starts, and its checksum if it was needed on the way.
         let mut written = Vec::with_capacity(self.items.len());
         for item in &self.items {
@@ -435,6 +440,7 @@ impl Zip {
 /// Where the zip goes: all of it is made, or passed over, but only `part` of it is sent.
 struct Out<'a> {
     tx: &'a mpsc::Sender<io::Result<Bytes>>,
+    slot: &'a Slot,
     /// Where in the zip the next bytes belong.
     at: u64,
     part: Range<u64>,
@@ -455,7 +461,9 @@ impl Out<'_> {
         self.tx
             .send(Ok(Bytes::from(bytes).slice(from..to)))
             .await
-            .map_err(|_| io::ErrorKind::BrokenPipe.into())
+            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        self.slot.sent();
+        Ok(())
     }
 
     /// Pass over the next `length` bytes, if all of them are before the part asked for.

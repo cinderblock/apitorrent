@@ -6,6 +6,8 @@ use axum::body::{Body, Bytes};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 
+use apitorrent_core::Core;
+
 const CHUNK: usize = 256 * 1024;
 
 /// `body`, to be saved as `name`. Never kept in a cache: these files hold secrets.
@@ -22,16 +24,21 @@ pub(crate) fn save_as(name: &str, content_type: &'static str, body: impl Into<Bo
 }
 
 /// An open file as a body, read as it is sent.
-pub(crate) fn file_body(file: std::fs::File) -> Body {
-    Body::from_stream(futures_util::stream::try_unfold(file, |file| async move {
-        tokio::task::spawn_blocking(move || {
-            let mut buf = Vec::with_capacity(CHUNK);
-            (&file).take(CHUNK as u64).read_to_end(&mut buf)?;
-            Ok::<_, io::Error>((!buf.is_empty()).then(|| (Bytes::from(buf), file)))
-        })
-        .await
-        .map_err(io::Error::other)?
-    }))
+pub(crate) fn file_body(core: &Core, file: std::fs::File) -> Body {
+    let start = (file, core.sending().start());
+    Body::from_stream(futures_util::stream::try_unfold(
+        start,
+        |(file, held)| async move {
+            tokio::task::spawn_blocking(move || {
+                let mut buf = Vec::with_capacity(CHUNK);
+                (&file).take(CHUNK as u64).read_to_end(&mut buf)?;
+                held.sent();
+                Ok::<_, io::Error>((!buf.is_empty()).then(|| (Bytes::from(buf), (file, held))))
+            })
+            .await
+            .map_err(io::Error::other)?
+        },
+    ))
 }
 
 /// A `Content-Disposition` that saves as `name`: its exact spelling for browsers that know

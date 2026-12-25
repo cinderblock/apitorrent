@@ -220,6 +220,7 @@ async fn a_film_goes_on_without_the_connection() {
     assert!((40 * MB..45 * MB).contains(&carried), "{carried}");
 
     h.line.cut();
+    assert!(h.home.core.sending().is_open(), "a restart waits for it");
     got.extend(player.take(h.film.len() - got.len()).await);
     assert!(got == h.film);
 

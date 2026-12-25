@@ -42,6 +42,8 @@ use apitorrent_types::network::{WebNetwork, WebTrial};
 use crate::tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES};
 use crate::{AuthMode, ServeError, ServerConfig};
 
+/// How long open requests have to finish once the server stops.
+const FINISH: Duration = Duration::from_secs(5);
 /// How long a change that could lock its maker out waits to be confirmed.
 pub const TRIAL: Duration = Duration::from_secs(60);
 /// The page of the web UI that confirms a change, with the token after it.
@@ -360,7 +362,7 @@ impl std::fmt::Debug for Opened {
 
 impl Opened {
     /// Serve `app`, and `redirect` on the plain-HTTP listeners, until `shutdown` resolves;
-    /// then let open requests finish.
+    /// then let open requests finish, for up to [`FINISH`]. A film goes on for hours.
     pub async fn run(
         self,
         app: Router,
@@ -376,6 +378,8 @@ impl Opened {
             let _ = follow.await;
             listeners.close().await;
             let _ = stop.send(true);
+            tokio::time::sleep(FINISH).await;
+            listeners.end_connections().await;
         });
         let until = |mut stopped: watch::Receiver<bool>| async move {
             let _ = stopped.wait_for(|s| *s).await;
@@ -527,6 +531,15 @@ impl Listeners {
         state.api.close();
         if let Some(door) = &mut state.redirect {
             door.close();
+        }
+    }
+
+    async fn end_connections(&self) {
+        let state = self.inner.state.lock().await;
+        // Connections are kept only as long as their address is.
+        state.api.keep(Vec::new());
+        if let Some(door) = &state.redirect {
+            door.keep(Vec::new());
         }
     }
 

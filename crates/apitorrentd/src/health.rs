@@ -35,7 +35,7 @@ fn target(api: SocketAddr) -> SocketAddr {
 
 /// Everywhere the API may be listening. Interfaces chosen in the settings take the place of
 /// `--api`, but this machine's own address then always stays.
-fn targets(api: &[Listen]) -> Vec<SocketAddr> {
+pub(crate) fn targets(api: &[Listen]) -> Vec<SocketAddr> {
     let named = api.iter().any(|l| matches!(l, Listen::Interface { .. }));
     let all = if named {
         apitorrent_netif::interfaces()
@@ -60,7 +60,7 @@ fn targets(api: &[Listen]) -> Vec<SocketAddr> {
 }
 
 /// The trust for the request: the served certificate's key with built-in TLS.
-fn trust(args: &TlsArgs, data_dir: &Path) -> Result<Option<Trust>, String> {
+pub(crate) fn trust(args: &TlsArgs, data_dir: &Path) -> Result<Option<Trust>, String> {
     let Some(path) = tls::served_cert_path(args, data_dir) else {
         return Ok(None);
     };
@@ -80,10 +80,13 @@ fn trust(args: &TlsArgs, data_dir: &Path) -> Result<Option<Trust>, String> {
     Ok(Some(Trust::Pinned { spki_sha256 }))
 }
 
-/// `GET <api>/health`; `Ok` on 200.
-async fn check(api: SocketAddr, trust: Option<&Trust>) -> Result<(), String> {
+/// A client for the daemon on this machine, and the URL it is at.
+pub(crate) fn client(
+    api: SocketAddr,
+    trust: Option<&Trust>,
+) -> Result<(reqwest::Client, String), String> {
     let scheme = if trust.is_some() { "https" } else { "http" };
-    let url = format!("{scheme}://{}/health", target(api));
+    let url = format!("{scheme}://{}", target(api));
     // Plain HTTP never touches the TLS configuration, but reqwest wants one; the OS
     // verifier is the strict default.
     let config = apitorrent_client::trust::client_config(trust.unwrap_or(&Trust::Os))
@@ -95,6 +98,13 @@ async fn check(api: SocketAddr, trust: Option<&Trust>) -> Result<(), String> {
         .timeout(TIMEOUT)
         .build()
         .map_err(|e| e.to_string())?;
+    Ok((client, url))
+}
+
+/// `GET <api>/health`; `Ok` on 200.
+async fn check(api: SocketAddr, trust: Option<&Trust>) -> Result<(), String> {
+    let (client, url) = client(api, trust)?;
+    let url = format!("{url}/health");
     let resp = client
         .get(&url)
         .send()
@@ -107,7 +117,7 @@ async fn check(api: SocketAddr, trust: Option<&Trust>) -> Result<(), String> {
     }
 }
 
-fn error_chain(e: &dyn std::error::Error) -> String {
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
     let mut s = e.to_string();
     let mut source = e.source();
     while let Some(inner) = source {

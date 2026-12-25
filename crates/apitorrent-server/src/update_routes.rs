@@ -4,29 +4,36 @@
 //!   can install.
 //! - `POST /system/update/check`: check now.
 //! - `POST /system/update/install`: download, verify and swap in the latest release, then
-//!   restart. Answers `202 Accepted` once the new binary is in place; the daemon restarts
-//!   a moment later, so clients poll `/info` for the new version.
+//!   restart. Answers `202 Accepted` once the new binary is in place. The daemon restarts when
+//!   nobody is watching or downloading a file, so clients poll `/info` for the new version.
+//! - `POST /system/update/restart`: restart into it now, whoever is watching.
 //! - `PUT /system/update/settings`: the daily check and automatic installs.
 //!
 //! Installing is recorded in the security audit log. The service (the daemon's updater)
 //! does the verifying: a signature by the compiled-in key, a newer version, a matching
 //! SHA-256. A server without one (the desktop app's in-process server, whose updates come
 //! with the app) answers `updates_unavailable`.
+//!
+//! `GET /health/restart` is for `apitorrentd ready-to-restart`, which asks for a script that
+//! replaces the daemon. It works without an updater.
 
 use apitorrent_text::{Text, text};
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use axum::Json;
-use axum::extract::{Extension, State};
-use axum::http::StatusCode;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Extension, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use apitorrent_auth::Principal;
+use apitorrent_core::in_use::NotYet;
 use apitorrent_types::auth::Role;
-use apitorrent_types::update::{UpdateSettings, UpdateStatus};
+use apitorrent_types::update::{MayRestart, UpdateSettings, UpdateStatus};
 
 use crate::authn::RequestCtx;
 use crate::routes::error;
@@ -56,9 +63,11 @@ pub enum UpdateFailureKind {
 pub trait UpdateService: Send + Sync + 'static {
     fn status(&self) -> UpdateStatus;
     fn check(&self) -> UpdateFuture<Result<UpdateStatus, UpdateFailure>>;
-    /// Install the latest release. Resolves once the new binary is in place; the service
-    /// then restarts the daemon by itself.
+    /// Install the latest release. Resolves once the new binary is in place; the service then
+    /// restarts the daemon by itself, when nobody is watching or downloading a file.
     fn install(&self) -> UpdateFuture<Result<UpdateStatus, UpdateFailure>>;
+    /// Restart into the installed update without waiting for that.
+    fn restart_now(&self) -> Result<UpdateStatus, UpdateFailure>;
     fn set_settings(&self, settings: UpdateSettings) -> Result<UpdateStatus, UpdateFailure>;
 }
 
@@ -67,6 +76,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(status))
         .routes(routes!(check))
         .routes(routes!(install))
+        .routes(routes!(restart))
         .routes(routes!(settings))
 }
 
@@ -174,8 +184,10 @@ async fn check(
 
 /// Install the newest version, and restart.
 ///
-/// Server admins only. Its signature is checked first. The server restarts a moment after the
-/// answer.
+/// Server admins only. Its signature is checked first. The server restarts once nobody has
+/// watched or downloaded a file from it for ten minutes, which can be a moment after the answer.
+/// After a day, the next moment when nothing is being sent will do, and an urgent security fix
+/// doesn't wait at all.
 #[utoipa::path(
     post,
     path = "/system/update/install",
@@ -218,6 +230,34 @@ async fn install(
     }
 }
 
+/// Restart into the installed update now.
+///
+/// Server admins only. Whoever is watching or downloading a file is interrupted. It is refused
+/// with 409 `no_update_waiting` when no installed update is waiting.
+#[utoipa::path(
+    post,
+    path = "/system/update/restart",
+    operation_id = "restartForUpdate",
+    tag = "Updates",
+    responses((status = 202, body = UpdateStatus))
+)]
+async fn restart(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Result<(StatusCode, Json<UpdateStatus>), Refusal> {
+    let p = admin(&ctx)?;
+    let status = service(&s)?.restart_now().map_err(Refusal::from)?;
+    let to = status.waiting.as_ref().map_or("", |w| &w.version);
+    audit(
+        &s,
+        &ctx,
+        p,
+        "update_restart_now",
+        &format!("{} -> {to}", status.current_version),
+    );
+    Ok((StatusCode::ACCEPTED, Json(status)))
+}
+
 /// Choose whether to check for new versions, and install them, on its own.
 ///
 /// Server admins only.
@@ -246,4 +286,42 @@ async fn settings(
         ),
     );
     Ok(Json(status))
+}
+
+/// The header with the key from the data directory.
+pub const LOCAL_KEY: &str = "x-apitorrent-local-key";
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MayRestartQuery {
+    /// How long the restart has been waiting.
+    waited_seconds: u64,
+}
+
+/// `GET /health/restart`: whether a restart would interrupt nobody. Only for programs on this
+/// machine that can read the data directory, and it names nobody.
+pub(crate) async fn may_restart(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<MayRestartQuery>, QueryRejection>,
+) -> Response {
+    let key = headers.get(LOCAL_KEY).and_then(|v| v.to_str().ok());
+    if !key.is_some_and(|k| s.core.is_local_key(k)) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(Query(q)) = query else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let answer = match s
+        .core
+        .sending()
+        .may_restart(Duration::from_secs(q.waited_seconds))
+    {
+        Ok(()) => MayRestart::Yes,
+        Err(NotYet::InUse) => MayRestart::InUse,
+        Err(NotYet::JustEnded(left)) => MayRestart::JustEnded {
+            seconds_left: left.as_secs().max(1),
+        },
+    };
+    ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
 }

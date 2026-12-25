@@ -444,8 +444,12 @@ jobs:
             case "$f" in *.sig) continue ;; esac
             [ -e "$f.sig" ] || sign "$f"
           done
+          # An urgent security fix has this file beside its notes: servers then restart into it at
+          # once, whoever is watching (release/README.md).
+          urgent=()
+          if [ -e "release/notes/$GITHUB_REF_NAME.urgent" ]; then urgent=(--urgent); fi
           bun scripts/release-manifests.ts --dir files --tag "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL"
+            --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" "${urgent[@]}"
           sign files/apitorrentd-manifest.json
           sign files/latest.json
       - name: No signing key

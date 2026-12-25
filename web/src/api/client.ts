@@ -582,6 +582,8 @@ export const updateApi = {
   check: () => request<UpdateStatus>("POST", "/system/update/check"),
   /** Answers once the new binary is in place; the daemon then restarts. */
   install: () => request<UpdateStatus>("POST", "/system/update/install"),
+  /** Restart into the installed update now, without waiting until nobody is watching. */
+  restart: () => request<UpdateStatus>("POST", "/system/update/restart"),
   setSettings: (s: UpdateSettings) => request<UpdateStatus>("PUT", "/system/update/settings", s),
 };
 

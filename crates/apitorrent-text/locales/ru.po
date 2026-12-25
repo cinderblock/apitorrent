@@ -3257,6 +3257,10 @@ msgstr "на диске нет папки выше этого места"
 msgid "no host"
 msgstr "не указан хост"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "нет установленного обновления, ожидающего перезапуска"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "без ограничения"

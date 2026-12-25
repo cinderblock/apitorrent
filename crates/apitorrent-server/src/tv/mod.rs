@@ -101,7 +101,7 @@ impl Running {
                 e
             )
         })?;
-        let slots = Slots::new(MOST, MOST_EACH);
+        let slots = Slots::new(core.sending(), MOST, MOST_EACH);
         let subscribers = events::Subscribers::default();
         let app = http::router(http::Tv {
             core: core.clone(),

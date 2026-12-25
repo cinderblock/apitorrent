@@ -2,6 +2,7 @@
 import type { UpdatePhase } from "./UpdatePhase";
 import type { UpdateRelease } from "./UpdateRelease";
 import type { UpdateSettings } from "./UpdateSettings";
+import type { UpdateWaiting } from "./UpdateWaiting";
 
 export type UpdateStatus = { 
 /**
@@ -28,4 +29,8 @@ installsDisabledReason: string | null, checkedMs: number | null,
 /**
  * The last check's or install's failure, cleared by the next success.
  */
-lastError: string | null, phase: UpdatePhase, settings: UpdateSettings, };
+lastError: string | null, phase: UpdatePhase, 
+/**
+ * The installed update that waits for its restart, if there is one.
+ */
+waiting: UpdateWaiting | null, settings: UpdateSettings, };

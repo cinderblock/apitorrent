@@ -3257,6 +3257,10 @@ msgstr "其所在驱动器上没有它的上级文件夹"
 msgid "no host"
 msgstr "没有主机"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "没有已安装的更新在等待重启"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "无限制"

@@ -82,7 +82,7 @@ impl ChannelKey {
 }
 
 /// Write a secret file so only its owner can read it, replacing it atomically.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

@@ -51,22 +51,77 @@ function message(e: unknown): string {
   return e instanceof ApiRequestError || e instanceof Error ? e.message : String(e);
 }
 
-/** After an install: wait for the daemon to come back as the new version, then reload. */
-async function waitForRestart(version: string): Promise<void> {
-  const deadline = Date.now() + 5 * 60 * 1000;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2000));
-    try {
-      const info = await api.info();
-      if (info.version === version) {
-        window.location.reload();
-        return;
+/** How often to look while an installed update waits for its restart. */
+const LOOK_MS = 5000;
+/** How long the server may take to come back. */
+const BACK_MS = 5 * 60 * 1000;
+
+/** From the install on: follow the wait and the restart, and reload when the new version answers. */
+function useRestart(status: UpdateStatus): { restarting: boolean; late: boolean } {
+  const going = status.waiting !== null || status.phase === "restarting";
+  const { currentVersion } = status;
+  // The server doesn't answer: it is restarting, since this time.
+  const [downSince, setDownSince] = useState<number | null>(null);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!going) return;
+    let over = false;
+    let down: number | null = null;
+    const look = async () => {
+      let restarting = false;
+      try {
+        const info = await api.info();
+        if (over) return;
+        if (info.version !== currentVersion) {
+          window.location.reload();
+          return;
+        }
+        const now = await updateApi.status();
+        if (over) return;
+        publish(now);
+        restarting = now.phase === "restarting";
+      } catch {
+        restarting = true;
       }
-    } catch {
-      // Still restarting.
-    }
-  }
-  throw new Error(t`The daemon hasn't come back as the new version after 5 minutes. Check its log.`);
+      if (over) return;
+      down = restarting ? (down ?? Date.now()) : null;
+      setDownSince(down);
+      setLate(down !== null && Date.now() - down > BACK_MS);
+      timer = window.setTimeout(() => void look(), LOOK_MS);
+    };
+    let timer = window.setTimeout(() => void look(), LOOK_MS);
+    return () => {
+      over = true;
+      window.clearTimeout(timer);
+    };
+  }, [going, currentVersion]);
+  return { restarting: status.phase === "restarting" || (going && downSince !== null), late };
+}
+
+/** What an installed update waits for. */
+export function WaitingNote({ inUse }: { inUse: boolean }) {
+  return inUse ? (
+    <>
+      <p role="status"><strong><Trans>Update ready, waiting for playback to finish</Trans></strong></p>
+      <p className="hint muted">
+        <Trans>
+          Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or
+          downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting
+          now interrupts anyone who is watching or downloading.
+        </Trans>
+      </p>
+    </>
+  ) : (
+    <>
+      <p role="status"><strong><Trans>Update ready, restarting soon</Trans></strong></p>
+      <p className="hint muted">
+        <Trans>
+          Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically
+          within 10 minutes.
+        </Trans>
+      </p>
+    </>
+  );
 }
 
 function When({ ms }: { ms: number }) {
@@ -79,22 +134,21 @@ function When({ ms }: { ms: number }) {
 
 /** What's available, and the install button. */
 function UpdateDetails({ status }: { status: UpdateStatus }) {
-  const [busy, setBusy] = useState<"install" | "restart" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { restarting, late } = useRestart(status);
   const latest = status.latest;
 
-  async function install() {
-    if (!latest) return;
-    setBusy("install");
+  async function run(action: () => Promise<UpdateStatus>) {
+    setBusy(true);
     setError(null);
     try {
-      publish(await updateApi.install());
-      setBusy("restart");
-      await waitForRestart(latest.version);
+      publish(await action());
     } catch (e) {
       setError(message(e));
-      setBusy(null);
       updateApi.status().then(publish, () => {});
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -113,16 +167,28 @@ function UpdateDetails({ status }: { status: UpdateStatus }) {
         </a>
       </p>
       {latest.notes && <Markdown className="update-notes" text={latest.notes} />}
-      {status.installsEnabled ? (
-        <button type="button" className="primary" disabled={busy !== null} onClick={() => void install()}>
-          {busy === "install" ? t`Downloading and verifying…` : busy === "restart" ? t`Restarting…` : t`Install and restart`}
+      {restarting ? (
+        <>
+          <p role="status"><strong><Trans>Restarting…</Trans></strong></p>
+          <p className="hint muted"><Trans>The page reloads when the new version answers.</Trans></p>
+          {late && <p className="error-text"><Trans>The daemon hasn&apos;t come back as the new version after 5 minutes. Check its log.</Trans></p>}
+        </>
+      ) : status.waiting ? (
+        <>
+          <WaitingNote inUse={status.waiting.inUse} />
+          <button type="button" disabled={busy} onClick={() => void run(updateApi.restart)}>
+            <Trans>Restart now</Trans>
+          </button>
+        </>
+      ) : status.installsEnabled ? (
+        <button type="button" className="primary" disabled={busy} onClick={() => void run(updateApi.install)}>
+          {busy ? t`Downloading and verifying…` : t`Install and restart`}
         </button>
       ) : (
         <p className="hint muted">
           <Trans>This build can&apos;t install updates: {ph({ reason: status.installsDisabledReason ?? "" })}. Update it the way it was installed.</Trans>
         </p>
       )}
-      {busy === "restart" && <p className="hint muted"><Trans>The page reloads when the new version answers.</Trans></p>}
       {error && <p className="error-text">{said(error)}</p>}
     </div>
   );
@@ -237,7 +303,7 @@ export function UpdatesSection() {
         <ToggleRow label={t`Check for a new release once a day`} checked={status.settings.checkDaily} onChange={(checkDaily) => void set({ checkDaily })} />
         <ToggleRow
           label={t`Install new releases automatically, and restart`}
-          description={status.installsEnabled ? undefined : t`This build can't install updates: ${{ reason: status.installsDisabledReason ?? "" }}.`}
+          description={status.installsEnabled ? t`The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait.` : t`This build can't install updates: ${{ reason: status.installsDisabledReason ?? "" }}.`}
           checked={status.settings.autoInstall}
           disabled={!status.installsEnabled}
           onChange={(autoInstall) => void set({ autoInstall })}

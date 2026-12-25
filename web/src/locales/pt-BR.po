@@ -8779,6 +8779,10 @@ msgstr "Nenhum usuário a adicionar"
 msgid "Nobody is banned."
 msgstr "Ninguém está banido."
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "Ninguém está assistindo nem baixando um arquivo deste servidor agora. Se continuar assim, o servidor reinicia automaticamente em até 10 minutos."
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "Nós"
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr "Reiniciar"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "Reiniciar agora"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "Reiniciando…"
 
@@ -12211,6 +12219,10 @@ msgstr "Alguns roteadores têm dificuldade com muitas de uma vez"
 msgid "Someone invited you."
 msgstr "Alguém convidou você."
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "Alguém está assistindo ou baixando um arquivo deste servidor. O servidor reinicia automaticamente quando ninguém tiver assistido nem baixado um arquivo dele por 10 minutos. Depois de 24 horas de espera, ele reinicia assim que nenhum arquivo estiver sendo enviado. Reiniciar agora interrompe quem estiver assistindo ou baixando."
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "Quem já tem uma conta pode abri-lo já com login e entrar no espaço com essa conta."
@@ -13174,6 +13186,10 @@ msgstr "O pedido expirou. Tente novamente."
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "O pedido foi recusado no servidor."
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "A reinicialização espera até que ninguém esteja assistindo nem baixando um arquivo deste servidor. Os torrents não a atrasam, e correções de segurança urgentes não esperam."
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -14406,6 +14422,14 @@ msgstr "Atualização disponível: {version}"
 #: src/settings/routes.ts
 msgid "Update checks"
 msgstr "Busca por atualizações"
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "Atualização pronta, reiniciando em breve"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "Atualização pronta, aguardando o fim da reprodução"
 
 #: src/components/Updates.tsx
 msgid "Update to {version}"

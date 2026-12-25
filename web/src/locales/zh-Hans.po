@@ -8779,6 +8779,10 @@ msgstr "没有可添加的用户"
 msgid "Nobody is banned."
 msgstr "没有封禁任何节点。"
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "目前没有人在观看或下载此服务器上的文件。如果保持这种状态，服务器会在 10 分钟内自动重启。"
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "DHT 节点"
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr "重启"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "立即重启"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "正在重启…"
 
@@ -12211,6 +12219,10 @@ msgstr "有些路由器难以同时处理大量连接"
 msgid "Someone invited you."
 msgstr "有人邀请了你。"
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "有人正在观看或下载此服务器上的文件。连续 10 分钟没有人观看或下载文件后，服务器会自动重启。等待满 24 小时后，只要没有文件正在发送，服务器就会重启。现在重启会中断正在进行的观看或下载。"
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "已有账号的人可以在登录状态下打开它，并用该账号加入。"
@@ -13174,6 +13186,10 @@ msgstr "请求已过期，请重试。"
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "请求在服务器上被拒绝。"
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "重启会等到没有人观看或下载此服务器上的文件时进行。种子不会推迟重启，紧急安全修复则不会等待。"
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -14406,6 +14422,14 @@ msgstr "有可用更新：{version}"
 #: src/settings/routes.ts
 msgid "Update checks"
 msgstr "更新检查"
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "更新已就绪，即将重启"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "更新已就绪，正在等待播放结束"
 
 #: src/components/Updates.tsx
 msgid "Update to {version}"

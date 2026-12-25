@@ -215,7 +215,7 @@ pub(crate) async fn download(
             } else {
                 "application/octet-stream"
             };
-            save_as(&name, kind, file_body(file))
+            save_as(&name, kind, file_body(&s.core, file))
         }
         Err(e) => Failure::from(e).into_response(),
     }

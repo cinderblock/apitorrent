@@ -497,6 +497,7 @@ fn passed_on(passing: Passing, slot: Slot) -> Body {
         (passing, slot),
         |(mut p, slot)| async move {
             let next = p.chunk().await.map_err(io::Error::other)?;
+            slot.sent();
             Ok::<_, io::Error>(next.map(|bytes| (bytes, (p, slot))))
         },
     ))

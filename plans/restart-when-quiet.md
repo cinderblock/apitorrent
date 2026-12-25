@@ -23,18 +23,19 @@ Not wanted: a restart without any gap (two versions side by side on one database
 - **A person who installs from the page waits too.** When it's quiet already, the restart follows at once. Otherwise **Restart now** is beside the message.
 - **Urgent:** the signed manifest has `urgent: true` when `release/notes/<tag>.urgent` exists in the tag. Such an update restarts at once, wherever it installs. Only a signed manifest can say so.
 - **How a script asks:** `apitorrentd ready-to-restart` (exit code 0: now is fine; 3: not yet; 1: can't tell, which is never "quiet"). It asks the running server at `GET /health/restart`, which answers only to a key that the server writes to its data directory at each start, readable by its own user. A check for loopback wouldn't do: behind a reverse proxy on the same machine, every request comes from there. The answer has no names, only whether something is being sent.
-- **The deploy to the seedbox** asks before it stops the server, and again right before the stop. When it's not quiet, it changes nothing and says so, and a later run of the pipeline tries again with the build it kept. Nothing waits on the runner, nothing new runs on the seedbox, and the backup, health check, and rollback stay as they are. The pipeline passes on how long the deploy has waited, so the 24 hours hold there too.
+- **The deploy to the seedbox** asks before it stops the server, and again right before the stop. When it's not quiet, it changes nothing and says so, and a later run of the pipeline tries again with the build it kept. Nothing waits on the build host, nothing new runs on the seedbox, and the backup, health check, and rollback stay as they are. The pipeline passes on how long the deploy has waited, so the 24 hours hold there too.
 - **A server from before this** can't answer. The script then refuses and says so. The first deploy is started by a person, with the option that skips the wait, when nobody is watching. The same option is for an urgent fix.
+- **Texts:** reviewed by Gemini 4 Neon. Taken: the note says whether someone is watching right now, what the 24 hours mean, that torrents don't count, and that urgent fixes don't wait. Not taken: "Restart anyway" for the button while someone is watching. The user named it **Restart now**, and the note above it says whom it interrupts.
 - **The desktop app** doesn't wait: it installs only when the person at that computer clicks.
 
 ## Steps
 
-- [ ] `InUse` in the core, held by every slot and by the other downloads
-- [ ] The updater waits: `waiting` phase, `POST /system/update/restart`, `urgent` in the manifest
-- [ ] `GET /health/restart` and `apitorrentd ready-to-restart`
-- [ ] The page: the message, **Restart now**, all eight languages, Gemini's review
-- [ ] Docs: README, `docs/architecture.md`, `docs/features.json`, `release/README.md`, OpenAPI, generated types
-- [ ] Tried with a throwaway server
+- [x] `InUse` in the core, held by every slot and by the other downloads
+- [x] The updater waits: `waiting` phase, `POST /system/update/restart`, `urgent` in the manifest
+- [x] `GET /health/restart` and `apitorrentd ready-to-restart`
+- [x] The page: the message, **Restart now**, all eight languages, Gemini's review
+- [x] Docs: README, `docs/architecture.md`, `docs/features.json`, `release/README.md`, OpenAPI, generated types
+- [x] Tried with a throwaway server: the exit codes, the key, and a stop
 - [ ] The deploy script (not in this repository)
 
 ## Findings
@@ -43,6 +44,8 @@ Not wanted: a restart without any gap (two versions side by side on one database
 - `restart_if_installed` started the new version after any clean stop once one was installed. With a wait of hours in between, Ctrl-C would have started the server again, and under systemd a stop would have ended with exit code 75. It now starts the new version only when the update ended the server.
 - A check while an install waits set the phase back to `idle`.
 - On Windows, the program that runs is moved aside to `.old` at the first install, so a second one couldn't remove that file. The program in its place isn't running, and is replaced directly.
+- A clean shutdown waited for every open connection without a limit, so with a film playing **Restart now** would have hung, and a stop took until systemd killed the server. Open requests now get 5 seconds, then they are closed.
+- `apitorrentd` on its own didn't compile (`Response::json` needs a feature of reqwest that only other crates turn on), while clippy and tests of all crates did. Releases build it on its own.
 
 ## Things not to do
 

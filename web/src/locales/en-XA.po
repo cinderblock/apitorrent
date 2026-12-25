@@ -8779,6 +8779,10 @@ msgstr ""
 msgid "Nobody is banned."
 msgstr ""
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr ""
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr ""
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr ""
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr ""
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr ""
 
@@ -12211,6 +12219,10 @@ msgstr ""
 msgid "Someone invited you."
 msgstr ""
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr ""
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr ""
@@ -13173,6 +13185,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
 msgstr ""
 
 #: src/settings/RestoreBackup.tsx
@@ -14405,6 +14421,14 @@ msgstr ""
 
 #: src/settings/routes.ts
 msgid "Update checks"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
 msgstr ""
 
 #: src/components/Updates.tsx

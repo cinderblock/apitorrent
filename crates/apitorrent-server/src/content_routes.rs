@@ -25,6 +25,7 @@ use tokio::sync::watch;
 
 use apitorrent_auth::{Auth, Principal};
 use apitorrent_core::content::{CantRead, ContentError, Open};
+use apitorrent_core::in_use::{InUse, Use};
 use apitorrent_core::inside::Which;
 use apitorrent_core::media::Cached;
 use apitorrent_core::media::View;
@@ -56,14 +57,9 @@ const MOST_EACH: usize = 16;
 #[derive(Debug, Clone)]
 pub(crate) struct Slots {
     now: Arc<Mutex<HashMap<String, usize>>>,
+    in_use: InUse,
     most: usize,
     most_each: usize,
-}
-
-impl Default for Slots {
-    fn default() -> Self {
-        Self::new(MOST, MOST_EACH)
-    }
 }
 
 /// Held as long as an answer goes out.
@@ -71,13 +67,27 @@ impl Default for Slots {
 pub(crate) struct Slot {
     all: Slots,
     who: String,
+    held: Use,
+}
+
+impl Slot {
+    /// More of the answer went out.
+    pub(crate) fn sent(&self) {
+        self.held.sent();
+    }
 }
 
 impl Slots {
+    /// Those for people who use the API or the web UI.
+    pub(crate) fn for_people(in_use: &InUse) -> Self {
+        Self::new(in_use, MOST, MOST_EACH)
+    }
+
     /// `most` at once, and `most_each` for each who gets them.
-    pub(crate) fn new(most: usize, most_each: usize) -> Self {
+    pub(crate) fn new(in_use: &InUse, most: usize, most_each: usize) -> Self {
         Self {
             now: Arc::default(),
+            in_use: in_use.clone(),
             most,
             most_each,
         }
@@ -111,6 +121,7 @@ impl Slots {
         Some(Slot {
             all: self.clone(),
             who: who.to_owned(),
+            held: self.in_use.start(),
         })
     }
 }
@@ -533,7 +544,7 @@ impl Outgoing<'_> {
                 part,
                 first,
                 access: self.access,
-                _slot: slot,
+                slot,
             }
             .into_body()
         };
@@ -589,7 +600,7 @@ struct Sending {
     part: Range<u64>,
     first: Option<Bytes>,
     access: Access,
-    _slot: Slot,
+    slot: Slot,
 }
 
 impl Sending {
@@ -620,6 +631,7 @@ impl Sending {
                 .map_err(io::Error::other)?
         };
         self.part.start += bytes.len() as u64;
+        self.slot.sent();
         Ok(Some(bytes))
     }
 }
@@ -925,7 +937,8 @@ mod tests {
 
     #[test]
     fn slots_run_out_and_come_back() {
-        let slots = Slots::default();
+        let in_use = InUse::default();
+        let slots = Slots::for_people(&in_use);
         let mut one: Vec<_> = (0..MOST_EACH).map(|_| slots.take("a").unwrap()).collect();
         assert!(slots.take("a").is_none());
         assert_eq!(slots.holders(), 1);
@@ -935,8 +948,10 @@ mod tests {
         assert!(slots.take("c").is_none());
         one.pop();
         assert!(slots.take("c").is_some());
+        assert!(in_use.is_open());
         drop((one, others));
         assert_eq!(slots.holders(), 0);
+        assert!(!in_use.is_open());
     }
 
     #[test]

@@ -8779,6 +8779,10 @@ msgstr "Нет пользователей для добавления"
 msgid "Nobody is banned."
 msgstr "Никто не заблокирован."
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "Сейчас никто не смотрит и не скачивает файлы с этого сервера. Если так и останется, сервер автоматически перезапустится в течение 10 минут."
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "Узлы"
@@ -10890,6 +10894,10 @@ msgid "Restart"
 msgstr "Перезапустить"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "Перезапустить сейчас"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "Перезапуск…"
 
@@ -12211,6 +12219,10 @@ msgstr "Некоторые роутеры не справляются, когд�
 msgid "Someone invited you."
 msgstr "Вас пригласили."
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "Кто-то смотрит или скачивает файл с этого сервера. Сервер перезапустится автоматически, когда в течение 10 минут никто не будет смотреть или скачивать с него файлы. После 24 часов ожидания он перезапустится, как только файлы перестанут отправляться. Перезапуск сейчас прервёт просмотр и скачивание."
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "Тот, у кого уже есть учётная запись, может открыть ссылку после входа и присоединиться с этой учётной записью."
@@ -13174,6 +13186,10 @@ msgstr "Срок действия запроса истёк. Попробуйт�
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "Запрос отклонён на сервере."
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "Перезапуск ждёт, пока никто не будет смотреть или скачивать файлы с этого сервера. Торренты его не задерживают, а срочные исправления безопасности не ждут."
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -14406,6 +14422,14 @@ msgstr "Доступно обновление: {version}"
 #: src/settings/routes.ts
 msgid "Update checks"
 msgstr "Проверка обновлений"
+
+#: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "Обновление готово, скоро перезапуск"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "Обновление готово, ожидается конец воспроизведения"
 
 #: src/components/Updates.tsx
 msgid "Update to {version}"

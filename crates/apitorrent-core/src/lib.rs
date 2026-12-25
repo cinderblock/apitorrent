@@ -31,6 +31,7 @@ mod from_url;
 mod i2p;
 mod identity_removed;
 pub mod import;
+pub mod in_use;
 pub mod inside;
 mod jobs;
 mod journal;
@@ -631,6 +632,9 @@ struct Inner {
     media: media::MediaState,
     /// See `inside`.
     insides: inside::Insides,
+    /// See `in_use`.
+    in_use: in_use::InUse,
+    local_key: in_use::LocalKey,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
@@ -793,6 +797,8 @@ impl Core {
                 unpacks: unpack::Unpacks::default(),
                 media: media::MediaState::default(),
                 insides: inside::Insides::default(),
+                in_use: in_use::InUse::default(),
+                local_key: in_use::LocalKey::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
                 downloads: downloads::Downloads::default(),

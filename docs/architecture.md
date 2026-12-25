@@ -2791,9 +2791,22 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   a download whose size and SHA-256 match. Everything comes from the signed manifest, not
   the release's metadata. The download lands next to the executable and is renamed over
   it (Unix: atomic; Windows: the running exe is renamed to `<exe>.old` first and removed
-  on the next start). Then the daemon shuts down cleanly and restarts: under systemd
-  (`INVOCATION_ID` set) it exits with code 75 for `Restart=on-failure` to start the new
-  binary; otherwise it re-executes itself with the same arguments.
+  on the next start). Then the daemon waits for a quiet moment, shuts down cleanly and restarts:
+  under systemd (`INVOCATION_ID` set) it exits with code 75 for `Restart=on-failure` to start the
+  new binary; otherwise it re-executes itself with the same arguments. If it is stopped for
+  another reason while it waits, it stays stopped, and the next start is the new version.
+- **The quiet moment** (`InUse` in `apitorrent-core`, `in_use.rs`; plan: `plans/restart-when-quiet.md`):
+  whatever sends a file to a person holds a `Use` while it does: every download slot (torrents' files, zips,
+  shared media, and what TVs play), and downloads of backups and `.torrent` files. BitTorrent peers and the
+  read-only folder don't count. It is quiet 10 minutes after the last one ended, or after the start. An open connection that
+  sends nothing, such as a paused film, holds the restart too. After 24 hours, any moment will do when nothing
+  was sent in the last 10 minutes by a connection that is still open. `UpdateStatus.waiting` says that a restart waits, and
+  `POST /api/v1/system/update/restart` (audited) doesn't wait. Neither does a manifest with `urgent: true`, which the
+  release workflow writes when the tag has `release/notes/<tag>.urgent`.
+- **Scripts** that replace the program ask with `apitorrentd ready-to-restart` (exit code 0: ready, 3: not yet, 1: can't
+  tell). It calls `GET /health/restart`, which answers only to the key in `<data dir>/local-key`. The daemon writes a new one at
+  each start, readable by its own user. A check for loopback wouldn't do, because a reverse proxy's requests come from there too.
+- **Any shutdown** gives open requests 5 seconds to finish, then closes them, so a film that plays can't hold it up.
 - **The desktop app** uses `tauri-plugin-updater` with the same key, checks daily, and
   installs when the user clicks. Local mode runs the core inside the app's process, so
   the app update is its daemon update; the in-process server has no update endpoints.

@@ -3257,6 +3257,10 @@ msgstr "ninguna carpeta superior está en su unidad"
 msgid "no host"
 msgstr "falta el host"
 
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "ninguna actualización instalada está a la espera de un reinicio"
+
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
 msgstr "sin límite"
