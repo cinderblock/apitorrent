@@ -18,6 +18,13 @@ const CHECK_EVERY: Duration = Duration::from_mins(1);
 /// How far the spare memory may grow past what the last trim couldn't return.
 const SLACK: u64 = 32 * 1024 * 1024;
 
+/// How far it may stay past that while nothing changes: what starting up, or a download that
+/// ended, left behind.
+const QUIET_SLACK: u64 = 4 * 1024 * 1024;
+
+/// Spare memory that changed by less than this since the last look is quiet.
+const QUIET: u64 = 1024 * 1024;
+
 /// How many pools the threads share. Four left as little behind after a trim as two did, and
 /// transfers over loopback were as fast as with glibc's own limit (eight per core).
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -37,20 +44,27 @@ pub fn limit_pools() {
 ///
 /// Spare memory is counted as private memory that isn't in Rust's live allocations, so it
 /// includes what no trim can return: V8's and SQLite's memory and the threads' stacks. That
-/// part becomes the floor, and only growth past it counts.
+/// part becomes the floor, and only growth past it counts. A busy server uses its spare memory
+/// again and again, so it may keep more of it than a quiet one.
 #[derive(Debug, Default)]
 struct Trimmer {
     floor: u64,
+    last: Option<u64>,
 }
 
 impl Trimmer {
     fn is_due(&mut self, spare: u64) -> bool {
         self.floor = self.floor.min(spare);
-        spare - self.floor >= SLACK
+        let quiet = self
+            .last
+            .replace(spare)
+            .is_some_and(|last| last.abs_diff(spare) < QUIET);
+        spare - self.floor >= if quiet { QUIET_SLACK } else { SLACK }
     }
 
     fn trimmed(&mut self, spare: u64) {
         self.floor = spare;
+        self.last = Some(spare);
     }
 }
 
@@ -137,6 +151,23 @@ mod tests {
         assert!(!t.is_due(31 * MIB));
         // Below the slack nothing was trimmed, so 31 MiB is still spare, not the floor.
         assert!(t.is_due(32 * MIB));
+    }
+
+    #[test]
+    fn a_quiet_server_keeps_less() {
+        let mut t = Trimmer::default();
+        // Just started.
+        assert!(!t.is_due(14 * MIB));
+        assert!(t.is_due(14 * MIB));
+        t.trimmed(5 * MIB);
+        assert!(!t.is_due(5 * MIB));
+        // A download, then nothing.
+        assert!(!t.is_due(25 * MIB));
+        assert!(!t.is_due(18 * MIB));
+        assert!(t.is_due(18 * MIB));
+        t.trimmed(8 * MIB);
+        assert!(!t.is_due(11 * MIB));
+        assert!(!t.is_due(11 * MIB), "not worth it");
     }
 
     #[test]
