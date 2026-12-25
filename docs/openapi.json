@@ -8034,7 +8034,7 @@
         "description": "A folder of shared media, or a file in one.",
         "properties": {
           "addedAt": {
-            "description": "When its torrent was added.",
+            "description": "When its torrent was added, or the file in a shared folder last changed. In ms since the\nUnix epoch.",
             "format": "int64",
             "type": [
               "integer",
@@ -8094,6 +8094,56 @@
           "id",
           "title",
           "kind"
+        ],
+        "type": "object"
+      },
+      "MediaFolder": {
+        "description": "A folder on this server whose films, music, and pictures are shared, with all that is in it.\nIt is only read. A file in it that belongs to a torrent here is left out: it is shared if its\ntorrent is. Links in it aren't followed.",
+        "properties": {
+          "path": {
+            "description": "Its full path.",
+            "type": "string"
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64",
+            "description": "The space it is shared from: a token for playing media sees what its space shares."
+          }
+        },
+        "required": [
+          "path",
+          "space"
+        ],
+        "type": "object"
+      },
+      "MediaFolderStatus": {
+        "description": "What was found in a shared folder.",
+        "properties": {
+          "files": {
+            "description": "How many films, songs, and pictures are in it, also those of torrents; null while it is\nlooked through for the first time.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path"
         ],
         "type": "object"
       },
@@ -8181,6 +8231,14 @@
             },
             "description": "Copies of what TVs play from other servers."
           },
+          "folders": {
+            "default": [],
+            "description": "Folders on this server whose media is shared too, for files that belong to no torrent.",
+            "items": {
+              "$ref": "#/components/schemas/MediaFolder"
+            },
+            "type": "array"
+          },
           "shared": {
             "default": [],
             "description": "What TVs see, and what a token for playing media can read. Empty: nothing.",
@@ -8227,6 +8285,13 @@
           "cache": {
             "$ref": "#/components/schemas/MediaCacheStatus"
           },
+          "folders": {
+            "description": "The shared folders, in the order of the setting.",
+            "items": {
+              "$ref": "#/components/schemas/MediaFolderStatus"
+            },
+            "type": "array"
+          },
           "servers": {
             "items": {
               "$ref": "#/components/schemas/MediaServer"
@@ -8240,7 +8305,8 @@
         "required": [
           "tvs",
           "servers",
-          "cache"
+          "cache",
+          "folders"
         ],
         "type": "object"
       },
