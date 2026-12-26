@@ -11,7 +11,7 @@ The user, 2026-12-25: yes to publishing 0.6.2 and to putting it on the server at
 
 - [x] Version 0.6.2 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.2.md`
-- [ ] Gemini's review of the notes
+- [x] Gemini's review of the notes. The tag has the notes from before it; the release gets those on `master`
 - [x] DLNA on several networks is on `master` (`70fb3727`)
 - [ ] CI green on the tag
 - [ ] `release.yml` made the draft, and `smoke.yml` passed on it
