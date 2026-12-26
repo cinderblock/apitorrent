@@ -25,9 +25,10 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 ## Steps
 
 1. [ ] Baseline of current master: S2 and S1 over uTP, time, CPU (ours and the kernel's), and memory.
-2. [ ] The uTP driver reads its socket itself: no allocation, channel, or second task per packet. Written, and the crate's tests pass. Next: compare with the baseline (`cpu-base` and `cpu-direct`), then commit or drop.
-3. [ ] A profile, then the largest item in our own code, over uTP and over TCP.
-4. [ ] Before and after with S2, S1, S4 (seeding), and the lossy link (S7), together with the acknowledgement change once that is merged.
+2. [x] The uTP driver reads its socket itself: no allocation, channel, or second task per packet. Alone it saves nothing with four seeders (see Findings), so it stays only as the base of step 4.
+3. [x] A profile over uTP and over TCP. The largest cost is not our code but waking up for every packet.
+4. [ ] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`). TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. Written, and both crates' tests pass. Next: measure (`cpu-gather` against `cpu-base`), then commit or drop, each on its own.
+5. [ ] Before and after with S2, S1, S4 (seeding), and the lossy link (S7), together with the acknowledgement change once that is merged.
 
 ## Findings
 
@@ -38,6 +39,14 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 
 - From adaptive-transport.md (2026-12-24, S1 with qBittorrent seeding, per GiB): uTP 9.7 s of CPU, 3.8 of it in our code; TCP 5.2 s, 1.8 of it ours. So our own code spends 2 s more per GiB over uTP. System calls for packets are at most 28% of the total.
 - Risk of step 2: when the driver is busy, packets wait in the socket's buffer instead of our queue of 4,096. The system may cap that buffer well below the 4 MiB we ask for (Linux allows about 208 KiB by default), so watch for retransmissions, above all while seeding.
+
+Measured on 2026-12-25 (unpinned, 4 CPUs, 1 Gbit/s; not comparable with the published tables):
+
+- Step 2 alone. S2, three clean runs each: 43.4 s and 12.8 s of CPU per GiB, against 43.4 s and 12.7 s for master. S1: about 9.5 s against 10.4 s, but every run was flagged (qBittorrent, the seeder, was near its own limit) and master's ran on a busier host.
+- Profile of an S1 download, uTP: about 69% of samples in the kernel, 21% in our binary, 10% in libc. SHA-1 is 4.4%, the largest item of ours. Per second: 64,000 `recvfrom` (11,000 of them found nothing), 20,000 `epoll_wait`, 13,000 `sendto`. So a thread wakes for every two or three datagrams.
+- The same over TCP: 78% in the kernel. 60,000 `epoll_wait` and 55,000 `recvfrom` a second: one wake-up for nearly every packet.
+- Not reading for a while isn't enough: Linux wakes whoever watches a socket for each datagram, read or not (edge-triggered epoll). In a small test with 2,000 datagrams: 1,987 wake-ups while resting with the socket still watched, 308 when it was only watched between rests.
+- The benchmark's virtual network has GRO off, so packets come singly. A real network card merges many TCP packets first, so expect a smaller gain there.
 
 ## Open questions
 
