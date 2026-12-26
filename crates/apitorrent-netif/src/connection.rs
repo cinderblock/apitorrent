@@ -16,6 +16,7 @@ use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::oneshot;
 
 use crate::Net;
+use crate::gather::Gather;
 
 /// How long the other side has to close too, and a connection nobody waits for any more to
 /// open, so that it can be closed.
@@ -51,6 +52,7 @@ pub struct Connection {
     stream: Option<TcpStream>,
     /// The network it lives on and its generation; `None` when unbound.
     net: Option<(Net, u64)>,
+    gather: Gather,
 }
 
 impl Connection {
@@ -63,6 +65,7 @@ impl Connection {
         Self {
             stream: Some(stream),
             net,
+            gather: Gather::default(),
         }
     }
 
@@ -97,6 +100,7 @@ impl Connection {
         Self {
             stream: Some(stream),
             net: None,
+            gather: Gather::default(),
         }
     }
 
@@ -178,7 +182,18 @@ impl AsyncRead for Connection {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        self.stream().poll_read(cx, buf)
+        let before = buf.filled().len();
+        loop {
+            let read = self.stream().poll_read(cx, buf);
+            let Self { stream, gather, .. } = &mut *self;
+            let stream = stream.as_ref().expect("only dropping takes it");
+            if read.is_ready() {
+                gather.read(stream, buf.filled().len() - before);
+            } else if gather.poll_give_up(stream, cx) {
+                continue;
+            }
+            return read;
+        }
     }
 }
 

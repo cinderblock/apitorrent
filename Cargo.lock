@@ -656,6 +656,7 @@ version = "0.6.2"
 dependencies = [
  "apitorrent-text",
  "hickory-resolver",
+ "libc",
  "netdev",
  "socket2",
  "tokio",
