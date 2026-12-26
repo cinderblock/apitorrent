@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{oneshot, watch};
 
 use apitorrent_auth::ClientMeta;
@@ -98,7 +98,15 @@ struct Player(TcpStream);
 
 impl Player {
     async fn start(tv: &Tv, path: &str, from: usize) -> Self {
-        let mut c = TcpStream::connect(tv.at).await.unwrap();
+        // Left alone, Linux may hold 32 MB for a player that doesn't read. The rest of a film
+        // fits in that, and then the server is done sending it.
+        let socket = if tv.at.is_ipv4() {
+            TcpSocket::new_v4().unwrap()
+        } else {
+            TcpSocket::new_v6().unwrap()
+        };
+        socket.set_recv_buffer_size(256 * 1024).unwrap();
+        let mut c = socket.connect(tv.at).await.unwrap();
         let ask = format!(
             "GET {path} HTTP/1.1\r\nHost: {}\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n",
             tv.at
