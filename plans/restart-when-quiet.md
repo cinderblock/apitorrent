@@ -37,7 +37,7 @@ Not wanted: a restart without any gap (two versions side by side on one database
 - [x] Docs: README, `docs/architecture.md`, `docs/features.json`, `release/README.md`, OpenAPI, generated types
 - [x] Tried with a throwaway server: the exit codes, the key, and a stop
 - [x] The deploy script is written, and tried with stand-ins (not in this repository)
-- [ ] The deploy script is installed on the seedbox: waits for a yes from the user
+- [ ] The deploy script is installed on the seedbox. The user said yes (2026-12-25), for the moment the new deploy pipeline goes live, not before: the current pipeline can't use it, and every deploy would be refused. The seedbox already runs a version that can answer, so the first deploy needs no skip.
 
 ## Findings
 
