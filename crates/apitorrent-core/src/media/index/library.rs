@@ -227,9 +227,13 @@ impl Builder {
         let largest = videos.iter().map(size).max().unwrap_or(0);
         videos.retain(|v| {
             let small = |part: u64| size(v) < largest / part;
-            let within = |name: &str| v.folders.iter().any(|f| f.eq_ignore_ascii_case(name));
-            let sample = || within("sample") || plain(&v.stem).split(' ').any(|w| w == "sample");
-            !((small(10) && sample()) || (small(2) && within("BDMV")))
+            let sample = |name: &String| {
+                let name = plain(name);
+                name.split(' ').any(|w| matches!(w, "sample" | "samples"))
+            };
+            let sample = || sample(&v.stem) || v.folders.iter().any(sample);
+            let disc = || v.folders.iter().any(|f| f.eq_ignore_ascii_case("BDMV"));
+            !((small(10) && sample()) || (small(2) && disc()))
         });
         let Some(first) = videos.first() else {
             return;

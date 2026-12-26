@@ -1166,9 +1166,13 @@ mod tests {
 
     #[test]
     fn what_is_not_worth_watching_is_only_in_the_share() {
-        let film = ["A/alps.mkv", "A/Sample/alps-sample.mkv"];
+        let film = [
+            "A/alps.mkv",
+            "A/Sample/alps-sample.mkv",
+            "A/!sample/alps.mkv",
+        ];
         let mut film = torrent(0, "a", "Alps.2020.1080p", &film);
-        film.files[1].length = 1;
+        (film.files[1].length, film.files[2].length) = (1, 1);
         let disc = ["BDMV/STREAM/1.m2ts", "BDMV/STREAM/2.m2ts"];
         let mut disc = torrent(0, "b", "Sea 2020 BluRay", &disc);
         disc.files[0].length = 1;
