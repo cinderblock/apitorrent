@@ -116,6 +116,8 @@ pub(crate) fn keep_unsaid(new: &mut Settings, now: &Settings) {
     new.proxy.password_set = false;
     password(&mut new.backup.passphrase, now.backup.passphrase.as_ref());
     new.backup.passphrase_set = false;
+    password(&mut new.media.covers.token, now.media.covers.token.as_ref());
+    new.media.covers.token_set = false;
     if new.proxy.way.is_none() {
         new.proxy.way.clone_from(&now.proxy.way);
     }
@@ -922,6 +924,22 @@ mod tests {
         );
         s.proxy.password = Some(String::new());
         assert!(!s.redacted().proxy.password_set);
+    }
+
+    #[test]
+    fn the_token_for_covers() {
+        let mut now = defaults(&SessionConfig::default());
+        now.media.covers.token = Some("hush".into());
+        let shown = now.clone().redacted();
+        assert!(shown.media.covers.token_set);
+        assert!(!serde_json::to_string(&shown).unwrap().contains("hush"));
+        let mut new = shown.clone();
+        keep_unsaid(&mut new, &now);
+        assert_eq!(new.media, now.media);
+        let mut new = shown;
+        new.media.covers.token = Some(String::new());
+        keep_unsaid(&mut new, &now);
+        assert_eq!(new.media.covers.token, None);
     }
 
     fn item(id: &str, position: u32, finished: bool) -> QueueItem {

@@ -16,7 +16,7 @@ use apitorrent_core::Core;
 use apitorrent_core::media::{MOST_ENTRIES, MediaError, Passing, ROOT, View};
 use apitorrent_dlna::criteria::CAPABILITIES;
 use apitorrent_dlna::description::{self, path};
-use apitorrent_dlna::didl::{self, Filter, Object, Subtitle, What};
+use apitorrent_dlna::didl::{self, Cover, Filter, Object, Subtitle, What};
 use apitorrent_dlna::media::{self, Type, media_type};
 use apitorrent_dlna::soap::{self, Action, Fault};
 use apitorrent_dlna::{CONNECTION_MANAGER, CONTENT_DIRECTORY, SERVER};
@@ -32,6 +32,9 @@ const LONGEST_REQUEST: usize = 64 * 1024;
 /// How long a file waits for another to end when a TV has too many: it opens a new connection
 /// before it closes the last.
 const WAIT_FOR_A_SLOT: Duration = Duration::from_secs(3);
+/// The sizes of covers, in their addresses.
+const LARGE: &str = "large";
+const SMALL: &str = "small";
 
 #[derive(Debug, Clone)]
 pub(super) struct Tv {
@@ -64,6 +67,7 @@ pub(super) fn router(tv: Tv) -> Router {
         .route(path::CONNECTION_MANAGER_EVENTS, any(connection_events))
         // The name is for players that go by the ending.
         .route("/media/{id}/{name}", get(file))
+        .route("/cover/{size}/{id}/{name}", get(cover))
         .layer(DefaultBodyLimit::max(LONGEST_REQUEST))
         .layer(middleware::from_fn_with_state(tv.clone(), guard))
         .with_state(tv)
@@ -225,6 +229,7 @@ impl Tv {
                         id: ROOT.to_owned(),
                         parent: "-1".to_owned(),
                         title: self.place.name.clone(),
+                        cover: None,
                         what: What::Folder {
                             children: Some(top.map_err(|e| fault(&e))?.total),
                         },
@@ -281,6 +286,14 @@ impl Tv {
 
     /// An entry of the shared media as players see it; `None` for what they can't play.
     fn object(&self, e: MediaEntry) -> Option<Object> {
+        let cover = e.cover.map(|c| {
+            // Its name is in the address, so that a player that keeps pictures sees a new one.
+            let url = |size| format!("http://{}/cover/{size}/{}/{}", self.on, e.id, c.name);
+            Cover {
+                url: url(LARGE),
+                small: c.small.then(|| url(SMALL)),
+            }
+        });
         let what = if e.kind == MediaKind::Folder {
             What::Folder {
                 children: e.entries,
@@ -309,6 +322,7 @@ impl Tv {
             id: e.id,
             parent: e.parent.unwrap_or_else(|| ROOT.to_owned()),
             title: e.title,
+            cover,
             what,
         })
     }
@@ -327,6 +341,36 @@ fn part(a: &Action) -> Result<(usize, usize), Fault> {
         n => n.min(MOST_ENTRIES),
     };
     Ok((from, most))
+}
+
+/// The cover of a folder or a file.
+async fn cover(
+    State(tv): State<Tv>,
+    Path((size, id, name)): Path<(String, String, String)>,
+) -> Response {
+    let small = match &*size {
+        LARGE => false,
+        SMALL => true,
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let cover = match tv.core.tv_cover(&id, &name, small).await {
+        Ok(c) => c,
+        Err(e) => return unavailable(&e),
+    };
+    let kind = media::Kind::Image;
+    let headers = [
+        (header::CONTENT_TYPE, cover.mime),
+        (header::CACHE_CONTROL, "max-age=86400"),
+        (
+            HeaderName::from_static("contentfeatures.dlna.org"),
+            kind.features(),
+        ),
+        (
+            HeaderName::from_static("transfermode.dlna.org"),
+            kind.transfer_mode(),
+        ),
+    ];
+    (headers, cover.bytes).into_response()
 }
 
 /// A file, or a part of it.

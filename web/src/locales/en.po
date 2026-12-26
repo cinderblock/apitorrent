@@ -2975,6 +2975,10 @@ msgstr "anything"
 msgid "Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links."
 msgstr "Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links."
 
+#: src/settings/MediaCovers.tsx
+msgid "API Read Access Token"
+msgstr "API Read Access Token"
+
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
 #: src/settings/MediaCards.tsx
@@ -3016,6 +3020,10 @@ msgstr "apitorrent isn't allowed to mount folders. Systemd services and containe
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "apitorrent keeps trying. <0>How to set it up</0>"
 msgstr "apitorrent keeps trying. <0>How to set it up</0>"
+
+#: src/settings/MediaCovers.tsx
+msgid "apitorrent sends the titles, years, and season numbers from the names of your shared films and shows to The Movie Database (TMDB). Media from other servers uses their covers, so turn this on where the files are."
+msgstr "apitorrent sends the titles, years, and season numbers from the names of your shared films and shows to The Movie Database (TMDB). Media from other servers uses their covers, so turn this on where the files are."
 
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
@@ -3522,6 +3530,10 @@ msgstr "Can't come over"
 #: src/settings/routes.ts
 msgid "Can't connect"
 msgstr "Can't connect"
+
+#: src/settings/media.ts
+msgid "Can't look for covers: {problem}"
+msgstr "Can't look for covers: {problem}"
 
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
@@ -4541,6 +4553,10 @@ msgstr "Countries can't be shown: {error}"
 #: src/components/DetailPane.tsx
 msgid "Country"
 msgstr "Country"
+
+#: src/settings/MediaCovers.tsx
+msgid "Covers"
+msgstr "Covers"
 
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -6178,6 +6194,10 @@ msgstr "Forward ports with NAT-PMP"
 msgid "Forward ports with UPnP"
 msgstr "Forward ports with UPnP"
 
+#: src/settings/media.ts
+msgid "Found covers for {found} of {titles} films and shows."
+msgstr "Found covers for {found} of {titles} films and shows."
+
 #: src/components/OtherMachine.tsx
 msgid "Found on {machine}:"
 msgstr "Found on {machine}:"
@@ -6201,6 +6221,10 @@ msgstr "free space"
 #: src/settings/ServerSections.tsx
 msgid "Free space"
 msgstr "Free space"
+
+#: src/settings/MediaCovers.tsx
+msgid "Free with a TMDB account. Copy the long token, not the API key, from <0>your TMDB settings</0>."
+msgstr "Free with a TMDB account. Copy the long token, not the API key, from <0>your TMDB settings</0>."
 
 #: src/components/library.ts
 msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
@@ -6296,6 +6320,10 @@ msgstr "Get a link to its contents…"
 #: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
 msgstr "Get a link…"
+
+#: src/settings/MediaCovers.tsx
+msgid "Get covers from TMDB"
+msgstr "Get covers from TMDB"
 
 #: src/components/Jobs.tsx
 msgid "Get the .torrent or magnet link"
@@ -7078,7 +7106,7 @@ msgstr "keep"
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Keep"
@@ -7444,7 +7472,7 @@ msgstr "Leave blank to use the saved passphrase"
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "Leave empty for the label's folder, or the space's default folder."
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Leave empty to keep it"
 msgstr "Leave empty to keep it"
 
@@ -7787,6 +7815,10 @@ msgstr "Looking at the torrents…"
 #: src/components/library.ts
 msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
 msgstr "Looking for changes… {files, plural, one {# file} other {# files}} so far."
+
+#: src/settings/media.ts
+msgid "Looking for covers… Found {found} of {titles} so far."
+msgstr "Looking for covers… Found {found} of {titles} so far."
 
 #: src/components/library.ts
 msgid "Looking for files…"
@@ -8582,6 +8614,10 @@ msgid "No files."
 msgstr "No files."
 
 #: src/settings/media.ts
+msgid "No films or shows to look up yet."
+msgstr "No films or shows to look up yet."
+
+#: src/settings/media.ts
 msgid "No films, music, or pictures found"
 msgstr "No films, music, or pictures found"
 
@@ -8878,7 +8914,7 @@ msgstr "Nodes"
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "none"
 msgstr "none"
@@ -10169,6 +10205,10 @@ msgstr "Position {number}"
 msgid "Position {number}, force started: it ignores the queue's limits"
 msgstr "Position {number}, force started: it ignores the queue's limits"
 
+#: src/settings/MediaCovers.tsx
+msgid "Posters for films, shows, and seasons, and pictures for episodes, on TVs and players that support them. apitorrent always uses pictures next to your files, such as poster.jpg and cover.jpg."
+msgstr "Posters for films, shows, and seasons, and pictures for episodes, on TVs and players that support them. apitorrent always uses pictures next to your files, such as poster.jpg and cover.jpg."
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Press {saveLabel} to keep it."
 msgstr "Press {saveLabel} to keep it."
@@ -10624,7 +10664,7 @@ msgstr "remote control"
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
@@ -11401,7 +11441,7 @@ msgstr "Save your changes first, so that the backup uses the new encryption sett
 msgid "Save your changes?"
 msgstr "Save your changes?"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "saved"
 msgstr "saved"
 
@@ -12663,7 +12703,7 @@ msgstr "Storage roots: folders it may save into, one per line (none: anywhere)"
 msgid "store its own data"
 msgstr "store its own data"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Stored, never shown ({state})"
 msgstr "Stored, never shown ({state})"
 
@@ -15341,12 +15381,12 @@ msgstr "will be cleared"
 msgid "Will be deleted for good after {expiresAt}."
 msgstr "Will be deleted for good after {expiresAt}."
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be removed"
 msgstr "will be removed"
 
 #: src/plugins/SchemaForm.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be replaced"
 msgstr "will be replaced"
 

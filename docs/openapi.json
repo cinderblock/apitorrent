@@ -8030,6 +8030,86 @@
         ],
         "type": "object"
       },
+      "MediaCover": {
+        "description": "The picture of an entry in the shared media: `GET /media/shared/{id}/cover`.",
+        "properties": {
+          "name": {
+            "description": "It names the picture and its format, such as `a1b2.jpg`. Another picture has another name.",
+            "type": "string"
+          },
+          "small": {
+            "description": "There are two sizes: at most 160 pixels wide and high with `size=small`, and at most 1024\nby 768 without it. Otherwise there is one, of any size.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "small"
+        ],
+        "type": "object"
+      },
+      "MediaCoverSettings": {
+        "description": "Covers for the shared films, shows, seasons, and episodes, from The Movie Database (TMDB).\nPictures next to the files, such as `poster.jpg`, are shown without it.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "TMDB is asked for the titles and years in the shared films' names.",
+            "type": "boolean"
+          },
+          "token": {
+            "default": null,
+            "description": "An API read access token of a TMDB account. Write-only: the API never sends it back (see\n`token_set`). A settings update without it keeps the stored one; an empty string removes\nit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokenSet": {
+            "default": false,
+            "description": "Read-only: whether a token is stored. Ignored in updates.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MediaCoverStatus": {
+        "description": "How looking for covers is going.",
+        "properties": {
+          "found": {
+            "description": "How many of them have a cover from TMDB.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "looking": {
+            "description": "Some are being looked for.",
+            "type": "boolean"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why no more can be looked for now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titles": {
+            "description": "How many shared films and shows there are to look for, each counted once.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "titles",
+          "found",
+          "looking"
+        ],
+        "type": "object"
+      },
       "MediaEntry": {
         "description": "A folder of shared media, or a file in one.",
         "properties": {
@@ -8039,6 +8119,17 @@
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaCover",
+                "description": "Its cover, or an episode's still; null when it has none."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "ending": {
@@ -8231,6 +8322,14 @@
             },
             "description": "Copies of what TVs play from other servers."
           },
+          "covers": {
+            "$ref": "#/components/schemas/MediaCoverSettings",
+            "default": {
+              "enabled": false,
+              "tokenSet": false
+            },
+            "description": "Covers for films and shows."
+          },
           "folders": {
             "default": [],
             "description": "Folders on this server whose media is shared too, for files that belong to no torrent.",
@@ -8286,6 +8385,9 @@
           "cache": {
             "$ref": "#/components/schemas/MediaCacheStatus"
           },
+          "covers": {
+            "$ref": "#/components/schemas/MediaCoverStatus"
+          },
           "folders": {
             "description": "The shared folders, in the order of the setting.",
             "items": {
@@ -8307,7 +8409,8 @@
           "tvs",
           "servers",
           "cache",
-          "folders"
+          "folders",
+          "covers"
         ],
         "type": "object"
       },
@@ -21785,6 +21888,66 @@
           }
         },
         "summary": "A file of the shared media, or a part of it.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}/cover": {
+      "get": {
+        "description": "For tokens for playing media only. The `ETag` is what the entry calls it (`cover.name`).",
+        "operationId": "getSharedMediaCover",
+        "parameters": [
+          {
+            "description": "The larger one when it is left out.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "enum": [
+                "small"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The picture."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The cover of a folder or a file of the shared media.",
         "tags": [
           "Shared media"
         ]

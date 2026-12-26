@@ -21,6 +21,26 @@ pub struct MediaSettings {
     pub tvs: TvSettings,
     /// Copies of what TVs play from other servers.
     pub cache: MediaCacheSettings,
+    /// Covers for films and shows.
+    pub covers: MediaCoverSettings,
+}
+
+/// Covers for the shared films, shows, seasons, and episodes, from The Movie Database (TMDB).
+/// Pictures next to the files, such as `poster.jpg`, are shown without it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MediaCoverSettings {
+    /// TMDB is asked for the titles and years in the shared films' names.
+    pub enabled: bool,
+    /// An API read access token of a TMDB account. Write-only: the API never sends it back (see
+    /// `token_set`). A settings update without it keeps the stored one; an empty string removes
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub token: Option<String>,
+    /// Read-only: whether a token is stored. Ignored in updates.
+    pub token_set: bool,
 }
 
 /// Copies of the films and music that TVs play from other servers. A film that starts playing
@@ -183,6 +203,22 @@ pub struct MediaStatus {
     pub cache: MediaCacheStatus,
     /// The shared folders, in the order of the setting.
     pub folders: Vec<MediaFolderStatus>,
+    pub covers: MediaCoverStatus,
+}
+
+/// How looking for covers is going.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaCoverStatus {
+    /// How many shared films and shows there are to look for, each counted once.
+    pub titles: u32,
+    /// How many of them have a cover from TMDB.
+    pub found: u32,
+    /// Some are being looked for.
+    pub looking: bool,
+    /// Why no more can be looked for now.
+    pub problem: Option<Text>,
 }
 
 /// What was found in a shared folder.
@@ -288,6 +324,21 @@ pub struct MediaEntry {
     /// Of a film.
     #[serde(default)]
     pub subtitles: Vec<MediaSubtitle>,
+    /// Its cover, or an episode's still; null when it has none.
+    #[serde(default)]
+    pub cover: Option<MediaCover>,
+}
+
+/// The picture of an entry in the shared media: `GET /media/shared/{id}/cover`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaCover {
+    /// It names the picture and its format, such as `a1b2.jpg`. Another picture has another name.
+    pub name: String,
+    /// There are two sizes: at most 160 pixels wide and high with `size=small`, and at most 1024
+    /// by 768 without it. Otherwise there is one, of any size.
+    pub small: bool,
 }
 
 /// A film's subtitles: a file of the shared media too, which no folder lists.

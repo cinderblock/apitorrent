@@ -150,8 +150,8 @@ Most of this is built.
   [a read-only folder](#a-folder-for-media-servers).
 - **On your TV.** Turn on the [media server](#on-your-tv-dlna) (DLNA), and TVs, consoles, and players on
   your network can browse and play the films, music, and pictures you share, even while they
-  download. It can also show the shared media of your other apitorrent servers, such as a seedbox. It
-  is off until you turn it on.
+  download. Films, shows, seasons, and episodes can have covers. It can also show the shared media of
+  your other apitorrent servers, such as a seedbox. It is off until you turn it on.
 - **Archives, unpacked.** If you want unpacked copies on disk, RAR, ZIP, and 7z archives can also
   unpack automatically when a torrent finishes: for every torrent, for a label group, or for one torrent. Each
   archive unpacks into a new folder, next to it or inside a folder you choose. The archives stay,
@@ -1402,8 +1402,7 @@ It is off until a server admin turns it on in Settings → Media:
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
 At the top, **Movies** lists films by title and year, and **Shows** groups episodes by show and season.
-Both sort from file and torrent names only, with no internet lookup, so a video not named like an
-episode goes in **Movies**. Below them, each space or label you share is a folder with everything,
+Both sort from file and torrent names only, so a video not named like an episode goes in **Movies**. Below them, each space or label you share is a folder with everything,
 torrent by torrent, including music and pictures. Any folders you share on the server appear there too.
 If your player has search, it looks through this server and any other apitorrent servers shown here,
 ignoring dots, dashes, and accents.
@@ -1414,6 +1413,23 @@ and new files show up within a few minutes. apitorrent only reads the folder, an
 in it. A file that belongs to one of your torrents is shared only if that torrent is, so nothing is
 listed twice and unshared torrents stay private. Hidden files, symbolic links, and other file types are
 left out.
+
+**Covers.** apitorrent uses pictures next to your files as covers, such as `poster.jpg`, `cover.jpg`, or
+`folder.jpg`. For everything else, turn on "Get covers from TMDB" in Settings → Media. apitorrent then
+gets posters for films, shows, and seasons, and a picture for each episode, from
+[The Movie Database](https://www.themoviedb.org) (TMDB). This is off by default, and needs a free TMDB
+account and its API Read Access Token.
+
+- **What TMDB gets**: your token, which belongs to your TMDB account, your server's public IP address,
+  and the titles, years, and season numbers from the names of the films and shows you share. It gets no
+  full file names, folders, or torrent details. A video with neither a year nor something like "1080p"
+  in its name isn't looked up, so most home videos aren't, but one named "Wedding 2023" is.
+- When apitorrent can't tell which film or show a name means, it shows no cover instead of a wrong one.
+- apitorrent keeps the covers on your server, so your TVs and players never contact TMDB.
+- Media from your other servers uses their covers, so turn this on where the files are.
+- Not every TV or player shows covers, and some show them for films but not for folders.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 **DLNA has no sign-in.** Everyone on the networks you choose can see and play what you share, so
 choose ones you trust. Only devices on those networks can connect. They see the names of your torrents

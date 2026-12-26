@@ -358,6 +358,21 @@ a.button-link:hover {
   padding-inline-start: 14px;
 }
 
+/* Whose pictures these are: their logo, and the line they ask for. */
+.s-row.s-credit {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+}
+
+.s-credit .s-row-desc {
+  margin-top: 0;
+}
+
+.s-tmdb {
+  height: 11px;
+  width: auto;
+}
+
 /* Inputs */
 
 .s-amount {

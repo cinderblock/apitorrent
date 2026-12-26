@@ -1514,6 +1514,10 @@ msgstr "无法连接到 Deluge 以在那里暂停"
 msgid "couldn't reach the release server"
 msgstr "无法连接到发布服务器"
 
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't reach TMDB ({why})"
+msgstr "无法连接 TMDB（{why}）"
+
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "couldn't read Deluge's reply"
 msgstr "无法读取 Deluge 的回复"
@@ -1550,6 +1554,10 @@ msgstr "无法读取文件"
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "couldn't read the token"
 msgstr "无法读取令牌"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't read TMDB's answer"
+msgstr "无法读取 TMDB 的响应"
 
 #: crates/apitorrent-core/src/clients/closed.rs
 msgid "couldn't read what {kind} has"
@@ -3363,6 +3371,10 @@ msgstr "没有该空间"
 msgid "no such torrent"
 msgstr "没有该种子"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "no TMDB token is set"
+msgstr "未设置 TMDB 令牌"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "no token was given"
 msgstr "未提供令牌"
@@ -4633,6 +4645,10 @@ msgstr "这是最后一个服务器管理员；请先将其他人设为服务器
 msgid "that is the passkey they already have"
 msgstr "这就是当前使用的 Passkey"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that is TMDB's API key; use the longer \"API Read Access Token\" from the same page"
+msgstr "这是 TMDB 的 API 密钥；请使用同一页面上较长的“API Read Access Token”"
+
 #: crates/apitorrent-core/src/certificates.rs
 msgid "that is too long for a certificate"
 msgstr "对于证书来说过长"
@@ -4660,6 +4676,10 @@ msgstr "这不是服务器名称：应类似 news.example.com"
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
 msgstr "这不是 SHA-1、SHA-256 或 SHA-512 校验和：它们分别为 40、64 或 128 位十六进制数字"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that isn't a TMDB API Read Access Token"
+msgstr "这不是 TMDB 的 API Read Access Token"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 #: crates/apitorrent-core/src/media/servers.rs
@@ -4888,6 +4908,10 @@ msgstr "影片副本不能放在种子的下载位置 {folder} 中"
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the copies of films from other servers need a limit of at least 1 GiB"
 msgstr "来自其他服务器的影片副本的限制至少为 1 GiB"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "the cover isn't ready yet"
+msgstr "封面尚未准备好"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "the credentials can't be used"
@@ -6598,6 +6622,18 @@ msgstr "无法使用 TLS"
 #: crates/apitorrent-client/src/trust.rs
 msgid "TLS setup failed"
 msgstr "TLS 设置失败"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "TMDB rejected the token"
+msgstr "TMDB 拒绝了该令牌"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB returned error {status}"
+msgstr "TMDB 返回错误 {status}"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB's answer is too large"
+msgstr "TMDB 的响应过大"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in {client}'s settings."

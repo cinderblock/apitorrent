@@ -851,6 +851,7 @@ impl Core {
         tokio::spawn(core.clone().cross_seed_loop());
         tokio::spawn(core.clone().backup_loop());
         tokio::spawn(core.clone().media_cache_loop());
+        tokio::spawn(core.clone().covers_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
         Ok(core)

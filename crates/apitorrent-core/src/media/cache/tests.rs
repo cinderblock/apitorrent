@@ -14,6 +14,7 @@ fn copy(cache: &Cache, n: &str, (have, size): (u64, u64), used: i64) -> Arc<Film
         id: n.into(),
         size: Some(size),
         subtitles: Vec::new(),
+        cover: None,
         ..entry()
     };
     let e = server.here(e).unwrap();

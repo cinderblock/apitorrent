@@ -51,7 +51,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   each space, and the shares' folders stay as they are. No setting.
 - The server that has the torrents sorts them. One that shows another's media passes the folders on,
   so it needs no update for them; it does for the search from the top.
-- Sorted by names only: nothing is looked up on the internet.
+- Sorted by names only. Covers are the one thing that is looked up on the internet, if turned on.
 - Whatever is no episode is in `Movies`. Two versions of one film get the rest of their names in
   brackets. Shows with one name and different years are kept apart.
 - Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
@@ -64,6 +64,20 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - Which files on disk belong together is guessed from the folders' names (`media::folders::releases`):
   `Films/` holds several releases, `Film.2020.1080p/` is one, and `Season 1`, `CD2`, or `Subs` make the
   folder around them one.
+
+### Covers (asked for by the user, 2026-12-25: "bring in everything… my tv isn't the only client")
+- For films, shows, seasons, and episodes, and for every player: DLNA (`albumArtURI` in two sizes, and a
+  thumbnail resource), and `GET /media/shared/{id}/cover`. Not tried on one TV first.
+- From TMDB, off by default, with the owner's own token. No key of ours is in the program: it would be
+  everyone's, and TMDB's terms are for whoever holds it.
+- The server that has the files looks them up. The one at home passes the pictures on, so it needs no
+  token, and the same goes for its own copies.
+- Pictures next to files are always shown, and win over TMDB's posters, but not over an episode's own
+  picture: `folder.jpg` in a season folder isn't of the episode.
+- Names that look like somebody's own videos (no year, no words of a release) are never sent.
+- No cover rather than a wrong one. TMDB's year filter counts every release of a film, not only the
+  first, and `vote_count` tells the film that is meant from one nobody knows with the same name.
+- TMDB's logo and its sentence are beside the setting, as its terms ask.
 
 ## Parts
 
@@ -99,6 +113,9 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] Shared folders on the user's own server (2026-12-25), for the finished downloads only. Over DLNA,
   films went from 378 to 734 and shows from 82 to 151; nothing went missing, and nothing of the other
   space is there. A folder opens in about 0.16 s the first time and at once after that
+- [x] Covers (2026-12-25). On the names of the same library, TMDB was asked for 804 titles in about half a
+  minute; 710 of 755 films and 149 of 151 shows have a cover, and every match that looked odd was checked
+- [ ] Covers on the user's own TV, once both servers have them
 - [ ] Searching on the user's own player, once both servers have it
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
@@ -111,9 +128,9 @@ Not tested: a search from a real player, and multicast on Windows and macOS with
 - Folders such as Recently Added and By Year, and sorting for players that ask for it? Lists always go
   out from A to Z now, and players may sort them again. Asked 2026-12-25. Recommended: the folders
   first, since they work on any player.
-- Posters? The files seldom come with pictures, so they would have to come from TMDB, which needs an
-  API key and sees the titles: off by default. Asked 2026-12-25. Recommended: yes, after one film and
-  one show tried on the user's own TV, because some TVs draw their own icon for folders.
+- Correcting a wrong cover by hand? There is no way yet, except a `poster.jpg` next to the file.
+  Recommended: wait until it is needed.
+- Descriptions and ratings from TMDB, for players that show them? Not asked for. Recommended: later.
 
 ## Findings
 

@@ -1,6 +1,6 @@
 // Sharing films, music, and pictures: which torrents' and folders' media is shared, whether TVs find it
-// (DLNA), the other apitorrent servers whose shared media TVs see here too, and the copies of
-// what plays from those.
+// (DLNA), the other apitorrent servers whose shared media TVs see here too, the covers, and the
+// copies of what plays from those servers.
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -22,6 +22,7 @@ import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolde
 import { useSpaceContext } from "../spaces/context";
 import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
 import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
+import { MediaCoversView } from "./MediaCovers";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -78,6 +79,12 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
           }}
         />
       )}
+      <MediaCoversView
+        value={draft.media.covers}
+        saved={saved.media.covers}
+        status={status?.covers ?? null}
+        onChange={(covers) => update({ media: { ...draft.media, covers } })}
+      />
       <MediaCacheView
         value={draft.media.cache}
         saved={saved.media.cache}

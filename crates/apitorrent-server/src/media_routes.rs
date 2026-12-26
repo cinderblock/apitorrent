@@ -8,7 +8,7 @@
 use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
@@ -36,6 +36,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(shared))
         .routes(routes!(shared_entry))
         .routes(routes!(shared_content))
+        .routes(routes!(shared_cover))
 }
 
 /// The media server for TVs, and the other servers whose media it shows.
@@ -290,4 +291,55 @@ pub(crate) async fn shared_content(
     } else {
         answer
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CoverSize {
+    /// At most 160 pixels wide and high, if the cover has a small size.
+    Small,
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct CoverQuery {
+    /// The larger one when it is left out.
+    #[param(inline)]
+    size: Option<CoverSize>,
+}
+
+/// The cover of a folder or a file of the shared media.
+///
+/// For tokens for playing media only. The `ETag` is what the entry calls it (`cover.name`).
+#[utoipa::path(
+    get,
+    path = "/media/shared/{id}/cover",
+    operation_id = "getSharedMediaCover",
+    tag = "Shared media",
+    params(CoverQuery),
+    responses((status = 200, description = "The picture.", content(
+        (Binary = "image/jpeg"),
+        (Binary = "image/png"),
+    )))
+)]
+pub(crate) async fn shared_cover(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+    Query(q): Query<CoverQuery>,
+) -> Response {
+    if let Err(r) = for_media(&s, &ctx) {
+        return r;
+    }
+    let view = View::Space(here.id());
+    let cover = match s.core.media_cover(view, &id, q.size.is_some()).await {
+        Ok(c) => c,
+        Err(e) => return failed(&e),
+    };
+    let headers = [
+        (header::CONTENT_TYPE, cover.mime.to_owned()),
+        (header::ETAG, format!("\"{}\"", cover.name)),
+    ];
+    guarded((headers, cover.bytes).into_response(), &cover.name)
 }

@@ -38,6 +38,8 @@ pub(crate) const SERVERS_KEY: &str = "media_servers";
 const ANSWER_WITHIN: Duration = Duration::from_secs(6);
 /// How long it may take to start sending a file: it may have to download that part first.
 const SEND_WITHIN: Duration = Duration::from_secs(50);
+/// How long it may take to send a cover: it may have to fetch it first.
+const COVER_WITHIN: Duration = Duration::from_secs(30);
 /// A server that failed isn't asked again for this long.
 const REST: Duration = Duration::from_secs(30);
 /// How long a listing is good: a TV asks for the same several times in a row.
@@ -211,6 +213,7 @@ impl Server {
             size: None,
             added_at: None,
             subtitles: Vec::new(),
+            cover: None,
         }
     }
 
@@ -351,6 +354,46 @@ impl Server {
         }
     }
 
+    /// The cover of a folder or a file, and what it is called there.
+    pub async fn cover(
+        &self,
+        id: &str,
+        small: bool,
+    ) -> Result<(Option<String>, Bytes), MediaError> {
+        self.rests()?;
+        let size = if small { "?size=small" } else { "" };
+        let path = format!("{SHARED}/{id}/cover{size}");
+        let away = |e: ClientError| MediaError::Unreachable(Text::from(e));
+        let ask = async {
+            let mut answer = self.remote.open(&path, None, None).await.map_err(away)?;
+            match answer.status() {
+                200 => {}
+                status @ (401 | 403 | 404) => return Err(self.refused(status)),
+                // Its other media can still be had.
+                status => {
+                    return Err(MediaError::Unreachable(text!(
+                        "the server answered with status {status}",
+                        status
+                    )));
+                }
+            }
+            let name = answer
+                .header("etag")
+                .map(|t| t.trim_matches('"').to_owned());
+            let mut body = Vec::new();
+            while let Some(chunk) = answer.chunk().await.map_err(away)? {
+                if body.len() + chunk.len() > MAX_ANSWER {
+                    return Err(MediaError::NotFound);
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok((name, body.into()))
+        };
+        tokio::time::timeout(COVER_WITHIN, ask)
+            .await
+            .map_err(|_| MediaError::Unreachable(text!("the server doesn't answer")))?
+    }
+
     /// An entry as it is shown here; `None` when it makes no sense.
     pub fn here(&self, mut e: MediaEntry) -> Option<MediaEntry> {
         let id =
@@ -375,6 +418,7 @@ impl Server {
         if e.title.chars().count() > MAX_TITLE {
             e.title = e.title.chars().take(MAX_TITLE).collect();
         }
+        e.cover = e.cover.filter(|c| super::covers::is_name(&c.name));
         e.subtitles.retain_mut(|s| {
             let is_one = media_type(&s.ending).is_some_and(|t| t.kind == Kind::Subtitle);
             match id(&s.id) {
@@ -604,7 +648,7 @@ impl Core {
         Ok(())
     }
 
-    async fn media_server(&self, id: &str) -> Result<Arc<Server>, MediaError> {
+    pub(super) async fn media_server(&self, id: &str) -> Result<Arc<Server>, MediaError> {
         let all = self.servers_or_none().await;
         let found = all.into_iter().find(|s| s.stored.id == id);
         found.ok_or(MediaError::NotFound)
@@ -811,7 +855,7 @@ async fn presented_key(url: &str, code: &str) -> Result<SpkiHash, CoreError> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use apitorrent_types::media::MediaSubtitle;
+    use apitorrent_types::media::{MediaCover, MediaSubtitle};
 
     use super::*;
 
@@ -846,6 +890,7 @@ pub(super) mod tests {
                     ending: "exe".into(),
                 },
             ],
+            cover: None,
         }
     }
 
@@ -866,6 +911,14 @@ pub(super) mod tests {
         assert_eq!((&*e.id, e.parent.as_deref()), ("~ab~1.2.f0", Some("~ab")));
         assert_eq!(e.subtitles.len(), 1);
         assert_eq!(e.subtitles[0].id, "~ab~1.2.f1");
+        let covered = |name: &str| {
+            let cover = Some(MediaCover {
+                name: name.into(),
+                small: true,
+            });
+            s.here(MediaEntry { cover, ..film() }).unwrap().cover
+        };
+        assert!(covered("a.jpg").is_some() && covered("../a.jpg").is_none());
         let bad = [
             // It would lead on to another server.
             MediaEntry {

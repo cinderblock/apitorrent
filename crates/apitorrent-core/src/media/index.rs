@@ -11,13 +11,16 @@ mod names;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use apitorrent_dlna::criteria::{Candidate, plain};
 use apitorrent_dlna::{Criteria, Kind, media_type};
-use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage, MediaSubtitle};
+use apitorrent_types::media::{MediaCover, MediaEntry, MediaKind, MediaPage, MediaSubtitle};
 use apitorrent_types::spaces::SpaceId;
 use aws_lc_rs::hmac;
 
+use super::covers::titles::{Subject, Titles, Wanted, wanted};
+use super::covers::{Local, MAX_PICTURE, Picture};
 use crate::Key;
 use crate::automation::version::{Chunk, natural};
 use library::Video;
@@ -26,6 +29,10 @@ use names::readable;
 
 /// The id of the top folder.
 pub const ROOT: &str = "0";
+/// In the ids of folders between a share and what is in it.
+const BETWEEN: &str = ".b";
+/// What a folder's cover is called, the likeliest first.
+const COVERS: &[&str] = &["poster", "cover", "folder", "front"];
 /// The most subtitle files one film is given: a player shows them all in a menu.
 const MOST_SUBTITLES: usize = 8;
 
@@ -92,6 +99,10 @@ struct Node {
     full: Option<String>,
     /// Another name it is found by.
     alias: Option<String>,
+    /// What to look for a cover of.
+    about: Option<Subject>,
+    /// The cover next to it.
+    picture: Option<Arc<Local>>,
     /// The space of its share.
     space: SpaceId,
     what: What,
@@ -140,6 +151,8 @@ pub(super) struct Index {
     top: Vec<usize>,
     /// The shares' films that the library has too.
     twins: HashSet<usize>,
+    /// What is known of the films and shows.
+    pub(super) titles: Arc<RwLock<Titles>>,
 }
 
 /// A media file's name without its ending, and the ending in lower case; `None` for a file that
@@ -194,6 +207,8 @@ impl Index {
                 title: s.title,
                 full: None,
                 alias: None,
+                about: None,
+                picture: None,
                 space: s.space,
                 what: What::Folder {
                     children: Vec::new(),
@@ -233,6 +248,7 @@ impl Index {
         for (share, children) in children.into_iter().enumerate() {
             b.fill_share(folders[share], children);
         }
+        b.pictures(&folders);
         let mut videos: BTreeMap<SpaceId, Vec<Video>> = BTreeMap::new();
         for v in std::mem::take(&mut b.videos) {
             let space = b.index.nodes[v.node].space;
@@ -263,6 +279,26 @@ impl Index {
             }
         }
         h.finish()
+    }
+
+    /// The films and shows to look for covers of.
+    pub(super) fn wanted(&self) -> Vec<Wanted> {
+        wanted(self.nodes.iter().filter_map(|n| n.about.as_ref()))
+    }
+
+    /// The nearest picture: an episode's own still, then what is next to the file, and then the
+    /// poster of its season or show.
+    fn picture(&self, n: &Node) -> Option<Picture> {
+        let titles = self.titles.read().unwrap_or_else(PoisonError::into_inner);
+        let about = n.about.as_ref();
+        let still = about.and_then(|s| titles.still(s)).map(Picture::Tmdb);
+        still
+            .or_else(|| n.picture.clone().map(Picture::Local))
+            .or_else(|| titles.poster(about?).map(Picture::Tmdb))
+    }
+
+    pub(super) fn picture_of(&self, view: View, id: &str) -> Option<Picture> {
+        self.picture(self.node(view, id)?)
     }
 
     fn node(&self, view: View, id: &str) -> Option<&Node> {
@@ -372,6 +408,16 @@ impl Index {
             size: None,
             added_at: None,
             subtitles: Vec::new(),
+            cover: self.picture(n).map(|p| match p {
+                Picture::Local(p) => MediaCover {
+                    name: p.name.clone(),
+                    small: false,
+                },
+                Picture::Tmdb(p) => MediaCover {
+                    name: p.name,
+                    small: true,
+                },
+            }),
         };
         match &n.what {
             What::Folder { children } => e.entries = Some(count(children.len())),
@@ -447,16 +493,74 @@ impl Builder {
         }
     }
 
+    /// Find the pictures that are next to films and songs. `shares`: the shares' own folders. They
+    /// hold what doesn't belong together, so a picture there is of nothing.
+    fn pictures(&mut self, shares: &[usize]) {
+        for at in 0..self.index.nodes.len() {
+            let What::Folder { children } = &self.index.nodes[at].what else {
+                continue;
+            };
+            if shares.contains(&at) {
+                continue;
+            }
+            let images: Vec<(String, usize)> = children
+                .iter()
+                .filter_map(|&c| {
+                    let n = &self.index.nodes[c];
+                    let What::File(f) = &n.what else { return None };
+                    let shown = matches!(&*f.ending, "jpg" | "jpeg" | "png");
+                    (shown && f.size <= MAX_PICTURE).then(|| (n.title.to_lowercase(), c))
+                })
+                .collect();
+            let named = |name: &str| images.iter().find(|(n, _)| n == name).map(|(_, at)| *at);
+            let own = COVERS.iter().find_map(|name| named(name));
+            // A disc of an album has that of the album.
+            let own = own.map(|c| self.local(c)).or_else(|| {
+                let n = &self.index.nodes[at];
+                let above = n.parent.filter(|_| !n.id.contains(BETWEEN))?;
+                let of = &self.index.nodes[above];
+                of.picture.clone().filter(|_| !of.id.contains(BETWEEN))
+            });
+            for c in children.clone() {
+                let n = &self.index.nodes[c];
+                if !matches!(&n.what, What::File(f) if matches!(f.kind, Kind::Video | Kind::Audio))
+                {
+                    continue;
+                }
+                let title = n.title.to_lowercase();
+                let its = ["-poster", "-thumb"]
+                    .iter()
+                    .find_map(|end| named(&format!("{title}{end}")));
+                self.index.nodes[c].picture = its.map(|p| self.local(p)).or_else(|| own.clone());
+            }
+            self.index.nodes[at].picture = own;
+        }
+    }
+
+    fn local(&self, image: usize) -> Arc<Local> {
+        let What::File(f) = &self.index.nodes[image].what else {
+            unreachable!("a picture is a file");
+        };
+        let of = format!("cover {} {} {} {}", f.torrent, f.number, f.size, f.added_at);
+        let ending = if f.ending == "png" { "png" } else { "jpg" };
+        Arc::new(Local {
+            place: f.place.clone(),
+            name: format!("{}.{ending}", self.hash(&of, 12)),
+        })
+    }
+
     /// Add a folder that is between a share and what is in it.
     fn between(&mut self, share: usize, parent: usize, path: &[String]) -> usize {
         let of = &self.index.nodes[share];
         let hash = self.hash(&format!("between {}", path.join("/")), 8);
         let node = Node {
-            id: format!("{}.b{hash}", of.id),
+            id: format!("{}{BETWEEN}{hash}", of.id),
             parent: Some(parent),
             title: path.last().map_or_else(String::new, |n| readable(n)),
             full: None,
             alias: None,
+            about: None,
+            picture: None,
             space: of.space,
             what: What::Folder {
                 children: Vec::new(),
@@ -539,6 +643,8 @@ impl Builder {
             title,
             full: None,
             alias: None,
+            about: None,
+            picture: None,
             space: one.space,
             what: What::Folder {
                 children: Vec::new(),
@@ -612,6 +718,8 @@ impl One {
             title,
             full: None,
             alias: None,
+            about: None,
+            picture: None,
             space: self.space,
             what: What::File(File {
                 place: m.place.clone(),
@@ -640,6 +748,7 @@ fn belongs(s: &Media, film: &Media) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::covers::titles::Part;
 
     fn torrent(share: usize, id: &str, name: &str, files: &[&str]) -> TorrentIn {
         TorrentIn {
@@ -933,6 +1042,117 @@ mod tests {
         let c = r#"dc:title contains "sample" and upnp:class derivedfrom "object.item""#;
         let c = Criteria::parse(c).unwrap();
         assert_eq!(i.search(View::All, ROOT, &c, 0, 9).unwrap().total, 1);
+    }
+
+    #[test]
+    fn what_everything_is_of() {
+        let show = ["S/The.Alps.S01E01.1080p.mkv", "S/The.Alps.S01E02.1080p.mkv"];
+        let both = ["B/Lake.2020.1080p.mkv", "B/Sea.2021.1080p.mkv"];
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                torrent(0, "a", "The Alps S01 1080p", &show),
+                torrent(0, "b", "Two films", &both),
+                torrent(0, "c", "Lake.2020.2160p", &["Lake.2020.2160p.mkv"]),
+                torrent(0, "d", "Holiday", &["Holiday.mkv"]),
+                torrent(0, "e", "News 2026-01-31", &["News.2026-01-31.mkv"]),
+            ],
+        );
+        let of = |path: &[&str], title: &str| {
+            let all = at(&i, path);
+            let e = all.entries.iter().find(|e| e.title == title);
+            let e = e.unwrap_or_else(|| panic!("{title}: {all:?}"));
+            let about = i.node(View::All, &e.id).unwrap().about.as_ref()?;
+            Some((about.work.key.clone(), about.part))
+        };
+        let is = |key: &str, part| Some((key.to_owned(), part));
+        let alps = "show 0 the alps";
+        let lake = is("film 2020 lake", Part::Whole);
+        assert_eq!(of(&["Shows"], "The Alps"), is(alps, Part::Whole));
+        assert_eq!(
+            of(&["Shows", "The Alps"], "Season 1"),
+            is(alps, Part::Season(1))
+        );
+        assert_eq!(
+            of(&["Shows", "The Alps", "Season 1"], "S01E02"),
+            is(alps, Part::Episode(1, 2))
+        );
+        // A day is no episode's number.
+        assert_eq!(
+            of(&["Shows", "News", "Season 2026"], "2026-01-31"),
+            is("show 0 news", Part::Season(2026))
+        );
+        assert_eq!(of(&["Movies"], "Lake (2020) [2160p]"), lake);
+        assert_eq!(of(&["Movies"], "Holiday"), None);
+        // The share's folders and files too, but not one with two films.
+        assert_eq!(of(&["Space"], "Lake 2020 2160p"), lake);
+        assert_eq!(
+            of(&["Space"], "The Alps S01 1080p"),
+            is(alps, Part::Season(1))
+        );
+        assert_eq!(of(&["Space"], "Two films"), None);
+        assert_eq!(of(&["Space", "Two films"], "Lake 2020 1080p"), lake);
+        assert_eq!(of(&[], "Space"), None);
+        let wanted = i.wanted();
+        assert_eq!(wanted.len(), 4);
+        let show = wanted.iter().find(|w| w.work.key == alps).unwrap();
+        assert_eq!(show.seasons, [(1, [1, 2].into())].into());
+    }
+
+    #[test]
+    fn pictures_next_to_files() {
+        let album = [
+            "Album/cover.png",
+            "Album/back.jpg",
+            "Album/CD1/1.mp3",
+            "Album/CD2/1.mp3",
+            "Album/CD2/Folder.jpg",
+        ];
+        let films = ["F/Lake.mkv", "F/Lake-poster.jpg", "F/Sea.mkv"];
+        let mut large = torrent(0, "c", "Large", &["L/x.mp3", "L/cover.jpg"]);
+        large.files[1].length = MAX_PICTURE + 1;
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                torrent(0, "a", "Album", &album),
+                torrent(0, "b", "Films", &films),
+                large,
+                // Alone in the share, it is of nothing there.
+                torrent(0, "d", "cover.jpg", &["cover.jpg"]),
+                torrent(0, "e", "Alone.mkv", &["Alone.mkv"]),
+            ],
+        );
+        // The number of the file that is shown.
+        let of = |path: &[&str], title: &str| {
+            let all = at(&i, path);
+            let e = all.entries.iter().find(|e| e.title == title).unwrap();
+            let Picture::Local(p) = i.picture_of(View::All, &e.id)? else {
+                panic!("nothing is known of the titles");
+            };
+            let shown = e.cover.as_ref().unwrap();
+            assert_eq!((&shown.name, shown.small), (&p.name, false));
+            match &p.place {
+                Place::Torrent(_, n) => Some(*n),
+                Place::Disk(_) => None,
+            }
+        };
+        for (path, title, is) in [
+            (&["Space"][..], "Album", Some(0)),
+            (&["Space", "Album"], "CD1", Some(0)),
+            (&["Space", "Album", "CD1"], "1", Some(0)),
+            (&["Space", "Album", "CD2"], "1", Some(4)),
+            (&["Space", "Films"], "Lake", Some(1)),
+            (&["Space", "Films"], "Sea", None),
+            (&["Movies", "Films"], "Lake", Some(1)),
+            (&["Space"], "Films", None),
+            (&["Space"], "Large", None),
+            (&["Space"], "Alone", None),
+            (&[], "Space", None),
+        ] {
+            assert_eq!(of(path, title), is, "{path:?} {title}");
+        }
     }
 
     #[test]

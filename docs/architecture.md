@@ -2100,6 +2100,19 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     way. Links aren't followed, and a file is opened only if its path still has none in it. The id of
     such a file is made from its path, size, and time, so changed content has another id.
   - *Search* compares titles as `criteria::plain` has them: without case, accents, and punctuation.
+  - *Covers* (`media::covers`, `Settings.media.covers`, off by default). The index says which film,
+    show, season, and episode each entry is of. A loop asks TMDB for the titles among them, with a
+    token of the owner's, and keeps the answers in `covers/titles.json` in the data folder. A name
+    with neither a year nor the words of a release in it isn't sent. Answers are good for 90 days,
+    titles that weren't found are asked for again after three, and nothing is kept for more than 150:
+    TMDB allows six months.
+    `tmdb::best` decides which answer is meant. The name and the year have to match, with some room
+    for titles that many people rated: a longer name, a year apart, or a title in another language.
+    An entry has the picture of its episode, then one next to the file, then the season's, then the
+    show's. A picture next to a file needs no setting, except that one directly in a shared folder
+    is nobody's cover. Pictures are fetched when they are first asked for, in two sizes, and kept in
+    `covers/pictures` (512 MiB at most, the ones used longest ago go first). The server at home gets
+    them from the server that has the files, never from TMDB, and keeps them the same way.
 - **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
   address of each interface that was chosen (`interface`, then `moreInterfaces`; there is no "any"),

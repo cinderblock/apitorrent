@@ -3,17 +3,20 @@ import { renderToStaticMarkup } from "../../test/render";
 
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
+import type { MediaCoverSettings } from "../api/generated/MediaCoverSettings";
+import type { MediaCoverStatus } from "../api/generated/MediaCoverStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { GIB, cacheLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces } from "./media";
+import { GIB, cacheLines, coverLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
+import { MediaCoversView } from "./MediaCovers";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
-const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES };
+const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false } };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false } };
 const network = (patch: Partial<TvNetworkStatus> = {}): TvNetworkStatus => ({ interface: "eth0", state: "on", address: "192.0.2.7:8743", public: false, problem: null, ...patch });
 const status = (networks: TvNetworkStatus[] = [network()], playing = 0): TvStatus => {
   const { state, address, public: isPublic, problem } = networks[0] ?? network({ state: "off", address: null });
@@ -101,6 +104,35 @@ describe("shared folders", () => {
     expect(home).not.toContain("/srv/music");
     expect(band).toContain("Remove /srv/music");
     expect(html).not.toContain("Nothing is shared yet");
+  });
+});
+
+describe("covers", () => {
+  const NONE: MediaCoverStatus = { titles: 0, found: 0, looking: false, problem: null };
+  const text = (s: Partial<MediaCoverStatus>) => coverLines({ ...NONE, ...s }).map((l) => l.text);
+
+  test("says how many there are, and what is wrong", () => {
+    expect(text({})).toEqual(["No films or shows to look up yet."]);
+    expect(text({ titles: 9, found: 7 })).toEqual(["Found covers for 7 of 9 films and shows."]);
+    expect(text({ titles: 9, found: 2, looking: true })).toEqual(["Looking for covers… Found 2 of 9 so far."]);
+    expect(coverLines({ ...NONE, problem: "no token" })).toEqual([{ text: "Can't look for covers: no token", problem: true }]);
+  });
+
+  test("asks for a token once they are on, and credits TMDB", () => {
+    const render = (value: MediaCoverSettings) => renderToStaticMarkup(<MediaCoversView value={value} saved={value} status={NONE} onChange={() => {}} />);
+    const off = render({ enabled: false, tokenSet: false });
+    expect(off).not.toContain("API Read Access Token");
+    expect(off).not.toContain("No films or shows");
+    const on = render({ enabled: true, tokenSet: true });
+    expect(on).toContain("not endorsed or certified by TMDB");
+    expect(on).toContain("(saved)");
+    expect(on).toContain("No films or shows");
+  });
+
+  test("a pasted token is sent without what is around it, and only when there is one", () => {
+    const covers = (c: MediaCoverSettings) => trimMedia({ ...OFF, covers: c }).covers;
+    expect(covers({ enabled: true, token: " eyJ.a.b\n", tokenSet: false }).token).toBe("eyJ.a.b");
+    expect("token" in covers({ enabled: true, tokenSet: true })).toBe(false);
   });
 });
 

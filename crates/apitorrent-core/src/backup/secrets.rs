@@ -157,6 +157,7 @@ impl Stripper {
             own.password = None;
         }
         s.unpack_passwords = None;
+        s.media.covers.token = None;
         s.blocklist.source = s.blocklist.public_source();
         let mut json = serde_json::to_value(&s).expect("settings serialize");
         self.json(&mut json);

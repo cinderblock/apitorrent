@@ -2975,6 +2975,10 @@ msgstr "任意内容"
 msgid "Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links."
 msgstr "创建此备份之后撤销的内容将重新生效：会话、API 令牌、已配对的设备、邀请和链接。"
 
+#: src/settings/MediaCovers.tsx
+msgid "API Read Access Token"
+msgstr "API Read Access Token"
+
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
 #: src/settings/MediaCards.tsx
@@ -3016,6 +3020,10 @@ msgstr "apitorrent 无权挂载文件夹。systemd 服务和容器通常会阻�
 #: src/settings/ReadOnlyFolderCard.tsx
 msgid "apitorrent keeps trying. <0>How to set it up</0>"
 msgstr "apitorrent 会继续尝试。<0>如何设置</0>"
+
+#: src/settings/MediaCovers.tsx
+msgid "apitorrent sends the titles, years, and season numbers from the names of your shared films and shows to The Movie Database (TMDB). Media from other servers uses their covers, so turn this on where the files are."
+msgstr "apitorrent 会将共享的电影和剧集名称中的片名、年份和季数发送给 The Movie Database (TMDB)。其他服务器的媒体使用那些服务器上的封面，因此请在文件所在的服务器上启用此项。"
 
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
@@ -3522,6 +3530,10 @@ msgstr "无法迁入"
 #: src/settings/routes.ts
 msgid "Can't connect"
 msgstr "无法连接"
+
+#: src/settings/media.ts
+msgid "Can't look for covers: {problem}"
+msgstr "无法查找封面：{problem}"
 
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
@@ -4541,6 +4553,10 @@ msgstr "无法显示国家/地区：{error}"
 #: src/components/DetailPane.tsx
 msgid "Country"
 msgstr "国家/地区"
+
+#: src/settings/MediaCovers.tsx
+msgid "Covers"
+msgstr "封面"
 
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -6178,6 +6194,10 @@ msgstr "用 NAT-PMP 转发端口"
 msgid "Forward ports with UPnP"
 msgstr "用 UPnP 转发端口"
 
+#: src/settings/media.ts
+msgid "Found covers for {found} of {titles} films and shows."
+msgstr "已为 {titles} 部电影和剧集中的 {found} 部找到封面。"
+
 #: src/components/OtherMachine.tsx
 msgid "Found on {machine}:"
 msgstr "在 {machine} 上找到："
@@ -6201,6 +6221,10 @@ msgstr "可用空间"
 #: src/settings/ServerSections.tsx
 msgid "Free space"
 msgstr "可用空间"
+
+#: src/settings/MediaCovers.tsx
+msgid "Free with a TMDB account. Copy the long token, not the API key, from <0>your TMDB settings</0>."
+msgstr "有 TMDB 账户即可免费使用。请从 <0>TMDB 设置</0>中复制较长的令牌，而不是 API 密钥。"
 
 #: src/components/library.ts
 msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
@@ -6296,6 +6320,10 @@ msgstr "获取其内容的链接…"
 #: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
 msgstr "获取链接…"
+
+#: src/settings/MediaCovers.tsx
+msgid "Get covers from TMDB"
+msgstr "从 TMDB 获取封面"
 
 #: src/components/Jobs.tsx
 msgid "Get the .torrent or magnet link"
@@ -7078,7 +7106,7 @@ msgstr "不变"
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Keep"
@@ -7444,7 +7472,7 @@ msgstr "留空则使用已保存的密码短语"
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "留空则使用分类的文件夹，或空间的默认文件夹。"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Leave empty to keep it"
 msgstr "留空则保留"
 
@@ -7787,6 +7815,10 @@ msgstr "正在查看种子…"
 #: src/components/library.ts
 msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
 msgstr "正在查找更改… 目前 {files, plural, other {# 个文件}}。"
+
+#: src/settings/media.ts
+msgid "Looking for covers… Found {found} of {titles} so far."
+msgstr "正在查找封面… 目前已找到 {found}/{titles}。"
 
 #: src/components/library.ts
 msgid "Looking for files…"
@@ -8582,6 +8614,10 @@ msgid "No files."
 msgstr "没有文件。"
 
 #: src/settings/media.ts
+msgid "No films or shows to look up yet."
+msgstr "还没有可查找的电影或剧集。"
+
+#: src/settings/media.ts
 msgid "No films, music, or pictures found"
 msgstr "未找到影片、音乐或图片"
 
@@ -8878,7 +8914,7 @@ msgstr "DHT 节点"
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "none"
 msgstr "无"
@@ -10169,6 +10205,10 @@ msgstr "第 {number} 位"
 msgid "Position {number}, force started: it ignores the queue's limits"
 msgstr "第 {number} 位，强制开始：忽略队列限制"
 
+#: src/settings/MediaCovers.tsx
+msgid "Posters for films, shows, and seasons, and pictures for episodes, on TVs and players that support them. apitorrent always uses pictures next to your files, such as poster.jpg and cover.jpg."
+msgstr "在支持的电视和播放器上显示电影、剧集和各季的海报，以及各集的图片。apitorrent 始终使用文件旁边的图片，例如 poster.jpg 和 cover.jpg。"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Press {saveLabel} to keep it."
 msgstr "按“{saveLabel}”以保留。"
@@ -10624,7 +10664,7 @@ msgstr "远程控制"
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
@@ -11401,7 +11441,7 @@ msgstr "请先保存更改，以便备份使用新的加密设置。"
 msgid "Save your changes?"
 msgstr "保存更改？"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "saved"
 msgstr "已保存"
 
@@ -12663,7 +12703,7 @@ msgstr "存储根目录：该空间可以保存到的文件夹，每行一个（
 msgid "store its own data"
 msgstr "存储自己的数据"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Stored, never shown ({state})"
 msgstr "会保存，但绝不显示（{state}）"
 
@@ -15341,12 +15381,12 @@ msgstr "将被清除"
 msgid "Will be deleted for good after {expiresAt}."
 msgstr "将在 {expiresAt} 之后永久删除。"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be removed"
 msgstr "将被移除"
 
 #: src/plugins/SchemaForm.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be replaced"
 msgstr "将被替换"
 

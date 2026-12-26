@@ -89,7 +89,7 @@ const BASE: Settings = {
   trash: { byDefault: false, keepDays: 30 },
   readOnlyFolder: { enabled: false, path: "", everyone: false },
   backup: { everyDays: 0, keep: 5, folder: "", encrypt: false, passphraseSet: false, includeTrash: false, includeSignInLog: false },
-  media: { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: { enabled: false, folder: "", maxSize: 50 * 1024 ** 3 } },
+  media: { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: { enabled: false, folder: "", maxSize: 50 * 1024 ** 3 }, covers: { enabled: false, tokenSet: false } },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };

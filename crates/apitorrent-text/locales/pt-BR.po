@@ -1514,6 +1514,10 @@ msgstr "não foi possível acessar o Deluge para pausar o torrent lá"
 msgid "couldn't reach the release server"
 msgstr "não foi possível acessar o servidor de versões"
 
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't reach TMDB ({why})"
+msgstr "não foi possível acessar o TMDB ({why})"
+
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "couldn't read Deluge's reply"
 msgstr "não foi possível ler a resposta do Deluge"
@@ -1550,6 +1554,10 @@ msgstr "não foi possível ler os arquivos"
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "couldn't read the token"
 msgstr "não foi possível ler o token"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't read TMDB's answer"
+msgstr "não foi possível ler a resposta do TMDB"
 
 #: crates/apitorrent-core/src/clients/closed.rs
 msgid "couldn't read what {kind} has"
@@ -3363,6 +3371,10 @@ msgstr "esse espaço não existe"
 msgid "no such torrent"
 msgstr "esse torrent não existe"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "no TMDB token is set"
+msgstr "nenhum token do TMDB foi definido"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "no token was given"
 msgstr "nenhum token foi informado"
@@ -4633,6 +4645,10 @@ msgstr "esse é o último administrador do servidor; torne outra pessoa administ
 msgid "that is the passkey they already have"
 msgstr "a passkey deles já é essa"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that is TMDB's API key; use the longer \"API Read Access Token\" from the same page"
+msgstr "essa é a chave de API do TMDB; use o “API Read Access Token”, mais longo, da mesma página"
+
 #: crates/apitorrent-core/src/certificates.rs
 msgid "that is too long for a certificate"
 msgstr "isso é longo demais para um certificado"
@@ -4660,6 +4676,10 @@ msgstr "isso não é o nome de um servidor: ele tem a forma news.example.com"
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
 msgstr "isso não é uma soma de verificação SHA-1, SHA-256 ou SHA-512: elas têm 40, 64 ou 128 dígitos hexadecimais"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that isn't a TMDB API Read Access Token"
+msgstr "isso não é um API Read Access Token do TMDB"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 #: crates/apitorrent-core/src/media/servers.rs
@@ -4888,6 +4908,10 @@ msgstr "as cópias de filmes não podem ficar em {folder}, para onde os torrents
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the copies of films from other servers need a limit of at least 1 GiB"
 msgstr "as cópias de filmes de outros servidores precisam de um limite de pelo menos 1 GiB"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "the cover isn't ready yet"
+msgstr "a capa ainda não está pronta"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "the credentials can't be used"
@@ -6598,6 +6622,18 @@ msgstr "não é possível usar TLS"
 #: crates/apitorrent-client/src/trust.rs
 msgid "TLS setup failed"
 msgstr "falha na configuração do TLS"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "TMDB rejected the token"
+msgstr "o TMDB recusou o token"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB returned error {status}"
+msgstr "o TMDB retornou o erro {status}"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB's answer is too large"
+msgstr "a resposta do TMDB é grande demais"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in {client}'s settings."

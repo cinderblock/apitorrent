@@ -4,6 +4,7 @@
 import { plural, t } from "@lingui/core/macro";
 
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
+import type { MediaCoverStatus } from "../api/generated/MediaCoverStatus";
 import type { MediaFolder } from "../api/generated/MediaFolder";
 import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaSettings } from "../api/generated/MediaSettings";
@@ -78,6 +79,7 @@ export function trimMedia(m: MediaSettings): MediaSettings {
     ...m,
     tvs: { ...m.tvs, ...withTvInterfaces(tvInterfaces(m.tvs)), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT },
     cache: { ...m.cache, folder: m.cache.folder.trim() },
+    covers: m.covers.token === undefined ? m.covers : { ...m.covers, token: m.covers.token.trim() },
   };
 }
 
@@ -93,6 +95,17 @@ export function cacheLines(s: MediaCacheStatus): Line[] {
   if (s.downloading > 0) lines.push({ text: plural(s.downloading, { one: "# file is downloading.", other: "# files are downloading." }), problem: false });
   if (lines.length === 0 && s.folder !== null) lines.push({ text: t`No copies yet. apitorrent saves a copy when a film or song from another server plays.`, problem: false });
   if (s.problem !== null) lines.push({ text: t`Couldn't save a copy. ${{ problem: s.problem }}`, problem: true });
+  return lines;
+}
+
+/** How looking for covers is going. */
+export function coverLines(s: MediaCoverStatus): Line[] {
+  const { found, titles } = s;
+  const lines: Line[] = [];
+  if (s.looking) lines.push({ text: t`Looking for covers… Found ${found} of ${titles} so far.`, problem: false });
+  else if (titles > 0) lines.push({ text: t`Found covers for ${found} of ${titles} films and shows.`, problem: false });
+  else if (s.problem === null) lines.push({ text: t`No films or shows to look up yet.`, problem: false });
+  if (s.problem !== null) lines.push({ text: t`Can't look for covers: ${{ problem: s.problem }}`, problem: true });
   return lines;
 }
 

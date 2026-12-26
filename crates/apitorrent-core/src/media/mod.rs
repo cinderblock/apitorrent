@@ -7,6 +7,7 @@
 //! space shares.
 
 mod cache;
+mod covers;
 mod folders;
 mod index;
 pub(crate) mod servers;
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, OnceCell};
 
 pub use cache::Cached;
+pub use covers::Cover;
 pub use folders::OpenMedia;
 use index::{FileIn, Index, ShareIn, Shared, TorrentIn, media_name};
 pub use index::{Place, ROOT, View};
@@ -122,6 +124,7 @@ pub fn validate(s: &MediaSettings) -> Result<(), Text> {
             most = MAX_INTERFACES
         ));
     }
+    covers::validate(&s.covers)?;
     cache::validate(&s.cache)
 }
 
@@ -180,6 +183,7 @@ pub(crate) struct MediaState {
     servers: servers::Servers,
     folders: folders::Folders,
     cache: cache::CacheState,
+    covers: covers::CoverState,
     /// Held while a server is added or removed.
     changing: tokio::sync::Mutex<()>,
 }
@@ -211,6 +215,7 @@ impl Default for MediaState {
             servers: servers::Servers::default(),
             folders: folders::Folders::default(),
             cache: cache::CacheState::default(),
+            covers: covers::CoverState::default(),
             changing: tokio::sync::Mutex::default(),
         }
     }
@@ -232,6 +237,12 @@ impl Core {
         self.inner.media.settings.fetch_add(1, Ordering::SeqCst);
         self.inner.media.changed.notify_one();
         self.inner.media.cache.changed.notify_one();
+        self.covers_settings_changed();
+    }
+
+    /// Players that keep what they were told have to ask again.
+    fn media_looks_different(&self) {
+        self.inner.media.version.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The media server for TVs says how it is doing.
@@ -249,12 +260,14 @@ impl Core {
         let servers = self.other_media_servers().await?;
         let cache = self.media_cache_status();
         let folders = self.folder_status();
+        let covers = self.covers_status();
         let tvs = self.inner.media.tvs.lock();
         Ok(MediaStatus {
             tvs: tvs.unwrap_or_else(PoisonError::into_inner).clone(),
             servers,
             cache,
             folders,
+            covers,
         })
     }
 
@@ -360,7 +373,7 @@ impl Core {
         let writes = writes();
         let started = Instant::now();
         let found = self.find_media(&shares, &folders, files).await;
-        let index = found.map_err(|e| {
+        let mut index = found.map_err(|e| {
             tracing::error!(error = %e, "couldn't list the shared media");
             MediaError::NotFound
         })?;
@@ -368,10 +381,13 @@ impl Core {
         let before = built.as_ref().map(|b| b.fingerprint);
         if before != Some(fingerprint) {
             state.version.fetch_add(1, Ordering::Relaxed);
+            // There may be titles nobody looked up yet.
+            state.covers.wake.notify_one();
         }
         if before.is_none() {
             self.forget_media_later();
         }
+        index.titles = state.covers.titles.clone();
         let index = Arc::new(index);
         *built = Some(Built {
             index: index.clone(),

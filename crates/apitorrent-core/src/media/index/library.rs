@@ -11,6 +11,7 @@ use apitorrent_types::spaces::SpaceId;
 use super::names::{Name, parse, readable};
 use super::{Builder, File, Node, Place, What, media_name, natural_title};
 use crate::automation::version::Chunk;
+use crate::media::covers::titles::{Kind as Of, Part, Subject, Work};
 
 /// A film in a share's folder.
 pub(super) struct Video {
@@ -25,6 +26,7 @@ struct Episode {
     show: String,
     year: Option<u16>,
     season: Option<u32>,
+    number: Option<u32>,
     item: Item,
 }
 
@@ -32,6 +34,7 @@ struct Episode {
 struct Item {
     title: String,
     version: String,
+    about: Option<Subject>,
     what: Is,
 }
 
@@ -81,10 +84,29 @@ impl Builder {
             self.shows(at, &id, episodes);
             library.shows = Some(at);
         }
+        // What a folder is of, going by all films in it; `None`: of several things.
+        let mut folders: HashMap<usize, Option<Subject>> = HashMap::new();
         for nodes in same.into_values() {
-            if self.index.twins.contains(&nodes[0]) {
-                self.index.twins.extend(nodes);
+            if !self.index.twins.contains(&nodes[0]) {
+                continue;
             }
+            let about = self.index.nodes[nodes[0]].about.clone();
+            for &at in &nodes {
+                self.index.nodes[at].about.clone_from(&about);
+                let mut above = self.index.nodes[at].parent;
+                while let Some(folder) = above {
+                    above = self.index.nodes[folder].parent;
+                    // Not the share itself.
+                    if above.is_some() {
+                        let of = folders.entry(folder).or_insert_with(|| about.clone());
+                        *of = of.as_ref().zip(about.as_ref()).and_then(|(a, b)| a.with(b));
+                    }
+                }
+            }
+            self.index.twins.extend(nodes);
+        }
+        for (folder, about) in folders {
+            self.index.nodes[folder].about = about;
         }
         library
     }
@@ -132,6 +154,7 @@ impl Builder {
         let film = |v, n: &Name| Item {
             title: film_title(n),
             version: n.version.clone(),
+            about: film_of(n),
             what: Is::Film(v),
         };
         if left.len() == 1 {
@@ -150,10 +173,16 @@ impl Builder {
         films.extend(own.into_iter().map(|(v, file)| film(v, &file)));
         if left.len() > 1 {
             let id = self.hash(&format!("torrent {id}"), 16);
-            let inside = left.into_iter().map(|(v, _)| by_name(v)).collect();
+            let about = film_of(&torrent);
+            let inside = left.into_iter().map(|(v, _)| Item {
+                about: about.clone(),
+                ..by_name(v)
+            });
+            let inside = inside.collect();
             films.push(Item {
                 title: format!("{}{extras}", film_title(&torrent)),
                 version: torrent.version.clone(),
+                about,
                 what: Is::Folder(id, inside),
             });
         } else {
@@ -168,6 +197,8 @@ impl Builder {
             title,
             full: None,
             alias: None,
+            about: None,
+            picture: None,
             space,
             what: What::Folder {
                 children: Vec::new(),
@@ -205,11 +236,13 @@ impl Builder {
                 Is::Folder(torrent, inside) => {
                     let own = format!("{id}.{torrent}");
                     let at = self.shelf(space, Some(folder), own, item.title);
+                    self.index.nodes[at].about = item.about;
                     self.items(at, id, None, inside);
                     children.push(at);
                 }
                 Is::Film(v) => {
                     let full = show.map(|s| format!("{s} {}", item.title));
+                    self.index.nodes[v.node].about = item.about;
                     children.extend(self.again(folder, id, item.title, full, &v));
                 }
             }
@@ -229,6 +262,8 @@ impl Builder {
         let space = self.index.nodes[folder].space;
         let film = self.film(v)?.clone();
         self.index.twins.insert(v.node);
+        let twin = &self.index.nodes[v.node];
+        let (about, picture) = (twin.about.clone(), twin.picture.clone());
         let torrent = self.hash(&format!("torrent {}", film.torrent), 16);
         Some(self.add(Node {
             id: format!("{id}.{torrent}.f{}", film.number),
@@ -236,6 +271,8 @@ impl Builder {
             title,
             full,
             alias: Some(readable(&v.stem)),
+            about,
+            picture,
             space,
             what: What::File(film),
         }))
@@ -257,14 +294,25 @@ impl Builder {
         let mut all = Vec::new();
         for ((name, year), episodes) in shows {
             let title = usual(episodes.iter().map(|e| &*e.show));
+            // The one year that its names have, if they do.
+            let mut only = years[&name].iter().copied();
+            let only = only.next().filter(|_| only.next().is_none());
+            let work = Work::new(Of::Show, title, year.or(only));
+            let of = |part| work.as_ref().map(|w| Subject::new(w, part));
             let title = year.map_or_else(|| title.to_owned(), |y| format!("{title} ({y})"));
             let what = format!("show {name} {}", year.unwrap_or_default());
             let show_id = format!("{id}.s{}", self.hash(&what, 8));
             let show = self.shelf(space, Some(top), show_id.clone(), title.clone());
+            self.index.nodes[show].about = of(Part::Whole);
             all.push((natural_title(&title), show));
             // The specials come after the seasons, and what is of no season last.
             let mut seasons: BTreeMap<(u8, u32), Vec<Item>> = BTreeMap::new();
-            for e in episodes {
+            for mut e in episodes {
+                e.item.about = of(match (e.season, e.number) {
+                    (Some(s), Some(n)) => Part::Episode(s, n),
+                    (Some(s), None) => Part::Season(s),
+                    (None, _) => Part::Whole,
+                });
                 let place = match e.season {
                     Some(0) => (1, 0),
                     Some(n) => (0, n),
@@ -281,6 +329,10 @@ impl Builder {
                 };
                 let season = format!("{show_id}.{kind}.{n}");
                 let at = self.shelf(space, Some(show), season, name);
+                self.index.nodes[at].about = of(match kind {
+                    2 => Part::Whole,
+                    _ => Part::Season(n),
+                });
                 self.items(at, id, Some(&title), items);
                 children.push(at);
             }
@@ -312,10 +364,28 @@ fn film_title(n: &Name) -> String {
     title
 }
 
+/// The film to look for a cover of. A name with neither a year nor a version may be anything, such
+/// as a holiday, and is no one else's business.
+fn film_of(n: &Name) -> Option<Subject> {
+    if n.year.is_none() && n.version.is_empty() {
+        return None;
+    }
+    let work = Work::new(Of::Film, &n.title, n.year)?;
+    Some(Subject::new(&work, Part::Whole))
+}
+
+/// The number in `S01E02`, `S01E02-E03`, and `E02`.
+fn episode_number(name: &str) -> Option<u32> {
+    let (_, digits) = name.split_once('E')?;
+    let digits = digits.split('-').next()?;
+    digits.parse().ok()
+}
+
 fn by_name(v: Video) -> Item {
     Item {
         title: readable(&v.stem),
         version: String::new(),
+        about: None,
         what: Is::Film(v),
     }
 }
@@ -337,6 +407,8 @@ fn episode(v: Video, torrent: &Name, folder: Option<&Name>, file: &Name, alone: 
         Some(format!("{e} {}", n.rest).trim_end().to_owned())
     };
     let own = says(file).or_else(|| says(torrent).filter(|_| alone));
+    let number = |n: &Name| episode_number(n.show.as_ref()?.episode.as_ref()?);
+    let number = number(file).or_else(|| number(torrent).filter(|_| alone));
     if let Some(title) = own {
         item.title = title;
     }
@@ -350,6 +422,7 @@ fn episode(v: Video, torrent: &Name, folder: Option<&Name>, file: &Name, alone: 
         show: show.title.clone(),
         year: show.year,
         season,
+        number,
         item,
     }
 }
