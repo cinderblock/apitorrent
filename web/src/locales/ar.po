@@ -1322,8 +1322,8 @@ msgid "{number} not wanted"
 msgstr "غير مطلوبة: {number}"
 
 #: src/settings/media.ts
-msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
-msgstr "لم يُعثر على {on}، أو أن الواجهة متوقفة، أو ليس لها عنوان IPv4. يمكن لأجهزة التلفاز العثور على هذا الخادم مجددًا عندما تعمل {on} ويكون لها عنوان IPv4."
+msgid "{on} was not found, is down, or has no IPv4 address. TVs on {on} can find this server once {on} is up and has an IPv4 address."
+msgstr "لم يُعثر على {on}، أو أن الواجهة متوقفة، أو ليس لها عنوان IPv4. يمكن لأجهزة التلفاز على {on} العثور على هذا الخادم عندما تعمل {on} ويكون لها عنوان IPv4."
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
@@ -3837,6 +3837,10 @@ msgstr "اختر واجهة شبكة أو وكيلًا أو كليهما للا�
 msgid "Choose a space"
 msgstr "اختر مساحة"
 
+#: src/settings/media.ts
+msgid "Choose at least one network for your TVs, under Shared media."
+msgstr "اختر شبكة واحدة على الأقل لأجهزة التلفاز لديك، ضمن «الوسائط المشتركة»."
+
 #: src/components/TorrentTable.tsx
 msgid "Choose columns"
 msgstr "اختيار الأعمدة"
@@ -3845,6 +3849,10 @@ msgstr "اختيار الأعمدة"
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
 msgstr "اختيار الأعمدة…"
+
+#: src/settings/MediaCards.tsx
+msgid "Choose each network your TVs are on. Only devices on those networks can connect."
+msgstr "اختر كل شبكة عليها أجهزة تلفاز لديك. لا يمكن الاتصال إلا للأجهزة على تلك الشبكات."
 
 #: src/components/AddTorrent.tsx
 #: src/components/Certificate.tsx
@@ -3862,14 +3870,6 @@ msgstr "اختر المجلد الذي توضع فيه."
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "اختر هنا واجهات تورنتات هذه المساحة."
-
-#: src/settings/media.ts
-msgid "Choose the network your TVs are on, under Shared media."
-msgstr "اختر الشبكة التي عليها أجهزة التلفاز لديك، ضمن «الوسائط المشتركة»."
-
-#: src/settings/MediaCards.tsx
-msgid "Choose the network your TVs are on. Only devices on that network can connect."
-msgstr "اختر الشبكة التي عليها أجهزة التلفاز لديك. لا يمكن الاتصال إلا للأجهزة على تلك الشبكة."
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -5004,8 +5004,8 @@ msgid "Distribution"
 msgstr "التوزيع"
 
 #: src/settings/MediaCards.tsx
-msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
-msgstr "لا يوجد تسجيل دخول في DLNA. يمكن لكل من على الشبكة التي تختارها رؤية ما تشاركه وتشغيله دون كلمة مرور."
+msgid "DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password."
+msgstr "لا يوجد تسجيل دخول في DLNA. يمكن لكل من على الشبكات التي تختارها رؤية ما تشاركه وتشغيله دون كلمة مرور."
 
 #: src/settings/model.ts
 msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other cache caching copy copies keep offline buffer buffering prefetch"
@@ -8321,7 +8321,6 @@ msgstr "يحتاج إلى تصحيح"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
 #: src/components/NetworkEditor.tsx
-#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "الشبكة"
@@ -8339,10 +8338,6 @@ msgstr "فشل الوصول من الشبكة: {error}"
 msgid "Network interface"
 msgstr "واجهة الشبكة"
 
-#: src/settings/MediaCards.tsx
-msgid "Network interface for TVs"
-msgstr "واجهة الشبكة لأجهزة التلفاز"
-
 #: src/settings/RestoreBackup.tsx
 msgid "Network interface settings won’t be replaced."
 msgstr "لن تُستبدل إعدادات واجهات الشبكة."
@@ -8359,6 +8354,14 @@ msgstr "واجهات الشبكة لواجهة الويب"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Network interfaces of this space's torrents"
 msgstr "واجهات الشبكة لتورنتات هذه المساحة"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks"
+msgstr "الشبكات"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks for TVs"
+msgstr "الشبكات لأجهزة التلفاز"
 
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
@@ -14302,17 +14305,17 @@ msgstr "متوقف في الإعدادات أدناه."
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "متوقف ما دام فرض الوكيل مفعّلًا. يعود عند إعادة التشغيل بعد إيقاف فرض الوكيل."
 
-#: src/settings/media.ts
-msgid "TVs can find this server now. Its address is {address}."
-msgstr "يمكن لأجهزة التلفاز العثور على هذا الخادم الآن. عنوانه {address}."
-
-#: src/settings/media.ts
-msgid "TVs can't find this server: {why}. apitorrent keeps trying."
-msgstr "لا يمكن لأجهزة التلفاز العثور على هذا الخادم: {why}. يواصل apitorrent المحاولة."
-
 #: src/settings/MediaCards.tsx
 msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
 msgstr "لا ترى أجهزة التلفاز هذه الخوادم بعد: «خادم وسائط لأجهزة التلفاز (DLNA)» أعلاه متوقف."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can find this server at {address}."
+msgstr "يمكن لأجهزة التلفاز على {on} العثور على هذا الخادم على العنوان {address}."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
+msgstr "لا يمكن لأجهزة التلفاز على {on} العثور على هذا الخادم: {why}. يواصل apitorrent المحاولة."
 
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."

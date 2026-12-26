@@ -2102,14 +2102,16 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   - *Search* compares titles as `criteria::plain` has them: without case, accents, and punctuation.
 - **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
-  address of the one interface that was chosen, and has no route of the API or web UI.
+  address of each interface that was chosen (`interface`, then `moreInterfaces`; there is no "any"),
+  and has no route of the API or web UI. Each network has its own sockets, SSDP, and event
+  subscribers, so a problem on one leaves the others alone.
   - A request must come from the interface's own network and name the listener's address in `Host`,
     which stops DNS rebinding.
   - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
   - Event callbacks go only to the address that subscribed, so nobody can aim them at others
     (CVE-2020-12695).
-  - At most 16 files go out at once, 8 of them to one device.
-  - It follows the settings and the interface: when the address goes away, it stops, and it starts
+  - At most 16 files go out at once over all networks, 8 of them to one device.
+  - It follows the settings and the interfaces: when an address goes away, it stops, and it starts
     again on a new one. `GET /media/status` says how it is doing.
 - **Other servers** (`media::servers`). A token with the purpose `media` can read
   `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those

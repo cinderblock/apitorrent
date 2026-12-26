@@ -69,6 +69,7 @@ impl Tv {
         let tvs = TvSettings {
             enabled: true,
             interface: loopback(),
+            more_interfaces: Vec::new(),
             port,
             name: "Den & <TV>".into(),
         };

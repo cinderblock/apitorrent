@@ -260,6 +260,25 @@ async fn it_is_off_until_it_is_turned_on_and_shares_what_is_chosen() {
     assert!(s.core.media_status().await.unwrap().tvs.problem.is_some());
     drop(taken);
     state(&s.core, TvState::On).await;
+
+    // One network that isn't there doesn't keep it from another.
+    let mut media = s.core.settings().media;
+    media.tvs.interface = "no such interface".into();
+    media.tvs.more_interfaces = vec![loopback()];
+    let at = SocketAddr::from(([127, 0, 0, 1], media.tvs.port));
+    set(&s.core, media.clone()).await;
+    state(&s.core, TvState::NoNetwork).await;
+    let networks = s.core.media_status().await.unwrap().tvs.networks;
+    let states: Vec<_> = networks.iter().map(|n| n.state).collect();
+    assert_eq!(states, [TvState::NoNetwork, TvState::On]);
+    assert_eq!(networks[1].address, Some(at.to_string()));
+    assert!(TcpStream::connect(at).await.is_ok());
+
+    // Without the first, the second goes on.
+    media.tvs.interface = String::new();
+    set(&s.core, media).await;
+    state(&s.core, TvState::On).await;
+    assert_eq!(s.core.media_status().await.unwrap().tvs.networks.len(), 1);
     tv.stop().await;
 }
 

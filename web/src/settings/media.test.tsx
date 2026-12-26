@@ -6,14 +6,19 @@ import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
+import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { GIB, cacheLines, folderLine, mediaProblem, sharesOf, trimMedia, tvLines, withFolder, withShares } from "./media";
+import { GIB, cacheLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
-const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", port: 8743, name: "" }, cache: NO_COPIES };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", port: 8743, name: "Attic" }, cache: NO_COPIES };
-const status = (patch: Partial<TvStatus> = {}): TvStatus => ({ state: "on", address: "192.0.2.7:8743", public: false, problem: null, playing: 0, ...patch });
+const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES };
+const network = (patch: Partial<TvNetworkStatus> = {}): TvNetworkStatus => ({ interface: "eth0", state: "on", address: "192.0.2.7:8743", public: false, problem: null, ...patch });
+const status = (networks: TvNetworkStatus[] = [network()], playing = 0): TvStatus => {
+  const { state, address, public: isPublic, problem } = networks[0] ?? network({ state: "off", address: null });
+  return { state, address, public: isPublic, problem, playing, networks };
+};
 const eth = (name: string, addresses: string[], up = true): NetworkInterface => ({ name, up, addresses });
 
 describe("what is shared", () => {
@@ -106,7 +111,7 @@ describe("the media server for TVs", () => {
     );
 
   test("asks nothing more until it is on, and then says who can see it", () => {
-    expect(render(OFF, status({ state: "off", address: null }))).not.toContain("DLNA has no sign-in");
+    expect(render(OFF, status([]))).not.toContain("DLNA has no sign-in");
     const html = render(ON, status());
     expect(html).toContain("DLNA has no sign-in");
     expect(html).toContain("192.0.2.7:8743");
@@ -123,6 +128,19 @@ describe("the media server for TVs", () => {
     expect(html).toContain('value="eth0"');
   });
 
+  test("can be for several networks", () => {
+    const both = { ...ON.tvs, moreInterfaces: ["tun0"] };
+    expect(tvInterfaces(both)).toEqual(["eth0", "tun0"]);
+    expect(withTvInterfaces(["eth0", "tun0"])).toEqual({ interface: "eth0", moreInterfaces: ["tun0"] });
+    expect(withTvInterfaces([])).toEqual({ interface: "", moreInterfaces: [] });
+    const html = render({ ...ON, tvs: both }, null, [eth("eth0", ["192.0.2.9"]), eth("wlan0", ["192.0.2.10"])]);
+    const checked = [...html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map((m) => m[0]).filter((i) => i.includes("checked"));
+    expect(checked.filter((i) => i.includes('value="eth0"') || i.includes('value="tun0"'))).toHaveLength(2);
+    expect(checked.some((i) => i.includes('value="wlan0"'))).toBe(false);
+    // The first can be missing when it comes from a script.
+    expect(trimMedia({ ...ON, tvs: { ...ON.tvs, interface: " ", moreInterfaces: ["eth1", " eth1 "] } }).tvs).toMatchObject({ interface: "eth1", moreInterfaces: [] });
+  });
+
   test("needs an interface only while it is on, and has a port either way", () => {
     expect(mediaProblem(OFF)).toBeNull();
     expect(mediaProblem(ON)).toBeNull();
@@ -132,11 +150,15 @@ describe("the media server for TVs", () => {
   });
 
   test("says how it is doing", () => {
-    expect(tvLines(status({ state: "off" }), "eth0")).toEqual([]);
-    expect(tvLines(status(), "eth0").map((l) => l.problem)).toEqual([false]);
-    expect(tvLines(status({ playing: 2, public: true }), "eth0").map((l) => l.problem)).toEqual([false, false, true]);
-    expect(tvLines(status({ state: "noNetwork" }), "eth0")[0]!.text).toContain("eth0");
-    expect(tvLines(status({ state: "failed", problem: "port 8743 is taken" }), "eth0")[0]!.text).toContain("port 8743 is taken");
+    expect(tvLines(status([]))).toEqual([]);
+    expect(tvLines(status()).map((l) => l.problem)).toEqual([false]);
+    expect(tvLines(status([network({ public: true })], 2)).map((l) => l.problem)).toEqual([false, true, false]);
+    expect(tvLines(status([network({ state: "noNetwork" })]))[0]!.text).toContain("eth0");
+    const lines = tvLines(status([network(), network({ interface: "wlan0", state: "failed", address: null, problem: "port 8743 is taken" })]));
+    expect(lines.map((l) => l.problem)).toEqual([false, true]);
+    expect(lines[0]!.text).toContain("eth0");
+    expect(lines[1]!.text).toContain("wlan0");
+    expect(lines[1]!.text).toContain("port 8743 is taken");
   });
 });
 

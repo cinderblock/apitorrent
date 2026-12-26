@@ -20,8 +20,8 @@ import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
 import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
-import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvLines, withFolder, withShares, type Shares } from "./media";
+import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
+import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -116,7 +116,7 @@ export function MediaView({
 }) {
   const { shared, folders, tvs } = value;
   const setTvs = (patch: Partial<TvSettings>) => onChange({ ...value, tvs: { ...tvs, ...patch } });
-  const lines = status && saved.tvs.enabled ? tvLines(status, saved.tvs.interface) : [];
+  const lines = status && saved.tvs.enabled ? tvLines(status) : [];
   return (
     <SettingCard
       title={t`Shared media`}
@@ -147,10 +147,10 @@ export function MediaView({
         onChange={(enabled) => setTvs({ enabled })}
       >
         <Note tone="warn">
-          <Trans>DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password.</Trans>
+          <Trans>DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password.</Trans>
         </Note>
-        <SettingRow label={t`Network`} description={t`Choose the network your TVs are on. Only devices on that network can connect.`} wide>
-          <InterfacePicker value={tvs.interface} interfaces={interfaces} onChange={(name) => setTvs({ interface: name })} />
+        <SettingRow label={t`Networks`} description={t`Choose each network your TVs are on. Only devices on those networks can connect.`} wide>
+          <InterfacePicker value={tvInterfaces(tvs)} interfaces={interfaces} onChange={(names) => setTvs(withTvInterfaces(names))} />
         </SettingRow>
         <SettingRow label={t`Name`} description={t`What TVs call this server`} htmlFor="s-tv-name">
           <input
@@ -311,17 +311,17 @@ function SpaceFolders({
   );
 }
 
-function InterfacePicker({ value, interfaces, onChange }: { value: string; interfaces: readonly NetworkInterface[] | null; onChange: (name: string) => void }) {
+function InterfacePicker({ value, interfaces, onChange }: { value: string[]; interfaces: readonly NetworkInterface[] | null; onChange: (names: string[]) => void }) {
   const known = interfaces ?? [];
   const names = known.filter((i) => i.up && i.addresses.some((a) => a.includes("."))).map((i) => i.name);
-  // The one that was chosen stays in the list while it isn't there.
-  if (value !== "" && !names.includes(value)) names.push(value);
+  // Those that were chosen stay in the list while they aren't there.
+  names.push(...value.filter((v) => !names.includes(v)));
   if (names.length === 0) {
     return <span className="muted">{interfaces ? <Trans>The server has no network interface with an IPv4 address.</Trans> : <Trans>Loading…</Trans>}</span>;
   }
   return (
-    <ChoiceCards
-      label={t`Network interface for TVs`}
+    <CheckCards
+      label={t`Networks for TVs`}
       columns={2}
       value={value}
       options={names.map((name) => ({ value: name, label: name, description: stateWords(name, undefined, known)?.text }))}

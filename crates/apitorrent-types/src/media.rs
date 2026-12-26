@@ -87,6 +87,9 @@ pub struct TvSettings {
     /// The network interface whose network it is for, such as `eth0`. Only devices on that
     /// network are answered.
     pub interface: String,
+    /// More network interfaces whose networks it is for too, such as `eth0.20`. The port is the
+    /// same on each, and only devices on these networks are answered.
+    pub more_interfaces: Vec<String>,
     /// The TCP port the media is served on.
     pub port: u16,
     /// What TVs call it. Empty: `apitorrent`.
@@ -100,9 +103,24 @@ impl Default for TvSettings {
         Self {
             enabled: false,
             interface: String::new(),
+            more_interfaces: Vec::new(),
             port: TV_PORT,
             name: String::new(),
         }
+    }
+}
+
+impl TvSettings {
+    /// All the interfaces it is for, each once: `interface` first.
+    pub fn interfaces(&self) -> Vec<&str> {
+        let mut all = Vec::new();
+        for i in std::iter::once(&self.interface).chain(&self.more_interfaces) {
+            let i = i.trim();
+            if !i.is_empty() && !all.contains(&i) {
+                all.push(i);
+            }
+        }
+        all
     }
 }
 
@@ -125,14 +143,33 @@ pub enum TvState {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TvStatus {
+    /// This, the address, and the problem are those of the first of `networks`.
     pub state: TvState,
     /// The address it is at, with the port.
     pub address: Option<String>,
     /// The address is one on the internet, so what the router lets in could reach it.
     pub public: bool,
     pub problem: Option<Text>,
-    /// How many devices are getting a file right now.
+    /// How many devices are getting a file right now, on all networks.
     pub playing: u32,
+    /// How it is doing on each network interface it is for, in the order of the settings. Empty
+    /// while it is off.
+    pub networks: Vec<TvNetworkStatus>,
+}
+
+/// How the media server for TVs is doing on one of its networks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TvNetworkStatus {
+    /// The interface, as the settings name it.
+    pub interface: String,
+    pub state: TvState,
+    /// The address it is at there, with the port.
+    pub address: Option<String>,
+    /// The address is one on the internet, so what the router lets in could reach it.
+    pub public: bool,
+    pub problem: Option<Text>,
 }
 
 /// `GET /media/status`: the media server for TVs, and the other servers whose media is shown.

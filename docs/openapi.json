@@ -8252,6 +8252,7 @@
             "default": {
               "enabled": false,
               "interface": "",
+              "moreInterfaces": [],
               "name": "",
               "port": 8743
             },
@@ -16022,6 +16023,45 @@
         ],
         "type": "object"
       },
+      "TvNetworkStatus": {
+        "description": "How the media server for TVs is doing on one of its networks.",
+        "properties": {
+          "address": {
+            "description": "The address it is at there, with the port.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interface": {
+            "description": "The interface, as the settings name it.",
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public": {
+            "description": "The address is one on the internet, so what the router lets in could reach it.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TvState"
+          }
+        },
+        "required": [
+          "interface",
+          "state",
+          "public"
+        ],
+        "type": "object"
+      },
       "TvSettings": {
         "description": "The media server for the TVs, consoles, and players on a network (DLNA). They don't sign\nin: whoever is on the network can see and play what is shared.",
         "properties": {
@@ -16034,6 +16074,14 @@
             "default": "",
             "description": "The network interface whose network it is for, such as `eth0`. Only devices on that\nnetwork are answered.",
             "type": "string"
+          },
+          "moreInterfaces": {
+            "default": [],
+            "description": "More network interfaces whose networks it is for too, such as `eth0.20`. The port is the\nsame on each, and only devices on these networks are answered.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "default": "",
@@ -16069,8 +16117,15 @@
               "null"
             ]
           },
+          "networks": {
+            "description": "How it is doing on each network interface it is for, in the order of the settings. Empty\nwhile it is off.",
+            "items": {
+              "$ref": "#/components/schemas/TvNetworkStatus"
+            },
+            "type": "array"
+          },
           "playing": {
-            "description": "How many devices are getting a file right now.",
+            "description": "How many devices are getting a file right now, on all networks.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -16090,13 +16145,15 @@
             "type": "boolean"
           },
           "state": {
-            "$ref": "#/components/schemas/TvState"
+            "$ref": "#/components/schemas/TvState",
+            "description": "This, the address, and the problem are those of the first of `networks`."
           }
         },
         "required": [
           "state",
           "public",
-          "playing"
+          "playing",
+          "networks"
         ],
         "type": "object"
       },

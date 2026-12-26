@@ -1322,8 +1322,8 @@ msgid "{number} not wanted"
 msgstr "не нужно: {number}"
 
 #: src/settings/media.ts
-msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
-msgstr "Интерфейс {on} не найден, отключён или не имеет адреса IPv4. Телевизоры снова смогут найти этот сервер, когда интерфейс {on} заработает и получит адрес IPv4."
+msgid "{on} was not found, is down, or has no IPv4 address. TVs on {on} can find this server once {on} is up and has an IPv4 address."
+msgstr "Интерфейс {on} не найден, отключён или не имеет адреса IPv4. Телевизоры в сети интерфейса {on} смогут найти этот сервер, когда интерфейс {on} заработает и получит адрес IPv4."
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
@@ -3837,6 +3837,10 @@ msgstr "Выберите сетевой интерфейс, прокси или 
 msgid "Choose a space"
 msgstr "Выберите пространство"
 
+#: src/settings/media.ts
+msgid "Choose at least one network for your TVs, under Shared media."
+msgstr "Выберите хотя бы одну сеть для телевизоров в разделе «Общие медиафайлы»."
+
 #: src/components/TorrentTable.tsx
 msgid "Choose columns"
 msgstr "Выбрать столбцы"
@@ -3845,6 +3849,10 @@ msgstr "Выбрать столбцы"
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
 msgstr "Выбрать столбцы…"
+
+#: src/settings/MediaCards.tsx
+msgid "Choose each network your TVs are on. Only devices on those networks can connect."
+msgstr "Выберите все сети, в которых находятся ваши телевизоры. Подключаться могут только устройства из этих сетей."
 
 #: src/components/AddTorrent.tsx
 #: src/components/Certificate.tsx
@@ -3862,14 +3870,6 @@ msgstr "Выберите папку для пака."
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "Выберите здесь интерфейсы для торрентов этого пространства."
-
-#: src/settings/media.ts
-msgid "Choose the network your TVs are on, under Shared media."
-msgstr "Выберите сеть, в которой находятся ваши телевизоры, в разделе «Общие медиафайлы»."
-
-#: src/settings/MediaCards.tsx
-msgid "Choose the network your TVs are on. Only devices on that network can connect."
-msgstr "Выберите сеть, в которой находятся ваши телевизоры. Подключаться могут только устройства из этой сети."
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -5004,8 +5004,8 @@ msgid "Distribution"
 msgstr "Распространение"
 
 #: src/settings/MediaCards.tsx
-msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
-msgstr "В DLNA нет входа в учётную запись. Все в выбранной вами сети могут видеть и воспроизводить общие файлы без пароля."
+msgid "DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password."
+msgstr "В DLNA нет входа в учётную запись. Все в выбранных вами сетях могут видеть и воспроизводить общие файлы без пароля."
 
 #: src/settings/model.ts
 msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other cache caching copy copies keep offline buffer buffering prefetch"
@@ -8321,7 +8321,6 @@ msgstr "нужно исправить"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
 #: src/components/NetworkEditor.tsx
-#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "Сеть"
@@ -8339,10 +8338,6 @@ msgstr "Не удалось открыть доступ из сети: {error}"
 msgid "Network interface"
 msgstr "Сетевой интерфейс"
 
-#: src/settings/MediaCards.tsx
-msgid "Network interface for TVs"
-msgstr "Сетевой интерфейс для телевизоров"
-
 #: src/settings/RestoreBackup.tsx
 msgid "Network interface settings won’t be replaced."
 msgstr "Настройки сетевых интерфейсов не будут заменены."
@@ -8359,6 +8354,14 @@ msgstr "Сетевые интерфейсы веб-интерфейса"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Network interfaces of this space's torrents"
 msgstr "Сетевые интерфейсы торрентов этого пространства"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks"
+msgstr "Сети"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks for TVs"
+msgstr "Сети для телевизоров"
 
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
@@ -14302,17 +14305,17 @@ msgstr "Выключено в настройках ниже."
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "Выключено, пока действует режим «только через прокси». После его отключения включится при перезапуске."
 
-#: src/settings/media.ts
-msgid "TVs can find this server now. Its address is {address}."
-msgstr "Теперь телевизоры могут найти этот сервер. Его адрес: {address}."
-
-#: src/settings/media.ts
-msgid "TVs can't find this server: {why}. apitorrent keeps trying."
-msgstr "Телевизоры не могут найти этот сервер: {why}. apitorrent продолжает попытки."
-
 #: src/settings/MediaCards.tsx
 msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
 msgstr "Телевизоры пока не видят эти серверы: «Медиасервер для телевизоров (DLNA)» выше выключен."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can find this server at {address}."
+msgstr "Телевизоры в сети интерфейса {on} могут найти этот сервер по адресу {address}."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
+msgstr "Телевизоры в сети интерфейса {on} не могут найти этот сервер: {why}. apitorrent продолжает попытки."
 
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."

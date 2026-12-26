@@ -52,6 +52,8 @@ pub const MOST_ENTRIES: usize = 1000;
 
 const MAX_SHARES: usize = 100;
 const MAX_FOLDERS: usize = 100;
+/// How many network interfaces the media server for TVs is for at most.
+const MAX_INTERFACES: usize = 16;
 const MAX_NAME: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -110,8 +112,15 @@ pub fn validate(s: &MediaSettings) -> Result<(), Text> {
     if s.tvs.port == 0 {
         return Err(text!("the media server for TVs needs a port"));
     }
-    if s.tvs.enabled && s.tvs.interface.trim().is_empty() {
+    let interfaces = s.tvs.interfaces().len();
+    if s.tvs.enabled && interfaces == 0 {
         return Err(text!("the media server for TVs needs a network interface"));
+    }
+    if interfaces > MAX_INTERFACES {
+        return Err(text!(
+            "the media server for TVs can use at most {most} networks",
+            most = MAX_INTERFACES
+        ));
     }
     cache::validate(&s.cache)
 }
@@ -637,9 +646,18 @@ mod tests {
             ..TvSettings::default()
         };
         assert!(ok(TvSettings::default()) && ok(on.clone()));
+        assert!(ok(TvSettings {
+            interface: String::new(),
+            more_interfaces: vec!["eth1".into()],
+            ..on.clone()
+        }));
         for bad in [
             TvSettings {
                 interface: " ".into(),
+                ..on.clone()
+            },
+            TvSettings {
+                more_interfaces: (0..MAX_INTERFACES).map(|i| format!("vlan{i}")).collect(),
                 ..on.clone()
             },
             TvSettings {

@@ -8,6 +8,8 @@ import type { MediaFolder } from "../api/generated/MediaFolder";
 import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaShare } from "../api/generated/MediaShare";
+import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
+import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
 import { formatBytes } from "../format";
 
@@ -52,10 +54,21 @@ export function folderLine(path: string, status: readonly MediaFolderStatus[]): 
   };
 }
 
+/** The network interfaces the media server for TVs is for, each once. */
+export function tvInterfaces(tvs: Pick<TvSettings, "interface" | "moreInterfaces">): string[] {
+  const all = [tvs.interface, ...tvs.moreInterfaces].map((i) => i.trim()).filter((i) => i !== "");
+  return [...new Set(all)];
+}
+
+/** The setting for these interfaces. */
+export function withTvInterfaces(names: readonly string[]): Pick<TvSettings, "interface" | "moreInterfaces"> {
+  return { interface: names[0] ?? "", moreInterfaces: names.slice(1) };
+}
+
 /** What has to be fixed before the setting can be saved, as the daemon would say. */
 export function mediaProblem({ tvs, cache }: MediaSettings): string | null {
   if (cache.enabled && cache.maxSize < GIB) return t`Set the size limit for copies from other servers to at least 1 GiB.`;
-  if (tvs.enabled && tvs.interface.trim() === "") return t`Choose the network your TVs are on, under Shared media.`;
+  if (tvs.enabled && tvInterfaces(tvs).length === 0) return t`Choose at least one network for your TVs, under Shared media.`;
   return null;
 }
 
@@ -63,7 +76,7 @@ export function mediaProblem({ tvs, cache }: MediaSettings): string | null {
 export function trimMedia(m: MediaSettings): MediaSettings {
   return {
     ...m,
-    tvs: { ...m.tvs, interface: m.tvs.interface.trim(), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT },
+    tvs: { ...m.tvs, ...withTvInterfaces(tvInterfaces(m.tvs)), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT },
     cache: { ...m.cache, folder: m.cache.folder.trim() },
   };
 }
@@ -83,18 +96,24 @@ export function cacheLines(s: MediaCacheStatus): Line[] {
   return lines;
 }
 
-/** How the media server for TVs is doing; empty when it is off. `on`: its interface. */
-export function tvLines(s: TvStatus, on: string): Line[] {
+/** How the media server for TVs is doing on each of its networks; empty when it is off. */
+export function tvLines(s: TvStatus): Line[] {
+  const lines = s.networks.flatMap(networkLines);
+  if (s.playing > 0) lines.push({ text: plural(s.playing, { one: "# device is playing.", other: "# devices are playing." }), problem: false });
+  return lines;
+}
+
+function networkLines(s: TvNetworkStatus): Line[] {
+  const on = s.interface;
   switch (s.state) {
     case "off":
       return [];
     case "noNetwork":
-      return [{ text: t`${on} was not found, is down, or has no IPv4 address. TVs can find this server again once ${on} is up and has an IPv4 address.`, problem: true }];
+      return [{ text: t`${on} was not found, is down, or has no IPv4 address. TVs on ${on} can find this server once ${on} is up and has an IPv4 address.`, problem: true }];
     case "failed":
-      return [{ text: t`TVs can't find this server: ${{ why: s.problem ?? "" }}. apitorrent keeps trying.`, problem: true }];
+      return [{ text: t`TVs on ${on} can't find this server: ${{ why: s.problem ?? "" }}. apitorrent keeps trying.`, problem: true }];
     case "on": {
-      const lines: Line[] = [{ text: t`TVs can find this server now. Its address is ${{ address: s.address ?? "" }}.`, problem: false }];
-      if (s.playing > 0) lines.push({ text: plural(s.playing, { one: "# device is playing.", other: "# devices are playing." }), problem: false });
+      const lines: Line[] = [{ text: t`TVs on ${on} can find this server at ${{ address: s.address ?? "" }}.`, problem: false }];
       if (s.public) {
         lines.push({
           text: t`This is a public internet address. Only devices on that network can connect, but in a data center those can be other people's servers.`,

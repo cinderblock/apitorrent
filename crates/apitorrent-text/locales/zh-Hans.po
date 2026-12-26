@@ -5307,6 +5307,10 @@ msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "MCP 服务器已关闭：服务器管理员可以在设置中开启"
 
 #: crates/apitorrent-core/src/media/mod.rs
+msgid "the media server for TVs can use at most {most} networks"
+msgstr "供电视使用的媒体服务器最多可以使用 {most} 个网络"
+
+#: crates/apitorrent-core/src/media/mod.rs
 msgid "the media server for TVs needs a network interface"
 msgstr "供电视使用的媒体服务器需要网络接口"
 

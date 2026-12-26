@@ -24,7 +24,11 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - The listener is its own. It answers only the descriptions, the services, events, and the media.
 
 ### Network
-- One interface, chosen by the user; there is no "any". IPv4 only: DLNA is, and so are TVs.
+- The interfaces the user chooses; there is no "any". IPv4 only: DLNA is, and so are TVs.
+- Several of them since 2026-12-25 (asked for by the user), each with its
+  own listener. `/api/v1` is stable, so `interface` stayed and `moreInterfaces` came beside it. In
+  `TvStatus`, the old fields are those of the first network and `networks` has all.
+- All networks see the same media. Sharing different things with each wasn't asked for.
 - Requests and searches from outside the interface's own networks get nothing. The `Host` must be
   the address listened on.
 - Event callbacks go only to the address that subscribed (CallStranger, CVE-2020-12695).

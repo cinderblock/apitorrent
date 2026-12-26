@@ -15,6 +15,11 @@ enabled: boolean,
  */
 interface: string, 
 /**
+ * More network interfaces whose networks it is for too, such as `eth0.20`. The port is the
+ * same on each, and only devices on these networks are answered.
+ */
+moreInterfaces: Array<string>, 
+/**
  * The TCP port the media is served on.
  */
 port: number, 

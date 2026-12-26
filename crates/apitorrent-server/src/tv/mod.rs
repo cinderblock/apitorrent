@@ -2,10 +2,10 @@
 //!
 //! TVs don't sign in, so everything here keeps to what the user asked for. It is off until it
 //! is turned on: before that nothing listens and nothing is announced. It has a listener of its
-//! own, which has the shared media and nothing else of this server. It is for one network
-//! interface: it answers only devices on that interface's own network, and only when they ask
-//! for it by its address, so a website can't reach it through a browser there. What it says
-//! names no file, folder, tracker, or torrent.
+//! own, which has the shared media and nothing else of this server. It is for the network
+//! interfaces the user chose, with a listener on each: that answers only devices on the
+//! interface's own network, and only when they ask for it by its address there, so a website
+//! can't reach it through a browser. What it says names no file, folder, tracker, or torrent.
 //!
 //! [`http`] is what TVs ask, [`discovery`] is how they find it, and [`events`] tells those that
 //! want to know when something changed.
@@ -26,7 +26,7 @@ use apitorrent_core::Core;
 use apitorrent_dlna::description::path;
 use apitorrent_dlna::ssdp;
 use apitorrent_netif::Interface;
-use apitorrent_types::media::{TvSettings, TvState, TvStatus};
+use apitorrent_types::media::{TvNetworkStatus, TvSettings, TvState, TvStatus};
 
 use crate::content_routes::Slots;
 use crate::listen::{Door, serve};
@@ -52,8 +52,8 @@ struct Place {
 
 impl Place {
     /// `None` while the interface isn't there, or has no address.
-    fn find(s: &TvSettings, all: &[Found]) -> Option<Self> {
-        let (i, networks) = all.iter().find(|(i, _)| i.up && i.is(&s.interface))?;
+    fn find(s: &TvSettings, interface: &str, all: &[Found]) -> Option<Self> {
+        let (i, networks) = all.iter().find(|(i, _)| i.up && i.is(interface))?;
         let ip = i.pick_v4(None)?;
         let name = s.name.trim();
         Some(Self {
@@ -73,11 +73,10 @@ impl Place {
     }
 }
 
-/// The media server while it is there.
+/// The media server on one network, while it is there.
 struct Running {
     place: Place,
     door: Door,
-    slots: Slots,
     discovery: JoinHandle<()>,
     events: JoinHandle<()>,
     leave: oneshot::Sender<()>,
@@ -85,7 +84,7 @@ struct Running {
 }
 
 impl Running {
-    async fn start(core: &Core, place: Place) -> Result<Self, Text> {
+    async fn start(core: &Core, place: Place, slots: Slots) -> Result<Self, Text> {
         let identity = core.media_identity().await.map_err(|e| e.text())?;
         let (mut door, incoming) = Door::new(None);
         let on = SocketAddr::V4(place.on);
@@ -101,14 +100,13 @@ impl Running {
                 e
             )
         })?;
-        let slots = Slots::new(core.sending(), MOST, MOST_EACH);
-        let subscribers = events::Subscribers::default();
+        let subscribers = events::Subscribers::new(*place.on.ip());
         let app = http::router(http::Tv {
             core: core.clone(),
             on: opened,
             place: place.clone(),
             device: identity.device,
-            slots: slots.clone(),
+            slots,
             subscribers: subscribers.clone(),
         });
         let (stop, mut stopped) = watch::channel(false);
@@ -127,7 +125,6 @@ impl Running {
             events: tokio::spawn(events::follow(subscribers, core.clone())),
             place,
             door,
-            slots,
             leave,
             stop,
         })
@@ -155,52 +152,74 @@ impl Running {
 
 /// Run the media server for TVs as the settings say, until `shutdown` resolves.
 ///
-/// It follows the settings and its network interface: while that has no address, or the port is
-/// taken, it waits and tries again.
+/// It follows the settings and its network interfaces: while one has no address, or the port is
+/// taken there, it waits and tries again. The other networks aren't affected.
 pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = ()> + Send) {
     let mut shutdown = std::pin::pin!(shutdown);
-    let mut running: Option<Running> = None;
+    let mut running: Vec<Running> = Vec::new();
+    // All networks share them, so that more networks don't take more of the connection.
+    let slots = Slots::new(core.sending(), MOST, MOST_EACH);
     let mut told = TvStatus::default();
     loop {
         let settings = core.settings().media.tvs;
-        let place = if settings.enabled {
+        let wanted: Vec<(&str, Option<Place>)> = if settings.enabled {
             let all = tokio::task::spawn_blocking(apitorrent_netif::with_networks).await;
-            Place::find(
-                &settings,
-                &all.expect("reading the network interfaces panicked"),
-            )
+            let all = all.expect("reading the network interfaces panicked");
+            let names = settings.interfaces().into_iter();
+            names
+                .map(|name| (name, Place::find(&settings, name, &all)))
+                .collect()
         } else {
-            None
+            Vec::new()
         };
-        if running.as_ref().map(|r| &r.place) != place.as_ref()
-            && let Some(r) = running.take()
-        {
+        let (stay, go): (Vec<_>, Vec<_>) = std::mem::take(&mut running)
+            .into_iter()
+            .partition(|r| wanted.iter().any(|(_, p)| p.as_ref() == Some(&r.place)));
+        running = stay;
+        for r in go {
             r.stop().await;
         }
-        let mut problem = None;
-        if let (None, Some(place)) = (&running, &place) {
-            match Running::start(&core, place.clone()).await {
-                Ok(r) => running = Some(r),
-                Err(e) => problem = Some(e),
+        let mut networks = Vec::with_capacity(wanted.len());
+        for (name, place) in wanted {
+            let mut now = TvNetworkStatus {
+                interface: name.to_owned(),
+                state: TvState::NoNetwork,
+                ..TvNetworkStatus::default()
+            };
+            if let Some(place) = place {
+                now.public = apitorrent_netif::is_public((*place.on.ip()).into());
+                // It is there already if it stayed, or if two names mean one interface.
+                if !running.iter().any(|r| r.place == place) {
+                    match Running::start(&core, place.clone(), slots.clone()).await {
+                        Ok(r) => running.push(r),
+                        Err(e) => now.problem = Some(e),
+                    }
+                }
+                if now.problem.is_some() {
+                    now.state = TvState::Failed;
+                } else {
+                    now.state = TvState::On;
+                    now.address = Some(place.on.to_string());
+                }
             }
+            networks.push(now);
         }
+        let first = networks.first().cloned().unwrap_or_default();
         let status = TvStatus {
-            state: match (&running, &problem) {
-                (Some(_), _) => TvState::On,
-                (None, Some(_)) => TvState::Failed,
-                (None, None) if settings.enabled => TvState::NoNetwork,
-                (None, None) => TvState::Off,
-            },
-            address: running.as_ref().map(|r| r.place.on.to_string()),
-            public: place.is_some_and(|p| apitorrent_netif::is_public((*p.on.ip()).into())),
-            playing: running
-                .as_ref()
-                .map_or(0, |r| u32::try_from(r.slots.holders()).unwrap_or(u32::MAX)),
-            problem,
+            state: first.state,
+            address: first.address,
+            public: first.public,
+            problem: first.problem,
+            playing: u32::try_from(slots.holders()).unwrap_or(u32::MAX),
+            networks,
         };
         if status != told {
-            if let (Some(p), true) = (&status.problem, status.problem != told.problem) {
-                tracing::warn!(problem = %p, "the media server for TVs can't start; trying again");
+            for n in &status.networks {
+                if let Some(p) = &n.problem
+                    && !told.networks.contains(n)
+                {
+                    tracing::warn!(interface = %n.interface, problem = %p, "the media server for TVs can't start; trying again");
+                }
             }
             core.set_tv_status(status.clone());
             told = status;
@@ -218,8 +237,31 @@ pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = ()> + Send) {
             () = look_again => {}
         }
     }
-    if let Some(r) = running {
+    for r in running {
         r.stop().await;
     }
     core.set_tv_status(TvStatus::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_network_has_its_own_place() {
+        let all: Vec<Found> = apitorrent_netif::with_networks();
+        let (own, _) = all
+            .iter()
+            .find(|(i, _)| i.loopback && i.up)
+            .expect("a loopback interface");
+        let s = TvSettings {
+            interface: own.name.clone(),
+            more_interfaces: vec![" ".into(), own.name.clone(), "no such interface".into()],
+            ..TvSettings::default()
+        };
+        assert_eq!(s.interfaces(), [own.name.as_str(), "no such interface"]);
+        let here = Place::find(&s, &own.name, &all).unwrap();
+        assert!(here.has(Ipv4Addr::LOCALHOST) && !here.has(Ipv4Addr::new(192, 0, 2, 1)));
+        assert_eq!(Place::find(&s, "no such interface", &all), None);
+    }
 }

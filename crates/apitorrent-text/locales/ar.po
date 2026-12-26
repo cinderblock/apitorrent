@@ -5307,6 +5307,10 @@ msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "خادم MCP متوقف: يمكن لمسؤول الخادم تشغيله من الإعدادات"
 
 #: crates/apitorrent-core/src/media/mod.rs
+msgid "the media server for TVs can use at most {most} networks"
+msgstr "الحد الأقصى لعدد الشبكات التي يمكن أن يستخدمها خادم الوسائط لأجهزة التلفاز هو {most}"
+
+#: crates/apitorrent-core/src/media/mod.rs
 msgid "the media server for TVs needs a network interface"
 msgstr "يحتاج خادم الوسائط لأجهزة التلفاز إلى واجهة شبكة"
 

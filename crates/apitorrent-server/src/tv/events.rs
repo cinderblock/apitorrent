@@ -3,14 +3,14 @@
 //! A subscriber names the address it wants to be told at. Only its own is taken, so nobody can
 //! have this server send requests to someone else.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpStream;
+use tokio::net::TcpSocket;
 use url::Url;
 
 use apitorrent_core::Core;
@@ -51,12 +51,24 @@ struct Subscriber {
     missed: u32,
 }
 
-#[derive(Debug, Clone, Default)]
-pub(super) struct Subscribers(Arc<Mutex<Vec<Subscriber>>>);
+/// Those on one network.
+#[derive(Debug, Clone)]
+pub(super) struct Subscribers {
+    all: Arc<Mutex<Vec<Subscriber>>>,
+    /// The server's address on that network, which they are told from.
+    own: Ipv4Addr,
+}
 
 impl Subscribers {
+    pub(super) fn new(own: Ipv4Addr) -> Self {
+        Self {
+            all: Arc::default(),
+            own,
+        }
+    }
+
     fn all(&self) -> std::sync::MutexGuard<'_, Vec<Subscriber>> {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|s| s.until > Instant::now());
         all
     }
@@ -151,7 +163,7 @@ impl Subscribers {
                 .collect()
         };
         for s in picked {
-            let told = tokio::time::timeout(TELL_WITHIN, s.tell(version)).await;
+            let told = tokio::time::timeout(TELL_WITHIN, s.tell(self.own, version)).await;
             let reached = matches!(told, Ok(Ok(())));
             let mut all = self.all();
             if let Some(now) = all.iter_mut().find(|n| n.id == s.id) {
@@ -167,7 +179,7 @@ impl Subscriber {
         self.id == sid && self.topic == topic && self.ip == peer
     }
 
-    async fn tell(&self, version: u32) -> std::io::Result<()> {
+    async fn tell(&self, own: Ipv4Addr, version: u32) -> std::io::Result<()> {
         let version = version.to_string();
         let sources = media::source_protocols();
         let body = event::properties(&match self.topic {
@@ -189,7 +201,10 @@ impl Subscriber {
             self.next,
             body.len()
         );
-        let mut stream = TcpStream::connect(to).await?;
+        // From the address it subscribed at: with several networks, the way there may depend on it.
+        let from = TcpSocket::new_v4()?;
+        from.bind(SocketAddr::from((own, 0)))?;
+        let mut stream = from.connect(to).await?;
         stream.write_all(request.as_bytes()).await?;
         // It answers something; what doesn't matter.
         let mut answer = [0; 64];

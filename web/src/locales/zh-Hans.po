@@ -1322,8 +1322,8 @@ msgid "{number} not wanted"
 msgstr "{number} 个不需要"
 
 #: src/settings/media.ts
-msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
-msgstr "{on} 未找到、未启用或没有 IPv4 地址。{on} 启用并有 IPv4 地址后，电视就能再次找到此服务器。"
+msgid "{on} was not found, is down, or has no IPv4 address. TVs on {on} can find this server once {on} is up and has an IPv4 address."
+msgstr "{on} 未找到、未启用或没有 IPv4 地址。{on} 启用并有 IPv4 地址后，{on} 上的电视就能找到此服务器。"
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
@@ -3837,6 +3837,10 @@ msgstr "为与 I2P 路由器的连接选择网络接口、代理，或两者都�
 msgid "Choose a space"
 msgstr "选择空间"
 
+#: src/settings/media.ts
+msgid "Choose at least one network for your TVs, under Shared media."
+msgstr "请在“共享的媒体”中至少为电视选择一个网络。"
+
 #: src/components/TorrentTable.tsx
 msgid "Choose columns"
 msgstr "选择列"
@@ -3845,6 +3849,10 @@ msgstr "选择列"
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
 msgstr "选择列…"
+
+#: src/settings/MediaCards.tsx
+msgid "Choose each network your TVs are on. Only devices on those networks can connect."
+msgstr "选择电视所在的每个网络。只有这些网络中的设备可以连接。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/Certificate.tsx
@@ -3862,14 +3870,6 @@ msgstr "请选择存放它的文件夹。"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "在此选择此空间的种子使用的接口。"
-
-#: src/settings/media.ts
-msgid "Choose the network your TVs are on, under Shared media."
-msgstr "请在“共享的媒体”中选择电视所在的网络。"
-
-#: src/settings/MediaCards.tsx
-msgid "Choose the network your TVs are on. Only devices on that network can connect."
-msgstr "选择电视所在的网络。只有该网络中的设备可以连接。"
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -5004,7 +5004,7 @@ msgid "Distribution"
 msgstr "分发"
 
 #: src/settings/MediaCards.tsx
-msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
+msgid "DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password."
 msgstr "DLNA 没有登录功能。所选网络中的任何人都可以查看和播放共享的内容，无需密码。"
 
 #: src/settings/model.ts
@@ -8321,7 +8321,6 @@ msgstr "需要修正"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
 #: src/components/NetworkEditor.tsx
-#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "网络"
@@ -8339,10 +8338,6 @@ msgstr "网络访问失败：{error}"
 msgid "Network interface"
 msgstr "网络接口"
 
-#: src/settings/MediaCards.tsx
-msgid "Network interface for TVs"
-msgstr "供电视使用的网络接口"
-
 #: src/settings/RestoreBackup.tsx
 msgid "Network interface settings won’t be replaced."
 msgstr "网络接口设置不会被替换。"
@@ -8359,6 +8354,14 @@ msgstr "Web 界面的网络接口"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Network interfaces of this space's torrents"
 msgstr "此空间的种子使用的网络接口"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks"
+msgstr "网络"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks for TVs"
+msgstr "供电视使用的网络"
 
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
@@ -14302,17 +14305,17 @@ msgstr "已在下方设置中关闭。"
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "强制代理启用期间关闭。关闭强制代理并重启后恢复。"
 
-#: src/settings/media.ts
-msgid "TVs can find this server now. Its address is {address}."
-msgstr "电视现在可以找到此服务器。其地址为 {address}。"
-
-#: src/settings/media.ts
-msgid "TVs can't find this server: {why}. apitorrent keeps trying."
-msgstr "电视无法找到此服务器：{why}。apitorrent 会继续尝试。"
-
 #: src/settings/MediaCards.tsx
 msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
 msgstr "电视还看不到这些服务器：上方的“供电视使用的媒体服务器 (DLNA)”已关闭。"
+
+#: src/settings/media.ts
+msgid "TVs on {on} can find this server at {address}."
+msgstr "{on} 上的电视可以在 {address} 找到此服务器。"
+
+#: src/settings/media.ts
+msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
+msgstr "{on} 上的电视无法找到此服务器：{why}。apitorrent 会继续尝试。"
 
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."

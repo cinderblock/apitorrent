@@ -1398,7 +1398,7 @@ It is off until a server admin turns it on in Settings → Media:
 
 1. Choose what to share: everything in a [space](#spaces) or only some labels, plus any folders on the
    server. At first, nothing is shared.
-2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
+2. Turn on "Media server for TVs (DLNA)", choose each network your TVs are on, and save.
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
 At the top, **Movies** lists films by title and year, and **Shows** groups episodes by show and season.
@@ -1415,11 +1415,14 @@ in it. A file that belongs to one of your torrents is shared only if that torren
 listed twice and unshared torrents stay private. Hidden files, symbolic links, and other file types are
 left out.
 
-**DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
-choose one you trust. Only devices on that network can connect. They see the names of your torrents
+**DLNA has no sign-in.** Everyone on the networks you choose can see and play what you share, so
+choose ones you trust. Only devices on those networks can connect. They see the names of your torrents
 and files, but no trackers, file paths on the server, or anything else in apitorrent.
 
 - **Firewall**: let in TCP port 8743 (you can change it) and UDP port 1900 from your network.
+- **Several networks**, such as home and guest networks: TVs can find only servers on their own
+  network, so the machine running apitorrent needs a network interface on each (for example, a VLAN
+  interface). Every network you choose sees the same shared media.
 - **In Docker**: TVs can find the server only with [host networking](#docker).
 - **Tested with** Kodi 21 and VLC 3. If your TV can't find or play something, please
   [tell us](https://github.com/cinderblock/apitorrent/issues) which TV it is.
