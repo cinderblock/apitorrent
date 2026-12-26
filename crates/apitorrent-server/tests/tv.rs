@@ -433,7 +433,8 @@ async fn the_media_of_another_server() {
     // It is all there is: its folders are at the top.
     let top = tv.browse("0").await;
     assert!(!top.contains("Seedbox"), "{top}");
-    assert_eq!(top.matches(r#"parentID="0""#).count(), 2, "{top}");
+    // Movies, what is new of them, and the space.
+    assert_eq!(top.matches(r#"parentID="0""#).count(), 3, "{top}");
     let movies = folder(&top, "Movies");
     let metadata = [
         ("ObjectID", movies),
@@ -448,7 +449,7 @@ async fn the_media_of_another_server() {
     let mut of_the_top = metadata;
     of_the_top[0].1 = "0";
     let itself = unescaped(&tv.soap("Browse", &of_the_top).await.text());
-    assert!(itself.contains(r#"childCount="2""#), "{itself}");
+    assert!(itself.contains(r#"childCount="3""#), "{itself}");
 
     // Next to another server, each has a folder.
     let second = other("Second", &url, &token);
@@ -463,7 +464,7 @@ async fn the_media_of_another_server() {
     home.core.remove_media_server(&second).await.unwrap();
     let there = tv.browse(&format!("~{added}")).await;
     // What the seedbox shares itself, and not what it shows of others.
-    assert_eq!(there.matches("<container").count(), 2, "{there}");
+    assert_eq!(there.matches("<container").count(), 3, "{there}");
     let torrents = tv.browse(folder(&there, "Default")).await;
     let list = tv.browse(attribute(&torrents, "id", 0)).await;
     let paths = paths(&list);

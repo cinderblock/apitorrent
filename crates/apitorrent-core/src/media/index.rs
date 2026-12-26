@@ -110,7 +110,13 @@ struct Node {
 
 #[derive(Debug)]
 enum What {
-    Folder { children: Vec<usize> },
+    Folder {
+        children: Vec<usize>,
+    },
+    /// Another way to what is in the library, with what each is called here.
+    View {
+        children: Vec<(usize, String)>,
+    },
     File(File),
 }
 
@@ -254,18 +260,18 @@ impl Index {
             let space = b.index.nodes[v.node].space;
             videos.entry(space).or_default().push(v);
         }
-        let (mut films, mut shows) = (Vec::new(), Vec::new());
+        let mut library = Vec::new();
         for (space, videos) in videos {
             let of = if spaces.len() > 1 {
                 format!(" ({})", spaces[&space])
             } else {
                 String::new()
             };
-            let library = b.library(space, &of, videos);
-            films.extend(library.films);
-            shows.extend(library.shows);
+            library.push(b.library(space, &of, videos));
         }
-        b.index.top = [films, shows, folders].concat();
+        // All films, then all shows, and so on.
+        let all = (0..library::FOLDERS).flat_map(|n| library.iter().filter_map(move |l| l[n]));
+        b.index.top = all.chain(folders).collect();
         b.index
     }
 
@@ -316,7 +322,7 @@ impl Index {
     pub(super) fn file(&self, view: View, id: &str) -> Option<Place> {
         match &self.node(view, id)?.what {
             What::File(f) => Some(f.place.clone()),
-            What::Folder { .. } => None,
+            What::Folder { .. } | What::View { .. } => None,
         }
     }
 
@@ -328,6 +334,17 @@ impl Index {
         from: usize,
         most: usize,
     ) -> Option<MediaPage> {
+        if let Some(What::View { children }) = self.node(view, id).map(|n| &n.what) {
+            let entry = |(at, title): &(usize, String)| MediaEntry {
+                parent: Some(id.to_owned()),
+                title: title.clone(),
+                ..self.entry(&self.nodes[*at])
+            };
+            return Some(MediaPage {
+                total: count(children.len()),
+                entries: children.iter().skip(from).take(most).map(entry).collect(),
+            });
+        }
         let children = self.children_of(view, id)?;
         Some(MediaPage {
             total: count(children.len()),
@@ -347,6 +364,7 @@ impl Index {
         }
         match &self.node(view, id)?.what {
             What::Folder { children } => Some(children.clone()),
+            What::View { children } => Some(children.iter().map(|(at, _)| *at).collect()),
             What::File(_) => None,
         }
     }
@@ -372,6 +390,12 @@ impl Index {
             let class = match &n.what {
                 What::Folder { children } => {
                     left.extend(children.iter().rev());
+                    apitorrent_dlna::didl::FOLDER
+                }
+                // What is there is found where it belongs.
+                What::View { .. } if id == ROOT => continue,
+                What::View { children } => {
+                    left.extend(children.iter().rev().map(|(at, _)| at));
                     apitorrent_dlna::didl::FOLDER
                 }
                 What::File(f) => f.kind.class(),
@@ -421,6 +445,7 @@ impl Index {
         };
         match &n.what {
             What::Folder { children } => e.entries = Some(count(children.len())),
+            What::View { children } => e.entries = Some(count(children.len())),
             What::File(f) => {
                 e.kind = match f.kind {
                     Kind::Video => MediaKind::Video,
@@ -436,7 +461,7 @@ impl Index {
                         id: self.nodes[at].id.clone(),
                         ending: s.ending.clone(),
                     }),
-                    What::Folder { .. } => None,
+                    What::Folder { .. } | What::View { .. } => None,
                 };
                 e.subtitles = f.subtitles.iter().filter_map(subtitle).collect();
             }
@@ -822,9 +847,12 @@ mod tests {
             ],
         );
         let top = all(&i, ROOT);
-        assert_eq!(titles(&top), ["Movies (Space 1)", "films", "Space"]);
-        assert_eq!(top.entries[2].entries, Some(0));
-        let films = all(&i, &top.entries[1].id);
+        let sorted = ["Movies", "Movies by Year", "Recently Added"];
+        let sorted = sorted.map(|name| format!("{name} (Space 1)"));
+        assert_eq!(titles(&top)[..3], sorted);
+        assert_eq!(titles(&top)[3..], ["films", "Space"]);
+        assert_eq!(top.entries[4].entries, Some(0));
+        let films = all(&i, &top.entries[3].id);
         assert_eq!(titles(&films), ["Album", "Alps 2020"]);
         assert_eq!(films.entries[1].kind, MediaKind::Video);
         let album = all(&i, &films.entries[0].id);
@@ -851,11 +879,14 @@ mod tests {
             ],
         );
         let top = i.children(View::Space(2), ROOT, 0, 9).unwrap();
-        assert_eq!(titles(&top), ["Movies (Space 2)", "Space"]);
+        assert_eq!(
+            titles(&top),
+            ["Movies (Space 2)", "Recently Added (Space 2)", "Space"]
+        );
         for e in &top.entries {
             assert!(i.children(View::Space(1), &e.id, 0, 9).is_none());
         }
-        let inside = i.children(View::Space(2), &top.entries[1].id, 0, 9);
+        let inside = i.children(View::Space(2), &top.entries[2].id, 0, 9);
         let file = &inside.unwrap().entries[0].id;
         assert!(i.file(View::Space(2), file).is_some());
         assert!(i.file(View::Space(1), file).is_none());
@@ -970,7 +1001,14 @@ mod tests {
         );
         assert_eq!(
             titles(&all(&i, ROOT)),
-            ["Movies", "Shows", "Space", "films"]
+            [
+                "Movies",
+                "Movies by Year",
+                "Shows",
+                "Recently Added",
+                "Space",
+                "films"
+            ]
         );
         assert_eq!(
             titles(&at(&i, &["Movies"])),
@@ -1025,6 +1063,105 @@ mod tests {
         }
         assert_eq!(titles(&find("sea one")), ["Sea One (2001)"]);
         assert_eq!(find("song").total, 2);
+    }
+
+    #[test]
+    fn the_same_file_is_listed_once() {
+        let mut other = torrent(0, "d", "Lake.2020.1080p.WEB-DL", &["l.mkv"]);
+        other.files[0].length += 1;
+        let episode = ["The.Alps.S01E02.1080p.mkv"];
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                torrent(0, "a", "Lake.2020.1080p.WEB-DL", &["lake.mkv"]),
+                torrent(0, "b", "Lake 2020 1080p WEB-DL", &["lk.mkv"]),
+                torrent(0, "c", "Lake.2020.2160p.WEB-DL", &["lake.mkv"]),
+                torrent(0, "e", "The.Alps.S01.1080p", &episode),
+                torrent(0, "f", "The.Alps.S01E02.1080p", &episode),
+            ],
+        );
+        assert_eq!(
+            titles(&at(&i, &["Movies"])),
+            ["Lake (2020) [1080p WEB-DL]", "Lake (2020) [2160p WEB-DL]"]
+        );
+        let season = at(&i, &["Shows", "The Alps", "Season 1"]);
+        assert_eq!(titles(&season), ["S01E02"]);
+        assert_eq!(at(&i, &["Space"]).total, 5, "the share has all");
+        let c = r#"dc:title contains "1080p" and upnp:class derivedfrom "object.item""#;
+        let found = i.search(View::All, ROOT, &Criteria::parse(c).unwrap(), 0, 9);
+        assert_eq!(found.unwrap().total, 2);
+
+        // Of another size it is another one.
+        let two = vec![
+            torrent(0, "a", "Lake.2020.1080p.WEB-DL", &["lake.mkv"]),
+            other,
+        ];
+        let i = Index::build(b"secret", vec![share(1, None)], two);
+        assert_eq!(at(&i, &["Movies"]).total, 2);
+    }
+
+    #[test]
+    fn what_is_new_and_what_is_of_a_year() {
+        let new = |id, name, files: &[&str], day: i64| TorrentIn {
+            added_at: day * 86_400_000,
+            ..torrent(0, id, name, files)
+        };
+        let both = ["Alps.S01E01.mkv", "Alps.S01E02.mkv"];
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                new("a", "Lake.2020.1080p", &["l.mkv"], 1),
+                new("b", "Sea.2021.1080p", &["s.mkv"], 9),
+                new("c", "Bay.2020.1080p", &["b.mkv"], 3),
+                new("d", "Holiday", &["Holiday.mkv"], 2),
+                new("e", "Alps.S01", &both, 5),
+                new("f", "Cliff.S02E01", &["c.mkv"], 4),
+                new("g", "Cliff.S02E02.Up", &["c.mkv"], 8),
+            ],
+        );
+        let recent = at(&i, &["Recently Added"]);
+        assert_eq!(
+            titles(&recent),
+            [
+                "Sea (2021)",
+                "Cliff S02E02 Up",
+                "Alps Season 1",
+                "Bay (2020)",
+                "Holiday",
+                "Lake (2020)",
+            ]
+        );
+        // They are what the library has, not others like it.
+        let films = at(&i, &["Movies"]);
+        assert_eq!(recent.entries[0].id, films.entries[3].id);
+        let top = i.children(View::All, ROOT, 0, 9).unwrap();
+        assert_eq!(recent.entries[0].parent, Some(top.entries[3].id.clone()));
+        assert_eq!(all(&i, &recent.entries[2].id).total, 2);
+        let years = at(&i, &["Movies by Year"]);
+        assert_eq!(titles(&years), ["2021", "2020", "No Year"]);
+        assert_eq!(years.entries[1].entries, Some(2));
+        let year = |y| titles_of(&at(&i, &["Movies by Year", y]));
+        assert_eq!(year("2020"), ["Bay (2020)", "Lake (2020)"]);
+        assert_eq!(year("No Year"), ["Holiday"]);
+        let part = i.children(View::All, &top.entries[3].id, 4, 1).unwrap();
+        assert_eq!((titles(&part), part.total), (vec!["Holiday"], 6));
+        // A search finds them where they belong, and there too when it is asked there.
+        let c =
+            Criteria::parse(r#"dc:title contains "lake" and upnp:class derivedfrom "object.item""#);
+        let c = c.unwrap();
+        for (id, n) in [
+            (ROOT, 1),
+            (&*top.entries[1].id, 1),
+            (&*top.entries[3].id, 1),
+        ] {
+            assert_eq!(i.search(View::All, id, &c, 0, 9).unwrap().total, n);
+        }
+    }
+
+    fn titles_of(page: &MediaPage) -> Vec<String> {
+        page.entries.iter().map(|e| e.title.clone()).collect()
     }
 
     #[test]

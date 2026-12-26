@@ -1,9 +1,10 @@
 //! The films and shows of all shares of a space, sorted: films by name, and shows by season.
 //!
 //! It is one more way to the same files. The shares' own folders have everything, this has what
-//! is worth watching: no samples, and of a Blu-ray's streams only the long ones.
+//! is worth watching: no samples, and of a Blu-ray's streams only the long ones. A file that is
+//! there several times is here once, and other versions of it are told apart.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use apitorrent_dlna::criteria::plain;
 use apitorrent_types::spaces::SpaceId;
@@ -34,6 +35,7 @@ struct Episode {
 struct Item {
     title: String,
     version: String,
+    year: Option<u16>,
     about: Option<Subject>,
     what: Is,
 }
@@ -44,12 +46,15 @@ enum Is {
     Folder(String, Vec<Item>),
 }
 
-/// The two folders of a library, if there is something to put in them.
-#[derive(Default)]
-pub(super) struct Library {
-    pub films: Option<usize>,
-    pub shows: Option<usize>,
-}
+/// The folders of a library, those there is something to put in: films, films by year, shows,
+/// and what is new.
+pub(super) type Library = [Option<usize>; FOLDERS];
+pub(super) const FOLDERS: usize = 4;
+
+/// So many of the newest films and seasons are listed as new.
+const NEWEST: usize = 50;
+/// Episodes that came within this many milliseconds of a season's newest came with it.
+const TOGETHER: i64 = 24 * 60 * 60 * 1000;
 
 impl Builder {
     /// Make the library of a space from its shares' films. `of` goes behind its folders' names.
@@ -74,15 +79,35 @@ impl Builder {
         }
         let id = self.hash(&format!("library {space}"), 4);
         let mut library = Library::default();
+        // What there is, newest first: when it came, where it is, and what it is called.
+        let mut new = Vec::new();
         if !films.is_empty() {
             let at = self.shelf(space, None, format!("{id}.m"), format!("Movies{of}"));
-            self.items(at, &id, None, films);
-            library.films = Some(at);
+            let films = self.items(at, &id, None, films);
+            new.extend(
+                films
+                    .iter()
+                    .map(|&(_, at)| (self.added(at), at, self.title(at))),
+            );
+            library[0] = Some(at);
+            if films.iter().any(|(year, _)| year.is_some()) {
+                let title = format!("Movies by Year{of}");
+                library[1] = Some(self.by_year(space, &format!("{id}.y"), title, &films));
+            }
         }
         if !episodes.is_empty() {
             let at = self.shelf(space, None, format!("{id}.s"), format!("Shows{of}"));
-            self.shows(at, &id, episodes);
-            library.shows = Some(at);
+            for season in self.shows(at, &id, episodes) {
+                new.extend(self.newest_of(season));
+            }
+            library[2] = Some(at);
+        }
+        if !new.is_empty() {
+            new.sort_by_key(|(added, at, _)| (std::cmp::Reverse(*added), *at));
+            new.truncate(NEWEST);
+            let new = new.into_iter().map(|(_, at, title)| (at, title)).collect();
+            let title = format!("Recently Added{of}");
+            library[3] = Some(self.view(space, None, format!("{id}.r"), title, new));
         }
         // What a folder is of, going by all films in it; `None`: of several things.
         let mut folders: HashMap<usize, Option<Subject>> = HashMap::new();
@@ -114,8 +139,80 @@ impl Builder {
     fn film(&self, v: &Video) -> Option<&File> {
         match &self.index.nodes[v.node].what {
             What::File(f) => Some(f),
-            What::Folder { .. } => None,
+            What::Folder { .. } | What::View { .. } => None,
         }
+    }
+
+    fn title(&self, at: usize) -> String {
+        self.index.nodes[at].title.clone()
+    }
+
+    fn inside(&self, at: usize) -> &[usize] {
+        match &self.index.nodes[at].what {
+            What::Folder { children } => children,
+            What::View { .. } | What::File(_) => &[],
+        }
+    }
+
+    /// When something came, or the last of what is in it.
+    fn added(&self, at: usize) -> i64 {
+        if let What::File(f) = &self.index.nodes[at].what {
+            return f.added_at;
+        }
+        let inside = self.inside(at).iter().map(|&at| self.added(at));
+        inside.max().unwrap_or_default()
+    }
+
+    /// What is new of a season: all of it if it came together, else its last episode.
+    fn newest_of(&self, season: usize) -> Option<(i64, usize, String)> {
+        let all = self.inside(season).iter().map(|&at| (self.added(at), at));
+        // The last of those that came at once.
+        let (last, episode) = all.clone().max()?;
+        if all.filter(|(added, _)| last - added <= TOGETHER).count() > 1 {
+            let show = self.index.nodes[season].parent.map(|at| self.title(at));
+            let title = format!("{} {}", show.unwrap_or_default(), self.title(season));
+            return Some((last, season, title));
+        }
+        let full = self.index.nodes[episode].full.clone();
+        Some((last, episode, full.unwrap_or_else(|| self.title(episode))))
+    }
+
+    /// The films once more, the newest year first.
+    fn by_year(
+        &mut self,
+        space: SpaceId,
+        id: &str,
+        title: String,
+        films: &[(Option<u16>, usize)],
+    ) -> usize {
+        let mut years: BTreeMap<Option<u16>, Vec<(usize, String)>> = BTreeMap::new();
+        for &(year, at) in films {
+            years.entry(year).or_default().push((at, self.title(at)));
+        }
+        let top = self.shelf(space, None, id.to_owned(), title);
+        let years = years.into_iter().rev().map(|(year, films)| {
+            let (id, title) = match year {
+                Some(y) => (format!("{id}.{y}"), y.to_string()),
+                None => (format!("{id}.0"), "No Year".to_owned()),
+            };
+            self.view(space, Some(top), id, title, films)
+        });
+        let years = years.collect();
+        self.put(top, years);
+        top
+    }
+
+    fn view(
+        &mut self,
+        space: SpaceId,
+        parent: Option<usize>,
+        id: String,
+        title: String,
+        children: Vec<(usize, String)>,
+    ) -> usize {
+        let at = self.shelf(space, parent, id, title);
+        self.index.nodes[at].what = What::View { children };
+        at
     }
 
     /// Tell a torrent's films and episodes apart.
@@ -154,6 +251,7 @@ impl Builder {
         let film = |v, n: &Name| Item {
             title: film_title(n),
             version: n.version.clone(),
+            year: n.year,
             about: film_of(n),
             what: Is::Film(v),
         };
@@ -182,6 +280,7 @@ impl Builder {
             films.push(Item {
                 title: format!("{}{extras}", film_title(&torrent)),
                 version: torrent.version.clone(),
+                year: torrent.year,
                 about,
                 what: Is::Folder(id, inside),
             });
@@ -212,8 +311,38 @@ impl Builder {
         }
     }
 
-    /// Fill a folder, by title. `show`: whose episodes they are.
-    fn items(&mut self, folder: usize, id: &str, show: Option<&str>, items: Vec<Item>) {
+    /// Leave out what is there already: a file of the same name, version, and size.
+    fn once(&mut self, items: Vec<Item>) -> Vec<Item> {
+        let mut seen = HashSet::new();
+        let mut left = Vec::with_capacity(items.len());
+        for i in items {
+            let file = match &i.what {
+                Is::Film(v) => self.film(v).map(|f| (f.size, f.ending.clone(), v.node)),
+                Is::Folder(..) => None,
+            };
+            if let Some((size, ending, node)) = file
+                && !seen.insert((plain(&i.title), plain(&i.version), size, ending))
+            {
+                // Its share still has it. A search finds the other.
+                self.index.nodes[node].about = i.about;
+                self.index.twins.insert(node);
+                continue;
+            }
+            left.push(i);
+        }
+        left
+    }
+
+    /// Fill a folder, by title, and return what is in it, with the year of each. `show`: whose
+    /// episodes they are.
+    fn items(
+        &mut self,
+        folder: usize,
+        id: &str,
+        show: Option<&str>,
+        items: Vec<Item>,
+    ) -> Vec<(Option<u16>, usize)> {
+        let items = self.once(items);
         let mut same: HashMap<String, usize> = HashMap::new();
         for i in &items {
             *same.entry(plain(&i.title)).or_default() += 1;
@@ -232,22 +361,25 @@ impl Builder {
         let space = self.index.nodes[folder].space;
         let mut children = Vec::with_capacity(items.len());
         for (_, item) in items {
+            let year = item.year;
             match item.what {
                 Is::Folder(torrent, inside) => {
                     let own = format!("{id}.{torrent}");
                     let at = self.shelf(space, Some(folder), own, item.title);
                     self.index.nodes[at].about = item.about;
                     self.items(at, id, None, inside);
-                    children.push(at);
+                    children.push((year, at));
                 }
                 Is::Film(v) => {
                     let full = show.map(|s| format!("{s} {}", item.title));
                     self.index.nodes[v.node].about = item.about;
-                    children.extend(self.again(folder, id, item.title, full, &v));
+                    let at = self.again(folder, id, item.title, full, &v);
+                    children.extend(at.map(|at| (year, at)));
                 }
             }
         }
-        self.put(folder, children);
+        self.put(folder, children.iter().map(|(_, at)| *at).collect());
+        children
     }
 
     /// A share's film once more, in the library.
@@ -278,7 +410,8 @@ impl Builder {
         }))
     }
 
-    fn shows(&mut self, top: usize, id: &str, episodes: Vec<Episode>) {
+    /// Fill the folder of all shows, and return their seasons.
+    fn shows(&mut self, top: usize, id: &str, episodes: Vec<Episode>) -> Vec<usize> {
         let mut years: HashMap<String, BTreeSet<u16>> = HashMap::new();
         for e in &episodes {
             years.entry(plain(&e.show)).or_default().extend(e.year);
@@ -292,6 +425,7 @@ impl Builder {
         }
         let space = self.index.nodes[top].space;
         let mut all = Vec::new();
+        let mut every = Vec::new();
         for ((name, year), episodes) in shows {
             let title = usual(episodes.iter().map(|e| &*e.show));
             // The one year that its names have, if they do.
@@ -336,10 +470,12 @@ impl Builder {
                 self.items(at, id, Some(&title), items);
                 children.push(at);
             }
+            every.extend(&children);
             self.put(show, children);
         }
         all.sort();
         self.put(top, all.into_iter().map(|(_, at)| at).collect());
+        every
     }
 }
 
@@ -385,6 +521,7 @@ fn by_name(v: Video) -> Item {
     Item {
         title: readable(&v.stem),
         version: String::new(),
+        year: None,
         about: None,
         what: Is::Film(v),
     }
