@@ -696,9 +696,11 @@ downloaded as a file.
 - **Web pages.** A link to a web page is refused, because servers often send a sign-in page instead
   of the file. To download it anyway, use `--web-page` on the command line, `"webPage": true` in the
   API, or the checkbox in the web UI.
+- **Names while downloading.** Files have their final name from the start, so you can open a video while
+  it downloads. To keep unfinished files separate, give them their own folder, a `.part` ending, or
+  both, under **Unfinished files** in Settings → Storage. Existing files are never overwritten.
 - **Checksums.** Give `"checksum"` in the API request: a SHA-1, SHA-256, or SHA-512 in hex, with or
-  without a prefix such as `sha256:`. Unfinished downloads are `.part` files, and are checked before
-  they get their final name. Existing files are never overwritten.
+  without a prefix such as `sha256:`. The file is checked when the download finishes.
 - **Network and safety.** Downloads use the space's network interfaces, and the proxy when it is
   on for trackers or forced. Links to private networks are refused, redirects included, so people
   who can add downloads can't use the server to reach the rest of your network. HTTPS links never
@@ -1402,9 +1404,18 @@ It is off until a server admin turns it on in Settings → Media:
 2. Turn on "Media server for TVs (DLNA)", choose each network your TVs are on, and save.
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
-At the top, **Movies** lists films by title and year, and **Shows** groups episodes by show and season.
-Both sort from file and torrent names only, so a video not named like an episode goes in **Movies**. Below them, each space or label you share is a folder with everything,
-torrent by torrent, including music and pictures. Any folders you share on the server appear there too.
+At the top are four folders, organized from file and torrent names only:
+
+- **Movies** lists films by title and year. A video not named like an episode goes here.
+- **Movies by Year** has a folder for each year, newest first, and **No Year** for films without one.
+- **Shows** groups episodes by show and season.
+- **Recently Added** has the 50 newest films and episodes. When several episodes of a season arrive
+  within a day, it shows the season once.
+
+If you have the same file twice (same title, release, size, and file type), these four folders list it
+once. Different releases and qualities of a film are all listed, so you can choose. Below the four
+folders, each space or label you share is a folder with everything, torrent by torrent, including
+duplicates, music, and pictures. Any folders you share on the server appear there too.
 If your player has search, it looks through this server and any other apitorrent servers shown here,
 ignoring dots, dashes, and accents.
 
@@ -1463,7 +1474,8 @@ Backups include these servers and their tokens, except backups made without pass
 
 **When the connection is slow or drops.** Turn on "Keep a copy of what plays" in Settings → Media at
 home. When a film or song starts playing, the server at home downloads all of it as fast as it can,
-with any subtitles and cover, and the TV plays the copy. Once the file finishes downloading, it plays
+with any subtitles and cover, while the TV plays the copy. It uses several connections at once, and
+changes how many as the speed changes. Once the file finishes downloading, it plays
 to the end even if the other server is unreachable. Before that, it plays only the part already
 downloaded. You can also start it again: while the other server is unreachable, its folder on the TV
 lists only complete copies.

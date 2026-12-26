@@ -116,18 +116,16 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] Covers (2026-12-25). On the names of the same library, TMDB was asked for 804 titles in about half a
   minute; 710 of 755 films and 149 of 151 shows have a cover, and every match that looked odd was checked
 - [ ] Covers on the user's own TV, once both servers have them
-- [ ] Searching on the user's own player, once both servers have it
+- [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
+- [x] The same file listed once, with other qualities still there to choose, and the folders Recently
+  Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
 
-Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
+Not tested: multicast on Windows and macOS with a real player.
 
 ## Open questions
 
-- List an episode once when the server has the same release twice (alone, and in a season pack)? 145
-  titles on the user's TV show twice with the same name, 63 of them before shared folders. Recommended:
-  yes, when the name, the release, and the size all match.
-- Folders such as Recently Added and By Year, and sorting for players that ask for it? Lists always go
-  out from A to Z now, and players may sort them again. Asked 2026-12-25. Recommended: the folders
-  first, since they work on any player.
+- Sorting for players that ask for it? Lists always go out from A to Z now, and players may sort them
+  again. Recommended: wait and see whether Recently Added and Movies by Year are enough.
 - Correcting a wrong cover by hand? There is no way yet, except a `poster.jpg` next to the file.
   Recommended: wait until it is needed.
 - Descriptions and ratings from TMDB, for players that show them? Not asked for. Recommended: later.

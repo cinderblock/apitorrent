@@ -1,0 +1,63 @@
+# Transfers between servers that adapt to the connection
+
+Branch `dlna-library`. Follows [`media-cache.md`](media-cache.md) and [`save-queue.md`](save-queue.md).
+
+## Goal
+
+Asked 2026-12-25:
+
+1. Move large files over several connections, with more or fewer of them as conditions change, for the copies of films a server at home keeps, and for the desktop app's downloads.
+2. A second route over UDP, for connections that lose packets. Later a third, through a relay near home. The transfer uses what measures faster.
+3. Write to the final file name by default, so that a file can be watched while it downloads. A temporary name is a setting. The same for downloads from links.
+4. In the TV library: the same file only once, with other versions still there to choose, and folders for what was added recently and for years.
+
+## Why
+
+One connection over 160 ms of distance and about 8% of segments sent again brought 60 to 143 Mbit/s, and as little as 23 at times. Eight brought 556 to 810 (2026-12-25). TCP takes each lost packet for a full line and slows down, so one connection never gets far; many share the loss.
+
+## Decisions
+
+- **One engine, `crates/apitorrent-transfer`**, for both. It knows no HTTP and no files: a `Source` opens a part, a `Target` says which part is needed next and takes the bytes. A route is a kind of `Source`.
+- **How many connections** (`Lanes`): begin with 4, and go up by half or more while the total grows by at least a quarter of what the new ones would bring if each were as fast as the others. Else go back, wait, and try again later, with more or with fewer in turn. A sudden change of speed is looked at right away. Refusals (429, 503) lower it. Lost connections don't: after an outage it would crawl on one connection for minutes. At most 12, since a server gives one user 16.
+- **Who gets what** (`Board`): parts from the start of what is needed, each about 4 seconds long at the present speed, so that the front of the file moves on steadily. A connection that finishes takes the next part over the same connection. At the end, or when a player waits for a slow one, part of what the slow one has left goes to another.
+- **A player that jumps comes first**: the connection furthest from any player makes way.
+- **The end of a file comes early** in the desktop app, after the first part: many films have their index there.
+- Zips come over one connection: the server has to read everything before the place where a part begins.
+- Downloads from links keep one connection: those servers belong to other people. Where they are until complete is the setting for unfinished files that torrents have (`Settings.unfinished`), not one more.
+- A file that would replace another one in the desktop app always gets a temporary name: the old one stays until the new one is whole.
+- **Library**: the same file is one of the same title, version, size, and ending. Anything else stays, with its version in the title. "Movies by Year" is there if any film has a year. "Recently Added" has 50 entries, and shows a season once when several of its episodes came within a day.
+- Unfinished files in the final place have their full length from the start, and are sparse. A player that catches up with the download sees zeros there, and may stop or glitch.
+
+## Steps
+
+- [x] `apitorrent-transfer`: lanes, board, driver, with tests
+- [x] Media cache on it
+- [x] Desktop save queue on it, final name by default, setting for a temporary name
+- [x] Downloads from links: final name by default, the setting for unfinished files otherwise
+- [x] Translations, README, architecture, Gemini review
+- [x] Library: same file once, Recently Added, Movies by Year
+- [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
+- [ ] Relay route, and choosing between routes by measuring
+
+## Findings for the UDP route
+
+- QUIC already does "send the pieces, and hear which ones are missing": every packet has a number, lost ones are sent again in new packets, and streams don't wait for each other. What decides the speed is the congestion control.
+- `quinn-proto` 0.11.19 has a BBR after version 1, marked "Experimental! Use at your own risk", and its pacer goes by the window, not by a rate.
+- `noq` 1.7.0 (a maintained fork of quinn by n0, Rust 1.89, rustls) has BBR version 3 and a pacer that takes a rate. Version 3 backs off above 2% loss (`LossThresh`), so at 8% it would slow down too. The controller is a trait in both, so one that puts up with more loss can be our own.
+- **One stream can't carry a whole film.** With many packets missing, both libraries end the connection: "too many gaps in stream buffer" (1,024 pieces per stream, `MAX_CHUNKS`). So each piece of 256 KiB or so gets a stream of its own, and the receiver puts them together. That is the "scattershot" that was asked for.
+- First comparison (2026-12-25), on a made-up line of 200 Mbit/s, 80 ms each way, with a queue of 80 ms; Mbit/s after the first four seconds, on a busy machine, one run each, so only the large differences mean something:
+
+  | Random loss | cubic | BBR 3 (`noq`) | BBR 1 (`quinn`) | our own trial |
+  | --- | --- | --- | --- | --- |
+  | 0% | 67 | 192 | 222, but the queue drops 53% of what it sends | 205 |
+  | 1% | 0 | 67 | 193, drops 45% | 173 |
+  | 8% | 0 | 0 | 138, drops 38% | 67, drops nothing |
+
+  BBR 1 is fast by flooding the line, which hurts everything else on it. The trial goes by what arrives, by its own share of loss, and by the waiting time it causes. It is about 100 lines.
+- **8% random loss can't be what the real line has.** One TCP connection would get less than 1 Mbit/s then, not 60 to 143. The packets sent again must come in bursts, as when a sender overfills a queue. A sender that keeps an even pace might avoid most of them. Next: the same comparison with loss in bursts.
+- With equal priority all streams finish at once, at the end. Pieces need an order (`priority`, or no fairness between streams), so that the start of the file comes first.
+
+## Not to do
+
+- No speed tests while something plays.
+- Don't raise the number of connections past what the server allows one user.

@@ -20,8 +20,10 @@ Asked 2026-12-21:
   (`apitorrent://saves`), and asks for the list when it loads.
 - **A save belongs to the connection (profile) it was started from**, by id. Remote ones go on
   while the app shows another server. Ones from a core in the app wait until it runs again.
-- **The unfinished part stays beside the file** (`.apitorrent-….part`) and the list is kept in
-  `saves.json`, so a restart of the app (an update) goes on too.
+- **An unfinished file has its final name** (the user, 2026-12-25), so that it can be watched while it
+  downloads, and comes over several connections: see [`adaptive-transfers.md`](adaptive-transfers.md).
+  A temporary name beside it (`.apitorrent-….part`) is a setting, and what a file gets that would
+  replace another. The list is kept in `saves.json`, so a restart of the app (an update) goes on too.
 - **Stopping a save ("Pause") keeps what was downloaded** (the user, 2026-12-25). It stays in the
   list, also after a restart, until the user resumes it or deletes the file, which is a button of
   its own. Saving the same file to the same place again resumes it. At first the

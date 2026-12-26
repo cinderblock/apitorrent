@@ -102,6 +102,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
 | `crates/apitorrent-fetch` | Downloads that aren't torrents: one file over HTTP(S), resumed, throttled, and checked, with credentials that stay with their server. No database and no queue. See "Files from links". |
+| `crates/apitorrent-transfer` | One large file from another apitorrent over several connections: how many are worth it, which part each one gets, and what comes first. No network and no disk of its own. See "Several connections for one file". |
 | `crates/apitorrent-usenet` | Usenet: reading NZB files, decoding yEnc, an NNTP client (strict TLS, direct or through a proxy), a pool of connections to several servers, and downloading and placing the files of a post, as a backend of `apitorrent-fetch`. A stand-in news server behind the `test-server` feature. |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-i2p` | Names and keys on I2P, and a client for the SAM interface of an I2P router: our address there, streams to peers, and streams from them. A stand-in router and tracker behind the `testing` feature. |
@@ -602,9 +603,10 @@ none of them, so it isn't a torrent with blanks. The web UI shows both in one li
   secret. A user and password in a link are taken out of it and used the same way.
 - **The link** may hold a secret. It stays out of the log, error messages, and the list, and
   `GET /downloads/{id}/link` gives it only to those who may change the download.
-- **On disk** it is `<name>.<id>.part`, in the folder for unfinished files if there is one. When it
-  is complete, and has the checksum it should have, it gets its name, with a number if that is
-  taken. Nothing is overwritten.
+- **On disk** it has its own name from the start, with a number if that is taken, so that it can be
+  watched while it comes. With a folder or an ending for unfinished files (`Settings.unfinished`), it
+  is `<name>.<id>.part` until it is complete and has the checksum it should have. Nothing is
+  overwritten.
 - **Removing** one, and its files, works as for a torrent, trash included. What is there of an
   unfinished one goes only when its files are to go. "Files that nothing uses" counts the files of
   downloads as used.
@@ -2044,12 +2046,35 @@ since it is a read. A file is named by its torrent and its number in it, never b
 - **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
   reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
   limits leave it out.
-- **The desktop app** can't let the page reach the server. It saves files itself, to a file beside
-  the chosen one until it is whole. The queue of them (`save_queue.rs`) is the app's, not a
+- **The desktop app** can't let the page reach the server. It saves files itself, under the chosen
+  name from the start, so that they can be watched while they come. A temporary name is a setting, and
+  is always used when the file would replace another: that one stays until the new one is whole. The
+  start and the end of a file come first, as players need both to open it. The queue of
+  them (`save_queue.rs`) is the app's, not a
   page's, since every space is another page: they go on across spaces, servers, lost connections,
-  and restarts of the app (`saves.json`). It also answers the page's player
+  and restarts of the app (`saves.json`, with the ranges that are safely on the disk). Files come over
+  several connections (below), ZIPs over one. It also answers the page's player
   on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
   server's answer open, so what comes next stays ahead of the rest.
+
+### Several connections for one file
+
+One connection over a long line that loses packets is slow, however fast the line is: TCP takes each
+loss for congestion. `apitorrent-transfer` gets one file over several, for the desktop app's queue and
+for the copies of what plays on TVs. It knows neither HTTP nor files: a `Source` opens a part, and a
+`Target` takes the bytes and says what it wants next.
+
+- **How many** (`Lanes`). It starts with four, and measures. Now and then it tries half as many more,
+  and keeps them only if each of them brings at least a quarter of what the others do. It also tries a
+  quarter fewer, and keeps that if it is as fast. The longer nothing changes, the rarer it tries: from
+  20 seconds up to five minutes. There are never more than 12, as a server gives one user 16
+  answers. A server that says it is busy (429 or 503) lowers the number at once. Lost
+  connections don't: they say nothing about how many the line can carry.
+- **Which part** (`Board`). A part is about four seconds' worth for its connection, from 1 to 64 MiB,
+  so a slow one holds little. When nothing is left to give out, the part that would take longest is
+  split. One that gets nothing for five seconds is given up, and its rest goes to another.
+- **What comes first** is up to the target. When someone waits for bytes that nobody is about to get, a
+  connection drops what it does and gets those.
 
 ### Archives, read in place
 
@@ -2094,7 +2119,10 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     apart, `index::library` sorts). Each film in them is a second entry for the same file, with an id
     of its own. Names are guessed at, so whatever is no episode counts as a film, and the shares' own
     folders still have everything. A search from the top finds such a film once, under a title that
-    names its show.
+    names its show. A file of the same title, version, size, and ending is listed once; other
+    versions have theirs in the title. `Movies by Year` and `Recently Added` are views: folders that
+    point at entries of `Movies` and `Shows`, so these keep their id, their cover, and their copy at
+    home.
   - *Folders* (`media::folders`, `Settings.media.folders`) add what is on the disk and in no torrent.
     A folder is looked through in the background, at most once a minute, and only while someone asks;
     the first question waits four seconds for it. Files at the path of any torrent's file, in any
@@ -2140,7 +2168,9 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   A search from the top asks all of them at once, and leaves out those that don't answer.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
-  - *What is fetched next.* Each film has one task with one request at a time. It gets what a player
+  - *What is fetched next.* Each film has one task with several connections (see "Several connections
+    for one file"). One that fails says nothing about the server; only when none works is it left
+    alone for a while. The task gets what a player
     waits for, then what the player with the least ahead comes to, then the gaps. Films nobody plays
     come one at a time, and stop while someone waits for another.
   - *Looking isn't playing.* Players read the start and the end of each film in a folder. Only when
