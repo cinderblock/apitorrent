@@ -95,17 +95,17 @@ async fn inspect(
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 struct RemoveQuery {
-    /// Remove the finished file too: to the trash, or for good, as the server's settings say.
+    /// Remove the file too, or what is there of an unfinished one: to the trash, or for good, as
+    /// the server's settings say.
     #[serde(default)]
     delete_files: bool,
-    /// `true` moves the finished file to the trash. `false` with `deleteFiles` deletes it for
-    /// good.
+    /// `true` moves the file to the trash. `false` with `deleteFiles` deletes it for good.
     trash: Option<bool>,
 }
 
 /// Remove a download, and its file if asked.
 ///
-/// A file that isn't complete is always deleted.
+/// Without `deleteFiles` or `trash`, what is there of an unfinished file stays too.
 #[utoipa::path(
     delete,
     path = "/downloads/{id}",

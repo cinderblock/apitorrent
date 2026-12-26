@@ -238,9 +238,9 @@ export interface Downloads {
   /** Move it in the queue, which it shares with torrents. */
   queue(id: string, to: QueueMove): Promise<void>;
   /**
-   * Needs `downloads:remove`. What is there of an unfinished one is deleted. With
-   * `deleteFiles`, the files of a finished one go to the trash or are deleted for good, as the
-   * server's settings say.
+   * Needs `downloads:remove`. With `deleteFiles`, its files, or what is there of an unfinished
+   * one, go to the trash or are deleted for good, as the server's settings say. Otherwise they
+   * stay.
    */
   remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
 }

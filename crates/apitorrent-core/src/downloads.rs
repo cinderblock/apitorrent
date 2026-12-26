@@ -913,8 +913,8 @@ impl Core {
         }
     }
 
-    /// Forget a download. An unfinished file is deleted; `files` says what becomes of a
-    /// finished one. One that a torrent uses stays.
+    /// Forget a download. `files` says what becomes of its file, or of what is there of an
+    /// unfinished one. One that a torrent uses stays.
     pub async fn remove_download(
         &self,
         space: SpaceId,
@@ -922,27 +922,21 @@ impl Core {
         files: RemovedFiles,
     ) -> Result<(), CoreError> {
         // Let it stop first: it may be about to finish.
-        let (task, was_complete) = {
+        let task = {
             let mut map = self.downloads_map();
             let e = map
                 .get_mut(id)
                 .filter(|e| e.row.space == space && !e.removing)
                 .ok_or(CoreError::NotFound)?;
             e.removing = true;
-            let task = e.running.as_mut().and_then(|r| {
+            e.running.as_mut().and_then(|r| {
                 r.stop.cancel();
                 r.task.take()
-            });
-            (task, e.row.completed_at.is_some())
+            })
         };
         if let Some(task) = task {
             let _ = task.await;
         }
-        let files = if was_complete {
-            files
-        } else {
-            RemovedFiles::Delete
-        };
         let removed = self.remove_stopped(space, id, files).await;
         if removed.is_err()
             && let Some(e) = self.downloads_map().get_mut(id)
@@ -1002,7 +996,7 @@ impl Core {
     }
 
     /// The files of a finished post go as `files` says, and the folder with them when nothing
-    /// else is in it. Those a torrent uses stay. Of an unfinished one nothing stays.
+    /// else is in it. Those a torrent uses stay. An unfinished one is all that is in its folder.
     async fn remove_post_files(
         &self,
         space: SpaceId,
@@ -1011,7 +1005,11 @@ impl Core {
     ) -> Result<(), CoreError> {
         let folder = PathBuf::from(&row.file);
         if row.completed_at.is_none() {
-            return self.clear_post(folder).await;
+            return match files {
+                RemovedFiles::Keep => Ok(()),
+                RemovedFiles::Delete => self.clear_post(folder).await,
+                RemovedFiles::Trash => self.trash_unfinished_post(row, folder).await,
+            };
         }
         let mut own: Vec<PathBuf> = row.files.iter().map(|f| folder.join(f)).collect();
         let shared = self.used_elsewhere(&Key::new(space, &*row.id), &own).await;
@@ -1043,6 +1041,36 @@ impl Core {
         }
         // Only those that are empty.
         let inside: Vec<PathBuf> = row.files.iter().map(|f| folder.join(f)).collect();
+        tokio::task::spawn_blocking(move || {
+            crate::relocate::prune_empty_dirs(&inside, &folder);
+            let _ = std::fs::remove_dir(&folder);
+        })
+        .await
+        .map_err(std::io::Error::other)?;
+        Ok(())
+    }
+
+    async fn trash_unfinished_post(
+        &self,
+        row: &DownloadRow,
+        folder: PathBuf,
+    ) -> Result<(), CoreError> {
+        let root = folder.clone();
+        let inside = tokio::task::spawn_blocking(move || {
+            let mut all = Vec::new();
+            files_below(&root, &mut all).map(|()| all)
+        })
+        .await
+        .map_err(std::io::Error::other)??;
+        let what = ToTrash {
+            name: row.name.clone(),
+            reason: TrashReason::DownloadRemoved,
+            space: Some(row.space),
+            source: folder.clone(),
+            files: inside.clone(),
+        };
+        self.move_to_trash(what, None).await?;
+        // Only the folders that are empty.
         tokio::task::spawn_blocking(move || {
             crate::relocate::prune_empty_dirs(&inside, &folder);
             let _ = std::fs::remove_dir(&folder);
@@ -1502,6 +1530,24 @@ fn place(file: &Path, dir: &Path, name: &str) -> std::io::Result<PathBuf> {
             Err(e)
         }
     }
+}
+
+/// Every file in `dir` and its folders. Links aren't followed, and a folder that isn't there has
+/// none.
+fn files_below(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            files_below(&entry.path(), out)?;
+        } else {
+            out.push(entry.path());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

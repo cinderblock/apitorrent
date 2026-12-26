@@ -304,7 +304,7 @@ async fn problems_are_told_and_pass() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_unfinished_one_leaves_nothing() {
+async fn what_is_there_of_an_unfinished_one_goes_only_when_asked() {
     let root = tempfile::tempdir().unwrap();
     let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
     let api = Api::new(root.path(), &f, &f.admin_token()).await;
@@ -316,13 +316,27 @@ async fn an_unfinished_one_leaves_nothing() {
     let post = a_post();
     news.add(&post);
     api.add_server(at(&news, &json!({}))).await;
-    let id = api.add(json!({ "nzb": base64(&post) })).await;
-    let some = api.wait(&id, |d| d.done > 0).await;
-    let left = api.core.find_leftovers_now(Duration::ZERO).await;
-    assert_eq!(left.files, [], "{left:?}");
-    let resp = api.send("DELETE", &format!("/downloads/{id}"), None).await;
-    assert_eq!(resp.status, StatusCode::NO_CONTENT);
-    assert_eq!(names(Path::new(&some.save_path)), [""; 0]);
+    for (how, stay, trashed) in [
+        ("?deleteFiles=true&trash=false", 0, 0),
+        ("?trash=true", 0, 1),
+        ("", 1, 1),
+    ] {
+        let id = api.add(json!({ "nzb": base64(&post) })).await;
+        let some = api.wait(&id, |d| d.done > 0).await;
+        let left = api.core.find_leftovers_now(Duration::ZERO).await;
+        assert_eq!(left.files, [], "{left:?}");
+        let path = format!("/downloads/{id}{how}");
+        let resp = api.send("DELETE", &path, None).await;
+        assert_eq!(resp.status, StatusCode::NO_CONTENT);
+        let there = std::fs::read_dir(&some.save_path).unwrap();
+        let there = there.filter(|e| {
+            let name = e.as_ref().unwrap().file_name();
+            name.to_string_lossy().ends_with(".part")
+        });
+        assert_eq!(there.count(), stay, "{how}");
+        let trash = api.send("GET", "/trash", None).await.json();
+        assert_eq!(trash["items"].as_array().unwrap().len(), trashed, "{how}");
+    }
     api.core.shutdown().await.unwrap();
 }
 

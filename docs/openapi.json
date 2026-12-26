@@ -19359,11 +19359,11 @@
     },
     "/downloads/{id}": {
       "delete": {
-        "description": "A file that isn't complete is always deleted.",
+        "description": "Without `deleteFiles` or `trash`, what is there of an unfinished file stays too.",
         "operationId": "removeDownload",
         "parameters": [
           {
-            "description": "Remove the finished file too: to the trash, or for good, as the server's settings say.",
+            "description": "Remove the file too, or what is there of an unfinished one: to the trash, or for good, as\nthe server's settings say.",
             "in": "query",
             "name": "deleteFiles",
             "required": false,
@@ -19372,7 +19372,7 @@
             }
           },
           {
-            "description": "`true` moves the finished file to the trash. `false` with `deleteFiles` deletes it for\ngood.",
+            "description": "`true` moves the file to the trash. `false` with `deleteFiles` deletes it for good.",
             "in": "query",
             "name": "trash",
             "required": false,

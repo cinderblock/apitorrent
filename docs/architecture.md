@@ -605,8 +605,9 @@ none of them, so it isn't a torrent with blanks. The web UI shows both in one li
 - **On disk** it is `<name>.<id>.part`, in the folder for unfinished files if there is one. When it
   is complete, and has the checksum it should have, it gets its name, with a number if that is
   taken. Nothing is overwritten.
-- **Removing** one, and its files, works as for a torrent, trash included. "Files that nothing
-  uses" counts the files of downloads as used.
+- **Removing** one, and its files, works as for a torrent, trash included. What is there of an
+  unfinished one goes only when its files are to go. "Files that nothing uses" counts the files of
+  downloads as used.
 
 ## Usenet
 
@@ -648,7 +649,8 @@ the same table, queue, limits, and API as a file from a link, with another backe
 - **A password** given for a download is kept in `apitorrent.db` until it is done, and never shown
   again. One that stopped with `needsPassword` goes on when it gets one
   (`PUT /downloads/{id}/password`).
-- **Removing** a post deletes the files it placed, and its folder only if nothing else is in it.
+- **Removing** a post and its files takes the files it placed, and its folder only if nothing else
+  is in it. Of an unfinished one it takes the `.part` folder. Without its files, both stay.
 
 ## Creating torrents
 
@@ -1404,7 +1406,8 @@ They prove the plugin API, and they ship in the box:
     one for a bad release and look for another, so what isn't the release's fault doesn't fail: one
     that needs a password, or whose news server refuses the sign-in, is a paused one in the queue,
     and a full disk gives the message SABnzbd has for it, which they show as a warning.
-  - **Removing** an unfinished one deletes what is there. Of a finished one the files stay, also
+  - **Removing** an unfinished one removes what is there too, to the trash or for good as the
+    server's settings say. Of a finished one the files stay, also
     with `del_files`, as in SABnzbd.
   - Pausing and resuming everything goes over the Usenet downloads there are: new ones start.
   - Tested by replaying what Sonarr and Prowlarr send, written from their source, and end to end in
