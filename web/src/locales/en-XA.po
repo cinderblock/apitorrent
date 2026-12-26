@@ -3057,6 +3057,10 @@ msgstr ""
 msgid "Applies once a ratio or a time is set"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr ""
@@ -6139,10 +6143,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
-msgstr ""
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -14724,6 +14724,10 @@ msgstr ""
 msgid "Use a separate queue"
 msgstr ""
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr ""
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr ""
@@ -15224,6 +15228,10 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx

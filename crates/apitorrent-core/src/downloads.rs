@@ -28,6 +28,7 @@ use apitorrent_types::downloads::{
     AddDownloadRequest, AddDownloadResponse, DownloadKind, DownloadProblem, DownloadState,
     DownloadSummary, EditDownloadRequest, InspectLinkRequest, LinkPreview, SavedLogin, ServerLogin,
 };
+use apitorrent_types::files::UnfinishedFiles;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::trash::TrashReason;
 use apitorrent_types::{AddSource, AddTorrentRequest, QueueSettings, TorrentLimits};
@@ -481,9 +482,17 @@ impl Core {
             |n| sanitize::component(n.trim().as_bytes()),
         );
         let id = hex::encode(rand::random::<[u8; 8]>());
-        let folder =
-            crate::unfinished::folder(&self.settings().unfinished).unwrap_or(save_path.clone());
-        let file = folder.join(part_name(&name, &id));
+        let (dir, wanted, of) = (save_path.clone(), name.clone(), id.clone());
+        let unfinished = self.settings().unfinished;
+        let file =
+            tokio::task::spawn_blocking(move || while_it_comes(&unfinished, &dir, &wanted, &of))
+                .await
+                .map_err(std::io::Error::other)?;
+        // It may have got a number.
+        let name = match file.file_name() {
+            Some(n) if !unfinished_name(&file, &save_path, &id) => n.to_string_lossy().into_owned(),
+            _ => name,
+        };
         let row = DownloadRow {
             space,
             kind: DownloadKind::Link,
@@ -966,7 +975,11 @@ impl Core {
             .used_elsewhere(&Key::new(space, id), std::slice::from_ref(&file))
             .await;
         if shared.is_empty() {
+            let nothing = row.completed_at.is_none()
+                && matches!(tokio::fs::metadata(&file).await, Ok(m) if m.len() == 0);
             match files {
+                // It only held the name.
+                _ if nothing => tokio::fs::remove_file(&file).await?,
                 RemovedFiles::Keep => {}
                 RemovedFiles::Trash => {
                     let what = ToTrash {
@@ -1498,6 +1511,29 @@ fn is_torrent(head: &[u8]) -> bool {
     (1..=4).contains(&digits) && rest.get(digits) == Some(&b':')
 }
 
+/// Where the file `name` from a link is until all of it is here: in its place in `dir` from the
+/// start, unless the settings want it elsewhere, or under another name. That it is empty then
+/// holds the place.
+fn while_it_comes(u: &UnfinishedFiles, dir: &Path, name: &str, id: &str) -> PathBuf {
+    let folder = crate::unfinished::folder(u).unwrap_or_else(|| dir.to_owned());
+    if !u.ending {
+        let claimed =
+            std::fs::create_dir_all(&folder).and_then(|()| apitorrent_fetch::claim(&folder, name));
+        match claimed {
+            Ok(file) => return file,
+            // The download will say so.
+            Err(e) => tracing::debug!(error = %e, "couldn't make a download's file yet"),
+        }
+    }
+    folder.join(part_name(name, id))
+}
+
+/// Whether a file from a link isn't in its place yet.
+fn unfinished_name(file: &Path, dir: &Path, id: &str) -> bool {
+    let ending = format!(".{}.part", &id[..8]);
+    file.parent() != Some(dir) || file.to_string_lossy().ends_with(&ending)
+}
+
 /// The unfinished file's name. Two downloads of the same name don't share one.
 pub(crate) fn part_name(name: &str, id: &str) -> String {
     let ending = format!(".{}.part", &id[..8]);
@@ -1510,6 +1546,10 @@ pub(crate) fn part_name(name: &str, id: &str) -> String {
 
 /// Give a complete file its name in its folder, which may be on another disk.
 fn place(file: &Path, dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+    if file == dir.join(name) {
+        // It has been there all the time.
+        return Ok(file.to_owned());
+    }
     std::fs::create_dir_all(dir)?;
     if file.parent() == Some(dir) || storage::same_volume(file, dir) {
         return apitorrent_fetch::settle(file, dir, name);

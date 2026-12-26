@@ -73,6 +73,7 @@ export function saveText(s: Save): string {
 
 export interface SavesActions {
   atOnce: (n: number | null) => void;
+  temporaryNames: (on: boolean) => void;
   /** Stop one, and keep what there is of it. */
   stop: (id: number) => void;
   /** Take one off the list, with what there is of it unless it is whole. */
@@ -116,9 +117,17 @@ function SaveActions({ save: s, actions }: { save: Save; actions: SavesActions }
   );
 }
 
+interface SavesPanelProps {
+  saves: readonly Save[];
+  atOnce: number | null;
+  temporaryNames: boolean;
+  actions: SavesActions;
+}
+
 /** The list, in the order it was asked for, with how many go at once. */
-export function SavesPanel({ saves, atOnce, actions }: { saves: readonly Save[]; atOnce: number | null; actions: SavesActions }) {
+export function SavesPanel({ saves, atOnce, temporaryNames, actions }: SavesPanelProps) {
   const atOnceId = useId();
+  const namesId = useId();
   return (
     <div className="saves-panel">
       <div className="saves-head">
@@ -157,6 +166,25 @@ export function SavesPanel({ saves, atOnce, actions }: { saves: readonly Save[];
           ))}
         </div>
       </div>
+      <div className="saves-setting">
+        <div>
+          <label htmlFor={namesId}>
+            <Trans>Use a temporary name until complete</Trans>
+          </label>
+          <p id={`${namesId}-why`} className="muted">
+            <Trans>When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet.</Trans>
+          </p>
+        </div>
+        <input
+          id={namesId}
+          type="checkbox"
+          role="switch"
+          className="s-switch"
+          aria-describedby={`${namesId}-why`}
+          checked={temporaryNames}
+          onChange={(e) => actions.temporaryNames(e.target.checked)}
+        />
+      </div>
     </div>
   );
 }
@@ -167,6 +195,7 @@ function run(work: Promise<void>): void {
 
 const ACTIONS: SavesActions = {
   atOnce: (n) => run(desktop.savesAtOnce(n)),
+  temporaryNames: (on) => run(desktop.savesTemporaryNames(on)),
   stop: (id) => run(desktop.stopSave(id)),
   remove: (id) => run(desktop.removeSave(id)),
   retry: (id) => run(desktop.retrySave(id)),
@@ -175,7 +204,7 @@ const ACTIONS: SavesActions = {
 
 /** The desktop app's status bar segment for the files it saves to this computer, while there are any. */
 export function SavesStatus() {
-  const { saves, atOnce } = useSaves();
+  const { saves, atOnce, temporaryNames } = useSaves();
   const [open, setOpen] = useState(false);
   if (saves.length === 0) return null;
   const { text, tone } = overview(saves);
@@ -195,7 +224,7 @@ export function SavesStatus() {
         "aria-label": t`Downloads to this computer: ${{ status: text }}`,
       }}
     >
-      <SavesPanel saves={saves} atOnce={atOnce} actions={ACTIONS} />
+      <SavesPanel saves={saves} atOnce={atOnce} temporaryNames={temporaryNames} actions={ACTIONS} />
     </HoverPanel>
   );
 }

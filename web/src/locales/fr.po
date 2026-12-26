@@ -3057,6 +3057,10 @@ msgstr "S’applique immédiatement. Tant que cette option est désactivée, les
 msgid "Applies once a ratio or a time is set"
 msgstr "S’applique une fois un ratio ou une durée défini"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "S’applique aux nouveaux torrents et aux téléchargements issus de liens. Ce qui est déjà ajouté reste tel quel."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "S’applique au prochain redémarrage du démon."
@@ -6140,10 +6144,6 @@ msgstr "Pour les films, la musique et les images du serveur qui ne sont dans auc
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "Pour les nouveaux torrents. Ceux déjà ajoutés gardent leurs noms."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "Pour les nouveaux torrents. Ceux déjà ajoutés restent tels quels."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "Utiliser un proxy pour cette connexion"
 msgid "Use a separate queue"
 msgstr "Utiliser une file d’attente séparée"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Utiliser un nom temporaire jusqu’à la fin du téléchargement"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "Utilisez Ajouter pour un fichier .torrent, un lien magnet ou un lien vers n’importe quel fichier."
@@ -15225,6 +15229,10 @@ msgstr "Une fois terminé, dans {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "Dates d’installation et de mise à jour"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "Si cette option est désactivée, vous pouvez ouvrir une vidéo pendant son téléchargement. La lecture peut s’arrêter ou se dégrader si elle atteint une partie qui n’est pas encore téléchargée."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

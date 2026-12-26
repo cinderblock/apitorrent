@@ -27,7 +27,7 @@ pub struct Refusal {
 }
 
 /// Whether an API path is a torrent's files in a zip (`…/torrents/<id>/archive`, with `files`).
-fn is_archive(path: &str) -> bool {
+pub(crate) fn is_archive(path: &str) -> bool {
     let (route, query) = path
         .split_once('?')
         .map_or((path, None), |(r, q)| (r, Some(q)));
@@ -163,6 +163,13 @@ pub fn saves_at_once(state: State<'_, AppState>, at_once: Option<u32>) -> CmdRes
     }
     state.saves.set_at_once(at_once);
     Ok(())
+}
+
+/// Whether new ones have another name until they are whole.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_temporary_names(state: State<'_, AppState>, on: bool) {
+    state.saves.set_temporary_names(on);
 }
 
 /// Save a playlist the page made, where the user says.

@@ -3057,6 +3057,10 @@ msgstr "Применяется сразу. Пока это выключено, a
 msgid "Applies once a ratio or a time is set"
 msgstr "Действует, если задан рейтинг или время"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "Применяется к новым торрентам и загрузкам по ссылкам. Всё, что уже добавлено, остаётся как есть."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Применится при следующем перезапуске демона."
@@ -6140,10 +6144,6 @@ msgstr "Для фильмов, музыки и изображений на се�
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "Для новых торрентов. Уже добавленные сохраняют свои имена."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "Для новых торрентов. Уже добавленные не меняются."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "Использовать прокси для этого соединен
 msgid "Use a separate queue"
 msgstr "Отдельная очередь"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Использовать временное имя до завершения загрузки"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "Нажмите «Добавить», чтобы указать файл .torrent, magnet-ссылку или ссылку на любой файл."
@@ -15225,6 +15229,10 @@ msgstr "По завершении, в папку {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "Когда установлен и обновлён"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "Если выключено, видео можно открыть, пока оно загружается. Воспроизведение может остановиться или прерываться, если дойдёт до ещё не загруженной части."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

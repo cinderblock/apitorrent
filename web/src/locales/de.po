@@ -3057,6 +3057,10 @@ msgstr "Gilt sofort. Solange dies aus ist, werden WebSocket-Tracker nicht kontak
 msgid "Applies once a ratio or a time is set"
 msgstr "Gilt, sobald eine Ratio oder eine Zeit festgelegt ist"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "Gilt für neue Torrents und Downloads aus Links. Bereits Hinzugefügtes bleibt, wie es ist."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Gilt ab dem nächsten Neustart des Daemons."
@@ -6140,10 +6144,6 @@ msgstr "Für Filme, Musik und Bilder auf dem Server, die zu keinem Torrent gehö
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "Für neue Torrents. Bereits hinzugefügte behalten ihre Namen."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "Für neue Torrents. Bereits hinzugefügte bleiben, wie sie sind."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "Für diese Verbindung einen Proxy verwenden"
 msgid "Use a separate queue"
 msgstr "Eigene Warteschlange verwenden"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Bis zum Abschluss einen temporären Namen verwenden"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "Für eine .torrent-Datei, einen Magnet-Link oder einen Link zu einer beliebigen Datei „Hinzufügen“ verwenden."
@@ -15225,6 +15229,10 @@ msgstr "Nach Abschluss, nach {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "Wann es installiert und aktualisiert wurde"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "Wenn dies ausgeschaltet ist, lässt sich ein Video schon während des Downloads öffnen. Die Wiedergabe kann anhalten oder stocken, wenn sie eine Stelle erreicht, die noch nicht heruntergeladen ist."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

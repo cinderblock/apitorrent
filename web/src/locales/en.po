@@ -3057,6 +3057,10 @@ msgstr "Applies immediately. While this is off, WebSocket trackers aren't contac
 msgid "Applies once a ratio or a time is set"
 msgstr "Applies once a ratio or a time is set"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "Applies to new torrents and downloads from links. Anything already added stays as it is."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Applies when the daemon next restarts."
@@ -6140,10 +6144,6 @@ msgstr "For films, music, and pictures on the server that aren't in a torrent. F
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "For new torrents. Torrents already added keep their names."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "For new torrents. Torrents already added stay as they are."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "Use a proxy for this connection"
 msgid "Use a separate queue"
 msgstr "Use a separate queue"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Use a temporary name until complete"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "Use Add for a .torrent file, a magnet link, or a link to any file."
@@ -15225,6 +15229,10 @@ msgstr "When finished, to {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "When it was installed and updated"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

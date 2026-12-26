@@ -3057,6 +3057,10 @@ msgstr "Vale imediatamente. Enquanto estiver desativado, os trackers WebSocket n
 msgid "Applies once a ratio or a time is set"
 msgstr "Vale depois que um ratio ou um tempo for definido"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "Vale para novos torrents e downloads de links. O que já foi adicionado fica como está."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Vale a partir da próxima reinicialização do daemon."
@@ -6140,10 +6144,6 @@ msgstr "Para filmes, músicas e imagens do servidor que não estão em nenhum to
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "Para novos torrents. Os já adicionados mantêm os nomes."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "Para novos torrents. Os já adicionados ficam como estão."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "Usar um proxy para esta conexão"
 msgid "Use a separate queue"
 msgstr "Usar uma fila separada"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Usar um nome temporário até concluir"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "Use Adicionar para um arquivo .torrent, um link magnético ou um link para qualquer arquivo."
@@ -15225,6 +15229,10 @@ msgstr "Ao concluir, para {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "Quando foi instalado e atualizado"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "Quando desativado, você pode abrir um vídeo enquanto ele é baixado. A reprodução pode parar ou falhar se chegar a uma parte que ainda não foi baixada."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

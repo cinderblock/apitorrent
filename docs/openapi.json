@@ -16261,7 +16261,7 @@
         "type": "object"
       },
       "UnfinishedFiles": {
-        "description": "What happens to files until they are complete. Both parts apply to torrents added from\nthen on: those already here, and those imported from another client, stay as they are.",
+        "description": "What happens to files until they are complete. Both parts apply to torrents and downloads\nfrom links added from then on: those already here, and those imported from another client,\nstay as they are.",
         "properties": {
           "ending": {
             "default": false,

@@ -192,6 +192,8 @@ export interface SavesView {
   rev: number;
   /** How many are saved at once; null for all. */
   atOnce: number | null;
+  /** New ones have another name until they are complete. */
+  temporaryNames: boolean;
   saves: Save[];
 }
 
@@ -276,6 +278,8 @@ export const desktop = {
   clearSaves: () => call<void>("saves_clear"),
   /** Save so many at once; null for all. */
   savesAtOnce: (atOnce: number | null) => call<void>("saves_at_once", { atOnce }),
+  /** Whether new ones have another name until they are complete. */
+  savesTemporaryNames: (on: boolean) => call<void>("saves_temporary_names", { on }),
   /** The window's player of the file at an API path closed. */
   closeMedia: (path: string) => call<void>("media_close", { path }),
   /** Ask for the byte at `at` of what is there: null when it can be sent, else why not. */

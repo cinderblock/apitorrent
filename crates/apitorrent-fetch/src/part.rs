@@ -68,6 +68,18 @@ impl Part {
 /// Give a finished file its place: `name` in `dir`, or `name (2)` and so on when that is
 /// taken. Never replaces a file. Both must be on the same disk.
 pub fn settle(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
+    // The rename replaces our own empty file.
+    let path = claim(dir, name)?;
+    if let Err(e) = std::fs::rename(part, &path) {
+        let _ = std::fs::remove_file(&path);
+        return Err(e);
+    }
+    Ok(path)
+}
+
+/// Make an empty file, so that nothing else can take its name: `name` in `dir`, or `name (2)`
+/// and so on when that is taken.
+pub fn claim(dir: &Path, name: &str) -> io::Result<PathBuf> {
     let (stem, ending) = match name.rfind('.') {
         Some(at) if at > 0 => name.split_at(at),
         _ => (name, ""),
@@ -77,20 +89,12 @@ pub fn settle(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
             1 => name.to_owned(),
             n => format!("{stem} ({n}){ending}"),
         });
-        // Claim the name with an empty file of our own, so that nothing else can take it
-        // before the rename that replaces that file.
         match std::fs::File::create_new(&path) {
-            Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            // What Windows says about a folder of that name.
-            Err(_) if path.is_dir() => continue,
+            Ok(_) => return Ok(path),
+            // Windows says something else about a folder of that name.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists || path.is_dir() => {}
             Err(e) => return Err(e),
         }
-        if let Err(e) = std::fs::rename(part, &path) {
-            let _ = std::fs::remove_file(&path);
-            return Err(e);
-        }
-        return Ok(path);
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,

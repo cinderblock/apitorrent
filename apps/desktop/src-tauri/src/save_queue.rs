@@ -3,6 +3,12 @@
 //! The app owns them, not a page: a page is loaded anew for every space, and what one waits for
 //! is lost then. They wait their turn, go on where they were when the connection comes back, and
 //! are kept in a file, so that they also go on after the app was restarted.
+//!
+//! A file comes over as many connections as make it faster ([`parts`]), and is written where it
+//! belongs from the start, so that it can be opened while it comes. A zip, which the server
+//! makes on the way, comes over one.
+
+mod parts;
 
 use apitorrent_text::{Text, text};
 use std::collections::HashSet;
@@ -15,6 +21,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncSeekExt as _, AsyncWriteExt as _};
 use tokio::sync::watch;
+
+use apitorrent_transfer::{Lanes, Ranges, Stopped};
 
 use crate::backend::Answer;
 use crate::profiles::write_atomically;
@@ -81,16 +89,16 @@ pub struct Save {
     pub path: String,
     pub name: String,
     pub to: PathBuf,
-    /// Where it is until it is whole.
+    /// Where it is until it is whole: at `to`, or beside it under another name.
     pub part: PathBuf,
     #[serde(default)]
     total: Option<u64>,
     /// The server's tag for it, once it is known that a part of it can be asked for.
     #[serde(default)]
     tag: Option<String>,
-    /// How much of it is safely on the disk.
-    #[serde(default)]
-    safe: u64,
+    /// What of it is safely on the disk.
+    #[serde(default, deserialize_with = "read_safe")]
+    safe: Ranges,
     /// Why it ended, if it did.
     #[serde(default)]
     failed: Option<Problem>,
@@ -136,6 +144,8 @@ pub struct SavesView {
     rev: u64,
     /// How many at once; `None` for all.
     at_once: Option<u32>,
+    /// New ones have another name until they are whole.
+    temporary_names: bool,
     saves: Vec<SaveView>,
 }
 
@@ -173,10 +183,10 @@ impl Entry {
                 None if save.stopped => Phase::Stopped,
                 None => Phase::Queued,
             },
-            done: save.safe,
+            done: save.safe.total(),
             problem: save.failed.clone(),
             rate: 0,
-            mark: (Instant::now(), save.safe),
+            mark: (Instant::now(), save.safe.total()),
             signal: None,
             save,
         }
@@ -215,6 +225,7 @@ impl Entry {
 #[derive(Default)]
 struct State {
     at_once: Option<u32>,
+    temporary_names: bool,
     list: Vec<Entry>,
     /// Every number a page has used: one that comes again was sent twice.
     seen: HashSet<u32>,
@@ -233,6 +244,7 @@ impl State {
         SavesView {
             rev: self.rev,
             at_once: self.at_once,
+            temporary_names: self.temporary_names,
             saves: self.list.iter().map(Entry::view).collect(),
         }
     }
@@ -243,6 +255,8 @@ impl State {
 #[serde(rename_all = "camelCase")]
 struct Kept {
     at_once: Option<u32>,
+    #[serde(default)]
+    temporary_names: bool,
     saves: Vec<Save>,
 }
 
@@ -306,10 +320,12 @@ impl Saves {
     fn with_retry(file: PathBuf, retry_first: Duration) -> Self {
         let kept = read_kept(&file).unwrap_or(Kept {
             at_once: Some(AT_ONCE),
+            temporary_names: false,
             saves: Vec::new(),
         });
         let state = State {
             at_once: kept.at_once,
+            temporary_names: kept.temporary_names,
             seen: kept.saves.iter().map(|s| s.id).collect(),
             list: kept.saves.into_iter().map(Entry::new).collect(),
             ..State::default()
@@ -379,8 +395,9 @@ impl Saves {
             }
             None => {}
         }
-        let part =
-            new_part(&to).map_err(|e| text!("can't write {path}", path = to.display(); e))?;
+        let temporary = self.state().temporary_names;
+        let part = begin(&to, temporary)
+            .map_err(|e| text!("can't write {path}", path = to.display(); e))?;
         self.state().list.push(Entry::new(Save {
             id,
             profile,
@@ -390,7 +407,7 @@ impl Saves {
             part,
             total: None,
             tag: None,
-            safe: 0,
+            safe: Ranges::default(),
             failed: None,
             stopped: false,
         }));
@@ -475,6 +492,12 @@ impl Saves {
         self.pump();
     }
 
+    /// Whether new ones have another name until they are whole.
+    pub fn set_temporary_names(&self, on: bool) {
+        self.state().temporary_names = on;
+        self.changed();
+    }
+
     /// The app connected to a server: what waits for the one in the app may go on.
     pub fn connected(&self) {
         for e in &mut self.state().list {
@@ -500,6 +523,7 @@ impl Saves {
             let mut state = self.state();
             let kept = Kept {
                 at_once: state.at_once,
+                temporary_names: state.temporary_names,
                 saves: state
                     .list
                     .iter()
@@ -598,9 +622,10 @@ impl Saves {
     /// Save one, however often the connection breaks off.
     async fn save(&self, id: u32, told: &mut watch::Receiver<Signal>) -> End {
         let mut wait = self.0.retry_first;
+        let mut lanes = Lanes::default();
         loop {
             let before = self.state().get(id).map_or(0, |e| e.done);
-            let why = match self.attempt(id, told).await {
+            let why = match self.attempt(id, told, &mut lanes).await {
                 Ok(()) => return End::Saved,
                 Err(Trouble::End(end)) => return end,
                 Err(Trouble::Again(why)) => why,
@@ -627,45 +652,79 @@ impl Saves {
     }
 
     /// Ask for what is missing of one, and write it.
-    async fn attempt(&self, id: u32, told: &mut watch::Receiver<Signal>) -> Result<(), Trouble> {
-        let known = self.state().get(id).map(|e| (e.save.clone(), e.done));
-        let Some((save, done)) = known else {
+    async fn attempt(
+        &self,
+        id: u32,
+        told: &mut watch::Receiver<Signal>,
+        lanes: &mut Lanes,
+    ) -> Result<(), Trouble> {
+        let known = self.state().get(id).map(|e| e.save.clone());
+        let Some(save) = known else {
             return Err(Trouble::End(End::Told(Signal::Drop)));
         };
-        let failed = |e: io::Error| {
-            let why = text!("can't write {path}", path = save.to.display(); e);
-            Trouble::End(End::Failed(Problem::new(why)))
-        };
-        let mut out = tokio::fs::OpenOptions::new()
+        let failed = |e: io::Error| cant_write(&save, &e);
+        let out = tokio::fs::OpenOptions::new()
+            .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(&save.part)
             .await
             .map_err(failed)?;
+        // Before there is anything in it to run.
+        crate::saving::mark(&save.part);
         let there = out.metadata().await.map_err(failed)?.len();
-        let from = save.tag.as_ref().map_or(0, |_| done.min(there));
+        // Someone may have changed it, or put another in its place.
+        let have = match &save.tag {
+            Some(_) if save.safe.end() <= there => save.safe.clone(),
+            _ => Ranges::default(),
+        };
+        let out = if crate::saving::is_archive(&save.path) {
+            self.in_one(&save, &have, out, told).await?
+        } else {
+            match self.in_parts(&save, have, out, told, lanes).await? {
+                parts::Asked::Saved(out) => out,
+                // It can only send all of it.
+                parts::Asked::NoParts(out) => {
+                    self.in_one(&save, &Ranges::default(), out, told).await?
+                }
+            }
+        };
+        out.sync_all().await.map_err(failed)?;
+        drop(out.into_std().await);
+        if save.part != save.to {
+            // The dialog has asked about replacing a file that was there.
+            tokio::fs::rename(&save.part, &save.to)
+                .await
+                .map_err(failed)?;
+        }
+        Ok(())
+    }
+
+    /// Save it from where its start ends, over one connection.
+    async fn in_one(
+        &self,
+        save: &Save,
+        have: &Ranges,
+        mut out: tokio::fs::File,
+        told: &mut watch::Receiver<Signal>,
+    ) -> Result<tokio::fs::File, Trouble> {
+        let failed = |e: io::Error| cant_write(save, &e);
+        let from = have.len_from(0);
         if save.tag.is_none() || save.total != Some(from) {
             out.set_len(from).await.map_err(failed)?;
             out.seek(io::SeekFrom::Start(from)).await.map_err(failed)?;
-            let result = self.fetch(&save, from, &mut out, told).await;
+            let result = self.fetch(save, from, &mut out, told).await;
             // What came is kept, however it ended.
             if out.flush().await.is_ok()
                 && let Ok(at) = out.stream_position().await
                 && out.sync_data().await.is_ok()
             {
-                self.is_safe(id, at);
+                self.is_safe(save.id, Ranges::from(0..at));
             }
             result?;
         }
-        out.sync_all().await.map_err(failed)?;
-        drop(out.into_std().await);
-        // The dialog has asked about replacing a file that was there.
-        tokio::fs::rename(&save.part, &save.to)
-            .await
-            .map_err(failed)?;
-        crate::saving::mark(&save.to);
-        Ok(())
+        Ok(out)
     }
 
     /// Write what comes of `save` from byte `from` on to `out`, until it is whole.
@@ -676,31 +735,18 @@ impl Saves {
         out: &mut tokio::fs::File,
         told: &mut watch::Receiver<Signal>,
     ) -> Result<(), Trouble> {
-        let failed = |e: io::Error| {
-            let why = text!("can't write {path}", path = save.to.display(); e);
-            Trouble::End(End::Failed(Problem::new(why)))
-        };
+        let failed = |e: io::Error| cant_write(save, &e);
         let again = |why: Text| Trouble::Again(Problem::new(why));
         let stopped = |signal| Trouble::End(End::Told(signal));
 
-        let links = self.0.links.get().expect("set before any starts");
-        let ask = (links.ask)(Ask {
-            profile: save.profile.clone(),
-            path: save.path.clone(),
-            range: (from > 0).then(|| format!("bytes={from}-")),
-            tag: save.tag.clone().filter(|_| from > 0),
-        });
-        let answer = unless_told(told, tokio::time::timeout(ANSWER_WITHIN, ask)).await;
-        let mut answer = match answer.map_err(stopped)? {
-            Ok(Ok(answer)) => answer,
-            Ok(Err(NoAnswer::Away)) => return Err(stopped(Signal::Away)),
-            Ok(Err(NoAnswer::Removed)) => {
-                let why = text!("the connection it came from was removed from the app");
-                return Err(Trouble::End(End::Failed(Problem::new(why))));
-            }
-            Ok(Err(NoAnswer::Failed(why))) => return Err(again(why)),
-            Err(_) => return Err(again(text!("the server didn't answer"))),
-        };
+        let mut answer = self
+            .ask(
+                save,
+                (from > 0).then(|| format!("bytes={from}-")),
+                save.tag.clone().filter(|_| from > 0),
+                told,
+            )
+            .await?;
 
         let mut at = from;
         let total = match answer.status() {
@@ -729,22 +775,11 @@ impl Saves {
                     "the file on the server is shorter than it was"
                 )));
             }
-            status => {
-                let why = unless_told(told, refusal(answer)).await.map_err(stopped)?;
-                let why = why.map_err(again)?.into();
-                // A server that starts, is busy, or is behind a proxy that can't reach it.
-                return Err(if matches!(status, 408 | 425 | 429 | 500..) {
-                    Trouble::Again(why)
-                } else {
-                    Trouble::End(End::Failed(why))
-                });
-            }
+            _ => return Err(refused(answer, told).await),
         };
         let resumes = answer.status() == 206 || answer.header("accept-ranges") == Some("bytes");
-        // A weak tag, `W/"…"`, doesn't vouch for every byte.
-        let tag = answer.header("etag").filter(|t| t.starts_with('"'));
-        let tag = tag.filter(|_| resumes).map(str::to_owned);
-        self.begins(save.id, at, total, tag);
+        let tag = strong_tag(&answer).filter(|_| resumes);
+        self.begins(save.id, &Ranges::from(0..at), total, tag);
 
         let mut synced = Instant::now();
         loop {
@@ -762,7 +797,7 @@ impl Saves {
             if synced.elapsed() >= SYNC_EVERY {
                 out.flush().await.map_err(failed)?;
                 out.sync_data().await.map_err(failed)?;
-                self.is_safe(save.id, at);
+                self.is_safe(save.id, Ranges::from(0..at));
                 self.changed();
                 synced = Instant::now();
             }
@@ -780,15 +815,46 @@ impl Saves {
         }
     }
 
-    /// The server sends it, from byte `at` on.
-    fn begins(&self, id: u32, at: u64, total: Option<u64>, tag: Option<String>) {
+    /// Ask a save's server for it, or a part of it.
+    async fn ask(
+        &self,
+        save: &Save,
+        range: Option<String>,
+        tag: Option<String>,
+        told: &mut watch::Receiver<Signal>,
+    ) -> Result<Answer, Trouble> {
+        let links = self.0.links.get().expect("set before any starts");
+        let ask = (links.ask)(Ask {
+            profile: save.profile.clone(),
+            path: save.path.clone(),
+            range,
+            tag,
+        });
+        let answer = unless_told(told, tokio::time::timeout(ANSWER_WITHIN, ask)).await;
+        let answer = answer.map_err(|signal| Trouble::End(End::Told(signal)))?;
+        match answer {
+            Ok(Ok(answer)) => Ok(answer),
+            Ok(Err(NoAnswer::Away)) => Err(Trouble::End(End::Told(Signal::Away))),
+            Ok(Err(NoAnswer::Removed)) => {
+                let why = text!("the connection it came from was removed from the app");
+                Err(Trouble::End(End::Failed(Problem::new(why))))
+            }
+            Ok(Err(NoAnswer::Failed(why))) => Err(Trouble::Again(Problem::new(why))),
+            Err(_) => Err(Trouble::Again(Problem::new(text!(
+                "the server didn't answer"
+            )))),
+        }
+    }
+
+    /// The server sends it, and `have` is here.
+    fn begins(&self, id: u32, have: &Ranges, total: Option<u64>, tag: Option<String>) {
         if let Some(e) = self.state().get(id) {
             e.phase = Phase::Saving;
             e.problem = None;
-            e.done = at;
+            e.done = have.total();
             e.rate = 0;
-            e.mark = (Instant::now(), at);
-            e.save.safe = e.save.safe.min(at);
+            e.mark = (Instant::now(), e.done);
+            e.save.safe = have.clone();
             e.save.total = total;
             e.save.tag = tag;
         }
@@ -827,12 +893,55 @@ impl Saves {
         }
     }
 
-    fn is_safe(&self, id: u32, at: u64) {
+    fn is_safe(&self, id: u32, have: Ranges) {
         if let Some(e) = self.state().get(id) {
-            e.done = at;
-            e.save.safe = at;
+            e.done = e.done.max(have.total());
+            e.save.safe = have;
         }
     }
+}
+
+fn cant_write(save: &Save, why: &io::Error) -> Trouble {
+    let why = text!("can't write {path}", path = save.to.display(); why);
+    Trouble::End(End::Failed(Problem::new(why)))
+}
+
+/// Whether to ask again after this answer: from a server that starts, is busy, or is behind a
+/// proxy that can't reach it.
+fn may_pass(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429 | 500..)
+}
+
+/// Why the server doesn't send it.
+async fn refused(answer: Answer, told: &mut watch::Receiver<Signal>) -> Trouble {
+    let again = may_pass(answer.status());
+    match unless_told(told, refusal(answer)).await {
+        Err(signal) => Trouble::End(End::Told(signal)),
+        Ok(Err(why)) => Trouble::Again(Problem::new(why)),
+        Ok(Ok(why)) if again => Trouble::Again(why.into()),
+        Ok(Ok(why)) => Trouble::End(End::Failed(why.into())),
+    }
+}
+
+/// The tag of an answer. A weak one, `W/"…"`, doesn't vouch for every byte.
+fn strong_tag(answer: &Answer) -> Option<String> {
+    let tag = answer.header("etag").filter(|t| t.starts_with('"'));
+    tag.map(str::to_owned)
+}
+
+/// What is on the disk. Lists from before files came in parts have how much from the start.
+fn read_safe<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Ranges, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Safe {
+        Start(u64),
+        Parts(Ranges),
+    }
+    Ok(match Safe::deserialize(from)? {
+        Safe::Start(n) => Ranges::from(0..n),
+        Safe::Parts(r) if r.sound() => r,
+        Safe::Parts(_) => Ranges::default(),
+    })
 }
 
 #[allow(
@@ -877,6 +986,19 @@ fn read_kept(file: &Path) -> Option<Kept> {
         .ok()
 }
 
+/// An empty file for what comes of `to`: there, unless that is to be `temporary`, or a file
+/// is there that this one replaces. That one stays until the new one is whole.
+fn begin(to: &Path, temporary: bool) -> io::Result<PathBuf> {
+    if temporary {
+        return new_part(to);
+    }
+    match std::fs::File::create_new(to) {
+        Ok(_) => Ok(to.to_owned()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => new_part(to),
+        Err(e) => Err(e),
+    }
+}
+
 /// An empty file beside `to`, for what comes of it until it is whole.
 fn new_part(to: &Path) -> io::Result<PathBuf> {
     let folder = to.parent().ok_or(io::ErrorKind::NotFound)?;
@@ -898,302 +1020,4 @@ fn remove_part(part: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    use std::collections::VecDeque;
-
-    const FILE: &str = "/api/v1/torrents/0a9f/files/0/content";
-
-    fn whole(chunks: &[&'static [u8]], total: &str) -> Answer {
-        Answer::of(200, chunks)
-            .with_header("content-length", total)
-            .with_header("accept-ranges", "bytes")
-            .with_header("etag", "\"a\"")
-    }
-
-    fn rest(chunk: &'static [u8], range: &str) -> Answer {
-        Answer::of(206, &[chunk])
-            .with_header("content-range", range)
-            .with_header("etag", "\"a\"")
-    }
-
-    type Asks = Arc<Mutex<Vec<Ask>>>;
-
-    /// A server that gives these answers in turn, and then none.
-    fn answers(all: Vec<Result<Answer, NoAnswer>>) -> (Links, Asks) {
-        let all = Arc::new(Mutex::new(VecDeque::from(all)));
-        let asks = Asks::default();
-        let heard = Arc::clone(&asks);
-        let links = Links {
-            ask: Box::new(move |ask| {
-                heard.lock().unwrap().push(ask);
-                let next = all.lock().unwrap().pop_front();
-                Box::pin(async move {
-                    match next {
-                        Some(answer) => answer,
-                        None => std::future::pending().await,
-                    }
-                })
-            }),
-            tell: Box::new(|_| ()),
-        };
-        (links, asks)
-    }
-
-    fn saves(dir: &Path) -> Saves {
-        Saves::with_retry(dir.join("saves.json"), Duration::from_millis(1))
-    }
-
-    fn add(saves: &Saves, id: u32, to: PathBuf) {
-        assert!(saves.is_new(id));
-        let from = ("home".to_owned(), FILE.to_owned());
-        saves.add(id, from, format!("file {id}"), to).unwrap();
-    }
-
-    fn states(saves: &Saves) -> Vec<(u32, Phase)> {
-        let view = saves.view();
-        view.saves.iter().map(|s| (s.id, s.state)).collect()
-    }
-
-    async fn until(saves: &Saves, expected: &[(u32, Phase)]) {
-        for _ in 0..500 {
-            if states(saves) == expected {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        assert_eq!(states(saves), expected);
-    }
-
-    fn parts(dir: &Path) -> usize {
-        let names = std::fs::read_dir(dir).unwrap();
-        names
-            .filter(|e| {
-                let name = e.as_ref().unwrap().file_name();
-                name.to_string_lossy().ends_with(".part")
-            })
-            .count()
-    }
-
-    fn ranges(asks: &Asks) -> Vec<(Option<String>, Option<String>)> {
-        let asks = asks.lock().unwrap();
-        asks.iter()
-            .map(|a| (a.range.clone(), a.tag.clone()))
-            .collect()
-    }
-
-    fn some(range: &str) -> (Option<String>, Option<String>) {
-        (Some(range.to_owned()), Some("\"a\"".to_owned()))
-    }
-
-    #[tokio::test]
-    async fn one_goes_on_where_it_broke_off() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.bin");
-        std::fs::write(&to, "old").unwrap();
-        let (links, asks) = answers(vec![
-            Ok(whole(&[b"abc"], "8")),
-            Err(NoAnswer::Failed(Text::raw("no route"))),
-            Ok(Answer::of(502, &[b"bad gateway"])),
-            Ok(rest(b"de", "bytes 3-7/8")),
-            Ok(rest(b"fgh", "bytes 5-7/8")),
-        ]);
-        let saves = saves(dir.path());
-        saves.start(links);
-        add(&saves, 1, to.clone());
-        until(&saves, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
-        assert_eq!(parts(dir.path()), 0);
-        let three = || some("bytes=3-");
-        assert_eq!(
-            ranges(&asks),
-            [(None, None), three(), three(), three(), some("bytes=5-")]
-        );
-    }
-
-    #[tokio::test]
-    async fn one_that_changed_starts_over() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.zip");
-        let (links, _) = answers(vec![Ok(whole(&[b"abcdef"], "8")), Ok(whole(&[b"xy"], "2"))]);
-        let saves = saves(dir.path());
-        saves.start(links);
-        add(&saves, 1, to.clone());
-        until(&saves, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"xy");
-    }
-
-    #[tokio::test]
-    async fn what_has_no_tag_is_never_put_together() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.zip");
-        let old =
-            |chunk: &'static [u8]| Answer::of(200, &[chunk]).with_header("content-length", "4");
-        let (links, asks) = answers(vec![Ok(old(b"ab")), Ok(old(b"wxyz"))]);
-        let saves = saves(dir.path());
-        saves.start(links);
-        add(&saves, 1, to.clone());
-        until(&saves, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"wxyz");
-        assert_eq!(ranges(&asks), [(None, None), (None, None)]);
-    }
-
-    #[tokio::test]
-    async fn they_keep_their_order_and_wait_their_turn() {
-        use Phase::{Queued, Saving};
-        let dir = tempfile::tempdir().unwrap();
-        let (links, _) = answers(Vec::new());
-        let saves = saves(dir.path());
-        saves.set_at_once(Some(1));
-        saves.start(links);
-        for id in [7, 3, 5] {
-            add(&saves, id, dir.path().join(id.to_string()));
-        }
-        assert!(!saves.is_new(3), "sent twice");
-        let again = ("home".to_owned(), FILE.to_owned());
-        assert!(
-            saves
-                .add(9, again, "3".to_owned(), dir.path().join("3"))
-                .is_err()
-        );
-        until(&saves, &[(7, Saving), (3, Queued), (5, Queued)]).await;
-        saves.set_at_once(None);
-        until(&saves, &[(7, Saving), (3, Saving), (5, Saving)]).await;
-        saves.set_at_once(Some(2));
-        until(&saves, &[(7, Saving), (3, Saving), (5, Queued)]).await;
-        saves.remove(7);
-        until(&saves, &[(3, Saving), (5, Saving)]).await;
-        saves.remove(3);
-        saves.remove(5);
-        for _ in 0..500 {
-            if parts(dir.path()) == 0 {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("something is left behind");
-    }
-
-    #[tokio::test]
-    async fn they_go_on_after_a_restart() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.bin");
-        let first = saves(dir.path());
-        let (links, asks) = answers(vec![Ok(whole(&[b"abc"], "8"))]);
-        first.start(links);
-        add(&first, 1, to.clone());
-        for _ in 0..500 {
-            if asks.lock().unwrap().len() == 2 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        first.set_at_once(Some(5));
-
-        // Its server isn't there at first.
-        let second = saves(dir.path());
-        assert_eq!(states(&second), [(1, Phase::Queued)]);
-        assert_eq!(second.view().at_once, Some(5));
-        let (links, asks) = answers(vec![Err(NoAnswer::Away), Ok(rest(b"defgh", "bytes 3-7/8"))]);
-        second.start(links);
-        until(&second, &[(1, Phase::Away)]).await;
-        second.connected();
-        until(&second, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
-        assert_eq!(ranges(&asks), [some("bytes=3-"), some("bytes=3-")]);
-        assert!(saves(dir.path()).view().saves.is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_stopped_one_keeps_what_it_has() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.bin");
-        let first = saves(dir.path());
-        // It breaks off after three bytes, and then the server is silent.
-        let (links, asks) = answers(vec![Ok(whole(&[b"abc"], "8"))]);
-        first.start(links);
-        add(&first, 1, to.clone());
-        for _ in 0..500 {
-            if asks.lock().unwrap().len() == 2 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        first.stop(1);
-        until(&first, &[(1, Phase::Stopped)]).await;
-        let part = first.state().list[0].save.part.clone();
-        assert_eq!(std::fs::read(&part).unwrap(), b"abc");
-        // None of these is the user going on with it, or giving it up.
-        first.clear();
-        first.connected();
-        first.set_at_once(None);
-        assert_eq!(states(&first), [(1, Phase::Stopped)]);
-
-        // Nor is a restart.
-        let second = saves(dir.path());
-        let (links, asks) = answers(vec![Ok(rest(b"defgh", "bytes 3-7/8"))]);
-        second.start(links);
-        assert_eq!(states(&second), [(1, Phase::Stopped)]);
-        assert_eq!(second.view().saves[0].done, 3);
-        assert!(asks.lock().unwrap().is_empty());
-
-        // Another file can't go there, and asking for the same one again goes on with it.
-        let other = ("home".to_owned(), FILE.replace("/0/", "/1/"));
-        assert!(second.add(2, other, "b".to_owned(), to.clone()).is_err());
-        add(&second, 3, to.clone());
-        until(&second, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
-        assert_eq!(ranges(&asks), [some("bytes=3-")]);
-        assert_eq!(parts(dir.path()), 0);
-    }
-
-    #[tokio::test]
-    async fn a_stopped_one_leaves_its_turn_to_the_next() {
-        use Phase::{Queued, Saving, Stopped};
-        let dir = tempfile::tempdir().unwrap();
-        let (links, _) = answers(Vec::new());
-        let saves = saves(dir.path());
-        saves.set_at_once(Some(1));
-        saves.start(links);
-        for id in [1, 2, 3] {
-            add(&saves, id, dir.path().join(id.to_string()));
-        }
-        saves.stop(3);
-        until(&saves, &[(1, Saving), (2, Queued), (3, Stopped)]).await;
-        saves.stop(1);
-        // The server in the app stopping in the same moment doesn't undo it.
-        saves.left("home");
-        until(&saves, &[(1, Stopped), (2, Saving), (3, Stopped)]).await;
-        saves.retry(1);
-        until(&saves, &[(1, Queued), (2, Saving), (3, Stopped)]).await;
-        // Only giving one up removes what there is of it.
-        assert_eq!(parts(dir.path()), 3);
-        saves.remove(3);
-        assert_eq!(parts(dir.path()), 2);
-    }
-
-    #[tokio::test]
-    async fn a_refusal_ends_it_until_the_user_tries_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.bin");
-        let gone = br#"{"code":"not_found","message":"no such torrent"}"#;
-        let (links, asks) = answers(vec![
-            Ok(whole(&[b"abc"], "8")),
-            Ok(Answer::of(404, &[gone])),
-            Ok(rest(b"defgh", "bytes 3-7/8")),
-        ]);
-        let saves = saves(dir.path());
-        saves.start(links);
-        add(&saves, 1, to.clone());
-        until(&saves, &[(1, Phase::Failed)]).await;
-        let why = saves.view().saves[0].problem.clone().unwrap();
-        assert_eq!((why.status, why.code.as_str()), (404, "not_found"));
-        saves.retry(1);
-        until(&saves, &[(1, Phase::Done)]).await;
-        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
-        assert_eq!(asks.lock().unwrap().len(), 3);
-        saves.clear();
-        assert!(states(&saves).is_empty());
-    }
-}
+mod tests;

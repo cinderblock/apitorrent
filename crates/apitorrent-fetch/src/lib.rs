@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use login::{BadLogin, Login, Logins, Origin, split_url};
 pub use name::file_name;
-pub use part::settle;
+pub use part::{claim, settle};
 pub use verify::{BadChecksum, Checksum};
 
 /// How fast a download may go: called with a number of bytes that arrived, it says how long

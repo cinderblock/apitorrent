@@ -128,8 +128,9 @@ pub struct SetSuperSeedRequest {
     pub on: bool,
 }
 
-/// What happens to files until they are complete. Both parts apply to torrents added from
-/// then on: those already here, and those imported from another client, stay as they are.
+/// What happens to files until they are complete. Both parts apply to torrents and downloads
+/// from links added from then on: those already here, and those imported from another client,
+/// stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]

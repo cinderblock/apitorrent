@@ -344,6 +344,7 @@ pub fn run() {
             saving::saves_retry,
             saving::saves_clear,
             saving::saves_at_once,
+            saving::saves_temporary_names,
             saving::save_playlist,
             commands::open_backup,
             commands::device_pair_start,

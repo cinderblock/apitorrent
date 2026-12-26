@@ -3057,6 +3057,10 @@ msgstr "يسري فورًا. ما دام هذا متوقفًا، لا يُتصل
 msgid "Applies once a ratio or a time is set"
 msgstr "يسري بعد تحديد نسبة أو مدة"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "ينطبق على التورنتات الجديدة والتنزيلات من الروابط. ويبقى ما أُضيف سابقًا كما هو."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "يسري عند إعادة تشغيل الخدمة في المرة القادمة."
@@ -6140,10 +6144,6 @@ msgstr "للأفلام والموسيقى والصور الموجودة على �
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "للتورنتات الجديدة. تحتفظ التورنتات المضافة سابقًا بأسمائها."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "للتورنتات الجديدة. تبقى التورنتات المضافة سابقًا كما هي."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "استخدام وكيل لهذا الاتصال"
 msgid "Use a separate queue"
 msgstr "استخدام قائمة انتظار منفصلة"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "استخدام اسم مؤقت حتى اكتمال التنزيل"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "استخدم «إضافة» لملف .torrent أو رابط مغناطيسي أو رابط إلى أي ملف."
@@ -15225,6 +15229,10 @@ msgstr "عند الاكتمال، إلى {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "وقت التثبيت والتحديث"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "عند إيقاف هذا الخيار، يمكنك فتح مقطع فيديو أثناء تنزيله. قد يتوقف التشغيل أو يتقطع إذا وصل إلى جزء لم يُنزَّل بعد."
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

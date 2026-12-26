@@ -3057,6 +3057,10 @@ msgstr "立即生效。关闭时，不会联系 WebSocket Tracker。"
 msgid "Applies once a ratio or a time is set"
 msgstr "设置分享率或时间后生效"
 
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "适用于新种子和来自链接的下载。已添加的内容保持不变。"
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "守护进程下次重启时生效。"
@@ -6140,10 +6144,6 @@ msgstr "用于服务器上不属于任何种子的影片、音乐和图片。这
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "适用于新种子。已添加的种子保留其名称。"
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "适用于新种子。已添加的种子保持不变。"
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -14724,6 +14724,10 @@ msgstr "为此连接使用代理"
 msgid "Use a separate queue"
 msgstr "使用单独的队列"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "下载完成前使用临时文件名"
+
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
 msgstr "用“添加”打开 .torrent 文件、磁力链接或任意文件的链接。"
@@ -15225,6 +15229,10 @@ msgstr "完成后，解压到 {to}"
 #: src/plugins/PluginsPage.tsx
 msgid "When it was installed and updated"
 msgstr "安装和更新时间"
+
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "关闭后，可以在下载过程中打开视频。如果播放到尚未下载的部分，播放可能会停止或出现异常。"
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."

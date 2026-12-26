@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import { showToast } from "../components/Toast";
 import { desktop, isDesktop, type Save, type SavesView } from "./bridge";
 
-let view: SavesView = { rev: -1, atOnce: null, saves: [] };
+let view: SavesView = { rev: -1, atOnce: null, temporaryNames: false, saves: [] };
 const listeners = new Set<() => void>();
 
 /** What became of saves since the page last heard: those that are done now, and that failed. */

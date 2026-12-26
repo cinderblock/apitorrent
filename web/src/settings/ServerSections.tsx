@@ -711,7 +711,7 @@ export function FilesSection(props: DraftProps) {
           <FileOrderSelect id="s-file-order" value={draft.fileOrder} onChange={(fileOrder) => update({ fileOrder })} />
         </SettingRow>
       </SettingCard>
-      <SettingCard title={t`Unfinished files`} description={t`For new torrents. Torrents already added stay as they are.`}>
+      <SettingCard title={t`Unfinished files`} description={t`Applies to new torrents and downloads from links. Anything already added stays as it is.`}>
         <SettingRow
           label={t`Folder`}
           description={t`Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder.`}
