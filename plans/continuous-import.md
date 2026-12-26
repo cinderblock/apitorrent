@@ -25,9 +25,10 @@ How it works: `docs/architecture.md`, "Going on importing", and `crates/apitorre
 - [x] Copy review (Gemini 4 Neon).
 - [x] Translations.
 - [x] All checks.
-- [ ] On `master`: CI, and the deploys.
+- [x] On `master`, and part of 0.6.2.
 
 ## Findings
 
 - The readers leave out a torrent they can't read and only warn, so the card shows the last look's warnings too.
 - An import with no ids in its filter takes every torrent. The wizard starts none when nothing is ticked.
+- CI failed once with `timed out: moved over` in `an_import_can_move_everything_over`. The import was right: the list could miss a change that came right after it looked, and went on showing the torrent as paused. Older than this feature, and fixed in `2690d988`.

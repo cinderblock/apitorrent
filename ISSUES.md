@@ -218,3 +218,7 @@ saved JSON as text. `cargo test -p apitorrent-core --test backup` fails on it: t
 server comes back with its keys in another order. `cargo test`, as in CI, passes, because there
 `deno_core` turns on `serde_json`'s `preserve_order`. Why it matters: testing one crate alone is
 the quick way to work on it.
+
+## A test about a film that plays on can fail on CI
+
+Found 2026-12-25 in the Ubuntu job of [CI run 51878431851](https://github.com/cinderblock/apitorrent/actions/runs/51878431851), at `2690d988`. `a_film_goes_on_without_the_connection` failed once: `a restart waits for it` (`crates/apitorrent-server/tests/media_cache.rs:223`). It checks that the server still counts as sending a film while the player has taken less than half of it. The run before, with the same check, passed. To reproduce: run that test in a loop on a busy Linux machine. Why it matters: a red run that says nothing about the change under test, or an update that restarts the server while somebody watches.
