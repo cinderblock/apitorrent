@@ -6565,8 +6565,7 @@ impl Core {
             .filter(|(k, e)| {
                 let mut seen = e.stats_seen.lock().expect("stats lock poisoned");
                 // Marked before summarizing, so a change after this shows next time.
-                let changed = seen.has_changed().unwrap_or(true);
-                seen.mark_unchanged();
+                let changed = take_change(&mut seen);
                 all || changed
                     || (!marked.is_empty() && marked.contains(*k))
                     || (!reused.is_empty() && reused.contains(&k.id))
@@ -6623,8 +6622,7 @@ impl Core {
             .iter()
             .filter(|(_, e)| {
                 let mut seen = e.saved_seen.lock().expect("stats lock poisoned");
-                let changed = seen.has_changed().unwrap_or(true);
-                seen.mark_unchanged();
+                let changed = take_change(&mut seen);
                 all || changed
             })
             .map(|(k, e)| {
@@ -6887,6 +6885,16 @@ fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether there is something new to see, which then counts as seen. Marked only when there is:
+/// a change right after the look would be marked too, and nobody would hear of it.
+fn take_change<T>(seen: &mut tokio::sync::watch::Receiver<T>) -> bool {
+    let changed = seen.has_changed().unwrap_or(true);
+    if changed {
+        seen.mark_unchanged();
+    }
+    changed
 }
 
 fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentSummary {
