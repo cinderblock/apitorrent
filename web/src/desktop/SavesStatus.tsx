@@ -17,11 +17,16 @@ const AT_ONCE: readonly (number | null)[] = [1, 2, 3, 5, null];
 
 const isOpen = (s: Save) => s.state !== "done";
 
+/** Whether it waits for the user. */
+const rests = (s: Save) => s.state === "stopped" || s.state === "failed";
+
 /** What the status bar says of all of them: the worst news first. */
 export function overview(saves: readonly Save[]): { text: string; tone: "ok" | "warn" | "err" | "default" } {
   const failed = saves.filter((s) => s.state === "failed").length;
   if (failed > 0) return { text: plural(failed, { one: "# save failed", other: "# saves failed" }), tone: "err" };
-  const open = saves.filter(isOpen);
+  const open = saves.filter((s) => isOpen(s) && !rests(s));
+  const stopped = saves.filter((s) => s.state === "stopped").length;
+  if (open.length === 0 && stopped > 0) return { text: plural(stopped, { one: "# download paused", other: "# downloads paused" }), tone: "default" };
   if (open.length === 0) return { text: plural(saves.length, { one: "# file saved", other: "# files saved" }), tone: "ok" };
   const saving = plural(open.length, { one: "Saving # file", other: "Saving # files" });
   if (open.some((s) => s.state === "retrying")) return { text: `${saving} · ${t`reconnecting…`}`, tone: "warn" };
@@ -51,6 +56,8 @@ export function saveText(s: Save): string {
       return t`Resumes when you connect to its server again`;
     case "retrying":
       return [t`Interrupted at ${{ progress: share }}`, t`trying again`, why].filter(Boolean).join(" · ");
+    case "stopped":
+      return s.done > 0 ? t`Paused at ${{ progress: share }}` : t`Paused`;
     case "failed":
       return why;
     case "done":
@@ -66,9 +73,47 @@ export function saveText(s: Save): string {
 
 export interface SavesActions {
   atOnce: (n: number | null) => void;
+  /** Stop one, and keep what there is of it. */
+  stop: (id: number) => void;
+  /** Take one off the list, with what there is of it unless it is whole. */
   remove: (id: number) => void;
   retry: (id: number) => void;
   clear: () => void;
+}
+
+/** What can be done with one. Only a button that says so deletes what was downloaded. */
+function SaveActions({ save: s, actions }: { save: Save; actions: SavesActions }) {
+  if (!isOpen(s)) {
+    return (
+      <button type="button" className="link" aria-label={t`Dismiss ${{ name: s.name }}`} onClick={() => actions.remove(s.id)}>
+        <Trans>Dismiss</Trans>
+      </button>
+    );
+  }
+  if (!rests(s)) {
+    return (
+      <button key="go" type="button" className="link" aria-label={t`Pause ${{ name: s.name }}`} onClick={() => actions.stop(s.id)}>
+        <Trans>Pause</Trans>
+      </button>
+    );
+  }
+  // Going on is last, where Pause was, so that a second click there never deletes.
+  return (
+    <>
+      <button type="button" className="link" aria-label={t`Delete file: ${{ name: s.name }}`} onClick={() => actions.remove(s.id)}>
+        <Trans>Delete file</Trans>
+      </button>
+      {s.state === "failed" ? (
+        <button type="button" className="link" aria-label={t`Try again: ${{ name: s.name }}`} onClick={() => actions.retry(s.id)}>
+          <Trans>Try again</Trans>
+        </button>
+      ) : (
+        <button type="button" className="link" aria-label={t`Resume ${{ name: s.name }}`} onClick={() => actions.retry(s.id)}>
+          <Trans>Resume</Trans>
+        </button>
+      )}
+    </>
+  );
 }
 
 /** The list, in the order it was asked for, with how many go at once. */
@@ -89,19 +134,7 @@ export function SavesPanel({ saves, atOnce, actions }: { saves: readonly Save[];
           <li key={s.id} className={`saves-item saves-${s.state}`}>
             <span className="saves-name" dir="auto">{s.name}</span>
             <span className="saves-actions">
-              {s.state === "failed" && (
-                <button type="button" className="link" aria-label={t`Try again: ${{ name: s.name }}`} onClick={() => actions.retry(s.id)}>
-                  <Trans>Try again</Trans>
-                </button>
-              )}
-              <button
-                type="button"
-                className="link"
-                aria-label={isOpen(s) ? t`Cancel ${{ name: s.name }}` : t`Dismiss ${{ name: s.name }}`}
-                onClick={() => actions.remove(s.id)}
-              >
-                {isOpen(s) ? <Trans>Cancel</Trans> : <Trans>Dismiss</Trans>}
-              </button>
+              <SaveActions save={s} actions={actions} />
             </span>
             {isOpen(s) && (
               <span className="saves-bar" aria-hidden="true">
@@ -134,6 +167,7 @@ function run(work: Promise<void>): void {
 
 const ACTIONS: SavesActions = {
   atOnce: (n) => run(desktop.savesAtOnce(n)),
+  stop: (id) => run(desktop.stopSave(id)),
   remove: (id) => run(desktop.removeSave(id)),
   retry: (id) => run(desktop.retrySave(id)),
   clear: () => run(desktop.clearSaves()),

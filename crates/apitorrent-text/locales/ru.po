@@ -692,6 +692,10 @@ msgstr "Все файлы пропущены"
 msgid "already in this space"
 msgstr "уже в этом пространстве"
 
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "Уже есть в списке загрузок: {path}"
+
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
 msgstr "Альтернативные"
@@ -7643,10 +7647,6 @@ msgstr "{path} — программа или скрипт, поэтому apitor
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} — отслеживаемая папка, поэтому она не может находиться в папке для незавершённых файлов: торренты, которые туда загружаются, могли бы добавлять другие"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "{path} уже скачивается"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"

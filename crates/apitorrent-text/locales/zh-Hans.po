@@ -692,6 +692,10 @@ msgstr "所有文件已跳过"
 msgid "already in this space"
 msgstr "已在此空间中"
 
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "已在下载列表中：{path}"
+
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
 msgstr "备用限制"
@@ -7643,10 +7647,6 @@ msgstr "{path} 是程序或脚本，apitorrent 不会打开它；如果信任它
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} 是监视文件夹，因此不能位于未完成文件的文件夹中：下载到那里的种子可能会添加其他种子"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "{path} 已在下载中"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"

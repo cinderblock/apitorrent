@@ -64,6 +64,10 @@
   color: var(--muted);
 }
 
+.saves-stopped .saves-bar > span {
+  background: var(--muted);
+}
+
 .saves-retrying .saves-text {
   color: var(--warn);
 }

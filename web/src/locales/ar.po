@@ -1565,6 +1565,10 @@ msgstr "{state}. كل الملفات طابقت أنماط التخطي."
 msgid "{status}, {when}"
 msgstr "{status}، {when}"
 
+#: src/desktop/SavesStatus.tsx
+msgid "{stopped, plural, one {# download paused} other {# downloads paused}}"
+msgstr "{stopped, plural, zero {لا تنزيلات متوقفة مؤقتًا} one {تنزيل واحد متوقف مؤقتًا} two {تنزيلان متوقفان مؤقتًا} few {# تنزيلات متوقفة مؤقتًا} many {# تنزيلًا متوقفًا مؤقتًا} other {# تنزيل متوقف مؤقتًا}}"
+
 #: src/settings/ServerSections.tsx
 msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
 msgstr "{stored, plural, zero {لا توجد كلمات مرور محفوظة. ما تكتبه هنا سيُحفظ.} one {كلمة مرور واحدة محفوظة. ما تكتبه هنا يحل محلها.} two {كلمتا مرور محفوظتان. ما تكتبه هنا يحل محلهما.} few {# كلمات مرور محفوظة. ما تكتبه هنا يحل محلها.} many {# كلمة مرور محفوظة. ما تكتبه هنا يحل محلها.} other {# كلمة مرور محفوظة. ما تكتبه هنا يحل محلها.}}"
@@ -3586,7 +3590,6 @@ msgstr "لا يمكن استخدام I2P: {reason}. سيواصل apitorrent ال
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
-#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -3605,10 +3608,6 @@ msgstr "لا يمكن استخدام I2P: {reason}. سيواصل apitorrent ال
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "إلغاء"
-
-#: src/desktop/SavesStatus.tsx
-msgid "Cancel {name}"
-msgstr "إلغاء {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -4792,6 +4791,14 @@ msgstr "هل تريد حذف {name} مع مفاتيح مروره ورموزه ا
 #: src/components/SaveFilters.tsx
 msgid "Delete <0>{name}</0>? The torrents stay."
 msgstr "هل تريد حذف <0>{name}</0>؟ تبقى التورنتات."
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file"
+msgstr "حذف الملف"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file: {name}"
+msgstr "حذف الملف: {name}"
 
 #: src/components/ConfirmRemove.tsx
 #: src/settings/TrashCard.tsx
@@ -9830,6 +9837,7 @@ msgstr "إيقاف مؤقت"
 #: src/components/SeedLimitsFields.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/rules/cleanup.ts
 msgid "Pause"
 msgstr "إيقاف مؤقت"
@@ -9837,6 +9845,10 @@ msgstr "إيقاف مؤقت"
 #: src/components/torrentMenuModel.tsx
 msgid "Pause ({count})"
 msgstr "إيقاف مؤقت ({count})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Pause {name}"
+msgstr "إيقاف {name} مؤقتًا"
 
 #: src/App.tsx
 msgid "Pause / Resume"
@@ -9879,10 +9891,15 @@ msgstr "متوقف مؤقتًا"
 #: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 #: src/rules/cleanup.ts
 msgid "Paused"
 msgstr "متوقف مؤقتًا"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Paused at {progress}"
+msgstr "متوقف مؤقتًا عند {progress}"
 
 #: src/components/StatusTips.tsx
 msgid "Paused while torrents have no network. Resumes when the network is back."
@@ -11065,6 +11082,7 @@ msgstr "تتطلب استعادتها عبارة المرور. إذا فقدته
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Resume"
 msgstr "استئناف"
 
@@ -11079,6 +11097,10 @@ msgstr "استئناف ({selectionWaiting})"
 #: src/components/TorrentWindow.tsx
 msgid "Resume (pauses it in {client} first)"
 msgstr "استئناف (يوقفه مؤقتًا في {client} أولًا)"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Resume {name}"
+msgstr "استئناف {name}"
 
 #: src/App.tsx
 msgid "Resume all ({count})"

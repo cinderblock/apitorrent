@@ -692,6 +692,10 @@ msgstr "كل الملفات متخطاة"
 msgid "already in this space"
 msgstr "موجود بالفعل في هذه المساحة"
 
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "موجود بالفعل في تنزيلاتك: {path}"
+
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
 msgstr "الحدود البديلة"
@@ -7643,10 +7647,6 @@ msgstr "{path} برنامج أو نص برمجي، لذا لن يفتحه apitor
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} مجلد مراقَب، لذا لا يمكن أن يكون في مجلد الملفات غير المكتملة: فقد تضيف التورنتات التي تُنزَّل هناك تورنتات أخرى"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "يجري تنزيل {path} بالفعل"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"

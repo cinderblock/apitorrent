@@ -94,6 +94,9 @@ pub struct Save {
     /// Why it ended, if it did.
     #[serde(default)]
     failed: Option<Problem>,
+    /// The user stopped it. What there is of it stays, and it goes on when they say so.
+    #[serde(default)]
+    stopped: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -106,6 +109,8 @@ pub enum Phase {
     Saving,
     /// Interrupted, and tried again in a moment.
     Retrying,
+    /// By the user, until they go on with it.
+    Stopped,
     Failed,
     Done,
 }
@@ -142,7 +147,9 @@ enum Signal {
     Pause,
     /// The server in the app stops.
     Away,
-    /// The user doesn't want it any more.
+    /// The user stopped it.
+    Stop,
+    /// The user doesn't want what there is of it any more.
     Drop,
 }
 
@@ -163,6 +170,7 @@ impl Entry {
         Self {
             phase: match save.failed {
                 Some(_) => Phase::Failed,
+                None if save.stopped => Phase::Stopped,
                 None => Phase::Queued,
             },
             done: save.safe,
@@ -178,6 +186,11 @@ impl Entry {
     fn goes(&self) -> bool {
         let signal = self.signal.as_ref();
         signal.is_some_and(|s| *s.borrow() == Signal::Go)
+    }
+
+    /// Whether it waits for the user.
+    fn rests(&self) -> bool {
+        matches!(self.phase, Phase::Stopped | Phase::Failed)
     }
 
     fn tell(&self, signal: Signal) {
@@ -330,7 +343,8 @@ impl Saves {
         self.state().seen.insert(id)
     }
 
-    /// Add one to the end of the queue. `to` is where the user wants it.
+    /// Add one to the end of the queue. `to` is where the user wants it. One of the same file to
+    /// the same place that was stopped or failed goes on instead.
     pub fn add(
         &self,
         id: u32,
@@ -344,15 +358,26 @@ impl Saves {
                 path = to.display()
             ));
         }
-        {
+        let there = {
             let state = self.state();
             let mut open = state.list.iter().filter(|e| e.phase != Phase::Done);
-            if open.any(|e| e.save.to == to) {
+            open.find(|e| e.save.to == to).map(|e| {
+                let same = e.save.profile == profile && e.save.path == path;
+                (e.save.id, same && e.rests())
+            })
+        };
+        match there {
+            Some((there, true)) => {
+                self.retry(there);
+                return Ok(());
+            }
+            Some(_) => {
                 return Err(text!(
-                    "{path} is already being downloaded",
+                    "Already in your downloads: {path}",
                     path = to.display()
                 ));
             }
+            None => {}
         }
         let part =
             new_part(&to).map_err(|e| text!("can't write {path}", path = to.display(); e))?;
@@ -367,10 +392,29 @@ impl Saves {
             tag: None,
             safe: 0,
             failed: None,
+            stopped: false,
         }));
         self.changed();
         self.pump();
         Ok(())
+    }
+
+    /// Stop one until the user goes on with it. What there is of it stays.
+    pub fn stop(&self, id: u32) {
+        if let Some(e) = self.state().get(id)
+            && !e.rests()
+            && e.phase != Phase::Done
+        {
+            e.save.stopped = true;
+            if e.signal.is_some() {
+                // Its task makes safe what it has first.
+                e.tell(Signal::Stop);
+            } else {
+                e.phase = Phase::Stopped;
+            }
+        }
+        self.changed();
+        self.pump();
     }
 
     /// Take one out of the list, and what is there of it unless it is whole.
@@ -397,14 +441,15 @@ impl Saves {
         self.changed();
     }
 
-    /// Go on with one that failed.
+    /// Go on with one that was stopped or failed.
     pub fn retry(&self, id: u32) {
         if let Some(e) = self.state().get(id)
-            && e.phase == Phase::Failed
+            && e.rests()
         {
             e.phase = Phase::Queued;
             e.problem = None;
             e.save.failed = None;
+            e.save.stopped = false;
         }
         self.changed();
         self.pump();
@@ -522,6 +567,8 @@ impl Saves {
                 e.problem = None;
                 e.phase = match end {
                     End::Saved => Phase::Done,
+                    // Whatever else it was told in the same moment.
+                    End::Told(_) if e.save.stopped => Phase::Stopped,
                     End::Told(Signal::Away) => Phase::Away,
                     End::Told(_) => Phase::Queued,
                     End::Failed(why) => {
@@ -1056,6 +1103,74 @@ mod tests {
         assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
         assert_eq!(ranges(&asks), [some("bytes=3-"), some("bytes=3-")]);
         assert!(saves(dir.path()).view().saves.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_stopped_one_keeps_what_it_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.bin");
+        let first = saves(dir.path());
+        // It breaks off after three bytes, and then the server is silent.
+        let (links, asks) = answers(vec![Ok(whole(&[b"abc"], "8"))]);
+        first.start(links);
+        add(&first, 1, to.clone());
+        for _ in 0..500 {
+            if asks.lock().unwrap().len() == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        first.stop(1);
+        until(&first, &[(1, Phase::Stopped)]).await;
+        let part = first.state().list[0].save.part.clone();
+        assert_eq!(std::fs::read(&part).unwrap(), b"abc");
+        // None of these is the user going on with it, or giving it up.
+        first.clear();
+        first.connected();
+        first.set_at_once(None);
+        assert_eq!(states(&first), [(1, Phase::Stopped)]);
+
+        // Nor is a restart.
+        let second = saves(dir.path());
+        let (links, asks) = answers(vec![Ok(rest(b"defgh", "bytes 3-7/8"))]);
+        second.start(links);
+        assert_eq!(states(&second), [(1, Phase::Stopped)]);
+        assert_eq!(second.view().saves[0].done, 3);
+        assert!(asks.lock().unwrap().is_empty());
+
+        // Another file can't go there, and asking for the same one again goes on with it.
+        let other = ("home".to_owned(), FILE.replace("/0/", "/1/"));
+        assert!(second.add(2, other, "b".to_owned(), to.clone()).is_err());
+        add(&second, 3, to.clone());
+        until(&second, &[(1, Phase::Done)]).await;
+        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
+        assert_eq!(ranges(&asks), [some("bytes=3-")]);
+        assert_eq!(parts(dir.path()), 0);
+    }
+
+    #[tokio::test]
+    async fn a_stopped_one_leaves_its_turn_to_the_next() {
+        use Phase::{Queued, Saving, Stopped};
+        let dir = tempfile::tempdir().unwrap();
+        let (links, _) = answers(Vec::new());
+        let saves = saves(dir.path());
+        saves.set_at_once(Some(1));
+        saves.start(links);
+        for id in [1, 2, 3] {
+            add(&saves, id, dir.path().join(id.to_string()));
+        }
+        saves.stop(3);
+        until(&saves, &[(1, Saving), (2, Queued), (3, Stopped)]).await;
+        saves.stop(1);
+        // The server in the app stopping in the same moment doesn't undo it.
+        saves.left("home");
+        until(&saves, &[(1, Stopped), (2, Saving), (3, Stopped)]).await;
+        saves.retry(1);
+        until(&saves, &[(1, Queued), (2, Saving), (3, Stopped)]).await;
+        // Only giving one up removes what there is of it.
+        assert_eq!(parts(dir.path()), 3);
+        saves.remove(3);
+        assert_eq!(parts(dir.path()), 2);
     }
 
     #[tokio::test]

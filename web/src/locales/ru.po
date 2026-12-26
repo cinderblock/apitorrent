@@ -1565,6 +1565,10 @@ msgstr "{state}. Все файлы подошли под шаблон пропу
 msgid "{status}, {when}"
 msgstr "{status}, {when}"
 
+#: src/desktop/SavesStatus.tsx
+msgid "{stopped, plural, one {# download paused} other {# downloads paused}}"
+msgstr "{stopped, plural, one {# загрузка приостановлена} few {# загрузки приостановлены} many {# загрузок приостановлено} other {# загрузки приостановлено}}"
+
 #: src/settings/ServerSections.tsx
 msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
 msgstr "{stored, plural, =1 {Сохранён # пароль. То, что вы введёте здесь, заменит его.} one {Сохранён # пароль. То, что вы введёте здесь, заменит их все.} few {Сохранены # пароля. То, что вы введёте здесь, заменит их.} many {Сохранено # паролей. То, что вы введёте здесь, заменит их.} other {Сохранено # пароля. То, что вы введёте здесь, заменит их.}}"
@@ -3586,7 +3590,6 @@ msgstr "Не удаётся использовать I2P: {reason}. apitorrent �
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
-#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -3605,10 +3608,6 @@ msgstr "Не удаётся использовать I2P: {reason}. apitorrent �
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "Отмена"
-
-#: src/desktop/SavesStatus.tsx
-msgid "Cancel {name}"
-msgstr "Отменить: {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -4792,6 +4791,14 @@ msgstr "Удалить пользователя {name} вместе с ключ�
 #: src/components/SaveFilters.tsx
 msgid "Delete <0>{name}</0>? The torrents stay."
 msgstr "Удалить <0>{name}</0>? Торренты останутся."
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file"
+msgstr "Удалить файл"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file: {name}"
+msgstr "Удалить файл: {name}"
 
 #: src/components/ConfirmRemove.tsx
 #: src/settings/TrashCard.tsx
@@ -9830,6 +9837,7 @@ msgstr "приостановить"
 #: src/components/SeedLimitsFields.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/rules/cleanup.ts
 msgid "Pause"
 msgstr "Приостановить"
@@ -9837,6 +9845,10 @@ msgstr "Приостановить"
 #: src/components/torrentMenuModel.tsx
 msgid "Pause ({count})"
 msgstr "Приостановить ({count})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Pause {name}"
+msgstr "Приостановить: {name}"
 
 #: src/App.tsx
 msgid "Pause / Resume"
@@ -9879,10 +9891,15 @@ msgstr "приостановлено"
 #: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 #: src/rules/cleanup.ts
 msgid "Paused"
 msgstr "Приостановлен"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Paused at {progress}"
+msgstr "Приостановлено на {progress}"
 
 #: src/components/StatusTips.tsx
 msgid "Paused while torrents have no network. Resumes when the network is back."
@@ -11065,6 +11082,7 @@ msgstr "Для восстановления нужна парольная фра
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Resume"
 msgstr "Возобновить"
 
@@ -11079,6 +11097,10 @@ msgstr "Возобновить ({selectionWaiting})"
 #: src/components/TorrentWindow.tsx
 msgid "Resume (pauses it in {client} first)"
 msgstr "Возобновить (сначала приостановит его в {client})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Resume {name}"
+msgstr "Возобновить: {name}"
 
 #: src/App.tsx
 msgid "Resume all ({count})"

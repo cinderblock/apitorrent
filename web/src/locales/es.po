@@ -1565,6 +1565,10 @@ msgstr "{state}. Todos los archivos coincidían con un patrón de omisión."
 msgid "{status}, {when}"
 msgstr "{status}, {when}"
 
+#: src/desktop/SavesStatus.tsx
+msgid "{stopped, plural, one {# download paused} other {# downloads paused}}"
+msgstr "{stopped, plural, one {# descarga en pausa} many {# descargas en pausa} other {# descargas en pausa}}"
+
 #: src/settings/ServerSections.tsx
 msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
 msgstr "{stored, plural, one {Hay # contraseña guardada. Lo que se escriba aquí la reemplaza.} many {Hay # de contraseñas guardadas. Lo que se escriba aquí las reemplaza.} other {Hay # contraseñas guardadas. Lo que se escriba aquí las reemplaza.}}"
@@ -3586,7 +3590,6 @@ msgstr "No se puede usar I2P: {reason}. apitorrent lo seguirá intentando."
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
-#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -3605,10 +3608,6 @@ msgstr "No se puede usar I2P: {reason}. apitorrent lo seguirá intentando."
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "Cancelar"
-
-#: src/desktop/SavesStatus.tsx
-msgid "Cancel {name}"
-msgstr "Cancelar {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -4792,6 +4791,14 @@ msgstr "¿Eliminar a {name}, con sus llaves de acceso, tokens y pertenencia a es
 #: src/components/SaveFilters.tsx
 msgid "Delete <0>{name}</0>? The torrents stay."
 msgstr "¿Eliminar <0>{name}</0>? Los torrents se quedan."
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file"
+msgstr "Eliminar archivo"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file: {name}"
+msgstr "Eliminar archivo: {name}"
 
 #: src/components/ConfirmRemove.tsx
 #: src/settings/TrashCard.tsx
@@ -9830,6 +9837,7 @@ msgstr "pausar"
 #: src/components/SeedLimitsFields.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/rules/cleanup.ts
 msgid "Pause"
 msgstr "Pausar"
@@ -9837,6 +9845,10 @@ msgstr "Pausar"
 #: src/components/torrentMenuModel.tsx
 msgid "Pause ({count})"
 msgstr "Pausar ({count})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Pause {name}"
+msgstr "Pausar {name}"
 
 #: src/App.tsx
 msgid "Pause / Resume"
@@ -9879,10 +9891,15 @@ msgstr "en pausa"
 #: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 #: src/rules/cleanup.ts
 msgid "Paused"
 msgstr "En pausa"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Paused at {progress}"
+msgstr "En pausa en {progress}"
 
 #: src/components/StatusTips.tsx
 msgid "Paused while torrents have no network. Resumes when the network is back."
@@ -11065,6 +11082,7 @@ msgstr "Para restaurarlas se necesita la frase de contraseña. Si se pierde, nad
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Resume"
 msgstr "Reanudar"
 
@@ -11079,6 +11097,10 @@ msgstr "Reanudar ({selectionWaiting})"
 #: src/components/TorrentWindow.tsx
 msgid "Resume (pauses it in {client} first)"
 msgstr "Reanudar (primero lo pausa en {client})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Resume {name}"
+msgstr "Reanudar {name}"
 
 #: src/App.tsx
 msgid "Resume all ({count})"

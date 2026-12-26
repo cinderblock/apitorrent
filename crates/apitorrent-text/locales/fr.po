@@ -692,6 +692,10 @@ msgstr "Tous les fichiers sont ignorés"
 msgid "already in this space"
 msgstr "déjà dans cet espace"
 
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "Déjà dans vos téléchargements : {path}"
+
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
 msgstr "Limites alternatives"
@@ -7643,10 +7647,6 @@ msgstr "{path} est un programme ou un script, apitorrent ne l’ouvre donc pas�
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} est un dossier surveillé et ne peut donc pas être dans le dossier des fichiers inachevés : les torrents qui y téléchargent pourraient en ajouter d’autres"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "{path} est déjà en cours de téléchargement"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"

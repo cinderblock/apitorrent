@@ -133,7 +133,14 @@ pub fn saves_remove(state: State<'_, AppState>, id: u32) {
     state.saves.remove(id);
 }
 
-/// Go on with one that failed.
+/// Stop one, and keep what there is of it.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_stop(state: State<'_, AppState>, id: u32) {
+    state.saves.stop(id);
+}
+
+/// Go on with one that was stopped or failed.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn saves_retry(state: State<'_, AppState>, id: u32) {

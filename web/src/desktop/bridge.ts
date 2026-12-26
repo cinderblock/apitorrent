@@ -176,8 +176,8 @@ export type PairingStatus =
 export interface Save {
   id: number;
   name: string;
-  /** `away`: until the app runs the server it comes from again. `retrying`: after an interruption. */
-  state: "queued" | "away" | "saving" | "retrying" | "failed" | "done";
+  /** `away`: until the app runs the server it comes from again. `retrying`: after an interruption. `stopped`: by the user. */
+  state: "queued" | "away" | "saving" | "retrying" | "stopped" | "failed" | "done";
   done: number;
   /** null while the server hasn't said. */
   total: number | null;
@@ -268,7 +268,9 @@ export const desktop = {
   onSaves: (handler: (v: SavesView) => void) => listen<SavesView>("apitorrent://saves", (e) => handler(e.payload)),
   /** Take one off the list; what there is of it is removed, unless it is whole. */
   removeSave: (id: number) => call<void>("saves_remove", { id }),
-  /** Go on with one that failed. */
+  /** Stop one, and keep what there is of it. */
+  stopSave: (id: number) => call<void>("saves_stop", { id }),
+  /** Go on with one that was stopped or failed. */
   retrySave: (id: number) => call<void>("saves_retry", { id }),
   /** Take the saved ones off the list. */
   clearSaves: () => call<void>("saves_clear"),

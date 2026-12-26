@@ -692,6 +692,10 @@ msgstr "Todos los archivos omitidos"
 msgid "already in this space"
 msgstr "ya está en este espacio"
 
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "Ya está en tus descargas: {path}"
+
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
 msgstr "Límites alternativos"
@@ -7643,10 +7647,6 @@ msgstr "{path} es un programa o un script, así que apitorrent no lo abre; si es
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} es una carpeta vigilada, así que no puede estar en la carpeta de archivos sin terminar: los torrents que se descargan ahí podrían añadir otros"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "{path} ya se está descargando"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"

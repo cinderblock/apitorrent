@@ -339,6 +339,7 @@ pub fn run() {
             saving::check_content,
             saving::save_content,
             saving::saves_list,
+            saving::saves_stop,
             saving::saves_remove,
             saving::saves_retry,
             saving::saves_clear,

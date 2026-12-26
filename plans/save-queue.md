@@ -21,7 +21,11 @@ Asked 2026-12-21:
 - **A save belongs to the connection (profile) it was started from**, by id. Remote ones go on
   while the app shows another server. Ones from a core in the app wait until it runs again.
 - **The unfinished part stays beside the file** (`.apitorrent-….part`) and the list is kept in
-  `saves.json`, so a restart of the app (an update) goes on too. Stopping a save removes it.
+  `saves.json`, so a restart of the app (an update) goes on too.
+- **Stopping a save ("Pause") keeps what was downloaded** (the user, 2026-12-25). It stays in the
+  list, also after a restart, until the user resumes it or deletes the file, which is a button of
+  its own. Saving the same file to the same place again resumes it. At first the
+  only button was "Cancel", and it deleted the unfinished file.
 - **Resuming** asks for the rest with `Range` and `If-Range`: when what the server has isn't the
   same any more, it sends the whole thing and the save starts over, never mixing the two.
 - **What is tried again**: a lost connection, silence for 45 s, and answers that say "later"

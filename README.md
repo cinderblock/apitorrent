@@ -1285,7 +1285,8 @@ only finished files. Both can be paused and resumed.
 
 In the desktop app, these downloads queue in the status bar, where you choose how many run at
 once. They keep running when you switch spaces or servers, and resume where they left off after
-the connection drops, the computer sleeps, or the app restarts.
+the connection drops, the computer sleeps, or the app restarts. **Pause** keeps what is
+already downloaded, so you can resume later. Only **Delete file** removes it from disk.
 
 **Play** opens video and sound in your browser, even while they are still downloading: the part
 you are playing downloads first, and you can jump ahead. What plays depends on your browser, since
