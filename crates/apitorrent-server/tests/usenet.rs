@@ -147,6 +147,13 @@ async fn a_post_becomes_a_folder() {
     assert_eq!((done.kind, &*done.name), (DownloadKind::Usenet, "A film"));
     assert_eq!(done.size, Some(done.done));
     let dir = Path::new(&done.save_path).to_owned();
+    // The folder it was downloaded in goes once it is written down that nobody needs it.
+    for _ in 0..100 {
+        if names(&dir).len() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert_eq!(names(&dir), ["A film"], "nothing unfinished is left");
     let folder = dir.join("A film");
     // What is only for repairs wasn't needed.
