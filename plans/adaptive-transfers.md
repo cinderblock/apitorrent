@@ -1,6 +1,6 @@
 # Transfers between servers that adapt to the connection
 
-Branch `dlna-library`. Follows [`media-cache.md`](media-cache.md) and [`save-queue.md`](save-queue.md).
+Follows [`media-cache.md`](media-cache.md) and [`save-queue.md`](save-queue.md).
 
 ## Goal
 
@@ -36,6 +36,8 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] Downloads from links: final name by default, the setting for unfinished files otherwise
 - [x] Translations, README, architecture, Gemini review
 - [x] Library: same file once, Recently Added, Movies by Year
+- [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
+- [ ] In a release, for the always-on server at home
 - [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
 - [ ] Relay route, and choosing between routes by measuring
 
