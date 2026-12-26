@@ -219,10 +219,6 @@ server comes back with its keys in another order. `cargo test`, as in CI, passes
 `deno_core` turns on `serde_json`'s `preserve_order`. Why it matters: testing one crate alone is
 the quick way to work on it.
 
-## A test about a film that plays on can fail on CI
-
-Found 2026-12-25 in the Ubuntu job of [CI run 51878431851](https://github.com/cinderblock/apitorrent/actions/runs/51878431851), at `2690d988`. `a_film_goes_on_without_the_connection` failed once: `a restart waits for it` (`crates/apitorrent-server/tests/media_cache.rs:223`). It checks that the server still counts as sending a film while the player has taken less than half of it. The run before, with the same check, passed. To reproduce: run that test in a loop on a busy Linux machine. Why it matters: a red run that says nothing about the change under test, or an update that restarts the server while somebody watches.
-
 ## The Windows Rust job in CI is getting close to its time limit
 
 Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-latest)" took 36 to 46 minutes, and it is stopped at 60 (`timeout-minutes` in `.github/workflows/ci.yml`, which says a limit should be a few times what the job normally takes). In mid-November it took about 12. Most of the time is the `cargo test --locked` step: 35 of 46 minutes in [CI run 51897471998](https://github.com/cinderblock/apitorrent/actions/runs/51897471998), at `4895d571`. On Linux and macOS the whole job took 23 to 25 minutes in that run. To reproduce: compare the step times of recent CI runs. Why it matters: a slow runner or a few more tests, and CI fails on a change that has nothing wrong with it.

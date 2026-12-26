@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{oneshot, watch};
 
 use apitorrent_auth::ClientMeta;
@@ -92,9 +92,15 @@ async fn carry(player: TcpStream, to: &str, speed: watch::Receiver<u32>, carried
 /// A connection of a TV that takes a film at its own pace.
 struct Player(TcpStream);
 
+/// How much of a film may wait in a player's connection. Left to itself, Linux takes up to
+/// 32 MB: a whole film of these tests, and then its server has nothing left to send.
+const PLAYER_HOLDS: u32 = 256 * 1024;
+
 impl Player {
     async fn start(tv: &Tv, path: &str, from: usize) -> Self {
-        let mut c = TcpStream::connect(tv.at).await.unwrap();
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(PLAYER_HOLDS).unwrap();
+        let mut c = socket.connect(tv.at).await.unwrap();
         let ask = format!(
             "GET {path} HTTP/1.1\r\nHost: {}\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n",
             tv.at
