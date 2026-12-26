@@ -2275,7 +2275,7 @@ msgstr "ссылка не ведёт к файлу NZB"
 msgid "it doesn't take a password from this account, only a key"
 msgstr "для этой учётной записи принимается только ключ, но не пароль"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/lib.rs
 msgid "it ended early"
 msgstr "передача закончилась раньше времени"
 
@@ -4880,6 +4880,7 @@ msgid "the connection ended before the file did"
 msgstr "соединение закрылось раньше, чем файл был получен целиком"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "подключение, из которого это скачивалось, удалено из приложения"
 
@@ -5104,6 +5105,7 @@ msgstr "файл пока неизвестен"
 msgid "the file on disk is a link that leads outside the torrent's folder"
 msgstr "файл на диске — ссылка, которая ведёт за пределы папки торрента"
 
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 #: crates/apitorrent-fetch/src/http.rs
 msgid "the file on the server changed"
 msgstr "файл на сервере изменился"
@@ -5773,6 +5775,7 @@ msgid "the server couldn't read or write a file"
 msgstr "серверу не удалось прочитать или записать файл"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server didn't answer"
 msgstr "сервер не ответил"
 
@@ -5858,6 +5861,7 @@ msgstr "сервер прислал больше данных, чем есть �
 
 #: apps/desktop/src-tauri/src/backend.rs
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server stopped answering"
 msgstr "сервер перестал отвечать"
 

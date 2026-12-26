@@ -2275,7 +2275,7 @@ msgstr "لا يؤدي إلى ملف NZB"
 msgid "it doesn't take a password from this account, only a key"
 msgstr "لا يقبل كلمة مرور من هذا الحساب، بل مفتاحًا فقط"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/lib.rs
 msgid "it ended early"
 msgstr "انتهى مبكرًا"
 
@@ -4880,6 +4880,7 @@ msgid "the connection ended before the file did"
 msgstr "انتهى الاتصال قبل اكتمال الملف"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "أُزيل من التطبيق الاتصال الذي جاء منه"
 
@@ -5104,6 +5105,7 @@ msgstr "الملف غير معروف بعد"
 msgid "the file on disk is a link that leads outside the torrent's folder"
 msgstr "الملف على القرص رابط يؤدي إلى خارج مجلد التورنت"
 
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 #: crates/apitorrent-fetch/src/http.rs
 msgid "the file on the server changed"
 msgstr "تغيّر الملف على الخادم"
@@ -5773,6 +5775,7 @@ msgid "the server couldn't read or write a file"
 msgstr "تعذّر على الخادم قراءة ملف أو كتابته"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server didn't answer"
 msgstr "لم يستجب الخادم"
 
@@ -5858,6 +5861,7 @@ msgstr "أرسل الخادم أكثر مما يحتويه الملف"
 
 #: apps/desktop/src-tauri/src/backend.rs
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server stopped answering"
 msgstr "توقف الخادم عن الاستجابة"
 
