@@ -54,7 +54,9 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
   | 8% | 0 | 0 | 138, drops 38% | 67, drops nothing |
 
   BBR 1 is fast by flooding the line, which hurts everything else on it. The trial goes by what arrives, by its own share of loss, and by the waiting time it causes. It is about 100 lines.
-- **8% random loss can't be what the real line has.** One TCP connection would get less than 1 Mbit/s then, not 60 to 143. The packets sent again must come in bursts, as when a sender overfills a queue. A sender that keeps an even pace might avoid most of them. Next: the same comparison with loss in bursts.
+- **The real line, at 1:40 AM PST on 2026-12-26 (nobody watching), loses next to nothing.** Numbered UDP packets at an even pace, five seconds each: 100, 300, and 600 Mbit/s arrived whole, and 850 Mbit/s lost 0.02%, with no extra delay. TCP sent 0.01% again, paced or not. So the 8% of the evening before comes and goes with the time of day, and the comparison above with random loss says little about this line.
+- **What holds one TCP connection to about 138 Mbit/s is the sender's buffer**, not loss: Linux lets it grow to 4 MB (`net.ipv4.tcp_wmem`), of which about 2.8 MB are in flight, once every 165 ms. Four connections brought 510, eight brought up to 810. Several connections solve this without touching the server.
+- **Still open: how UDP does while the line is bad.** Measure both again in the evening, when nothing plays: UDP at an even pace, and TCP, one after the other. If evenly paced UDP loses as much then, only sending more than what gets lost helps, and it gets there no faster than TCP over enough connections.
 - With equal priority all streams finish at once, at the end. Pieces need an order (`priority`, or no fairness between streams), so that the start of the file comes first.
 
 ## Not to do
