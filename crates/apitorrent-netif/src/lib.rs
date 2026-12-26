@@ -21,6 +21,7 @@ mod address;
 mod connection;
 mod dns;
 mod gather;
+mod halves;
 mod interface;
 mod pin;
 
@@ -38,6 +39,7 @@ use tokio::sync::watch;
 
 pub use address::is_public;
 pub use connection::{Connection, Datagrams, LateAnswer};
+pub use halves::{ReceiveHalf, SendHalf};
 pub use interface::{Interface, V6, interfaces, with_networks};
 
 /// How often to look at the interfaces (see [`Net::refresh_from`]).

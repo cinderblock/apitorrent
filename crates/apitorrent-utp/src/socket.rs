@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
-use apitorrent_netif::{Datagrams, Net};
+use apitorrent_netif::{Datagrams, Net, ReceiveHalf, SendHalf};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -25,6 +25,12 @@ const DATAGRAM_QUEUE: usize = 4096;
 
 /// Datagrams that aren't uTP, queued for [`UtpSocket::take_unrecognized`].
 const UNRECOGNIZED_QUEUE: usize = 1024;
+
+/// How many datagrams the driver takes at once before it answers.
+const AT_ONCE: usize = 64;
+
+/// How many datagrams of one connection to handle, at most, before answering.
+const ANSWER_EVERY: usize = 4;
 
 /// The largest datagram we read.
 const MAX_DATAGRAM: usize = 64 * 1024;
@@ -61,7 +67,7 @@ impl Transport for UdpSocket {
 /// A socket of our own. Its port is free once `_open` is gone, which [`UtpSocket::close`]
 /// waits for: fields are dropped in order, so the socket is closed by then.
 struct OwnSocket {
-    udp: Datagrams,
+    udp: SendHalf,
     _open: watch::Sender<()>,
 }
 
@@ -100,6 +106,8 @@ struct Shared {
     shutdown_waker: Option<Waker>,
     /// The application dropped the stream.
     dropped: bool,
+    /// Datagrams handled since we last sent what the connection has to say.
+    unanswered: usize,
     /// A `Wake` for this connection is already queued.
     notified: bool,
 }
@@ -144,8 +152,8 @@ struct SocketInner {
     unrecognized: Mutex<Option<DatagramRx>>,
 }
 
-/// The socket we bound, as the handles know it: the driver and the receive loop own it, so a
-/// handle somewhere doesn't keep the port taken after [`UtpSocket::close`].
+/// The socket we bound, as the handles know it: the driver owns it, so a handle
+/// somewhere doesn't keep the port taken after [`UtpSocket::close`].
 struct Own {
     socket: Weak<OwnSocket>,
     open: watch::Receiver<()>,
@@ -180,6 +188,7 @@ impl UtpSocket {
     pub fn bind_on(net: &Net, addr: SocketAddr, config: Config) -> io::Result<Self> {
         let udp = bind_udp(net, addr)?;
         let local_addr = udp.local_addr()?;
+        let (udp, socket) = udp.into_halves()?;
         let (other_tx, other_rx) = mpsc::channel(UNRECOGNIZED_QUEUE);
         let (opened, open) = watch::channel(());
         let udp = Arc::new(OwnSocket { udp, _open: opened });
@@ -187,13 +196,17 @@ impl UtpSocket {
             socket: Arc::downgrade(&udp),
             open,
         };
-        let socket = Self::start(udp.clone(), local_addr, config, Some(own));
+        let incoming = Incoming {
+            socket,
+            buf: vec![0; MAX_DATAGRAM].into_boxed_slice(),
+            other: other_tx,
+        };
+        let socket = Self::start(udp, local_addr, config, Some((own, incoming)));
         *socket
             .inner
             .unrecognized
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(other_rx);
-        tokio::spawn(recv_loop(udp, socket.inner.datagrams.clone(), other_tx));
         Ok(socket)
     }
 
@@ -211,9 +224,10 @@ impl UtpSocket {
         transport: Arc<dyn Transport>,
         local_addr: SocketAddr,
         config: Config,
-        own: Option<Own>,
+        own: Option<(Own, Incoming)>,
     ) -> Self {
         let config = config.sanitized();
+        let (own, incoming) = own.unzip();
         let (control_tx, control_rx) = mpsc::unbounded_channel();
         let (dgram_tx, dgram_rx) = mpsc::channel(DATAGRAM_QUEUE);
         let (accept_tx, accept_rx) = mpsc::channel(config.accept_backlog);
@@ -232,7 +246,7 @@ impl UtpSocket {
             outbox: Vec::new(),
             aborted: false,
         };
-        tokio::spawn(driver.run(control_rx, dgram_rx));
+        tokio::spawn(driver.run(control_rx, dgram_rx, incoming));
         Self {
             inner: Arc::new(SocketInner {
                 local_addr,
@@ -372,35 +386,91 @@ fn reset(connection_id: u16, ack_nr: u16, timestamp: u32) -> Vec<u8> {
     out
 }
 
-async fn recv_loop(
-    own: Arc<OwnSocket>,
-    utp: mpsc::Sender<(Vec<u8>, SocketAddr)>,
+/// Our own socket, as the driver reads it.
+struct Incoming {
+    socket: ReceiveHalf,
+    buf: Box<[u8]>,
+    /// Where datagrams go that aren't uTP.
     other: mpsc::Sender<(Vec<u8>, SocketAddr)>,
-) {
-    let mut buf = vec![0u8; MAX_DATAGRAM];
-    loop {
-        let r = tokio::select! {
-            r = own.udp.recv_from(&mut buf) => r,
-            () = utp.closed() => return,
-        };
-        match r {
-            Ok((n, from)) => {
-                let d = buf[..n].to_vec();
-                if looks_like_utp(&d) {
-                    let _ = utp.try_send((d, from));
-                } else {
-                    let _ = other.try_send((d, from));
-                }
-            }
-            // Windows reports an ICMP "port unreachable" for an earlier send as a
-            // ConnectionReset on the next receive. It says nothing about this socket.
-            Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {}
-            Err(e) => {
-                tracing::debug!(error = %e, "uTP socket receive failed");
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
+}
+
+impl Incoming {
+    /// The next datagram that has arrived, or `None` when there is no more for now.
+    fn next(&mut self) -> Option<io::Result<(&[u8], SocketAddr)>> {
+        match self.socket.try_recv_from(&mut self.buf) {
+            Ok((n, from)) => Some(Ok((&self.buf[..n], from))),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => None,
+            Err(e) => Some(Err(e)),
         }
     }
+}
+
+/// Decides when to let datagrams gather before reading more. In a fast transfer they come one
+/// or two at a time, and waking for each costs more than handling it, and answers it by itself.
+struct Pace {
+    since: Instant,
+    seen: u64,
+    fast: bool,
+}
+
+impl Pace {
+    /// How long each look at the rate lasts.
+    const LOOK: std::time::Duration = std::time::Duration::from_millis(5);
+    /// Datagrams in a look that make it fast: about 45 Mbit/s of full ones.
+    const FAST: u64 = 20;
+    /// Short next to the delay uTP aims for (100 ms), and the shortest a timer can do.
+    const REST: std::time::Duration = std::time::Duration::from_millis(1);
+
+    fn new(now: Instant) -> Self {
+        Self {
+            since: now,
+            seen: 0,
+            fast: false,
+        }
+    }
+
+    /// After reading `n` datagrams: until when to leave the next ones in the socket's buffer.
+    fn after(&mut self, n: usize, now: Instant) -> Option<Instant> {
+        self.seen += n as u64;
+        let looked = now.saturating_duration_since(self.since);
+        if looked >= Self::LOOK {
+            // Over a longer look the same count is a slower rate.
+            self.fast = u128::from(self.seen) * Self::LOOK.as_micros()
+                >= u128::from(Self::FAST) * looked.as_micros();
+            self.since = now;
+            self.seen = 0;
+        }
+        // A full batch means more is waiting already.
+        let rest = if n == AT_ONCE {
+            std::time::Duration::ZERO
+        } else {
+            Self::REST
+        };
+        (self.fast && n > 0).then(|| now + rest)
+    }
+}
+
+/// Ends when `incoming` may have something, and never without it.
+async fn readable(incoming: Option<&mut Incoming>) -> io::Result<()> {
+    match incoming {
+        Some(i) => i.socket.readable().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Ends when it is time to read: after the rest, if there is one, and else once `incoming` may
+/// have something.
+async fn until_worth_reading(
+    incoming: Option<&mut Incoming>,
+    rest: Option<Instant>,
+) -> io::Result<()> {
+    match rest {
+        // A timer would round even this up to a whole millisecond.
+        Some(end) if end <= Instant::now() => tokio::task::consume_budget().await,
+        Some(_) => sleep_until(rest).await,
+        None => return readable(incoming).await,
+    }
+    Ok(())
 }
 
 struct Driver {
@@ -425,8 +495,11 @@ impl Driver {
         mut self,
         mut control: mpsc::UnboundedReceiver<Control>,
         mut datagrams: DatagramRx,
+        mut incoming: Option<Incoming>,
     ) {
         let mut control_open = true;
+        let mut pace = Pace::new(Instant::now());
+        let mut rest = None;
         loop {
             if !control_open && self.conns.is_empty() {
                 return;
@@ -437,11 +510,32 @@ impl Driver {
                     let Some((d, from)) = d else { return };
                     self.on_datagram(&d, from);
                     // Take what else has arrived before answering, so ACKs coalesce.
-                    for _ in 0..64 {
+                    for _ in 0..AT_ONCE {
                         match datagrams.try_recv() {
                             Ok((d, from)) => self.on_datagram(&d, from),
                             Err(_) => break,
                         }
+                    }
+                }
+                r = until_worth_reading(incoming.as_mut(), rest) => {
+                    rest = None;
+                    let failed = match (r, &mut incoming) {
+                        (Ok(()), Some(i)) => match self.receive(i) {
+                            Ok(n) => {
+                                rest = pace.after(n, Instant::now());
+                                if rest.is_some() {
+                                    i.socket.rest();
+                                }
+                                None
+                            }
+                            Err(e) => Some(e),
+                        },
+                        (Err(e), _) => Some(e),
+                        (Ok(()), None) => None,
+                    };
+                    if let Some(e) = failed {
+                        tracing::debug!(error = %e, "uTP socket receive failed");
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                     }
                 }
                 c = control.recv(), if control_open => match c {
@@ -461,6 +555,26 @@ impl Driver {
             }
             self.flush().await;
         }
+    }
+
+    /// Take what has arrived on our own socket, before answering any of it, so ACKs coalesce.
+    /// Returns how many there were.
+    fn receive(&mut self, incoming: &mut Incoming) -> io::Result<usize> {
+        for n in 0..AT_ONCE {
+            match incoming.next() {
+                Some(Ok((d, from))) if looks_like_utp(d) => self.on_datagram(d, from),
+                Some(Ok((d, from))) => {
+                    let d = (d.to_vec(), from);
+                    let _ = incoming.other.try_send(d);
+                }
+                // Windows reports an ICMP "port unreachable" for an earlier send as a
+                // ConnectionReset on the next receive. It says nothing about this socket.
+                Some(Err(e)) if e.kind() == io::ErrorKind::ConnectionReset => {}
+                Some(Err(e)) => return Err(e),
+                None => return Ok(n),
+            }
+        }
+        Ok(AT_ONCE)
     }
 
     fn on_control(&mut self, c: Control) {
@@ -529,6 +643,7 @@ impl Driver {
             write_waker: None,
             shutdown_waker: None,
             dropped: false,
+            unanswered: 0,
             notified: false,
         }));
         self.conns.insert(key, shared.clone());
@@ -603,8 +718,17 @@ impl Driver {
         };
         match key {
             Some(key) => {
-                let s = &self.conns[&key];
-                lock(s).conn.handle_packet(now, &pkt);
+                let mut s = lock(&self.conns[&key]);
+                s.conn.handle_packet(now, &pkt);
+                s.unanswered += 1;
+                // The peer paces itself by our ACKs, so one for a long batch would slow it down.
+                if s.unanswered >= ANSWER_EVERY {
+                    s.unanswered = 0;
+                    while let Some(d) = s.conn.poll_transmit(now) {
+                        self.outbox.push((d, from));
+                    }
+                }
+                drop(s);
                 self.touched.push(key);
             }
             None if h.ty != PacketType::Reset => {
@@ -693,6 +817,7 @@ impl Driver {
         if s.dropped && !s.conn.is_finished() {
             s.conn.close();
         }
+        s.unanswered = 0;
         while let Some(d) = s.conn.poll_transmit(now) {
             self.outbox.push((d, key.0));
         }
@@ -966,5 +1091,35 @@ impl AsyncWrite for UtpWriteHalf {
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.inner.poll_shutdown(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rests_only_in_a_fast_transfer() {
+        let start = Instant::now();
+        let ms = |n| start + std::time::Duration::from_millis(n);
+        let mut pace = Pace::new(start);
+        assert_eq!(pace.after(3, ms(1)), None, "not known to be fast yet");
+        assert_eq!(pace.after(30, ms(5)), Some(ms(6)));
+        assert_eq!(pace.after(AT_ONCE, ms(6)), Some(ms(6)), "more is waiting");
+        assert_eq!(pace.after(0, ms(7)), None, "nothing came");
+        assert_eq!(pace.after(1, ms(40)), None, "slow again");
+    }
+
+    /// A full batch is followed by the next at once. With a timer, every one of them would take a
+    /// millisecond, which caps the speed.
+    #[tokio::test]
+    async fn no_rest_takes_no_time() {
+        let start = Instant::now();
+        for _ in 0..1000 {
+            until_worth_reading(None, Some(Instant::now()))
+                .await
+                .unwrap();
+        }
+        assert!(start.elapsed() < std::time::Duration::from_millis(500));
     }
 }

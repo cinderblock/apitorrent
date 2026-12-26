@@ -414,3 +414,48 @@ async fn a_fast_connection_doesnt_keep_the_last_bytes_waiting() {
     sending.await.unwrap();
     assert_eq!(from.read(&mut buf).await.unwrap(), 0, "and for the end");
 }
+
+/// Resting, a socket keeps what arrives, and waiting again finds it.
+#[tokio::test]
+async fn a_resting_socket_keeps_what_arrives() {
+    let net = Net::unbound();
+    let (send, mut receive) = net
+        .udp_at("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .into_halves()
+        .unwrap();
+    let other = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    send.send_to(b"where I am", other.local_addr().unwrap())
+        .await
+        .unwrap();
+    let mut buf = [0; 100];
+    let (_, here) = other.recv_from(&mut buf).await.unwrap();
+    for round in 0..3u8 {
+        if round > 0 {
+            receive.rest();
+        }
+        other.send_to(&[round], here).await.unwrap();
+        if round == 1 {
+            // Read without waiting, still at rest.
+            let n = loop {
+                match receive.try_recv_from(&mut buf) {
+                    Ok((n, _)) => break n,
+                    Err(e) => assert_eq!(e.kind(), io::ErrorKind::WouldBlock),
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            };
+            assert_eq!(buf[..n], [round]);
+            continue;
+        }
+        let n = loop {
+            tokio::time::timeout(Duration::from_secs(1), receive.readable())
+                .await
+                .expect("it is woken")
+                .unwrap();
+            if let Ok((n, _)) = receive.try_recv_from(&mut buf) {
+                break n;
+            }
+        };
+        assert_eq!(buf[..n], [round]);
+    }
+}
