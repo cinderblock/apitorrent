@@ -152,6 +152,11 @@ Not tested: a search from a real player, and multicast on Windows and macOS with
 - Files inside archives aren't shared yet; the README says so.
 - The other servers and their tokens aren't in backups.
 
+- One connection between the two servers is too slow for the largest films (2026-12-25, about 160 ms apart).
+  A 43 GB film came in at 23 to 92 Mbit/s, with 364,140 segments sent again in 18 minutes. Test
+  connections: one got 60 to 143 Mbit/s, eight together 556 to 810. Through a relay near home, one got 46
+  to 149: the long leg stays the same. Before measuring, check that nobody is playing something.
+
 ## Things not to do
 
 - No discovery traffic on the user's own network, and no Windows Firewall rules.
