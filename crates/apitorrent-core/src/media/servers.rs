@@ -332,14 +332,37 @@ impl Server {
         range: Option<&str>,
         if_range: Option<&str>,
     ) -> Result<Answer, MediaError> {
+        let asked = self.ask_content(id, range, if_range).await;
+        self.sends(asked.inspect_err(|e| self.lost(e))?)
+    }
+
+    /// Ask for a file's content, whatever the answer is. When it can't be asked, that says
+    /// nothing about the server yet: other connections may work. See [`Self::lost`].
+    pub async fn ask_content(
+        &self,
+        id: &str,
+        range: Option<&str>,
+        if_range: Option<&str>,
+    ) -> Result<Answer, MediaError> {
         if self.gone.load(Ordering::Relaxed) {
             return Err(MediaError::NotFound);
         }
         let path = format!("{SHARED}/{id}/content");
-        let answer = tokio::time::timeout(SEND_WITHIN, self.remote.open(&path, range, if_range))
+        tokio::time::timeout(SEND_WITHIN, self.remote.open(&path, range, if_range))
             .await
             .map_err(|_| MediaError::Unreachable(text!("the server doesn't answer")))?
-            .map_err(|e| self.failed(Text::from(e)))?;
+            .map_err(|e| MediaError::Unreachable(Text::from(e)))
+    }
+
+    /// No connection to it works: leave it alone for a while.
+    pub fn lost(&self, e: &MediaError) {
+        if let MediaError::Unreachable(why) = e {
+            self.failed(why.clone());
+        }
+    }
+
+    /// The answer, if it has the content.
+    pub fn sends(&self, answer: Answer) -> Result<Answer, MediaError> {
         match answer.status() {
             200 | 206 | 416 => {
                 self.works();
@@ -945,6 +968,19 @@ pub(super) mod tests {
         for e in bad {
             assert!(s.here(e.clone()).is_none(), "{e:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn one_connection_of_several_says_nothing_about_a_server() {
+        let mut stored = server().stored;
+        // Nothing listens there.
+        stored.url = "http://127.0.0.1:1/".into();
+        let s = Server::new(stored).unwrap();
+        let asked = s.ask_content("a", None, None).await;
+        assert!(matches!(asked, Err(MediaError::Unreachable(_))));
+        assert!(s.rests().is_ok());
+        assert!(s.content("a", None, None).await.is_err());
+        assert!(s.rests().is_err());
     }
 
     #[test]

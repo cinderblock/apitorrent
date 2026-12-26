@@ -28,6 +28,7 @@ apitorrent-metainfo.workspace = true
 apitorrent-ssh.workspace = true
 apitorrent-plugin-api.workspace = true
 apitorrent-tracker.workspace = true
+apitorrent-transfer.workspace = true
 apitorrent-types.workspace = true
 apitorrent-unpack.workspace = true
 apitorrent-usenet.workspace = true

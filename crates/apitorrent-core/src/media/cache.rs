@@ -15,7 +15,6 @@
 mod fetch;
 mod film;
 mod listing;
-mod ranges;
 
 use apitorrent_text::{Text, text};
 use std::collections::HashMap;
@@ -24,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use apitorrent_transfer::Ranges;
 use apitorrent_types::media::{
     MediaCacheSettings, MediaCacheStatus, MediaEntry, MediaKind, MediaSettings,
 };
@@ -428,7 +428,7 @@ impl Cache {
             let mut s = film.state();
             let promote = !s.promoting && s.played(film.size);
             s.promoting |= promote;
-            let fetch = !s.fetching && s.goal(film.size).is_some();
+            let fetch = !s.fetching && s.goal(film.size, &Ranges::default()).is_some();
             s.fetching |= fetch;
             (promote, fetch)
         };

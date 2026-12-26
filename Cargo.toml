@@ -49,6 +49,7 @@ apitorrent-i2p = { path = "crates/apitorrent-i2p" }
 apitorrent-rtc = { path = "crates/apitorrent-rtc" }
 apitorrent-dlna = { path = "crates/apitorrent-dlna" }
 apitorrent-fetch = { path = "crates/apitorrent-fetch" }
+apitorrent-transfer = { path = "crates/apitorrent-transfer" }
 apitorrent-usenet = { path = "crates/apitorrent-usenet" }
 
 # Core, server and daemon.

@@ -1,0 +1,24 @@
+[package]
+name = "apitorrent-transfer"
+description = "Fetches a large file in parts over as many connections as help"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-text.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

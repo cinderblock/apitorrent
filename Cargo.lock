@@ -329,6 +329,7 @@ dependencies = [
  "apitorrent-ssh",
  "apitorrent-text",
  "apitorrent-tracker",
+ "apitorrent-transfer",
  "apitorrent-types",
  "apitorrent-unpack",
  "apitorrent-usenet",
@@ -397,6 +398,7 @@ dependencies = [
  "apitorrent-server",
  "apitorrent-text",
  "apitorrent-tls",
+ "apitorrent-transfer",
  "apitorrent-types",
  "apitorrent-update",
  "apitorrent-webui",
@@ -896,6 +898,19 @@ dependencies = [
  "tracing",
  "url",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "apitorrent-transfer"
+version = "0.6.2"
+dependencies = [
+ "apitorrent-text",
+ "bytes",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

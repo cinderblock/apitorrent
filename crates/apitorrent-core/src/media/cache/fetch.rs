@@ -1,19 +1,20 @@
-//! Getting a kept file from its server: one request at a time, for the part needed next.
+//! Getting a kept file from its server, over as many connections as help
+//! ([`apitorrent_transfer`]): what a player needs first, then the rest.
 
 use apitorrent_text::{Text, text};
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use apitorrent_client::Answer;
-use bytes::{Bytes, BytesMut};
+use apitorrent_transfer::{Lanes, Part, Ranges, Reader, Source, Stopped, Target, Trouble};
+use bytes::Bytes;
 
 use super::film::Film;
 use super::{Cache, blocking};
 use crate::media::MediaError;
 
-/// What is written at once, unless a player waits for less.
-const WRITE: usize = 256 * 1024;
 /// A server that sends nothing for this long is asked again.
 const SILENT: Duration = Duration::from_mins(1);
 /// How long to wait before asking again after a failure: twice as long each time,
@@ -27,11 +28,9 @@ const TURN: Duration = Duration::from_secs(5);
 /// What is here is written down after this much more of it.
 const SAVE_EVERY: u64 = 256 * 1024 * 1024;
 
-/// Why a request ended early.
+/// Why a film can't be fetched any more.
 #[derive(Debug)]
-enum End {
-    /// It may go on later.
-    Lost(Text),
+pub(super) enum End {
     /// The server says it has no such file.
     Missing,
     /// It isn't the file it was.
@@ -39,29 +38,36 @@ enum End {
     Disk(Text),
 }
 
-impl From<MediaError> for End {
-    fn from(e: MediaError) -> Self {
-        match e {
-            MediaError::NotFound => Self::Missing,
-            e => Self::Lost(Text::from(e)),
-        }
+fn trouble(e: MediaError) -> Trouble<End> {
+    match e {
+        MediaError::NotFound => Trouble::End(End::Missing),
+        e => Trouble::Lost(Text::from(e)),
     }
 }
 
 /// Fetch what is needed of a film until nothing is.
 pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
     let mut pause = PAUSE;
+    let mut lanes = Lanes::default();
+    let from = There {
+        film: &film,
+        unasked: AtomicBool::new(false),
+    };
+    let to = Here {
+        cache: &cache,
+        film: &film,
+        unsaved: AtomicU64::new(0),
+    };
     loop {
-        let goal = {
+        let more = {
             let mut s = film.state();
-            let goal = s.goal(film.size);
             // Under the same lock, so whoever needs more from here on starts another task.
-            s.fetching = goal.is_some();
-            goal
+            s.fetching = s.goal(film.size, &Ranges::default()).is_some();
+            s.fetching
         };
-        let Some(goal) = goal else {
+        if !more {
             return;
-        };
+        }
         // Those that nobody plays come one at a time, and only while nobody waits for another.
         let turn = if film.matters() {
             None
@@ -75,7 +81,7 @@ pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
             turn
         };
         let before = film.state().have.total();
-        let ended = part(&cache, &film, goal).await;
+        let ended = apitorrent_transfer::run(&from, &to, &mut lanes).await;
         drop(turn);
         if film.state().have.total() > before {
             pause = PAUSE;
@@ -87,16 +93,20 @@ pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
                 }
                 continue;
             }
-            Err(End::Lost(why)) => {
+            Err(Stopped::Lost(why)) => {
                 tracing::debug!(film = %film.id, %why, "a film to keep has to wait");
+                // Not one of its connections works.
+                if from.unasked.load(Ordering::Relaxed) {
+                    film.server.lost(&MediaError::Unreachable(why));
+                }
             }
-            Err(End::Missing) => {
+            Err(Stopped::End(End::Missing)) => {
                 if film.missing() {
                     return cache.forget(&film).await;
                 }
             }
-            Err(End::Other) => return cache.forget(&film).await,
-            Err(End::Disk(why)) => return cache.failed(&film, why).await,
+            Err(Stopped::End(End::Other)) => return cache.forget(&film).await,
+            Err(Stopped::End(End::Disk(why))) => return cache.failed(&film, why).await,
         }
         rest(&film, pause).await;
         let most = if film.matters() {
@@ -118,59 +128,97 @@ async fn rest(film: &Film, time: Duration) {
     }
 }
 
-/// Fetch a part, or as much of it as comes before another is needed more.
-async fn part(cache: &Cache, film: &Arc<Film>, goal: Range<u64>) -> Result<(), End> {
-    let mut answer = ask(film, goal.clone()).await?;
-    let mut at = goal.start;
-    let mut unsaved = 0;
-    let mut buffer = BytesMut::new();
-    while at < goal.end {
-        let next = tokio::time::timeout(SILENT, answer.chunk()).await;
-        let (chunk, lost) = match next {
-            Ok(Ok(Some(chunk))) => (chunk, None),
-            Ok(Ok(None)) => (Bytes::new(), Some(text!("it ended early"))),
-            Ok(Err(e)) => (Bytes::new(), Some(Text::from(e))),
-            Err(_) => (Bytes::new(), Some(text!("nothing came for a while"))),
-        };
-        let room = goal.end - at - buffer.len() as u64;
-        let room = usize::try_from(room).unwrap_or(usize::MAX);
-        buffer.extend_from_slice(&chunk[..chunk.len().min(room)]);
-        let full = buffer.len() >= WRITE || at + buffer.len() as u64 == goal.end;
-        if !buffer.is_empty() && (full || lost.is_some() || film.state().waits()) {
-            let bytes = buffer.split().freeze();
-            let length = bytes.len() as u64;
-            let writing = film.clone();
-            blocking(move || {
-                let file = writing.open()?;
-                apitorrent_engine::storage::write_all_at(&file, &bytes, at)
-            })
-            .await
-            .map_err(|e| End::Disk(Text::from(e)))?;
-            film.add(at..at + length);
-            at += length;
-            unsaved += length;
-            if unsaved >= SAVE_EVERY {
-                unsaved = 0;
-                cache.save(film).await;
-            }
-            if film.state().turns(at, at - goal.start)
-                || (!film.matters() && cache.others_matter(film))
-            {
-                return Ok(());
-            }
-        }
-        if let Some(why) = lost {
-            return Err(End::Lost(why));
-        }
-    }
-    film.server.works();
-    Ok(())
+/// A film's server.
+struct There<'a> {
+    film: &'a Film,
+    /// It couldn't even be asked the last time.
+    unasked: AtomicBool,
 }
 
-/// Ask for a part, and check that it is what comes.
-async fn ask(film: &Film, part: Range<u64>) -> Result<Answer, End> {
-    let range = format!("bytes={}-{}", part.start, part.end - 1);
-    let answer = film.server.content(&film.there, Some(&range), None).await?;
+impl Source for There<'_> {
+    type Part = Coming;
+    type End = End;
+
+    async fn open(&self, part: Range<u64>) -> Result<Coming, Trouble<End>> {
+        let range = in_words(&part);
+        let asked = self
+            .film
+            .server
+            .ask_content(&self.film.there, Some(&range), None);
+        let asked = asked.await;
+        let unasked = matches!(asked, Err(MediaError::Unreachable(_)));
+        self.unasked.store(unasked, Ordering::Relaxed);
+        check(self.film, &part, asked.map_err(trouble)?).map(Coming)
+    }
+}
+
+/// A part of a film, on its way.
+struct Coming(Answer);
+
+impl Part for Coming {
+    async fn next(&mut self) -> Result<Option<Bytes>, Text> {
+        match tokio::time::timeout(SILENT, self.0.chunk()).await {
+            Ok(next) => next.map_err(Text::from),
+            Err(_) => Err(text!("nothing came for a while")),
+        }
+    }
+}
+
+/// The copy of a film.
+struct Here<'a> {
+    cache: &'a Cache,
+    film: &'a Arc<Film>,
+    /// How much came since it was last written down what is here.
+    unsaved: AtomicU64,
+}
+
+impl Target<End> for Here<'_> {
+    fn next(&self, coming: &Ranges) -> Option<Range<u64>> {
+        self.film.state().goal(self.film.size, coming)
+    }
+
+    async fn take(&self, at: u64, bytes: Bytes) -> Result<(), End> {
+        let length = bytes.len() as u64;
+        let film = self.film.clone();
+        blocking(move || {
+            let file = film.open()?;
+            apitorrent_engine::storage::write_all_at(&file, &bytes, at)
+        })
+        .await
+        .map_err(|e| End::Disk(Text::from(e)))?;
+        self.film.add(at..at + length);
+        if self.unsaved.fetch_add(length, Ordering::Relaxed) + length >= SAVE_EVERY {
+            self.unsaved.store(0, Ordering::Relaxed);
+            self.cache.save(self.film).await;
+        }
+        Ok(())
+    }
+
+    fn readers(&self) -> Vec<Reader> {
+        self.film.state().reading()
+    }
+
+    fn wanted(&self) -> impl Future<Output = ()> + Send {
+        self.film.wanted.notified()
+    }
+
+    fn yields(&self) -> bool {
+        !self.film.matters() && self.cache.others_matter(self.film)
+    }
+}
+
+/// As a request asks for it.
+fn in_words(part: &Range<u64>) -> String {
+    format!("bytes={}-{}", part.start, part.end - 1)
+}
+
+/// Whether what comes is the part that was asked for.
+fn check(film: &Film, part: &Range<u64>, answer: Answer) -> Result<Answer, Trouble<End>> {
+    let busy = matches!(answer.status(), 429 | 503);
+    let answer = film.server.sends(answer).map_err(|e| match trouble(e) {
+        Trouble::Lost(why) if busy => Trouble::Busy(why),
+        other => other,
+    })?;
     let number = |name| answer.header(name).and_then(|v| v.parse::<u64>().ok());
     let right = match answer.status() {
         206 => answer
@@ -180,7 +228,11 @@ async fn ask(film: &Film, part: Range<u64>) -> Result<Answer, End> {
         200 => part.start == 0 && number("content-length") == Some(film.size),
         _ => false,
     };
-    if right { Ok(answer) } else { Err(End::Other) }
+    if right {
+        Ok(answer)
+    } else {
+        Err(Trouble::End(End::Other))
+    }
 }
 
 /// Where a part starts, and how long the whole is: `bytes 5-9/20`.
@@ -188,6 +240,18 @@ fn placed(range: &str) -> Option<(u64, u64)> {
     let (part, size) = range.strip_prefix("bytes ")?.split_once('/')?;
     let (from, _) = part.split_once('-')?;
     Some((from.parse().ok()?, size.parse().ok()?))
+}
+
+/// All that comes from `at` on.
+async fn rest_from(film: &Film, at: u64) -> Result<Answer, MediaError> {
+    let part = at..film.size;
+    let range = in_words(&part);
+    let asked = film.server.ask_content(&film.there, Some(&range), None);
+    let answer = asked.await.inspect_err(|e| film.server.lost(e))?;
+    check(film, &part, answer).map_err(|e| match e {
+        Trouble::Lost(why) | Trouble::Busy(why) => MediaError::Unreachable(why),
+        Trouble::End(_) => MediaError::NotFound,
+    })
 }
 
 /// A file passed on from its server, for a player that already gets it when it can't be kept
@@ -210,10 +274,7 @@ impl Direct {
         let mut d = match going {
             Some(d) => d,
             None => Self {
-                answer: ask(film, at..film.size).await.map_err(|e| match e {
-                    End::Lost(why) | End::Disk(why) => MediaError::Unreachable(why),
-                    End::Missing | End::Other => MediaError::NotFound,
-                })?,
+                answer: rest_from(film, at).await?,
                 at,
                 left: Bytes::new(),
             },
