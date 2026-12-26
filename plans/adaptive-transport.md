@@ -123,8 +123,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
 - [x] 6a. The run with real clients, prepared (see "The run").
 - [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
-- [ ] 7. **Next**, since step 12 is a go for idea 1. Yielding
-      test, then ask the user about the default. Docs, then merge.
+- [x] 7a. The yielding test, prepared, with its limits (see "The yielding test").
+- [ ] 7b. **Next.** Run it, in a build server slot.
+- [ ] 7c. Ask the user about both defaults. Docs, then merge.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
@@ -354,6 +355,40 @@ per GiB, time for the whole 4 GiB:
 - From Transmission, 4% more packets came in with every 4th than with every packet, but only 0.2% more bytes. So
   they were smaller packets, not data sent again. Why they were smaller was not looked into.
 - The link had no added loss and no competing traffic. For loss and yielding there is only the simulator.
+
+## The yielding test
+
+Suite `yielding` in `bench/src/matrix.ts`: T1's link and seeder (1 Gbit/s, one Transmission, 20 ms), and one TCP
+download from elsewhere (iperf3) that shares the client's link. The switch off and on, each with an
+acknowledgement for every packet and every 4th. 8 cells, 2 runs each, about 40 minutes.
+
+| Scenario | The other download runs | Question |
+| --- | --- | --- |
+| `Y1-before` | from second 2, for 60 s: before the signs could hold | Does the client leave the peer on uTP? |
+| `Y2-after` | from second 40, for 30 s: after the move, at 26–30 s in step 12 | How much does the other download lose? |
+
+Each run records the other download's rate every second (`flowSamples`), and ours (`peerSamples`). The first 5 s of
+the other download aren't counted. Both rounds count: rates are compared, not whole downloads.
+`bench/bench.sh yielding "$BENCH_RESULTS"` applies the limits.
+
+**The limits, set on 2026-12-26 before any run:**
+
+- **Y1.** Pass: no peer moves while the other download runs, and it keeps at least 90% of the rate it has with the
+  switch off. Otherwise stop.
+- **Y2.** Stop: the other download gets under 0.8x our own rate, which is less than a fair half. Pass: it keeps at
+  least 80% of the rate it has with the switch off. In between is a **trade-off** for the user: we take a fair
+  share, as any TCP download does, but more than over uTP. Runs in which the peer hadn't moved by second 40 don't
+  count.
+- **Every 4th packet**, with the switch off: the other download keeps at least 90% of its rate with every packet, in
+  both scenarios. This decides the acknowledgement default only.
+
+**Expected, so that a result isn't explained afterwards:** Y2 is likely to be a trade-off, since two TCP downloads
+split a link about in half, and a held-back uTP download leaves more than that. Y1 is the open question.
+The queue on this link holds about 20 ms, so "queuing of 40 ms at most" can't rule a move out. Only
+the unsteady rate next to a TCP download can.
+
+**Not covered:** a link with a long queue (over 100 ms), where uTP gives way by delay. There the queuing limit
+should prevent the move, which so far only the decision's unit tests and the simulator show.
 
 ## Findings
 

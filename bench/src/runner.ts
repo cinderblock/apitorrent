@@ -32,9 +32,10 @@ import {
   whileRunning,
 } from './docker';
 import { announceHashes, type Fixture, loadFixture, verifyDownload } from './fixtures';
-import { type Cell, cutLink, type Peer, rttMs } from './matrix';
-import { bt0Counters, DataPlane, type FirewallSpec, type NodeLink, TRACKER_IP, TRACKER_PORT } from './net';
+import { type Cell, cutLink, type Flow, type Peer, rttMs } from './matrix';
+import { bt0Counters, DataPlane, type FirewallSpec, type NodeLink, nsenter, TRACKER_IP, TRACKER_PORT } from './net';
 import { GiB, isoNow, log, mono, run, sha256Hex, sleep, stableJson, waitFor } from './util';
+import { type FlowSecond, flowSeconds } from './yielding';
 
 /** A run is tainted (and retried) past these. */
 export const TAINT = {
@@ -52,6 +53,7 @@ const CUT_MGMT = '10.78.0.10';
 const CUT_IP = '10.77.1.10';
 const refMgmt = (i: number) => `10.78.0.${20 + i}`;
 const refIp = (i: number) => `10.77.2.${10 + i}`;
+const FLOW_IP = '10.77.2.200';
 
 /**
  * Reference peers: equalized limits. Their encryption follows the cell, so the whole swarm
@@ -107,6 +109,8 @@ export interface RunRecord {
   statusMs?: number[];
   /** `utpToTcp` cells: each peer about once a second, `t` in seconds from t0. */
   peerSamples?: { t: number; peers: PeerStatus[] }[];
+  /** `flow` cells: the competing download's rate, second by second, `t` in seconds from t0. */
+  flowSamples?: FlowSecond[];
   /** `utpToTcp` cells: what the client logged about moving peers. */
   moves?: string[];
   idle?: Record<string, unknown>;
@@ -447,6 +451,20 @@ class Run {
     }
   }
 
+  /** The far end of the competing download: an iperf3 server, as far away as the first seeder. */
+  async flowServer(): Promise<void> {
+    const c = await startContainer({
+      name: 'bench-flow',
+      image: 'apitorrent-bench/controller',
+      cpus: this.ctx.host.cpus.aux,
+      network: 'none',
+      entrypoint: 'sleep',
+      cmd: ['infinity'],
+    });
+    await must(this.plane).attach(c, FLOW_IP, this.peerLink(this.cell.peers[0]!), this.offloads, this.maxRtt());
+    await run(['docker', 'exec', c.name, 'iperf3', '-s', '-D']);
+  }
+
   async attach(n: Node): Promise<void> {
     await must(this.plane).attach(n.container, n.ip, n.link, this.offloads, this.maxRtt());
   }
@@ -593,6 +611,17 @@ async function verifyInContainer(name: string, f: Fixture): Promise<void> {
 
 // --- kinds ---------------------------------------------------------------------------
 
+/**
+ * One TCP download into the client's own network namespace, so it shares the client's link. It runs
+ * from the controller, on the auxiliary cores and outside the client's cgroup.
+ */
+async function competingFlow(cut: Container, flow: Flow, t0: number): Promise<FlowSecond[]> {
+  await sleep(Math.max(0, (t0 + flow.startS - mono()) * 1000));
+  const at = mono() - t0;
+  const out = await run(nsenter(cut.pid, ['iperf3', '-c', FLOW_IP, '-R', '-t', String(flow.forS), '-i', '1', '-J']));
+  return flowSeconds(out.stdout, at);
+}
+
 async function download(r: Run): Promise<void> {
   const { cell, rec } = r;
   const f = must(r.fixture);
@@ -613,6 +642,7 @@ async function download(r: Run): Promise<void> {
     await addAll(apiOf(n), f, '/data');
     await waitFor(`${n.name} to download`, 60, async () => ((await apiOf(n).status()).some(t => t.progress > 0) ? true : undefined));
   }
+  if (cell.flow) await r.flowServer();
   rec.refs = await Promise.all(refs.map(async n => ({ client: n.def.id, image: r.ctx.images[n.def.image] ?? '', versions: await r.versions(n) })));
 
   if (cell.storage === 'ext4') emptyDir(r.cutData);
@@ -635,12 +665,16 @@ async function download(r: Run): Promise<void> {
   await addAll(api, f, '/data');
   rec.timings.add = mono() - t0;
 
+  let flowError: unknown;
+  const flowing = cell.flow && competingFlow(cut.container, cell.flow, t0).catch((e: unknown) => void (flowError = e));
+
   const follow = cell.cfg.utpToTcp !== undefined;
   // A window far away may hold a download to a fraction of the link.
   const timeout = 120 + 10 * expectedS(cell, f.totalBytes) * (cell.cores === 1 || follow ? 2 : 1);
   if (follow) rec.peerSamples = [];
   let peers = 0;
   for (;;) {
+    if (flowError) throw flowError;
     const st = await api.status();
     checkErrors(cut.name, st);
     peers = Math.max(peers, ...st.map(t => t.peers ?? 0));
@@ -658,6 +692,10 @@ async function download(r: Run): Promise<void> {
   }
   await sleep(500);
   const samples = sampler.stop();
+  if (flowing) {
+    rec.flowSamples = (await flowing) ?? undefined;
+    if (flowError) throw flowError;
+  }
   if (follow) rec.moves = await logLines(cut.name, MOVE_LOG);
   const net1 = bt0Counters(cut.container.pid);
   rec.cgroup = { start: cg0, end: readCgroup(cut.container.cgroup), final: readCgroupFinal(cut.container.cgroup) };

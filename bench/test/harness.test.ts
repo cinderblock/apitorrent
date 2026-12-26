@@ -10,11 +10,12 @@ import type { RValue } from '../src/proto/rencode';
 import { coresBetween, othersCpu } from '../src/collect';
 import { loadVersions, parseCpuList } from '../src/config';
 import { announceHashes, FIXTURES } from '../src/fixtures';
-import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
+import { cutLink, estimateSuite, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
 import { waitQuiet } from '../src/suite';
 import { compareMoves, movedAt } from '../src/to_tcp';
 import { prng, shuffle, stableJson } from '../src/util';
+import { compareYielding, flowSeconds } from '../src/yielding';
 
 describe('quiet host', () => {
   test('counts every top-level cgroup but the bench', () => {
@@ -221,6 +222,78 @@ describe('moving to TCP', () => {
     const samples = [{ t: 1, peers: [peer('utp')] }, { t: 2, peers: [peer('tcp', false)] }, { t: 3, peers: [peer('tcp')] }];
     expect(movedAt(run(on, 1, 50, samples))).toBe(3);
     expect(movedAt(run(on, 1, 50))).toBeUndefined();
+  });
+});
+
+describe('yielding', () => {
+  const cells = suiteCells('yielding');
+  type C = (typeof cells)[number];
+  const pick = (scenario: string, on: boolean, ack: number) =>
+    cells.find(c => c.scenario === scenario && c.cfg.utpToTcp === on && c.cfg.utpAckEvery === ack)!;
+  /** A run at 1 Hz: the flow's and our rates in MB/s while the flow runs, and when the peer moved. */
+  const run = (cell: C, flow: number, ours: number, movedS = Infinity) => {
+    const { startS, forS } = cell.flow!;
+    const during = (t: number) => t >= startS && t < startS + forS;
+    const ts = Array.from({ length: 100 }, (_, i) => i);
+    return {
+      cell, round: 0, status: 'ok' as const, tainted: [], timings: { client: 100 }, moves: [],
+      peerSamples: ts.map(t => ({
+        t,
+        peers: [{ address: 'x', transport: t >= movedS ? ('tcp' as const) : ('utp' as const), unchoked: true, down: (during(t) ? ours : 50) * 1e6, downloaded: 1 }],
+      })),
+      flowSamples: ts.filter(during).map(t => ({ t, bytesPerS: flow * 1e6 })),
+    };
+  };
+  const all = ({ moved = Infinity, ack4 = 85, y2 = [75, 45] as [number, number], y2Moved = 28 }) =>
+    ([1, 4] as const).flatMap(ack => [
+      run(pick('Y1-before', false, ack), ack === 4 ? ack4 : 85, 30),
+      run(pick('Y1-before', true, ack), ack === 4 ? ack4 : 85, 30, moved),
+      run(pick('Y2-after', false, ack), 85, 30),
+      run(pick('Y2-after', true, ack), ...y2, y2Moved),
+    ]);
+
+  test('every pair differs in the switch alone, and the suite fits its slot', () => {
+    expect(cells.length).toBe(8);
+    for (let i = 0; i < cells.length; i += 2) {
+      const same = (c: C) => ({ ...c, id: '', cfg: { ...c.cfg, utpToTcp: undefined } });
+      expect(same(cells[i]!)).toEqual(same(cells[i + 1]!));
+      expect([cells[i]!.cfg.utpToTcp, cells[i + 1]!.cfg.utpToTcp]).toEqual([false, true]);
+      expect(cells[i]!.cfg.transport).toBe('default');
+    }
+    expect(estimateSuite(cells).hours).toBeLessThan(0.75);
+    for (const suite of Object.keys(SUITES).filter(s => s !== 'yielding')) {
+      for (const c of suiteCells(suite)) expect('flow' in c).toBe(false);
+    }
+  });
+  test("reads iperf3 second by second, on the run's clock", () => {
+    const sum = (start: number, bits_per_second: number) => ({ sum: { start, end: start + 1, bits_per_second } });
+    expect(flowSeconds(JSON.stringify({ intervals: [sum(0, 8e6), sum(1, 16e6)] }), 40)).toEqual([
+      { t: 40, bytesPerS: 1e6 },
+      { t: 41, bytesPerS: 2e6 },
+    ]);
+    expect(() => flowSeconds(JSON.stringify({ intervals: [], error: 'refused' }), 0)).toThrow('refused');
+  });
+  test('passes when the flow keeps its rate', () => {
+    const r = compareYielding(all({}));
+    expect([r.stop, r.verdicts]).toEqual([false, { stays: 'pass', gives: 'pass', acks: 'pass' }]);
+  });
+  test('stops when a peer moves while the flow runs, but not after it', () => {
+    expect(compareYielding(all({ moved: 30 })).verdicts.stays).toBe('stop');
+    expect(compareYielding(all({ moved: 70 })).verdicts.stays).toBe('pass');
+  });
+  test('a fair half is a trade-off for the user, less than that a stop', () => {
+    const fair = compareYielding(all({ y2: [58, 58] }));
+    expect([fair.stop, fair.verdicts.gives]).toEqual([false, 'trade-off']);
+    const less = compareYielding(all({ y2: [40, 76] }));
+    expect([less.stop, less.verdicts.gives]).toEqual([true, 'stop']);
+  });
+  test("fewer acknowledgements are a separate decision, and don't stop the move", () => {
+    const r = compareYielding(all({ ack4: 70 }));
+    expect([r.stop, r.verdicts.acks]).toEqual([false, 'stop']);
+  });
+  test('a run without its move, or a missing run, decides nothing', () => {
+    expect(compareYielding(all({ y2Moved: 45 })).verdicts.gives).toBe('no answer');
+    expect(compareYielding([]).verdicts).toEqual({ stays: 'no answer', gives: 'no answer', acks: 'no answer' });
   });
 });
 

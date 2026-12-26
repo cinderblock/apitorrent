@@ -19,6 +19,12 @@ export interface Peer {
   downMbit?: number;
 }
 
+/** Seconds from the first add. */
+export interface Flow {
+  startS: number;
+  forS: number;
+}
+
 export interface Cell {
   id: string;
   scenario: string;
@@ -34,6 +40,8 @@ export interface Cell {
   rivals?: Peer[];
   /** Download: upload slots of each (Transmission) seeder, instead of the equalized ones. */
   seederSlots?: number;
+  /** Download: one TCP download from elsewhere that shares the client's link. */
+  flow?: Flow;
   cores: 1 | 4;
   memory?: string;
   rounds: number;
@@ -89,6 +97,7 @@ interface CellOpts {
   peers: Peer[];
   rivals?: Peer[];
   seederSlots?: number;
+  flow?: Flow;
   utpToTcp?: boolean;
   utpAckEvery?: 1 | 2 | 4;
   cores?: 1 | 4;
@@ -125,6 +134,7 @@ function cell(client: ClientId, o: CellOpts): Cell {
     peers: o.peers,
     rivals: o.rivals,
     seederSlots: o.seederSlots,
+    ...(o.flow === undefined ? {} : { flow: o.flow }),
     cores: o.cores ?? 4,
     memory: o.memory,
     rounds: o.rounds,
@@ -302,6 +312,18 @@ function toTcp2(): Cell[] {
   ];
 }
 
+/**
+ * Whether the client still gives way: one TCP download shares its link (plans/adaptive-transport.md,
+ * "The yielding test"). In Y1 it starts before the client could have seen the signs of a held-back
+ * peer, in Y2 after the move. The link is T1's, where every move held.
+ */
+const yielding = () =>
+  ([['Y1-before', { startS: 2, forS: 60 }], ['Y2-after', { startS: 40, forS: 30 }]] as const).flatMap(([scenario, flow]) =>
+    ([1, 4] as const).flatMap(utpAckEvery =>
+      toTcp({ scenario, profile: 'P1', peers: [ref('transmission', 'P1')], flow, utpAckEvery, rounds: 1 }),
+    ),
+  );
+
 export const SUITES: Record<string, () => Cell[]> = {
   smoke,
   calibrate,
@@ -312,6 +334,7 @@ export const SUITES: Record<string, () => Cell[]> = {
   'to-tcp-1': toTcp1,
   'to-tcp-2': toTcp2,
   'utp-cpu': utpCpu,
+  yielding,
 };
 
 export function suiteCells(name: string): Cell[] {
@@ -337,6 +360,8 @@ export function estimateRunS(c: Cell): number {
   switch (c.kind) {
     case 'download':
     case 'seed': {
+      // Held back over uTP, and about half of the link while the flow runs.
+      if (c.flow) return setup + 110;
       const mib = bytes[c.fixture] ?? 1024;
       return setup + (mib * 8.4) / mbit * (c.cores === 1 ? 1.5 : 1.15) + 10;
     }
