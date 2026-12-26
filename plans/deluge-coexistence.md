@@ -155,6 +155,17 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
     Order from here: d → remote-add enabled with a key and hosts in both spaces → tracker
     snippet → re-import stragglers from both (once, after the snippet stops feeding
     Deluge) → f. Open question 1 decides the snippet.
+    2026-12-25 8:50 PM PST (04:50Z), read from the seedbox: `deluged` is in the Default
+    space, not one of its own: all 702 of its torrents are here, 12 taken over, and "Keep
+    importing new torrents" is on without taking over, so its stragglers import themselves.
+    `delugex` is in the `delugex` space (222 imported, 19 taken over; 24 more exist only in
+    Deluge, all paused there). No torrent runs in both. `remote-add` is enabled with no
+    settings in either space, so its link answers 503.
+    Order from here: Default's folder ← current (it is `<data dir>/downloads` on the system
+    disk; Deluge uses `/mnt/storage/deluge/d/active`) → remote-add key and hosts in Default,
+    then in `delugex` → tracker snippet (no `alternate`: `/api/v1/plugins/remote-add/add`;
+    `alternate=true`: `/s/delugex/api/v1/plugins/remote-add/add`) → take over the rest → f.
+    Deluge moves finished torrents out of `active`; move-when-complete is off here.
 
 12. [x] "Still in Deluge" shown on each torrent (asked 2026-11-20), `084a066`.
     `TorrentSummary.inDeluge` (the config dir) while an import isn't taken over. The list

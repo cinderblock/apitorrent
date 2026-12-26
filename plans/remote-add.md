@@ -92,7 +92,7 @@ GET, the server fetches the `.torrent`, and the torrent never touches the local 
 ## Open questions for the user
 
 (none: `alternate` is the space `delugex` is imported into, per `plans/deluge-coexistence.md`
-step 11; `main` is the `deluged` space, not Default.)
+step 11; without it, the Default space, which holds `deluged`'s torrents.)
 
 ## Things not to do
 
