@@ -12,8 +12,13 @@ use apitorrent_types::{AddSource, AddTorrentRequest};
 use base64::Engine as _;
 
 const N: u32 = 1000;
-/// The last adds are timed.
+/// The last adds are timed, in batches.
 const TIMED: u32 = 200;
+const BATCH: usize = 20;
+/// What a same-length batch may take beyond three distinct-length ones. Ruling out candidates
+/// reads every torrent's metadata, which took up to 70 ms beyond that on a busy machine;
+/// asking every candidate for its state takes over 600 ms.
+const ALLOWED: Duration = Duration::from_millis(150);
 
 fn config(root: &Path) -> CoreConfig {
     CoreConfig {
@@ -43,15 +48,10 @@ fn torrent(i: u32, length: u32) -> Vec<u8> {
         .unwrap()
 }
 
-/// Add `torrents` (paused, so checks don't add noise) and time the last [`TIMED`] adds.
-async fn last_adds(torrents: &[Vec<u8>]) -> Duration {
-    let root = tempfile::tempdir().unwrap();
-    let core = Core::start(config(root.path())).await.unwrap();
-    let mut started = Instant::now();
-    for (k, bytes) in torrents.iter().enumerate() {
-        if k == (N - TIMED) as usize {
-            started = Instant::now();
-        }
+/// Add `torrents`, paused so checks don't add noise, and say how long it took.
+async fn add_all(core: &Core, torrents: &[Vec<u8>]) -> Duration {
+    let started = Instant::now();
+    for bytes in torrents {
         let req = AddTorrentRequest {
             paused: true,
             ..AddTorrentRequest::new(AddSource::TorrentFile {
@@ -60,9 +60,7 @@ async fn last_adds(torrents: &[Vec<u8>]) -> Duration {
         };
         core.add(DEFAULT_SPACE, req).await.unwrap();
     }
-    let took = started.elapsed();
-    core.shutdown().await.unwrap();
-    took
+    started.elapsed()
 }
 
 /// Every torrent with a file of a wanted length is a candidate for content-library reuse.
@@ -70,15 +68,35 @@ async fn last_adds(torrents: &[Vec<u8>]) -> Duration {
 /// files had one length (adding 10,000 took over 3 minutes). Candidates whose piece hashes
 /// can't match are now ruled out first, so the same-length library adds about as fast as
 /// one whose lengths all differ (which never had candidates).
+///
+/// The two libraries take turns, and each one's fastest batch counts: other work on the
+/// machine slows some batches of either, while a slow add path slows every batch.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn same_length_torrents_add_as_fast_as_distinct_ones() {
     let same: Vec<Vec<u8>> = (0..N).map(|i| torrent(i, 64 * 1024)).collect();
     let distinct: Vec<Vec<u8>> = (0..N).map(|i| torrent(i, 64 * 1024 + i + 1)).collect();
-    let same = last_adds(&same).await;
-    let distinct = last_adds(&distinct).await;
-    eprintln!("last {TIMED} adds: same length {same:?}, distinct lengths {distinct:?}");
+    let (same_root, distinct_root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let same_core = Core::start(config(same_root.path())).await.unwrap();
+    let distinct_core = Core::start(config(distinct_root.path())).await.unwrap();
+
+    let (same_first, same_timed) = same.split_at((N - TIMED) as usize);
+    let (distinct_first, distinct_timed) = distinct.split_at((N - TIMED) as usize);
+    add_all(&same_core, same_first).await;
+    add_all(&distinct_core, distinct_first).await;
+
+    let (mut same_best, mut distinct_best) = (Duration::MAX, Duration::MAX);
+    for (same, distinct) in same_timed.chunks(BATCH).zip(distinct_timed.chunks(BATCH)) {
+        same_best = same_best.min(add_all(&same_core, same).await);
+        distinct_best = distinct_best.min(add_all(&distinct_core, distinct).await);
+    }
+    same_core.shutdown().await.unwrap();
+    distinct_core.shutdown().await.unwrap();
+
+    eprintln!(
+        "fastest {BATCH} adds: same length {same_best:?}, distinct lengths {distinct_best:?}"
+    );
     assert!(
-        same < distinct * 3 + Duration::from_millis(200),
-        "same length {same:?}, distinct lengths {distinct:?}"
+        same_best < distinct_best * 3 + ALLOWED,
+        "same length {same_best:?}, distinct lengths {distinct_best:?}"
     );
 }
