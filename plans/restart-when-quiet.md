@@ -36,7 +36,8 @@ Not wanted: a restart without any gap (two versions side by side on one database
 - [x] The page: the message, **Restart now**, all eight languages, Gemini's review
 - [x] Docs: README, `docs/architecture.md`, `docs/features.json`, `release/README.md`, OpenAPI, generated types
 - [x] Tried with a throwaway server: the exit codes, the key, and a stop
-- [ ] The deploy script (not in this repository)
+- [x] The deploy script is written, and tried with stand-ins (not in this repository)
+- [ ] The deploy script is installed on the seedbox: waits for a yes from the user
 
 ## Findings
 
