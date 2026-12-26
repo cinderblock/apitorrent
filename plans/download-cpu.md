@@ -24,11 +24,12 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 
 ## Steps
 
-1. [ ] Baseline of current master: S2 and S1 over uTP, time, CPU (ours and the kernel's), and memory.
+1. [x] Baseline of current master: S2 and S1 over uTP, time, CPU (ours and the kernel's), and memory.
 2. [x] The uTP driver reads its socket itself: no allocation, channel, or second task per packet. Alone it saves nothing with four seeders (see Findings), so it stays only as the base of step 4.
 3. [x] A profile over uTP and over TCP. The largest cost is not our code but waking up for every packet.
-4. [ ] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`). TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. Written, and both crates' tests pass. Next: measure (`cpu-gather` against `cpu-base`), then commit or drop, each on its own.
-5. [ ] Before and after with S2, S1, S4 (seeding), and the lossy link (S7), together with the acknowledgement change once that is merged.
+4. [x] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`), and answers each connection after four datagrams at most. TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. TCP waits only after 50 ms of steady speed, or it slows a lossy link down. Both work (see Findings).
+5. [x] Before and after with S2, S1, S4 (seeding), and the lossy link (S7). The acknowledgement change is not part of these numbers.
+6. [ ] Four-seeder speed: find out why a download takes about 25 s to climb from 600 to 900 Mbit/s.
 
 ## Findings
 
@@ -46,6 +47,17 @@ Measured on 2026-12-25 (unpinned, 4 CPUs, 1 Gbit/s; not comparable with the publ
 - Profile of an S1 download, uTP: about 69% of samples in the kernel, 21% in our binary, 10% in libc. SHA-1 is 4.4%, the largest item of ours. Per second: 64,000 `recvfrom` (11,000 of them found nothing), 20,000 `epoll_wait`, 13,000 `sendto`. So a thread wakes for every two or three datagrams.
 - The same over TCP: 78% in the kernel. 60,000 `epoll_wait` and 55,000 `recvfrom` a second: one wake-up for nearly every packet.
 - Not reading for a while isn't enough: Linux wakes whoever watches a socket for each datagram, read or not (edge-triggered epoll). In a small test with 2,000 datagrams: 1,987 wake-ups while resting with the socket still watched, 308 when it was only watched between rests.
+- Step 4, medians of clean runs, master against the new build, CPU per GiB:
+  - S2, four seeders: 12.4 s against 3.8 s, both 43.6 s. No drops. Peak memory 52 to 55 MiB against 42 to 52.
+  - S1 over TCP, six clean runs each with the final rule: 4.9 s against 1.7 s, in 38.5 s and 38.4 s.
+  - S1 over uTP: 2.8 s (two clean runs). Master had one run on a quiet host, 10.4 s. The times vary with the seeder (37 to 57 s), so they compare nothing.
+  - S4, seeding with default settings (uTP): 11.0 s against 7.7 s, 77.6 s against 77.0 s. Over TCP: 0.68 s against 0.67 s, 73.0 s for both.
+  - S7, lossy link, over uTP: 170 to 181 s against 168 to 180 s, 25 to 28 s of CPU against 20 to 30 s.
+  - S7 over TCP: master 244 to 278 s. The first version was about 5% slower in four of four pairs (251 to 274 s), at the same CPU. See the next finding.
+- Over the lossy link, the first TCP rule (one fast look of 5 ms was enough) switched on and gave up again 4 to 5 times a second, 359 `setsockopt` calls in 40 s, and each time cost 5 ms. Asking for frequent reads as well didn't help. Now it takes ten fast looks in a row: no such call in 40 s, and 259 and 266 s, like master. It costs a little of the gain: 1.4 s of CPU per GiB for S1 before, 1.7 s now.
+- How often to answer (S2): every 2nd, 4th, or 64th datagram costs 4.8, 3.8, or 3.0 s, at the same speed. 4 it is: adaptive-transport.md found in the simulator that every 8th is too slow with losses.
+- A tokio timer rounds up to the next millisecond, even one that has already ended. With such a "rest" after every full batch, the driver could read 64 datagrams a millisecond at most: 690 Mbit/s, 57 s for S2, and drops in the socket's buffer. There is a test for it now.
+- Four-seeder speed is unchanged. The runs start at 600 Mbit/s and take about 25 s to reach 900, on master too, so the ramp is where the time goes.
 - The benchmark's virtual network has GRO off, so packets come singly. A real network card merges many TCP packets first, so expect a smaller gain there.
 
 ## Open questions
