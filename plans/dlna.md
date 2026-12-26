@@ -92,14 +92,18 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   2026-12-25: "I don't like the seed box folder"). The server at home needs an update for it
 - [x] Shared folders (the user, 2026-12-25: "you can share it all"), for films on the server that belong
   to no torrent. Read-only, no links followed, one list for each space
-- [ ] Shared folders on the user's own servers, once they have the update: turn it on for the finished
-  downloads only, and check on the TV that the older films are there and the other space's aren't
+- [x] Shared folders on the user's own server (2026-12-25), for the finished downloads only. Over DLNA,
+  films went from 378 to 734 and shows from 82 to 151; nothing went missing, and nothing of the other
+  space is there. A folder opens in about 0.16 s the first time and at once after that
 - [ ] Searching on the user's own player, once both servers have it
 
 Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
 
 ## Open questions
 
+- List an episode once when the server has the same release twice (alone, and in a season pack)? 145
+  titles on the user's TV show twice with the same name, 63 of them before shared folders. Recommended:
+  yes, when the name, the release, and the size all match.
 - Folders such as Recently Added and By Year, and sorting for players that ask for it? Lists always go
   out from A to Z now, and players may sort them again. Asked 2026-12-25. Recommended: the folders
   first, since they work on any player.
