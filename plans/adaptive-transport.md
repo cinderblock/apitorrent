@@ -123,7 +123,7 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 5b. The outcome remembered per address, and the other loopback tests of the switch.
 - [x] 6a. The run with real clients, prepared (see "The run").
 - [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
-- [ ] 7. Only if step 12 is a go for idea 1. Yielding
+- [ ] 7. **Next**, since step 12 is a go for idea 1. Yielding
       test, then ask the user about the default. Docs, then merge.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
@@ -132,8 +132,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
       for, and fix the handover, with loopback tests (see "The handover, from the source").
 - [x] 11. Fewer acknowledgements: every 2nd or 4th packet, set by a hidden option, with simulator tests. Every
       8th was tried and left out (see "Fewer acknowledgements, from the source").
-- [ ] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with an acknowledgement for every 1, 2, and 4
-      packets. **Next.**
+- [x] 12. One slot for both runs: `to-tcp-1` again, and `utp-cpu` with an acknowledgement for every 1, 2, and 4
+      packets. **Go** for idea 1: 1.53x, and all 6 moves held. Every 4th packet saves 20–27% of uTP's CPU and
+      slows neither seeder (see "The second run").
 
 ## The run
 
@@ -308,6 +309,52 @@ Its trend is the same at every loss rate. Likely cause, not traced: after losses
 packets, so each round trip waits for the timer. The sender in these tests is ours, not libutp or libtorrent, so
 only step 12 shows what those do.
 
+## The second run
+
+2026-12-26, 9:06–10:10 AM PST, engine as of `574aecdd`. Records: `bench/results/2026-12-26-to-tcp-1/` and
+`bench/results/2026-12-26-utp-cpu/`. They are not part of the published results. No run failed.
+
+**Moving to TCP (`to-tcp-1`): go.** No run was tainted.
+
+| Switch | Counted runs | Median |
+| --- | --- | --- |
+| Off | 97.7, 97.7, 97.7, 97.8, 97.7 s | 97.7 s |
+| On | 63.9, 65.7, 63.7, 63.7, 63.7 s | 63.7 s |
+
+- **1.53x as fast**, over the 1.25x it needed. In all 6 runs with the switch on, warmup included, the peer moved
+  once and stayed on TCP, with data from second 28–30. No moved peer closed early, so the log line from step 10
+  never appeared, and the second try wasn't needed.
+- So the longer wait after the close was enough, which fits the cause found in "The handover, from the source".
+- With the switch off, the peer stayed on uTP in all 6 runs. The warmup took 127.8 s, at 34–42 MB/s instead of 51.
+  It isn't counted, and the cause is not known.
+- Only one Transmission seeder at 20 ms was measured. `to-tcp-2` (other seeders, longer round trips, four
+  seeders, and a seeder with few slots) has not been run.
+
+**Fewer acknowledgements (`utp-cpu`): every 4th.** Medians of rounds 1 and 2, repeats included, CPU and packets
+per GiB, time for the whole 4 GiB:
+
+| Seeder, transport | Acknowledged | Time | CPU | User | Kernel | Packets in | Packets out | Runs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| qBittorrent, uTP | every packet | 45.3 s | 9.8 s | 3.8 s | 6.0 s | 779k | 693k | 6, all tainted |
+| qBittorrent, uTP | every 2nd | 43.3 s | 8.0 s | 3.8 s | 4.3 s | 763k | 402k | 6, all tainted |
+| qBittorrent, uTP | every 4th | 43.8 s | 7.2 s | 3.5 s | 3.7 s | 785k | 228k | 4, 3 tainted |
+| qBittorrent, TCP | | 40.3 s | 5.3 s | 1.8 s | 3.5 s | 770k | 375k | 2 |
+| Transmission, uTP | every packet | 97.7 s | 9.3 s | 3.8 s | 5.5 s | 800k | 793k | 2 |
+| Transmission, uTP | every 2nd | 97.7 s | 8.2 s | 3.7 s | 4.4 s | 819k | 435k | 2 |
+| Transmission, uTP | every 4th | 97.7 s | 7.5 s | 3.5 s | 4.0 s | 832k | 247k | 2 |
+| Transmission, TCP | | 48.9 s | 5.1 s | 1.8 s | 3.3 s | 770k | 376k | 2 |
+
+- **Every 4th packet uses 27% less CPU with qBittorrent seeding and 20% less with Transmission**, and slows
+  neither. Every 2nd saves 19% and 13%. By the rule set before the run, keep every 4th. That is more than the 1 s
+  per GiB expected for every 2nd.
+- "Tainted" means the seeder's busiest thread went over 75% of a core, so those times are partly the
+  seeder's limit, and a small difference in our speed could hide there. The CPU per GiB is ours, and it is steady
+  between runs. qBittorrent's thread also works less with fewer acknowledgements: a median of 89% of a core with
+  every packet, 81% with every 2nd, and 78% with every 4th.
+- From Transmission, 4% more packets came in with every 4th than with every packet, but only 0.2% more bytes. So
+  they were smaller packets, not data sent again. Why they were smaller was not looked into.
+- The link had no added loss and no competing traffic. For loss and yielding there is only the simulator.
+
 ## Findings
 
 From reading code on 2026-12-23. None of it has been tested against a running client.
@@ -367,8 +414,10 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 ## Open questions
 
-1. On by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
+1. Moving to TCP: on by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
    The user decides.
+2. Acknowledge every 4th packet by default? Recommendation: yes, once the yielding test of step 7 has also passed
+   with it. The user decides.
 
 ## Things not to do
 
