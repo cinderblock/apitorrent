@@ -40,14 +40,14 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-fetch"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-text",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-i2p"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-proxy",
@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "libc",
  "memory-stats",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-text",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-text",
  "hickory-resolver",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-text"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-i2p",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-types"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-text",
  "serde",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-unpack"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-text",
@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-usenet"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-fetch",
  "apitorrent-metainfo",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
