@@ -340,16 +340,18 @@ impl Core {
         let look = looks.entry(row.id).or_default();
         let mut done = Vec::new();
         for s in due {
-            if here.contains(&s.id) {
+            let why = report.skipped.iter().find(|k| k.name == s.name);
+            let is_here = here.contains(&s.id);
+            // It may have come in and been removed again since. It isn't to come back.
+            if is_here || (why.is_none() && report.imported.contains(&s.name)) {
                 look.failed.remove(&s.client_id);
                 done.push(Settled {
                     ids: vec![s.client_id.clone(), s.id.clone()],
                     imported: true,
-                    to_take_over: Some(s.id.clone()),
+                    to_take_over: is_here.then(|| s.id.clone()),
                 });
                 continue;
             }
-            let why = report.skipped.iter().find(|k| k.name == s.name);
             let skip = ImportSkip {
                 name: s.name.clone(),
                 reason: why.map_or_else(|| text!("it couldn't be imported"), |k| k.reason.clone()),

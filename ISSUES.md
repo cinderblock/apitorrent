@@ -222,7 +222,3 @@ Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-la
 ## A cross-seeding test can find no match on a busy machine
 
 Found 2026-12-26 in a full `cargo test --locked` on a busy Linux build host, at `a9b067a5`. `one_that_only_seemed_whole_is_never_started` failed once, at `state.matches[0]` (`crates/apitorrent-core/tests/cross_seed.rs:486`): the search was over, and the list of matches was empty. To reproduce: run that test in a loop while the machine compiles something. Why it matters: a red run that says nothing about the change under test, or a search that misses a match that is there.
-
-## A torrent removed here can come back from a followed client
-
-Found 2026-12-26 in a run of all tests on Linux, on a build host with a load around 50, at `f44a275b`. `a_followed_clients_new_torrents_come_in` failed once: `crates/apitorrent-core/tests/qbittorrent_import.rs:724`, "it was removed here". The test follows another client, waits until a new torrent has come in, removes it, and waits for the next look at that client; the torrent was there again. The run before, with the same code, passed. To reproduce: run that test in a loop on a busy machine. Why it matters: whoever removes a torrent that has just come in may get it back, and it fails builds now and then.
