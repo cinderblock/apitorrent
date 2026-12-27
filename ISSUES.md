@@ -190,6 +190,15 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
+## Two reader tests fail when the CPU is very short
+
+Seen 2026-12-26 9:25 PM PST (2026-12-27 05:25Z) on the build host, with six copies of
+`cargo test -p apitorrent-engine --test readers` pinned to two cores: 4 of 6 runs failed.
+`a_reader_fetches_no_more_than_it_says` failed in four ("prepared.clone().all(|i| have.get(i))") and
+`a_dropped_reader_ends_its_priority` in three (nothing new arrived, or pieces near 137 still did).
+Both sleep for a fixed time and then look at which pieces are here. On free cores they pass. Why it
+matters: a red run that says nothing about the change under test.
+
 ## Web: some colored labels are a little too faint in the light theme
 
 Seen 2026-12-23 4:30 AM PST (12:30Z) in a headless browser. Small text should have a contrast of at
