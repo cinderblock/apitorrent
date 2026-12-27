@@ -19,9 +19,16 @@ use bytes::Bytes;
 use crate::inside::{OpenInside, Which};
 use crate::{Core, Entry, Key};
 
-/// How long a reader waits for its torrent to come back after it restarted on another space's
-/// files (see `Core::move_swarm`).
+/// How long a reader waits for its torrent to come back after it restarted on moved files, or on
+/// another space's (see `Core::move_swarm`).
 const RESTART: Duration = Duration::from_secs(10);
+
+/// How long it waits for a torrent that is being checked: one that just started, and knows what
+/// it has, looks like that for a moment too.
+const START: Duration = Duration::from_secs(1);
+
+/// How often it looks again meanwhile.
+const AGAIN: Duration = Duration::from_millis(100);
 
 /// Why a file, or a part of it, can't be had.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -215,6 +222,8 @@ struct Found {
     length: u64,
     /// The torrent runs for this space: it may be made to download.
     runs: bool,
+    /// Its files are being moved, here or in another space.
+    moving: bool,
     /// Folders its files may be in.
     folders: Vec<PathBuf>,
 }
@@ -222,8 +231,7 @@ struct Found {
 impl Core {
     /// Open file `index` of a torrent.
     pub async fn open_file(&self, key: &Key, index: usize) -> Result<OpenFile, ContentError> {
-        let found = self.find_file(key, index)?;
-        stays_inside(&found, index).await?;
+        let found = self.find_inside(key, index).await?;
         Ok(OpenFile {
             core: self.clone(),
             key: key.clone(),
@@ -303,6 +311,20 @@ impl Core {
         self.find_file(key, index).map(|_| ())
     }
 
+    /// A file that is in one of the torrent's folders. While it moves there is a moment when the
+    /// torrent still has the old place and its folder is the new one, which is waited out.
+    async fn find_inside(&self, key: &Key, index: usize) -> Result<Found, ContentError> {
+        let since = Instant::now();
+        loop {
+            let found = self.find_file(key, index)?;
+            match stays_inside(&found, index).await {
+                Err(ContentError::LeadsOutside) if found.moving && since.elapsed() < RESTART => {}
+                other => return other.map(|()| found),
+            }
+            tokio::time::sleep(AGAIN).await;
+        }
+    }
+
     fn why_missing(&self, key: &Key) -> ContentError {
         let pending = self.inner.pending.read().expect("pending lock poisoned");
         if pending.contains_key(key) {
@@ -323,14 +345,15 @@ impl Core {
             return Err(CantRead::Skipped.into());
         }
         // The files may be those of another space with the same torrent.
-        let same = torrents.iter().filter(|(k, _)| k.id == key.id);
-        let mut folders: Vec<PathBuf> = same.flat_map(|(_, e)| own_folders(e, index)).collect();
+        let same = || torrents.iter().filter(|(k, _)| k.id == key.id);
+        let mut folders: Vec<PathBuf> = same().flat_map(|(_, e)| own_folders(e, index)).collect();
         folders.extend(self.storage_roots().into_iter().map(|r| r.path.into()));
         Ok(Found {
             handle: e.handle.clone(),
             path: split(&Self::shown_paths(e).now[index]),
             length: file.length,
             runs: !e.paused && !e.queued,
+            moving: same().any(|(_, e)| e.moving),
             folders,
         })
     }
@@ -352,30 +375,34 @@ impl OpenFile {
         len: usize,
         until: u64,
     ) -> Result<Bytes, ContentError> {
-        let mut gone: Option<Instant> = None;
+        let mut since: Option<Instant> = None;
+        let mut gone = false;
         loop {
-            let found = self.core.find_file(&self.key, self.index)?;
-            if gone.is_some() {
-                stays_inside(&found, self.index).await?;
+            let found = if since.is_some() {
+                let found = self.core.find_inside(&self.key, self.index).await?;
                 self.reader = found.handle.read_file(self.index);
-            }
+                found
+            } else {
+                self.core.find_file(&self.key, self.index)?
+            };
             let answer = if found.runs {
                 self.reader.read_until(from, len, until).await
             } else {
                 self.reader.read_here(from, len).await
             };
             match answer {
-                // Its torrent restarted on another space's files, which are being checked.
-                Err(CantRead::Gone) => {
-                    let since = gone.get_or_insert_with(Instant::now);
-                    if since.elapsed() >= RESTART {
-                        return Err(CantRead::Gone.into());
+                // Its torrent restarted, on files that were moved or on another space's, and may
+                // not know yet what it has.
+                Err(why @ (CantRead::Gone | CantRead::Checking)) => {
+                    gone |= matches!(why, CantRead::Gone);
+                    let most = if gone || found.moving { RESTART } else { START };
+                    if since.get_or_insert_with(Instant::now).elapsed() >= most {
+                        return Err(why.into());
                     }
                 }
-                Err(CantRead::Checking) if gone.is_some_and(|g| g.elapsed() < RESTART) => {}
                 other => return Ok(other?),
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            tokio::time::sleep(AGAIN).await;
         }
     }
 

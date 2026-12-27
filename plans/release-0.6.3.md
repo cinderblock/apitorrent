@@ -14,3 +14,7 @@ The user, 2026-12-26: yes to publishing 0.6.3 and to putting it on the server at
 - [ ] CI green on the tag, `release.yml` made the draft, and `smoke.yml` passed on it
 - [ ] Published, and `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml` passed
 - [ ] The server at home runs 0.6.3, and copies a film over several connections
+
+## Findings
+
+- **CI on the tag failed once on Windows** (run 52024958283, first try): `a_renamed_or_moved_file_is_found`, "assertion failed: send(&s.app, s.get(&id, 1)).await.body == files[1].1". It wasn't new: it failed the same way on 2026-12-24, before 0.6.2. While a torrent's files move, there is a moment when a read is refused with `409 file_leads_outside`. With constant reads during moves, 2 of 20 runs got that answer, and never wrong data. So the job was run again for the release, and the fix, with which 40 of 40 runs passed, is on `master` for the next version.

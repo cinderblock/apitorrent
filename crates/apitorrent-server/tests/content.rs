@@ -608,16 +608,33 @@ async fn a_renamed_or_moved_file_is_found() {
     assert_eq!(header(&r, "content-type"), "audio/flac");
     assert!(header(&r, "content-disposition").contains("song.flac"));
 
-    let to = s.root.path().join("elsewhere");
-    std::fs::create_dir_all(&to).unwrap();
-    let folder = to.to_str().unwrap();
-    s.core.move_storage(&key(&id), folder).await.unwrap();
-    let until = Instant::now() + Duration::from_secs(10);
-    while !to.join("pack/sub/b.bin").exists() {
-        assert!(Instant::now() < until, "it moves");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    // It moves back and forth, and is read all the time: every answer is the whole file.
+    let places = ["elsewhere", "somewhere", "anywhere"].map(|n| s.root.path().join(n));
+    for to in &places {
+        std::fs::create_dir_all(to).unwrap();
+        s.core
+            .move_storage(&key(&id), to.to_str().unwrap())
+            .await
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut after = 0;
+        while after < 5 {
+            assert!(Instant::now() < until, "it moves");
+            after += usize::from(to.join("pack/sub/b.bin").exists());
+            let r = send(&s.app, s.get(&id, 1)).await;
+            let said = String::from_utf8_lossy(&r.body[..r.body.len().min(200)]);
+            assert!(r.body == files[1].1, "{}, {after}: {said}", r.status);
+        }
+        while s
+            .core
+            .list(None)
+            .iter()
+            .any(|t| t.state == TorrentState::Moving)
+        {
+            assert!(Instant::now() < until, "it is done");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
-    assert!(send(&s.app, s.get(&id, 1)).await.body == files[1].1);
 }
 
 /// A file that became a link to one of someone else's stays closed.
