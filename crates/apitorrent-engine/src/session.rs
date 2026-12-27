@@ -87,10 +87,11 @@ pub struct SessionConfig {
     /// slowing the rest of the network.
     pub prefer_utp: bool,
     /// Move a download from uTP to TCP when a window seems to hold it back while the link has
-    /// room. Off: it hasn't been measured with other clients yet.
+    /// room. Off: it also moves while another download is using the link, and then takes more of
+    /// it than uTP would.
     pub utp_to_tcp: bool,
-    /// Acknowledge every this many uTP data packets ([`apitorrent_utp::Config::ack_every`]). 1:
-    /// more hasn't been measured with other clients yet.
+    /// Acknowledge every this many uTP data packets ([`apitorrent_utp::Config::ack_every`]). 4
+    /// costs a fifth to a quarter less CPU than 1, and slowed no sender we measured.
     pub utp_ack_every: u32,
     /// How long an outgoing uTP connection keeps retrying its SYN before the dialer falls
     /// back to TCP. The default, 5 s, is three tries with uTP's 1 s initial timeout
@@ -141,7 +142,7 @@ impl Default for SessionConfig {
             utp: true,
             prefer_utp: true,
             utp_to_tcp: false,
-            utp_ack_every: 1,
+            utp_ack_every: 4,
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,

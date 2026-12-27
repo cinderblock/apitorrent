@@ -193,6 +193,14 @@ address that can't be bound for a reason other than the port being taken (a host
 IPv6) is left out with a warning, and the status bar's reachability shows no line for
 that family.
 
+**uTP.** Outgoing connections try uTP before TCP, because uTP leaves room for other traffic
+(`--prefer-tcp` reverses this). We acknowledge every 4th uTP packet, which takes less CPU than
+acknowledging each one. Lost, reordered, and duplicate packets are still acknowledged at once.
+`--utp-to-tcp`, off by default, switches a peer's download to TCP when uTP's window appears to
+limit it. On an otherwise idle fast link this measured about 1.5 times as fast, but it also
+switches while another download is using the link, and leaves that download with less bandwidth than
+uTP would. The measurements are in `plans/adaptive-transport.md`.
+
 **SSL torrents.** A `.torrent` with an `ssl-cert` in its info dictionary has peers with a
 certificate its publisher signed, and nobody else. It works as in libtorrent
 (`apitorrent_engine::ssl`):

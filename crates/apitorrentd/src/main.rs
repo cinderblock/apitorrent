@@ -189,13 +189,14 @@ struct Args {
     #[arg(long, env = "APITORRENT_PREFER_TCP")]
     prefer_tcp: bool,
 
-    /// Move a download from uTP to TCP when a window seems to hold it back. Hidden: it is only
-    /// here to be measured (plans/adaptive-transport.md).
-    #[arg(long, hide = true)]
+    /// Switch a peer's download from uTP to TCP when uTP appears to limit it. This can be faster
+    /// on an otherwise idle fast connection, but takes more bandwidth from other traffic.
+    #[arg(long, env = "APITORRENT_UTP_TO_TCP")]
     utp_to_tcp: bool,
 
-    /// Acknowledge every this many uTP data packets. Hidden, for the same reason.
-    #[arg(long, hide = true, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=4))]
+    /// Acknowledge every this many uTP data packets. Hidden: it is only here to be measured
+    /// (plans/adaptive-transport.md).
+    #[arg(long, hide = true, default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..=4))]
     utp_ack_every: u32,
 
     /// Encryption for peer connections, until it is changed in the settings (which then
@@ -797,14 +798,14 @@ mod tests {
     }
 
     #[test]
-    fn fewer_utp_acknowledgements_are_off_and_hidden() {
+    fn every_4th_utp_packet_is_acknowledged_and_the_flag_is_hidden() {
         use clap::CommandFactory;
 
         let every = |args: &[&str]| {
             Args::try_parse_from([&["apitorrentd"], args].concat()).map(|a| a.utp_ack_every)
         };
-        assert_eq!(every(&[]).unwrap(), 1);
-        assert_eq!(every(&["--utp-ack-every", "4"]).unwrap(), 4);
+        assert_eq!(every(&[]).unwrap(), 4);
+        assert_eq!(every(&["--utp-ack-every", "1"]).unwrap(), 1);
         assert!(every(&["--utp-ack-every", "0"]).is_err());
         assert!(every(&["--utp-ack-every", "5"]).is_err());
         let help = Args::command().render_long_help().to_string();
@@ -812,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn moving_to_tcp_is_off_and_hidden() {
+    fn moving_to_tcp_is_off_by_default_and_documented() {
         use clap::CommandFactory;
 
         let a = Args::try_parse_from(["apitorrentd"]).unwrap();
@@ -820,7 +821,7 @@ mod tests {
         let a = Args::try_parse_from(["apitorrentd", "--utp-to-tcp"]).unwrap();
         assert!(a.utp_to_tcp);
         let help = Args::command().render_long_help().to_string();
-        assert!(help.contains("--prefer-tcp") && !help.contains("--utp-to-tcp"));
+        assert!(help.contains("--prefer-tcp") && help.contains("--utp-to-tcp"));
     }
 
     #[test]

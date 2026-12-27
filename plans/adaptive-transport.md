@@ -126,7 +126,8 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 7a. The yielding test, prepared, with its limits (see "The yielding test").
 - [x] 7b. Run it, in a build server slot. **Stop** for moving to TCP by default: all 4 peers moved while another
       download was running. **Pass** for every 4th packet (see "The yielding run").
-- [ ] 7c. **Next, waiting for the user.** Ask about both defaults. Docs, then merge.
+- [x] 7c. Both defaults, decided by the user on 2026-12-27: moving to TCP stays off by default, as a documented
+      option, and every 4th packet is acknowledged by default. Docs, then merge.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
@@ -150,7 +151,7 @@ within each round. The first round is a warmup and isn't counted.
 | `to-tcp-2`: T3-four | 4 Transmission | 100 ms | 3 |
 | `to-tcp-2`: T4-slots | 1 Transmission with 3 upload slots, 3 qBittorrent leechers already on them | 20 ms | 3 |
 
-- `apitorrentd --utp-to-tcp` turns the switch on. The flag is hidden from the help, and in no UI, API,
+- `apitorrentd --utp-to-tcp` turns the switch on. The flag was hidden from the help until 2026-12-27, and in no UI, API,
   or docs.
 - Each run records the time, the traffic, each peer's transport and rate about once a second
   (`peerSamples`), and what the client logged about moving (`moves`). Both sides log at debug level.
@@ -293,7 +294,7 @@ in a selective acknowledgement do the same (`selective_ack`, `parse_sack`). We a
 once, so the sender hears of a loss after as many packets as before.
 
 **What it does (step 11)**: `ack_every` in the uTP `Config`, set by the hidden `apitorrentd --utp-ack-every`,
-1 to 4, and 1 by default. The last packets of a burst are acknowledged after an eighth of the round trip,
+1 to 4. The default was 1 until 2026-12-27, and is 4 since. The last packets of a burst are acknowledged after an eighth of the round trip,
 at least 1 ms and at most 10 ms.
 
 **In the simulator** (`tests/sim.rs`), against acknowledging every packet:
@@ -449,8 +450,8 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
   current rate. That is simple and safe, but people who set a limit never get the faster path.
 - An answer comes again every 5 s while the signs hold. After it is acted on (now: logged), the
   peer's `Watch` is dropped, so each connection gets one try. Step 5 must remember it per address.
-- Step 5a is `torrent/to_tcp.rs`, behind `SessionConfig::utp_to_tcp` (off, and in no UI, API, or
-  documented option; `apitorrentd --utp-to-tcp` is hidden, for measuring). With it off, no peer has a `Watch`.
+- Step 5a is `torrent/to_tcp.rs`, behind `SessionConfig::utp_to_tcp` (off, and in no UI or API;
+  `apitorrentd --utp-to-tcp` turns it on, a documented option since 2026-12-27). With it off, no peer has a `Watch`.
   - Only peers that download nothing from us (seeds and `upload_only`) move, so that uploads stay
     on uTP.
   - The next peer waits until the last one that moved is unchoked again or gone.
@@ -479,10 +480,11 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 ## Open questions
 
-1. Moving to TCP: on by default, or a setting? Recommendation: **off by default**, kept as an option for people who
-   have the link to themselves. Step 7b was a stop: it moves even while another download is using the link. The user
-   decides.
-2. Acknowledge every 4th packet by default? Recommendation: **yes**. It passed step 12 and step 7b. The user decides.
+None. The user answered both on 2026-12-27:
+
+1. Moving to TCP is an option (`apitorrentd --utp-to-tcp`), **off by default**, for people who have the link to
+   themselves. Step 7b was a stop: it moves even while another download is using the link.
+2. Every 4th packet is acknowledged **by default**. It passed step 12 and step 7b.
 
 ## Things not to do
 
