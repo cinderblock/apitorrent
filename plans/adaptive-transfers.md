@@ -48,9 +48,16 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
 - [x] In a release: 0.6.4, 2026-12-27
-- [ ] On the server at home, with the relay's address added there
+- [x] On the server at home, with the relay's address added there, 2026-12-27
+- [ ] Fewer changes back and forth between two addresses on an uneven line (see the findings of 2026-12-27)
 
 ## Findings in use
+
+- **Two addresses on the real line, with 0.6.4** (2026-12-27, 2:13 to 2:16 PM PST, two films of about 4.8 GB, one after the other, each while a player read 17 Mbit/s; playback never waited):
+  - The line was uneven. One connection straight to the seedbox brought 8 to 25 Mbit/s in the first seconds, against 125 to 133 the night before. One connection through the relay, 40 seconds later, brought about 119, while each straight one had about 45.
+  - First film: the relay was taken after 5 seconds, and then the address changed four more times in 80 seconds, about every 20 seconds. The line went between 170 and 920 Mbit/s.
+  - Second film: up to 900 Mbit/s straight, and no change at all, not even when the relay's one connection was the faster one.
+  - So the relay can help on an uneven line, but the choice is made from too little: it changes too easily in one case and not at all in the other. Not known yet: whether the changes cost speed. To find out: the same film with one address, with the other, and with both, in turns, while nothing plays.
 
 - The server at home with 0.6.3, 2026-12-26 7:37 PM PST, one film of 5.4 GB while a player read 17 Mbit/s of it: the first bytes came after 0.7 s. The copy went from one connection to 12 in 35 seconds, and the line from 42 to between 500 and 650 Mbit/s. One connection had brought 86 to 138 Mbit/s the night before.
 
