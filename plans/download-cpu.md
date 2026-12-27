@@ -29,9 +29,11 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 3. [x] A profile over uTP and over TCP. The largest cost is not our code but waking up for every packet.
 4. [x] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`), and answers each connection after four datagrams at most. TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. TCP waits only after 50 ms of steady speed, or it slows a lossy link down. Both work (see Findings).
 5. [x] Before and after with S2, S1, S4 (seeding), and the lossy link (S7). The acknowledgement change is not part of these numbers.
-6. [ ] Four-seeder speed: find out why a download takes about 25 s to climb from 600 to 900 Mbit/s. Each of the four seeders may send 300 Mbit/s, at round trips of 15, 30, 60, and 100 ms, and we dial uTP first. The other clients that finish sooner download over TCP. Slot on the build host: 2026-12-27, 7:00–8:00 AM PST. It records each seeder's rate once a second, for all four together and each alone, uTP first against TCP only. What the result means:
-   - Only the far seeders climb slowly, and only over uTP: their uTP window grows slowly, which is the sender's side. Moving held-back peers to TCP (adaptive-transport.md) is then the fix, and this plan should not build a second one.
-   - They climb slowly over TCP too, or a lone near seeder does: look at how many requests we keep waiting with each peer.
+6. [x] Four-seeder speed: why a download takes so long to reach full speed. Measured 2026-12-27, 7:00–7:28 AM PST. The cause is the far senders' uTP window (see Findings), not how we ask for data, so there is nothing to fix in our requests.
+
+## Open question
+
+Should a download dial TCP first? With these four seeders TCP takes 39.4 s and uTP 43.4 s. Moving held-back peers later (adaptive-transport.md) doesn't help here, and was a stop as a default because it also moves next to somebody else's download. Recommendation: keep uTP first, because it gives way to other traffic on the line, and leave TCP first as a choice (`--prefer-tcp`). The user decides.
 
 ## Findings
 
@@ -70,3 +72,17 @@ None.
 
 - No CPU pinning on the build host without the user's yes for that night.
 - Don't turn on "don't fragment" for uTP packets: there is no path MTU discovery, and some paths rely on fragmentation. `quinn-udp` turns it on by itself.
+
+Four-seeder speed, measured on 2026-12-27 (unpinned, 4 CPUs, 1 Gbit/s, each seeder up to 300 Mbit/s, three runs per case, none failed). Two seeders run qBittorrent (15 and 60 ms) and two run Transmission (30 and 100 ms):
+
+- All four together, 4 GiB: 43.4, 43.4, and 44.4 s with uTP first, 39.4 s three times over TCP only.
+- One seeder alone, 512 MiB, median times:
+  - qBittorrent, 15 ms: 17.6 s with uTP first, 15.6 s over TCP.
+  - Transmission, 30 ms: 31.6 s against 24.6 s.
+  - qBittorrent, 60 ms: 17.6 s against 16.6 s.
+  - Transmission, 100 ms: 80.5 s against 25.6 s.
+- qBittorrent is at full speed within seconds over uTP, even at 60 ms. So neither distance alone nor our requests or receive window hold a download back.
+- Transmission over uTP speeds up in a straight line: about 23 Mbit/s more each second at 30 ms, about 2.2 at 100 ms. Both come to 2.6 to 2.8 KB more per round trip, so the time to full speed grows with the square of the distance. Alone, it levels off at 260 and 82 Mbit/s, about 1 MB per round trip in both cases. Both limits are the sender's; we can't raise them from our side.
+- In the four-seeder download the one at 100 ms only reaches about 80 Mbit/s by the end. Over TCP it has about 200 within 10 s.
+- Transmission also starts late, over uTP and TCP alike: it first lets us download after 3 to 7 s with four seeders, and after 9 s alone.
+- Moving to TCP (`--utp-to-tcp`, image of `574aecdd`), same download: 42.4, 43.4, and 43.4 s with it on, 43.4 s three times with it off. No peer moved. The rule waits for a rate that no longer grows, and the far seeder's grows until the end. For the near one, the likely reason is that less than a minute's worth is left by then; that wasn't traced.
