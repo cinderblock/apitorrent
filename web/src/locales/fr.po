@@ -2422,6 +2422,14 @@ msgstr "Ajouter un tracker"
 msgid "Add a user…"
 msgstr "Ajouter un utilisateur…"
 
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr "Ajouter une adresse"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr "Ajouter une adresse pour {name}"
+
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "Ajouter de nouveau"
@@ -2935,6 +2943,10 @@ msgstr "Annonce pour {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "Annonce à {trackers}."
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr "Autre adresse pour {name}"
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "une autre release est choisie"
@@ -2946,6 +2958,10 @@ msgstr "Un autre filtre enregistré porte ce nom."
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "Un autre serveur (pour les téléviseurs)"
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
+msgstr "Un autre moyen d’atteindre le même serveur, par exemple un relais plus proche de chez vous. Les gros fichiers passent par l’adresse la plus rapide. Si l’une ne fonctionne plus, apitorrent passe à une autre. Le jeton d’API du serveur est aussi envoyé à cette adresse : n’ajoutez que des adresses de confiance."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -4672,6 +4688,10 @@ msgstr "actuel"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "Actuel"
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
+msgstr "la plus rapide actuellement"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"

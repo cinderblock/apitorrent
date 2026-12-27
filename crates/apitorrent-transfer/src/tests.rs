@@ -36,6 +36,10 @@ struct Way {
     asked: Mutex<Vec<Range<u64>>>,
     carried: Arc<AtomicU64>,
     gone: Arc<AtomicBool>,
+    /// Nothing comes, not even an error.
+    mute: Arc<AtomicBool>,
+    /// It says that there is no such file.
+    ignorant: bool,
 }
 
 impl Way {
@@ -48,7 +52,13 @@ impl Way {
             asked: Mutex::default(),
             carried: Arc::default(),
             gone: Arc::default(),
+            mute: Arc::default(),
+            ignorant: false,
         }
+    }
+
+    fn carried(&self) -> u64 {
+        self.carried.load(Ordering::Relaxed)
     }
 
     fn asked(&self) -> Vec<Range<u64>> {
@@ -62,6 +72,7 @@ struct Coming {
     open: Arc<AtomicUsize>,
     carried: Arc<AtomicU64>,
     gone: Arc<AtomicBool>,
+    mute: Arc<AtomicBool>,
 }
 
 impl Drop for Coming {
@@ -78,6 +89,12 @@ impl Source for Way {
         self.asked.lock().unwrap().push(part.clone());
         // There and back.
         tokio::time::sleep(Duration::from_millis(160)).await;
+        if self.mute.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
+        if self.ignorant {
+            return Err(Trouble::End("no such file"));
+        }
         if self.gone.load(Ordering::Relaxed) {
             return Err(Trouble::Lost(Text::raw("no route")));
         }
@@ -92,6 +109,7 @@ impl Source for Way {
             open: self.open.clone(),
             carried: self.carried.clone(),
             gone: self.gone.clone(),
+            mute: self.mute.clone(),
         })
     }
 }
@@ -103,6 +121,9 @@ impl Part for Coming {
         }
         let n = PIECE.min(self.left.end - self.left.start);
         tokio::time::sleep(Duration::from_micros(n * 1_000_000 / self.each)).await;
+        if self.mute.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
         if self.gone.load(Ordering::Relaxed) {
             return Err(Text::raw("it broke off"));
         }
@@ -337,4 +358,125 @@ async fn a_small_file_takes_one_connection() {
     let nothing = Whole::new(0);
     run(&way, &nothing, &mut Lanes::default()).await.unwrap();
     assert_eq!(way.asked().len(), 1);
+}
+
+/// The server's own address, and a relay.
+fn two(own: Way, relay: Way) -> Routes<Way> {
+    Routes {
+        ways: Arc::new(Ways::new(2)),
+        sources: vec![own, relay],
+    }
+}
+
+/// How many of a hundred bytes of a file came through the relay.
+async fn through_the_relay(ways: &Routes<Way>, size: u64) -> u64 {
+    let before: Vec<_> = ways.sources.iter().map(Way::carried).collect();
+    let file = Whole::new(size);
+    run(ways, &file, &mut Lanes::default()).await.unwrap();
+    assert_eq!(file.here().total(), file.size);
+    let now: Vec<_> = ways.sources.iter().map(Way::carried).collect();
+    (now[1] - before[1]) * 100 / (now[0] - before[0] + now[1] - before[1])
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_faster_way_is_found() {
+    let ways = two(Way::new(|_| MIB), Way::new(|_| 3 * MIB));
+    let part = through_the_relay(&ways, 600 * MIB).await;
+    assert!(part > 80, "{part}%");
+    assert_eq!(ways.ways.fastest(), Some(1));
+    // The next film begins with what is known.
+    let part = through_the_relay(&ways, 600 * MIB).await;
+    assert!(part > 90, "{part}%");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relay_that_is_no_faster_is_hardly_used() {
+    let ways = two(Way::new(|_| MIB), Way::new(|_| MIB + MIB / 10));
+    let part = through_the_relay(&ways, 3000 * MIB).await;
+    assert!(part < 8, "{part}%");
+    assert_eq!(ways.ways.fastest(), Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn it_changes_with_the_hour() {
+    let speed = Arc::new(AtomicU64::new(MIB));
+    let own = {
+        let speed = speed.clone();
+        Way::new(move |_| speed.load(Ordering::Relaxed))
+    };
+    let ways = two(own, Way::new(|_| MIB));
+    through_the_relay(&ways, 1000 * MIB).await;
+    assert_eq!(ways.ways.fastest(), Some(0));
+    speed.store(MIB / 5, Ordering::Relaxed);
+    let part = through_the_relay(&ways, 1000 * MIB).await;
+    assert!(part > 80, "{part}%");
+    speed.store(MIB, Ordering::Relaxed);
+    let part = through_the_relay(&ways, 3000 * MIB).await;
+    assert!(part < 50, "{part}%");
+    assert_eq!(ways.ways.fastest(), Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_way_that_ends_is_no_end() {
+    for mute in [false, true] {
+        let ways = two(Way::new(|_| MIB), Way::new(|_| MIB));
+        let file = Whole::new(400 * MIB);
+        let own = &ways.sources[0];
+        let cut = async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let what = if mute { &own.mute } else { &own.gone };
+            what.store(true, Ordering::Relaxed);
+        };
+        let start = Instant::now();
+        let mut lanes = Lanes::default();
+        let (end, ()) = tokio::join!(run(&ways, &file, &mut lanes), cut);
+        if end.is_err() {
+            // All broke off at the same moment.
+            run(&ways, &file, &mut lanes).await.unwrap();
+        }
+        assert_eq!(file.here().total(), file.size);
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(90), "mute {mute}: {took:?}");
+        assert_eq!(ways.ways.usual(), 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relay_that_doesnt_work_costs_little() {
+    let relay = || Way::new(|_| MIB);
+    let gone = relay();
+    gone.gone.store(true, Ordering::Relaxed);
+    let mute = relay();
+    mute.mute.store(true, Ordering::Relaxed);
+    // It isn't believed that there is no such file.
+    let ignorant = Way {
+        ignorant: true,
+        ..relay()
+    };
+    for relay in [gone, mute, ignorant] {
+        let ways = two(Way::new(|_| MIB), relay);
+        let start = Instant::now();
+        assert_eq!(through_the_relay(&ways, 600 * MIB).await, 0);
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(80), "{took:?}");
+        let asked = ways.sources[1].asked().len();
+        assert!((1..6).contains(&asked), "{asked}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_server_says_that_there_is_no_file() {
+    let ignorant = || Way {
+        ignorant: true,
+        ..Way::new(|_| MIB)
+    };
+    let ways = two(ignorant(), Way::new(|_| MIB));
+    let end = run(&ways, &Whole::new(MIB), &mut Lanes::default()).await;
+    assert_eq!(end, Err(Stopped::End("no such file")));
+
+    // When it can't be asked, that is what is said.
+    let ways = two(Way::new(|_| MIB), ignorant());
+    ways.sources[0].gone.store(true, Ordering::Relaxed);
+    let end = run(&ways, &Whole::new(MIB), &mut Lanes::default()).await;
+    assert_eq!(end, Err(Stopped::Lost(Text::raw("no route"))));
 }

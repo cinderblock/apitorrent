@@ -2166,6 +2166,12 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   anyone, except when there is one other server and nothing of its own to show: then that server's
   folders take its place, or a folder with its name while it can't be reached. A listing waits six seconds at most, and a server that didn't answer is left alone for 30.
   A search from the top asks all of them at once, and leaves out those that don't answer.
+  *Several addresses.* A server can have more than its own, such as a relay near home. Everything goes
+  the usual way first, and another when that fails or says nothing for three seconds. For films,
+  `apitorrent_transfer::Routes` sends one part another way now and then, next to the others, and
+  compares what one connection brings. Another address has to be a quarter faster to be used; its own
+  is used again once it is about as fast. Only its own address speaks for the server: a 404 or 401
+  from another one just means that this one doesn't work.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
   - *What is fetched next.* Each film has one task with several connections (see "Several connections

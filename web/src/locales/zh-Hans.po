@@ -2422,6 +2422,14 @@ msgstr "添加 Tracker"
 msgid "Add a user…"
 msgstr "添加用户…"
 
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr "添加地址"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr "为 {name} 添加地址"
+
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "重新添加"
@@ -2935,6 +2943,10 @@ msgstr "正在为 {torrents}汇报。"
 msgid "Announcing to {trackers}."
 msgstr "正在向 {trackers} 汇报。"
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr "{name} 的其他地址"
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "已选择另一个发布"
@@ -2946,6 +2958,10 @@ msgstr "已有同名的已保存筛选。"
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "另一台服务器（供电视使用）"
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
+msgstr "访问同一台服务器的另一条途径，例如离家更近的中继。大文件会使用最快的地址。如果某个地址无法使用，apitorrent 会切换到其他地址。服务器的 API 令牌也会发送到此地址，因此请只添加您信任的地址。"
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -4672,6 +4688,10 @@ msgstr "当前"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "当前"
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
+msgstr "当前最快"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"

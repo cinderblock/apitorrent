@@ -5,11 +5,13 @@
 //! changes with it. What is needed first comes first: parts are given out from the front, and a
 //! player that jumps gets its part before anything else.
 //!
-//! This crate knows neither HTTP nor files. A way to the server is a kind of [`Source`].
+//! This crate knows neither HTTP nor files. A way to the server is a kind of [`Source`], and
+//! [`Routes`] is one made of several, of which it takes the fastest.
 
 mod board;
 mod lanes;
 mod ranges;
+mod ways;
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,6 +28,7 @@ use tokio::time::Instant;
 use board::Board;
 pub use lanes::{Lanes, MOST};
 pub use ranges::Ranges;
+pub use ways::{Measured, No, Routes, Ways};
 
 /// What is given to the target at once, unless a player waits for less.
 const WRITE: usize = 256 * 1024;

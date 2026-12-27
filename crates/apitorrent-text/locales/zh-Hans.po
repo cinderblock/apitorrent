@@ -508,6 +508,10 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "每个服务器可以有 1 到 {most} 个连接"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "一台服务器最多可以有 {most} 个额外地址"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "服务器名称必须为 1 到 {most} 个可打印字符"
 
@@ -1138,6 +1142,10 @@ msgstr "无法判断哪些文件属于 {client}：{config_dir}"
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "无法使用此备份：{why}"
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "无法使用 {url}：{why}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
@@ -2448,6 +2456,10 @@ msgstr "未在运行，只有运行中的种子才会汇报"
 msgid "it isn't the torrent it is named for"
 msgstr "与其名称所指的种子不符"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "文件不在那里"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "指向的是种子"
@@ -3649,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "{address} 没有任何响应。如果它未在运行，则其会话文件夹中有旧的 rtorrent.lock：请将其删除"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "有一段时间没有收到任何数据"
 
@@ -7825,6 +7838,10 @@ msgstr "{url} 无法使用"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} 是另一个存储根目录的标记文件，因此该 URL 提供的是其他文件夹。"
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} 在列表中出现了两次"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

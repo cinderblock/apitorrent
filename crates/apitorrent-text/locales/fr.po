@@ -508,6 +508,10 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "un serveur peut avoir entre 1 et {most} connexions"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "un serveur peut avoir jusqu’à {most} adresses supplémentaires"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "le nom d’un serveur doit comporter de 1 à {most} caractères imprimables"
 
@@ -1138,6 +1142,10 @@ msgstr "impossible de savoir quels fichiers appartiennent à {client} : {config
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "impossible d’utiliser cette sauvegarde : {why}"
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "impossible d’utiliser {url} : {why}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
@@ -2448,6 +2456,10 @@ msgstr "torrent inactif ; seuls les torrents actifs s’annoncent"
 msgid "it isn't the torrent it is named for"
 msgstr "ce n’est pas le torrent indiqué par le nom"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "il n’y est pas"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "le lien mène à un torrent"
@@ -3649,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "rien ne répond à l’adresse {address}. Si rTorrent n’est pas en cours d’exécution, un ancien rtorrent.lock reste dans son dossier de session : supprimez-le"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "rien n’est arrivé pendant un moment"
 
@@ -7825,6 +7838,10 @@ msgstr "{url} ne peut pas être utilisée"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} est le marqueur d’une autre racine de stockage, cette URL sert donc un autre dossier."
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} figure deux fois dans la liste"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

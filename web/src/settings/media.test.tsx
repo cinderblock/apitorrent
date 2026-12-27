@@ -195,21 +195,34 @@ describe("the media server for TVs", () => {
 });
 
 describe("media from other servers", () => {
-  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", pairingCode: null, problem: null };
+  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], fastestUrl: null, pairingCode: null, problem: null };
   const none = async () => {};
 
   test("lists them, with what is wrong", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn onAdd={none} onRemove={none} />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn onAdd={none} onAddresses={none} onRemove={none} />);
     expect(html).toContain("https://seedbox.example.org/");
     expect(html).toContain("Remove Seedbox");
     expect(html).toContain("it doesn&#x27;t answer");
     expect(html).not.toContain("s-ms-token");
     expect(html).not.toContain("above is off");
-    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} onAdd={none} onRemove={none} />)).toContain("above is off");
+    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} onAdd={none} onAddresses={none} onRemove={none} />)).toContain("above is off");
+  });
+
+  test("another address, and which one is fastest", () => {
+    const relay = "https://relay.example.org/";
+    const show = (s: MediaServer, addingTo: string | null = null) =>
+      renderToStaticMarkup(<MediaServersView servers={[s]} tvsOn onAdd={none} onAddresses={none} onRemove={none} initialAddingTo={addingTo} />);
+    const html = show({ ...server, otherUrls: [relay], fastestUrl: relay });
+    expect(html).toContain(`${relay} · currently fastest`);
+    expect(html).toContain(`Remove ${relay}`);
+    // Its own address goes only with the server.
+    expect(html).not.toContain("Remove https://seedbox.example.org/");
+    expect(show(server)).not.toContain("s-ms-address");
+    expect(show(server, "a1")).toContain('id="s-ms-address"');
   });
 
   test("the token is typed out of sight", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onRemove={none} initialAdding />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onAddresses={none} onRemove={none} initialAdding />);
     expect(html).toMatch(/<input[^>]*id="s-ms-token"[^>]*type="password"/);
   });
 });

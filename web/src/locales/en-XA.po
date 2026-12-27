@@ -2422,6 +2422,14 @@ msgstr ""
 msgid "Add a user…"
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr ""
+
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr ""
@@ -2935,6 +2943,10 @@ msgstr ""
 msgid "Announcing to {trackers}."
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr ""
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr ""
@@ -2945,6 +2957,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
@@ -4671,6 +4687,10 @@ msgstr ""
 #: src/desktop/ServersPage.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx

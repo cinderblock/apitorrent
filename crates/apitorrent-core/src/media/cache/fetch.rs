@@ -8,12 +8,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use apitorrent_client::Answer;
-use apitorrent_transfer::{Lanes, Part, Ranges, Reader, Source, Stopped, Target, Trouble};
+use apitorrent_transfer::{Lanes, Part, Ranges, Reader, Routes, Source, Stopped, Target, Trouble};
 use bytes::Bytes;
 
 use super::film::Film;
 use super::{Cache, blocking};
 use crate::media::MediaError;
+use crate::media::servers::Addresses;
 
 /// A server that sends nothing for this long is asked again.
 const SILENT: Duration = Duration::from_mins(1);
@@ -49,10 +50,6 @@ fn trouble(e: MediaError) -> Trouble<End> {
 pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
     let mut pause = PAUSE;
     let mut lanes = Lanes::default();
-    let from = There {
-        film: &film,
-        unasked: AtomicBool::new(false),
-    };
     let to = Here {
         cache: &cache,
         film: &film,
@@ -81,6 +78,7 @@ pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
             turn
         };
         let before = film.state().have.total();
+        let from = there(&film);
         let ended = apitorrent_transfer::run(&from, &to, &mut lanes).await;
         drop(turn);
         if film.state().have.total() > before {
@@ -96,7 +94,8 @@ pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
             Err(Stopped::Lost(why)) => {
                 tracing::debug!(film = %film.id, %why, "a film to keep has to wait");
                 // Not one of its connections works.
-                if from.unasked.load(Ordering::Relaxed) {
+                let unasked = |s: &There<'_>| s.unasked.load(Ordering::Relaxed);
+                if from.sources.iter().all(unasked) {
                     film.server.lost(&MediaError::Unreachable(why));
                 }
             }
@@ -128,9 +127,26 @@ async fn rest(film: &Film, time: Duration) {
     }
 }
 
-/// A film's server.
+/// A film's server, by all its addresses.
+fn there(film: &Film) -> Routes<There<'_>> {
+    let addresses = film.server.addresses();
+    let there = |way| There {
+        film,
+        addresses: addresses.clone(),
+        way,
+        unasked: AtomicBool::new(false),
+    };
+    Routes {
+        ways: addresses.ways.clone(),
+        sources: (0..addresses.count()).map(there).collect(),
+    }
+}
+
+/// A film's server, by one of its addresses.
 struct There<'a> {
     film: &'a Film,
+    addresses: Arc<Addresses>,
+    way: usize,
     /// It couldn't even be asked the last time.
     unasked: AtomicBool,
 }
@@ -141,14 +157,14 @@ impl Source for There<'_> {
 
     async fn open(&self, part: Range<u64>) -> Result<Coming, Trouble<End>> {
         let range = in_words(&part);
+        self.film.server.is_here().map_err(trouble)?;
         let asked = self
-            .film
-            .server
-            .ask_content(&self.film.there, Some(&range), None);
+            .addresses
+            .ask_content(self.way, &self.film.there, Some(&range));
         let asked = asked.await;
         let unasked = matches!(asked, Err(MediaError::Unreachable(_)));
         self.unasked.store(unasked, Ordering::Relaxed);
-        check(self.film, &part, asked.map_err(trouble)?).map(Coming)
+        check(self.film, self.way, &part, asked.map_err(trouble)?).map(Coming)
     }
 }
 
@@ -213,12 +229,20 @@ fn in_words(part: &Range<u64>) -> String {
 }
 
 /// Whether what comes is the part that was asked for.
-fn check(film: &Film, part: &Range<u64>, answer: Answer) -> Result<Answer, Trouble<End>> {
+fn check(
+    film: &Film,
+    way: usize,
+    part: &Range<u64>,
+    answer: Answer,
+) -> Result<Answer, Trouble<End>> {
     let busy = matches!(answer.status(), 429 | 503);
-    let answer = film.server.sends(answer).map_err(|e| match trouble(e) {
-        Trouble::Lost(why) if busy => Trouble::Busy(why),
-        other => other,
-    })?;
+    let answer = film
+        .server
+        .sends_by(way, answer)
+        .map_err(|e| match trouble(e) {
+            Trouble::Lost(why) if busy => Trouble::Busy(why),
+            other => other,
+        })?;
     let number = |name| answer.header(name).and_then(|v| v.parse::<u64>().ok());
     let right = match answer.status() {
         206 => answer
@@ -248,7 +272,8 @@ async fn rest_from(film: &Film, at: u64) -> Result<Answer, MediaError> {
     let range = in_words(&part);
     let asked = film.server.ask_content(&film.there, Some(&range), None);
     let answer = asked.await.inspect_err(|e| film.server.lost(e))?;
-    check(film, &part, answer).map_err(|e| match e {
+    // What came another way than by its own address was looked at already.
+    check(film, 0, &part, answer).map_err(|e| match e {
         Trouble::Lost(why) | Trouble::Busy(why) => MediaError::Unreachable(why),
         Trouble::End(_) => MediaError::NotFound,
     })

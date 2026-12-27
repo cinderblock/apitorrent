@@ -508,6 +508,10 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "um servidor pode ter de 1 a {most} conexões"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "um servidor pode ter até {most} endereços extras"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "o nome de um servidor deve ter de 1 a {most} caracteres imprimíveis"
 
@@ -1138,6 +1142,10 @@ msgstr "não foi possível determinar quais arquivos são do {client}: {config_d
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "não é possível usar este backup: {why}"
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "não é possível usar {url}: {why}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
@@ -2448,6 +2456,10 @@ msgstr "não está em execução, e só torrents em execução anunciam"
 msgid "it isn't the torrent it is named for"
 msgstr "não é o torrent indicado pelo nome"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "não está lá"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "leva a um torrent"
@@ -3649,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "nada responde em {address}. Se ele não estiver em execução, há um rtorrent.lock antigo na pasta de sessão dele: remova-o"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "nada chegou por algum tempo"
 
@@ -7825,6 +7838,10 @@ msgstr "não é possível usar {url}"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} é o marcador de outra raiz de armazenamento, portanto esta URL fornece outra pasta."
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} está duas vezes na lista"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

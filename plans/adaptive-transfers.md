@@ -26,6 +26,12 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - Downloads from links keep one connection: those servers belong to other people. Where they are until complete is the setting for unfinished files that torrents have (`Settings.unfinished`), not one more.
 - A file that would replace another one in the desktop app always gets a temporary name: the old one stays until the new one is whole.
 - **Library**: the same file is one of the same title, version, size, and ending. Anything else stays, with its version in the title. "Movies by Year" is there if any film has a year. "Recently Added" has 50 entries, and shows a season once when several of its episodes came within a day.
+- **Several ways to one server** (`Routes`, `Ways`): a server entry can have more addresses than its own. Now and then one part comes another way, next to those that come the usual one, and what one connection brings is compared. All connections then take the way that is clearly faster, not both: they share the last stretch home, and the server counts them all.
+  - Another address has to be a quarter faster to be taken. The server's own is taken again once it is about as fast, since a relay costs someone traffic. Measured again after one minute, then less and less often up to ten, or 15 seconds after the usual way got much slower.
+  - What was learned belongs to the server, not to the film.
+  - When an answer is three seconds late, another way is asked too, and the first answer counts. A way that failed rests for 30 seconds, then longer.
+  - Only the server's own address speaks for it. A 404 or 401 from a relay means that the relay doesn't work, not that a film is gone. Otherwise a relay with a wrong setting would delete the copies.
+  - Added and removed at an existing entry (`PATCH /media/servers/{id}`): removing the entry would delete its copies. A new address is asked first.
 - Unfinished files in the final place have their full length from the start, and are sparse. A player that catches up with the download sees zeros there, and may stop or glitch.
 
 ## Steps
@@ -39,11 +45,15 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
 - [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
 - [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
-- [ ] Relay route, and choosing between routes by measuring
+- [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
+- [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
+- [ ] In a release, on the server at home, with the relay's address added there
 
 ## Findings in use
 
 - The server at home with 0.6.3, 2026-12-26 7:37 PM PST, one film of 5.4 GB while a player read 17 Mbit/s of it: the first bytes came after 0.7 s. The copy went from one connection to 12 in 35 seconds, and the line from 42 to between 500 and 650 Mbit/s. One connection had brought 86 to 138 Mbit/s the night before.
+
+- **The relay is no faster while the line is good** (2026-12-26 11:20 PM PST, nobody watching). In Mbit/s with 1, 4, and 12 connections: from the seedbox to home 125 to 133, 443 to 493, 825 to 842; from the seedbox to the relay 130 to 137, 387 to 459, 932. Both have the ocean in between (165 and 172 ms), and the relay is 14 ms from home. About 0.5% was sent again. So the relay can only help when the direct way is bad and the relay's isn't, and that hasn't been measured yet.
 
 ## Findings for the UDP route
 

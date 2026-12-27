@@ -9,6 +9,14 @@ export type MediaServer = { id: string,
  */
 name: string, url: string, 
 /**
+ * Other addresses it can be reached at, such as a relay near this server.
+ */
+otherUrls: Array<string>, 
+/**
+ * The address that transfers take now; null while there is only one, or none was measured.
+ */
+fastestUrl: string | null, 
+/**
  * The pairing code of the key it must have; null: its certificate is checked against the
  * authorities this system trusts.
  */

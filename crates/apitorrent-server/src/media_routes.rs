@@ -18,7 +18,8 @@ use apitorrent_core::media::{MOST_ENTRIES, MediaError, ROOT, View};
 use apitorrent_dlna::media_type;
 use apitorrent_types::auth::TokenPurpose;
 use apitorrent_types::media::{
-    AddMediaServerRequest, MediaEntry, MediaPage, MediaServer, MediaStatus,
+    AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaServer,
+    MediaStatus,
 };
 
 use crate::authn::RequestCtx;
@@ -32,7 +33,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::default()
         .routes(routes!(status))
         .routes(routes!(add_server))
-        .routes(routes!(remove_server))
+        .routes(routes!(change_server, remove_server))
         .routes(routes!(shared))
         .routes(routes!(shared_entry))
         .routes(routes!(shared_content))
@@ -83,6 +84,32 @@ pub(crate) async fn add_server(
     }
     match s.core.add_media_server(req).await {
         Ok(server) => (StatusCode::CREATED, Json(server)).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// Change the other addresses of another server, such as a relay near this one.
+///
+/// Large files come the way that is fastest, and everything the way that works. New addresses are
+/// asked first, with the server's token, so one that doesn't work is refused. Server admins only.
+#[utoipa::path(
+    patch,
+    path = "/media/servers/{id}",
+    operation_id = "changeMediaServer",
+    tag = "Shared media",
+    responses((status = 200, body = MediaServer))
+)]
+pub(crate) async fn change_server(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+    Json(req): Json<ChangeMediaServerRequest>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    match s.core.change_media_server(&id, req).await {
+        Ok(server) => Json(server).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }

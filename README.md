@@ -1469,6 +1469,13 @@ through the server at home, and the other server doesn't need DLNA.
    pairing code from Settings → HTTPS on the other server.
 4. If the media server for TVs isn't on at home yet, turn it on, as above.
 
+**Extra addresses.** If the connection to the other server is sometimes slow, put a reverse proxy on a
+machine closer to home that forwards `/api/v1/media/shared` to that server. Then add the proxy's
+address with "Add address" next to the server. While copying a film, apitorrent measures each address
+and uses the fastest one. If one stops working, it switches to another. The server's API token is sent
+to every address you add, so only add addresses you trust. If you entered a pairing code, every address
+must use the same certificate key.
+
 The connection between the servers is always encrypted, and the certificate is always checked.
 Backups include these servers and their tokens, except backups made without passwords.
 

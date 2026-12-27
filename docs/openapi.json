@@ -1933,6 +1933,22 @@
         ],
         "type": "string"
       },
+      "ChangeMediaServerRequest": {
+        "description": "`PATCH /media/servers/{id}`: change what is known about another server.",
+        "properties": {
+          "otherUrls": {
+            "description": "All other addresses it can be reached at, `https://…`. Its token is sent to them, so they\nhave to be yours, and their certificates are checked as that of its own address is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "otherUrls"
+        ],
+        "type": "object"
+      },
       "ChannelInfo": {
         "properties": {
           "channel": {
@@ -8274,12 +8290,26 @@
       "MediaServer": {
         "description": "Another apitorrent server whose shared media TVs see here.",
         "properties": {
+          "fastestUrl": {
+            "description": "The address that transfers take now; null while there is only one, or none was measured.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "description": "The name of its folder on TVs.",
             "type": "string"
+          },
+          "otherUrls": {
+            "description": "Other addresses it can be reached at, such as a relay near this server.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pairingCode": {
             "description": "The pairing code of the key it must have; null: its certificate is checked against the\nauthorities this system trusts.",
@@ -8306,7 +8336,8 @@
         "required": [
           "id",
           "name",
-          "url"
+          "url",
+          "otherUrls"
         ],
         "type": "object"
       },
@@ -21677,6 +21708,57 @@
           }
         },
         "summary": "Show another server's media no longer, and forget its token.",
+        "tags": [
+          "Shared media"
+        ]
+      },
+      "patch": {
+        "description": "Large files come the way that is fastest, and everything the way that works. New addresses are\nasked first, with the server's token, so one that doesn't work is refused. Server admins only.",
+        "operationId": "changeMediaServer",
+        "parameters": [
+          {
+            "description": "The server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMediaServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServer"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Change the other addresses of another server, such as a relay near this one.",
         "tags": [
           "Shared media"
         ]

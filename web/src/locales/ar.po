@@ -2422,6 +2422,14 @@ msgstr "إضافة متتبع"
 msgid "Add a user…"
 msgstr "إضافة مستخدم…"
 
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr "إضافة عنوان"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr "إضافة عنوان لـ {name}"
+
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "إضافة مجددًا"
@@ -2935,6 +2943,10 @@ msgstr "جارٍ الإعلان عن {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "جارٍ الإعلان إلى {trackers}."
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr "عنوان آخر لـ {name}"
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "اختير إصدار آخر"
@@ -2946,6 +2958,10 @@ msgstr "يوجد عامل تصفية محفوظ آخر بهذا الاسم."
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "خادم آخر (لأجهزة التلفاز)"
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
+msgstr "طريق آخر إلى الخادم نفسه، مثل خادم ترحيل أقرب إلى المنزل. تُنقل الملفات الكبيرة عبر العنوان الأسرع. وإذا توقف أحد العناوين عن العمل، ينتقل apitorrent إلى عنوان آخر. يُرسَل رمز API المميز الخاص بالخادم إلى هذا العنوان أيضًا، لذا لا تُضِف إلا العناوين التي تثق بها."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -4672,6 +4688,10 @@ msgstr "الحالية"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "قيد الاستخدام"
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
+msgstr "الأسرع حاليًا"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"

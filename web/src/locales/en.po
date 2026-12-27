@@ -2422,6 +2422,14 @@ msgstr "Add a tracker"
 msgid "Add a user…"
 msgstr "Add a user…"
 
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr "Add address"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr "Add address for {name}"
+
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "Add again"
@@ -2935,6 +2943,10 @@ msgstr "Announcing for {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "Announcing to {trackers}."
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr "Another address for {name}"
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "another release is picked"
@@ -2946,6 +2958,10 @@ msgstr "Another saved filter has this name."
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "Another server (for TVs)"
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
+msgstr "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -4672,6 +4688,10 @@ msgstr "current"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "Current"
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
+msgstr "currently fastest"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"

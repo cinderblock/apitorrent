@@ -508,6 +508,10 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "число подключений к серверу: от 1 до {most}"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "у сервера может быть не более {most} дополнительных адресов"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "длина имени сервера в печатных символах: от 1 до {most}"
 
@@ -1138,6 +1142,10 @@ msgstr "не удаётся определить, какие файлы прин
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "эту резервную копию нельзя использовать: {why}"
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "не удаётся использовать {url}: {why}"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
@@ -2448,6 +2456,10 @@ msgstr "торрент не работает, а анонсируются тол
 msgid "it isn't the torrent it is named for"
 msgstr "внутри не тот торрент, который указан в имени"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "его там нет"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "ссылка ведёт к торренту"
@@ -3649,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "по адресу {address} никто не отвечает. Если rTorrent не запущен, в его папке сеанса остался старый файл rtorrent.lock: удалите его"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "данные долго не поступали"
 
@@ -7825,6 +7838,10 @@ msgstr "{url} нельзя использовать"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "По адресу {url} находится маркер другой корневой папки хранилища, поэтому этот URL ведёт в другую папку."
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} указан в списке дважды"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

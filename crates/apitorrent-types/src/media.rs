@@ -263,6 +263,10 @@ pub struct MediaServer {
     /// The name of its folder on TVs.
     pub name: String,
     pub url: String,
+    /// Other addresses it can be reached at, such as a relay near this server.
+    pub other_urls: Vec<String>,
+    /// The address that transfers take now; null while there is only one, or none was measured.
+    pub fastest_url: Option<String>,
     /// The pairing code of the key it must have; null: its certificate is checked against the
     /// authorities this system trusts.
     pub pairing_code: Option<String>,
@@ -284,6 +288,16 @@ pub struct AddMediaServerRequest {
     /// a server that has that key is accepted.
     #[serde(default)]
     pub pairing_code: Option<String>,
+}
+
+/// `PATCH /media/servers/{id}`: change what is known about another server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangeMediaServerRequest {
+    /// All other addresses it can be reached at, `https://…`. Its token is sent to them, so they
+    /// have to be yours, and their certificates are checked as that of its own address is.
+    pub other_urls: Vec<String>,
 }
 
 /// What an entry in the shared media is.

@@ -73,6 +73,10 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
             await mediaApi.addServer(req);
             await load();
           }}
+          onAddresses={async (id, otherUrls) => {
+            await mediaApi.changeServer(id, { otherUrls });
+            await load();
+          }}
           onRemove={async (id) => {
             await mediaApi.removeServer(id);
             await load();
@@ -413,19 +417,27 @@ export function MediaServersView({
   servers,
   tvsOn,
   onAdd,
+  onAddresses,
   onRemove,
   initialAdding = false,
+  initialAddingTo = null,
 }: {
   servers: readonly MediaServer[];
   /** TVs can find this server, and so the media of the others. */
   tvsOn: boolean;
   onAdd: (req: AddMediaServerRequest) => Promise<void>;
+  /** Change the addresses a server has besides its own. */
+  onAddresses: (id: string, otherUrls: string[]) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   initialAdding?: boolean;
+  /** The server that gets another address. */
+  initialAddingTo?: string | null;
 }) {
   const [adding, setAdding] = useState(initialAdding);
   const [form, setForm] = useState(EMPTY);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [addingTo, setAddingTo] = useState(initialAddingTo);
+  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (change: () => Promise<void>) => {
@@ -453,6 +465,14 @@ export function MediaServersView({
   };
   const remove = async (id: string) => {
     if (await run(() => onRemove(id))) setRemoving(null);
+  };
+  const addTo = (id: string | null) => {
+    setAddingTo(id);
+    setAddress("");
+    setError(null);
+  };
+  const addAddress = async (s: MediaServer) => {
+    if (await run(() => onAddresses(s.id, [...s.otherUrls, address.trim()]))) addTo(null);
   };
   const field = (key: keyof typeof EMPTY, more: { placeholder?: string; type?: "password" } = {}) => (
     <input
@@ -497,36 +517,98 @@ export function MediaServersView({
         </Note>
       )}
       {servers.map((s) => (
-        <SettingRow
-          key={s.id}
-          label={s.name}
-          description={
-            <>
-              <div>{s.url}</div>
-              {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
-              {removing === s.id && (
-                <div>
-                  <Trans>TVs will no longer see its media here. The token still works until you revoke it on that server.</Trans>
-                </div>
-              )}
-            </>
-          }
-        >
-          {removing === s.id ? (
-            <div className="actions">
-              <button type="button" className="danger-outline" disabled={busy} onClick={() => void remove(s.id)}>
-                <Trans>Remove</Trans>
-              </button>
-              <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
-                <Trans>Cancel</Trans>
-              </button>
-            </div>
-          ) : (
-            <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
-              <Trans>Remove</Trans>
-            </button>
+        <Fragment key={s.id}>
+          <SettingRow
+            label={s.name}
+            description={
+              <>
+                {[s.url, ...s.otherUrls].map((url, i) => (
+                  <div key={url}>
+                    {url}
+                    {url === s.fastestUrl && (
+                      <>
+                        {" · "}
+                        <Trans>currently fastest</Trans>
+                      </>
+                    )}
+                    {i > 0 && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          aria-label={t`Remove ${{ name: url }}`}
+                          onClick={() => void run(() => onAddresses(s.id, s.otherUrls.filter((u) => u !== url)))}
+                        >
+                          <Trans>Remove</Trans>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
+                {removing === s.id && (
+                  <div>
+                    <Trans>TVs will no longer see its media here. The token still works until you revoke it on that server.</Trans>
+                  </div>
+                )}
+              </>
+            }
+          >
+            {removing === s.id ? (
+              <div className="actions">
+                <button type="button" className="danger-outline" disabled={busy} onClick={() => void remove(s.id)}>
+                  <Trans>Remove</Trans>
+                </button>
+                <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+              </div>
+            ) : (
+              <div className="actions">
+                {addingTo !== s.id && (
+                  <button type="button" aria-label={t`Add address for ${{ name: s.name }}`} disabled={busy} onClick={() => addTo(s.id)}>
+                    <Trans>Add address</Trans>
+                  </button>
+                )}
+                <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
+                  <Trans>Remove</Trans>
+                </button>
+              </div>
+            )}
+          </SettingRow>
+          {addingTo === s.id && (
+            <SettingRow
+              label={t`Another address for ${{ name: s.name }}`}
+              description={t`Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust.`}
+              htmlFor="s-ms-address"
+            >
+              <input
+                id="s-ms-address"
+                className="s-text"
+                type="text"
+                value={address}
+                placeholder="https://relay.example.org"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                onChange={(e) => setAddress(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && address.trim() !== "" && !busy) void addAddress(s);
+                }}
+              />
+              <div className="actions">
+                <button type="button" className="primary" disabled={busy || address.trim() === ""} onClick={() => void addAddress(s)}>
+                  <Trans>Add address</Trans>
+                </button>
+                <button type="button" disabled={busy} onClick={() => addTo(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+              </div>
+            </SettingRow>
           )}
-        </SettingRow>
+        </Fragment>
       ))}
       {adding && (
         <>
