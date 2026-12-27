@@ -207,7 +207,3 @@ the quick way to work on it.
 ## The Windows Rust job in CI is getting close to its time limit
 
 Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-latest)" took 36 to 46 minutes, and it is stopped at 60 (`timeout-minutes` in `.github/workflows/ci.yml`, which says a limit should be a few times what the job normally takes). In mid-November it took about 12. Most of the time is the `cargo test --locked` step: 35 of 46 minutes in [CI run 51897471998](https://github.com/cinderblock/apitorrent/actions/runs/51897471998), at `4895d571`. On Linux and macOS the whole job took 23 to 25 minutes in that run. To reproduce: compare the step times of recent CI runs. Why it matters: a slow runner or a few more tests, and CI fails on a change that has nothing wrong with it.
-
-## A test about leaving while a WebRTC connection opens can fail on a busy machine
-
-Found 2026-12-26 in a run of all tests on Linux, on a build host with a load above 60, at `50de7342`. `it_says_so_while_connecting_too` failed once: `crates/apitorrent-rtc/tests/pair.rs:291`, "5ms, port goes: true". One side closed its port 5 ms after it began to connect, and the other side hadn't noticed within 4 seconds. The next run passed. To reproduce: run that test in a loop on a busy machine. Why it matters: it can stop a build, and the side that stays may keep waiting for someone who has left.

@@ -47,10 +47,6 @@ const LINGER: Duration = Duration::from_secs(10);
 /// How long what was written last may take to leave once our side has closed.
 const FLUSH: Duration = Duration::from_secs(2);
 
-/// How long a connection that is still being made may take until the other side can be told that
-/// it won't be.
-const GOODBYE: Duration = Duration::from_millis(400);
-
 /// How often a goodbye is sent, and how far apart. DTLS doesn't repeat one that got lost, and then
 /// the other side would keep us for half a minute.
 const GOODBYES: usize = 3;
@@ -375,6 +371,7 @@ impl Driver {
     /// port that may be gone. Before both have the keys it can't be told, so a connection that is
     /// still being made is made first, if that is quick.
     async fn leave(&mut self) {
+        let limit = self.seat.hub().goodbye();
         let closing = async {
             loop {
                 let next = self.pump().await?;
@@ -385,7 +382,7 @@ impl Driver {
                 self.wait(next).await?;
             }
         };
-        if !matches!(tokio::time::timeout(GOODBYE, closing).await, Ok(Ok(()))) {
+        if !matches!(tokio::time::timeout(limit, closing).await, Ok(Ok(()))) {
             return;
         }
         let mut goodbye = Vec::new();
