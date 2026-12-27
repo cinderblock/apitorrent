@@ -46,6 +46,10 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(6);
 const SEND_WITHIN: Duration = Duration::from_secs(50);
 /// How long it may take to send a cover: it may have to fetch it first.
 const COVER_WITHIN: Duration = Duration::from_secs(30);
+/// A file on its way goes on if its server is back within this time, as after an update.
+const BACK_WITHIN: Duration = Duration::from_mins(1);
+/// How long until the server is asked again meanwhile.
+const ASK_AGAIN: Duration = Duration::from_secs(1);
 /// A server that failed isn't asked again for this long.
 const REST: Duration = Duration::from_secs(30);
 /// How long a listing is good: a TV asks for the same several times in a row.
@@ -194,10 +198,71 @@ impl std::fmt::Debug for Servers {
     }
 }
 
-/// A file on its way from another server.
+/// A file on its way from another server. When that is gone for a moment, whoever takes the file
+/// only waits: the rest is asked for once it is back.
 pub struct Passing {
     answer: Answer,
     from: Arc<Server>,
+    /// The file's id there.
+    id: String,
+    /// `None` if the answer doesn't say which part it is.
+    rest: Option<Rest>,
+    /// Since when nothing comes.
+    lost: Option<Instant>,
+}
+
+/// What of a file is still to come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Rest {
+    next: u64,
+    /// The first byte that isn't asked for.
+    end: u64,
+    size: u64,
+    /// It says whether the file is still the same.
+    tag: Option<String>,
+}
+
+impl Rest {
+    fn of(answer: &Answer) -> Option<Self> {
+        let tag = answer.header("etag").filter(|t| !t.starts_with("W/"));
+        Self::new(
+            answer.status(),
+            answer.header("content-length"),
+            answer.header("content-range"),
+            tag,
+        )
+    }
+
+    fn new(
+        status: u16,
+        length: Option<&str>,
+        range: Option<&str>,
+        tag: Option<&str>,
+    ) -> Option<Self> {
+        let (next, end, size) = match status {
+            200 => {
+                let size = length?.parse().ok()?;
+                (0, size, size)
+            }
+            206 => {
+                let (part, size) = range?.strip_prefix("bytes ")?.split_once('/')?;
+                let (first, last) = part.split_once('-')?;
+                let last: u64 = last.parse().ok()?;
+                (
+                    first.parse().ok()?,
+                    last.checked_add(1)?,
+                    size.parse().ok()?,
+                )
+            }
+            _ => return None,
+        };
+        Some(Self {
+            next,
+            end,
+            size,
+            tag: tag.map(str::to_owned),
+        })
+    }
 }
 
 impl std::fmt::Debug for Passing {
@@ -222,8 +287,60 @@ impl Passing {
         if self.from.gone.load(Ordering::Relaxed) {
             return Err(MediaError::NotFound);
         }
-        let next = self.answer.chunk().await;
-        next.map_err(|e| MediaError::Unreachable(Text::from(e)))
+        loop {
+            match self.answer.chunk().await {
+                Ok(next) => {
+                    self.lost = None;
+                    if let (Some(rest), Some(bytes)) = (&mut self.rest, &next) {
+                        rest.next += bytes.len() as u64;
+                    }
+                    return Ok(next);
+                }
+                Err(e) => self.go_on(MediaError::Unreachable(Text::from(e))).await?,
+            }
+        }
+    }
+
+    /// Ask for the rest until the server sends it. `why` is what happened, if that fails.
+    async fn go_on(&mut self, why: MediaError) -> Result<(), MediaError> {
+        let Some(rest) = self.rest.clone().filter(|r| r.next < r.end) else {
+            return Err(why);
+        };
+        let first = self.lost.is_none();
+        let until = *self.lost.get_or_insert_with(Instant::now) + BACK_WITHIN;
+        if first {
+            tracing::info!(server = %self.from.stored.name, problem = ?why, "a film was cut off; asking for the rest");
+        } else {
+            // It answered, and then sent nothing.
+            if Instant::now() >= until {
+                return Err(why);
+            }
+            tokio::time::sleep(ASK_AGAIN).await;
+        }
+        let range = format!("bytes={}-{}", rest.next, rest.end - 1);
+        loop {
+            let asked = self
+                .from
+                .content(&self.id, Some(&range), rest.tag.as_deref());
+            match asked.await {
+                Ok(answer) => {
+                    // Anything else is of another file.
+                    let same =
+                        |r: &Rest| (r.next, r.end, r.size) == (rest.next, rest.end, rest.size);
+                    if answer.status() != 206 || !Rest::of(&answer).is_some_and(|r| same(&r)) {
+                        return Err(why);
+                    }
+                    self.answer = answer;
+                    return Ok(());
+                }
+                Err(MediaError::Unreachable(_))
+                    if !self.from.refuses() && Instant::now() < until =>
+                {
+                    tokio::time::sleep(ASK_AGAIN).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 }
 
@@ -1019,7 +1136,13 @@ impl Core {
         let from = self.media_server(server).await?;
         from.rests()?;
         let answer = from.content(id, range, if_range).await?;
-        Ok(Passing { answer, from })
+        Ok(Passing {
+            rest: Rest::of(&answer),
+            answer,
+            id: id.to_owned(),
+            from,
+            lost: None,
+        })
     }
 
     /// A film or a song on another server, to play it from the copy that is made of it here.
@@ -1070,6 +1193,29 @@ pub(super) mod tests {
             other_urls: Vec::new(),
         })
         .unwrap()
+    }
+
+    #[test]
+    fn what_is_still_to_come() {
+        let rest = |next, end, size| {
+            Some(Rest {
+                next,
+                end,
+                size,
+                tag: None,
+            })
+        };
+        assert_eq!(Rest::new(200, Some("10"), None, None), rest(0, 10, 10));
+        let part = Rest::new(206, Some("3"), Some("bytes 2-4/10"), None);
+        assert_eq!(part, rest(2, 5, 10));
+        for unclear in [
+            Rest::new(200, None, None, None),
+            Rest::new(206, Some("3"), None, None),
+            Rest::new(206, Some("3"), Some("bytes 2-4/*"), None),
+            Rest::new(416, Some("0"), Some("bytes */10"), None),
+        ] {
+            assert_eq!(unclear, None);
+        }
     }
 
     pub(in crate::media) fn film() -> MediaEntry {

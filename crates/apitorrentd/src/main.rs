@@ -27,7 +27,7 @@ use apitorrent_auth::{Auth, AuthConfig, Clock, PasswordMode, SetupToken, SystemC
 use apitorrent_core::programs::{Program, Programs};
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
-use apitorrent_server::{AuthMode, Listen, Server, ServerConfig, TrustedProxies, WebUi};
+use apitorrent_server::{AuthMode, Leaving, Listen, Server, ServerConfig, TrustedProxies, WebUi};
 
 /// Counts Rust's live allocations, for the status bar's memory breakdown.
 #[global_allocator]
@@ -402,6 +402,7 @@ fn is_the_command() -> bool {
 fn main() -> ExitCode {
     // Before the runtime starts its threads.
     apitorrent_memory::limit_pools();
+    apitorrent_server::handover::take_over();
     run()
 }
 
@@ -689,10 +690,23 @@ async fn run() -> ExitCode {
         }
     }
     // Off until the settings turn it on.
-    let tvs = tokio::spawn(apitorrent_server::serve_tvs(
-        core.clone(),
-        shutdown_signal(),
-    ));
+    let tvs = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), {
+        let (signal, updater, core) = (shutdown_signal(), updater.clone(), core.clone());
+        async move {
+            signal.await;
+            let updated = updater.is_some_and(|u| u.to_start().is_some());
+            if updated || core.sending().restarts_now() {
+                Leaving::BackSoon
+            } else {
+                Leaving::ForGood
+            }
+        }
+    }));
+    // Whatever listens has opened by then, or its network isn't there.
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_mins(1)).await;
+        apitorrent_server::handover::let_go_of_the_rest();
+    });
     let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
     let result = match Server::bind(core.clone(), server, tls).await {
         Ok(listening) => {

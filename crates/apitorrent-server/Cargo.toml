@@ -48,6 +48,11 @@ url.workspace = true
 utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-axum.workspace = true
 
+# Listening sockets that systemd keeps open during a restart.
+[target.'cfg(target_os = "linux")'.dependencies]
+listenfd = "1"
+rustix = { workspace = true, features = ["net"] }
+
 [dev-dependencies]
 jsonschema.workspace = true
 data-encoding.workspace = true

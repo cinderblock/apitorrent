@@ -299,7 +299,8 @@ pub(crate) struct MayRestartQuery {
 }
 
 /// `GET /health/restart`: whether a restart would interrupt nobody. Only for programs on this
-/// machine that can read the data directory, and it names nobody.
+/// machine that can read the data directory, and it names nobody. A stop soon after a yes is taken
+/// for that restart, so TVs aren't told that the server goes.
 pub(crate) async fn may_restart(
     State(s): State<AppState>,
     headers: HeaderMap,
@@ -317,7 +318,10 @@ pub(crate) async fn may_restart(
         .sending()
         .may_restart(Duration::from_secs(q.waited_seconds))
     {
-        Ok(()) => MayRestart::Yes,
+        Ok(()) => {
+            s.core.sending().restart_allowed();
+            MayRestart::Yes
+        }
         Err(NotYet::InUse) => MayRestart::InUse,
         Err(NotYet::JustEnded(left)) => MayRestart::JustEnded {
             seconds_left: left.as_secs().max(1),

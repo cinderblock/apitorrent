@@ -56,6 +56,10 @@ impl Line {
         self.speed.send_replace(0);
     }
 
+    fn mend(&self, speed: u32) {
+        self.speed.send_replace(speed);
+    }
+
     fn carried(&self) -> usize {
         usize::try_from(self.carried.load(Ordering::Relaxed)).unwrap()
     }
@@ -490,6 +494,49 @@ async fn a_film_goes_on_by_another_address() {
     };
     let waited = tokio::time::timeout(Duration::from_secs(40), lost);
     waited.await.unwrap();
+    h.tv.stop().await;
+}
+
+/// The seedbox restarts, and nothing is kept: the TV only waits, on the same connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_that_is_passed_on_goes_on_when_its_server_is_back() {
+    let h = Home::new(20 * MB).await;
+    let mut s = h.home.core.settings();
+    s.media.cache.enabled = false;
+    h.home.core.set_settings(s).await.unwrap();
+    until(&h.home.core, |s| s.folder.is_none()).await;
+    let from = 1000;
+    let mut player = Player::start(&h.tv, h.path(), from).await;
+    let mut got = player.take(2 * MB).await;
+    for _ in 0..2 {
+        h.line.cut();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        h.line.mend(100_000_000);
+        got.extend(player.take(5 * MB).await);
+    }
+    got.extend(player.take(h.film.len() - from - got.len()).await);
+    assert!(got == h.film[from..]);
+    assert_eq!(h.seedbox_here().await.problem, None);
+    h.tv.stop().await;
+}
+
+/// Without its server, a film doesn't wait for good, and a token that was taken back ends it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_that_is_passed_on_ends_when_it_may_not_go_on() {
+    let h = Home::new(20 * MB).await;
+    let mut s = h.home.core.settings();
+    s.media.cache.enabled = false;
+    h.home.core.set_settings(s).await.unwrap();
+    until(&h.home.core, |s| s.folder.is_none()).await;
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    player.take(2 * MB).await;
+    h.line.cut();
+    h.home.core.remove_media_server(&h.id).await.unwrap();
+    let mut rest = Vec::new();
+    let ended = player.0.read_to_end(&mut rest);
+    let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+    let _ = ended.expect("it still waits");
+    assert!(rest.len() < h.film.len() - 2 * MB);
     h.tv.stop().await;
 }
 

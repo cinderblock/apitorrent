@@ -22,6 +22,8 @@ pub const QUIET: Duration = Duration::from_mins(10);
 pub const LONGEST_WAIT: Duration = Duration::from_hours(24);
 /// How often a waiting restart looks, besides whenever something ends.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
+/// Who was told that a restart is fine makes it within this time.
+const RESTARTS_WITHIN: Duration = Duration::from_mins(2);
 
 /// What is being sent to people now. Cheap to clone; clones are the same one.
 #[derive(Debug, Clone)]
@@ -40,6 +42,8 @@ struct Now {
     open: HashMap<u64, Instant>,
     /// When the last one ended, or the server started: what was before that, it can't know.
     ended: Instant,
+    /// When a program that wants to restart the server was last told that it may.
+    allowed: Option<Instant>,
 }
 
 /// Held while a file goes out.
@@ -65,6 +69,7 @@ impl Default for InUse {
                 next: 0,
                 open: HashMap::new(),
                 ended: Instant::now(),
+                allowed: None,
             }),
             ended: Notify::new(),
         }))
@@ -110,6 +115,17 @@ impl InUse {
             None | Some(Duration::ZERO) => Ok(()),
             Some(left) => Err(NotYet::JustEnded(left)),
         }
+    }
+
+    /// Someone who asked for a restart was told to go ahead.
+    pub fn restart_allowed(&self) {
+        self.lock().allowed = Some(Instant::now());
+    }
+
+    /// Whether a stop now is part of a restart that was just allowed.
+    pub fn restarts_now(&self) -> bool {
+        let allowed = self.lock().allowed;
+        allowed.is_some_and(|at| at.elapsed() < RESTARTS_WITHIN)
     }
 
     /// Wait until a restart that has been due since `since` may happen.
@@ -216,6 +232,17 @@ mod tests {
         assert!(!u.is_open());
         let took = within(&u, since, 60 * MINUTE).await.unwrap();
         assert!(took >= QUIET && took <= QUIET + LOOK_EVERY, "{took:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_is_a_restart_soon_after_it_was_allowed() {
+        let u = InUse::default();
+        assert!(!u.restarts_now());
+        u.restart_allowed();
+        tokio::time::advance(MINUTE).await;
+        assert!(u.restarts_now());
+        tokio::time::advance(MINUTE).await;
+        assert!(!u.restarts_now());
     }
 
     #[tokio::test(start_paused = true)]

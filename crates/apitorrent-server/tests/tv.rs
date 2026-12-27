@@ -140,6 +140,45 @@ async fn a_tv_finds_browses_and_plays() {
 }
 
 /// Nothing else of the server is there, and nothing for a website.
+/// A TV that hears that the server goes may stop what plays, so it isn't said before a restart.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn it_says_goodbye_unless_it_is_back_soon() {
+    use apitorrent_server::Leaving;
+    let s = Server::new().await;
+    for (leaving, said) in [(Leaving::BackSoon, false), (Leaving::ForGood, true)] {
+        let tv = Tv::start(&s.core, everything()).await;
+        let id = s.core.media_identity().await.unwrap().device;
+        let group = apitorrent_dlna::ssdp::GROUP;
+        let hears = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::DGRAM.nonblocking(),
+            None,
+        )
+        .unwrap();
+        hears.set_reuse_address(true).unwrap();
+        let on = SocketAddr::from((group, apitorrent_dlna::ssdp::PORT));
+        hears.bind(&on.into()).unwrap();
+        hears
+            .join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
+            .unwrap();
+        let hears = UdpSocket::from_std(hears.into()).unwrap();
+        tv.leave(leaving).await;
+        let mut buf = [0; 2048];
+        let goodbye = async {
+            loop {
+                let (n, _) = hears.recv_from(&mut buf).await.unwrap();
+                let text = String::from_utf8_lossy(&buf[..n]);
+                if text.contains("ssdp:byebye") && text.contains(&id) {
+                    return;
+                }
+            }
+        };
+        let heard = tokio::time::timeout(Duration::from_secs(1), goodbye).await;
+        assert_eq!(heard.is_ok(), said, "{leaving:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn it_has_only_the_media_and_only_for_the_network() {
     let (s, _) = Server::with(&films()).await;

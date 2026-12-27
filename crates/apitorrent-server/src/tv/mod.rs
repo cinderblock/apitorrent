@@ -41,6 +41,14 @@ const GOODBYE: Duration = Duration::from_secs(2);
 /// An interface, and its own networks.
 type Found = (Interface, Vec<(Ipv4Addr, u8)>);
 
+/// Why the media server ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    ForGood,
+    /// It restarts. TVs aren't told that it goes: some would leave its folders, and what plays.
+    BackSoon,
+}
+
 /// Where and as what it is there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Place {
@@ -130,17 +138,25 @@ impl Running {
         })
     }
 
-    /// Say goodbye, and end everything, what is being played too.
-    async fn stop(mut self) {
+    /// End everything, what is being played too. Say goodbye first, unless it is back soon.
+    async fn stop(mut self, leaving: Leaving) {
         self.events.abort();
-        let _ = self.leave.send(());
-        if tokio::time::timeout(GOODBYE, &mut self.discovery)
-            .await
-            .is_err()
-        {
-            self.discovery.abort();
+        match leaving {
+            Leaving::ForGood => {
+                let _ = self.leave.send(());
+                if tokio::time::timeout(GOODBYE, &mut self.discovery)
+                    .await
+                    .is_err()
+                {
+                    self.discovery.abort();
+                }
+                self.door.close_for_good();
+            }
+            Leaving::BackSoon => {
+                self.discovery.abort();
+                self.door.close();
+            }
         }
-        self.door.close();
         // Connections are kept only as long as their address is.
         self.door.keep(Vec::new());
         let _ = self.stop.send(true);
@@ -154,13 +170,13 @@ impl Running {
 ///
 /// It follows the settings and its network interfaces: while one has no address, or the port is
 /// taken there, it waits and tries again. The other networks aren't affected.
-pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = ()> + Send) {
+pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = Leaving> + Send) {
     let mut shutdown = std::pin::pin!(shutdown);
     let mut running: Vec<Running> = Vec::new();
     // All networks share them, so that more networks don't take more of the connection.
     let slots = Slots::new(core.sending(), MOST, MOST_EACH);
     let mut told = TvStatus::default();
-    loop {
+    let leaving = loop {
         let settings = core.settings().media.tvs;
         let wanted: Vec<(&str, Option<Place>)> = if settings.enabled {
             let all = tokio::task::spawn_blocking(apitorrent_netif::with_networks).await;
@@ -177,7 +193,7 @@ pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = ()> + Send) {
             .partition(|r| wanted.iter().any(|(_, p)| p.as_ref() == Some(&r.place)));
         running = stay;
         for r in go {
-            r.stop().await;
+            r.stop(Leaving::ForGood).await;
         }
         let mut networks = Vec::with_capacity(wanted.len());
         for (name, place) in wanted {
@@ -232,13 +248,13 @@ pub async fn serve_tvs(core: Core, shutdown: impl Future<Output = ()> + Send) {
             }
         };
         tokio::select! {
-            () = &mut shutdown => break,
+            leaving = &mut shutdown => break leaving,
             () = core.media_changed() => {}
             () = look_again => {}
         }
-    }
+    };
     for r in running {
-        r.stop().await;
+        r.stop(leaving).await;
     }
     core.set_tv_status(TvStatus::default());
 }

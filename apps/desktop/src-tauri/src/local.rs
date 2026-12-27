@@ -180,6 +180,7 @@ impl LocalNode {
         let (stop_tvs, tvs_stopped) = oneshot::channel::<()>();
         let tvs = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), async move {
             let _ = tvs_stopped.await;
+            apitorrent_server::Leaving::ForGood
         }));
         let node = Arc::new(Self {
             core,

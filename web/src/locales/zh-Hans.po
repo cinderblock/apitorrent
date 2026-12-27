@@ -10582,6 +10582,7 @@ msgid "reconnecting…"
 msgstr "正在重新连接…"
 
 #: src/App.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Reconnecting…"

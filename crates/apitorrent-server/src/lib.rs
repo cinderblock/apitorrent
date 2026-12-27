@@ -34,6 +34,7 @@ mod file_download_routes;
 mod filter_routes;
 mod folder_routes;
 mod guard;
+pub mod handover;
 mod language;
 mod library_routes;
 mod link_routes;
@@ -67,7 +68,7 @@ pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
 pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
-pub use tv::serve_tvs;
+pub use tv::{Leaving, serve_tvs};
 pub use update_routes::{LOCAL_KEY, UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
 use std::net::{IpAddr, SocketAddr};

@@ -9,7 +9,7 @@ use tokio::sync::oneshot;
 
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, TokenPurpose, TokenScope};
 use apitorrent_core::Core;
-use apitorrent_server::AuthMode;
+use apitorrent_server::{AuthMode, Leaving};
 use apitorrent_types::media::{
     AddMediaServerRequest, MediaSettings, MediaShare, TvSettings, TvState,
 };
@@ -47,7 +47,7 @@ pub async fn set(core: &Core, media: MediaSettings) {
 /// A media server for TVs, on this machine only.
 pub struct Tv {
     pub at: SocketAddr,
-    stop: oneshot::Sender<()>,
+    stop: oneshot::Sender<Leaving>,
     pub task: tokio::task::JoinHandle<()>,
 }
 
@@ -79,9 +79,9 @@ impl Tv {
             ..core.settings().media
         };
         set(core, media).await;
-        let (stop, stopped) = oneshot::channel::<()>();
+        let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), async move {
-            let _ = stopped.await;
+            stopped.await.unwrap_or(Leaving::ForGood)
         }));
         state(core, TvState::On).await;
         Self {
@@ -159,7 +159,11 @@ impl Tv {
     }
 
     pub async fn stop(self) {
-        self.stop.send(()).unwrap();
+        self.leave(Leaving::ForGood).await;
+    }
+
+    pub async fn leave(self, leaving: Leaving) {
+        self.stop.send(leaving).unwrap();
         self.task.await.unwrap();
     }
 }

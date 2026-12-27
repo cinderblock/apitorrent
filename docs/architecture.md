@@ -2879,6 +2879,14 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   tell). It calls `GET /health/restart`, which answers only to the key in `<data dir>/local-key`. The daemon writes a new one at
   each start, readable by its own user. A check for loopback wouldn't do, because a reverse proxy's requests come from there too.
 - **Any shutdown** gives open requests 5 seconds to finish, then closes them, so a film that plays can't hold it up.
+- **What a restart interrupts goes on by itself** (plan: `plans/survive-restarts.md`). The page's player asks for up to a minute
+  whether the server is back (`reconnect.ts`), and plays on from where it was. A film that is passed on from another server
+  (`Passing`) waits as long for that server and asks for the rest, on the same connection to the TV. The TVs' listener says no goodbye before
+  a restart (`Leaving::BackSoon`), because some TVs would then stop: that is a restart for an update, or a stop within two minutes
+  of a yes to `ready-to-restart`.
+- **Listening sockets can outlive the process** (`handover` in `apitorrent-server`): with `FileDescriptorStoreMax=` and
+  `NotifyAccess=main` in the unit, systemd keeps each one while the service restarts, and hands them to the next process. Who connects in between waits
+  and isn't refused. The daemon tells systemd to let go of an address that it no longer listens on.
 - **The desktop app** uses `tauri-plugin-updater` with the same key, checks daily, and
   installs when the user clicks. Local mode runs the core inside the app's process, so
   the app update is its daemon update; the in-process server has no update endpoints.
