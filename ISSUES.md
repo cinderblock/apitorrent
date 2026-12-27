@@ -222,3 +222,7 @@ Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-la
 ## A cross-seeding test can find no match on a busy machine
 
 Found 2026-12-26 in a full `cargo test --locked` on a busy Linux build host, at `a9b067a5`. `one_that_only_seemed_whole_is_never_started` failed once, at `state.matches[0]` (`crates/apitorrent-core/tests/cross_seed.rs:486`): the search was over, and the list of matches was empty. To reproduce: run that test in a loop while the machine compiles something. Why it matters: a red run that says nothing about the change under test, or a search that misses a match that is there.
+
+## Desktop app: a test of stopped saves failed once on Windows
+
+Found 2026-12-26 in the desktop job on Windows, [CI run 52076284273, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52076284273/attempts/1), at `3b90b625`, which doesn't touch the desktop app. `a_stopped_one_leaves_its_turn_to_the_next` (`apps/desktop/src-tauri/src/save_queue/tests.rs:483`) expected save 1 to be queued and save 2 to be saving. For 10 seconds, save 1 was saving and save 2 was `Away`, which is the state for a server that can't be reached. To reproduce: run that test in a loop on Windows. Why it matters: a red run that says nothing about the change under test, or a save that loses its turn when a server goes away just as another save is stopped.
