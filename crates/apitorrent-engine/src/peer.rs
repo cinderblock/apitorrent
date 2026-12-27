@@ -18,7 +18,7 @@ use apitorrent_metainfo::Sha1Hash;
 use apitorrent_mse::{MseConfig, MseStream, Policy};
 use apitorrent_netif::Net;
 use apitorrent_proxy::{Proxy, Target};
-use apitorrent_utp::UtpSocket;
+use apitorrent_utp::{StatsHandle, UtpSocket};
 use apitorrent_wire::{Decoder, HANDSHAKE_LEN, Handshake, Message, PeerId, Reserved};
 
 use crate::address::{PeerAddr, Transport};
@@ -34,6 +34,11 @@ pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(150);
 /// We send a keep-alive after this long without sending anything.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Between a peer's acknowledging that our old connection closed and our handshake on a new one:
+/// time for its torrent to let go of the old one, or it drops the new one as a second.
+/// Transmission does that every 500 ms (`tr_peerMgr::reconnect_pulse`), libtorrent at once.
+const SETTLE: Duration = Duration::from_millis(600);
 
 /// From a connection to its torrent.
 #[derive(Debug)]
@@ -98,12 +103,14 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin + 'static> PeerIo for T {}
 pub(crate) type BoxIo = Box<dyn PeerIo>;
 
 /// What a connection runs over, for the peer list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Link {
     pub(crate) transport: Transport,
     /// The payload is encrypted: by the transport, with TLS, or with RC4 (MSE). An MSE connection that
     /// settled on plaintext only obfuscated its handshake, so it doesn't count.
     pub(crate) encrypted: bool,
+    /// The state of a uTP connection we opened.
+    pub(crate) utp: Option<StatsHandle>,
 }
 
 /// A connection an [`Overlay`] is opening.
@@ -240,11 +247,17 @@ impl Dialer {
         }
     }
 
-    /// Open the transport alone.
-    async fn open(&self, addr: &PeerAddr, over: Transport) -> Result<BoxIo, Text> {
+    /// Open the transport alone. A uTP connection comes with a handle to its state.
+    pub(crate) async fn open(
+        &self,
+        addr: &PeerAddr,
+        over: Transport,
+    ) -> Result<(BoxIo, Option<StatsHandle>), Text> {
         let addr = match (addr, &self.overlay) {
             (PeerAddr::Ip(addr), None) => *addr,
-            (PeerAddr::I2p(_), Some(overlay)) => return overlay.connect(addr).await,
+            (PeerAddr::I2p(_), Some(overlay)) => {
+                return Ok((overlay.connect(addr).await?, None));
+            }
             _ => return Err(another_network()),
         };
         let utp = over == Transport::Utp;
@@ -259,7 +272,7 @@ impl Dialer {
                 .map_err(|_| text!("connect through the proxy timed out"))?
                 .map_err(|e| text!("connect through the proxy failed"; e))?;
             let _ = stream.set_nodelay(true);
-            return Ok(Box::new(stream));
+            return Ok((Box::new(stream), None));
         }
         if utp {
             // The socket gives up on its own, after `SessionConfig::utp_connect_timeout`.
@@ -269,30 +282,36 @@ impl Dialer {
                 .connect(addr)
                 .await
                 .map_err(|e| text!("connect failed"; e))?;
-            Ok(Box::new(stream))
+            let stats = stream.stats_handle();
+            Ok((Box::new(stream), Some(stats)))
         } else {
             let stream = tokio::time::timeout(CONNECT_TIMEOUT, self.net.connect(addr))
                 .await
                 .map_err(|_| text!("connect timed out"))?
                 .map_err(|e| text!("connect failed"; e))?;
             let _ = stream.set_nodelay(true);
-            Ok(Box::new(stream))
+            Ok((Box::new(stream), None))
         }
     }
 
     /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
     /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
-    /// a connection they can't read). With `tls`, through that and nothing else.
+    /// a connection they can't read). With `tls`, through that and nothing else. `opened` is a
+    /// connection to use rather than open one.
     async fn handshake_over(
         &self,
         addr: &PeerAddr,
         ours: &Handshake,
         transport: Transport,
         tls: Option<&Arc<Tls>>,
+        opened: Option<BoxIo>,
     ) -> Result<(BoxIo, Handshake, Link), Text> {
         let policy = self.encryption();
         let patience = transport.handshake_timeout();
-        let mut io = self.open(addr, transport).await?;
+        let (mut io, mut utp) = match opened {
+            Some(io) => (io, None),
+            None => self.open(addr, transport).await?,
+        };
         if let Some(tls) = tls {
             io = ssl::connect(io, patience, tls.client.clone(), ours.info_hash).await?;
         } else if policy.initiates_mse() && !transport.encrypts() {
@@ -303,6 +322,7 @@ impl Dialer {
                     let link = Link {
                         transport,
                         encrypted: stream.encryption().is_rc4(),
+                        utp,
                     };
                     return Ok((Box::new(stream), theirs, link));
                 }
@@ -311,7 +331,7 @@ impl Dialer {
                 }
                 Err(e) => {
                     tracing::trace!(%addr, error = %e, "encryption failed, retrying in plaintext");
-                    io = self.open(addr, transport).await?;
+                    (io, utp) = self.open(addr, transport).await?;
                 }
             }
         }
@@ -324,6 +344,7 @@ impl Dialer {
         let link = Link {
             transport,
             encrypted: transport.encrypts() || tls.is_some(),
+            utp,
         };
         Ok((io, theirs, link))
     }
@@ -347,7 +368,7 @@ impl Dialer {
         }
         let mut errors = Vec::new();
         for &transport in order {
-            match self.handshake_over(addr, ours, transport, tls).await {
+            match self.handshake_over(addr, ours, transport, tls, None).await {
                 Ok(done) => return Ok(done),
                 Err(e) => {
                     tracing::debug!(%addr, %transport, error = %e, "dial attempt failed");
@@ -406,10 +427,12 @@ pub(crate) fn check_answer(
 
 /// Connect to `addr`, handshake, and run the connection until it closes. `upgrade` is the
 /// truncated v2 hash of a hybrid torrent, which the peer may answer under (see
-/// [`check_answer`]). An SSL torrent's peers are met with `tls`.
+/// [`check_answer`]). An SSL torrent's peers are met with `tls`. `opened` is a TCP connection to
+/// the peer to try first, on which nothing was said yet.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_outbound(
     addr: PeerAddr,
+    opened: Option<BoxIo>,
     hint: UtpHint,
     ours: Handshake,
     upgrade: Option<Sha1Hash>,
@@ -422,7 +445,20 @@ pub(crate) async fn run_outbound(
 ) {
     let dialer = &lease.uplink.dialer;
     let dial = async {
-        let (stream, theirs, link) = dialer.dial(&addr, &ours, hint, tls.as_ref()).await?;
+        let mut answer = None;
+        if let Some(tcp) = opened {
+            tokio::time::sleep(SETTLE).await;
+            let over = Transport::Tcp;
+            let tried = dialer.handshake_over(&addr, &ours, over, tls.as_ref(), Some(tcp));
+            match tried.await {
+                Ok(done) => answer = Some(done),
+                Err(e) => tracing::debug!(%addr, error = %e, "the open TCP connection failed"),
+            }
+        }
+        let (stream, theirs, link) = match answer {
+            Some(done) => done,
+            None => dialer.dial(&addr, &ours, hint, tls.as_ref()).await?,
+        };
         check_answer(&ours, &theirs, upgrade)?;
         if dialer.is_ours(&theirs.peer_id) {
             return Err(text!("connected to ourselves"));
@@ -823,6 +859,55 @@ mod tests {
         assert!(d.open(&ip, Tcp).await.is_err());
         let came = tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept());
         assert!(came.await.is_err(), "it dialed an IP address");
+    }
+
+    /// A uTP connection's state can still be read once its stream is boxed and handed over. A
+    /// TCP connection has none.
+    #[tokio::test]
+    async fn a_dialed_utp_link_can_be_measured() {
+        use tokio::io::AsyncWriteExt;
+        let local = "127.0.0.1:0".parse().unwrap();
+        let socket = apitorrent_utp::UtpSocket::bind(local).await.unwrap();
+        let mut d = Dialer {
+            net: Net::unbound(),
+            utp: std::sync::RwLock::new(vec![socket]),
+            prefer_utp: true,
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled).into(),
+            reach: std::sync::Arc::new(crate::reachability::Reachability::new(
+                std::time::Instant::now(),
+            )),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
+            overlay: None,
+        };
+        let ours = our_handshake(Sha1Hash([1; 20]), PeerId([7; 20]), false, false);
+        let answer = our_handshake(Sha1Hash([1; 20]), PeerId([8; 20]), false, false).encode();
+
+        let peer = apitorrent_utp::UtpSocket::bind(local).await.unwrap();
+        let to = peer.local_addr().into();
+        let accept = async {
+            let (mut s, _) = peer.accept().await.unwrap();
+            s.write_all(&answer).await.unwrap();
+            s
+        };
+        let (dialed, _theirs) = tokio::join!(d.dial(&to, &ours, UtpHint::Unknown, None), accept);
+        let (_io, _, link) = dialed.unwrap();
+        assert_eq!(link.transport, Utp);
+        let stats = link.utp.unwrap().stats().unwrap();
+        assert!(stats.packets_sent > 0 && stats.packets_received > 0);
+
+        d.prefer_utp = false;
+        let peer = tokio::net::TcpListener::bind(local).await.unwrap();
+        let to = peer.local_addr().unwrap().into();
+        let accept = async {
+            let (mut s, _) = peer.accept().await.unwrap();
+            s.write_all(&answer).await.unwrap();
+            s
+        };
+        let (dialed, _theirs) = tokio::join!(d.dial(&to, &ours, UtpHint::Unknown, None), accept);
+        let (_io, _, link) = dialed.unwrap();
+        assert_eq!(link.transport, Tcp);
+        assert!(link.utp.is_none());
     }
 
     /// With a uTP socket per family, each peer is dialed on the socket of its own family.

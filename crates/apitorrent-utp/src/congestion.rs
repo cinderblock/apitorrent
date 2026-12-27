@@ -23,6 +23,10 @@ const BASE_HISTORY: usize = 10;
 /// (`CURRENT_FILTER`).
 const CURRENT_FILTER: usize = 4;
 
+/// The most clock drift [`ReceiveDelay`] corrects for, as a fraction of the time passed:
+/// one part in this many (200 parts per million). Computer clocks usually differ by less.
+const MAX_DRIFT_DIVISOR: u128 = 5_000;
+
 /// The most the window may grow per round trip when the delay is far below target,
 /// in bytes. libutp uses 3000.
 const MAX_GAIN_PER_RTT: f64 = 3000.0;
@@ -65,8 +69,8 @@ impl DelayTracker {
 
     /// Record a raw sample (the peer's clock minus ours, plus the one-way delay). Its
     /// absolute value is meaningless; only differences between samples are used, and all
-    /// comparisons wrap.
-    fn add(&mut self, now: Instant, sample: u32) {
+    /// comparisons wrap. True when it starts a new minute.
+    fn add(&mut self, now: Instant, sample: u32) -> bool {
         let rollover = self
             .minute_started
             .is_none_or(|t| now.duration_since(t) >= Duration::from_secs(60));
@@ -85,6 +89,7 @@ impl DelayTracker {
             self.current.pop_front();
         }
         self.current.push_back(sample);
+        rollover
     }
 
     fn base_delay(&self) -> Option<u32> {
@@ -104,6 +109,88 @@ impl DelayTracker {
             .reduce(|a, b| if wrapping_diff(b, a) < 0 { b } else { a })?;
         Some(u32::try_from(wrapping_diff(current, base).max(0)).unwrap_or(0))
     }
+}
+
+/// The queuing delay of the packets the peer sends us, from the one-way delays we measure.
+/// It tells a full link from a sender that holds back.
+///
+/// The two clocks may drift apart, which looks like a queue that slowly grows: 100 parts per
+/// million add 60 ms over the ten minutes the base delay is kept. But drift moves the delays
+/// of the two directions apart by the same amount, and a queue doesn't. So once a minute,
+/// whatever one direction's floor rose while the other's fell is taken as drift, and the
+/// base delay moves with it.
+#[derive(Debug, Clone)]
+pub struct ReceiveDelay {
+    incoming: DelayTracker,
+    /// The lowest delay the peer reported for our packets, this minute.
+    outgoing: Option<u32>,
+    /// The minute before: when it began, and the lowest delay in and out.
+    before: Option<(Instant, u32, u32)>,
+}
+
+impl ReceiveDelay {
+    pub fn new() -> Self {
+        Self {
+            incoming: DelayTracker::new(),
+            outgoing: None,
+            before: None,
+        }
+    }
+
+    /// A packet arrived: `incoming` is our clock minus its timestamp, and `outgoing` the
+    /// `timestamp_difference` it carries, if any.
+    pub fn on_packet(&mut self, now: Instant, incoming: u32, outgoing: Option<u32>) {
+        let ended = self
+            .incoming
+            .minute_started
+            .zip(self.incoming.base.back().copied());
+        if self.incoming.add(now, incoming)
+            && let Some((began, low_in)) = ended
+        {
+            let ended = self.outgoing.take().map(|low_out| (began, low_in, low_out));
+            if let (Some(before), Some(ended)) = (self.before, ended) {
+                self.shift(drift(before, ended));
+            }
+            self.before = ended;
+        }
+        if let Some(sample) = outgoing
+            && self
+                .outgoing
+                .is_none_or(|low| wrapping_diff(sample, low) < 0)
+        {
+            self.outgoing = Some(sample);
+        }
+    }
+
+    /// Move the floors of the minutes before this one.
+    fn shift(&mut self, by: i32) {
+        for floor in self.incoming.base.iter_mut().rev().skip(1) {
+            *floor = floor.wrapping_add_signed(by);
+        }
+    }
+
+    pub fn queuing_delay(&self) -> Option<Duration> {
+        self.incoming
+            .queuing_delay()
+            .map(|us| Duration::from_micros(u64::from(us)))
+    }
+}
+
+/// How far the incoming delay moved from one minute to the next because of the clocks, in
+/// microseconds. Each minute is when it began, and the lowest delay in and out.
+fn drift(before: (Instant, u32, u32), after: (Instant, u32, u32)) -> i32 {
+    let rose_in = wrapping_diff(after.1, before.1);
+    let fell_out = wrapping_diff(before.2, after.2);
+    if rose_in.signum() != fell_out.signum() {
+        return 0;
+    }
+    let passed = after.0.duration_since(before.0).as_micros();
+    let most = u32::try_from(passed / MAX_DRIFT_DIVISOR).unwrap_or(u32::MAX);
+    let size = rose_in
+        .unsigned_abs()
+        .min(fell_out.unsigned_abs())
+        .min(most);
+    i32::try_from(size).unwrap_or(i32::MAX) * rose_in.signum()
 }
 
 /// The LEDBAT congestion window.
@@ -338,6 +425,49 @@ mod tests {
             l.on_delay_sample(t0 + Duration::from_secs(60 * m), 50_000);
         }
         assert_eq!(l.queuing_delay(), Some(Duration::ZERO));
+    }
+
+    /// A receiver that hears a packet a second for `minutes`, with the delays in and out that
+    /// `delays` gives for a second. Returns the queuing delay at the end.
+    fn receive(minutes: u64, delays: impl Fn(u32) -> (u32, u32)) -> Duration {
+        let t0 = Instant::now();
+        let mut d = ReceiveDelay::new();
+        for s in 0..minutes * 60 {
+            let (incoming, outgoing) = delays(u32::try_from(s).unwrap());
+            d.on_packet(t0 + Duration::from_secs(s), incoming, Some(outgoing));
+        }
+        d.queuing_delay().unwrap()
+    }
+
+    #[test]
+    fn drift_either_way_is_not_queuing() {
+        // 100 parts per million, across the wrap of both clocks.
+        let rising = |s: u32| (u32::MAX - 5_000).wrapping_add(100 * s);
+        let falling = |s: u32| 5_000u32.wrapping_sub(100 * s);
+        let fast = receive(20, |s| (rising(s), falling(s)));
+        assert!(fast < Duration::from_millis(20), "{fast:?}");
+        let slow = receive(20, |s| (falling(s), rising(s)));
+        assert!(slow < Duration::from_millis(20), "{slow:?}");
+    }
+
+    #[test]
+    fn a_growing_queue_is_not_taken_for_drift() {
+        // Only the way in gets slower: 100 us a second, for eight minutes.
+        let one_way = receive(8, |s| (1_000 + 100 * s, 1_000));
+        assert!(one_way > Duration::from_millis(45), "{one_way:?}");
+        // Both ways do.
+        let both = receive(8, |s| (1_000 + 100 * s, 1_000 + 100 * s));
+        assert!(both > Duration::from_millis(45), "{both:?}");
+        // The way in fills just as the way out drains, all at once: at most one minute's
+        // worth of drift is taken off.
+        let swapped = receive(8, |s| {
+            if s < 120 {
+                (1_000, 101_000)
+            } else {
+                (101_000, 1_000)
+            }
+        });
+        assert!(swapped > Duration::from_millis(85), "{swapped:?}");
     }
 
     #[test]

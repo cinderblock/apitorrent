@@ -189,6 +189,16 @@ struct Args {
     #[arg(long, env = "APITORRENT_PREFER_TCP")]
     prefer_tcp: bool,
 
+    /// Switch a peer's download from uTP to TCP when uTP appears to limit it. This can be faster
+    /// on an otherwise idle fast connection, but takes more bandwidth from other traffic.
+    #[arg(long, env = "APITORRENT_UTP_TO_TCP")]
+    utp_to_tcp: bool,
+
+    /// Acknowledge every this many uTP data packets. Hidden: it is only here to be measured
+    /// (plans/adaptive-transport.md).
+    #[arg(long, hide = true, default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..=4))]
+    utp_ack_every: u32,
+
     /// Encryption for peer connections, until it is changed in the settings (which then
     /// take precedence).
     #[arg(
@@ -362,6 +372,8 @@ fn session(args: &Args, data_dir: &Path) -> Result<SessionConfig, String> {
         }),
         utp: !args.no_utp,
         prefer_utp: !args.prefer_tcp,
+        utp_to_tcp: args.utp_to_tcp,
+        utp_ack_every: args.utp_ack_every,
         encryption: args.encryption.into(),
         ..SessionConfig::default()
     };
@@ -783,6 +795,33 @@ mod tests {
         );
         assert!(api(&["--api", "localhost:8742"]).is_err());
         assert!(api(&["--api", ""]).is_err());
+    }
+
+    #[test]
+    fn every_4th_utp_packet_is_acknowledged_and_the_flag_is_hidden() {
+        use clap::CommandFactory;
+
+        let every = |args: &[&str]| {
+            Args::try_parse_from([&["apitorrentd"], args].concat()).map(|a| a.utp_ack_every)
+        };
+        assert_eq!(every(&[]).unwrap(), 4);
+        assert_eq!(every(&["--utp-ack-every", "1"]).unwrap(), 1);
+        assert!(every(&["--utp-ack-every", "0"]).is_err());
+        assert!(every(&["--utp-ack-every", "5"]).is_err());
+        let help = Args::command().render_long_help().to_string();
+        assert!(!help.contains("--utp-ack-every"));
+    }
+
+    #[test]
+    fn moving_to_tcp_is_off_by_default_and_documented() {
+        use clap::CommandFactory;
+
+        let a = Args::try_parse_from(["apitorrentd"]).unwrap();
+        assert!(!a.utp_to_tcp);
+        let a = Args::try_parse_from(["apitorrentd", "--utp-to-tcp"]).unwrap();
+        assert!(a.utp_to_tcp);
+        let help = Args::command().render_long_help().to_string();
+        assert!(help.contains("--prefer-tcp") && help.contains("--utp-to-tcp"));
     }
 
     #[test]

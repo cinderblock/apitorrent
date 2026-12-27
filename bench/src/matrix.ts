@@ -15,6 +15,14 @@ export interface Peer {
   oneWayMs: number;
   /** Upload rate of this peer's link, Mbit/s (undefined: unshaped). */
   upMbit?: number;
+  /** Download rate of this peer's link, Mbit/s (undefined: unshaped). */
+  downMbit?: number;
+}
+
+/** Seconds from the first add. */
+export interface Flow {
+  startS: number;
+  forS: number;
 }
 
 export interface Cell {
@@ -28,6 +36,12 @@ export interface Cell {
   storage: Storage;
   /** Download: seeders. Seed: leechers. */
   peers: Peer[];
+  /** Download: leechers that already download from the seeders, and take their upload slots. */
+  rivals?: Peer[];
+  /** Download: upload slots of each (Transmission) seeder, instead of the equalized ones. */
+  seederSlots?: number;
+  /** Download: one TCP download from elsewhere that shares the client's link. */
+  flow?: Flow;
   cores: 1 | 4;
   memory?: string;
   rounds: number;
@@ -81,6 +95,11 @@ interface CellOpts {
   profile: ProfileId;
   storage: Storage;
   peers: Peer[];
+  rivals?: Peer[];
+  seederSlots?: number;
+  flow?: Flow;
+  utpToTcp?: boolean;
+  utpAckEvery?: 1 | 2 | 4;
   cores?: 1 | 4;
   memory?: string;
   rounds: number;
@@ -93,11 +112,15 @@ function cell(client: ClientId, o: CellOpts): Cell {
     tier: o.tier,
     transport: o.transport ?? 'default',
     encryption: o.encryption ?? (o.tier === 'ootb' ? 'default' : 'off'),
+    ...(o.utpToTcp === undefined ? {} : { utpToTcp: o.utpToTcp }),
+    ...(o.utpAckEvery === undefined ? {} : { utpAckEvery: o.utpAckEvery }),
   };
   const refs = [...new Set(o.peers.map(p => p.client))].join('+');
   const parts = [
     o.scenario, o.tier, `${cfg.transport}`, `enc-${cfg.encryption}`, o.fixture, o.profile, o.storage,
-    `peers-${refs}`, `cpu${o.cores ?? 4}`, o.memory ? `mem${o.memory}` : '', client,
+    `peers-${refs}`, `cpu${o.cores ?? 4}`, o.memory ? `mem${o.memory}` : '',
+    o.utpToTcp === undefined ? '' : `to-tcp-${o.utpToTcp ? 'on' : 'off'}`,
+    o.utpAckEvery === undefined ? '' : `ack-${o.utpAckEvery}`, client,
   ].filter(Boolean);
   return {
     id: parts.join('/'),
@@ -109,6 +132,9 @@ function cell(client: ClientId, o: CellOpts): Cell {
     profile: o.profile,
     storage: o.storage,
     peers: o.peers,
+    rivals: o.rivals,
+    seederSlots: o.seederSlots,
+    ...(o.flow === undefined ? {} : { flow: o.flow }),
     cores: o.cores ?? 4,
     memory: o.memory,
     rounds: o.rounds,
@@ -248,6 +274,56 @@ function calibrate(): Cell[] {
   );
 }
 
+/**
+ * Moving uTP downloads to TCP, off and on (plans/adaptive-transport.md, step 6). To RAM, so it
+ * needs no disk of its own. `to-tcp-1` decides whether `to-tcp-2` is worth running.
+ */
+const toTcp = (o: Pick<CellOpts, 'scenario' | 'profile' | 'peers' | 'rounds'> & Partial<CellOpts>) =>
+  [false, true].map(utpToTcp =>
+    cell('apitorrent', { kind: 'download', tier: 'equalized', fixture: 'single-4g', storage: 'tmpfs', utpToTcp, ...o }),
+  );
+
+const toTcp1 = () => toTcp({ scenario: 'T1', profile: 'P1', peers: [ref('transmission', 'P1')], rounds: 5 });
+
+/**
+ * What uTP downloads cost in CPU, against TCP (plans/adaptive-transport.md, steps 8 and 12), and
+ * with an acknowledgement for every 1, 2, or 4 packets. To RAM.
+ */
+const utpCpu = () =>
+  (['qbittorrent', 'transmission'] as const).flatMap(seeder =>
+    ([1, 2, 4, undefined] as const).map(utpAckEvery =>
+      cell('apitorrent', {
+        scenario: 'CPU', kind: 'download', tier: 'equalized', transport: utpAckEvery ? 'utp' : 'tcp',
+        utpAckEvery, fixture: 'single-4g', profile: 'P1', storage: 'tmpfs', peers: [ref(seeder, 'P1')], rounds: 2,
+      }),
+    ),
+  );
+
+function toTcp2(): Cell[] {
+  // Further away than in T1. At 20 ms a libtorrent seeder fills the link over uTP, and so do four
+  // of Transmission: the download is over before a move could pay off.
+  const at = (client: ClientId, rtt: number): Peer => ({ client, oneWayMs: rtt / 2 - 2.5 });
+  const rival: Peer = { ...ref('qbittorrent', 'P1'), downMbit: 200 };
+  return [
+    ...toTcp({ scenario: 'T2-qbittorrent', profile: 'S2', peers: [at('qbittorrent', 60)], rounds: 3 }),
+    ...toTcp({ scenario: 'T2-deluge', profile: 'S2', peers: [at('deluge', 60)], rounds: 3 }),
+    ...toTcp({ scenario: 'T3-four', profile: 'S2', peers: Array.from({ length: 4 }, () => at('transmission', 100)), rounds: 3 }),
+    ...toTcp({ scenario: 'T4-slots', profile: 'P1', peers: [ref('transmission', 'P1')], seederSlots: 3, rivals: [rival, rival, rival], rounds: 3 }),
+  ];
+}
+
+/**
+ * Whether the client still gives way: one TCP download shares its link (plans/adaptive-transport.md,
+ * "The yielding test"). In Y1 it starts before the client could have seen the signs of a held-back
+ * peer, in Y2 after the move. The link is T1's, where every move held.
+ */
+const yielding = () =>
+  ([['Y1-before', { startS: 2, forS: 60 }], ['Y2-after', { startS: 40, forS: 30 }]] as const).flatMap(([scenario, flow]) =>
+    ([1, 4] as const).flatMap(utpAckEvery =>
+      toTcp({ scenario, profile: 'P1', peers: [ref('transmission', 'P1')], flow, utpAckEvery, rounds: 1 }),
+    ),
+  );
+
 export const SUITES: Record<string, () => Cell[]> = {
   smoke,
   calibrate,
@@ -255,6 +331,10 @@ export const SUITES: Record<string, () => Cell[]> = {
   night2,
   night3,
   night4,
+  'to-tcp-1': toTcp1,
+  'to-tcp-2': toTcp2,
+  'utp-cpu': utpCpu,
+  yielding,
 };
 
 export function suiteCells(name: string): Cell[] {
@@ -280,6 +360,8 @@ export function estimateRunS(c: Cell): number {
   switch (c.kind) {
     case 'download':
     case 'seed': {
+      // Held back over uTP, and about half of the link while the flow runs.
+      if (c.flow) return setup + 110;
       const mib = bytes[c.fixture] ?? 1024;
       return setup + (mib * 8.4) / mbit * (c.cores === 1 ? 1.5 : 1.15) + 10;
     }

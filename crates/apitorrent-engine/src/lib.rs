@@ -13,6 +13,7 @@ pub mod fileid;
 pub mod filepool;
 pub mod foreign_parts;
 pub mod hashreq;
+mod held_back;
 mod i2p;
 pub mod layout;
 pub mod limits;

@@ -866,6 +866,7 @@ async fn shake_hands(
         link: Link {
             transport,
             encrypted: true,
+            utp: None,
         },
         tls: None,
         addr: PeerAddr::WebRtc(Arc::new(channel.remote)),

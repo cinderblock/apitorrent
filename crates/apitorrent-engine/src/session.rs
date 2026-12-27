@@ -86,6 +86,13 @@ pub struct SessionConfig {
     /// uTP backs off when it sees queues building, so it keeps torrent traffic from
     /// slowing the rest of the network.
     pub prefer_utp: bool,
+    /// Move a download from uTP to TCP when a window seems to hold it back while the link has
+    /// room. Off: it also moves while another download is using the link, and then takes more of
+    /// it than uTP would.
+    pub utp_to_tcp: bool,
+    /// Acknowledge every this many uTP data packets ([`apitorrent_utp::Config::ack_every`]). 4
+    /// costs a fifth to a quarter less CPU than 1, and slowed no sender we measured.
+    pub utp_ack_every: u32,
     /// How long an outgoing uTP connection keeps retrying its SYN before the dialer falls
     /// back to TCP. The default, 5 s, is three tries with uTP's 1 s initial timeout
     /// doubling.
@@ -134,6 +141,8 @@ impl Default for SessionConfig {
             dht: None,
             utp: true,
             prefer_utp: true,
+            utp_to_tcp: false,
+            utp_ack_every: 4,
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,
@@ -1725,6 +1734,7 @@ fn try_bind_peer_port(
     if config.utp {
         let utp_config = apitorrent_utp::Config {
             connect_timeout: config.utp_connect_timeout,
+            ack_every: config.utp_ack_every,
             ..apitorrent_utp::Config::default()
         };
         for listener in &tcp {
@@ -1850,6 +1860,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
                 let link = peer::Link {
                     transport,
                     encrypted: true,
+                    utp: None,
                 };
                 (stream, link, Some(named))
             }
@@ -1871,6 +1882,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
                 let link = peer::Link {
                     transport,
                     encrypted: s.encryption().is_rc4(),
+                    utp: None,
                 };
                 let named = s.info_hash();
                 (Box::new(s), link, named)
@@ -1884,6 +1896,7 @@ async fn read_incoming(arrival: Arrival, shared: Arc<Shared>) {
         let link = peer::Link {
             transport,
             encrypted: transport.encrypts(),
+            utp: None,
         };
         (stream, link, None)
     };

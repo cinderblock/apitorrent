@@ -120,6 +120,14 @@ export async function containerLogs(name: string): Promise<string> {
   return r.stdout + r.stderr;
 }
 
+/** Every line of a container's log that matches. */
+export async function logLines(name: string, wanted: RegExp): Promise<string[]> {
+  const r = await run(['docker', 'logs', name]);
+  // No colors: a pattern may span them.
+  const lines = Bun.stripANSI(r.stdout + r.stderr).split('\n');
+  return lines.filter(l => wanted.test(l));
+}
+
 export async function imageId(image: string): Promise<string> {
   return (await run(['docker', 'image', 'inspect', '-f', '{{.Id}}', image])).stdout.trim();
 }

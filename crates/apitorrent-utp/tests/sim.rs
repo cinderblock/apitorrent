@@ -53,6 +53,37 @@ struct Net {
     busy_until: [Instant; 2],
     /// Queuing delay each packet saw at the bottleneck, A to B.
     queuing: Vec<Duration>,
+    /// The bottleneck A to B drops what would wait longer than this.
+    buffer: Option<Duration>,
+    rival: Option<Rival>,
+}
+
+/// A loss-based (Reno) flow that shares the bottleneck from A to B.
+struct Rival {
+    /// In packets, like `ssthresh`.
+    window: f64,
+    ssthresh: f64,
+    in_flight: u32,
+    /// When it hears about each packet, and whether that packet got through.
+    answers: BinaryHeap<Reverse<(Instant, bool)>>,
+    /// Losses before this are part of the last one.
+    recovering_until: Instant,
+    delivered: usize,
+}
+
+impl Rival {
+    const PACKET: usize = 1500;
+
+    fn new(now: Instant) -> Self {
+        Self {
+            window: 10.0,
+            ssthresh: f64::INFINITY,
+            in_flight: 0,
+            answers: BinaryHeap::new(),
+            recovering_until: now,
+            delivered: 0,
+        }
+    }
 }
 
 impl Net {
@@ -64,7 +95,64 @@ impl Net {
             serial: 0,
             busy_until: [now; 2],
             queuing: Vec::new(),
+            buffer: None,
+            rival: None,
         }
+    }
+
+    /// Put `len` bytes in the bottleneck's queue. Returns when they leave it; `None` when the
+    /// queue is full.
+    fn enqueue(&mut self, from: Side, len: usize, now: Instant) -> Option<Instant> {
+        let Some(rate) = self.link.rate else {
+            return Some(now);
+        };
+        let start = self.busy_until[from as usize].max(now);
+        if from == Side::A && self.buffer.is_some_and(|b| start - now > b) {
+            return None;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let end = start + Duration::from_secs_f64(len as f64 / rate);
+        self.busy_until[from as usize] = end;
+        Some(end)
+    }
+
+    /// Let the rival hear what is due by now, and send what its window allows.
+    fn run_rival(&mut self, now: Instant) {
+        let Some(mut r) = self.rival.take() else {
+            return;
+        };
+        let round_trip = self.link.delay * 2;
+        while let Some(&Reverse((at, arrived))) = r.answers.peek()
+            && at <= now
+        {
+            r.answers.pop();
+            r.in_flight -= 1;
+            if arrived {
+                r.delivered += Rival::PACKET;
+                r.window += if r.window < r.ssthresh {
+                    1.0
+                } else {
+                    1.0 / r.window
+                };
+            } else if now >= r.recovering_until {
+                r.window = (r.window / 2.0).max(2.0);
+                r.ssthresh = r.window;
+                r.recovering_until = self.busy_until[0].max(now) + round_trip;
+            }
+        }
+        while f64::from(r.in_flight) < r.window {
+            let end = self.enqueue(Side::A, Rival::PACKET, now);
+            // A loss shows once the packets ahead of it have been answered.
+            let answered = end.unwrap_or(self.busy_until[0]) + round_trip;
+            r.answers.push(Reverse((answered, end.is_some())));
+            r.in_flight += 1;
+        }
+        self.rival = Some(r);
+    }
+
+    fn rival_next(&self) -> Option<Instant> {
+        let Reverse((at, _)) = self.rival.as_ref()?.answers.peek()?;
+        Some(*at)
     }
 
     /// Send from `from` to the other side.
@@ -78,17 +166,12 @@ impl Net {
             1
         };
         let to = if from == Side::A { Side::B } else { Side::A };
-        let mut depart = now;
-        if let Some(rate) = self.link.rate {
-            let i = from as usize;
-            let start = self.busy_until[i].max(now);
-            #[allow(clippy::cast_precision_loss)]
-            let tx = Duration::from_secs_f64(data.len() as f64 / rate);
-            self.busy_until[i] = start + tx;
-            depart = start + tx;
-            if from == Side::A {
-                self.queuing.push(start - now);
-            }
+        let waits = self.busy_until[from as usize].saturating_duration_since(now);
+        let Some(depart) = self.enqueue(from, data.len(), now) else {
+            return;
+        };
+        if from == Side::A && self.link.rate.is_some() {
+            self.queuing.push(waits);
         }
         for _ in 0..copies {
             let jitter = if self.link.jitter.is_zero() {
@@ -115,6 +198,8 @@ struct Sim {
     now: Instant,
     epoch_a: Instant,
     epoch_b: Instant,
+    /// How much faster B's clock runs than A's, in parts per million.
+    b_fast_ppm: i32,
     cfg: Config,
     net: Net,
     a: Connection,
@@ -130,6 +215,7 @@ impl Sim {
             now,
             epoch_a: now,
             epoch_b,
+            b_fast_ppm: 0,
             cfg,
             net: Net::new(seed, link, now),
             a: Connection::connect(&cfg, now, now, 0xfff0, 0xfffa),
@@ -137,12 +223,36 @@ impl Sim {
         }
     }
 
+    fn b_speed(&self) -> f64 {
+        1.0 + f64::from(self.b_fast_ppm) / 1e6
+    }
+
+    /// The time on B's clock.
+    fn b_now(&self) -> Instant {
+        if self.b_fast_ppm == 0 {
+            return self.now;
+        }
+        self.epoch_a + self.elapsed().mul_f64(self.b_speed())
+    }
+
+    /// When B's timer fires, on A's clock.
+    fn b_timeout(&self) -> Option<Instant> {
+        let t = self.b.as_ref()?.poll_timeout()?;
+        if self.b_fast_ppm == 0 {
+            return Some(t);
+        }
+        let elapsed = (t - self.epoch_a).div_f64(self.b_speed());
+        // Rounding must not land just before it.
+        Some(self.epoch_a + elapsed + Duration::from_micros(1))
+    }
+
     fn flush(&mut self) {
+        let b_now = self.b_now();
         while let Some(d) = self.a.poll_transmit(self.now) {
             self.net.send(Side::A, &d, self.now);
         }
         if let Some(b) = &mut self.b {
-            while let Some(d) = b.poll_transmit(self.now) {
+            while let Some(d) = b.poll_transmit(b_now) {
                 self.net.send(Side::B, &d, self.now);
             }
         }
@@ -153,25 +263,28 @@ impl Sim {
         self.flush();
         let next = [
             self.net.next_delivery(),
+            self.net.rival_next(),
             self.a.poll_timeout(),
-            self.b.as_ref().and_then(Connection::poll_timeout),
+            self.b_timeout(),
         ]
         .into_iter()
         .flatten()
         .min();
         let Some(next) = next else { return false };
         self.now = self.now.max(next);
+        self.net.run_rival(self.now);
+        let b_now = self.b_now();
         while self.net.next_delivery().is_some_and(|t| t <= self.now) {
             let Reverse((_, _, to, data)) = self.net.queue.pop().unwrap();
             let pkt = Packet::decode(&data).expect("we only send valid packets");
             match to {
                 Side::A => self.a.handle_packet(self.now, &pkt),
                 Side::B => match &mut self.b {
-                    Some(b) => b.handle_packet(self.now, &pkt),
+                    Some(b) => b.handle_packet(b_now, &pkt),
                     None if pkt.header.ty == PacketType::Syn => {
                         self.b = Some(Connection::accept(
                             &self.cfg,
-                            self.now,
+                            b_now,
                             self.epoch_b,
                             &pkt.header,
                             0x0003,
@@ -185,9 +298,9 @@ impl Sim {
             self.a.handle_timeout(self.now);
         }
         if let Some(b) = &mut self.b
-            && b.poll_timeout().is_some_and(|t| t <= self.now)
+            && b.poll_timeout().is_some_and(|t| t <= b_now)
         {
-            b.handle_timeout(self.now);
+            b.handle_timeout(b_now);
         }
         true
     }
@@ -357,6 +470,90 @@ fn ledbat_keeps_the_bottleneck_queue_near_target() {
     assert!(throughput > 900_000.0, "throughput {throughput:.0} B/s");
 }
 
+/// Send from A to B without a pause for `time`, and return the receive-side queuing delay B
+/// saw, sampled every 100 ms after the first two seconds.
+fn receive_delays(sim: &mut Sim, time: Duration) -> Vec<Duration> {
+    let chunk = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut next_sample = Duration::from_secs(2);
+    let mut seen = Vec::new();
+    while sim.elapsed() < time {
+        sim.a.write(&chunk).unwrap();
+        let elapsed = sim.elapsed();
+        if let Some(b) = &mut sim.b {
+            while b.read(&mut buf).unwrap().is_some_and(|n| n > 0) {}
+            if elapsed >= next_sample {
+                seen.push(b.stats().receive_queuing_delay.unwrap());
+                next_sample += Duration::from_millis(100);
+            }
+        }
+        assert!(sim.step(), "nothing left to do");
+    }
+    assert!(!seen.is_empty());
+    seen
+}
+
+fn mean(delays: &[Duration]) -> Duration {
+    delays.iter().sum::<Duration>() / u32::try_from(delays.len()).unwrap()
+}
+
+#[test]
+fn a_small_sender_window_reads_as_low_receive_delay() {
+    // 256 KiB per 40 ms is about 6.5 MB/s, on a link that carries 50.
+    let link = Link {
+        rate: Some(50_000_000.0),
+        ..Link::clean()
+    };
+    let cfg = Config {
+        send_buffer: 256 * 1024,
+        ..Config::default()
+    };
+    let mut sim = Sim::new(20, link, cfg);
+    let seen = receive_delays(&mut sim, Duration::from_secs(20));
+    let worst = seen.iter().max().unwrap();
+    assert!(*worst < Duration::from_millis(10), "worst {worst:?}");
+}
+
+#[test]
+fn a_full_queue_reads_as_high_receive_delay() {
+    let link = Link {
+        rate: Some(1_000_000.0),
+        ..Link::clean()
+    };
+    // Clocks that drift apart must not hide it.
+    for ppm in [0, 100, -100] {
+        let mut sim = Sim::new(21, link, Config::default());
+        sim.b_fast_ppm = ppm;
+        let seen = receive_delays(&mut sim, Duration::from_mins(5));
+        let (reads, real) = (mean(&seen), mean(&sim.net.queuing));
+        println!("{ppm} ppm: reads {reads:?}, really {real:?}");
+        assert!(
+            reads > Duration::from_millis(60) && reads.abs_diff(real) < Duration::from_millis(25),
+            "{ppm} ppm: reads {reads:?}, really {real:?}"
+        );
+    }
+}
+
+#[test]
+fn clock_drift_is_not_receive_delay() {
+    // Ten minutes at 100 ppm move the clocks 60 ms apart.
+    let cfg = Config {
+        send_buffer: 16 * 1024,
+        ..Config::default()
+    };
+    for ppm in [100, -100] {
+        let mut sim = Sim::new(22, Link::clean(), cfg);
+        sim.b_fast_ppm = ppm;
+        let seen = receive_delays(&mut sim, Duration::from_mins(10));
+        let worst = seen.iter().max().unwrap();
+        println!("{ppm} ppm: worst {worst:?}");
+        assert!(
+            *worst < Duration::from_millis(20),
+            "{ppm} ppm: worst {worst:?}"
+        );
+    }
+}
+
 #[test]
 fn syn_is_retried_and_connect_times_out() {
     // Lose the first two SYNs: the connection still opens.
@@ -515,4 +712,277 @@ fn a_lost_final_ack_still_closes_cleanly() {
         "a clean close, not {:?}",
         sim.a.error()
     );
+}
+
+/// How many packets B lets pass for each acknowledgement. The others are held to what 1 does.
+/// Every 8th isn't here: with 5% loss it was 5.1% slower, over the 5% allowed below.
+const ACK_RATES: [u32; 3] = [1, 2, 4];
+
+fn acks_every(ack_every: u32) -> Config {
+    Config {
+        ack_every,
+        ..Config::default()
+    }
+}
+
+/// Send from A to B without a pause until `until`. Returns the bytes B got.
+fn send_until(sim: &mut Sim, until: Duration) -> usize {
+    let chunk = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut got = 0;
+    while sim.elapsed() < until {
+        sim.a.write(&chunk).unwrap();
+        if let Some(b) = &mut sim.b {
+            while let Some(n) = b.read(&mut buf).unwrap()
+                && n > 0
+            {
+                got += n;
+            }
+        }
+        assert!(sim.step(), "nothing left to do");
+    }
+    got
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn ratio(a: usize, b: usize) -> f64 {
+    a as f64 / b as f64
+}
+
+#[test]
+fn fewer_acks_do_not_slow_the_sender() {
+    for (delay_ms, rate) in [
+        (1, 30_000_000.0),
+        (10, 30_000_000.0),
+        (50, 30_000_000.0),
+        (10, 1_000_000.0),
+        (50, 100_000.0),
+    ] {
+        let link = Link {
+            delay: Duration::from_millis(delay_ms),
+            rate: Some(rate),
+            ..Link::clean()
+        };
+        let mut base = None;
+        for every in ACK_RATES {
+            let mut sim = Sim::new(30, link, acks_every(every));
+            // Slow start is over within the first second.
+            let early = send_until(&mut sim, Duration::from_secs(1));
+            let window = sim.a.stats().congestion_window;
+            let total = early + send_until(&mut sim, Duration::from_secs(6));
+            let b = sim.b.as_ref().unwrap().stats();
+            let (sent, acks) = (b.packets_received, b.packets_sent);
+            println!(
+                "{delay_ms} ms, {rate} B/s, every {every}: {early} B in 1 s, window {window}, {total} B in 6 s, {acks} acks for {sent} packets"
+            );
+            let (early_1, window_1, total_1) = *base.get_or_insert((early, window, total));
+            assert!(ratio(early, early_1) > 0.9, "every {every}: slower start");
+            assert!(ratio(window, window_1) > 0.9, "every {every}: window");
+            assert!(ratio(total, total_1) > 0.98, "every {every}: slower");
+            if rate > 10_000_000.0 && delay_ms >= 10 {
+                assert!(
+                    acks * u64::from(every) < sent + sent / 5,
+                    "every {every}: {acks} acks for {sent} packets"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn fewer_acks_recover_from_loss_as_well() {
+    for loss in [0.001, 0.01, 0.05] {
+        let link = Link {
+            loss,
+            rate: Some(20_000_000.0),
+            ..Link::clean()
+        };
+        let mut base = None;
+        for every in ACK_RATES {
+            // Many seeds, because where the losses fall matters more than the rate does.
+            let total: usize = (40..60)
+                .map(|seed| {
+                    let mut sim = Sim::new(seed, link, acks_every(every));
+                    send_until(&mut sim, Duration::from_secs(20))
+                })
+                .sum();
+            println!("loss {loss}, every {every}: {total} B");
+            let base = *base.get_or_insert(total);
+            assert!(ratio(total, base) > 0.95, "loss {loss}, every {every}");
+        }
+    }
+}
+
+#[test]
+fn fewer_acks_keep_the_queue_as_short() {
+    for rate in [500_000.0, 2_000_000.0] {
+        let link = Link {
+            delay: Duration::from_millis(25),
+            rate: Some(rate),
+            ..Link::clean()
+        };
+        let mut base = None;
+        for every in ACK_RATES {
+            let mut sim = Sim::new(31, link, acks_every(every));
+            let total = send_until(&mut sim, Duration::from_secs(40));
+            let q = &sim.net.queuing;
+            let steady = &q[q.len() / 4..];
+            let (average, worst) = (mean(steady), *steady.iter().max().unwrap());
+            println!("{rate} B/s, every {every}: mean {average:?}, worst {worst:?}, {total} B");
+            let (average_1, worst_1) = *base.get_or_insert((average, worst));
+            assert!(
+                average < average_1 + Duration::from_millis(5),
+                "every {every}: mean {average:?}"
+            );
+            assert!(
+                worst < worst_1 + Duration::from_millis(15),
+                "every {every}: worst {worst:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn fewer_acks_yield_as_much_to_a_competing_flow() {
+    // The queue holds more than LEDBAT's target, so a loss-based flow should get most of
+    // the link.
+    for rate in [1_000_000.0, 5_000_000.0] {
+        let link = Link {
+            rate: Some(rate),
+            ..Link::clean()
+        };
+        let mut base = None;
+        for every in ACK_RATES {
+            let mut sim = Sim::new(32, link, acks_every(every));
+            sim.net.buffer = Some(Duration::from_millis(250));
+            send_until(&mut sim, Duration::from_secs(10));
+            sim.net.rival = Some(Rival::new(sim.now));
+            sim.net.run_rival(sim.now);
+            // It needs a while to find its share.
+            send_until(&mut sim, Duration::from_secs(20));
+            let before = sim.net.rival.as_ref().unwrap().delivered;
+            let ours = send_until(&mut sim, Duration::from_secs(60));
+            let theirs = sim.net.rival.as_ref().unwrap().delivered - before;
+            let share = ratio(ours, ours + theirs);
+            println!("{rate} B/s, every {every}: our share {share:.3}");
+            let base = *base.get_or_insert(share);
+            assert!(share < 0.4, "every {every}: {share:.3}");
+            assert!(share < base + 0.03, "every {every}: {share:.3}");
+        }
+    }
+}
+
+/// Give B these packets of a run of data from A, by index and in this order, all at one
+/// moment. Returns whether B acknowledged at once after each.
+fn answers(every: u32, order: &[usize]) -> (Sim, Vec<bool>) {
+    let mut sim = Sim::new(33, Link::clean(), acks_every(every));
+    sim.flush();
+    while sim.net.next_delivery().is_some() {
+        sim.step();
+        sim.flush();
+    }
+    assert!(sim.a.is_connected());
+    sim.a.write(&vec![5; 100_000]).unwrap();
+    let now = sim.now;
+    let mut sent = Vec::new();
+    while let Some(d) = sim.a.poll_transmit(now) {
+        sent.push(d);
+    }
+    let b = sim.b.as_mut().unwrap();
+    assert!(b.poll_transmit(now).is_none());
+    let acked = order
+        .iter()
+        .map(|&i| {
+            b.handle_packet(now, &Packet::decode(&sent[i]).unwrap());
+            b.poll_transmit(now).is_some()
+        })
+        .collect();
+    (sim, acked)
+}
+
+#[test]
+fn every_nth_packet_is_acknowledged_and_trouble_at_once() {
+    assert_eq!(answers(1, &[0, 1, 2]).1, [true; 3]);
+    assert_eq!(answers(2, &[0, 1, 2, 3]).1, [false, true, false, true]);
+    // Packet 1 is missing: each later one says so, and so does the one that fills the gap.
+    assert_eq!(answers(8, &[0, 2, 3, 1]).1, [false, true, true, true]);
+    // A duplicate means that our acknowledgement was lost, or is late.
+    assert_eq!(answers(8, &[0, 0, 1]).1, [false, true, false]);
+}
+
+#[test]
+fn the_last_packets_of_a_burst_wait_only_briefly() {
+    let (mut sim, acked) = answers(8, &[0, 1]);
+    assert_eq!(acked, [false, false]);
+    let start = sim.now;
+    let b = sim.b.as_mut().unwrap();
+    let due = b.poll_timeout().unwrap();
+    assert!(
+        due <= start + Duration::from_millis(10),
+        "{:?}",
+        due - start
+    );
+    b.handle_timeout(due);
+    assert!(b.poll_transmit(due).is_some());
+    assert!(b.poll_transmit(due).is_none());
+    // Nothing is left to acknowledge, so the timer is off.
+    assert!(b.poll_timeout().unwrap() > due + Duration::from_secs(1));
+}
+
+#[test]
+fn a_fin_and_a_reopened_window_are_answered_at_once() {
+    // The reader stands still until B's buffer is full.
+    let cfg = Config {
+        recv_buffer: 64 * 1024,
+        ..acks_every(8)
+    };
+    let mut sim = Sim::new(35, Link::clean(), cfg);
+    while sim.b.is_none() || !sim.a.is_connected() {
+        sim.step();
+    }
+    let len = 100_000;
+    sim.a.write(&vec![5; len]).unwrap();
+    sim.a.close();
+    let full = sim.elapsed() + Duration::from_secs(5);
+    while sim.elapsed() < full {
+        sim.step();
+    }
+    sim.flush();
+    let mut buf = vec![0u8; len];
+    let b = sim.b.as_mut().unwrap();
+    assert!(!b.wants_transmit());
+    let mut got = b.read(&mut buf).unwrap().unwrap();
+    assert!(got > 60_000 && b.wants_transmit(), "{got} bytes");
+
+    while got < len {
+        assert!(sim.step());
+        while let Some(n) = sim.b.as_mut().unwrap().read(&mut buf).unwrap()
+            && n > 0
+        {
+            got += n;
+        }
+    }
+    // The FIN may have come with the last data. Its answer isn't on the timer.
+    while !sim.b.as_ref().unwrap().is_read_closed() {
+        assert!(sim.step());
+    }
+    assert!(sim.b.as_ref().unwrap().wants_transmit());
+}
+
+#[test]
+fn transfers_with_few_acks_stay_intact() {
+    for every in ACK_RATES {
+        let link = Link {
+            delay: Duration::from_millis(40),
+            jitter: Duration::from_millis(25),
+            loss: 0.03,
+            duplicate: 0.02,
+            rate: Some(2_000_000.0),
+        };
+        let cfg = Config {
+            min_rto: Duration::from_millis(100),
+            ..acks_every(every)
+        };
+        transfer(&mut Sim::new(34, link, cfg), 1 << 20);
+    }
 }

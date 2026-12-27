@@ -10,10 +10,12 @@ import type { RValue } from '../src/proto/rencode';
 import { coresBetween, othersCpu } from '../src/collect';
 import { loadVersions, parseCpuList } from '../src/config';
 import { announceHashes, FIXTURES } from '../src/fixtures';
-import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
+import { cutLink, estimateSuite, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
 import { waitQuiet } from '../src/suite';
+import { compareMoves, movedAt } from '../src/to_tcp';
 import { prng, shuffle, stableJson } from '../src/util';
+import { compareYielding, flowSeconds } from '../src/yielding';
 
 describe('quiet host', () => {
   test('counts every top-level cgroup but the bench', () => {
@@ -182,6 +184,137 @@ describe('matrix', () => {
   test('S2 seeders sit at 15/30/60/100 ms', () => {
     const s2 = suiteCells('night2').find(c => c.scenario === 'S2')!;
     expect(s2.peers.map(p => rttMs('S2', p))).toEqual([15, 30, 60, 100]);
+  });
+});
+
+describe('moving to TCP', () => {
+  const [off, on] = suiteCells('to-tcp-1');
+  const peer = (transport: 'tcp' | 'utp', unchoked = true) => ({ address: 'x', transport, unchoked, down: 1, downloaded: 1 });
+  const run = (cell: typeof off, round: number, client: number, peerSamples = [{ t: 1, peers: [peer('utp')] }]) => ({
+    cell: cell!, round, status: 'ok' as const, tainted: [], timings: { client }, peerSamples, moves: [],
+  });
+
+  test('a pair differs in the setting alone', () => {
+    for (const suite of ['to-tcp-1', 'to-tcp-2']) {
+      const cells = suiteCells(suite);
+      for (let i = 0; i < cells.length; i += 2) {
+        const same = (c: (typeof cells)[number]) => ({ ...c, id: '', cfg: { ...c.cfg, utpToTcp: undefined } });
+        expect(same(cells[i]!)).toEqual(same(cells[i + 1]!));
+        expect([cells[i]!.cfg.utpToTcp, cells[i + 1]!.cfg.utpToTcp]).toEqual([false, true]);
+        // Only `any` lets both transports through the router.
+        expect(cells[i]!.cfg.transport).toBe('default');
+      }
+    }
+  });
+  test('the flag goes to apitorrent, and logs come both ways', async () => {
+    const spec = (c: typeof off) => CLIENTS.apitorrent.prepare('', c!.cfg, 'x');
+    expect((await spec(off)).cmd).not.toContain('--utp-to-tcp');
+    expect((await spec(on)).cmd).toContain('--utp-to-tcp');
+    expect((await spec(off)).env).toEqual((await spec(on)).env);
+    const published = suiteCells('night1').find(c => c.client === 'apitorrent')!;
+    expect((await spec(published)).env).toBeUndefined();
+  });
+  test('the gain is of medians, without the warmup', () => {
+    const runs = [run(off, 0, 500), run(off, 1, 98), run(off, 2, 100), run(off, 3, 99), run(on, 0, 1), run(on, 1, 50), run(on, 2, 49), run(on, 3, 60)];
+    expect(compareMoves(runs).gain.get('T1')).toBeCloseTo(99 / 50);
+  });
+  test('a move counts from when TCP may download', () => {
+    const samples = [{ t: 1, peers: [peer('utp')] }, { t: 2, peers: [peer('tcp', false)] }, { t: 3, peers: [peer('tcp')] }];
+    expect(movedAt(run(on, 1, 50, samples))).toBe(3);
+    expect(movedAt(run(on, 1, 50))).toBeUndefined();
+  });
+});
+
+describe('yielding', () => {
+  const cells = suiteCells('yielding');
+  type C = (typeof cells)[number];
+  const pick = (scenario: string, on: boolean, ack: number) =>
+    cells.find(c => c.scenario === scenario && c.cfg.utpToTcp === on && c.cfg.utpAckEvery === ack)!;
+  /** A run at 1 Hz: the flow's and our rates in MB/s while the flow runs, and when the peer moved. */
+  const run = (cell: C, flow: number, ours: number, movedS = Infinity) => {
+    const { startS, forS } = cell.flow!;
+    const during = (t: number) => t >= startS && t < startS + forS;
+    const ts = Array.from({ length: 100 }, (_, i) => i);
+    return {
+      cell, round: 0, status: 'ok' as const, tainted: [], timings: { client: 100 }, moves: [],
+      peerSamples: ts.map(t => ({
+        t,
+        peers: [{ address: 'x', transport: t >= movedS ? ('tcp' as const) : ('utp' as const), unchoked: true, down: (during(t) ? ours : 50) * 1e6, downloaded: 1 }],
+      })),
+      flowSamples: ts.filter(during).map(t => ({ t, bytesPerS: flow * 1e6 })),
+    };
+  };
+  const all = ({ moved = Infinity, ack4 = 85, y2 = [75, 45] as [number, number], y2Moved = 28 }) =>
+    ([1, 4] as const).flatMap(ack => [
+      run(pick('Y1-before', false, ack), ack === 4 ? ack4 : 85, 30),
+      run(pick('Y1-before', true, ack), ack === 4 ? ack4 : 85, 30, moved),
+      run(pick('Y2-after', false, ack), 85, 30),
+      run(pick('Y2-after', true, ack), ...y2, y2Moved),
+    ]);
+
+  test('every pair differs in the switch alone, and the suite fits its slot', () => {
+    expect(cells.length).toBe(8);
+    for (let i = 0; i < cells.length; i += 2) {
+      const same = (c: C) => ({ ...c, id: '', cfg: { ...c.cfg, utpToTcp: undefined } });
+      expect(same(cells[i]!)).toEqual(same(cells[i + 1]!));
+      expect([cells[i]!.cfg.utpToTcp, cells[i + 1]!.cfg.utpToTcp]).toEqual([false, true]);
+      expect(cells[i]!.cfg.transport).toBe('default');
+    }
+    expect(estimateSuite(cells).hours).toBeLessThan(0.75);
+    for (const suite of Object.keys(SUITES).filter(s => s !== 'yielding')) {
+      for (const c of suiteCells(suite)) expect('flow' in c).toBe(false);
+    }
+  });
+  test("reads iperf3 second by second, on the run's clock", () => {
+    const sum = (start: number, bits_per_second: number) => ({ sum: { start, end: start + 1, bits_per_second } });
+    expect(flowSeconds(JSON.stringify({ intervals: [sum(0, 8e6), sum(1, 16e6)] }), 40)).toEqual([
+      { t: 40, bytesPerS: 1e6 },
+      { t: 41, bytesPerS: 2e6 },
+    ]);
+    expect(() => flowSeconds(JSON.stringify({ intervals: [], error: 'refused' }), 0)).toThrow('refused');
+  });
+  test('passes when the flow keeps its rate', () => {
+    const r = compareYielding(all({}));
+    expect([r.stop, r.verdicts]).toEqual([false, { stays: 'pass', gives: 'pass', acks: 'pass' }]);
+  });
+  test('stops when a peer moves while the flow runs, but not after it', () => {
+    expect(compareYielding(all({ moved: 30 })).verdicts.stays).toBe('stop');
+    expect(compareYielding(all({ moved: 70 })).verdicts.stays).toBe('pass');
+  });
+  test('a fair half is a trade-off for the user, less than that a stop', () => {
+    const fair = compareYielding(all({ y2: [58, 58] }));
+    expect([fair.stop, fair.verdicts.gives]).toEqual([false, 'trade-off']);
+    const less = compareYielding(all({ y2: [40, 76] }));
+    expect([less.stop, less.verdicts.gives]).toEqual([true, 'stop']);
+  });
+  test("fewer acknowledgements are a separate decision, and don't stop the move", () => {
+    const r = compareYielding(all({ ack4: 70 }));
+    expect([r.stop, r.verdicts.acks]).toEqual([false, 'stop']);
+  });
+  test('a run without its move, or a missing run, decides nothing', () => {
+    expect(compareYielding(all({ y2Moved: 45 })).verdicts.gives).toBe('no answer');
+    expect(compareYielding([]).verdicts).toEqual({ stays: 'no answer', gives: 'no answer', acks: 'no answer' });
+  });
+});
+
+describe('uTP acknowledgements', () => {
+  const cells = suiteCells('utp-cpu');
+  test('each seeder gets every rate over uTP, and TCP', () => {
+    for (const seeder of ['qbittorrent', 'transmission']) {
+      const of = cells.filter(c => c.peers[0]!.client === seeder);
+      expect(of.map(c => [c.cfg.transport, c.cfg.utpAckEvery])).toEqual([['utp', 1], ['utp', 2], ['utp', 4], ['tcp', undefined]]);
+      const same = (c: (typeof cells)[number]) => ({ ...c, id: '', cfg: { ...c.cfg, transport: '', utpAckEvery: undefined } });
+      for (const c of of) expect(same(c)).toEqual(same(of[0]!));
+    }
+  });
+  test('the rate goes to apitorrent, and only in these cells', async () => {
+    const cmd = async (c: (typeof cells)[number]) => (await CLIENTS.apitorrent.prepare('', c.cfg, 'x')).cmd!.join(' ');
+    expect(await cmd(cells[2]!)).toContain('--utp-ack-every 4');
+    expect(cells[2]!.id).toContain('/ack-4/');
+    expect(await cmd(cells[3]!)).not.toContain('--utp-ack-every');
+    for (const suite of ['night1', 'night2', 'night3', 'night4', 'to-tcp-1']) {
+      for (const c of suiteCells(suite)) expect([c.cfg.utpAckEvery, c.id.includes('/ack-')]).toEqual([undefined, false]);
+    }
   });
 });
 
