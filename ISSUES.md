@@ -218,3 +218,7 @@ the quick way to work on it.
 ## The Windows Rust job in CI is getting close to its time limit
 
 Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-latest)" took 36 to 46 minutes, and it is stopped at 60 (`timeout-minutes` in `.github/workflows/ci.yml`, which says a limit should be a few times what the job normally takes). In mid-November it took about 12. Most of the time is the `cargo test --locked` step: 35 of 46 minutes in [CI run 51897471998](https://github.com/cinderblock/apitorrent/actions/runs/51897471998), at `4895d571`. On Linux and macOS the whole job took 23 to 25 minutes in that run. To reproduce: compare the step times of recent CI runs. Why it matters: a slow runner or a few more tests, and CI fails on a change that has nothing wrong with it.
+
+## A cross-seeding test can find no match on a busy machine
+
+Found 2026-12-26 in a full `cargo test --locked` on a busy Linux build host, at `a9b067a5`. `one_that_only_seemed_whole_is_never_started` failed once, at `state.matches[0]` (`crates/apitorrent-core/tests/cross_seed.rs:486`): the search was over, and the list of matches was empty. To reproduce: run that test in a loop while the machine compiles something. Why it matters: a red run that says nothing about the change under test, or a search that misses a match that is there.
