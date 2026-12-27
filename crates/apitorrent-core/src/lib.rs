@@ -27,10 +27,12 @@ mod export;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
+pub mod following;
 mod from_url;
 mod i2p;
 mod identity_removed;
 pub mod import;
+pub mod in_use;
 pub mod inside;
 mod jobs;
 mod journal;
@@ -617,6 +619,8 @@ struct Inner {
     countries: countries::CountriesState,
     /// How the watch folders are doing (see `watch_folders`).
     watch: crate::watch_folders::WatchState,
+    /// The clients whose new torrents are imported (see `following`).
+    following: following::Following,
     /// The alternative speed limits' switch (see `speeds`).
     alt_speeds: speeds::AltSpeedsState,
     /// The programs run when torrents are added or finish (see `programs`), once set.
@@ -631,6 +635,9 @@ struct Inner {
     media: media::MediaState,
     /// See `inside`.
     insides: inside::Insides,
+    /// See `in_use`.
+    in_use: in_use::InUse,
+    local_key: in_use::LocalKey,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
@@ -786,6 +793,7 @@ impl Core {
                 blocklist: blocklist::BlocklistState::default(),
                 countries: countries::CountriesState::default(),
                 watch: crate::watch_folders::WatchState::default(),
+                following: following::Following::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
@@ -793,6 +801,8 @@ impl Core {
                 unpacks: unpack::Unpacks::default(),
                 media: media::MediaState::default(),
                 insides: inside::Insides::default(),
+                in_use: in_use::InUse::default(),
+                local_key: in_use::LocalKey::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
                 downloads: downloads::Downloads::default(),
@@ -834,12 +844,14 @@ impl Core {
         tokio::spawn(core.clone().mover());
         tokio::spawn(core.clone().blocklist_loop());
         tokio::spawn(core.clone().watch_loop());
+        tokio::spawn(core.clone().follow_loop());
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
         tokio::spawn(core.clone().unpack_loop());
         tokio::spawn(core.clone().cross_seed_loop());
         tokio::spawn(core.clone().backup_loop());
         tokio::spawn(core.clone().media_cache_loop());
+        tokio::spawn(core.clone().covers_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
         Ok(core)
@@ -2133,14 +2145,7 @@ impl Core {
         let present: HashSet<String> = if req.new_space {
             HashSet::new()
         } else {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let pending = self.inner.pending.read().expect("pending lock poisoned");
-            torrents
-                .keys()
-                .chain(pending.keys())
-                .filter(|k| k.space == space)
-                .map(|k| k.id.clone())
-                .collect()
+            self.present(space)
         };
         let roots: &[String] = if req.new_space || elsewhere {
             &[]
@@ -2350,6 +2355,36 @@ impl Core {
         req: apitorrent_types::ImportRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
+        let pick = req.options.settings;
+        if pick.any() {
+            progress.phase(text!("Reading {client}'s state", client), 0);
+            let origin = ImportOrigin::here(client, req.config_dir.clone());
+            let state = load_client(origin).await?;
+            self.take_client_settings(space, &state, pick).await?;
+        }
+        self.import_torrents(space, client, req, progress).await
+    }
+
+    /// The ids of the space's torrents, magnet links still without metadata too.
+    fn present(&self, space: SpaceId) -> HashSet<String> {
+        let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+        let pending = self.inner.pending.read().expect("pending lock poisoned");
+        torrents
+            .keys()
+            .chain(pending.keys())
+            .filter(|k| k.space == space)
+            .map(|k| k.id.clone())
+            .collect()
+    }
+
+    /// An import, without taking the client's own settings.
+    async fn import_torrents(
+        &self,
+        space: SpaceId,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
+        progress: &Progress,
+    ) -> Result<apitorrent_types::ImportReport, CoreError> {
         use apitorrent_types::{ImportReport, ImportSkip};
         /// Torrents written to the database per transaction: few commits, and the database
         /// isn't held long at a time.
@@ -2359,22 +2394,12 @@ impl Core {
         let origin = ImportOrigin::here(client, req.config_dir.clone());
         let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
-        self.take_client_settings(space, &state, pick).await?;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
             .map(|m| (m.from.clone(), m.to.clone()))
             .collect();
-        let present: HashSet<String> = {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let pending = self.inner.pending.read().expect("pending lock poisoned");
-            torrents
-                .keys()
-                .chain(pending.keys())
-                .filter(|k| k.space == space)
-                .map(|k| k.id.clone())
-                .collect()
-        };
+        let present = self.present(space);
         let download_dir = self.download_dir(space);
         let first_position = self.next_queue_position(space);
         progress.phase(text!("Reading the torrents"), 0);
@@ -6541,8 +6566,7 @@ impl Core {
             .filter(|(k, e)| {
                 let mut seen = e.stats_seen.lock().expect("stats lock poisoned");
                 // Marked before summarizing, so a change after this shows next time.
-                let changed = seen.has_changed().unwrap_or(true);
-                seen.mark_unchanged();
+                let changed = take_change(&mut seen);
                 all || changed
                     || (!marked.is_empty() && marked.contains(*k))
                     || (!reused.is_empty() && reused.contains(&k.id))
@@ -6599,8 +6623,7 @@ impl Core {
             .iter()
             .filter(|(_, e)| {
                 let mut seen = e.saved_seen.lock().expect("stats lock poisoned");
-                let changed = seen.has_changed().unwrap_or(true);
-                seen.mark_unchanged();
+                let changed = take_change(&mut seen);
                 all || changed
             })
             .map(|(k, e)| {
@@ -6863,6 +6886,16 @@ fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether there is something new to see, which then counts as seen. Marked only when there is:
+/// a change right after the look would be marked too, and nobody would hear of it.
+fn take_change<T>(seen: &mut tokio::sync::watch::Receiver<T>) -> bool {
+    let changed = seen.has_changed().unwrap_or(true);
+    if changed {
+        seen.mark_unchanged();
+    }
+    changed
 }
 
 fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentSummary {

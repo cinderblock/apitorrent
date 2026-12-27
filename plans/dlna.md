@@ -24,7 +24,11 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - The listener is its own. It answers only the descriptions, the services, events, and the media.
 
 ### Network
-- One interface, chosen by the user; there is no "any". IPv4 only: DLNA is, and so are TVs.
+- The interfaces the user chooses; there is no "any". IPv4 only: DLNA is, and so are TVs.
+- Several of them since 2026-12-25 (asked for by the user), each with its
+  own listener. `/api/v1` is stable, so `interface` stayed and `moreInterfaces` came beside it. In
+  `TvStatus`, the old fields are those of the first network and `networks` has all.
+- All networks see the same media. Sharing different things with each wasn't asked for.
 - Requests and searches from outside the interface's own networks get nothing. The `Host` must be
   the address listened on.
 - Event callbacks go only to the address that subscribed (CallStranger, CVE-2020-12695).
@@ -39,8 +43,41 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - TLS as in the desktop app: the system's CAs, or the server's key after comparing its pairing code.
 - The first level is drawn without asking anyone. A server that didn't answer is left alone for 30
   seconds, and a folder of it is empty meanwhile.
-- A search from the top looks through this server's media only; inside another server's folder it is
-  passed on.
+- A search from the top looks through this server's media and then the other servers' (2026-12-25;
+  before, only this server's). Players search from the top, so at home it found nothing.
+
+### Movies and shows (asked for by the user, 2026-12-25)
+- "Alternate view": `Movies` and `Shows` (show, season, episode) come first at the top, one pair for
+  each space, and the shares' folders stay as they are. No setting.
+- The server that has the torrents sorts them. One that shows another's media passes the folders on,
+  so it needs no update for them; it does for the search from the top.
+- Sorted by names only. Covers are the one thing that is looked up on the internet, if turned on.
+- Whatever is no episode is in `Movies`. Two versions of one film get the rest of their names in
+  brackets. Shows with one name and different years are kept apart.
+- Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
+- In a share's folder, torrents with one file and with several are sorted together, and names are
+  shown with spaces for dots.
+
+- A file in a shared folder that belongs to a torrent, of any space, is left to that torrent: it knows
+  whether it is finished, and whether its space shares it. So nothing is there twice, and sharing a
+  folder can't show another space's downloads.
+- Which files on disk belong together is guessed from the folders' names (`media::folders::releases`):
+  `Films/` holds several releases, `Film.2020.1080p/` is one, and `Season 1`, `CD2`, or `Subs` make the
+  folder around them one.
+
+### Covers (asked for by the user, 2026-12-25: "bring in everything… my tv isn't the only client")
+- For films, shows, seasons, and episodes, and for every player: DLNA (`albumArtURI` in two sizes, and a
+  thumbnail resource), and `GET /media/shared/{id}/cover`. Not tried on one TV first.
+- From TMDB, off by default, with the owner's own token. No key of ours is in the program: it would be
+  everyone's, and TMDB's terms are for whoever holds it.
+- The server that has the files looks them up. The one at home passes the pictures on, so it needs no
+  token, and the same goes for its own copies.
+- Pictures next to files are always shown, and win over TMDB's posters, but not over an episode's own
+  picture: `folder.jpg` in a season folder isn't of the episode.
+- Names that look like somebody's own videos (no year, no words of a release) are never sent.
+- No cover rather than a wrong one. TMDB's year filter counts every release of a film, not only the
+  first, and `vote_count` tells the film that is meant from one nobody knows with the same name.
+- TMDB's logo and its sentence are beside the setting, as its terms ask.
 
 ## Parts
 
@@ -66,11 +103,42 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   for the list of torrents. Once revoked, the first server says the token isn't accepted.
 - [x] Clippy for Windows; full CI on the branch, with `tests/tv.rs` on Linux, macOS, and Windows
 - [x] Settings → Media, a section of its own (the user said yes, 2026-12-23)
-- [ ] A real TV: only the user can try
+- [x] A real TV: works (the user, 2026-12-25)
+- [x] Movies and shows, tolerant search, and search over all servers (2026-12-25). Tried on the names
+  of a real library of 660 torrents: built in 0.24 s, and a search takes 0.04 s, both in a debug build
+- [x] A single other server's folders are at the top, without a folder named after it (the user,
+  2026-12-25: "I don't like the seed box folder"). The server at home needs an update for it
+- [x] Shared folders (the user, 2026-12-25: "you can share it all"), for films on the server that belong
+  to no torrent. Read-only, no links followed, one list for each space
+- [x] Shared folders on the user's own server (2026-12-25), for the finished downloads only. Over DLNA,
+  films went from 378 to 734 and shows from 82 to 151; nothing went missing, and nothing of the other
+  space is there. A folder opens in about 0.16 s the first time and at once after that
+- [x] Covers (2026-12-25). On the names of the same library, TMDB was asked for 804 titles in about half a
+  minute; 710 of 755 films and 149 of 151 shows have a cover, and every match that looked odd was checked
+- [ ] Covers on the user's own TV, once both servers have them
+- [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
+- [x] The same file listed once, with other qualities still there to choose, and the folders Recently
+  Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
 
-Not tested: a search from a real player, and multicast on Windows and macOS with a real player.
+Not tested: multicast on Windows and macOS with a real player.
+
+## Open questions
+
+- Sorting for players that ask for it? Lists always go out from A to Z now, and players may sort them
+  again. Recommended: wait and see whether Recently Added and Movies by Year are enough.
+- Correcting a wrong cover by hand? There is no way yet, except a `poster.jpg` next to the file.
+  Recommended: wait until it is needed.
+- Descriptions and ratings from TMDB, for players that show them? Not asked for. Recommended: later.
 
 ## Findings
+
+- What the TV doesn't list can be on the same disk all the same (2026-12-25): torrents that only
+  Deluge has, and files whose torrents are gone from both. Compare with the disk, not only with
+  apitorrent's list.
+- "Some files don't show up" (the user, 2026-12-25): every finished file was listed. Missing were only
+  torrents that are stopped with nothing downloaded. But folders came before files, and `A.B` was
+  sorted far from `A - B`, so parts of one show were hundreds of entries apart.
+- The streams of a show on Blu-ray have numbers for names, so its season folder lists numbers.
 
 - quick-xml 0.42 hands out `&str`; `decode`/`to_vec` of older versions are gone.
 - `url::form_urlencoded::Serializer` isn't `Send`. Kept across an `await`, it makes axum say only
@@ -81,6 +149,11 @@ Not tested: a search from a real player, and multicast on Windows and macOS with
 - Without a default route the server doesn't start (local peer discovery); see `ISSUES.md`.
 - Files inside archives aren't shared yet; the README says so.
 - The other servers and their tokens aren't in backups.
+
+- One connection between the two servers is too slow for the largest films (2026-12-25, about 160 ms apart).
+  A 43 GB film came in at 23 to 92 Mbit/s, with 364,140 segments sent again in 18 minutes. Test
+  connections: one got 60 to 143 Mbit/s, eight together 556 to 810. Through a relay near home, one got 46
+  to 149: the long leg stays the same. Before measuring, check that nobody is playing something.
 
 ## Things not to do
 

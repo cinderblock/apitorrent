@@ -31,9 +31,13 @@ const MAX_ADDRESSES: usize = 16;
 const STUN_RETRY: Duration = Duration::from_millis(500);
 const STUN_TRIES: u32 = 6;
 
-/// How long the connections may take to say goodbye when the port closes. More than each of them
-/// takes at most.
-const GOODBYE: Duration = Duration::from_millis(600);
+/// How long a connection that is still being made may take until the other side can be told that
+/// it won't be.
+const GOODBYE: Duration = Duration::from_millis(400);
+
+/// How much longer the port waits for its connections' goodbyes when it closes: each is sent a few
+/// times.
+const GOODBYES_SENT: Duration = Duration::from_millis(200);
 
 /// A send under way.
 pub type Sending<'a> = Pin<Box<dyn Future<Output = io::Result<()>> + Send + 'a>>;
@@ -134,6 +138,7 @@ struct Inner {
     allowed: Allowed,
     table: Mutex<Table>,
     leaving: watch::Sender<bool>,
+    goodbye: Duration,
 }
 
 /// The WebRTC connections of one UDP port. Clones are the same hub.
@@ -158,12 +163,24 @@ impl Hub {
         port: Arc<dyn Port>,
         allowed: impl Fn(IpAddr) -> bool + Send + Sync + 'static,
     ) -> Self {
+        Self::with_goodbye(port, allowed, GOODBYE)
+    }
+
+    /// [`new`](Self::new), where a connection that is still being made may take `goodbye` until the
+    /// other side can be told that it won't be. By default that is short, so that closing the port
+    /// is quick, and a slow machine may not make it.
+    pub fn with_goodbye(
+        port: Arc<dyn Port>,
+        allowed: impl Fn(IpAddr) -> bool + Send + Sync + 'static,
+        goodbye: Duration,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 port,
                 allowed: Box::new(allowed),
                 table: Mutex::default(),
                 leaving: watch::Sender::new(false),
+                goodbye,
             }),
         }
     }
@@ -177,6 +194,10 @@ impl Hub {
 
     pub(crate) fn allows(&self, ip: IpAddr) -> bool {
         (self.inner.allowed)(ip.to_canonical())
+    }
+
+    pub(crate) fn goodbye(&self) -> Duration {
+        self.inner.goodbye
     }
 
     pub(crate) fn carries(&self, v6: bool) -> bool {
@@ -212,7 +233,7 @@ impl Hub {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let _ = tokio::time::timeout(GOODBYE, all_gone).await;
+        let _ = tokio::time::timeout(self.goodbye() + GOODBYES_SENT, all_gone).await;
         self.close();
     }
 

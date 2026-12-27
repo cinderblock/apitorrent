@@ -4,5 +4,9 @@
   "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "API 令牌（Zone > DNS > Edit 和 Zone > Zone > Read，仅限此区域）",
   "Zone ID (leave empty to find the zone from the name)": "区域 ID（留空则根据域名查找区域）",
   "TTL of the records, in seconds": "记录的 TTL（秒）",
-  "API address (change it only to test against a mock)": "API 地址（仅在使用模拟服务测试时更改）"
+  "API address (change it only to test against a mock)": "API 地址（仅在使用模拟服务测试时更改）",
+  "no API token is set in the plugin's settings": "插件设置中没有填写 API 令牌",
+  "Cloudflare answered {request} with HTTP {status} and no JSON": "Cloudflare 对 {request} 返回了 HTTP {status}，且没有 JSON",
+  "Cloudflare refused {request}": "Cloudflare 拒绝了 {request}",
+  "no Cloudflare zone this token can see holds {domain}; set the zone ID, or give the token Zone > Zone > Read": "此令牌可见的 Cloudflare 区域都不包含 {domain}；请填写区域 ID，或授予令牌 Zone > Zone > Read 权限"
 }

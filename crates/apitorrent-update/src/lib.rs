@@ -7,6 +7,9 @@
 //! - [`install`]: download, verify and swap the binary.
 //! - [`restart`]: start the new binary once the daemon has shut down.
 //!
+//! An installed update starts at a quiet moment ([`Updater::restart_when`]): the caller says when
+//! that is. An admin can ask for it now, and an urgent release doesn't wait.
+//!
 //! An install needs, in order: a valid signature over the manifest by the compiled-in key,
 //! a manifest version newer than the running one (no downgrades), an entry for this
 //! build's target, and a download whose size and SHA-256 match. There is no way to skip
@@ -23,7 +26,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use apitorrent_types::update::{UpdatePhase, UpdateRelease, UpdateSettings, UpdateStatus};
+use apitorrent_types::update::{
+    UpdatePhase, UpdateRelease, UpdateSettings, UpdateStatus, UpdateWaiting,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
@@ -39,6 +44,8 @@ pub const TARGET: &str = env!("APITORRENT_UPDATE_TARGET");
 const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The first check after start waits this long, so a crash loop doesn't hammer GitHub.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
+/// Before a restart, for the API's answer to reach the admin who asked.
+const ANSWER: Duration = Duration::from_millis(500);
 
 #[derive(Debug, thiserror::Error)]
 #[error("{}", self.text())]
@@ -53,6 +60,7 @@ pub enum UpdateError {
     Mismatch(Text),
     Io(Text),
     Busy,
+    NothingWaiting,
 }
 
 impl UpdateError {
@@ -73,6 +81,7 @@ impl UpdateError {
             Self::Mismatch(why) => text!("the download doesn't match the signed manifest"; why),
             Self::Io(why) => why.clone(),
             Self::Busy => text!("an update is already being checked or installed"),
+            Self::NothingWaiting => text!("no installed update is waiting for a restart"),
         }
     }
 }
@@ -93,6 +102,7 @@ impl UpdateError {
             Self::Mismatch(_) => "update_mismatch",
             Self::Io(_) => "update_io",
             Self::Busy => "update_busy",
+            Self::NothingWaiting => "no_update_waiting",
         }
     }
 }
@@ -152,6 +162,10 @@ struct State {
 pub struct Installed {
     pub from: semver::Version,
     pub to: semver::Version,
+    /// It is an urgent security fix, which doesn't wait for a quiet moment.
+    pub urgent: bool,
+    /// When the first of the updates that haven't started was installed.
+    pub since_ms: i64,
 }
 
 /// Checks for and installs updates. Cheap to clone.
@@ -169,6 +183,10 @@ struct Inner {
     busy: tokio::sync::Mutex<()>,
     /// Set once an install has put a new binary in place.
     installed: watch::Sender<Option<Installed>>,
+    /// An admin doesn't want to wait for a quiet moment.
+    restart_now: watch::Sender<bool>,
+    /// Set once the daemon should end, to start the new binary.
+    restarting: watch::Sender<bool>,
 }
 
 fn now_ms() -> i64 {
@@ -192,6 +210,8 @@ impl Updater {
                 }),
                 busy: tokio::sync::Mutex::new(()),
                 installed: watch::channel(None).0,
+                restart_now: watch::channel(false).0,
+                restarting: watch::channel(false).0,
             }),
         })
     }
@@ -232,6 +252,11 @@ impl Updater {
             checked_ms: s.saved.checked_ms,
             last_error: s.last_error.clone(),
             phase: s.phase,
+            waiting: self.waiting().map(|w| UpdateWaiting {
+                version: w.to.to_string(),
+                since_ms: w.since_ms,
+                in_use: false,
+            }),
             settings: s.saved.settings,
         }
     }
@@ -264,6 +289,26 @@ impl Updater {
         self.lock().phase = phase;
     }
 
+    /// After a check or an install.
+    fn settle_phase(&self) {
+        let phase = if *self.inner.restarting.borrow() {
+            UpdatePhase::Restarting
+        } else if self.inner.installed.borrow().is_some() {
+            UpdatePhase::Waiting
+        } else {
+            UpdatePhase::Idle
+        };
+        self.set_phase(phase);
+    }
+
+    /// The installed update, until the restart into it begins.
+    fn waiting(&self) -> Option<Installed> {
+        let restarting = *self.inner.restarting.borrow();
+        (!restarting)
+            .then(|| self.inner.installed.borrow().clone())
+            .flatten()
+    }
+
     fn record<T>(&self, r: &Result<T, UpdateError>) {
         let mut s = self.lock();
         s.last_error = r.as_ref().err().map(UpdateError::text);
@@ -275,7 +320,7 @@ impl Updater {
         self.set_phase(UpdatePhase::Checking);
         let r = self.check_locked().await;
         self.record(&r);
-        self.set_phase(UpdatePhase::Idle);
+        self.settle_phase();
         r.map(|_| self.status())
     }
 
@@ -304,7 +349,7 @@ impl Updater {
     }
 
     /// Check, then download, verify and swap in the latest release's binary. On success
-    /// the new binary is in place; the caller restarts (see [`Self::installed`]).
+    /// the new binary is in place, and waits for a restart (see [`Self::restart_when`]).
     pub async fn install(&self) -> Result<Installed, UpdateError> {
         if let Some(reason) = self.installs_disabled_reason() {
             return Err(UpdateError::Disabled(reason));
@@ -315,15 +360,12 @@ impl Updater {
         self.record(&r);
         match &r {
             Ok(done) => {
-                self.set_phase(UpdatePhase::Restarting);
                 tracing::info!(from = %done.from, to = %done.to, "update installed");
                 self.inner.installed.send_replace(Some(done.clone()));
             }
-            Err(e) => {
-                self.set_phase(UpdatePhase::Idle);
-                tracing::warn!(error = %e, "update failed");
-            }
+            Err(e) => tracing::warn!(error = %e, "update failed"),
         }
+        self.settle_phase();
         r
     }
 
@@ -349,6 +391,11 @@ impl Updater {
         )?;
         let asset = manifest.asset(&c.target)?;
         let to = manifest.semver()?;
+        let before = self.inner.installed.borrow().clone();
+        if let Some(b) = before.as_ref().filter(|b| b.to >= to) {
+            // It's in place already.
+            return Ok(b.clone());
+        }
         let dir = c
             .exe
             .parent()
@@ -356,16 +403,80 @@ impl Updater {
         install::check_writable(dir)?;
         tracing::info!(version = %to, url = %asset.url, "downloading the update");
         let staged = install::download(source, client, asset, dir).await?;
-        install::swap(staged, &c.exe)?;
+        if before.is_some() {
+            install::swap_waiting(staged, &c.exe)?;
+        } else {
+            install::swap(staged, &c.exe)?;
+        }
         Ok(Installed {
             from: c.current_version.clone(),
             to,
+            urgent: manifest.urgent || before.as_ref().is_some_and(|b| b.urgent),
+            since_ms: before.map_or_else(now_ms, |b| b.since_ms),
         })
     }
 
     /// Resolves to `Some` once an install has put a new binary in place.
     pub fn installed(&self) -> watch::Receiver<Option<Installed>> {
         self.inner.installed.subscribe()
+    }
+
+    /// Don't wait for a quiet moment to start the installed update.
+    pub fn restart_now(&self) -> Result<UpdateStatus, UpdateError> {
+        if self.inner.installed.borrow().is_none() {
+            return Err(UpdateError::NothingWaiting);
+        }
+        self.inner.restart_now.send_replace(true);
+        Ok(self.status())
+    }
+
+    /// Once an update is installed, wait until `quiet` resolves, an admin asks for the restart,
+    /// or the update is urgent. Then [`Self::restarting`] resolves.
+    pub async fn restart_when(&self, quiet: impl Future<Output = ()>) {
+        let mut installed = self.installed();
+        let mut asked = self.inner.restart_now.subscribe();
+        // The senders are in `self`, so none of these can fail.
+        let _ = installed.wait_for(Option::is_some).await;
+        tokio::time::sleep(ANSWER).await;
+        // Neither keeps what it saw: that is a lock, which can't be held across an await.
+        let urgent = async {
+            let _ = installed
+                .wait_for(|i| i.as_ref().is_some_and(|i| i.urgent))
+                .await;
+        };
+        let asked = async {
+            let _ = asked.wait_for(|a| *a).await;
+        };
+        let why = tokio::select! {
+            biased;
+            () = urgent => {
+                "it is an urgent security fix"
+            }
+            () = asked => {
+                tokio::time::sleep(ANSWER).await;
+                "an admin asked for it"
+            }
+            () = quiet => "nobody is watching or downloading",
+        };
+        // Not in the middle of putting a newer one in place.
+        let _busy = self.inner.busy.lock().await;
+        tracing::info!("restarting into the new version: {why}");
+        self.inner.restarting.send_replace(true);
+        self.settle_phase();
+    }
+
+    /// Resolves when the daemon should end, to start the installed update.
+    pub async fn restarting(&self) {
+        let _ = self.inner.restarting.subscribe().wait_for(|r| *r).await;
+    }
+
+    /// The update to start now that the daemon has ended. `None` if it ended for another reason,
+    /// also while an update was waiting: whoever stopped it doesn't want it started again.
+    pub fn to_start(&self) -> Option<Installed> {
+        let restarting = *self.inner.restarting.borrow();
+        restarting
+            .then(|| self.inner.installed.borrow().clone())
+            .flatten()
     }
 
     /// The daily check, and the automatic install when the settings allow it. Runs until
@@ -469,6 +580,7 @@ mod tests {
                 version: v.into(),
                 pub_date: None,
                 notes_url: None,
+                urgent: false,
                 assets: vec![],
             })
             .unwrap()

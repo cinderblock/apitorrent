@@ -1933,6 +1933,22 @@
         ],
         "type": "string"
       },
+      "ChangeMediaServerRequest": {
+        "description": "`PATCH /media/servers/{id}`: change what is known about another server.",
+        "properties": {
+          "otherUrls": {
+            "description": "All other addresses it can be reached at, `https://…`. Its token is sent to them, so they\nhave to be yours, and their certificates are checked as that of its own address is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "otherUrls"
+        ],
+        "type": "object"
+      },
       "ChannelInfo": {
         "properties": {
           "channel": {
@@ -5701,6 +5717,126 @@
         ],
         "type": "object"
       },
+      "FollowRequest": {
+        "description": "`POST /api/v1/import/following`: import the torrents a client on this machine gets from now\non, as they appear there. The same installation again changes the choices, and leaves out\nwhat was left out before too.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind"
+          },
+          "configDir": {
+            "description": "The client's config directory on the machine running apitorrent.",
+            "type": "string"
+          },
+          "leaveOut": {
+            "description": "Torrents the client has now that stay out, by info-hash. Whatever else it has that the\nspace doesn't is imported too.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ImportOptions",
+            "description": "What of each torrent comes over. The client's own settings aren't taken again."
+          },
+          "pathMap": {
+            "description": "As in an import.",
+            "items": {
+              "$ref": "#/components/schemas/PathMapping"
+            },
+            "type": "array"
+          },
+          "takeOver": {
+            "description": "Take each new torrent over: stop it there, then run it here if it ran there. Otherwise\nit waits, paused here, until it is taken over by hand.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client",
+          "configDir"
+        ],
+        "type": "object"
+      },
+      "FollowedClient": {
+        "description": "A client whose new torrents are imported as they appear.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind"
+          },
+          "configDir": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "description": "How many torrents came in this way.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastChecked": {
+            "description": "When its files were last read, in Unix milliseconds; null if not since the server\nstarted.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lastImport": {
+            "description": "When the last one did, in Unix milliseconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why its new torrents can't be read now. It is tried again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "description": "Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "takeOver": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "New torrents that couldn't be imported or taken over yet, and why. They are tried again.",
+            "items": {
+              "$ref": "#/components/schemas/ImportSkip"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "What else couldn't be read at the last look, such as a torrent it was just saving.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "configDir",
+          "takeOver",
+          "since",
+          "imported",
+          "waiting",
+          "warnings"
+        ],
+        "type": "object"
+      },
       "ForceStartRequest": {
         "description": "`PUT /torrents/{id}/force-start`: run the torrent whatever the queue says, starting it\nif it is paused. It still takes one of the queue's slots, and still stops at its seed\nlimits. Kept across restarts, until this turns it off or the torrent is paused.",
         "properties": {
@@ -7855,7 +7991,7 @@
           },
           "maxSize": {
             "default": 53687091200,
-            "description": "The most bytes all copies take. What was played longest ago makes room first.",
+            "description": "The most bytes all copies take, at least 1 GiB. What was played longest ago makes room\nfirst. 0 is no limit: they take what the disk has, and leave `minFreeSpace` free on it,\nor 5 GiB if that is more.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -7910,15 +8046,106 @@
         ],
         "type": "object"
       },
+      "MediaCover": {
+        "description": "The picture of an entry in the shared media: `GET /media/shared/{id}/cover`.",
+        "properties": {
+          "name": {
+            "description": "It names the picture and its format, such as `a1b2.jpg`. Another picture has another name.",
+            "type": "string"
+          },
+          "small": {
+            "description": "There are two sizes: at most 160 pixels wide and high with `size=small`, and at most 1024\nby 768 without it. Otherwise there is one, of any size.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "small"
+        ],
+        "type": "object"
+      },
+      "MediaCoverSettings": {
+        "description": "Covers for the shared films, shows, seasons, and episodes, from The Movie Database (TMDB).\nPictures next to the files, such as `poster.jpg`, are shown without it.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "TMDB is asked for the titles and years in the shared films' names.",
+            "type": "boolean"
+          },
+          "token": {
+            "default": null,
+            "description": "An API read access token of a TMDB account. Write-only: the API never sends it back (see\n`token_set`). A settings update without it keeps the stored one; an empty string removes\nit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokenSet": {
+            "default": false,
+            "description": "Read-only: whether a token is stored. Ignored in updates.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MediaCoverStatus": {
+        "description": "How looking for covers is going.",
+        "properties": {
+          "found": {
+            "description": "How many of them have a cover from TMDB.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "looking": {
+            "description": "Some are being looked for.",
+            "type": "boolean"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why no more can be looked for now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titles": {
+            "description": "How many shared films and shows there are to look for, each counted once.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "titles",
+          "found",
+          "looking"
+        ],
+        "type": "object"
+      },
       "MediaEntry": {
         "description": "A folder of shared media, or a file in one.",
         "properties": {
           "addedAt": {
-            "description": "When its torrent was added.",
+            "description": "When its torrent was added, or the file in a shared folder last changed. In ms since the\nUnix epoch.",
             "format": "int64",
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaCover",
+                "description": "Its cover, or an episode's still; null when it has none."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "ending": {
@@ -7977,6 +8204,56 @@
         ],
         "type": "object"
       },
+      "MediaFolder": {
+        "description": "A folder on this server whose films, music, and pictures are shared, with all that is in it.\nIt is only read. A file in it that belongs to a torrent here is left out: it is shared if its\ntorrent is. Links in it aren't followed.",
+        "properties": {
+          "path": {
+            "description": "Its full path.",
+            "type": "string"
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64",
+            "description": "The space it is shared from: a token for playing media sees what its space shares."
+          }
+        },
+        "required": [
+          "path",
+          "space"
+        ],
+        "type": "object"
+      },
+      "MediaFolderStatus": {
+        "description": "What was found in a shared folder.",
+        "properties": {
+          "files": {
+            "description": "How many films, songs, and pictures are in it, also those of torrents; null while it is\nlooked through for the first time.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "MediaKind": {
         "description": "What an entry in the shared media is.",
         "enum": [
@@ -8013,12 +8290,26 @@
       "MediaServer": {
         "description": "Another apitorrent server whose shared media TVs see here.",
         "properties": {
+          "fastestUrl": {
+            "description": "The address that transfers take now; null while there is only one, or none was measured.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "description": "The name of its folder on TVs.",
             "type": "string"
+          },
+          "otherUrls": {
+            "description": "Other addresses it can be reached at, such as a relay near this server.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pairingCode": {
             "description": "The pairing code of the key it must have; null: its certificate is checked against the\nauthorities this system trusts.",
@@ -8045,7 +8336,8 @@
         "required": [
           "id",
           "name",
-          "url"
+          "url",
+          "otherUrls"
         ],
         "type": "object"
       },
@@ -8061,6 +8353,22 @@
             },
             "description": "Copies of what TVs play from other servers."
           },
+          "covers": {
+            "$ref": "#/components/schemas/MediaCoverSettings",
+            "default": {
+              "enabled": false,
+              "tokenSet": false
+            },
+            "description": "Covers for films and shows."
+          },
+          "folders": {
+            "default": [],
+            "description": "Folders on this server whose media is shared too, for files that belong to no torrent.",
+            "items": {
+              "$ref": "#/components/schemas/MediaFolder"
+            },
+            "type": "array"
+          },
           "shared": {
             "default": [],
             "description": "What TVs see, and what a token for playing media can read. Empty: nothing.",
@@ -8074,6 +8382,7 @@
             "default": {
               "enabled": false,
               "interface": "",
+              "moreInterfaces": [],
               "name": "",
               "port": 8743
             },
@@ -8107,6 +8416,16 @@
           "cache": {
             "$ref": "#/components/schemas/MediaCacheStatus"
           },
+          "covers": {
+            "$ref": "#/components/schemas/MediaCoverStatus"
+          },
+          "folders": {
+            "description": "The shared folders, in the order of the setting.",
+            "items": {
+              "$ref": "#/components/schemas/MediaFolderStatus"
+            },
+            "type": "array"
+          },
           "servers": {
             "items": {
               "$ref": "#/components/schemas/MediaServer"
@@ -8120,7 +8439,9 @@
         "required": [
           "tvs",
           "servers",
-          "cache"
+          "cache",
+          "folders",
+          "covers"
         ],
         "type": "object"
       },
@@ -15836,6 +16157,45 @@
         ],
         "type": "object"
       },
+      "TvNetworkStatus": {
+        "description": "How the media server for TVs is doing on one of its networks.",
+        "properties": {
+          "address": {
+            "description": "The address it is at there, with the port.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interface": {
+            "description": "The interface, as the settings name it.",
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public": {
+            "description": "The address is one on the internet, so what the router lets in could reach it.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TvState"
+          }
+        },
+        "required": [
+          "interface",
+          "state",
+          "public"
+        ],
+        "type": "object"
+      },
       "TvSettings": {
         "description": "The media server for the TVs, consoles, and players on a network (DLNA). They don't sign\nin: whoever is on the network can see and play what is shared.",
         "properties": {
@@ -15848,6 +16208,14 @@
             "default": "",
             "description": "The network interface whose network it is for, such as `eth0`. Only devices on that\nnetwork are answered.",
             "type": "string"
+          },
+          "moreInterfaces": {
+            "default": [],
+            "description": "More network interfaces whose networks it is for too, such as `eth0.20`. The port is the\nsame on each, and only devices on these networks are answered.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "default": "",
@@ -15883,8 +16251,15 @@
               "null"
             ]
           },
+          "networks": {
+            "description": "How it is doing on each network interface it is for, in the order of the settings. Empty\nwhile it is off.",
+            "items": {
+              "$ref": "#/components/schemas/TvNetworkStatus"
+            },
+            "type": "array"
+          },
           "playing": {
-            "description": "How many devices are getting a file right now.",
+            "description": "How many devices are getting a file right now, on all networks.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -15904,18 +16279,20 @@
             "type": "boolean"
           },
           "state": {
-            "$ref": "#/components/schemas/TvState"
+            "$ref": "#/components/schemas/TvState",
+            "description": "This, the address, and the problem are those of the first of `networks`."
           }
         },
         "required": [
           "state",
           "public",
-          "playing"
+          "playing",
+          "networks"
         ],
         "type": "object"
       },
       "UnfinishedFiles": {
-        "description": "What happens to files until they are complete. Both parts apply to torrents added from\nthen on: those already here, and those imported from another client, stay as they are.",
+        "description": "What happens to files until they are complete. Both parts apply to torrents and downloads\nfrom links added from then on: those already here, and those imported from another client,\nstay as they are.",
         "properties": {
           "ending": {
             "default": false,
@@ -16043,11 +16420,25 @@
         ],
         "type": "string"
       },
+      "UpdateFollowRequest": {
+        "description": "`PUT /api/v1/import/following/{id}`.",
+        "properties": {
+          "takeOver": {
+            "description": "For the torrents that come in from now on.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "takeOver"
+        ],
+        "type": "object"
+      },
       "UpdatePhase": {
         "enum": [
           "idle",
           "checking",
           "installing",
+          "waiting",
           "restarting"
         ],
         "type": "string"
@@ -16085,7 +16476,7 @@
       "UpdateSettings": {
         "properties": {
           "autoInstall": {
-            "description": "Install a new release as soon as a check finds it (and restart). Off by default:\nan admin installs from the UI, the API or `apitorrentd update`.",
+            "description": "Install a new release as soon as a check finds it, and restart when nobody is watching\nor downloading a file from the server. Off by default:\nan admin installs from the UI, the API or `apitorrentd update`.",
             "type": "boolean"
           },
           "checkDaily": {
@@ -16188,6 +16579,17 @@
           },
           "settings": {
             "$ref": "#/components/schemas/UpdateSettings"
+          },
+          "waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateWaiting",
+                "description": "The installed update that waits for its restart, if there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16219,6 +16621,30 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "UpdateWaiting": {
+        "description": "An installed update that hasn't started yet.\n\nThe server restarts once nothing was sent to anyone for ten minutes. After a day, the next\nmoment when nothing is being sent will do.",
+        "properties": {
+          "inUse": {
+            "description": "Whether someone is watching or downloading a file now. If not, the ten minutes are\nrunning.",
+            "type": "boolean"
+          },
+          "sinceMs": {
+            "description": "When it was installed. A later one that takes its place doesn't change this.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version that starts then.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "sinceMs",
+          "inUse"
+        ],
         "type": "object"
       },
       "UpdatedVersions": {
@@ -18964,11 +19390,11 @@
     },
     "/downloads/{id}": {
       "delete": {
-        "description": "A file that isn't complete is always deleted.",
+        "description": "Without `deleteFiles` or `trash`, what is there of an unfinished file stays too.",
         "operationId": "removeDownload",
         "parameters": [
           {
-            "description": "Remove the finished file too: to the trash, or for good, as the server's settings say.",
+            "description": "Remove the file too, or what is there of an unfinished one: to the trash, or for good, as\nthe server's settings say.",
             "in": "query",
             "name": "deleteFiles",
             "required": false,
@@ -18977,7 +19403,7 @@
             }
           },
           {
-            "description": "`true` moves the finished file to the trash. `false` with `deleteFiles` deletes it for\ngood.",
+            "description": "`true` moves the file to the trash. `false` with `deleteFiles` deletes it for good.",
             "in": "query",
             "name": "trash",
             "required": false,
@@ -19482,6 +19908,163 @@
         "summary": "The folders on the server, for picking one.",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/import/following": {
+      "get": {
+        "description": "Admins of the space only.",
+        "operationId": "followedClients",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FollowedClient"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The clients whose new torrents are imported as they appear.",
+        "tags": [
+          "Import"
+        ]
+      },
+      "post": {
+        "description": "Its files are read every minute. Admins of the space only.",
+        "operationId": "followClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowedClient"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Import a client's new torrents as they appear.",
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/import/following/{id}": {
+      "delete": {
+        "description": "Admins of the space only. What came in stays.",
+        "operationId": "unfollowClient",
+        "parameters": [
+          {
+            "description": "The move's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Import no more new torrents from a client.",
+        "tags": [
+          "Import"
+        ]
+      },
+      "put": {
+        "description": "Admins of the space only.",
+        "operationId": "updateFollowedClient",
+        "parameters": [
+          {
+            "description": "The move's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFollowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Choose what happens to a client's new torrents.",
+        "tags": [
+          "Import"
         ]
       }
     },
@@ -21128,6 +21711,57 @@
         "tags": [
           "Shared media"
         ]
+      },
+      "patch": {
+        "description": "Large files come the way that is fastest, and everything the way that works. New addresses are\nasked first, with the server's token, so one that doesn't work is refused. Server admins only.",
+        "operationId": "changeMediaServer",
+        "parameters": [
+          {
+            "description": "The server's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMediaServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServer"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Change the other addresses of another server, such as a relay near this one.",
+        "tags": [
+          "Shared media"
+        ]
       }
     },
     "/media/shared": {
@@ -21336,6 +21970,66 @@
           }
         },
         "summary": "A file of the shared media, or a part of it.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/{id}/cover": {
+      "get": {
+        "description": "For tokens for playing media only. The `ETag` is what the entry calls it (`cover.name`).",
+        "operationId": "getSharedMediaCover",
+        "parameters": [
+          {
+            "description": "The larger one when it is left out.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "enum": [
+                "small"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The folder's or file's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The picture."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The cover of a folder or a file of the shared media.",
         "tags": [
           "Shared media"
         ]
@@ -24072,7 +24766,7 @@
     },
     "/system/update/install": {
       "post": {
-        "description": "Server admins only. Its signature is checked first. The server restarts a moment after the\nanswer.",
+        "description": "Server admins only. Its signature is checked first. The server restarts once nobody has\nwatched or downloaded a file from it for ten minutes, which can be a moment after the answer.\nAfter a day, the next moment when nothing is being sent will do, and an urgent security fix\ndoesn't wait at all.",
         "operationId": "installUpdate",
         "responses": {
           "202": {
@@ -24097,6 +24791,38 @@
           }
         },
         "summary": "Install the newest version, and restart.",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/system/update/restart": {
+      "post": {
+        "description": "Server admins only. Whoever is watching or downloading a file is interrupted. It is refused\nwith 409 `no_update_waiting` when no installed update is waiting.",
+        "operationId": "restartForUpdate",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "Started. It goes on in the background."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Restart into the installed update now.",
         "tags": [
           "Updates"
         ]

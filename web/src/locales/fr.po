@@ -132,6 +132,11 @@ msgstr "{0, plural, one {# fichier, {size}} many {# de fichiers, {size}} other {
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# fichier} many {# de fichiers} other {# fichiers}}"
 
+#. placeholder {0}: s.files
+#: src/settings/media.ts
+msgid "{0, plural, one {# film, song, or picture found, including any that belong to torrents} other {# films, songs, and pictures found, including any that belong to torrents}}"
+msgstr "{0, plural, one {# film, morceau ou image trouvé, y compris dans des torrents} many {# films, morceaux et images trouvés, y compris dans des torrents} other {# films, morceaux et images trouvés, y compris dans des torrents}}"
+
 #. placeholder {0}: s.reclaimableFiles
 #: src/components/library.ts
 msgid "{0, plural, one {# identical copy} other {# identical copies}}"
@@ -513,6 +518,10 @@ msgstr "{count, plural, one {# emplacement} many {# d’emplacements} other {# e
 #: src/settings/OtherSections.tsx
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, one {# fois} many {# de fois} other {# fois}}"
+
+#: src/components/FollowedClients.tsx
+msgid "{count, plural, one {# torrent imported.} other {# torrents imported.}}"
+msgstr "{count, plural, one {# torrent importé.} many {# de torrents importés.} other {# torrents importés.}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
@@ -1313,8 +1322,8 @@ msgid "{number} not wanted"
 msgstr "{number} non voulues"
 
 #: src/settings/media.ts
-msgid "{on} was not found, is down, or has no IPv4 address. TVs can find this server again once {on} is up and has an IPv4 address."
-msgstr "{on} est introuvable, inactive ou sans adresse IPv4. Les téléviseurs pourront de nouveau trouver ce serveur quand {on} sera active et aura une adresse IPv4."
+msgid "{on} was not found, is down, or has no IPv4 address. TVs on {on} can find this server once {on} is up and has an IPv4 address."
+msgstr "{on} est introuvable, inactive ou sans adresse IPv4. Les téléviseurs sur {on} pourront trouver ce serveur quand {on} sera active et aura une adresse IPv4."
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
@@ -1555,6 +1564,10 @@ msgstr "{state}. Tous les fichiers correspondent à un motif à ignorer."
 #: src/settings/WatchFoldersCard.tsx
 msgid "{status}, {when}"
 msgstr "{status}, {when}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "{stopped, plural, one {# download paused} other {# downloads paused}}"
+msgstr "{stopped, plural, one {# téléchargement en pause} many {# téléchargements en pause} other {# téléchargements en pause}}"
 
 #: src/settings/ServerSections.tsx
 msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
@@ -2373,6 +2386,7 @@ msgid "Add a copy"
 msgstr "Ajouter une copie"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/MediaCards.tsx
 msgid "Add a folder…"
 msgstr "Ajouter un dossier…"
 
@@ -2407,6 +2421,14 @@ msgstr "Ajouter un tracker"
 #: src/spaces/SpacesPage.tsx
 msgid "Add a user…"
 msgstr "Ajouter un utilisateur…"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address"
+msgstr "Ajouter une adresse"
+
+#: src/settings/MediaCards.tsx
+msgid "Add address for {name}"
+msgstr "Ajouter une adresse pour {name}"
 
 #: src/components/crossSeedModel.ts
 msgid "Add again"
@@ -2921,6 +2943,10 @@ msgstr "Annonce pour {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "Annonce à {trackers}."
 
+#: src/settings/MediaCards.tsx
+msgid "Another address for {name}"
+msgstr "Autre adresse pour {name}"
+
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "une autre release est choisie"
@@ -2932,6 +2958,10 @@ msgstr "Un autre filtre enregistré porte ce nom."
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "Un autre serveur (pour les téléviseurs)"
+
+#: src/settings/MediaCards.tsx
+msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
+msgstr "Un autre moyen d’atteindre le même serveur, par exemple un relais plus proche de chez vous. Les gros fichiers passent par l’adresse la plus rapide. Si l’une ne fonctionne plus, apitorrent passe à une autre. Le jeton d’API du serveur est aussi envoyé à cette adresse : n’ajoutez que des adresses de confiance."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -2965,6 +2995,10 @@ msgstr "n’importe quoi"
 msgid "Anything that was revoked after this backup was made will work again: sessions, API tokens, paired devices, invitations, and links."
 msgstr "Tout ce qui a été révoqué après cette sauvegarde fonctionnera de nouveau : sessions, jetons d’API, appareils appairés, invitations et liens."
 
+#: src/settings/MediaCovers.tsx
+msgid "API Read Access Token"
+msgstr "API Read Access Token"
+
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/serverSwitcherModel.ts
 #: src/settings/MediaCards.tsx
@@ -2987,6 +3021,10 @@ msgstr "apitorrent {latestVersion} est disponible (version actuelle : {currentV
 msgid "apitorrent adds the <0>.torrent</0>, <1>.magnet</1>, and <2>.nzb</2> files put in these folders, each folder with its own options. Invalid files are renamed to end in <3>.failed</3>; other file types are left alone. A <4>.magnet</4> file holds magnet links, one per line."
 msgstr "apitorrent ajoute les fichiers <0>.torrent</0>, <1>.magnet</1> et <2>.nzb</2> placés dans ces dossiers, chaque dossier ayant ses propres options. Les fichiers non valides sont renommés pour se terminer par <3>.failed</3> ; les autres types de fichiers ne sont pas touchés. Un fichier <4>.magnet</4> contient des liens magnet, un par ligne."
 
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent checks {client} every minute and imports new torrents added there, using the choices above. Torrents you leave unticked or later remove here won't be imported. New torrents can take a few minutes to appear. You can stop importing anytime under Settings → Import."
+msgstr "apitorrent vérifie {client} chaque minute et importe les nouveaux torrents qui y sont ajoutés, avec les choix ci-dessus. Les torrents non cochés, ou retirés d’ici plus tard, ne sont pas importés. Les nouveaux torrents peuvent mettre quelques minutes à apparaître. Vous pouvez arrêter l’importation à tout moment dans Paramètres → Importation."
+
 #: src/desktop/DesktopProblem.tsx
 msgid "apitorrent couldn't reach the server."
 msgstr "apitorrent n’a pas pu joindre le serveur."
@@ -3003,6 +3041,10 @@ msgstr "apitorrent n’est pas autorisé à monter des dossiers. Les services sy
 msgid "apitorrent keeps trying. <0>How to set it up</0>"
 msgstr "apitorrent continue d’essayer. <0>Comment le configurer</0>"
 
+#: src/settings/MediaCovers.tsx
+msgid "apitorrent sends the titles, years, and season numbers from the names of your shared films and shows to The Movie Database (TMDB). Media from other servers uses their covers, so turn this on where the files are."
+msgstr "apitorrent envoie à The Movie Database (TMDB) les titres, les années et les numéros de saison tirés des noms de vos films et séries partagés. Les médias d’autres serveurs utilisent les affiches de ces serveurs : activez donc cette option là où se trouvent les fichiers."
+
 #: src/components/OtherMachine.tsx
 msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
 msgstr "apitorrent se connecte à l’autre machine par SSH, avec le compte sous lequel votre client fonctionne. Il ne fait qu’y lire des fichiers, et demande au client d’arrêter chaque torrent quand il est prêt ici."
@@ -3010,6 +3052,10 @@ msgstr "apitorrent se connecte à l’autre machine par SSH, avec le compte sous
 #: src/components/ClientLoginFields.tsx
 msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
 msgstr "apitorrent arrête les torrents dans {name} par son interface ({interface}), qui demande une connexion."
+
+#: src/components/ImportWizard.tsx
+msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
+msgstr "apitorrent importe désormais les nouveaux torrents ajoutés à {name}. Consultez l’état ou arrêtez l’importation dans Paramètres → Importation."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -3026,6 +3072,10 @@ msgstr "S’applique immédiatement. Tant que cette option est désactivée, les
 #: src/settings/ServerSections.tsx
 msgid "Applies once a ratio or a time is set"
 msgstr "S’applique une fois un ratio ou une durée défini"
+
+#: src/settings/ServerSections.tsx
+msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
+msgstr "S’applique aux nouveaux torrents et aux téléchargements issus de liens. Ce qui est déjà ajouté reste tel quel."
 
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
@@ -3505,6 +3555,10 @@ msgstr "Ne peuvent pas être importés"
 msgid "Can't connect"
 msgstr "Connexion impossible"
 
+#: src/settings/media.ts
+msgid "Can't look for covers: {problem}"
+msgstr "Impossible de chercher les affiches : {problem}"
+
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
 msgstr "Impossible de joindre le démon apitorrent."
@@ -3521,6 +3575,7 @@ msgstr "serveur injoignable"
 msgid "Can't read this disk: {error}"
 msgstr "Impossible de lire ce disque : {error}"
 
+#: src/settings/media.ts
 #: src/settings/WatchFoldersCard.tsx
 msgid "Can't read this folder: {problem}"
 msgstr "Impossible de lire ce dossier : {problem}"
@@ -3555,7 +3610,6 @@ msgstr "Impossible d’utiliser I2P : {reason}. apitorrent continuera d’essaye
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
-#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -3574,10 +3628,6 @@ msgstr "Impossible d’utiliser I2P : {reason}. apitorrent continuera d’essaye
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "Annuler"
-
-#: src/desktop/SavesStatus.tsx
-msgid "Cancel {name}"
-msgstr "Annuler {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -3818,6 +3868,10 @@ msgstr "Choisir une interface réseau, un proxy ou les deux pour la connexion au
 msgid "Choose a space"
 msgstr "Choisir un espace"
 
+#: src/settings/media.ts
+msgid "Choose at least one network for your TVs, under Shared media."
+msgstr "Choisissez au moins un réseau pour vos téléviseurs, dans « Médias partagés »."
+
 #: src/components/TorrentTable.tsx
 msgid "Choose columns"
 msgstr "Choisir les colonnes"
@@ -3826,6 +3880,10 @@ msgstr "Choisir les colonnes"
 #: src/components/TorrentTable.tsx
 msgid "Choose columns…"
 msgstr "Choisir les colonnes…"
+
+#: src/settings/MediaCards.tsx
+msgid "Choose each network your TVs are on. Only devices on those networks can connect."
+msgstr "Choisissez chaque réseau où se trouvent vos téléviseurs. Seuls les appareils de ces réseaux peuvent se connecter."
 
 #: src/components/AddTorrent.tsx
 #: src/components/Certificate.tsx
@@ -3843,14 +3901,6 @@ msgstr "Choisissez le dossier où le placer."
 #: src/spaces/SpaceNetworks.tsx
 msgid "Choose the interfaces for this space's torrents here."
 msgstr "Choisissez ici les interfaces des torrents de cet espace."
-
-#: src/settings/media.ts
-msgid "Choose the network your TVs are on, under Shared media."
-msgstr "Choisissez le réseau de vos téléviseurs, dans « Médias partagés »."
-
-#: src/settings/MediaCards.tsx
-msgid "Choose the network your TVs are on. Only devices on that network can connect."
-msgstr "Choisissez le réseau de vos téléviseurs. Seuls les appareils de ce réseau peuvent se connecter."
 
 #: src/components/packModel.ts
 msgid "Choose the pack's tracker first."
@@ -4247,10 +4297,6 @@ msgstr "Copié : {what}"
 msgid "Copies from other servers"
 msgstr "Copies d’autres serveurs"
 
-#: src/settings/MediaCards.tsx
-msgid "Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing."
-msgstr "Les copies restent jusqu’à ce qu’apitorrent ait besoin de la place. Il supprime d’abord celles dont la lecture est la plus ancienne, et jamais une copie en cours de lecture."
-
 #: src/library.ts
 #: src/rules/RulesPage.tsx
 msgid "copy"
@@ -4523,6 +4569,10 @@ msgstr "Impossible d’afficher les pays : {error}"
 msgid "Country"
 msgstr "Pays"
 
+#: src/settings/MediaCovers.tsx
+msgid "Covers"
+msgstr "Affiches"
+
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -4638,6 +4688,10 @@ msgstr "actuel"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "Actuel"
+
+#: src/settings/MediaCards.tsx
+msgid "currently fastest"
+msgstr "la plus rapide actuellement"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
@@ -4757,6 +4811,14 @@ msgstr "Supprimer {name}, avec ses clés d’accès, ses jetons et ses appartena
 #: src/components/SaveFilters.tsx
 msgid "Delete <0>{name}</0>? The torrents stay."
 msgstr "Supprimer <0>{name}</0> ? Les torrents sont conservés."
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file"
+msgstr "Supprimer le fichier"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Delete file: {name}"
+msgstr "Supprimer le fichier : {name}"
 
 #: src/components/ConfirmRemove.tsx
 #: src/settings/TrashCard.tsx
@@ -4985,8 +5047,8 @@ msgid "Distribution"
 msgstr "Distribution"
 
 #: src/settings/MediaCards.tsx
-msgid "DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password."
-msgstr "DLNA ne demande pas de connexion à un compte. Toute personne présente sur le réseau choisi peut voir et lire ce qui est partagé, sans mot de passe."
+msgid "DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password."
+msgstr "DLNA ne demande pas de connexion à un compte. Toute personne présente sur les réseaux choisis peut voir et lire ce qui est partagé, sans mot de passe."
 
 #: src/settings/model.ts
 msgid "dlna upnp av tv tvs television televisions console consoles media server servers share shared sharing films movies videos shows series music audio pictures photos images stream streaming play player playback vlc kodi seedbox seedboxes remote other cache caching copy copies keep offline buffer buffering prefetch"
@@ -5288,6 +5350,18 @@ msgstr "Chacun garde les dates auxquelles il a été ajouté à {client} et y a 
 #: src/rules/ruleForm.ts
 msgid "Each metadata condition needs a field name."
 msgstr "Chaque condition sur les métadonnées doit avoir un nom de champ."
+
+#: src/components/FollowedClients.tsx
+msgid "Each one is added here, paused. Nothing changes in {client} until you take it over."
+msgstr "Chacun est ajouté ici, en pause. Rien ne change dans {client} tant que vous ne l’avez pas pris en charge."
+
+#: src/components/FollowedClients.tsx
+msgid "Each one is stopped in {client}, then started here if it was running there. If {client} requires a login, the torrent waits here, paused, because apitorrent doesn't store logins."
+msgstr "Chacun est arrêté dans {client}, puis démarré ici s’il y était actif. Si {client} demande une connexion, le torrent attend ici, en pause, car apitorrent n’enregistre pas les identifiants."
+
+#: src/components/FollowedClients.tsx
+msgid "Each one waits here, paused, until {client} is closed. Then the ones that were running there start here."
+msgstr "Chacun attend ici, en pause, que {client} soit fermé. Ceux qui y étaient actifs démarrent alors ici."
 
 #: src/spaces/SpacesPage.tsx
 msgid "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
@@ -5807,8 +5881,8 @@ msgid "Filled area"
 msgstr "Zone remplie"
 
 #: src/settings/MediaCards.tsx
-msgid "Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
-msgstr "Films, musique et images de vos torrents, pour les téléviseurs, les consoles et les lecteurs de votre réseau, et pour vos autres serveurs apitorrent."
+msgid "Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers."
+msgstr "Films, musique et images de vos torrents et dossiers, pour les téléviseurs, les consoles et les lecteurs de votre réseau, et pour vos autres serveurs apitorrent."
 
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
@@ -5987,6 +6061,7 @@ msgstr "Dossier sur cet ordinateur"
 
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/FollowedClients.tsx
 #: src/components/LibrarySection.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/components/StorageStatus.tsx
@@ -5997,6 +6072,10 @@ msgstr "chemin du dossier"
 #: src/spaces/form.ts
 msgid "Folder rules are \"label = folder\": {l}"
 msgstr "Les règles de dossiers s’écrivent « étiquette = dossier » : {l}"
+
+#: src/settings/MediaCards.tsx
+msgid "Folder to share"
+msgstr "Dossier à partager"
 
 #: src/components/ServerFolders.tsx
 msgid "Folders and files in {here}"
@@ -6013,6 +6092,10 @@ msgstr "Dossiers dans {here}"
 #: src/settings/ServerSections.tsx
 msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
 msgstr "Dossiers de fichiers hors torrents, comme un dossier multimédia. Les nouveaux torrents réutilisent les fichiers correspondants. apitorrent ne fait que les lire : il ne modifie, ne déplace et ne supprime jamais leurs fichiers."
+
+#: src/settings/MediaCards.tsx
+msgid "Folders shared from {space}"
+msgstr "Dossiers partagés depuis {space}"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
@@ -6070,13 +6153,13 @@ msgstr "Par exemple : 10.2.0.1"
 msgid "For example: tv, anime"
 msgstr "Par exemple : tv, anime"
 
+#: src/settings/MediaCards.tsx
+msgid "For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them."
+msgstr "Pour les films, la musique et les images du serveur qui ne sont dans aucun torrent. Les fichiers de ces dossiers qui appartiennent à un torrent ne sont partagés que si ce torrent l’est. apitorrent ne fait que lire ces dossiers, et n’y modifie ni n’y supprime jamais de fichiers."
+
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "Pour les nouveaux torrents. Ceux déjà ajoutés gardent leurs noms."
-
-#: src/settings/ServerSections.tsx
-msgid "For new torrents. Torrents already added stay as they are."
-msgstr "Pour les nouveaux torrents. Ceux déjà ajoutés restent tels quels."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -6134,6 +6217,10 @@ msgstr "Rediriger les ports avec NAT-PMP"
 msgid "Forward ports with UPnP"
 msgstr "Rediriger les ports avec UPnP"
 
+#: src/settings/media.ts
+msgid "Found covers for {found} of {titles} films and shows."
+msgstr "Affiches trouvées pour {found} films et séries sur {titles}."
+
 #: src/components/OtherMachine.tsx
 msgid "Found on {machine}:"
 msgstr "Trouvé sur {machine} :"
@@ -6157,6 +6244,10 @@ msgstr "l’espace libre"
 #: src/settings/ServerSections.tsx
 msgid "Free space"
 msgstr "Espace libre"
+
+#: src/settings/MediaCovers.tsx
+msgid "Free with a TMDB account. Copy the long token, not the API key, from <0>your TMDB settings</0>."
+msgstr "Gratuit avec un compte TMDB. Copiez le jeton long, et non la clé d’API, depuis <0>vos paramètres TMDB</0>."
 
 #: src/components/library.ts
 msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
@@ -6252,6 +6343,10 @@ msgstr "Obtenir un lien vers son contenu…"
 #: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
 msgstr "Obtenir un lien…"
+
+#: src/settings/MediaCovers.tsx
+msgid "Get covers from TMDB"
+msgstr "Récupérer les affiches sur TMDB"
 
 #: src/components/Jobs.tsx
 msgid "Get the .torrent or magnet link"
@@ -6634,6 +6729,10 @@ msgstr "Les torrents importés restent en pause ici jusqu’à leur arrêt dans 
 #: src/components/ImportWizard.tsx
 msgid "Importing"
 msgstr "Importation"
+
+#: src/components/FollowedClients.tsx
+msgid "Importing new torrents from {name}"
+msgstr "Importation des nouveaux torrents de {name}"
 
 #: src/components/ImportWizardOptions.tsx
 #: src/components/multiDetailModel.ts
@@ -7030,7 +7129,7 @@ msgstr "garder"
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Keep"
@@ -7095,6 +7194,11 @@ msgstr "Garder le dossier"
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr "Espace à garder libre sur chaque disque"
+
+#: src/components/ImportWizard.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Keep importing new torrents"
+msgstr "Continuer à importer les nouveaux torrents"
 
 #: src/components/OtherMachine.tsx
 #: src/components/SaveFilters.tsx
@@ -7322,9 +7426,17 @@ msgstr "Dernière vérification : {lastPassAt}."
 msgid "Last checked <0/>."
 msgstr "Dernière vérification : <0/>."
 
+#: src/components/FollowedClients.tsx
+msgid "Last checked: {date}."
+msgstr "Dernière vérification : {date}."
+
 #: src/components/TlsSection.tsx
 msgid "Last error"
 msgstr "Dernière erreur"
+
+#: src/components/FollowedClients.tsx
+msgid "Last imported: {date}."
+msgstr "Dernière importation : {date}."
 
 #: src/components/reachability.ts
 msgid "last incoming {lastIncoming}"
@@ -7383,7 +7495,7 @@ msgstr "Laisser vide pour utiliser la phrase secrète enregistrée"
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "Laissez vide pour le dossier de l’étiquette, ou le dossier par défaut de l’espace."
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Leave empty to keep it"
 msgstr "Laisser vide pour le garder"
 
@@ -7727,9 +7839,17 @@ msgstr "Examen des torrents…"
 msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
 msgstr "Recherche de changements… {files, plural, one {# fichier} many {# de fichiers} other {# fichiers}} jusqu’ici."
 
+#: src/settings/media.ts
+msgid "Looking for covers… Found {found} of {titles} so far."
+msgstr "Recherche des affiches… {found} sur {titles} trouvées pour l’instant."
+
 #: src/components/library.ts
 msgid "Looking for files…"
 msgstr "Recherche de fichiers…"
+
+#: src/settings/media.ts
+msgid "Looking for films, music, and pictures…"
+msgstr "Recherche de films, de musique et d’images…"
 
 #: src/components/CrossSeedDialog.tsx
 msgid "Looks for the same files on your indexers. A torrent whose files are all here is added, checked, and seeded without downloading anything. The files you have are only linked, never changed."
@@ -8256,7 +8376,6 @@ msgstr "à corriger"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
 #: src/components/NetworkEditor.tsx
-#: src/settings/MediaCards.tsx
 #: src/settings/model.ts
 msgid "Network"
 msgstr "Réseau"
@@ -8274,10 +8393,6 @@ msgstr "Échec de l’accès réseau : {error}"
 msgid "Network interface"
 msgstr "Interface réseau"
 
-#: src/settings/MediaCards.tsx
-msgid "Network interface for TVs"
-msgstr "Interface réseau pour les téléviseurs"
-
 #: src/settings/RestoreBackup.tsx
 msgid "Network interface settings won’t be replaced."
 msgstr "Les paramètres des interfaces réseau ne seront pas remplacés."
@@ -8294,6 +8409,14 @@ msgstr "Interfaces réseau de l’interface web"
 #: src/spaces/SpaceNetworks.tsx
 msgid "Network interfaces of this space's torrents"
 msgstr "Interfaces réseau des torrents de cet espace"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks"
+msgstr "Réseaux"
+
+#: src/settings/MediaCards.tsx
+msgid "Networks for TVs"
+msgstr "Réseaux pour les téléviseurs"
 
 #: src/auth/AccountPage.tsx
 #: src/auth/DevicesSection.tsx
@@ -8392,6 +8515,14 @@ msgstr "Nouvel espace…"
 #: src/settings/ServerSections.tsx
 msgid "New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have."
 msgstr "Les nouveaux torrents utilisent aussi ces trackers, après les leurs. Les torrents privés, jamais. Les torrents existants et importés gardent leurs trackers."
+
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {client}"
+msgstr "Nouveaux torrents de {client}"
+
+#: src/components/FollowedClients.tsx
+msgid "New torrents from {name}"
+msgstr "Nouveaux torrents de {name}"
 
 #: src/components/DetailPane.tsx
 msgid "Newer version"
@@ -8505,6 +8636,14 @@ msgstr "Aucun fichier sans torrent n’a été trouvé."
 msgid "No files."
 msgstr "Aucun fichier."
 
+#: src/settings/media.ts
+msgid "No films or shows to look up yet."
+msgstr "Aucun film ni aucune série à rechercher pour l’instant."
+
+#: src/settings/media.ts
+msgid "No films, music, or pictures found"
+msgstr "Aucun film, musique ou image trouvé"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "No folder chosen yet"
 msgstr "Aucun dossier choisi pour l’instant"
@@ -8575,6 +8714,7 @@ msgstr "aucune limite"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 #: src/desktop/SavesStatus.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr "Aucune limite"
@@ -8719,6 +8859,10 @@ msgstr "Aucun torrent de cet espace n’a de passkey dans ses trackers."
 msgid "No torrent matches."
 msgstr "Aucun torrent ne correspond."
 
+#: src/components/FollowedClients.tsx
+msgid "No torrents imported yet."
+msgstr "Aucun torrent importé pour le moment."
+
 #: src/App.tsx
 msgid "No torrents match this view yet. {loading}"
 msgstr "Aucun torrent ne correspond à cette vue pour l’instant. {loading}"
@@ -8779,6 +8923,10 @@ msgstr "Aucun utilisateur à ajouter"
 msgid "Nobody is banned."
 msgstr "Personne n’est banni."
 
+#: src/components/Updates.tsx
+msgid "Nobody is watching or downloading a file from this server right now. If it stays that way, the server restarts automatically within 10 minutes."
+msgstr "Personne ne regarde ni ne télécharge de fichier de ce serveur en ce moment. Si cela ne change pas, le serveur redémarre automatiquement dans les 10 minutes."
+
 #: src/components/StatusTips.tsx
 msgid "Nodes"
 msgstr "Nœuds"
@@ -8790,7 +8938,7 @@ msgstr "Nœuds"
 #: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "none"
 msgstr "aucun"
@@ -8911,6 +9059,7 @@ msgstr "Non détaillé sur ce système"
 msgid "Not carried"
 msgstr "Non importés"
 
+#: src/components/FollowedClients.tsx
 #: src/components/library.ts
 #: src/components/Updates.tsx
 msgid "Not checked yet."
@@ -8940,6 +9089,10 @@ msgstr "Introuvable"
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not group"
 msgstr "Pas le groupe"
+
+#: src/components/FollowedClients.tsx
+msgid "Not imported or taken over yet. apitorrent keeps trying."
+msgstr "Pas encore importés ou pris en charge. apitorrent continue d’essayer."
 
 #: src/components/ImportWizard.tsx
 msgid "Not in {name}'s list"
@@ -9701,6 +9854,7 @@ msgstr "mettre en pause"
 #: src/components/SeedLimitsFields.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/rules/cleanup.ts
 msgid "Pause"
 msgstr "Pause"
@@ -9708,6 +9862,10 @@ msgstr "Pause"
 #: src/components/torrentMenuModel.tsx
 msgid "Pause ({count})"
 msgstr "Pause ({count})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Pause {name}"
+msgstr "Mettre {name} en pause"
 
 #: src/App.tsx
 msgid "Pause / Resume"
@@ -9750,10 +9908,15 @@ msgstr "en pause"
 #: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 #: src/rules/cleanup.ts
 msgid "Paused"
 msgstr "En pause"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Paused at {progress}"
+msgstr "En pause à {progress}"
 
 #: src/components/StatusTips.tsx
 msgid "Paused while torrents have no network. Resumes when the network is back."
@@ -10075,6 +10238,10 @@ msgstr "Position {number}"
 #: src/components/DownloadDetail.tsx
 msgid "Position {number}, force started: it ignores the queue's limits"
 msgstr "Position {number}, démarrage forcé : il ignore les limites de la file d’attente"
+
+#: src/settings/MediaCovers.tsx
+msgid "Posters for films, shows, and seasons, and pictures for episodes, on TVs and players that support them. apitorrent always uses pictures next to your files, such as poster.jpg and cover.jpg."
+msgstr "Affiches des films, des séries et des saisons, et images des épisodes, sur les téléviseurs et les lecteurs qui les prennent en charge. apitorrent utilise toujours les images placées à côté de vos fichiers, comme poster.jpg et cover.jpg."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Press {saveLabel} to keep it."
@@ -10415,6 +10582,7 @@ msgid "reconnecting…"
 msgstr "reconnexion…"
 
 #: src/App.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Reconnecting…"
@@ -10531,7 +10699,7 @@ msgstr "contrôle à distance"
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Remove"
@@ -10890,6 +11058,10 @@ msgid "Restart"
 msgstr "Redémarrer"
 
 #: src/components/Updates.tsx
+msgid "Restart now"
+msgstr "Redémarrer maintenant"
+
+#: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "Redémarrage…"
 
@@ -10928,6 +11100,7 @@ msgstr "Leur restauration demande la phrase secrète. Si vous la perdez, personn
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Resume"
 msgstr "Reprendre"
 
@@ -10942,6 +11115,10 @@ msgstr "Reprendre ({selectionWaiting})"
 #: src/components/TorrentWindow.tsx
 msgid "Resume (pauses it in {client} first)"
 msgstr "Reprendre (le met d’abord en pause dans {client})"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Resume {name}"
+msgstr "Reprendre {name}"
 
 #: src/App.tsx
 msgid "Resume all ({count})"
@@ -11304,7 +11481,7 @@ msgstr "Enregistrez d’abord vos modifications, pour que la sauvegarde utilise 
 msgid "Save your changes?"
 msgstr "Enregistrer vos modifications ?"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "saved"
 msgstr "enregistré"
 
@@ -11780,10 +11957,6 @@ msgstr "Définir le mot de passe"
 msgid "set the label {label}"
 msgstr "définir l’étiquette {label}"
 
-#: src/settings/media.ts
-msgid "Set the size limit for copies from other servers to at least 1 GiB."
-msgstr "Fixez la limite de taille des copies d’autres serveurs à au moins 1 Gio."
-
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
@@ -11859,6 +12032,10 @@ msgstr "Partagé par tous les espaces ; un admin du serveur le gère."
 #: src/settings/ServerSections.tsx
 msgid "Shared by the group's torrents"
 msgstr "Communes à tous les torrents du groupe"
+
+#: src/settings/MediaCards.tsx
+msgid "Shared folders"
+msgstr "Dossiers partagés"
 
 #: src/settings/MediaCards.tsx
 msgid "Shared from {space}"
@@ -12211,6 +12388,10 @@ msgstr "Certains routeurs en supportent mal beaucoup à la fois"
 msgid "Someone invited you."
 msgstr "Quelqu’un vous a invité."
 
+#: src/components/Updates.tsx
+msgid "Someone is watching or downloading a file from this server. The server restarts automatically once nobody has watched or downloaded a file from it for 10 minutes. After 24 hours of waiting, it restarts as soon as no files are being sent. Restarting now interrupts anyone who is watching or downloading."
+msgstr "Quelqu’un regarde ou télécharge un fichier de ce serveur. Le serveur redémarre automatiquement dès que personne n’a regardé ni téléchargé de fichier pendant 10 minutes. Après 24 heures d’attente, il redémarre dès qu’aucun fichier n’est en cours d’envoi. Redémarrer maintenant interrompt toute lecture et tout téléchargement en cours."
+
 #: src/users/Invitations.tsx
 msgid "Someone who already has an account can open it signed in and join with that account."
 msgstr "Une personne qui a déjà un compte peut l’ouvrir en étant connectée et rejoindre avec ce compte."
@@ -12498,6 +12679,10 @@ msgstr "Ne plus exclure « {value} »"
 msgid "Stop for now"
 msgstr "Arrêter pour l’instant"
 
+#: src/components/FollowedClients.tsx
+msgid "Stop importing new torrents"
+msgstr "Ne plus importer les nouveaux torrents"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Stop publishing"
 msgstr "Arrêter la publication"
@@ -12554,7 +12739,7 @@ msgstr "Racines de stockage : dossiers où il peut enregistrer, un par ligne (a
 msgid "store its own data"
 msgstr "stocker ses propres données"
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "Stored, never shown ({state})"
 msgstr "Stocké, jamais affiché ({state})"
 
@@ -12723,6 +12908,10 @@ msgstr "Retirer {name} de la liste"
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr "Tous les prendre en charge ({total})"
+
+#: src/components/FollowedClients.tsx
+msgid "Take over automatically"
+msgstr "Prendre en charge automatiquement"
 
 #: src/rules/cleanup.ts
 msgid "take the label off"
@@ -13174,6 +13363,10 @@ msgstr "La demande a expiré. Réessayez."
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "La demande a été refusée sur le serveur."
+
+#: src/components/Updates.tsx
+msgid "The restart waits until nobody is watching or downloading a file from this server. Torrents don't delay it, and urgent security fixes don't wait."
+msgstr "Le redémarrage attend que personne ne regarde ni ne télécharge de fichier de ce serveur. Les torrents ne le retardent pas, et les correctifs de sécurité urgents n’attendent pas."
 
 #: src/settings/RestoreBackup.tsx
 msgid "The restore didn't finish"
@@ -13864,6 +14057,10 @@ msgstr "Torrents"
 msgid "torrents {size}"
 msgstr "torrents {size}"
 
+#: src/components/ImportWizardOptions.tsx
+msgid "Torrents added to {client} later won't be imported."
+msgstr "Les torrents ajoutés plus tard à {client} ne seront pas importés."
+
 #: src/components/ImportWizard.tsx
 msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr "Les torrents déjà importés sont conservés. Vous pouvez réessayer sans risque : tout ce qui est déjà ici reste tel quel."
@@ -14184,17 +14381,17 @@ msgstr "Désactivé dans les paramètres ci-dessous."
 msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
 msgstr "Désactivée tant que le proxy forcé est actif. Revient au redémarrage une fois le proxy forcé désactivé."
 
-#: src/settings/media.ts
-msgid "TVs can find this server now. Its address is {address}."
-msgstr "Les téléviseurs peuvent maintenant trouver ce serveur. Son adresse est {address}."
-
-#: src/settings/media.ts
-msgid "TVs can't find this server: {why}. apitorrent keeps trying."
-msgstr "Les téléviseurs ne peuvent pas trouver ce serveur : {why}. apitorrent continue d’essayer."
-
 #: src/settings/MediaCards.tsx
 msgid "TVs don't see these servers yet: \"Media server for TVs (DLNA)\" above is off."
 msgstr "Les téléviseurs ne voient pas encore ces serveurs : « Serveur multimédia pour téléviseurs (DLNA) », plus haut, est désactivé."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can find this server at {address}."
+msgstr "Les téléviseurs sur {on} peuvent trouver ce serveur à l’adresse {address}."
+
+#: src/settings/media.ts
+msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
+msgstr "Les téléviseurs sur {on} ne peuvent pas trouver ce serveur : {why}. apitorrent continue d’essayer."
 
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
@@ -14408,6 +14605,14 @@ msgid "Update checks"
 msgstr "Recherche de mises à jour"
 
 #: src/components/Updates.tsx
+msgid "Update ready, restarting soon"
+msgstr "Mise à jour prête, redémarrage imminent"
+
+#: src/components/Updates.tsx
+msgid "Update ready, waiting for playback to finish"
+msgstr "Mise à jour prête, en attente de la fin de la lecture"
+
+#: src/components/Updates.tsx
 msgid "Update to {version}"
 msgstr "Passer à {version}"
 
@@ -14532,6 +14737,10 @@ msgstr "Utiliser un proxy pour cette connexion"
 #: src/settings/ServerSections.tsx
 msgid "Use a separate queue"
 msgstr "Utiliser une file d’attente séparée"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Use a temporary name until complete"
+msgstr "Utiliser un nom temporaire jusqu’à la fin du téléchargement"
 
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file, a magnet link, or a link to any file."
@@ -14728,6 +14937,10 @@ msgstr "Observateur (lecture seule)"
 msgctxt "color"
 msgid "Violet"
 msgstr "Violet"
+
+#: src/components/FollowedClients.tsx
+msgid "Wait here, paused"
+msgstr "Attendre ici, en pause"
 
 #: src/components/reachability.ts
 msgid "waiting"
@@ -15031,6 +15244,10 @@ msgstr "Une fois terminé, dans {to}"
 msgid "When it was installed and updated"
 msgstr "Dates d’installation et de mise à jour"
 
+#: src/desktop/SavesStatus.tsx
+msgid "When off, you can open a video while it downloads. Playback may stop or glitch if it reaches a part that hasn't downloaded yet."
+msgstr "Si cette option est désactivée, vous pouvez ouvrir une vidéo pendant son téléchargement. La lecture peut s’arrêter ou se dégrader si elle atteint une partie qui n’est pas encore téléchargée."
+
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "Une fois activées : téléchargement {downloadRate}, envoi {uploadRate}, pour tout le serveur."
@@ -15038,6 +15255,10 @@ msgstr "Une fois activées : téléchargement {downloadRate}, envoi {uploadRate
 #: src/settings/CrossSeedCard.tsx
 msgid "When some of a match's files are missing"
 msgstr "Quand il manque des fichiers à une correspondance"
+
+#: src/settings/MediaCards.tsx
+msgid "When space is needed, apitorrent deletes the copies played longest ago first, and never one that is playing. Leave blank to use the whole disk, keeping at least 5 GiB free (or “Keep free on each disk” in Settings → Files, if higher)."
+msgstr "Quand il faut de la place, apitorrent supprime d’abord les copies dont la lecture est la plus ancienne, et jamais une copie en cours de lecture. Laissez vide pour utiliser tout le disque, en gardant au moins 5 Gio libres (ou la valeur de « Espace à garder libre sur chaque disque » dans Paramètres → Fichiers, si elle est plus élevée)."
 
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"
@@ -15208,12 +15429,12 @@ msgstr "sera effacé"
 msgid "Will be deleted for good after {expiresAt}."
 msgstr "Suppression définitive après le {expiresAt}."
 
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be removed"
 msgstr "sera retiré"
 
 #: src/plugins/SchemaForm.tsx
-#: src/settings/ProxyPassword.tsx
+#: src/settings/SecretRow.tsx
 msgid "will be replaced"
 msgstr "sera remplacé"
 

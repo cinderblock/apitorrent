@@ -26,6 +26,7 @@ pub mod downloads;
 pub mod files;
 pub mod filters;
 pub mod folders;
+pub mod following;
 pub mod i2p;
 pub mod leftovers;
 pub mod library;
@@ -945,6 +946,8 @@ impl Settings {
         }
         let passphrase = self.backup.passphrase.take();
         self.backup.passphrase_set = passphrase.is_some_and(|p| !p.is_empty());
+        let token = self.media.covers.token.take();
+        self.media.covers.token_set = token.is_some_and(|t| !t.is_empty());
         self
     }
 

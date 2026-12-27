@@ -7,6 +7,7 @@ const release: Release = {
   tag: "v1.2.3",
   repoUrl: "https://github.com/cinderblock/apitorrent",
   pubDate: "2026-11-09T20:54:00Z",
+  urgent: false,
 };
 
 describe("release manifests", () => {
@@ -43,6 +44,11 @@ describe("release manifests", () => {
         size: 3,
       },
     ]);
+  });
+
+  test("only an urgent fix says so", () => {
+    expect(daemonManifest(release, [])).not.toHaveProperty("urgent");
+    expect(daemonManifest({ ...release, urgent: true }, []).urgent).toBe(true);
   });
 
   test("latest.json lists signed installers by platform", () => {

@@ -22,6 +22,7 @@ import {
   op_at_download_remove,
   op_at_downloads_list,
   op_at_email_send,
+  op_at_event_in,
   op_at_events,
   op_at_info,
   op_at_kv_delete,
@@ -48,6 +49,7 @@ import {
   op_at_torrent_pieces,
   op_at_torrent_remove,
   op_at_torrents_list,
+  op_at_translate,
   op_at_unschedule,
 } from "ext:core/ops";
 import {
@@ -63,10 +65,12 @@ import { abortable, Headers, Request, Response } from "ext:apitorrent_plugin/02_
 
 /** A failed apitorrent call, with a stable code (such as `not_found`). */
 export class ApitorrentError extends Error {
-  constructor(code, message) {
+  constructor(code, message, text) {
     super(message);
     this.name = "ApitorrentError";
     this.code = code;
+    // The message with its parts, for the SDK's `textOf`.
+    this.text = text;
   }
 }
 
@@ -79,8 +83,31 @@ function certificateFiles({ certificate, privateKey, dhParams }) {
 function unwrap(json) {
   const r = JSON.parse(json);
   if (r.ok) return r.value;
-  throw new ApitorrentError(r.code, r.message);
+  throw new ApitorrentError(r.code, r.message, storedText(r.text));
 }
+
+/** A text the host stored: `{ text, values, detail }`, or only someone else's words. */
+function storedText(stored) {
+  try {
+    const t = JSON.parse(stored);
+    if (typeof t?.text === "string") return t;
+  } catch {
+    // Words.
+  }
+  return { text: "", detail: stored };
+}
+
+/** What an error says as the SDK's `Text`, as JSON, or "" when it only has a message. */
+function writtenText(e) {
+  try {
+    return e?.text == null ? "" : JSON.stringify(e.text) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Without a language: English as programs read it. */
+const languageTag = (language) => (language == null ? "" : String(language));
 
 const info = JSON.parse(op_at_info());
 let settings = JSON.parse(op_at_settings());
@@ -186,6 +213,12 @@ async function runJob(name, wait = false) {
 
 export const api = Object.freeze({
   plugin: Object.freeze({ id: info.id, version: info.version }),
+
+  /** A `text()` in a language, or in English for `null`. A string stays as it is. */
+  translate(text, language) {
+    if (typeof text === "string") return text;
+    return op_at_translate(JSON.stringify(text ?? null), languageTag(language));
+  },
 
   app: Object.freeze({
     info: async () => JSON.parse(op_at_app_info()),
@@ -483,7 +516,11 @@ async function handleHttp(msg, body) {
       headers: msg.headers,
       body: hasBody ? body : undefined,
     });
-    let res = await route.handler(request, { caller: msg.caller ?? null, path: msg.path });
+    let res = await route.handler(request, {
+      caller: msg.caller ?? null,
+      path: msg.path,
+      language: msg.language ?? null,
+    });
     if (!(res instanceof Response)) {
       res = res === undefined ? new Response(null, { status: 204 }) : Response.json(res);
     }
@@ -495,7 +532,7 @@ async function handleHttp(msg, body) {
     );
   } catch (e) {
     reportError(e, `${msg.method} ${msg.path}`);
-    op_at_reply_error(msg.id, String(e?.message ?? e));
+    op_at_reply_error(msg.id, String(e?.message ?? e), writtenText(e));
   }
 }
 
@@ -503,7 +540,7 @@ async function handleRole(msg) {
   const impl = roles.get(msg.role);
   const fn = impl?.[msg.method];
   if (typeof fn !== "function") {
-    op_at_reply_error(msg.id, `the plugin doesn't provide ${msg.role}.${msg.method}()`);
+    op_at_reply_error(msg.id, `the plugin doesn't provide ${msg.role}.${msg.method}()`, "");
     return;
   }
   try {
@@ -512,7 +549,7 @@ async function handleRole(msg) {
     op_at_reply_role(msg.id, JSON.stringify(result ?? null));
   } catch (e) {
     reportError(e, `${msg.role}.${msg.method}()`);
-    op_at_reply_error(msg.id, String(e?.message ?? e));
+    op_at_reply_error(msg.id, String(e?.message ?? e), writtenText(e));
   }
 }
 
@@ -521,7 +558,13 @@ function dispatch(msg, body) {
     case "event": {
       for (const type of [msg.event.type, "*"]) {
         for (const h of eventHandlers.get(type) ?? []) {
-          callSafely(h, [structuredClone(msg.event)], `"${msg.event.type}" handler`);
+          const context = {
+            inLanguage: (language) =>
+              msg.stored == null
+                ? structuredClone(msg.event)
+                : JSON.parse(op_at_event_in(msg.stored, languageTag(language))),
+          };
+          callSafely(h, [structuredClone(msg.event), context], `"${msg.event.type}" handler`);
         }
       }
       break;

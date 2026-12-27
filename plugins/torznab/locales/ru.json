@@ -10,5 +10,18 @@
   "API key": "Ключ API",
   "Categories": "Категории",
   "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.": "Номера категорий через запятую, например 2000,5000. Оставьте пустым, чтобы искать во всех категориях.",
-  "Enabled": "Включено"
+  "Enabled": "Включено",
+  "its URL has a password in it, which isn't supported": "в URL есть пароль, а это не поддерживается",
+  "its URL has the API key in it: take it out, and enter it as the API key": "в URL есть ключ API: уберите его оттуда и введите в поле ключа API",
+  "its categories must be numbers, separated by commas": "категории должны быть указаны числами через запятую",
+  "it didn't accept the API key": "ключ API не принят",
+  "it has nothing at this URL: check that it is an indexer's Torznab or Newznab URL": "по этому URL ничего нет: проверьте, что это URL индексатора Torznab или Newznab",
+  "it had too many requests: try again later": "слишком много запросов: повторите попытку позже",
+  "it answered HTTP {status}": "получен ответ HTTP {status}",
+  "it didn't answer within {seconds} seconds": "нет ответа в течение {seconds} с",
+  "its answer is too large": "ответ слишком большой",
+  "it was just removed from the settings": "индексатор только что удалён из настроек",
+  "it says": "получено сообщение",
+  "it answered with error {code}": "получена ошибка {code}",
+  "it didn't answer as Torznab or Newznab does: check that its URL is an indexer's Torznab or Newznab URL": "ответ не похож на Torznab или Newznab: проверьте, что это URL индексатора Torznab или Newznab"
 }

@@ -8,5 +8,6 @@
   "Label (direct adds)": "التسمية (للإضافة المباشرة)",
   "Folder, relative to the download directory (direct adds)": "المجلد، نسبةً إلى مجلد التنزيل (للإضافة المباشرة)",
   "Add paused (direct adds)": "إضافة مع إيقاف مؤقت (للإضافة المباشرة)",
-  "Check every (hours)": "التحقق كل (ساعة)"
+  "Check every (hours)": "التحقق كل (ساعة)",
+  "{host} answered {status}": "ردّ {host} بالحالة {status}"
 }

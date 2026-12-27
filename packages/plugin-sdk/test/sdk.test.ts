@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildPlugin } from "../src/build";
-import { definePlugin, isNotCapable, type PluginManifest } from "../src/index";
+import { definePlugin, isNotCapable, text, TextError, textOf, type PluginManifest } from "../src/index";
 import { allows, grantFromSetting, parseGrant, stringsAt } from "../src/grants";
 import { withDefaults } from "../src/schema";
 import { ApitorrentError, createTestHost } from "../src/testing";
@@ -343,4 +343,44 @@ test("a build puts the translations in the manifest", async () => {
   expect((await buildPlugin(dir)).bundle.manifest.translations).toBeUndefined();
   await Bun.write(join(dir, "locales/fr.json"), JSON.stringify({ Feeds: "Flux" }));
   expect((await buildPlugin(dir)).bundle.manifest.translations).toEqual({ fr: { Feeds: "Flux" } });
+});
+
+describe("texts for people", () => {
+  const manifest = {
+    id: "t",
+    name: "T",
+    version: "1.0.0",
+    apiVersion: 1,
+    capabilities: {},
+    translations: {
+      ru: {
+        "{n, plural, one {# feed} other {# feeds}} of {host} failed":
+          "{host}: {n, plural, one {# лента} few {# ленты} many {# лент} other {# ленты}} с ошибкой",
+      },
+      de: { "it is away": "er ist weg" },
+    },
+  } as unknown as PluginManifest;
+  const { api } = createTestHost({ manifest });
+  const feeds = (n: number) => text("{n, plural, one {# feed} other {# feeds}} of {host} failed", { n, host: "a.example" }, "EIO");
+
+  test("are English as a string, and in the reader's language where translated", () => {
+    expect(String(feeds(1))).toBe("1 feed of a.example failed: EIO");
+    expect(`${feeds(3)}`).toBe("3 feeds of a.example failed: EIO");
+    expect(api.translate(feeds(3), null)).toBe("3 feeds of a.example failed: EIO");
+    expect(api.translate(feeds(3), "ru")).toBe("a.example: 3 ленты с ошибкой: EIO");
+    expect(api.translate(feeds(5), "ru")).toBe("a.example: 5 лент с ошибкой: EIO");
+    expect(api.translate(feeds(5), "de")).toBe("5 feeds of a.example failed: EIO");
+    expect(api.translate("kept by an old version", "de")).toBe("kept by an old version");
+  });
+
+  test("survive JSON, and hold errors", () => {
+    const why = new TextError(text("it is away", {}, "ETIMEDOUT"));
+    expect(why.message).toBe("it is away: ETIMEDOUT");
+    const outer = text("{host}: {why}", { host: "b", why });
+    expect(api.translate(JSON.parse(JSON.stringify(outer)), "de")).toBe("b: er ist weg: ETIMEDOUT");
+    expect(String(text("{host}: {why}", { host: "b", why: new Error("no") }))).toBe("b: no");
+    expect(String(outer.mapWords((w) => w.replace("ETIMEDOUT", "…")))).toBe("b: it is away: …");
+    expect(String(textOf("words"))).toBe("words");
+    expect(String(textOf(Object.assign(new Error("m"), { text: { text: "ours" } })))).toBe("ours");
+  });
 });

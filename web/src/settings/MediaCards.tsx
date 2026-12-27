@@ -1,26 +1,28 @@
-// Sharing films, music, and pictures: which torrents' media is shared, whether TVs find it
-// (DLNA), the other apitorrent servers whose shared media TVs see here too, and the copies of
-// what plays from those.
+// Sharing films, music, and pictures: which torrents' and folders' media is shared, whether TVs find it
+// (DLNA), the other apitorrent servers whose shared media TVs see here too, the covers, and the
+// copies of what plays from those servers.
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { said } from "../i18n/said";
 import { mediaApi } from "../api/client";
 import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
+import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaStatus } from "../api/generated/MediaStatus";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { ServerFolderField } from "../components/ServerFolders";
+import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
-import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { GIB, TV_PORT, cacheLines, sharesOf, tvLines, withShares, type Shares } from "./media";
+import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
+import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
+import { MediaCoversView } from "./MediaCovers";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -58,6 +60,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         spaces={spaces}
         interfaces={overview?.interfaces ?? null}
         status={status?.tvs ?? null}
+        found={status?.folders ?? []}
         others={(status?.servers.length ?? 0) > 0}
         error={error}
         onChange={(media) => update({ media })}
@@ -70,12 +73,22 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
             await mediaApi.addServer(req);
             await load();
           }}
+          onAddresses={async (id, otherUrls) => {
+            await mediaApi.changeServer(id, { otherUrls });
+            await load();
+          }}
           onRemove={async (id) => {
             await mediaApi.removeServer(id);
             await load();
           }}
         />
       )}
+      <MediaCoversView
+        value={draft.media.covers}
+        saved={saved.media.covers}
+        status={status?.covers ?? null}
+        onChange={(covers) => update({ media: { ...draft.media, covers } })}
+      />
       <MediaCacheView
         value={draft.media.cache}
         saved={saved.media.cache}
@@ -94,6 +107,7 @@ export function MediaView({
   spaces,
   interfaces,
   status,
+  found,
   others,
   error,
   onChange,
@@ -104,27 +118,38 @@ export function MediaView({
   /** The server's interfaces; null while they aren't known. */
   interfaces: readonly NetworkInterface[] | null;
   status: TvStatus | null;
+  /** What is in the shared folders. */
+  found: readonly MediaFolderStatus[];
   /** There are other servers whose media TVs see here. */
   others: boolean;
   error: string | null;
   onChange: (v: MediaSettings) => void;
 }) {
-  const { shared, tvs } = value;
+  const { shared, folders, tvs } = value;
   const setTvs = (patch: Partial<TvSettings>) => onChange({ ...value, tvs: { ...tvs, ...patch } });
-  const lines = status && saved.tvs.enabled ? tvLines(status, saved.tvs.interface) : [];
+  const lines = status && saved.tvs.enabled ? tvLines(status) : [];
   return (
     <SettingCard
       title={t`Shared media`}
-      description={t`Films, music, and pictures from your torrents, for the TVs, consoles, and players on your network, and for your other apitorrent servers.`}
+      description={t`Films, music, and pictures from your torrents and folders, for the TVs, consoles, and players on your network, and for your other apitorrent servers.`}
     >
       {spaces.map((s) => (
-        <SpaceShares
-          key={s.id}
-          space={s}
-          only={spaces.length === 1}
-          {...sharesOf(shared, s.id)}
-          onChange={(now) => onChange({ ...value, shared: withShares(shared, s.id, now) })}
-        />
+        <Fragment key={s.id}>
+          <SpaceShares
+            space={s}
+            only={spaces.length === 1}
+            {...sharesOf(shared, s.id)}
+            onChange={(now) => onChange({ ...value, shared: withShares(shared, s.id, now) })}
+          />
+          <SpaceFolders
+            space={s}
+            only={spaces.length === 1}
+            paths={folders.filter((f) => f.space === s.id).map((f) => f.path)}
+            found={found}
+            onAdd={(path) => onChange({ ...value, folders: withFolder(folders, s.id, path) })}
+            onRemove={(path) => onChange({ ...value, folders: folders.filter((f) => f.space !== s.id || f.path !== path) })}
+          />
+        </Fragment>
       ))}
       <ToggleRow
         label={t`Media server for TVs (DLNA)`}
@@ -133,10 +158,10 @@ export function MediaView({
         onChange={(enabled) => setTvs({ enabled })}
       >
         <Note tone="warn">
-          <Trans>DLNA has no sign-in. Everyone on the network you choose can see and play what is shared, without a password.</Trans>
+          <Trans>DLNA has no sign-in. Everyone on the networks you choose can see and play what is shared, without a password.</Trans>
         </Note>
-        <SettingRow label={t`Network`} description={t`Choose the network your TVs are on. Only devices on that network can connect.`} wide>
-          <InterfacePicker value={tvs.interface} interfaces={interfaces} onChange={(name) => setTvs({ interface: name })} />
+        <SettingRow label={t`Networks`} description={t`Choose each network your TVs are on. Only devices on those networks can connect.`} wide>
+          <InterfacePicker value={tvInterfaces(tvs)} interfaces={interfaces} onChange={(names) => setTvs(withTvInterfaces(names))} />
         </SettingRow>
         <SettingRow label={t`Name`} description={t`What TVs call this server`} htmlFor="s-tv-name">
           <input
@@ -156,7 +181,7 @@ export function MediaView({
         >
           <AmountInput id="s-tv-port" value={tvs.port} max={65535} placeholder={String(TV_PORT)} onChange={(port) => setTvs({ port })} />
         </SettingRow>
-        {shared.length === 0 && !others && (
+        {shared.length === 0 && folders.length === 0 && !others && (
           <Note>
             <Trans>Nothing is shared yet, so TVs see an empty server.</Trans>
           </Note>
@@ -241,17 +266,73 @@ function SpaceShares({
   );
 }
 
-function InterfacePicker({ value, interfaces, onChange }: { value: string; interfaces: readonly NetworkInterface[] | null; onChange: (name: string) => void }) {
+/** Folders on the server that a space shares, for files that belong to no torrent. */
+function SpaceFolders({
+  space,
+  only,
+  paths,
+  found,
+  onAdd,
+  onRemove,
+}: {
+  space: SpaceName;
+  only: boolean;
+  paths: string[];
+  found: readonly MediaFolderStatus[];
+  onAdd: (path: string) => void;
+  onRemove: (path: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <>
+      <SettingRow
+        label={only ? t`Shared folders` : t`Folders shared from ${{ space: space.name }}`}
+        description={t`For films, music, and pictures on the server that aren't in a torrent. Files here that belong to a torrent are shared only if that torrent is. apitorrent only reads these folders, and never changes or deletes files in them.`}
+      >
+        <button type="button" onClick={() => setPicking(true)}>
+          <Trans>Add a folder…</Trans>
+        </button>
+      </SettingRow>
+      {paths.length > 0 && (
+        <div className="s-nested">
+          {paths.map((path) => {
+            const line = folderLine(path, found);
+            return (
+              <SettingRow key={path} label={path} description={line && <span className={line.problem ? "error-text" : undefined}>{said(line.text)}</span>}>
+                <button type="button" aria-label={t`Remove ${{ name: path }}`} onClick={() => onRemove(path)}>
+                  <Trans>Remove</Trans>
+                </button>
+              </SettingRow>
+            );
+          })}
+        </div>
+      )}
+      {picking && (
+        <ServerFolderPicker
+          title={t`Folder to share`}
+          start={paths.at(-1)}
+          onPick={(path) => {
+            onAdd(path);
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function InterfacePicker({ value, interfaces, onChange }: { value: string[]; interfaces: readonly NetworkInterface[] | null; onChange: (names: string[]) => void }) {
   const known = interfaces ?? [];
   const names = known.filter((i) => i.up && i.addresses.some((a) => a.includes("."))).map((i) => i.name);
-  // The one that was chosen stays in the list while it isn't there.
-  if (value !== "" && !names.includes(value)) names.push(value);
+  // Those that were chosen stay in the list while they aren't there.
+  names.push(...value.filter((v) => !names.includes(v)));
   if (names.length === 0) {
     return <span className="muted">{interfaces ? <Trans>The server has no network interface with an IPv4 address.</Trans> : <Trans>Loading…</Trans>}</span>;
   }
   return (
-    <ChoiceCards
-      label={t`Network interface for TVs`}
+    <CheckCards
+      label={t`Networks for TVs`}
       columns={2}
       value={value}
       options={names.map((name) => ({ value: name, label: name, description: stateWords(name, undefined, known)?.text }))}
@@ -288,10 +369,10 @@ export function MediaCacheView({
       >
         <SettingRow
           label={t`Size limit`}
-          description={t`Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing.`}
+          description={t`When space is needed, apitorrent deletes the copies played longest ago first, and never one that is playing. Leave blank to use the whole disk, keeping at least 5 GiB free (or “Keep free on each disk” in Settings → Files, if higher).`}
           htmlFor="s-cache-size"
         >
-          <AmountInput id="s-cache-size" value={Math.round((value.maxSize / GIB) * 100) / 100} unit={t`GiB`} onChange={(gib) => set({ maxSize: Math.round(gib * GIB) })} />
+          <AmountInput id="s-cache-size" value={Math.round((value.maxSize / GIB) * 100) / 100} unit={t`GiB`} placeholder={t`No limit`} onChange={(gib) => set({ maxSize: Math.round(gib * GIB) })} />
         </SettingRow>
         <SettingRow
           label={t`Folder for the copies`}
@@ -336,19 +417,27 @@ export function MediaServersView({
   servers,
   tvsOn,
   onAdd,
+  onAddresses,
   onRemove,
   initialAdding = false,
+  initialAddingTo = null,
 }: {
   servers: readonly MediaServer[];
   /** TVs can find this server, and so the media of the others. */
   tvsOn: boolean;
   onAdd: (req: AddMediaServerRequest) => Promise<void>;
+  /** Change the addresses a server has besides its own. */
+  onAddresses: (id: string, otherUrls: string[]) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   initialAdding?: boolean;
+  /** The server that gets another address. */
+  initialAddingTo?: string | null;
 }) {
   const [adding, setAdding] = useState(initialAdding);
   const [form, setForm] = useState(EMPTY);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [addingTo, setAddingTo] = useState(initialAddingTo);
+  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (change: () => Promise<void>) => {
@@ -376,6 +465,14 @@ export function MediaServersView({
   };
   const remove = async (id: string) => {
     if (await run(() => onRemove(id))) setRemoving(null);
+  };
+  const addTo = (id: string | null) => {
+    setAddingTo(id);
+    setAddress("");
+    setError(null);
+  };
+  const addAddress = async (s: MediaServer) => {
+    if (await run(() => onAddresses(s.id, [...s.otherUrls, address.trim()]))) addTo(null);
   };
   const field = (key: keyof typeof EMPTY, more: { placeholder?: string; type?: "password" } = {}) => (
     <input
@@ -420,36 +517,98 @@ export function MediaServersView({
         </Note>
       )}
       {servers.map((s) => (
-        <SettingRow
-          key={s.id}
-          label={s.name}
-          description={
-            <>
-              <div>{s.url}</div>
-              {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
-              {removing === s.id && (
-                <div>
-                  <Trans>TVs will no longer see its media here. The token still works until you revoke it on that server.</Trans>
-                </div>
-              )}
-            </>
-          }
-        >
-          {removing === s.id ? (
-            <div className="actions">
-              <button type="button" className="danger-outline" disabled={busy} onClick={() => void remove(s.id)}>
-                <Trans>Remove</Trans>
-              </button>
-              <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
-                <Trans>Cancel</Trans>
-              </button>
-            </div>
-          ) : (
-            <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
-              <Trans>Remove</Trans>
-            </button>
+        <Fragment key={s.id}>
+          <SettingRow
+            label={s.name}
+            description={
+              <>
+                {[s.url, ...s.otherUrls].map((url, i) => (
+                  <div key={url}>
+                    {url}
+                    {url === s.fastestUrl && (
+                      <>
+                        {" · "}
+                        <Trans>currently fastest</Trans>
+                      </>
+                    )}
+                    {i > 0 && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          aria-label={t`Remove ${{ name: url }}`}
+                          onClick={() => void run(() => onAddresses(s.id, s.otherUrls.filter((u) => u !== url)))}
+                        >
+                          <Trans>Remove</Trans>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
+                {removing === s.id && (
+                  <div>
+                    <Trans>TVs will no longer see its media here. The token still works until you revoke it on that server.</Trans>
+                  </div>
+                )}
+              </>
+            }
+          >
+            {removing === s.id ? (
+              <div className="actions">
+                <button type="button" className="danger-outline" disabled={busy} onClick={() => void remove(s.id)}>
+                  <Trans>Remove</Trans>
+                </button>
+                <button type="button" disabled={busy} onClick={() => setRemoving(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+              </div>
+            ) : (
+              <div className="actions">
+                {addingTo !== s.id && (
+                  <button type="button" aria-label={t`Add address for ${{ name: s.name }}`} disabled={busy} onClick={() => addTo(s.id)}>
+                    <Trans>Add address</Trans>
+                  </button>
+                )}
+                <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
+                  <Trans>Remove</Trans>
+                </button>
+              </div>
+            )}
+          </SettingRow>
+          {addingTo === s.id && (
+            <SettingRow
+              label={t`Another address for ${{ name: s.name }}`}
+              description={t`Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust.`}
+              htmlFor="s-ms-address"
+            >
+              <input
+                id="s-ms-address"
+                className="s-text"
+                type="text"
+                value={address}
+                placeholder="https://relay.example.org"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                onChange={(e) => setAddress(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && address.trim() !== "" && !busy) void addAddress(s);
+                }}
+              />
+              <div className="actions">
+                <button type="button" className="primary" disabled={busy || address.trim() === ""} onClick={() => void addAddress(s)}>
+                  <Trans>Add address</Trans>
+                </button>
+                <button type="button" disabled={busy} onClick={() => addTo(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+              </div>
+            </SettingRow>
           )}
-        </SettingRow>
+        </Fragment>
       ))}
       {adding && (
         <>

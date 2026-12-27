@@ -374,6 +374,10 @@ msgstr "لا يمكن استخدام رابط مغناطيسي للمعرّف {i
 msgid "a magnet link was too long to use"
 msgstr "رابط مغناطيسي أطول من أن يُستخدم"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a message goes to between 1 and {most} addresses"
+msgstr "تُرسل الرسالة إلى عدد من العناوين بين 1 و{most}"
+
 #: crates/apitorrent-core/src/automation/matcher.rs
 msgid "a metadata condition has no field"
 msgstr "أحد شروط البيانات الوصفية بلا حقل"
@@ -504,8 +508,16 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "يجب أن يكون عدد الاتصالات بالخادم من 1 إلى {most}"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "يمكن أن يكون للخادم ما يصل إلى {most} من العناوين الإضافية"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "يجب أن يكون عدد أحرف اسم الخادم من 1 إلى {most}، وأن تكون كلها قابلة للطباعة"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "a shared folder must be a full path on the server: \"{path}\""
+msgstr "يجب أن يكون المجلد المشترك مسارًا كاملًا على الخادم: «{path}»"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "a size must be at least a byte"
@@ -538,6 +550,10 @@ msgstr "يتكون الاسم المختصر للمساحة من 1 إلى 40 م�
 #: crates/apitorrent-types/src/share.rs
 msgid "a storage root takes at most {most} locators"
 msgstr "الحد الأقصى لعدد عناوين المشاركة لمجلد التخزين الجذر هو {most}"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a subject is one line of at most {most} characters"
+msgstr "الموضوع سطر واحد لا يتجاوز {most} حرفًا"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "a subscription's name must be 1 to 200 characters"
@@ -679,6 +695,10 @@ msgstr "كل الملفات متخطاة"
 #: crates/apitorrent-core/src/lib.rs
 msgid "already in this space"
 msgstr "موجود بالفعل في هذه المساحة"
+
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "موجود بالفعل في تنزيلاتك: {path}"
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
@@ -826,6 +846,10 @@ msgstr "الحد الأقصى لعدد القنوات هو {most}"
 #: crates/apitorrent-types/src/filters.rs
 msgid "at most {most} characters each"
 msgstr "الحد الأقصى لعدد أحرف كل منها هو {most}"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "at most {most} folders can be shared"
+msgstr "الحد الأقصى لعدد المجلدات المشتركة هو {most}"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "at most {most} in one condition"
@@ -1119,6 +1143,10 @@ msgstr "تتعذّر معرفة ملفات {client}: {config_dir}"
 msgid "can't use this backup: {why}"
 msgstr "لا يمكن استخدام هذه النسخة الاحتياطية: {why}"
 
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "يتعذّر استخدام {url}: {why}"
+
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
 msgstr "تتعذّر الكتابة بجوار الملف التنفيذي في {dir}. حدّث بالأداة التي ثبّتت apitorrentd، أو شغّل `apitorrentd update` بمستخدم يمكنه ذلك"
@@ -1328,6 +1356,10 @@ msgstr "تعذّر فحص الملفات"
 msgid "could not check the token"
 msgstr "تعذّر التحقق من الرمز المميز"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "could not connect to port {port}: {problem}"
+msgstr "تعذّر الاتصال بالمنفذ {port}: {problem}"
+
 #: crates/apitorrent-core/src/client_import.rs
 msgid "could not create space {space}"
 msgstr "تعذّر إنشاء المساحة {space}"
@@ -1494,6 +1526,10 @@ msgstr "تعذّر الوصول إلى Deluge لإيقافه مؤقتًا هنا
 msgid "couldn't reach the release server"
 msgstr "تعذّر الوصول إلى خادم الإصدارات"
 
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't reach TMDB ({why})"
+msgstr "تعذر الوصول إلى TMDB ({why})"
+
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "couldn't read Deluge's reply"
 msgstr "تعذّرت قراءة رد Deluge"
@@ -1530,6 +1566,10 @@ msgstr "تعذّرت قراءة الملفات"
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "couldn't read the token"
 msgstr "تعذّرت قراءة الرمز المميز"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't read TMDB's answer"
+msgstr "تعذرت قراءة رد TMDB"
 
 #: crates/apitorrent-core/src/clients/closed.rs
 msgid "couldn't read what {kind} has"
@@ -2194,6 +2234,10 @@ msgstr "تتعذّر قراءته"
 msgid "it can't be read there"
 msgstr "تتعذّر قراءته هناك"
 
+#: crates/apitorrent-core/src/following.rs
+msgid "it couldn't be imported"
+msgstr "تعذّر استيراده"
+
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "It couldn't be reached to stop them there: {why}."
 msgstr "تعذّر الوصول إليه لإيقافها هناك: {why}."
@@ -2239,7 +2283,7 @@ msgstr "لا يؤدي إلى ملف NZB"
 msgid "it doesn't take a password from this account, only a key"
 msgstr "لا يقبل كلمة مرور من هذا الحساب، بل مفتاحًا فقط"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/lib.rs
 msgid "it ended early"
 msgstr "انتهى مبكرًا"
 
@@ -2412,6 +2456,10 @@ msgstr "لا يعمل الآن، والإعلان للمتتبعات للتور�
 msgid "it isn't the torrent it is named for"
 msgstr "ليس التورنت الذي يدل عليه اسمه"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "ليس موجودًا هناك"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "يؤدي إلى تورنت"
@@ -2470,6 +2518,7 @@ msgstr "رفض بيانات الدخول هذه"
 
 #: crates/apitorrent-core/src/search.rs
 #: crates/apitorrent-plugins/src/search.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 msgid "it took longer than {seconds} seconds"
 msgstr "استغرق أكثر من {seconds} ثانية"
 
@@ -3165,6 +3214,7 @@ msgstr "لا يوجد عنوان لاستقبال اتصالات الأنداد 
 msgid "no addresses for the name servers of {target}: {names}"
 msgstr "لا توجد عناوين لخوادم الأسماء الخاصة بـ {target}: {names}"
 
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer"
 msgstr "لا إجابة"
@@ -3217,6 +3267,10 @@ msgstr "لا يوجد تنزيل {id}"
 msgid "No downloads."
 msgstr "لا توجد تنزيلات."
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "no encrypted connection"
+msgstr "لا يوجد اتصال مشفّر"
+
 #: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
 msgid "no file {bad}"
@@ -3238,6 +3292,10 @@ msgstr "لا يوجد مجلد أعلى منه على القرص نفسه"
 #: crates/apitorrent-client/src/remote.rs
 msgid "no host"
 msgstr "لا يوجد مضيف"
+
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "لا يوجد تحديث مثبَّت ينتظر إعادة التشغيل"
 
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
@@ -3328,6 +3386,10 @@ msgstr "لا توجد مساحة كهذه"
 #: crates/apitorrent-core/src/lib.rs
 msgid "no such torrent"
 msgstr "لا يوجد تورنت كهذا"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "no TMDB token is set"
+msgstr "لم يُعيَّن رمز مميز لـ TMDB"
 
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "no token was given"
@@ -3599,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "لا شيء يستجيب على {address}. إذا لم يكن يعمل، ففي مجلد جلسته ملف rtorrent.lock قديم: أزل ذلك الملف"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "لم يصل شيء لفترة"
 
@@ -4599,6 +4662,10 @@ msgstr "هذا آخر مسؤول للخادم؛ عيّن مسؤولًا آخر �
 msgid "that is the passkey they already have"
 msgstr "هذا هو مفتاح المتتبع (passkey) المستخدم لديها بالفعل"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that is TMDB's API key; use the longer \"API Read Access Token\" from the same page"
+msgstr "هذا مفتاح API الخاص بـ TMDB؛ استخدم «API Read Access Token» الأطول من الصفحة نفسها"
+
 #: crates/apitorrent-core/src/certificates.rs
 msgid "that is too long for a certificate"
 msgstr "هذا أطول من أن يكون شهادة"
@@ -4626,6 +4693,10 @@ msgstr "ليس اسم خادم: يبدو الاسم مثل news.example.com"
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
 msgstr "ليس مجموعًا اختباريًا من نوع SHA-1 أو SHA-256 أو SHA-512: فطولها 40 أو 64 أو 128 رقمًا ست عشريًا"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that isn't a TMDB API Read Access Token"
+msgstr "هذا ليس API Read Access Token من TMDB"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 #: crates/apitorrent-core/src/media/servers.rs
@@ -4822,6 +4893,7 @@ msgid "the connection ended before the file did"
 msgstr "انتهى الاتصال قبل اكتمال الملف"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "أُزيل من التطبيق الاتصال الذي جاء منه"
 
@@ -4838,6 +4910,7 @@ msgid "the connection to the server broke off"
 msgstr "انقطع الاتصال بالخادم"
 
 #: crates/apitorrent-import/src/machine.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the connection was lost"
 msgstr "انقطع الاتصال"
@@ -4850,9 +4923,9 @@ msgstr "فشل الإرسال عبر الاتصال"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "لا يمكن أن تكون نسخ الأفلام في {folder}، حيث تُنزَّل التورنتات"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "يجب ألا يقل حد نسخ الأفلام من الخوادم الأخرى عن 1 GiB"
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "the cover isn't ready yet"
+msgstr "الغلاف ليس جاهزًا بعد"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "the credentials can't be used"
@@ -4972,6 +5045,7 @@ msgstr "تراجع تنقيح الخلاصة ({revision} بعد {before})؛ رُ
 msgid "the feed's signature doesn't verify"
 msgstr "تعذّر التحقق من توقيع الخلاصة"
 
+#: crates/apitorrent-core/src/media/folders.rs
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "the file can't be read"
 msgstr "تتعذّر قراءة الملف"
@@ -5040,6 +5114,7 @@ msgstr "الملف غير معروف بعد"
 msgid "the file on disk is a link that leads outside the torrent's folder"
 msgstr "الملف على القرص رابط يؤدي إلى خارج مجلد التورنت"
 
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 #: crates/apitorrent-fetch/src/http.rs
 msgid "the file on the server changed"
 msgstr "تغيّر الملف على الخادم"
@@ -5238,6 +5313,10 @@ msgstr "ليس في الرابط المغناطيسي تجزئة معلومات"
 msgid "the magnet link has no v1 info-hash"
 msgstr "ليس في الرابط المغناطيسي تجزئة معلومات v1"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the mail server must be a host name, such as smtp.example.com, or an IP address, optionally with a port"
+msgstr "يجب أن يكون خادم البريد اسم مضيف، مثل smtp.example.com، أو عنوان IP، مع منفذ اختياري"
+
 #: crates/apitorrent-update/src/manifest.rs
 msgid "the manifest has no build for {target}"
 msgstr "لا توجد في البيان نسخة لـ {target}"
@@ -5265,6 +5344,10 @@ msgstr "لم يُتحقق من ربط {remote}: {problem}"
 #: crates/apitorrent-server/src/mcp/mod.rs
 msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "خادم MCP متوقف: يمكن لمسؤول الخادم تشغيله من الإعدادات"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "the media server for TVs can use at most {most} networks"
+msgstr "الحد الأقصى لعدد الشبكات التي يمكن أن يستخدمها خادم الوسائط لأجهزة التلفاز هو {most}"
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "the media server for TVs needs a network interface"
@@ -5605,6 +5688,10 @@ msgstr "يجب أن يكون مجلد القراءة فقط مسارًا كام�
 msgid "the read-only folder needs a path"
 msgstr "يحتاج مجلد القراءة فقط إلى مسار"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the recipient `{address}` isn't an email address"
+msgstr "المستلم `{address}` ليس عنوان بريد إلكتروني"
+
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "the Recycle Bin of {drive} is set to delete files at once"
 msgstr "سلة المهملات في {drive} مضبوطة على حذف الملفات فورًا"
@@ -5653,9 +5740,17 @@ msgstr "يجب أن يكون مسار الحفظ `{path}` مطلقًا، أو ن
 msgid "the search isn't one a player would send"
 msgstr "ليس هذا بحثًا يرسله مشغّل وسائط"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the sender `{address}` isn't an email address"
+msgstr "المرسل `{address}` ليس عنوان بريد إلكتروني"
+
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server allows no more connections"
 msgstr "لا يسمح الخادم بمزيد من الاتصالات"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server answered"
+msgstr "ردّ الخادم"
 
 #: crates/apitorrent-core/src/blocklist.rs
 #: crates/apitorrent-fetch/src/http.rs
@@ -5689,6 +5784,7 @@ msgid "the server couldn't read or write a file"
 msgstr "تعذّر على الخادم قراءة ملف أو كتابته"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server didn't answer"
 msgstr "لم يستجب الخادم"
 
@@ -5715,6 +5811,10 @@ msgstr "لا يقبل الخادم الرمز المميز: يجب أن يكون
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't answer"
 msgstr "الخادم لا يستجيب"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
+msgstr "لا يوفّر الخادم STARTTLS، ولا يُرسل البريد أبدًا دون تشفير"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
@@ -5770,6 +5870,7 @@ msgstr "أرسل الخادم أكثر مما يحتويه الملف"
 
 #: apps/desktop/src-tauri/src/backend.rs
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server stopped answering"
 msgstr "توقف الخادم عن الاستجابة"
 
@@ -5825,6 +5926,10 @@ msgstr "مفتاح الخادم ({key}) ليس المفتاح المثبَّت،
 msgid "the server's key isn't the one the pairing code names"
 msgstr "مفتاح الخادم ليس المفتاح الذي يحدده رمز الإقران"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server's name wasn't found"
+msgstr "لم يُعثر على اسم الخادم"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's name. Default: the one other commands use."
 msgstr "اسم الخادم. الافتراضي: الخادم الذي تستخدمه الأوامر الأخرى."
@@ -5852,6 +5957,10 @@ msgstr "يستخدم التوقيع خوارزمية minisign القديمة، �
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "أُنشئ التوقيع بمفتاح مختلف"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "يجب ألا يقل حد حجم النسخ من الخوادم الأخرى عن 1 GiB، أو أن يكون 0 لعدم وضع حد"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"
@@ -5908,6 +6017,10 @@ msgstr "في الوسم «{tag}» فاصلة"
 #: crates/apitorrent-types/src/tags.rs
 msgid "the tag \"{tag}\" has a control character in it"
 msgstr "في الوسم «{tag}» حرف تحكم"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the text is over {most} bytes"
+msgstr "يتجاوز النص {most} بايت"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "the throttle group {name}"
@@ -6114,6 +6227,14 @@ msgstr "توجد ملفات كثيرة جدًا باسم «{name}»"
 msgid "there can be at most {most} Usenet servers"
 msgstr "الحد الأقصى لعدد خوادم Usenet هو {most}"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a password but no username"
+msgstr "توجد كلمة مرور دون اسم مستخدم"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a username but no password"
+msgstr "يوجد اسم مستخدم دون كلمة مرور"
+
 #: crates/apitorrent-core/src/rename.rs
 msgid "there is already a file or folder at `{to}`"
 msgstr "يوجد بالفعل ملف أو مجلد في `{to}`"
@@ -6316,6 +6437,10 @@ msgstr "ينقص الأمر ما يلي: {option}"
 msgid "this is our own address"
 msgstr "هذا عنواننا نفسه"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "this isn't a mail server"
+msgstr "هذا ليس خادم بريد"
+
 #: crates/apitorrent-core/src/lib.rs
 msgid "this isn't a torrent that can be used: {why}"
 msgstr "لا يمكن استخدام هذا التورنت: {why}"
@@ -6499,6 +6624,10 @@ msgstr "انتهت مهلة الاتصال"
 msgid "TLS"
 msgstr "TLS"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "TLS could not be set up"
+msgstr "تعذّر إعداد TLS"
+
 #: crates/apitorrent-engine/src/ssl/stream.rs
 msgid "TLS handshake failed"
 msgstr "فشلت مصافحة TLS"
@@ -6514,6 +6643,18 @@ msgstr "استخدام TLS غير ممكن"
 #: crates/apitorrent-client/src/trust.rs
 msgid "TLS setup failed"
 msgstr "فشل إعداد TLS"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "TMDB rejected the token"
+msgstr "رفض TMDB الرمز المميز"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB returned error {status}"
+msgstr "أعاد TMDB الخطأ {status}"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB's answer is too large"
+msgstr "رد TMDB كبير جدًا"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in {client}'s settings."
@@ -7388,6 +7529,10 @@ msgstr "{name} مذكور مرتين"
 msgid "{name} is too large for a backup"
 msgstr "{name} أكبر من أن يوضع في نسخة احتياطية"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} isn't a server name"
+msgstr "{name} ليس اسم خادم"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "{name} isn't a server you signed in to before, nor an address such as https://torrents.example.com"
 msgstr "ليس {name} خادمًا سبق أن سجّلت الدخول إليه، ولا عنوانًا مثل https://torrents.example.com"
@@ -7399,6 +7544,10 @@ msgstr "التنزيل {name} ليس تورنتًا، وهذا للتورنتا�
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} isn't finished: wait for it, or leave it out"
 msgstr "لم يكتمل {name}: انتظره، أو استبعده"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} resolves only to local or private addresses; give a server on your own network by its IP address"
+msgstr "يشير {name} إلى عناوين محلية أو خاصة فقط؛ أدخل عنوان IP للخادم الموجود على شبكتك"
 
 #: crates/apitorrent-plugin-api/src/schema.rs
 msgid "{name}: allows at most {max, plural, one {# character} other {# characters}}"
@@ -7515,10 +7664,6 @@ msgstr "{path} برنامج أو نص برمجي، لذا لن يفتحه apitor
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} مجلد مراقَب، لذا لا يمكن أن يكون في مجلد الملفات غير المكتملة: فقد تضيف التورنتات التي تُنزَّل هناك تورنتات أخرى"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "يجري تنزيل {path} بالفعل"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"
@@ -7693,6 +7838,10 @@ msgstr "لا يمكن استخدام {url}"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} هو ملف العلامة لمجلد تخزين جذر آخر، لذا يقدّم هذا العنوان مجلدًا مختلفًا."
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} مكرر في القائمة"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

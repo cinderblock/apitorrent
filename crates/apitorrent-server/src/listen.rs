@@ -40,8 +40,10 @@ use apitorrent_tls::ACME_TLS_ALPN;
 use apitorrent_types::network::{WebNetwork, WebTrial};
 
 use crate::tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES};
-use crate::{AuthMode, ServeError, ServerConfig};
+use crate::{AuthMode, ServeError, ServerConfig, handover};
 
+/// How long open requests have to finish once the server stops.
+const FINISH: Duration = Duration::from_secs(5);
 /// How long a change that could lock its maker out waits to be confirmed.
 pub const TRIAL: Duration = Duration::from_secs(60);
 /// The page of the web UI that confirms a change, with the token after it.
@@ -360,7 +362,7 @@ impl std::fmt::Debug for Opened {
 
 impl Opened {
     /// Serve `app`, and `redirect` on the plain-HTTP listeners, until `shutdown` resolves;
-    /// then let open requests finish.
+    /// then let open requests finish, for up to [`FINISH`]. A film goes on for hours.
     pub async fn run(
         self,
         app: Router,
@@ -376,6 +378,8 @@ impl Opened {
             let _ = follow.await;
             listeners.close().await;
             let _ = stop.send(true);
+            tokio::time::sleep(FINISH).await;
+            listeners.end_connections().await;
         });
         let until = |mut stopped: watch::Receiver<bool>| async move {
             let _ = stopped.wait_for(|s| *s).await;
@@ -527,6 +531,15 @@ impl Listeners {
         state.api.close();
         if let Some(door) = &mut state.redirect {
             door.close();
+        }
+    }
+
+    async fn end_connections(&self) {
+        let state = self.inner.state.lock().await;
+        // Connections are kept only as long as their address is.
+        state.api.keep(Vec::new());
+        if let Some(door) = &state.redirect {
+            door.keep(Vec::new());
         }
     }
 
@@ -864,6 +877,7 @@ impl Door {
     ) -> Result<SocketAddr, ServeError> {
         let listener = bind(addr, beside)?;
         let on = listener.local_addr()?;
+        handover::keep(&listener, on);
         tracing::info!(addr = %on, https = self.tls.is_some(), "listening");
         let task = tokio::spawn(accept_loop(
             listener,
@@ -877,10 +891,19 @@ impl Door {
         Ok(on)
     }
 
+    /// Accept nothing more. What systemd keeps stays open for the next process.
     pub(crate) fn close(&mut self) {
         for (_, task) in self.open.drain() {
             task.abort();
         }
+    }
+
+    /// Accept nothing more, now or after a restart.
+    pub(crate) fn close_for_good(&mut self) {
+        for on in self.open.keys() {
+            handover::let_go(*on);
+        }
+        self.close();
     }
 
     pub(crate) fn keep(&self, addresses: Vec<SocketAddr>) {
@@ -937,6 +960,7 @@ impl Door {
                 task.abort();
                 // The socket closes with the task.
                 let _ = task.await;
+                handover::let_go(a);
                 tracing::info!(addr = %a, "no longer listening");
             }
         }
@@ -960,6 +984,14 @@ impl Drop for Door {
 }
 
 fn bind(addr: SocketAddr, beside: &[SocketAddr]) -> Result<TcpListener, ServeError> {
+    // Both wildcards on one port: each takes its own family.
+    let both = addr.ip().is_unspecified()
+        && beside
+            .iter()
+            .any(|a| a.is_ipv4() && a.ip().is_unspecified() && a.port() == addr.port());
+    if let Some(l) = handover::take(addr, both) {
+        return TcpListener::from_std(l).map_err(|e| ServeError::Bind(addr, e));
+    }
     let bound = || {
         let socket = if addr.is_ipv6() {
             TcpSocket::new_v6()?
@@ -969,18 +1001,18 @@ fn bind(addr: SocketAddr, beside: &[SocketAddr]) -> Result<TcpListener, ServeErr
         // Elsewhere it lets another program take the port over.
         #[cfg(unix)]
         socket.set_reuseaddr(true)?;
-        // Both wildcards on one port: each takes its own family.
-        let both = addr.ip().is_unspecified()
-            && beside
-                .iter()
-                .any(|a| a.is_ipv4() && a.ip().is_unspecified() && a.port() == addr.port());
         if addr.is_ipv6() && both {
             socket2::SockRef::from(&socket).set_only_v6(true)?;
         }
         socket.bind(addr)?;
         socket.listen(1024)
     };
-    match bound() {
+    let mut opened = bound();
+    if matches!(&opened, Err(e) if e.kind() == io::ErrorKind::AddrInUse) && handover::make_way(addr)
+    {
+        opened = bound();
+    }
+    match opened {
         Ok(l) => Ok(l),
         Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {
             Err(ServeError::Reserved(addr))

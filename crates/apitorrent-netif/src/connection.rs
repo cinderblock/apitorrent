@@ -16,6 +16,7 @@ use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::oneshot;
 
 use crate::Net;
+use crate::gather::Gather;
 
 /// How long the other side has to close too, and a connection nobody waits for any more to
 /// open, so that it can be closed.
@@ -51,6 +52,7 @@ pub struct Connection {
     stream: Option<TcpStream>,
     /// The network it lives on and its generation; `None` when unbound.
     net: Option<(Net, u64)>,
+    gather: Gather,
 }
 
 impl Connection {
@@ -63,6 +65,7 @@ impl Connection {
         Self {
             stream: Some(stream),
             net,
+            gather: Gather::default(),
         }
     }
 
@@ -97,6 +100,7 @@ impl Connection {
         Self {
             stream: Some(stream),
             net: None,
+            gather: Gather::default(),
         }
     }
 
@@ -178,7 +182,18 @@ impl AsyncRead for Connection {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        self.stream().poll_read(cx, buf)
+        let before = buf.filled().len();
+        loop {
+            let read = self.stream().poll_read(cx, buf);
+            let Self { stream, gather, .. } = &mut *self;
+            let stream = stream.as_ref().expect("only dropping takes it");
+            if read.is_ready() {
+                gather.read(stream, buf.filled().len() - before);
+            } else if gather.poll_give_up(stream, cx) {
+                continue;
+            }
+            return read;
+        }
     }
 }
 
@@ -233,6 +248,15 @@ impl Datagrams {
         }
     }
 
+    /// The socket, no longer watched by the runtime, and what [`keep`] needs to know.
+    #[cfg(unix)]
+    pub(crate) fn into_parts(
+        mut self,
+    ) -> io::Result<(std::net::UdpSocket, bool, Option<LateAnswer>)> {
+        let socket = self.socket.take().expect("only dropping takes it");
+        Ok((socket.into_std()?, self.bound, self.answer))
+    }
+
     /// What to say to whoever still sends once this is dropped, so that they stop.
     pub fn answer_late(&mut self, answer: LateAnswer) {
         self.answer = Some(answer);
@@ -251,24 +275,31 @@ impl Drop for Datagrams {
     fn drop(&mut self) {
         if self.bound
             && let Some(socket) = self.socket.take()
-            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+            && let Ok(socket) = socket.into_std()
         {
-            let Some(kept) = Kept::new(socket) else {
-                return;
-            };
-            let answer = self.answer;
-            runtime.spawn(async move {
-                let end = tokio::time::Instant::now() + LATE;
-                if let Some(answer) = answer {
-                    while tokio::time::Instant::now() < end && kept.answer(answer) {
-                        tokio::time::sleep(LOOK_EVERY).await;
-                    }
-                }
-                tokio::time::sleep_until(end).await;
-                drop(kept);
-            });
+            keep(socket, self.answer);
         }
     }
+}
+
+/// Hold a dropped socket for [`LATE`], if there is a runtime to do it.
+pub(crate) fn keep(socket: std::net::UdpSocket, answer: Option<LateAnswer>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let Some(kept) = Kept::new(socket) else {
+        return;
+    };
+    runtime.spawn(async move {
+        let end = tokio::time::Instant::now() + LATE;
+        if let Some(answer) = answer {
+            while tokio::time::Instant::now() < end && kept.answer(answer) {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
+        }
+        tokio::time::sleep_until(end).await;
+        drop(kept);
+    });
 }
 
 /// An entry of [`KEPT`]. It goes when this does, if it is still there.
@@ -277,9 +308,8 @@ struct Kept(u64);
 impl Kept {
     /// The socket is read only if it answers. Otherwise what comes stays in its buffer, or is lost
     /// once that is full. Either way the system has nothing to refuse.
-    fn new(socket: UdpSocket) -> Option<Self> {
+    fn new(socket: std::net::UdpSocket) -> Option<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let socket = socket.into_std().ok()?;
         let port = socket.local_addr().ok()?.port();
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         kept().insert(id, (port, socket));

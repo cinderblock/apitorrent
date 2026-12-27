@@ -10,11 +10,17 @@
 }
 
 .saves-head,
-.saves-at-once {
+.saves-at-once,
+.saves-setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.saves-setting p {
+  margin: 2px 0 0;
+  max-width: 44ch;
 }
 
 .saves-list {
@@ -62,6 +68,10 @@
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
   color: var(--muted);
+}
+
+.saves-stopped .saves-bar > span {
+  background: var(--muted);
 }
 
 .saves-retrying .saves-text {

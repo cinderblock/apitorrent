@@ -247,6 +247,10 @@ impl Staged {
         s.media
             .shared
             .retain_mut(|m| ids.get(&m.space).inspect(|id| m.space = **id).is_some());
+        s.media.folders.retain_mut(|f| {
+            f.path = here_string(&f.path, map);
+            ids.get(&f.space).inspect(|id| f.space = **id).is_some()
+        });
         // The network interfaces are this machine's. Settings without a password would keep
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);
@@ -291,6 +295,7 @@ fn keep_secrets(s: &mut Settings, now: &Settings) {
         own.password.clone_from(&here.password);
     }
     s.unpack_passwords.clone_from(&now.unpack_passwords);
+    s.media.covers.token.clone_from(&now.media.covers.token);
     let mut without = secrets::Stripper::default();
     if s.blocklist.source == without.settings(now).blocklist.source {
         s.blocklist.source.clone_from(&now.blocklist.source);
@@ -315,6 +320,8 @@ fn say_passwords(s: &mut Settings) {
         own.password_set = false;
     }
     s.unpack_passwords.get_or_insert_default();
+    s.media.covers.token.get_or_insert_default();
+    s.media.covers.token_set = false;
 }
 
 fn space_settings_here(s: &SpaceSettings, map: &Map) -> SpaceSettings {

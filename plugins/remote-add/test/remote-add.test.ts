@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 
 import type { PluginManifest } from "@apitorrent/plugin-sdk";
+import { readTranslations } from "@apitorrent/plugin-sdk/build";
 import { createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import plugin, { MAX_TORRENT_BYTES, sameKey, type Settings } from "../src/index";
 import manifestJson from "../manifest.json";
 
 const manifest = manifestJson as unknown as PluginManifest;
+const translated = { ...manifest, translations: await readTranslations(`${import.meta.dir}/../locales`) };
 const KEY = "k".repeat(16) + "0123456789abcdef";
 const TORRENT = new TextEncoder().encode("d8:announce22:https://t.example/ann4:infod4:name4:Somee e");
 
@@ -41,6 +43,21 @@ async function setup(settings: Partial<Settings> = { key: KEY, hosts: ["tracker.
 }
 
 const link = (path = "/download.php?id=1&passkey=secret") => `https://tracker.example${path}`;
+
+test("the page is in the reader's language", async () => {
+  const host = createTestHost<Settings>({ manifest: translated, settings: { key: KEY, hosts: ["tracker.example"] }, fetch: tracker([]) });
+  await host.start(plugin);
+  const add = async (url: string, language: string) => {
+    const r = await host.request("GET", `/add?${new URLSearchParams({ key: KEY, url })}`, { caller: null, language });
+    return await r.text();
+  };
+  const german = await add(link("/gone"), "de");
+  expect(german).toContain('<html lang="de" dir="ltr">');
+  expect(german).toContain("tracker.example antwortete mit HTTP 404.");
+  const arabic = await add(link(), "ar");
+  expect(arabic).toContain('<html lang="ar" dir="rtl">');
+  expect(arabic).toContain("أُضيف التورنت.");
+});
 
 test("adds a torrent from an allowed host, with the settings' label and folder", async () => {
   const { host, add } = await setup({ key: KEY, hosts: ["tracker.example"], label: "tv", savePath: "tv", paused: true });

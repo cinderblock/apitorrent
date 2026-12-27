@@ -15,10 +15,32 @@ use crate::spaces::SpaceId;
 pub struct MediaSettings {
     /// What TVs see, and what a token for playing media can read. Empty: nothing.
     pub shared: Vec<MediaShare>,
+    /// Folders on this server whose media is shared too, for files that belong to no torrent.
+    pub folders: Vec<MediaFolder>,
     /// The media server for TVs.
     pub tvs: TvSettings,
     /// Copies of what TVs play from other servers.
     pub cache: MediaCacheSettings,
+    /// Covers for films and shows.
+    pub covers: MediaCoverSettings,
+}
+
+/// Covers for the shared films, shows, seasons, and episodes, from The Movie Database (TMDB).
+/// Pictures next to the files, such as `poster.jpg`, are shown without it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MediaCoverSettings {
+    /// TMDB is asked for the titles and years in the shared films' names.
+    pub enabled: bool,
+    /// An API read access token of a TMDB account. Write-only: the API never sends it back (see
+    /// `token_set`). A settings update without it keeps the stored one; an empty string removes
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub token: Option<String>,
+    /// Read-only: whether a token is stored. Ignored in updates.
+    pub token_set: bool,
 }
 
 /// Copies of the films and music that TVs play from other servers. A film that starts playing
@@ -33,7 +55,9 @@ pub struct MediaCacheSettings {
     /// The folder on this server that the copies' own folder is made in. Empty: the server's
     /// data folder. Moving it deletes the copies.
     pub folder: String,
-    /// The most bytes all copies take. What was played longest ago makes room first.
+    /// The most bytes all copies take, at least 1 GiB. What was played longest ago makes room
+    /// first. 0 is no limit: they take what the disk has, and leave `minFreeSpace` free on it,
+    /// or 5 GiB if that is more.
     #[ts(type = "number")]
     pub max_size: u64,
 }
@@ -60,6 +84,20 @@ pub struct MediaShare {
     pub label: Option<String>,
 }
 
+/// A folder on this server whose films, music, and pictures are shared, with all that is in it.
+/// It is only read. A file in it that belongs to a torrent here is left out: it is shared if its
+/// torrent is. Links in it aren't followed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaFolder {
+    /// Its full path.
+    pub path: String,
+    /// The space it is shared from: a token for playing media sees what its space shares.
+    #[ts(type = "number")]
+    pub space: SpaceId,
+}
+
 /// The media server for the TVs, consoles, and players on a network (DLNA). They don't sign
 /// in: whoever is on the network can see and play what is shared.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -71,6 +109,9 @@ pub struct TvSettings {
     /// The network interface whose network it is for, such as `eth0`. Only devices on that
     /// network are answered.
     pub interface: String,
+    /// More network interfaces whose networks it is for too, such as `eth0.20`. The port is the
+    /// same on each, and only devices on these networks are answered.
+    pub more_interfaces: Vec<String>,
     /// The TCP port the media is served on.
     pub port: u16,
     /// What TVs call it. Empty: `apitorrent`.
@@ -84,9 +125,24 @@ impl Default for TvSettings {
         Self {
             enabled: false,
             interface: String::new(),
+            more_interfaces: Vec::new(),
             port: TV_PORT,
             name: String::new(),
         }
+    }
+}
+
+impl TvSettings {
+    /// All the interfaces it is for, each once: `interface` first.
+    pub fn interfaces(&self) -> Vec<&str> {
+        let mut all = Vec::new();
+        for i in std::iter::once(&self.interface).chain(&self.more_interfaces) {
+            let i = i.trim();
+            if !i.is_empty() && !all.contains(&i) {
+                all.push(i);
+            }
+        }
+        all
     }
 }
 
@@ -109,14 +165,33 @@ pub enum TvState {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TvStatus {
+    /// This, the address, and the problem are those of the first of `networks`.
     pub state: TvState,
     /// The address it is at, with the port.
     pub address: Option<String>,
     /// The address is one on the internet, so what the router lets in could reach it.
     pub public: bool,
     pub problem: Option<Text>,
-    /// How many devices are getting a file right now.
+    /// How many devices are getting a file right now, on all networks.
     pub playing: u32,
+    /// How it is doing on each network interface it is for, in the order of the settings. Empty
+    /// while it is off.
+    pub networks: Vec<TvNetworkStatus>,
+}
+
+/// How the media server for TVs is doing on one of its networks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TvNetworkStatus {
+    /// The interface, as the settings name it.
+    pub interface: String,
+    pub state: TvState,
+    /// The address it is at there, with the port.
+    pub address: Option<String>,
+    /// The address is one on the internet, so what the router lets in could reach it.
+    pub public: bool,
+    pub problem: Option<Text>,
 }
 
 /// `GET /media/status`: the media server for TVs, and the other servers whose media is shown.
@@ -128,6 +203,37 @@ pub struct MediaStatus {
     pub tvs: TvStatus,
     pub servers: Vec<MediaServer>,
     pub cache: MediaCacheStatus,
+    /// The shared folders, in the order of the setting.
+    pub folders: Vec<MediaFolderStatus>,
+    pub covers: MediaCoverStatus,
+}
+
+/// How looking for covers is going.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaCoverStatus {
+    /// How many shared films and shows there are to look for, each counted once.
+    pub titles: u32,
+    /// How many of them have a cover from TMDB.
+    pub found: u32,
+    /// Some are being looked for.
+    pub looking: bool,
+    /// Why no more can be looked for now.
+    pub problem: Option<Text>,
+}
+
+/// What was found in a shared folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaFolderStatus {
+    pub path: String,
+    /// How many films, songs, and pictures are in it, also those of torrents; null while it is
+    /// looked through for the first time.
+    pub files: Option<u32>,
+    /// Why it can't be read.
+    pub problem: Option<Text>,
 }
 
 /// The copies of what TVs play from other servers.
@@ -157,6 +263,10 @@ pub struct MediaServer {
     /// The name of its folder on TVs.
     pub name: String,
     pub url: String,
+    /// Other addresses it can be reached at, such as a relay near this server.
+    pub other_urls: Vec<String>,
+    /// The address that transfers take now; null while there is only one, or none was measured.
+    pub fastest_url: Option<String>,
     /// The pairing code of the key it must have; null: its certificate is checked against the
     /// authorities this system trusts.
     pub pairing_code: Option<String>,
@@ -178,6 +288,16 @@ pub struct AddMediaServerRequest {
     /// a server that has that key is accepted.
     #[serde(default)]
     pub pairing_code: Option<String>,
+}
+
+/// `PATCH /media/servers/{id}`: change what is known about another server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangeMediaServerRequest {
+    /// All other addresses it can be reached at, `https://…`. Its token is sent to them, so they
+    /// have to be yours, and their certificates are checked as that of its own address is.
+    pub other_urls: Vec<String>,
 }
 
 /// What an entry in the shared media is.
@@ -212,13 +332,29 @@ pub struct MediaEntry {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub size: Option<u64>,
-    /// When its torrent was added.
+    /// When its torrent was added, or the file in a shared folder last changed. In ms since the
+    /// Unix epoch.
     #[serde(default)]
     #[ts(type = "number | null")]
     pub added_at: Option<i64>,
     /// Of a film.
     #[serde(default)]
     pub subtitles: Vec<MediaSubtitle>,
+    /// Its cover, or an episode's still; null when it has none.
+    #[serde(default)]
+    pub cover: Option<MediaCover>,
+}
+
+/// The picture of an entry in the shared media: `GET /media/shared/{id}/cover`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaCover {
+    /// It names the picture and its format, such as `a1b2.jpg`. Another picture has another name.
+    pub name: String,
+    /// There are two sizes: at most 160 pixels wide and high with `size=small`, and at most 1024
+    /// by 768 without it. Otherwise there is one, of any size.
+    pub small: bool,
 }
 
 /// A film's subtitles: a file of the shared media too, which no folder lists.

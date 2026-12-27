@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::media::Type;
+use crate::media::{Kind, Type};
 use crate::xml::escape;
 
 /// A folder or a piece of media, as players see it.
@@ -12,7 +12,17 @@ pub struct Object {
     /// `-1` for the root.
     pub parent: String,
     pub title: String,
+    pub cover: Option<Cover>,
     pub what: What,
+}
+
+/// Where the picture of an object is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cover {
+    pub url: String,
+    /// It again, at most 160 pixels wide and high. With one, the other is at most 1024 by 768,
+    /// and both are JPEGs.
+    pub small: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,8 +102,11 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
             }
             write!(
                 out,
-                "><dc:title>{title}</dc:title><upnp:class>{FOLDER}</upnp:class></container>"
-            )
+                "><dc:title>{title}</dc:title><upnp:class>{FOLDER}</upnp:class>"
+            )?;
+            cover(out, o, filter)?;
+            out.push_str("</container>");
+            Ok(())
         }
         What::Item {
             media,
@@ -110,6 +123,7 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
             if let Some(date) = date.filter(|_| filter.has("dc:date")).and_then(day) {
                 write!(out, "<dc:date>{date}</dc:date>")?;
             }
+            cover(out, o, filter)?;
             if filter.has("res") {
                 let size = size.map_or(String::new(), |n| format!(r#" size="{n}""#));
                 write!(
@@ -125,6 +139,16 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
                         r#"<res protocolInfo="http-get:*:{}:*">{}</res>"#,
                         s.media.mime,
                         escape(&s.url)
+                    )?;
+                }
+                // Some players look for a film's picture here.
+                let small = o.cover.as_ref().and_then(|c| c.small.as_ref());
+                if let Some(url) = small.filter(|_| media.kind == Kind::Video) {
+                    write!(
+                        out,
+                        r#"<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN;{}">{}</res>"#,
+                        Kind::Image.features(),
+                        escape(url)
                     )?;
                 }
             }
@@ -143,6 +167,22 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
     }
 }
 
+/// The picture, the larger one first: many players take the first they see.
+fn cover(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
+    const NAME: &str = "upnp:albumArtURI";
+    let Some(c) = o.cover.as_ref().filter(|_| filter.has(NAME)) else {
+        return Ok(());
+    };
+    let url = escape(&c.url);
+    let Some(small) = &c.small else {
+        return write!(out, "<{NAME}>{url}</{NAME}>");
+    };
+    for (profile, url) in [("JPEG_MED", url), ("JPEG_TN", escape(small))] {
+        write!(out, r#"<{NAME} dlna:profileID="{profile}">{url}</{NAME}>"#)?;
+    }
+    Ok(())
+}
+
 /// `2026-12-23`, in UTC.
 fn day(ms: i64) -> Option<String> {
     let at = jiff::Timestamp::from_millisecond(ms).ok()?;
@@ -159,6 +199,7 @@ mod tests {
             id: "a.b".into(),
             parent: "a".into(),
             title: "Tom & <Jerry>".into(),
+            cover: None,
             what: What::Item {
                 media: media_type("mkv").unwrap(),
                 url: "http://10.0.0.2:8743/media/a.b/file.mkv".into(),
@@ -195,11 +236,39 @@ mod tests {
     }
 
     #[test]
+    fn covers() {
+        let mut film = film();
+        let url = |size: &str| format!("http://10.0.0.2:8743/cover/{size}/a.b/x.jpg");
+        film.cover = Some(Cover {
+            url: url("large"),
+            small: Some(url("small")),
+        });
+        let xml = write(std::slice::from_ref(&film), &Filter::parse("*"));
+        let large = r#"<upnp:albumArtURI dlna:profileID="JPEG_MED">http://10.0.0.2:8743/cover/large/a.b/x.jpg</upnp:albumArtURI>"#;
+        let small = large
+            .replace("JPEG_MED", "JPEG_TN")
+            .replace("large", "small");
+        assert!(xml.contains(&format!("{large}{small}")), "{xml}");
+        assert!(xml.contains("DLNA.ORG_PN=JPEG_TN;"));
+        let xml = write(std::slice::from_ref(&film), &Filter::parse("res"));
+        assert!(!xml.contains("albumArtURI"));
+        // One of any size, on a folder too.
+        film.cover = Some(Cover {
+            url: url("large"),
+            small: None,
+        });
+        film.what = What::Folder { children: None };
+        let xml = write(&[film], &Filter::parse("upnp:albumArtURI@dlna:profileID"));
+        assert!(xml.contains("<upnp:albumArtURI>http://"), "{xml}");
+    }
+
+    #[test]
     fn a_folder() {
         let folder = Object {
             id: "0".into(),
             parent: "-1".into(),
             title: "apitorrent".into(),
+            cover: None,
             what: What::Folder { children: Some(2) },
         };
         let xml = write(&[folder], &Filter::parse("*"));

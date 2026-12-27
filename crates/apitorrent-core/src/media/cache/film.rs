@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
+use apitorrent_transfer::Ranges;
 use apitorrent_types::media::MediaEntry;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
-use super::ranges::Ranges;
 use crate::media::servers::Server;
 use crate::now_ms;
 
@@ -31,10 +31,6 @@ const LOOK: i64 = 30_000;
 const AHEAD: u64 = 4 * MIB;
 /// with requests for this much.
 const STEP: u64 = 8 * MIB;
-/// A player this close behind what is being fetched gets it soon.
-const NEAR: u64 = 2 * MIB;
-/// When several players need different parts, each gets this much before the next one's turn.
-const STINT: u64 = MIB;
 
 const VERSION: u32 = 1;
 /// A film's data, whether or not all of it is here.
@@ -121,34 +117,40 @@ pub(super) struct Reader {
 }
 
 impl State {
-    /// The part that is needed next: what a player waits for (the one that waits longest first),
-    /// then what the player with the least ahead comes to, then the rest.
-    pub fn goal(&self, size: u64) -> Option<Range<u64>> {
+    /// The part that is needed next and isn't `coming`: what a player waits for (the one that
+    /// waits longest first), then what the player with the least ahead comes to, then the rest.
+    pub fn goal(&self, size: u64, coming: &Ranges) -> Option<Range<u64>> {
         if self.gone {
             return None;
         }
-        let first = self.waiting().min_by_key(|r| r.waiting).or_else(|| {
-            let ahead = |r: &&Reader| self.have.len_from(r.at);
+        let mut have = self.have.clone();
+        have.extend(coming);
+        let ahead = |r: &&Reader| have.len_from(r.at);
+        let waiting = self.waiting().filter(|r| ahead(r) == 0);
+        let first = waiting.min_by_key(|r| r.waiting).or_else(|| {
             // One that has the rest needs nothing.
             let short = self.readers.values().filter(|r| r.at + ahead(r) < size);
             short.min_by_key(ahead)
         });
         let next = first.and_then(|r| {
-            let gap = self.have.gap_from(r.at, size)?;
+            let gap = have.gap_from(r.at, size)?;
             if self.whole {
                 return Some(gap);
             }
             (gap.start - r.at < AHEAD).then(|| gap.start..gap.end.min(gap.start + STEP))
         });
-        next.or_else(|| self.whole.then(|| self.have.gap_from(0, size)).flatten())
+        next.or_else(|| self.whole.then(|| have.gap_from(0, size)).flatten())
     }
 
-    /// Whether what is fetched at `at` should make way for another part, `done` bytes after it
-    /// began.
-    pub fn turns(&self, at: u64, done: u64) -> bool {
-        let near = |r: &Reader| r.at <= at + NEAR && at <= r.at + AHEAD;
-        let elsewhere = self.waiting().any(|r| !(r.at >= at && r.at <= at + NEAR));
-        elsewhere && (done >= STINT || !self.readers.values().any(near))
+    /// Where the players are, the one that waits longest first.
+    pub fn reading(&self) -> Vec<apitorrent_transfer::Reader> {
+        let mut all: Vec<_> = self.readers.values().collect();
+        all.sort_unstable_by_key(|r| (r.waiting.is_none(), r.waiting));
+        let place = |r: &Reader| apitorrent_transfer::Reader {
+            at: r.at,
+            waits: self.lacks(r),
+        };
+        all.into_iter().map(place).collect()
     }
 
     /// Whether it is really being played, so that all of it is wanted.
@@ -157,17 +159,15 @@ impl State {
         !self.whole && !self.gone && began && self.served >= PLAYED.min(size / 4)
     }
 
-    pub fn waits(&self) -> bool {
-        self.waiting().next().is_some()
+    /// The players that wait for something.
+    fn waiting(&self) -> impl Iterator<Item = &Reader> {
+        self.readers.values().filter(|r| self.lacks(r))
     }
 
-    /// The players that wait for something. One whose part just came hasn't noticed yet, but it
-    /// waits no longer: making way for it would only break off what it needs next.
-    fn waiting(&self) -> impl Iterator<Item = &Reader> {
-        let here = |r: &&Reader| self.have.len_from(r.at) > 0;
-        self.readers
-            .values()
-            .filter(move |r| r.waiting.is_some() && !here(r))
+    /// Whether a player waits. One whose part just came hasn't noticed yet, but it waits no
+    /// longer: making way for it would only break off what it needs next.
+    fn lacks(&self, r: &Reader) -> bool {
+        r.waiting.is_some() && self.have.len_from(r.at) == 0
     }
 
     /// A player reads at `at`: how much of the next `most` bytes is here.
@@ -427,6 +427,10 @@ mod tests {
 
     const SIZE: u64 = 1000 * MIB;
 
+    fn none() -> Ranges {
+        Ranges::default()
+    }
+
     fn film(root: &Path) -> Film {
         let mut e = server().here(entry()).unwrap();
         e.size = Some(SIZE);
@@ -439,20 +443,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let film = film(dir.path());
         let mut s = film.state();
-        assert_eq!(s.goal(SIZE), None);
+        assert_eq!(s.goal(SIZE, &none()), None);
         drop(s);
         let n = film.add_reader();
         s = film.state();
         assert_eq!(s.read(n, 0, 1000), 0);
-        assert_eq!(s.goal(SIZE), Some(0..STEP));
+        assert_eq!(s.goal(SIZE, &none()), Some(0..STEP));
         s.have.add(0..STEP);
         assert_eq!(s.read(n, 0, 1000), 1000);
-        assert_eq!(s.goal(SIZE), None);
+        assert_eq!(s.goal(SIZE, &none()), None);
         assert_eq!(s.read(n, STEP - AHEAD + 1, 1000), 1000);
-        assert_eq!(s.goal(SIZE), Some(STEP..2 * STEP));
+        assert_eq!(s.goal(SIZE, &none()), Some(STEP..2 * STEP));
         // The end, for its index.
         assert_eq!(s.read(n, SIZE - 10, 1000), 0);
-        assert_eq!(s.goal(SIZE), Some(SIZE - 10..SIZE));
+        assert_eq!(s.goal(SIZE, &none()), Some(SIZE - 10..SIZE));
     }
 
     #[test]
@@ -492,36 +496,34 @@ mod tests {
         s.read(a, 0, 1);
         s.read(b, 500 * MIB, 1);
         // Nobody waits: the one with the least ahead.
-        assert_eq!(s.goal(SIZE), Some(510 * MIB..SIZE));
+        assert_eq!(s.goal(SIZE, &none()), Some(510 * MIB..SIZE));
         s.read(a, 300 * MIB, 1);
-        assert_eq!(s.goal(SIZE), Some(300 * MIB..500 * MIB));
-        // What is fetched for the other makes way, after a while.
-        assert!(!s.turns(510 * MIB, 0) || s.turns(510 * MIB, STINT));
-        assert!(s.turns(510 * MIB, STINT));
-        assert!(s.turns(700 * MIB, 0), "nobody is there");
-        assert!(!s.turns(299 * MIB, STINT), "it comes soon");
+        assert_eq!(s.goal(SIZE, &none()), Some(300 * MIB..500 * MIB));
+        // Once that is coming, the other's turn comes, though it doesn't wait.
+        let coming = Ranges::from(300 * MIB..320 * MIB);
+        assert_eq!(s.goal(SIZE, &coming), Some(510 * MIB..SIZE));
         s.readers.clear();
-        assert_eq!(s.goal(SIZE), Some(100 * MIB..500 * MIB));
+        assert_eq!(s.goal(SIZE, &none()), Some(100 * MIB..500 * MIB));
+        let coming = Ranges::from(100 * MIB..500 * MIB);
+        assert_eq!(s.goal(SIZE, &coming), Some(510 * MIB..SIZE));
         s.have.add(0..SIZE);
-        assert_eq!(s.goal(SIZE), None);
+        assert_eq!(s.goal(SIZE, &none()), None);
     }
 
     #[test]
-    fn what_a_player_waited_for_is_no_reason_to_stop() {
+    fn who_waits_is_told() {
         let dir = tempfile::tempdir().unwrap();
         let film = film(dir.path());
-        let n = film.add_reader();
+        let (a, b) = (film.add_reader(), film.add_reader());
         let mut s = film.state();
-        s.whole = true;
-        s.read(n, 0, 1);
-        assert!(s.waits());
+        s.have.add(0..MIB);
+        s.read(a, 0, 1);
+        s.read(b, 5 * MIB, 1);
+        let there = |at, waits| apitorrent_transfer::Reader { at, waits };
+        assert_eq!(s.reading(), [there(5 * MIB, true), there(0, false)]);
         // It came, and the player hasn't looked yet.
-        s.have.add(0..2 * STINT);
-        assert!(!s.waits());
-        assert!(!s.turns(2 * STINT, 2 * STINT));
-        s.read(n, 2 * STINT, 1);
-        assert!(s.waits());
-        assert!(!s.turns(2 * STINT, 2 * STINT));
+        s.have.add(5 * MIB..6 * MIB);
+        assert!(s.reading().iter().all(|r| !r.waits));
     }
 
     #[test]

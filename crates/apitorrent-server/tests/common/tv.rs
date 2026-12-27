@@ -9,7 +9,7 @@ use tokio::sync::oneshot;
 
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, TokenPurpose, TokenScope};
 use apitorrent_core::Core;
-use apitorrent_server::AuthMode;
+use apitorrent_server::{AuthMode, Leaving};
 use apitorrent_types::media::{
     AddMediaServerRequest, MediaSettings, MediaShare, TvSettings, TvState,
 };
@@ -47,7 +47,7 @@ pub async fn set(core: &Core, media: MediaSettings) {
 /// A media server for TVs, on this machine only.
 pub struct Tv {
     pub at: SocketAddr,
-    stop: oneshot::Sender<()>,
+    stop: oneshot::Sender<Leaving>,
     pub task: tokio::task::JoinHandle<()>,
 }
 
@@ -69,15 +69,19 @@ impl Tv {
         let tvs = TvSettings {
             enabled: true,
             interface: loopback(),
+            more_interfaces: Vec::new(),
             port,
             name: "Den & <TV>".into(),
         };
-        let cache = core.settings().media.cache;
-        let media = MediaSettings { shared, tvs, cache };
+        let media = MediaSettings {
+            shared,
+            tvs,
+            ..core.settings().media
+        };
         set(core, media).await;
-        let (stop, stopped) = oneshot::channel::<()>();
+        let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), async move {
-            let _ = stopped.await;
+            stopped.await.unwrap_or(Leaving::ForGood)
         }));
         state(core, TvState::On).await;
         Self {
@@ -133,8 +137,33 @@ impl Tv {
         unescaped(between(&r.text(), "<Result>", "</Result>"))
     }
 
+    /// What a player finds: the document that lists it, unescaped, and how many there are in all.
+    pub async fn find(&self, folder: &str, criteria: &str, from: u32) -> (String, String) {
+        let r = self
+            .soap(
+                "Search",
+                &[
+                    ("ContainerID", folder),
+                    ("SearchCriteria", criteria),
+                    ("Filter", "*"),
+                    ("StartingIndex", &from.to_string()),
+                    ("RequestedCount", "10"),
+                    ("SortCriteria", ""),
+                ],
+            )
+            .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        let text = r.text();
+        let total = between(&text, "<TotalMatches>", "</TotalMatches>").to_owned();
+        (unescaped(between(&text, "<Result>", "</Result>")), total)
+    }
+
     pub async fn stop(self) {
-        self.stop.send(()).unwrap();
+        self.leave(Leaving::ForGood).await;
+    }
+
+    pub async fn leave(self, leaving: Leaving) {
+        self.stop.send(leaving).unwrap();
         self.task.await.unwrap();
     }
 }
@@ -203,6 +232,14 @@ pub fn attribute<'a>(list: &'a str, name: &str, n: usize) -> &'a str {
     let start = format!(" {name}=\"");
     let found = list.split(&start).nth(n + 1).expect(name);
     found.split('"').next().unwrap()
+}
+
+/// The id of the folder in a list that is called `title`.
+pub fn folder<'a>(list: &'a str, title: &str) -> &'a str {
+    let title = format!("<dc:title>{title}</dc:title>");
+    let (before, _) = list.split_once(&title).expect(&title);
+    let (_, id) = before.rsplit_once("<container id=\"").expect(&title);
+    id.split('"').next().unwrap()
 }
 
 /// Paths of the files in a list.

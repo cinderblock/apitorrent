@@ -21,7 +21,7 @@ pub mod rpc;
 pub mod settings;
 
 use apitorrent_text::{Text, text};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -124,11 +124,17 @@ pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientSt
 
     let queue = queue(files, dir, &mut out.warnings);
     for file in torrent_files(files, &dir.join("torrents"))? {
-        if let Which::These(ids) = which {
+        let named = |ids: &HashSet<String>| {
             let stem = stem_of(&file);
-            if !ids.contains(&stem) && !ids.iter().any(|id| stem_is(&stem, id)) {
-                continue;
-            }
+            ids.contains(&stem) || ids.iter().any(|id| stem_is(&stem, id))
+        };
+        let wanted = match which {
+            Which::All => true,
+            Which::These(ids) => named(ids),
+            Which::Except(ids) => !named(ids),
+        };
+        if !wanted {
+            continue;
         }
         match torrent(files, dir, &file, &settings) {
             Ok(mut t) => {

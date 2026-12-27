@@ -9,12 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{oneshot, watch};
 
 use apitorrent_auth::ClientMeta;
 use apitorrent_core::Core;
-use apitorrent_types::media::{MediaCacheSettings, MediaCacheStatus, MediaSettings};
+use apitorrent_types::media::{
+    ChangeMediaServerRequest, MediaCacheSettings, MediaCacheStatus, MediaServer, MediaSettings,
+};
 
 use common::files::*;
 use common::tv::*;
@@ -27,7 +29,6 @@ struct Line {
     /// Bytes a second; 0: it is cut.
     speed: watch::Sender<u32>,
     carried: Arc<AtomicU64>,
-    connections: Arc<AtomicU64>,
 }
 
 impl Line {
@@ -38,13 +39,10 @@ impl Line {
             url: format!("http://{}", listener.local_addr().unwrap()),
             speed: watch::Sender::new(speed),
             carried: Arc::default(),
-            connections: Arc::default(),
         };
         let (speed, carried) = (line.speed.subscribe(), line.carried.clone());
-        let connections = line.connections.clone();
         tokio::spawn(async move {
             while let Ok((c, _)) = listener.accept().await {
-                connections.fetch_add(1, Ordering::Relaxed);
                 if *speed.borrow() > 0 {
                     let (to, speed, carried) = (to.clone(), speed.clone(), carried.clone());
                     tokio::spawn(async move { carry(c, &to, speed, &carried).await });
@@ -56,6 +54,10 @@ impl Line {
 
     fn cut(&self) {
         self.speed.send_replace(0);
+    }
+
+    fn mend(&self, speed: u32) {
+        self.speed.send_replace(speed);
     }
 
     fn carried(&self) -> usize {
@@ -96,9 +98,15 @@ async fn carry(player: TcpStream, to: &str, speed: watch::Receiver<u32>, carried
 /// A connection of a TV that takes a film at its own pace.
 struct Player(TcpStream);
 
+/// How much of a film may wait in a player's connection. Left to itself, Linux takes up to
+/// 32 MB: a whole film of these tests, and then its server has nothing left to send.
+const PLAYER_HOLDS: u32 = 256 * 1024;
+
 impl Player {
     async fn start(tv: &Tv, path: &str, from: usize) -> Self {
-        let mut c = TcpStream::connect(tv.at).await.unwrap();
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(PLAYER_HOLDS).unwrap();
+        let mut c = socket.connect(tv.at).await.unwrap();
         let ask = format!(
             "GET {path} HTTP/1.1\r\nHost: {}\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n",
             tv.at
@@ -124,6 +132,8 @@ impl Player {
 struct Home {
     seedbox: Server,
     _stop: oneshot::Sender<()>,
+    /// The seedbox's address, without the line.
+    url: String,
     line: Line,
     home: Server,
     /// The seedbox's id at home.
@@ -158,6 +168,7 @@ impl Home {
         let mut h = Self {
             seedbox,
             _stop: stop,
+            url,
             line,
             home,
             id,
@@ -172,12 +183,29 @@ impl Home {
     /// What is in the film's folder, looked up from the top as a TV does.
     async fn list(&self) -> String {
         let share = self.tv.browse(&format!("~{}", self.id)).await;
-        let torrents = self.tv.browse(attribute(&share, "id", 0)).await;
+        let torrents = self.tv.browse(folder(&share, "Default")).await;
         self.tv.browse(attribute(&torrents, "id", 0)).await
     }
 
     fn path(&self) -> &str {
         &self.paths[1]
+    }
+
+    /// Give the seedbox these addresses besides its own.
+    async fn also_at(&self, urls: &[&str]) -> Result<MediaServer, String> {
+        let other_urls = urls.iter().map(ToString::to_string).collect();
+        let req = ChangeMediaServerRequest { other_urls };
+        let changed = self.home.core.change_media_server(&self.id, req).await;
+        changed.map_err(|e| e.to_string())
+    }
+
+    async fn seedbox_here(&self) -> MediaServer {
+        self.home
+            .core
+            .other_media_servers()
+            .await
+            .unwrap()
+            .remove(0)
     }
 
     /// Play from the start for as long as it takes to count, and return what came.
@@ -215,11 +243,12 @@ async fn a_film_goes_on_without_the_connection() {
     // With its subtitles and its cover.
     let all = until(&h.home.core, |s| s.files == 1 && s.size >= 40_005_000).await;
     assert_eq!((all.downloading, all.problem), (0, None));
-    // It came once.
+    // It came once, but for what was on its way when a slow connection's part went to another.
     let carried = h.line.carried();
-    assert!((40 * MB..45 * MB).contains(&carried), "{carried}");
+    assert!((40 * MB..55 * MB).contains(&carried), "{carried}");
 
     h.line.cut();
+    assert!(h.home.core.sending().is_open(), "a restart waits for it");
     got.extend(player.take(h.film.len() - got.len()).await);
     assert!(got == h.film);
 
@@ -294,18 +323,13 @@ async fn a_film_that_is_only_looked_at_is_not_downloaded() {
 }
 
 /// A player that is faster than the connection waits for every bit, and the film still comes
-/// in one go: a request that is broken off loses what was on its way.
+/// over the same few connections: one that is broken off loses what was on its way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_slow_connection_carries_nothing_twice() {
     let h = Home::new(30 * MB).await;
     h.line.speed.send_replace(4_000_000);
-    let connections = || h.line.connections.load(Ordering::Relaxed);
-    let before = connections();
     let mut player = Player::start(&h.tv, h.path(), 0).await;
     assert!(player.take(h.film.len()).await == h.film);
-    let new = connections() - before;
-    // The film's own, and one for each of its folder's others.
-    assert!(new <= 6, "{new} connections");
     let carried = h.line.carried();
     assert!(carried < 32 * MB, "{carried}");
     h.tv.stop().await;
@@ -403,4 +427,132 @@ async fn where_the_folder_can_be() {
     let status = until(&s.core, |s| s.problem.is_some()).await;
     assert_eq!(status.folder, None);
     assert!(!missing.exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn another_address_is_checked_first() {
+    let h = Home::new(MB).await;
+    // Nobody is there; it is there twice; it is another server; it isn't encrypted.
+    let stranger = Server::new().await;
+    let (strange_url, _stop) = listening(&stranger).await;
+    for (bad, why) in [
+        (vec!["http://127.0.0.1:1"], "can't use"),
+        (vec![&*h.line.url], "twice"),
+        (vec![&*h.url, &*h.url], "twice"),
+        (vec![&*strange_url], "token"),
+        (vec!["http://192.0.2.1"], ""),
+    ] {
+        let refused = h.also_at(&bad).await.unwrap_err();
+        assert!(refused.contains(why), "{bad:?}: {refused}");
+    }
+    assert!(h.seedbox_here().await.other_urls.is_empty());
+
+    let changed = h.also_at(&[&h.url]).await.unwrap();
+    assert_eq!(changed.other_urls, [format!("{}/", h.url)]);
+    assert_eq!(h.seedbox_here().await, changed);
+    // What is kept already stays there, and one that was checked isn't asked again.
+    h.line.cut();
+    let again = h.also_at(&[&h.url]).await.unwrap();
+    assert_eq!(again.other_urls, changed.other_urls);
+    assert!(h.also_at(&[]).await.unwrap().other_urls.is_empty());
+    h.tv.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_goes_on_by_another_address() {
+    let h = Home::new(20 * MB).await;
+    let relay = Line::to(&h.url, 100_000_000).await;
+    h.also_at(&[&relay.url]).await.unwrap();
+    let before = relay.carried();
+    h.line.speed.send_replace(500_000);
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    let mut got = player.take(2 * MB).await;
+    h.line.cut();
+    got.extend(player.take(h.film.len() - got.len()).await);
+    assert!(got == h.film);
+    until(&h.home.core, |s| s.files == 1).await;
+    let carried = relay.carried() - before;
+    assert!(carried > 12 * MB, "{carried}");
+
+    // Folders and what isn't kept come that way too, and nothing is wrong with the server.
+    let list = h.list().await;
+    assert_eq!(paths(&list).len(), 3, "{list}");
+    let here = h.seedbox_here().await;
+    assert_eq!(here.problem, None);
+
+    // With both gone it is.
+    relay.cut();
+    let lost = async {
+        while h.seedbox_here().await.problem.is_none() {
+            let _ = h
+                .home
+                .core
+                .tv_search("0", r#"dc:title contains "x""#, 0, 1)
+                .await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(40), lost);
+    waited.await.unwrap();
+    h.tv.stop().await;
+}
+
+/// The seedbox restarts, and nothing is kept: the TV only waits, on the same connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_that_is_passed_on_goes_on_when_its_server_is_back() {
+    let h = Home::new(20 * MB).await;
+    let mut s = h.home.core.settings();
+    s.media.cache.enabled = false;
+    h.home.core.set_settings(s).await.unwrap();
+    until(&h.home.core, |s| s.folder.is_none()).await;
+    let from = 1000;
+    let mut player = Player::start(&h.tv, h.path(), from).await;
+    let mut got = player.take(2 * MB).await;
+    for _ in 0..2 {
+        h.line.cut();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        h.line.mend(100_000_000);
+        got.extend(player.take(5 * MB).await);
+    }
+    got.extend(player.take(h.film.len() - from - got.len()).await);
+    assert!(got == h.film[from..]);
+    assert_eq!(h.seedbox_here().await.problem, None);
+    h.tv.stop().await;
+}
+
+/// Without its server, a film doesn't wait for good, and a token that was taken back ends it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_that_is_passed_on_ends_when_it_may_not_go_on() {
+    let h = Home::new(20 * MB).await;
+    let mut s = h.home.core.settings();
+    s.media.cache.enabled = false;
+    h.home.core.set_settings(s).await.unwrap();
+    until(&h.home.core, |s| s.folder.is_none()).await;
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    player.take(2 * MB).await;
+    h.line.cut();
+    h.home.core.remove_media_server(&h.id).await.unwrap();
+    let mut rest = Vec::new();
+    let ended = player.0.read_to_end(&mut rest);
+    let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+    let _ = ended.expect("it still waits");
+    assert!(rest.len() < h.film.len() - 2 * MB);
+    h.tv.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_comes_the_faster_way() {
+    let h = Home::new(40 * MB).await;
+    let relay = Line::to(&h.url, 4_000_000).await;
+    h.also_at(&[&relay.url]).await.unwrap();
+    h.line.speed.send_replace(400_000);
+    let (own, other) = (h.line.carried(), relay.carried());
+    let (player, _) = h.play().await;
+    until(&h.home.core, |s| s.files == 1).await;
+    let (own, other) = (h.line.carried() - own, relay.carried() - other);
+    assert!(other > own, "{own} and {other}");
+    let fastest = h.seedbox_here().await.fastest_url;
+    assert_eq!(fastest, Some(format!("{}/", relay.url)));
+    drop(player);
+    h.tv.stop().await;
 }

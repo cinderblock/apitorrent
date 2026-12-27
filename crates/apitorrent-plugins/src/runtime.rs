@@ -6,7 +6,7 @@
 //! terminates a turn that runs too long, and the heap-limit callback terminates a plugin
 //! that runs out of memory, each recording why.
 
-use apitorrent_text::{Text, text};
+use apitorrent_text::{Language, Text, text};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -28,6 +28,8 @@ pub(crate) enum HostMsg {
     Schedule(String),
     Http(
         PluginHttpRequest,
+        /// Of whoever reads the answer.
+        Option<Language>,
         oneshot::Sender<Result<PluginHttpResponse, PluginError>>,
     ),
     Role {

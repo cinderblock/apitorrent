@@ -18,8 +18,8 @@
 
 import { definePlugin, type Api } from "@apitorrent/plugin-sdk";
 
-import type { Notice } from "./message";
-import { SERVICES, send, type Service, type Settings } from "./services";
+import { compose, type Notice } from "./message";
+import { LANGUAGES, SERVICES, send, type Compose, type Service, type Settings } from "./services";
 
 export type { Settings } from "./services";
 
@@ -38,6 +38,17 @@ export const timing = {
 /** The most events kept for one service while it can't be reached. */
 export const MAX_WAITING = 1000;
 
+/** The language of the messages. Nobody is there to ask for one, so it is a setting. */
+const languageOf = (settings: Settings) => LANGUAGES[settings.language] ?? "en";
+
+/** Languages that write 1.4 as 1,4. */
+const COMMAS = new Set<string>(["de", "es", "fr", "pt-BR", "ru"]);
+
+function composer(api: Api<Settings>): Compose {
+  const language = languageOf(api.settings.get());
+  return (notices) => compose(notices, (t) => api.translate(t, language), COMMAS.has(language) ? "," : ".");
+}
+
 /** Delivers to one service, in order, one request at a time. */
 class Outbox {
   #api: Api<Settings>;
@@ -55,7 +66,7 @@ class Outbox {
   }
 
   add(notice: Notice) {
-    if (this.#stopped || !this.#service.outgoing(this.#api.settings.get(), [notice])) return;
+    if (this.#stopped || !this.#service.outgoing(this.#api.settings.get(), [notice], composer(this.#api))) return;
     this.#waiting.push(notice);
     if (this.#waiting.length > MAX_WAITING) {
       this.#waiting.shift();
@@ -97,7 +108,7 @@ class Outbox {
     const { name, outgoing } = this.#service;
     for (let attempt = 0; !this.#stopped; attempt++) {
       // Read each time: a corrected setting takes effect on the next attempt.
-      const out = outgoing(this.#api.settings.get(), batch);
+      const out = outgoing(this.#api.settings.get(), batch, composer(this.#api));
       if (!out) return;
       const result = await send(this.#api, out, timing.timeout);
       if (result.ok) return;
@@ -118,13 +129,15 @@ export interface TestResult {
   problem?: string;
 }
 
-async function sendTest(api: Api<Settings>): Promise<TestResult[]> {
+/** How it went is for whoever pressed the button; the message is in the language of the settings. */
+async function sendTest(api: Api<Settings>, language: string | null): Promise<TestResult[]> {
   const notice: Notice = { kind: "test", time: Date.now(), torrent: null };
-  const sent = SERVICES.map(async ({ name, outgoing }): Promise<TestResult | null> => {
-    const out = outgoing(api.settings.get(), [notice]);
+  const sent = SERVICES.map(async (service): Promise<TestResult | null> => {
+    const out = service.outgoing(api.settings.get(), [notice], composer(api));
     if (!out) return null;
     const result = await send(api, out, timing.testTimeout);
-    return result.ok ? { name, ok: true } : { name, ok: false, problem: result.problem };
+    const name = api.translate(service.name, language);
+    return result.ok ? { name, ok: true } : { name, ok: false, problem: api.translate(result.problem, language) };
   });
   return (await Promise.all(sent)).filter((r) => r !== null);
 }
@@ -147,9 +160,10 @@ export default definePlugin<Settings>({
     api.events.on("torrent.finished", ({ torrent }) => {
       if (api.settings.get().onFinished) notify({ kind: "finished", time: Date.now(), torrent });
     });
-    api.events.on("torrent.stateChanged", ({ torrent, previous }) => {
+    api.events.on("torrent.stateChanged", ({ torrent, previous }, { inLanguage }) => {
       if (api.settings.get().onError && torrent.state === "error" && previous !== "error") {
-        notify({ kind: "error", time: Date.now(), torrent });
+        const { error } = inLanguage(languageOf(api.settings.get())).torrent;
+        notify({ kind: "error", time: Date.now(), torrent, error });
       }
     });
 
@@ -159,13 +173,15 @@ export default definePlugin<Settings>({
     api.events.on("download.finished", ({ download }) => {
       if (api.settings.get().onFinished) notify({ kind: "finished", time: Date.now(), torrent: null, file: download });
     });
-    api.events.on("download.failed", ({ download }) => {
-      if (api.settings.get().onError) notify({ kind: "error", time: Date.now(), torrent: null, file: download });
+    api.events.on("download.failed", ({ download }, { inLanguage }) => {
+      if (!api.settings.get().onError) return;
+      const { message } = inLanguage(languageOf(api.settings.get())).download;
+      notify({ kind: "error", time: Date.now(), torrent: null, file: download, error: message });
     });
 
-    api.http.route("POST", "/test", async (_request, { caller }) => {
+    api.http.route("POST", "/test", async (_request, { caller, language }) => {
       if (!caller?.mayWrite) return Response.json({ code: "forbidden" }, { status: 403 });
-      return { results: await sendTest(api) };
+      return { results: await sendTest(api, language) };
     });
   },
 

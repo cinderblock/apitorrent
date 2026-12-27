@@ -34,6 +34,7 @@ apitorrent-mse.workspace = true
 apitorrent-server.workspace = true
 apitorrent-text.workspace = true
 apitorrent-tls.workspace = true
+apitorrent-transfer.workspace = true
 apitorrent-types.workspace = true
 apitorrent-update.workspace = true
 # The UI the network listener serves (Local mode).

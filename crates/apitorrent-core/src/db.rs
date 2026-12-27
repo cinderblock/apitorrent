@@ -20,6 +20,7 @@ use crate::watch_folders::Stamp;
 pub(crate) mod backup;
 pub mod cross_seed;
 pub(crate) mod downloads;
+pub mod following;
 mod library;
 pub mod moves;
 pub(crate) mod transfer;
@@ -523,6 +524,33 @@ const MIGRATIONS: &[&str] = &[
     // 40: The password of the archives in a Usenet post, until it is unpacked.
     "
     ALTER TABLE downloads ADD COLUMN password TEXT;
+    ",
+    // 41: clients whose new torrents are imported as they appear (see `following`): which of a
+    // client's torrents are dealt with, by its ids and ours, and which that came in are still
+    // to be taken over. `choices` is what the import was told, as in `imported`.
+    "
+    CREATE TABLE followed_clients (
+        id          INTEGER PRIMARY KEY,
+        space_id    INTEGER NOT NULL,
+        client      TEXT NOT NULL,
+        config_dir  TEXT NOT NULL,
+        choices     TEXT NOT NULL,
+        take_over   INTEGER NOT NULL,
+        since       INTEGER NOT NULL,
+        imported    INTEGER NOT NULL DEFAULT 0,
+        last_import INTEGER,
+        UNIQUE (space_id, client, config_dir)
+    );
+    CREATE TABLE followed_torrents (
+        follow_id INTEGER NOT NULL,
+        torrent   TEXT NOT NULL,
+        PRIMARY KEY (follow_id, torrent)
+    ) WITHOUT ROWID;
+    CREATE TABLE followed_take_overs (
+        follow_id INTEGER NOT NULL,
+        torrent   TEXT NOT NULL,
+        PRIMARY KEY (follow_id, torrent)
+    ) WITHOUT ROWID;
     ",
 ];
 
@@ -1881,8 +1909,22 @@ impl Database {
         if used > 0 {
             return Ok(false);
         }
+        for table in ["followed_torrents", "followed_take_overs"] {
+            self.conn.execute(
+                &format!(
+                    "DELETE FROM {table} WHERE follow_id IN
+                         (SELECT id FROM followed_clients WHERE space_id = ?1)"
+                ),
+                [id],
+            )?;
+        }
         // Ids are used again.
-        for table in ["transfer_totals", "transfer_history", "server_logins"] {
+        for table in [
+            "transfer_totals",
+            "transfer_history",
+            "server_logins",
+            "followed_clients",
+        ] {
             self.conn
                 .execute(&format!("DELETE FROM {table} WHERE space_id = ?1"), [id])?;
         }

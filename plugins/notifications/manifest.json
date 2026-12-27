@@ -1,7 +1,7 @@
 {
   "id": "notifications",
   "name": "Notifications",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Sends a message when a torrent or file from a link is added, finishes, or has an error. Supports ntfy, Pushover, Gotify, email, Telegram, Slack, Discord, and webhooks. Fill in the ones you want, save, and press Send a test. Secret fields aren't shown again after saving. Each space has its own settings.",
   "author": "apitorrent",
   "apiVersion": 1,
@@ -16,6 +16,12 @@
   "settings": {
     "type": "object",
     "properties": {
+      "language": {
+        "type": "string",
+        "title": "Message language",
+        "enum": ["English", "Deutsch", "Español", "Français", "Português (Brasil)", "Русский", "العربية", "简体中文"],
+        "default": "English"
+      },
       "onAdded": { "type": "boolean", "title": "When a download is added", "default": false },
       "onFinished": { "type": "boolean", "title": "When a download finishes", "default": true },
       "onError": { "type": "boolean", "title": "When a download has an error", "default": true },

@@ -77,6 +77,7 @@ mod tests {
             size: None,
             added_at: None,
             subtitles: Vec::new(),
+            cover: None,
         }
     }
 

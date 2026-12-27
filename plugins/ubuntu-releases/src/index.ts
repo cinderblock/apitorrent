@@ -10,7 +10,15 @@
  * cdimage.ubuntu.com/releases/<codename>/release/.
  */
 
-import { definePlugin, type Api, type ReleaseCandidate } from "@apitorrent/plugin-sdk";
+import {
+  definePlugin,
+  text,
+  TextError,
+  textOf,
+  type Api,
+  type ReleaseCandidate,
+  type StoredText,
+} from "@apitorrent/plugin-sdk";
 
 export interface Settings {
   flavors: string[];
@@ -92,7 +100,7 @@ export function parseName(name: string): { version: string; flavor: string; arch
 async function check(api: Api<Settings>, found: Map<string, ReleaseCandidate>) {
   const s = api.settings.get();
   const res = await fetch(META_RELEASE, { signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) throw new Error(`meta-release answered ${res.status}`);
+  if (!res.ok) throw new TextError(text("{host} answered {status}", { host: new URL(META_RELEASE).host, status: String(res.status) }));
   const releases = parseMetaRelease(await res.text())
     .filter((r) => r.supported && (s.channel === "all" || r.lts));
   const offered: ReleaseCandidate[] = [];
@@ -155,22 +163,26 @@ export default definePlugin<Settings>({
       try {
         await check(api, found);
       } catch (e) {
-        const message = (e as Error).message;
-        console.error(message);
-        await api.kv.set("status", { lastCheck: Date.now(), lastError: message, offered: 0, added: 0 });
+        const why = textOf(e);
+        console.error(String(why));
+        await api.kv.set("status", { lastCheck: Date.now(), lastError: why, offered: 0, added: 0 });
       }
     };
     const schedule = (s: Settings) => api.schedule.every("check", { hours: s.intervalHours }, run);
     schedule(api.settings.get());
     api.settings.onChange(schedule);
-    const status = async () => ({
-      ...((await api.kv.get<object>("status")) ?? { lastCheck: null }),
-      releases: [...found.keys()],
-    });
-    api.http.route("GET", "/status", status);
-    api.http.route("POST", "/check", async () => {
+    const status = async (language: string | null) => {
+      const last = (await api.kv.get<{ lastError?: StoredText | string | null }>("status")) ?? { lastCheck: null };
+      return {
+        ...last,
+        ...("lastError" in last && last.lastError && { lastError: api.translate(last.lastError, language) }),
+        releases: [...found.keys()],
+      };
+    };
+    api.http.route("GET", "/status", (_request, { language }) => status(language));
+    api.http.route("POST", "/check", async (_request, { language }) => {
       await api.schedule.runNow("check");
-      return status();
+      return status(language);
     });
     api.roles.provide("source", {
       candidates: (limit = 100) => [...found.values()].slice(0, limit),

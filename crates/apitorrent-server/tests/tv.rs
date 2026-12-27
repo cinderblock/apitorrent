@@ -13,7 +13,9 @@ use axum::http::StatusCode;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
-use apitorrent_types::media::{MediaKind, MediaPage, MediaSettings, MediaShare, TvState};
+use apitorrent_types::media::{
+    MediaFolder, MediaKind, MediaPage, MediaSettings, MediaShare, TvState,
+};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 
 use common::files::*;
@@ -72,8 +74,7 @@ async fn a_tv_finds_browses_and_plays() {
 
     // The space, the torrent, its files.
     let top = tv.browse("0").await;
-    let folder = attribute(&top, "id", 0).to_owned();
-    let torrents = tv.browse(&folder).await;
+    let torrents = tv.browse(folder(&top, "Default")).await;
     assert!(torrents.contains("<dc:title>pack</dc:title>"), "{torrents}");
     let list = tv.browse(attribute(&torrents, "id", 0)).await;
     assert!(
@@ -119,23 +120,18 @@ async fn a_tv_finds_browses_and_plays() {
     assert_eq!(r.header("content-type"), "image/jpeg");
     assert!(r.body == files[2].1);
 
-    let r = tv
-        .soap(
-            "Search",
-            &[
-                ("ContainerID", "0"),
-                (
-                    "SearchCriteria",
-                    r#"upnp:class derivedfrom "object.item.videoItem""#,
-                ),
-                ("Filter", "*"),
-                ("StartingIndex", "0"),
-                ("RequestedCount", "10"),
-                ("SortCriteria", ""),
-            ],
-        )
-        .await;
-    assert!(r.text().contains("<TotalMatches>1</TotalMatches>"));
+    // The same film, sorted.
+    let sorted = tv.browse(folder(&top, "Movies")).await;
+    assert!(sorted.contains("<dc:title>Tom &amp; Jerry</dc:title>"));
+    let again = common::tv::paths(&sorted);
+    assert_ne!(&again[0], film);
+    assert!(tv.get(&again[0]).await.body == files[0].1);
+    assert_eq!(&again[1], subtitles);
+
+    let films = r#"upnp:class derivedfrom "object.item.videoItem""#;
+    assert_eq!(tv.find("0", films, 0).await.1, "1");
+    let named = r#"dc:title contains "tom and jerry""#;
+    assert_eq!(tv.find("0", named, 0).await.1, "1");
 
     let at = tv.at;
     tv.stop().await;
@@ -144,6 +140,45 @@ async fn a_tv_finds_browses_and_plays() {
 }
 
 /// Nothing else of the server is there, and nothing for a website.
+/// A TV that hears that the server goes may stop what plays, so it isn't said before a restart.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn it_says_goodbye_unless_it_is_back_soon() {
+    use apitorrent_server::Leaving;
+    let s = Server::new().await;
+    for (leaving, said) in [(Leaving::BackSoon, false), (Leaving::ForGood, true)] {
+        let tv = Tv::start(&s.core, everything()).await;
+        let id = s.core.media_identity().await.unwrap().device;
+        let group = apitorrent_dlna::ssdp::GROUP;
+        let hears = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::DGRAM.nonblocking(),
+            None,
+        )
+        .unwrap();
+        hears.set_reuse_address(true).unwrap();
+        let on = SocketAddr::from((group, apitorrent_dlna::ssdp::PORT));
+        hears.bind(&on.into()).unwrap();
+        hears
+            .join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
+            .unwrap();
+        let hears = UdpSocket::from_std(hears.into()).unwrap();
+        tv.leave(leaving).await;
+        let mut buf = [0; 2048];
+        let goodbye = async {
+            loop {
+                let (n, _) = hears.recv_from(&mut buf).await.unwrap();
+                let text = String::from_utf8_lossy(&buf[..n]);
+                if text.contains("ssdp:byebye") && text.contains(&id) {
+                    return;
+                }
+            }
+        };
+        let heard = tokio::time::timeout(Duration::from_secs(1), goodbye).await;
+        assert_eq!(heard.is_ok(), said, "{leaving:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn it_has_only_the_media_and_only_for_the_network() {
     let (s, _) = Server::with(&films()).await;
@@ -264,6 +299,25 @@ async fn it_is_off_until_it_is_turned_on_and_shares_what_is_chosen() {
     assert!(s.core.media_status().await.unwrap().tvs.problem.is_some());
     drop(taken);
     state(&s.core, TvState::On).await;
+
+    // One network that isn't there doesn't keep it from another.
+    let mut media = s.core.settings().media;
+    media.tvs.interface = "no such interface".into();
+    media.tvs.more_interfaces = vec![loopback()];
+    let at = SocketAddr::from(([127, 0, 0, 1], media.tvs.port));
+    set(&s.core, media.clone()).await;
+    state(&s.core, TvState::NoNetwork).await;
+    let networks = s.core.media_status().await.unwrap().tvs.networks;
+    let states: Vec<_> = networks.iter().map(|n| n.state).collect();
+    assert_eq!(states, [TvState::NoNetwork, TvState::On]);
+    assert_eq!(networks[1].address, Some(at.to_string()));
+    assert!(TcpStream::connect(at).await.is_ok());
+
+    // Without the first, the second goes on.
+    media.tvs.interface = String::new();
+    set(&s.core, media).await;
+    state(&s.core, TvState::On).await;
+    assert_eq!(s.core.media_status().await.unwrap().tvs.networks.len(), 1);
     tv.stop().await;
 }
 
@@ -415,12 +469,42 @@ async fn the_media_of_another_server() {
     seedbox.core.add_media_server(back).await.unwrap();
 
     let tv = Tv::start(&home.core, everything()).await;
+    // It is all there is: its folders are at the top.
     let top = tv.browse("0").await;
-    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
+    assert!(!top.contains("Seedbox"), "{top}");
+    // Movies, what is new of them, and the space.
+    assert_eq!(top.matches(r#"parentID="0""#).count(), 3, "{top}");
+    let movies = folder(&top, "Movies");
+    let metadata = [
+        ("ObjectID", movies),
+        ("BrowseFlag", "BrowseMetadata"),
+        ("Filter", "*"),
+        ("StartingIndex", "0"),
+        ("RequestedCount", "0"),
+        ("SortCriteria", ""),
+    ];
+    let itself = tv.soap("Browse", &metadata).await.text();
+    assert!(unescaped(&itself).contains(r#"parentID="0""#), "{itself}");
+    let mut of_the_top = metadata;
+    of_the_top[0].1 = "0";
+    let itself = unescaped(&tv.soap("Browse", &of_the_top).await.text());
+    assert!(itself.contains(r#"childCount="3""#), "{itself}");
+
+    // Next to another server, each has a folder.
+    let second = other("Second", &url, &token);
+    let second = home.core.add_media_server(second).await.unwrap().id;
+    let top = tv.browse("0").await;
+    for name in ["Seedbox", "Second"] {
+        assert!(
+            top.contains(&format!("<dc:title>{name}</dc:title>")),
+            "{top}"
+        );
+    }
+    home.core.remove_media_server(&second).await.unwrap();
     let there = tv.browse(&format!("~{added}")).await;
     // What the seedbox shares itself, and not what it shows of others.
-    assert_eq!(there.matches("<container").count(), 1, "{there}");
-    let torrents = tv.browse(attribute(&there, "id", 0)).await;
+    assert_eq!(there.matches("<container").count(), 3, "{there}");
+    let torrents = tv.browse(folder(&there, "Default")).await;
     let list = tv.browse(attribute(&torrents, "id", 0)).await;
     let paths = paths(&list);
     let [_, film, subtitles] = &paths[..] else {
@@ -439,17 +523,139 @@ async fn the_media_of_another_server() {
     assert_eq!(r.header("content-range"), "bytes 299990-299999/300000");
     assert!(tv.get(subtitles).await.body == files[1].1);
 
-    // It goes away: the rest is as quick as ever.
+    // A search from the top finds it, and a server's own folder too.
+    let named = r#"dc:title contains "jerry""#;
+    for from in ["0", &format!("~{added}")] {
+        let (found, total) = tv.find(from, named, 0).await;
+        assert_eq!(total, "1");
+        assert!(tv.get(&common::tv::paths(&found)[0]).await.body == files[0].1);
+        let (none, total) = tv.find(from, named, 1).await;
+        assert!(total == "1" && !none.contains("<item"));
+    }
+
+    // It goes away.
     stop_seedbox.send(()).unwrap();
     drop(seedbox);
     tokio::time::sleep(Duration::from_millis(300)).await;
+    // What was just listed is still good.
+    assert!(tv.browse("0").await.contains("Movies"));
+    // Anything else can't be had: its folder says which server is missing.
+    let mut two = metadata;
+    (two[0].1, two[1].1, two[4].1) = ("0", "BrowseDirectChildren", "2");
+    let top = unescaped(&tv.soap("Browse", &two).await.text());
+    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
+    // Whoever found that out waited for it: Windows takes two seconds to say that nothing listens
+    // at a port. From then on it is left alone, and the rest is as quick as ever.
     let started = Instant::now();
-    assert!(tv.browse("0").await.contains("Seedbox"));
+    let top = unescaped(&tv.soap("Browse", &two).await.text());
+    assert!(top.contains("<dc:title>Seedbox</dc:title>"), "{top}");
     assert!(started.elapsed() < Duration::from_secs(1));
+    let other = r#"dc:title contains "spike""#;
+    assert_eq!(tv.find("0", other, 0).await.1, "0");
 
     home.core.remove_media_server(&added).await.unwrap();
     assert!(!tv.browse("0").await.contains("Seedbox"));
     assert_eq!(tv.get(film).await.status, 404);
+    tv.stop().await;
+}
+
+/// Films on the disk that belong to no torrent, next to one that does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_folder_is_shared() {
+    let (s, _) = Server::with(&films()).await;
+    let folder = s.root.path().join("downloads");
+    let film = data(200_000, 9);
+    for (path, bytes) in [
+        ("more/Alps.2020.1080p/alps.mkv", &film[..]),
+        ("more/Lake.2019.1080p/lake.mkv", b"lake"),
+        ("more/notes.txt", b"secret"),
+    ] {
+        let at = folder.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    let shared = |space| MediaFolder {
+        path: folder.to_str().unwrap().to_owned(),
+        space,
+    };
+    let mut media = s.core.settings().media;
+    media.folders = vec![shared(DEFAULT_SPACE)];
+    set(&s.core, media.clone()).await;
+    let tv = Tv::start(&s.core, Vec::new()).await;
+
+    // The torrent's own film isn't in it: the torrents aren't shared.
+    let top = tv.browse("0").await;
+    let movies = tv.browse(crate::folder(&top, "Movies")).await;
+    assert!(
+        movies.contains("<dc:title>Alps (2020)</dc:title>"),
+        "{movies}"
+    );
+    assert!(movies.contains("<dc:title>Lake (2019)</dc:title>"));
+    assert_eq!(movies.matches("<dc:title>").count(), 2, "{movies}");
+    let below = tv.browse(crate::folder(&top, "downloads")).await;
+    assert!(below.contains("<dc:title>more</dc:title>"), "{below}");
+    assert!(!below.contains("pack"), "{below}");
+    let more = tv.browse(attribute(&below, "id", 0)).await;
+    assert!(more.contains("Alps 2020 1080p"), "{more}");
+    let root = s.root.path().to_str().unwrap();
+    assert!(!format!("{top}{movies}{below}{more}").contains(root));
+
+    // It plays, whole and in part.
+    let path = paths(&movies)[0].clone();
+    assert!(tv.get(&path).await.body == film);
+    let part = format!(
+        "GET {path} HTTP/1.1\r\nHost: {}\r\nRange: bytes=199000-\r\n",
+        tv.at
+    );
+    let r = tv.ask(&part, "").await;
+    assert_eq!(r.status, 206);
+    assert!(r.body == film[199_000..]);
+    let status = s.core.media_status().await.unwrap().folders;
+    assert_eq!((status.len(), &status[0].problem), (1, &None));
+    // The two films, and the torrent's film and picture.
+    assert_eq!(status[0].files, Some(4));
+
+    // With the torrents shared too, each film is there once.
+    media = s.core.settings().media;
+    media.shared = everything();
+    set(&s.core, media.clone()).await;
+    let named = |text: &str| format!(r#"dc:title contains "{text}""#);
+    assert_eq!(tv.find("0", &named("alps"), 0).await.1, "1");
+    assert_eq!(tv.find("0", &named("tom and jerry"), 0).await.1, "1");
+
+    // Gone from the disk, and then no longer shared.
+    std::fs::remove_file(folder.join("more/Lake.2019.1080p/lake.mkv")).unwrap();
+    let lake = paths(&movies)[1].clone();
+    assert_eq!(tv.get(&lake).await.status, 404);
+    media.folders.clear();
+    set(&s.core, media.clone()).await;
+    assert_eq!(tv.get(&path).await.status, 404);
+
+    // One that isn't there says so, and the rest goes on.
+    let mut missing = shared(DEFAULT_SPACE);
+    missing.path.push_str("-none");
+    media.folders = vec![missing];
+    set(&s.core, media.clone()).await;
+    assert!(tv.browse("0").await.contains("<dc:title>Movies</dc:title>"));
+    let status = s.core.media_status().await.unwrap().folders;
+    assert!(status[0].problem.is_some() && status[0].files.is_none());
+
+    // Not by a path that could be anywhere, nor for a space that isn't there.
+    for bad in [
+        MediaFolder {
+            path: "films".into(),
+            space: DEFAULT_SPACE,
+        },
+        MediaFolder {
+            path: folder.join("..").to_str().unwrap().to_owned(),
+            space: DEFAULT_SPACE,
+        },
+        shared(99),
+    ] {
+        let mut settings = s.core.settings();
+        settings.media.folders = vec![bad.clone()];
+        assert!(s.core.set_settings(settings).await.is_err(), "{bad:?}");
+    }
     tv.stop().await;
 }
 
@@ -459,13 +665,19 @@ async fn a_deleted_space_shares_nothing() {
     let s = Server::new().await;
     let (space, _) = s.space("films").await;
     let shared = vec![MediaShare { space, label: None }];
+    let folders = vec![MediaFolder {
+        path: s.root.path().to_str().unwrap().to_owned(),
+        space,
+    }];
     let media = MediaSettings {
         shared,
+        folders,
         ..MediaSettings::default()
     };
     set(&s.core, media.clone()).await;
     s.core.delete_space(space).await.unwrap();
-    assert!(s.core.settings().media.shared.is_empty());
+    let now = s.core.settings().media;
+    assert!(now.shared.is_empty() && now.folders.is_empty());
     let mut settings = s.core.settings();
     settings.media = media;
     assert!(s.core.set_settings(settings).await.is_err());

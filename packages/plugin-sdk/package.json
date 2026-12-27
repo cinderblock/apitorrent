@@ -1,6 +1,6 @@
 {
   "name": "@apitorrent/plugin-sdk",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Types, a test harness and a build helper for apitorrent plugins",
   "license": "MIT",
   "type": "module",

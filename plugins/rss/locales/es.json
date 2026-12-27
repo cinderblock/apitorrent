@@ -13,5 +13,11 @@
   "Add items directly (off: only offer them to rules)": "Añadir los elementos directamente (desactivado: solo ofrecerlos a las reglas)",
   "Check every (minutes)": "Comprobar cada (minutos)",
   "Add items already in a feed when it is added (otherwise only new ones)": "Añadir los elementos que ya estén en un feed al añadirlo (si no, solo los nuevos)",
-  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Otros hosts de los que pueden venir enlaces .torrent (URL o host, como *.example.org)"
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "Otros hosts de los que pueden venir enlaces .torrent (URL o host, como *.example.org)",
+  "a JSON feed needs an items list": "un feed JSON necesita una lista “items”",
+  "not an RSS, Atom, or JSON feed": "no es un feed RSS, Atom ni JSON",
+  "not an RSS, Atom, or JSON feed (it starts with {element})": "no es un feed RSS, Atom ni JSON (empieza por {element})",
+  "the include filter isn't a valid regular expression": "el filtro de inclusión no es una expresión regular válida",
+  "the exclude filter isn't a valid regular expression": "el filtro de exclusión no es una expresión regular válida",
+  "the feed answered {status}": "el feed respondió {status}"
 }

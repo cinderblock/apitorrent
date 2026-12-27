@@ -6,6 +6,7 @@ mod health;
 mod import;
 mod move_here;
 mod plugins;
+mod ready;
 mod register;
 mod removed;
 mod tls;
@@ -26,7 +27,7 @@ use apitorrent_auth::{Auth, AuthConfig, Clock, PasswordMode, SetupToken, SystemC
 use apitorrent_core::programs::{Program, Programs};
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
-use apitorrent_server::{AuthMode, Listen, Server, ServerConfig, TrustedProxies, WebUi};
+use apitorrent_server::{AuthMode, Leaving, Listen, Server, ServerConfig, TrustedProxies, WebUi};
 
 /// Counts Rust's live allocations, for the status bar's memory breakdown.
 #[global_allocator]
@@ -97,6 +98,11 @@ enum Command {
     /// Exit 0 if the running daemon answers `GET /health` on its API address (the same
     /// settings as the daemon), else 1. For container health checks.
     Healthcheck,
+    /// Say whether nobody is watching or downloading a file from the running daemon, so that a
+    /// script can replace and restart it: exit 0 if nobody has for ten minutes, 3 if not yet,
+    /// and 1 if it can't tell. Run it with the daemon's settings, as a user who can read its
+    /// data directory. `BitTorrent` peers don't count.
+    ReadyToRestart(ready::ReadyArgs),
 }
 
 #[derive(Debug, Parser)]
@@ -304,7 +310,7 @@ fn default_dirs() -> Option<(PathBuf, PathBuf)> {
     Some((project.data_dir().to_path_buf(), downloads))
 }
 
-/// Ctrl-C, SIGTERM, or a newly installed version to restart into.
+/// Ctrl-C, SIGTERM, or a restart into an installed update.
 async fn shutdown_signal(updater: Option<apitorrent_update::Updater>) {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -321,7 +327,7 @@ async fn shutdown_signal(updater: Option<apitorrent_update::Updater>) {
     tokio::select! {
         () = ctrl_c => {},
         () = terminate => {},
-        () = update::installed(updater) => {},
+        () = update::restarting(updater) => {},
     }
     tracing::info!("shutting down");
 }
@@ -407,6 +413,7 @@ fn is_the_command() -> bool {
 fn main() -> ExitCode {
     // Before the runtime starts its threads.
     apitorrent_memory::limit_pools();
+    apitorrent_server::handover::take_over();
     run()
 }
 
@@ -471,6 +478,9 @@ async fn run() -> ExitCode {
     }
     if let Some(Command::Healthcheck) = &args.command {
         return health::run(&args.api, &args.tls, &data_dir).await;
+    }
+    if let Some(Command::ReadyToRestart(r)) = &args.command {
+        return ready::run(r, &args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
         return update::run_cli(u, data_dir, args.no_update_check || update::packaged()).await;
@@ -628,6 +638,13 @@ async fn run() -> ExitCode {
     }
     #[cfg(target_os = "linux")]
     let folder = apitorrent_mount::Keeper::start(core.clone());
+    // Without it, `ready-to-restart` can't ask; nothing else needs it.
+    if let Err(e) = core.make_local_key() {
+        tracing::error!(error = %e, "could not write the key for `apitorrentd ready-to-restart`");
+    }
+    if let Some(u) = &updater {
+        update::restart_when_quiet(u, core.sending());
+    }
     core.run_programs(programs);
     core.look_up_countries();
     apitorrent_memory::keep_trimmed();
@@ -667,7 +684,7 @@ async fn run() -> ExitCode {
         trusted_proxies,
         allow_insecure_lan: args.allow_insecure_lan,
         plugins: plugins.clone(),
-        updates: updater.as_ref().map(update::service),
+        updates: updater.as_ref().map(|u| update::service(u, core.sending())),
         space_hosts,
     };
     match plugins::bind_listeners(&args.plugin, &core, &server, tls.as_ref().map(|t| &t.serve))
@@ -684,10 +701,23 @@ async fn run() -> ExitCode {
         }
     }
     // Off until the settings turn it on.
-    let tvs = tokio::spawn(apitorrent_server::serve_tvs(
-        core.clone(),
-        shutdown_signal(),
-    ));
+    let tvs = tokio::spawn(apitorrent_server::serve_tvs(core.clone(), {
+        let (signal, updater, core) = (shutdown_signal(), updater.clone(), core.clone());
+        async move {
+            signal.await;
+            let updated = updater.is_some_and(|u| u.to_start().is_some());
+            if updated || core.sending().restarts_now() {
+                Leaving::BackSoon
+            } else {
+                Leaving::ForGood
+            }
+        }
+    }));
+    // Whatever listens has opened by then, or its network isn't there.
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_mins(1)).await;
+        apitorrent_server::handover::let_go_of_the_rest();
+    });
     let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
     let result = match Server::bind(core.clone(), server, tls).await {
         Ok(listening) => {

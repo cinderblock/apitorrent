@@ -16,6 +16,8 @@ enabled: boolean,
  */
 folder: string, 
 /**
- * The most bytes all copies take. What was played longest ago makes room first.
+ * The most bytes all copies take, at least 1 GiB. What was played longest ago makes room
+ * first. 0 is no limit: they take what the disk has, and leave `minFreeSpace` free on it,
+ * or 5 GiB if that is more.
  */
 maxSize: number, };

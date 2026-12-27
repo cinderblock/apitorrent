@@ -1,0 +1,82 @@
+# Transfers between servers that adapt to the connection
+
+Follows [`media-cache.md`](media-cache.md) and [`save-queue.md`](save-queue.md).
+
+## Goal
+
+Asked 2026-12-25:
+
+1. Move large files over several connections, with more or fewer of them as conditions change, for the copies of films a server at home keeps, and for the desktop app's downloads.
+2. A second route over UDP, for connections that lose packets. Later a third, through a relay near home. The transfer uses what measures faster.
+3. Write to the final file name by default, so that a file can be watched while it downloads. A temporary name is a setting. The same for downloads from links.
+4. In the TV library: the same file only once, with other versions still there to choose, and folders for what was added recently and for years.
+
+## Why
+
+One connection over 160 ms of distance and about 8% of segments sent again brought 60 to 143 Mbit/s, and as little as 23 at times. Eight brought 556 to 810 (2026-12-25). TCP takes each lost packet for a full line and slows down, so one connection never gets far; many share the loss.
+
+## Decisions
+
+- **One engine, `crates/apitorrent-transfer`**, for both. It knows no HTTP and no files: a `Source` opens a part, a `Target` says which part is needed next and takes the bytes. A route is a kind of `Source`.
+- **How many connections** (`Lanes`): begin with 4, and go up by half or more while the total grows by at least a quarter of what the new ones would bring if each were as fast as the others. Else go back, wait, and try again later, with more or with fewer in turn. A sudden change of speed is looked at right away. Refusals (429, 503) lower it. Lost connections don't: after an outage it would crawl on one connection for minutes. At most 12, since a server gives one user 16.
+- **Who gets what** (`Board`): parts from the start of what is needed, each about 4 seconds long at the present speed, so that the front of the file moves on steadily. A connection that finishes takes the next part over the same connection. At the end, or when a player waits for a slow one, part of what the slow one has left goes to another.
+- **A player that jumps comes first**: the connection furthest from any player makes way.
+- **The end of a file comes early** in the desktop app, after the first part: many films have their index there.
+- Zips come over one connection: the server has to read everything before the place where a part begins.
+- Downloads from links keep one connection: those servers belong to other people. Where they are until complete is the setting for unfinished files that torrents have (`Settings.unfinished`), not one more.
+- A file that would replace another one in the desktop app always gets a temporary name: the old one stays until the new one is whole.
+- **Library**: the same file is one of the same title, version, size, and ending. Anything else stays, with its version in the title. "Movies by Year" is there if any film has a year. "Recently Added" has 50 entries, and shows a season once when several of its episodes came within a day.
+- **Several ways to one server** (`Routes`, `Ways`): a server entry can have more addresses than its own. Now and then one part comes another way, next to those that come the usual one, and what one connection brings is compared. All connections then take the way that is clearly faster, not both: they share the last stretch home, and the server counts them all.
+  - Another address has to be a quarter faster to be taken. The server's own is taken again once it is about as fast, since a relay costs someone traffic. Measured again after one minute, then less and less often up to ten, or 15 seconds after the usual way got much slower.
+  - What was learned belongs to the server, not to the film.
+  - When an answer is three seconds late, another way is asked too, and the first answer counts. A way that failed rests for 30 seconds, then longer.
+  - Only the server's own address speaks for it. A 404 or 401 from a relay means that the relay doesn't work, not that a film is gone. Otherwise a relay with a wrong setting would delete the copies.
+  - Added and removed at an existing entry (`PATCH /media/servers/{id}`): removing the entry would delete its copies. A new address is asked first.
+- Unfinished files in the final place have their full length from the start, and are sparse. A player that catches up with the download sees zeros there, and may stop or glitch.
+
+## Steps
+
+- [x] `apitorrent-transfer`: lanes, board, driver, with tests
+- [x] Media cache on it
+- [x] Desktop save queue on it, final name by default, setting for a temporary name
+- [x] Downloads from links: final name by default, the setting for unfinished files otherwise
+- [x] Translations, README, architecture, Gemini review
+- [x] Library: same file once, Recently Added, Movies by Year
+- [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
+- [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
+- [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
+- [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
+- [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
+- [x] In a release: 0.6.4, 2026-12-27
+- [ ] On the server at home, with the relay's address added there
+
+## Findings in use
+
+- The server at home with 0.6.3, 2026-12-26 7:37 PM PST, one film of 5.4 GB while a player read 17 Mbit/s of it: the first bytes came after 0.7 s. The copy went from one connection to 12 in 35 seconds, and the line from 42 to between 500 and 650 Mbit/s. One connection had brought 86 to 138 Mbit/s the night before.
+
+- **The relay is no faster while the line is good** (2026-12-26 11:20 PM PST, nobody watching). In Mbit/s with 1, 4, and 12 connections: from the seedbox to home 125 to 133, 443 to 493, 825 to 842; from the seedbox to the relay 130 to 137, 387 to 459, 932. Both have the ocean in between (165 and 172 ms), and the relay is 14 ms from home. About 0.5% was sent again. So the relay can only help when the direct way is bad and the relay's isn't, and that hasn't been measured yet.
+
+## Findings for the UDP route
+
+- QUIC already does "send the pieces, and hear which ones are missing": every packet has a number, lost ones are sent again in new packets, and streams don't wait for each other. What decides the speed is the congestion control.
+- `quinn-proto` 0.11.19 has a BBR after version 1, marked "Experimental! Use at your own risk", and its pacer goes by the window, not by a rate.
+- `noq` 1.7.0 (a maintained fork of quinn by n0, Rust 1.89, rustls) has BBR version 3 and a pacer that takes a rate. Version 3 backs off above 2% loss (`LossThresh`), so at 8% it would slow down too. The controller is a trait in both, so one that puts up with more loss can be our own.
+- **One stream can't carry a whole film.** With many packets missing, both libraries end the connection: "too many gaps in stream buffer" (1,024 pieces per stream, `MAX_CHUNKS`). So each piece of 256 KiB or so gets a stream of its own, and the receiver puts them together. That is the "scattershot" that was asked for.
+- First comparison (2026-12-25), on a made-up line of 200 Mbit/s, 80 ms each way, with a queue of 80 ms; Mbit/s after the first four seconds, on a busy machine, one run each, so only the large differences mean something:
+
+  | Random loss | cubic | BBR 3 (`noq`) | BBR 1 (`quinn`) | our own trial |
+  | --- | --- | --- | --- | --- |
+  | 0% | 67 | 192 | 222, but the queue drops 53% of what it sends | 205 |
+  | 1% | 0 | 67 | 193, drops 45% | 173 |
+  | 8% | 0 | 0 | 138, drops 38% | 67, drops nothing |
+
+  BBR 1 is fast by flooding the line, which hurts everything else on it. The trial goes by what arrives, by its own share of loss, and by the waiting time it causes. It is about 100 lines.
+- **The real line, at 1:40 AM PST on 2026-12-26 (nobody watching), loses next to nothing.** Numbered UDP packets at an even pace, five seconds each: 100, 300, and 600 Mbit/s arrived whole, and 850 Mbit/s lost 0.02%, with no extra delay. TCP sent 0.01% again, paced or not. So the 8% of the evening before comes and goes with the time of day, and the comparison above with random loss says little about this line.
+- **What holds one TCP connection to about 138 Mbit/s is the sender's buffer**, not loss: Linux lets it grow to 4 MB (`net.ipv4.tcp_wmem`), of which about 2.8 MB are in flight, once every 165 ms. Four connections brought 510, eight brought up to 810. Several connections solve this without touching the server.
+- **Still open: how UDP does while the line is bad.** Measure both again in the evening, when nothing plays: UDP at an even pace, and TCP, one after the other. If evenly paced UDP loses as much then, only sending more than what gets lost helps, and it gets there no faster than TCP over enough connections.
+- With equal priority all streams finish at once, at the end. Pieces need an order (`priority`, or no fairness between streams), so that the start of the file comes first.
+
+## Not to do
+
+- No speed tests while something plays.
+- Don't raise the number of connections past what the server allows one user.

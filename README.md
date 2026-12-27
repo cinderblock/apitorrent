@@ -150,8 +150,8 @@ Most of this is built.
   [a read-only folder](#a-folder-for-media-servers).
 - **On your TV.** Turn on the [media server](#on-your-tv-dlna) (DLNA), and TVs, consoles, and players on
   your network can browse and play the films, music, and pictures you share, even while they
-  download. It can also show the shared media of your other apitorrent servers, such as a seedbox. It
-  is off until you turn it on.
+  download. Films, shows, seasons, and episodes can have covers. It can also show the shared media of
+  your other apitorrent servers, such as a seedbox. It is off until you turn it on.
 - **Archives, unpacked.** If you want unpacked copies on disk, RAR, ZIP, and 7z archives can also
   unpack automatically when a torrent finishes: for every torrent, for a label group, or for one torrent. Each
   archive unpacks into a new folder, next to it or inside a folder you choose. The archives stay,
@@ -175,7 +175,8 @@ Most of this is built.
   anything, and never changes your downloaded files. Users, their sessions, the sign-in log, and the
   trash list are added, and settings are replaced, only if you choose to. Automation rules come back
   turned off, and new plugins wait for your approval. Not in a backup: the downloaded files
-  themselves, the server's HTTPS certificate and SSH keys, and imports and file moves in progress.
+  themselves, the server's HTTPS certificate and SSH keys, imports and file moves in progress, and which clients
+  it keeps importing from.
 - **Encrypted backups.** A backup has passwords, tracker passkeys, private keys, and API tokens for
   other servers, plus hashes of your users' passwords, sessions, and API tokens. Encrypt it with a
   passphrase, or make one without secrets, users, and plugin settings and data. Encrypted backups
@@ -635,8 +636,8 @@ img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=im
 
 Approve and enable `notifications` on the Plugins page, open its settings, fill in the
 services you want, save, and press **Send a test**. Choose which events to hear about:
-added, finished, or an error, for torrents and for other downloads. In another space, switch to it first: each has its own
-settings.
+added, finished, or an error, for torrents and for other downloads. The messages are in English until you pick another
+**Message language**. In another space, switch to it first: each has its own settings.
 
 - **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
   and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is
@@ -695,9 +696,11 @@ downloaded as a file.
 - **Web pages.** A link to a web page is refused, because servers often send a sign-in page instead
   of the file. To download it anyway, use `--web-page` on the command line, `"webPage": true` in the
   API, or the checkbox in the web UI.
+- **Names while downloading.** Files have their final name from the start, so you can open a video while
+  it downloads. To keep unfinished files separate, give them their own folder, a `.part` ending, or
+  both, under **Unfinished files** in Settings → Files. Existing files are never overwritten.
 - **Checksums.** Give `"checksum"` in the API request: a SHA-1, SHA-256, or SHA-512 in hex, with or
-  without a prefix such as `sha256:`. Unfinished downloads are `.part` files, and are checked before
-  they get their final name. Existing files are never overwritten.
+  without a prefix such as `sha256:`. The file is checked when the download finishes.
 - **Network and safety.** Downloads use the space's network interfaces, and the proxy when it is
   on for trackers or forced. Links to private networks are refused, redirects included, so people
   who can add downloads can't use the server to reach the rest of your network. HTTPS links never
@@ -933,6 +936,13 @@ when changed from its default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
 What can't come over is listed too. Afterwards it offers to take them over
 at once, and to go on to the next installation.
+
+If new torrents are still added to the other client, tick "Keep importing new torrents" in the
+wizard. apitorrent reads that client's files every minute and imports new torrents with the
+choices you made. They can wait in apitorrent, paused, or be taken over automatically. Torrents
+you leave unticked or later remove from apitorrent won't be imported. Settings → Import shows
+when it last checked, lists anything it couldn't import or take over yet, and lets you stop
+importing.
 
 A torrent runs in only one client at a time. apitorrent asks the other client to
 pause an imported torrent, and starts it here only after it has stopped there. Taking
@@ -1277,7 +1287,8 @@ only finished files. Both can be paused and resumed.
 
 In the desktop app, these downloads queue in the status bar, where you choose how many run at
 once. They keep running when you switch spaces or servers, and resume where they left off after
-the connection drops, the computer sleeps, or the app restarts.
+the connection drops, the computer sleeps, or the app restarts. **Pause** keeps what is
+already downloaded, so you can resume later. Only **Delete file** removes it from disk.
 
 **Play** opens video and sound in your browser, even while they are still downloading: the part
 you are playing downloads first, and you can jump ahead. What plays depends on your browser, since
@@ -1388,24 +1399,67 @@ next to a film are included, for TVs that support them.
 
 It is off until a server admin turns it on in Settings → Media:
 
-1. Choose what to share: everything in a [space](#spaces), or only some labels. At first, nothing is
-   shared.
-2. Turn on "Media server for TVs (DLNA)", choose the network your TVs are on, and save.
+1. Choose what to share: everything in a [space](#spaces) or only some labels, plus any folders on the
+   server. At first, nothing is shared.
+2. Turn on "Media server for TVs (DLNA)", choose each network your TVs are on, and save.
 3. On the TV, open its media player or list of sources, and choose "apitorrent".
 
-**DLNA has no sign-in.** Everyone on the network you choose can see and play what you share, so
-choose one you trust. Only devices on that network can connect. They see the names of your torrents
+At the top are four folders, organized from file and torrent names only:
+
+- **Movies** lists films by title and year. A video not named like an episode goes here.
+- **Movies by Year** has a folder for each year, newest first, and **No Year** for films without one.
+- **Shows** groups episodes by show and season.
+- **Recently Added** has the 50 newest films and episodes. When several episodes of a season arrive
+  within a day, it shows the season once.
+
+If you have the same file twice (same title, release, size, and file type), these four folders list it
+once. Different releases and qualities of a film are all listed, so you can choose. Below the four
+folders, each space or label you share is a folder with everything, torrent by torrent, including
+duplicates, music, and pictures. Any folders you share on the server appear there too.
+If your player has search, it looks through this server and any other apitorrent servers shown here,
+ignoring dots, dashes, and accents.
+
+**Files that aren't in a torrent.** Share a folder on the server to add films, music, and pictures that
+don't belong to any torrent, such as older downloads. Films go in **Movies** and **Shows** with the rest,
+and new files show up within a few minutes. apitorrent only reads the folder, and never changes anything
+in it. A file that belongs to one of your torrents is shared only if that torrent is, so nothing is
+listed twice and unshared torrents stay private. Hidden files, symbolic links, and other file types are
+left out.
+
+**Covers.** apitorrent uses pictures next to your files as covers, such as `poster.jpg`, `cover.jpg`, or
+`folder.jpg`. For everything else, turn on "Get covers from TMDB" in Settings → Media. apitorrent then
+gets posters for films, shows, and seasons, and a picture for each episode, from
+[The Movie Database](https://www.themoviedb.org) (TMDB). This is off by default, and needs a free TMDB
+account and its API Read Access Token.
+
+- **What TMDB gets**: your token, which belongs to your TMDB account, your server's public IP address,
+  and the titles, years, and season numbers from the names of the films and shows you share. It gets no
+  full file names, folders, or torrent details. A video with neither a year nor something like "1080p"
+  in its name isn't looked up, so most home videos aren't, but one named "Wedding 2023" is.
+- When apitorrent can't tell which film or show a name means, it shows no cover instead of a wrong one.
+- apitorrent keeps the covers on your server, so your TVs and players never contact TMDB.
+- Media from your other servers uses their covers, so turn this on where the files are.
+- Not every TV or player shows covers, and some show them for films but not for folders.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+**DLNA has no sign-in.** Everyone on the networks you choose can see and play what you share, so
+choose ones you trust. Only devices on those networks can connect. They see the names of your torrents
 and files, but no trackers, file paths on the server, or anything else in apitorrent.
 
 - **Firewall**: let in TCP port 8743 (you can change it) and UDP port 1900 from your network.
+- **Several networks**, such as home and guest networks: TVs can find only servers on their own
+  network, so the machine running apitorrent needs a network interface on each (for example, a VLAN
+  interface). Every network you choose sees the same shared media.
 - **In Docker**: TVs can find the server only with [host networking](#docker).
 - **Tested with** Kodi 21 and VLC 3. If your TV can't find or play something, please
   [tell us](https://github.com/cinderblock/apitorrent/issues) which TV it is.
 - **Not on TVs yet**: files inside archives.
 
 **From your other servers.** An apitorrent at home can also show the media of your other apitorrent
-servers, such as a seedbox. Each one is a folder on the TV. It plays through the server at home, and the
-other server doesn't need DLNA.
+servers, such as a seedbox. Each one is a folder on the TV. If there is only one, and the server at home
+has no media of its own to show, the TV opens straight to that server's Movies and Shows. Everything plays
+through the server at home, and the other server doesn't need DLNA.
 
 1. On the other server, open Settings → Media, choose what to share, and save. Leave DLNA off.
 2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
@@ -1415,18 +1469,28 @@ other server doesn't need DLNA.
    pairing code from Settings → HTTPS on the other server.
 4. If the media server for TVs isn't on at home yet, turn it on, as above.
 
+**Extra addresses.** If the connection to the other server is sometimes slow, put a reverse proxy on a
+machine closer to home that forwards `/api/v1/media/shared` to that server. Then add the proxy's
+address with "Add address" next to the server. While copying a film, apitorrent measures each address
+and uses the fastest one. If one stops working, it switches to another. The server's API token is sent
+to every address you add, so only add addresses you trust. If you entered a pairing code, every address
+must use the same certificate key.
+
 The connection between the servers is always encrypted, and the certificate is always checked.
 Backups include these servers and their tokens, except backups made without passwords.
 
 **When the connection is slow or drops.** Turn on "Keep a copy of what plays" in Settings → Media at
 home. When a film or song starts playing, the server at home downloads all of it as fast as it can,
-with any subtitles and cover, and the TV plays the copy. Once the file finishes downloading, it plays
+with any subtitles and cover, while the TV plays the copy. It uses several connections at once, and
+changes how many as the speed changes. Once the file finishes downloading, it plays
 to the end even if the other server is unreachable. Before that, it plays only the part already
 downloaded. You can also start it again: while the other server is unreachable, its folder on the TV
 lists only complete copies.
 
-- Copies stay until apitorrent needs the space. You set the size limit (50 GiB at first). apitorrent
-  deletes the copies played longest ago first, and never deletes one that is playing.
+- Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and
+  never deletes one that is playing. The size limit is 50 GiB by default. Leave it blank to use the
+  whole disk, keeping at least 5 GiB free (or "Keep free on each disk" in Settings → Files, if
+  higher). If something else fills the disk, apitorrent deletes copies to free space.
 - Browsing doesn't start a full download. A file counts as playing only after the TV has read enough
   of it, over a few seconds.
 - apitorrent deletes a copy when the other server stops sharing the file, or when you remove that
@@ -1587,6 +1651,20 @@ manager installed (in `/usr/bin`, or by Homebrew) is updated that way instead, a
 web UI it restarts by itself: under systemd it exits and lets the unit restart it (use
 `Restart=on-failure`), otherwise it starts itself again. Settings → Updates can turn the
 daily check off, or install new releases automatically.
+
+The restart waits until nobody has watched or downloaded a file from the server for 10 minutes, so it doesn't cut
+off a film. Torrents' peers don't count, because they reconnect by themselves. After 24 hours it takes the next moment when
+no file is being sent. **Restart now**, in the same places, doesn't wait, and neither does a release that is signed as an
+urgent security fix.
+
+A script of your own that replaces the program can ask the same question. Run this as the daemon's user (or root), with the
+daemon's settings:
+
+```sh
+apitorrentd ready-to-restart   # exit code 0: now is fine, 3: not yet, 1: it can't tell
+```
+
+With `--waited <seconds>`, how long the script has been waiting, the 24 hours apply there too.
 
 Packages that keep apitorrent up to date themselves run it with `--no-update-check` (or
 `APITORRENT_NO_UPDATE_CHECK=true`): no daily check, no update endpoints and no update

@@ -15,6 +15,9 @@
  *
  * Scheduled jobs never run on their own here; call `runJob`.
  *
+ * `api.translate` uses the manifest's `translations`, which `readTranslations("locales")` from
+ * `@apitorrent/plugin-sdk/build` reads. `request(…, { language: "de" })` asks as a German reader.
+ *
  * For compatibility layers: `tokens` lists the API tokens `api.auth.login` accepts, and
  * `request(…, { caller: null })` calls a route the way a client that hasn't signed in to
  * apitorrent would (only routes declared with `"auth": "plugin"` take that).
@@ -30,6 +33,7 @@ import type {
   AppStats,
   DownloadSummary,
   Email,
+  EventContext,
   EventType,
   HttpMethod,
   Interval,
@@ -54,6 +58,7 @@ import type {
 } from "./index";
 import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
+import { Text, textOf, writeText, type StoredText } from "./text";
 
 /** What a plugin did to a download that isn't a torrent. */
 export type DownloadControl = { id: string } & (
@@ -132,9 +137,13 @@ export interface Control {
 /** Options for `request()`: a `RequestInit`, and who calls (`null`: nobody signed in). */
 export interface TestRequestInit extends RequestInit {
   caller?: PluginCaller | null;
+  /** The reader's language (`de`); nobody's without this. */
+  language?: string | null;
 }
 
 const DEFAULT_CALLER: PluginCaller = { userId: "u1", userName: "admin", role: "admin", mayWrite: true };
+
+type EventHandler = (e: AppEvent, context: EventContext<AppEvent>) => unknown;
 
 export class NotCapable extends Error {
   override name = "NotCapable";
@@ -197,7 +206,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const jobs = new Map<string, { handler: () => unknown; interval: Interval }>();
   const routes: { method: string; path: string; handler: RouteHandler }[] = [];
   const roles = new Map<string, unknown>();
-  const handlers = new Map<string, Set<(e: AppEvent) => unknown>>();
+  const handlers = new Map<string, Set<EventHandler>>();
   let altSpeeds = false;
   /** The speed limits in force, once a plugin set them. */
   const speedLimits: { download?: number; upload?: number } = {};
@@ -260,6 +269,13 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
 
   const api: Api<S> = {
     plugin: { id: manifest.id, version: manifest.version },
+    translate(text, language) {
+      if (typeof text === "string") return text;
+      const stored = JSON.parse(JSON.stringify(text)) as StoredText;
+      if (language === null) return writeText(stored);
+      const said = manifest.translations?.[language];
+      return writeText(stored, (english) => said?.[english], new Intl.PluralRules(language));
+    },
     app: {
       async info() {
         aboutTheApp();
@@ -568,12 +584,12 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       },
     },
     events: {
-      on(type: EventType, handler: (e: never) => unknown) {
+      on(type: EventType, handler: (e: never, context: never) => unknown) {
         scope("events:read");
         const set = handlers.get(type) ?? new Set();
-        set.add(handler as (e: AppEvent) => unknown);
+        set.add(handler as EventHandler);
         handlers.set(type, set);
-        return () => set.delete(handler as (e: AppEvent) => unknown);
+        return () => set.delete(handler as EventHandler);
       },
     } as Api<S>["events"],
     kv: {
@@ -707,7 +723,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
      * a client that hasn't signed in). `path` may carry a query string.
      */
     async request(method: HttpMethod, path: string, init: TestRequestInit = {}): Promise<Response> {
-      const { caller: given, ...requestInit } = init;
+      const { caller: given, language = null, ...requestInit } = init;
       const routePath = path.split("?")[0]!;
       const decl = routeDecl(method, routePath);
       if (!decl) return Response.json({ code: "no_route" }, { status: 404 });
@@ -721,15 +737,19 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         ...requestInit,
         method,
       });
-      const r = await route.handler(req, { caller, path: routePath });
+      const r = await route.handler(req, { caller, path: routePath, language });
       if (r instanceof Response) return r;
       return r === undefined ? new Response(null, { status: 204 }) : Response.json(r);
     },
 
-    /** Deliver an event to the plugin's handlers. */
-    async emit(event: AppEvent) {
+    /**
+     * Deliver an event to the plugin's handlers. `translated` has it as `inLanguage` gives it, by
+     * language; in others it stays as it is.
+     */
+    async emit(event: AppEvent, translated: Record<string, AppEvent> = {}) {
+      const inLanguage = (language: string | null) => structuredClone(translated[language ?? ""] ?? event);
       for (const type of [event.type, "*"]) {
-        for (const h of handlers.get(type) ?? []) await h(structuredClone(event));
+        for (const h of handlers.get(type) ?? []) await h(structuredClone(event), { inLanguage });
       }
     },
 
@@ -739,6 +759,11 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       const fn = impl?.[method];
       if (typeof fn !== "function") throw new Error(`the plugin doesn't provide ${role}.${method}()`);
       return await fn.apply(impl, args);
+    },
+
+    /** What a reader of `language` sees of an error the plugin threw or a text it made (`null`: English). */
+    translate(what: unknown, language: string | null): string {
+      return api.translate(what instanceof Text ? what : textOf(what), language);
     },
 
     /** Change the settings, as an admin would; the plugin's onChange handlers run. */

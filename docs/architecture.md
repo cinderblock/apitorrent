@@ -102,6 +102,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP, uTP, or WebRTC, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy, and WebSocket trackers for WebRTC peers. A small WebSocket tracker for tests is behind the `testing` feature. Pure codecs plus a shared async client. |
 | `crates/apitorrent-fetch` | Downloads that aren't torrents: one file over HTTP(S), resumed, throttled, and checked, with credentials that stay with their server. No database and no queue. See "Files from links". |
+| `crates/apitorrent-transfer` | One large file from another apitorrent over several connections: how many are worth it, which part each one gets, and what comes first. No network and no disk of its own. See "Several connections for one file". |
 | `crates/apitorrent-usenet` | Usenet: reading NZB files, decoding yEnc, an NNTP client (strict TLS, direct or through a proxy), a pool of connections to several servers, and downloading and placing the files of a post, as a backend of `apitorrent-fetch`. A stand-in news server behind the `test-server` feature. |
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-i2p` | Names and keys on I2P, and a client for the SAM interface of an I2P router: our address there, streams to peers, and streams from them. A stand-in router and tracker behind the `testing` feature. |
@@ -602,11 +603,13 @@ none of them, so it isn't a torrent with blanks. The web UI shows both in one li
   secret. A user and password in a link are taken out of it and used the same way.
 - **The link** may hold a secret. It stays out of the log, error messages, and the list, and
   `GET /downloads/{id}/link` gives it only to those who may change the download.
-- **On disk** it is `<name>.<id>.part`, in the folder for unfinished files if there is one. When it
-  is complete, and has the checksum it should have, it gets its name, with a number if that is
-  taken. Nothing is overwritten.
-- **Removing** one, and its files, works as for a torrent, trash included. "Files that nothing
-  uses" counts the files of downloads as used.
+- **On disk** it has its own name from the start, with a number if that is taken, so that it can be
+  watched while it comes. With a folder or an ending for unfinished files (`Settings.unfinished`), it
+  is `<name>.<id>.part` until it is complete and has the checksum it should have. Nothing is
+  overwritten.
+- **Removing** one, and its files, works as for a torrent, trash included. What is there of an
+  unfinished one goes only when its files are to go. "Files that nothing uses" counts the files of
+  downloads as used.
 
 ## Usenet
 
@@ -648,7 +651,8 @@ the same table, queue, limits, and API as a file from a link, with another backe
 - **A password** given for a download is kept in `apitorrent.db` until it is done, and never shown
   again. One that stopped with `needsPassword` goes on when it gets one
   (`PUT /downloads/{id}/password`).
-- **Removing** a post deletes the files it placed, and its folder only if nothing else is in it.
+- **Removing** a post and its files takes the files it placed, and its folder only if nothing else
+  is in it. Of an unfinished one it takes the `.part` folder. Without its files, both stay.
 
 ## Creating torrents
 
@@ -1141,8 +1145,10 @@ plugins.
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
   restart), `settings` (with defaults and change notifications), `http.route`, `auth`
-  (sign-in with API tokens, below), `email.send` and `blocklist` (below), and
-  `roles.provide`. The host reaches the app through the `AppApi` trait, which the core
+  (sign-in with API tokens, below), `email.send` and `blocklist` (below), `translate`, and
+  `roles.provide`. What a plugin says to people is a `Text` from the SDK: an English template,
+  its values, and someone else's words. It crosses to the host as such, which adds the
+  translations from the plugin's manifest, so an error can be kept and read in any language later. The host reaches the app through the `AppApi` trait, which the core
   implements; those calls run on the daemon's runtime, never on a plugin's thread.
 
 ### Capabilities
@@ -1402,7 +1408,8 @@ They prove the plugin API, and they ship in the box:
     one for a bad release and look for another, so what isn't the release's fault doesn't fail: one
     that needs a password, or whose news server refuses the sign-in, is a paused one in the queue,
     and a full disk gives the message SABnzbd has for it, which they show as a warning.
-  - **Removing** an unfinished one deletes what is there. Of a finished one the files stay, also
+  - **Removing** an unfinished one removes what is there too, to the trash or for good as the
+    server's settings say. Of a finished one the files stay, also
     with `del_files`, as in SABnzbd.
   - Pausing and resuming everything goes over the Usenet downloads there are: new ones start.
   - Tested by replaying what Sonarr and Prowlarr send, written from their source, and end to end in
@@ -1419,7 +1426,8 @@ They prove the plugin API, and they ship in the box:
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
 - **`notifications`** (built): a message through ntfy, email, Telegram, Slack, Pushover,
   Gotify, Discord, or a webhook when a torrent is added, finishes, or has an error.
-  Space-aware. Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
+  Space-aware. The messages are in the language of its settings, since nobody asks for them.
+  Every address that carries a key (the webhook's, Slack's, and Discord's URLs,
   ntfy's topic), every token, and the mail server's
   password is a write-only setting; logs and test results name the service and its host,
   never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
@@ -2038,12 +2046,35 @@ since it is a read. A file is named by its torrent and its number in it, never b
 - **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
   reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
   limits leave it out.
-- **The desktop app** can't let the page reach the server. It saves files itself, to a file beside
-  the chosen one until it is whole. The queue of them (`save_queue.rs`) is the app's, not a
+- **The desktop app** can't let the page reach the server. It saves files itself, under the chosen
+  name from the start, so that they can be watched while they come. A temporary name is a setting, and
+  is always used when the file would replace another: that one stays until the new one is whole. The
+  start and the end of a file come first, as players need both to open it. The queue of
+  them (`save_queue.rs`) is the app's, not a
   page's, since every space is another page: they go on across spaces, servers, lost connections,
-  and restarts of the app (`saves.json`). It also answers the page's player
+  and restarts of the app (`saves.json`, with the ranges that are safely on the disk). Files come over
+  several connections (below), ZIPs over one. It also answers the page's player
   on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
   server's answer open, so what comes next stays ahead of the rest.
+
+### Several connections for one file
+
+One connection over a long line that loses packets is slow, however fast the line is: TCP takes each
+loss for congestion. `apitorrent-transfer` gets one file over several, for the desktop app's queue and
+for the copies of what plays on TVs. It knows neither HTTP nor files: a `Source` opens a part, and a
+`Target` takes the bytes and says what it wants next.
+
+- **How many** (`Lanes`). It starts with four, and measures. Now and then it tries half as many more,
+  and keeps them only if each of them brings at least a quarter of what the others do. It also tries a
+  quarter fewer, and keeps that if it is as fast. The longer nothing changes, the rarer it tries: from
+  20 seconds up to five minutes. There are never more than 12, as a server gives one user 16
+  answers. A server that says it is busy (429 or 503) lowers the number at once. Lost
+  connections don't: they say nothing about how many the line can carry.
+- **Which part** (`Board`). A part is about four seconds' worth for its connection, from 1 to 64 MiB,
+  so a slow one holds little. When nothing is left to give out, the part that would take longest is
+  split. One that gets nothing for five seconds is given up, and its rest goes to another.
+- **What comes first** is up to the target. When someone waits for bytes that nobody is about to get, a
+  connection drops what it does and gets those.
 
 ### Archives, read in place
 
@@ -2084,16 +2115,47 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   minutes without a question. Ids are an HMAC of the space and torrent under a key of this server
   (`meta.media_identity`), so they say nothing about the torrent. An unfinished file is listed while
   its torrent runs, and reading it goes through the same `content` code as playing in the browser.
+  - *The library.* `Movies` and `Shows` are made per space from the names (`index::names` takes them
+    apart, `index::library` sorts). Each film in them is a second entry for the same file, with an id
+    of its own. Names are guessed at, so whatever is no episode counts as a film, and the shares' own
+    folders still have everything. A search from the top finds such a film once, under a title that
+    names its show. A file of the same title, version, size, and ending is listed once; other
+    versions have theirs in the title. `Movies by Year` and `Recently Added` are views: folders that
+    point at entries of `Movies` and `Shows`, so these keep their id, their cover, and their copy at
+    home.
+  - *Folders* (`media::folders`, `Settings.media.folders`) add what is on the disk and in no torrent.
+    A folder is looked through in the background, at most once a minute, and only while someone asks;
+    the first question waits four seconds for it. Files at the path of any torrent's file, in any
+    space, are left out: only the torrent knows whether it is finished and shared. `releases` groups
+    the rest as torrents would have them, by the folders' names, so the library sorts them the same
+    way. Links aren't followed, and a file is opened only if its path still has none in it. The id of
+    such a file is made from its path, size, and time, so changed content has another id.
+  - *Search* compares titles as `criteria::plain` has them: without case, accents, and punctuation.
+  - *Covers* (`media::covers`, `Settings.media.covers`, off by default). The index says which film,
+    show, season, and episode each entry is of. A loop asks TMDB for the titles among them, with a
+    token of the owner's, and keeps the answers in `covers/titles.json` in the data folder. A name
+    with neither a year nor the words of a release in it isn't sent. Answers are good for 90 days,
+    titles that weren't found are asked for again after three, and nothing is kept for more than 150:
+    TMDB allows six months.
+    `tmdb::best` decides which answer is meant. The name and the year have to match, with some room
+    for titles that many people rated: a longer name, a year apart, or a title in another language.
+    An entry has the picture of its episode, then one next to the file, then the season's, then the
+    show's. A picture next to a file needs no setting, except that one directly in a shared folder
+    is nobody's cover. Pictures are fetched when they are first asked for, in two sizes, and kept in
+    `covers/pictures` (512 MiB at most, the ones used longest ago go first). The server at home gets
+    them from the server that has the files, never from TMDB, and keeps them the same way.
 - **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
-  address of the one interface that was chosen, and has no route of the API or web UI.
+  address of each interface that was chosen (`interface`, then `moreInterfaces`; there is no "any"),
+  and has no route of the API or web UI. Each network has its own sockets, SSDP, and event
+  subscribers, so a problem on one leaves the others alone.
   - A request must come from the interface's own network and name the listener's address in `Host`,
     which stops DNS rebinding.
   - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
   - Event callbacks go only to the address that subscribed, so nobody can aim them at others
     (CVE-2020-12695).
-  - At most 16 files go out at once, 8 of them to one device.
-  - It follows the settings and the interface: when the address goes away, it stops, and it starts
+  - At most 16 files go out at once over all networks, 8 of them to one device.
+  - It follows the settings and the interfaces: when an address goes away, it stops, and it starts
     again on a new one. `GET /media/status` says how it is doing.
 - **Other servers** (`media::servers`). A token with the purpose `media` can read
   `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those
@@ -2101,10 +2163,20 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   backup), asks through `apitorrent-client`, and passes files through with their ranges.
   `/media/shared` has only the server's own media in it, never that of a third one. So there is one
   hop, and two servers that show each other don't loop. The top folder is drawn without asking
-  anyone; a listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+  anyone, except when there is one other server and nothing of its own to show: then that server's
+  folders take its place, or a folder with its name while it can't be reached. A listing waits six seconds at most, and a server that didn't answer is left alone for 30.
+  A search from the top asks all of them at once, and leaves out those that don't answer.
+  *Several addresses.* A server can have more than its own, such as a relay near home. Everything goes
+  the usual way first, and another when that fails or says nothing for three seconds. For films,
+  `apitorrent_transfer::Routes` sends one part another way now and then, next to the others, and
+  compares what one connection brings. Another address has to be a quarter faster to be used; its own
+  is used again once it is about as fast. Only its own address speaks for the server: a 404 or 401
+  from another one just means that this one doesn't work.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
-  - *What is fetched next.* Each film has one task with one request at a time. It gets what a player
+  - *What is fetched next.* Each film has one task with several connections (see "Several connections
+    for one file"). One that fails says nothing about the server; only when none works is it left
+    alone for a while. The task gets what a player
     waits for, then what the player with the least ahead comes to, then the gaps. Films nobody plays
     come one at a time, and stop while someone waits for another.
   - *Looking isn't playing.* Players read the start and the end of each film in a folder. Only when
@@ -2452,6 +2524,17 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   torrents"). The import writes its rows 64 torrents to a
   transaction and probes each save path's volume once, rather than several commits and a
   probe per torrent.
+- **Going on importing** (`apitorrent_core::following`). `POST …/import/following` follows a client
+  on this machine into the space: its files are read every minute, and what is new is imported,
+  paused, with the path mapping and options given (never the client's own settings).
+  `followed_torrents` remembers what is dealt with, under the client's id and ours: imported, found
+  here, or left out by the user (`leaveOut`). So a torrent removed here doesn't come back, and
+  `Which::Except` skips reading those. A new torrent comes in at the second look that finds it, since
+  clients save it in several files, and a leftover waits until the client lists it: Deluge writes
+  the `.torrent` file at once and its list only every few minutes. With `takeOver`, those that came
+  in (`followed_take_overs`, never what else waits in the space) are taken over at once. No login is
+  stored, so where one is needed they wait. Failures are tried again every 5 minutes, and
+  `GET …/import/following` has them with their reasons. It isn't in backups.
 - **Private trackers.** Imported torrents announce as apitorrent everywhere. The wizard's
   "What comes over" and the CLI report's "Private" line list the private torrents'
   tracker hosts, to check that each lists apitorrent before starting them here.
@@ -2780,9 +2863,30 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   a download whose size and SHA-256 match. Everything comes from the signed manifest, not
   the release's metadata. The download lands next to the executable and is renamed over
   it (Unix: atomic; Windows: the running exe is renamed to `<exe>.old` first and removed
-  on the next start). Then the daemon shuts down cleanly and restarts: under systemd
-  (`INVOCATION_ID` set) it exits with code 75 for `Restart=on-failure` to start the new
-  binary; otherwise it re-executes itself with the same arguments.
+  on the next start). Then the daemon waits for a quiet moment, shuts down cleanly and restarts:
+  under systemd (`INVOCATION_ID` set) it exits with code 75 for `Restart=on-failure` to start the
+  new binary; otherwise it re-executes itself with the same arguments. If it is stopped for
+  another reason while it waits, it stays stopped, and the next start is the new version.
+- **The quiet moment** (`InUse` in `apitorrent-core`, `in_use.rs`; plan: `plans/restart-when-quiet.md`):
+  whatever sends a file to a person holds a `Use` while it does: every download slot (torrents' files, zips,
+  shared media, and what TVs play), and downloads of backups and `.torrent` files. BitTorrent peers and the
+  read-only folder don't count. It is quiet 10 minutes after the last one ended, or after the start. An open connection that
+  sends nothing, such as a paused film, holds the restart too. After 24 hours, any moment will do when nothing
+  was sent in the last 10 minutes by a connection that is still open. `UpdateStatus.waiting` says that a restart waits, and
+  `POST /api/v1/system/update/restart` (audited) doesn't wait. Neither does a manifest with `urgent: true`, which the
+  release workflow writes when the tag has `release/notes/<tag>.urgent`.
+- **Scripts** that replace the program ask with `apitorrentd ready-to-restart` (exit code 0: ready, 3: not yet, 1: can't
+  tell). It calls `GET /health/restart`, which answers only to the key in `<data dir>/local-key`. The daemon writes a new one at
+  each start, readable by its own user. A check for loopback wouldn't do, because a reverse proxy's requests come from there too.
+- **Any shutdown** gives open requests 5 seconds to finish, then closes them, so a film that plays can't hold it up.
+- **What a restart interrupts goes on by itself** (plan: `plans/survive-restarts.md`). The page's player asks for up to a minute
+  whether the server is back (`reconnect.ts`), and plays on from where it was. A film that is passed on from another server
+  (`Passing`) waits as long for that server and asks for the rest, on the same connection to the TV. The TVs' listener says no goodbye before
+  a restart (`Leaving::BackSoon`), because some TVs would then stop: that is a restart for an update, or a stop within two minutes
+  of a yes to `ready-to-restart`.
+- **Listening sockets can outlive the process** (`handover` in `apitorrent-server`): with `FileDescriptorStoreMax=` and
+  `NotifyAccess=main` in the unit, systemd keeps each one while the service restarts, and hands them to the next process. Who connects in between waits
+  and isn't refused. The daemon tells systemd to let go of an address that it no longer listens on.
 - **The desktop app** uses `tauri-plugin-updater` with the same key, checks daily, and
   installs when the user clicks. Local mode runs the core inside the app's process, so
   the app update is its daemon update; the in-process server has no update endpoints.

@@ -7,7 +7,7 @@
  *
  * The plugin directory has `manifest.json` (see `PluginManifest`) and, by default, its
  * entry point at `src/index.ts`. Its texts in other languages can be in `locales/<tag>.json`
- * (`{ "<the text in the manifest>": "<the translation>" }`). Everything it imports is bundled; the bundle is built for
+ * (`{ "<the text in the manifest, or in a text(…)>": "<the translation>" }`). Everything it imports is bundled; the bundle is built for
  * a browser-like target, so npm packages that need Node built-ins fail here rather than at
  * run time.
  */
@@ -29,7 +29,8 @@ export interface BuiltPlugin {
   bundle: { format: 1; manifest: PluginManifest; code: string };
 }
 
-async function readTranslations(dir: string): Promise<PluginManifest["translations"]> {
+/** A plugin's `locales/<tag>.json` files, as its manifest's `translations`. */
+export async function readTranslations(dir: string): Promise<PluginManifest["translations"]> {
   const files = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
     if (e.code === "ENOENT") return [];
     throw e;

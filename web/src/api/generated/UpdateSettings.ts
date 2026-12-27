@@ -6,7 +6,8 @@ export type UpdateSettings = {
  */
 checkDaily: boolean, 
 /**
- * Install a new release as soon as a check finds it (and restart). Off by default:
+ * Install a new release as soon as a check finds it, and restart when nobody is watching
+ * or downloading a file from the server. Off by default:
  * an admin installs from the UI, the API or `apitorrentd update`.
  */
 autoInstall: boolean, };

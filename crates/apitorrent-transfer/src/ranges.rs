@@ -7,7 +7,15 @@ use serde::{Deserialize, Serialize};
 /// Parts of a file, in order, none empty and none touching the next.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct Ranges(Vec<(u64, u64)>);
+pub struct Ranges(Vec<(u64, u64)>);
+
+impl From<Range<u64>> for Ranges {
+    fn from(one: Range<u64>) -> Self {
+        let mut all = Self::default();
+        all.add(one);
+        all
+    }
+}
 
 impl Ranges {
     pub fn add(&mut self, new: Range<u64>) {
@@ -43,6 +51,13 @@ impl Ranges {
         let i = self.0.partition_point(|&(s, _)| s <= start);
         let end = self.0.get(i).map_or(length, |&(s, _)| s.min(length));
         Some(start..end)
+    }
+
+    /// Add all of `others`.
+    pub fn extend(&mut self, others: &Self) {
+        for &(start, end) in &others.0 {
+            self.add(start..end);
+        }
     }
 
     pub fn total(&self) -> u64 {

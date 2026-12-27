@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PluginManifest } from "@apitorrent/plugin-sdk";
+import { readTranslations } from "@apitorrent/plugin-sdk/build";
 import { createTestHost } from "@apitorrent/plugin-sdk/testing";
 import { parseXml } from "@apitorrent/plugin-sdk/xml";
 
@@ -9,6 +10,7 @@ import { decodeFeed, parseFeed } from "../src/feed";
 import manifestJson from "../manifest.json";
 
 const manifest = manifestJson as unknown as PluginManifest;
+const translated = { ...manifest, translations: await readTranslations(`${import.meta.dir}/../locales`) };
 const hash = (c: string) => c.repeat(40);
 
 const rss = (items: string) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -156,6 +158,22 @@ test("backfill, .torrent downloads and hosts that aren't granted", async () => {
   host.setSettings({ feeds, backfill: true, downloadHosts: ["cdn.example.net"] });
   await host.runJob("poll");
   expect(host.added).toHaveLength(2);
+  await host.stop();
+});
+
+test("a feed's error is in the language of whoever reads it", async () => {
+  const host = createTestHost<Settings>({
+    manifest: translated,
+    settings: { feeds: [{ url: "https://down.example.com/rss", include: "", exclude: "", enabled: true, paused: false }] },
+    fetch: () => new Response("no", { status: 503 }),
+  });
+  await host.start(plugin);
+  await host.runJob("poll");
+  const problem = async (language?: string) =>
+    (await (await host.request("GET", "/status", { language })).json()).feeds[0].lastError;
+  expect(await problem()).toBe("the feed answered 503");
+  expect(await problem("de")).toBe("der Feed antwortete mit 503");
+  expect(await problem("fr")).toBe("le flux a répondu 503");
   await host.stop();
 });
 

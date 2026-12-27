@@ -15,7 +15,6 @@
 mod fetch;
 mod film;
 mod listing;
-mod ranges;
 
 use apitorrent_text::{Text, text};
 use std::collections::HashMap;
@@ -24,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use apitorrent_transfer::Ranges;
 use apitorrent_types::media::{
     MediaCacheSettings, MediaCacheStatus, MediaEntry, MediaKind, MediaSettings,
 };
@@ -43,6 +43,8 @@ const GIB: u64 = 1 << 30;
 /// A film of an hour takes about this much.
 const LEAST: u64 = GIB;
 const MOST: u64 = 1 << 50;
+/// What stays free on the disk at least when the copies have no limit.
+const LEFT_FREE: u64 = 5 * GIB;
 /// What stays free on the disk besides, when a film is begun.
 const MARGIN: u64 = GIB / 2;
 /// How often the copies are looked after.
@@ -77,9 +79,9 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Whether these settings can be used.
 pub(super) fn validate(s: &MediaCacheSettings) -> Result<(), Text> {
-    if s.enabled && !(LEAST..=MOST).contains(&s.max_size) {
+    if s.enabled && s.max_size != 0 && !(LEAST..=MOST).contains(&s.max_size) {
         return Err(text!(
-            "the copies of films from other servers need a limit of at least 1 GiB"
+            "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
         ));
     }
     let folder = s.folder.trim();
@@ -100,6 +102,19 @@ struct Limits {
     most: u64,
     /// What has to stay free on the disk.
     floor: u64,
+}
+
+impl Limits {
+    /// `floor` is what the server keeps free on every disk.
+    fn of(s: &MediaCacheSettings, floor: u64) -> Self {
+        match s.max_size {
+            0 => Self {
+                most: u64::MAX,
+                floor: floor.max(LEFT_FREE),
+            },
+            most => Self { most, floor },
+        }
+    }
 }
 
 pub(crate) struct Cache {
@@ -428,7 +443,7 @@ impl Cache {
             let mut s = film.state();
             let promote = !s.promoting && s.played(film.size);
             s.promoting |= promote;
-            let fetch = !s.fetching && s.goal(film.size).is_some();
+            let fetch = !s.fetching && s.goal(film.size, &Ranges::default()).is_some();
             s.fetching |= fetch;
             (promote, fetch)
         };
@@ -943,10 +958,7 @@ impl Core {
                 return;
             }
         };
-        let limits = Limits {
-            most: s.max_size,
-            floor: self.settings().min_free_space,
-        };
+        let limits = Limits::of(s, self.settings().min_free_space);
         let now = self.media_cache();
         if let Some(cache) = now {
             if s.enabled && cache.root == root {

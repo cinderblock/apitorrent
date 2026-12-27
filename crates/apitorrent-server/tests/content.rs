@@ -12,7 +12,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tower::ServiceExt as _;
 
 use apitorrent_auth::{ClientMeta, PasswordMode};
-use apitorrent_core::Key;
+use apitorrent_core::{Core, Key};
 use apitorrent_server::AuthMode;
 use apitorrent_types::TorrentState;
 use apitorrent_types::files::UnfinishedFiles;
@@ -193,6 +193,48 @@ async fn a_download_goes_on_when_another_space_leaves() {
     assert_eq!(s.core.swarm_spaces(&id), [tv]);
 }
 
+async fn unused(core: &Core) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while core.sending().is_open() {
+        assert!(Instant::now() < until, "nobody downloads any more");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A server that stops doesn't wait until a film is over, or it would never restart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stopping_ends_a_film() {
+    let (s, id) = Server::with(&[("film.mkv", data(400 * PIECE, 4))]).await;
+    let config = server_config(AuthMode::Enabled(s.auth.auth.clone()));
+    let server = apitorrent_server::Server::bind(s.core.clone(), config, None)
+        .await
+        .unwrap();
+    let at = server.addresses().await[0];
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(server.run(async move {
+        let _ = stopped.await;
+    }));
+    // A film, and a zip of it, that are only begun.
+    let mut players = Vec::new();
+    for what in ["files/0/content", "archive"] {
+        let request = format!(
+            "GET /api/v1/torrents/{id}/{what} HTTP/1.1\r\nHost: {at}\r\nAuthorization: Bearer {}\r\n\r\n",
+            s.token
+        );
+        let mut c = tokio::net::TcpStream::connect(at).await.unwrap();
+        c.write_all(request.as_bytes()).await.unwrap();
+        let mut some = [0; 1000];
+        c.read_exact(&mut some).await.unwrap();
+        assert!(some.starts_with(b"HTTP/1.1 200"), "{what}");
+        players.push(c);
+    }
+    assert!(s.core.sending().is_open());
+    stop.send(()).unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(20), server).await;
+    ended.expect("it stops").unwrap().unwrap();
+    unused(&s.core).await;
+}
+
 /// Over a real connection: when the player hangs up, whether it waits for an answer or is in
 /// the middle of one, its slot is free and its pieces lose their priority.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -237,9 +279,11 @@ async fn hanging_up_ends_it() {
         let mut some = [0; 1000];
         c.read_exact(&mut some).await.unwrap();
         assert!(some.starts_with(b"HTTP/1.1 200"));
+        assert!(s.core.sending().is_open(), "a restart waits for it");
         drop(c);
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    unused(&s.core).await;
     assert_eq!(s.part(&id, 0, "bytes=0-9").await.body, film[..10]);
     server.abort();
 }
@@ -564,16 +608,33 @@ async fn a_renamed_or_moved_file_is_found() {
     assert_eq!(header(&r, "content-type"), "audio/flac");
     assert!(header(&r, "content-disposition").contains("song.flac"));
 
-    let to = s.root.path().join("elsewhere");
-    std::fs::create_dir_all(&to).unwrap();
-    let folder = to.to_str().unwrap();
-    s.core.move_storage(&key(&id), folder).await.unwrap();
-    let until = Instant::now() + Duration::from_secs(10);
-    while !to.join("pack/sub/b.bin").exists() {
-        assert!(Instant::now() < until, "it moves");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    // It moves back and forth, and is read all the time: every answer is the whole file.
+    let places = ["elsewhere", "somewhere", "anywhere"].map(|n| s.root.path().join(n));
+    for to in &places {
+        std::fs::create_dir_all(to).unwrap();
+        s.core
+            .move_storage(&key(&id), to.to_str().unwrap())
+            .await
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut after = 0;
+        while after < 5 {
+            assert!(Instant::now() < until, "it moves");
+            after += usize::from(to.join("pack/sub/b.bin").exists());
+            let r = send(&s.app, s.get(&id, 1)).await;
+            let said = String::from_utf8_lossy(&r.body[..r.body.len().min(200)]);
+            assert!(r.body == files[1].1, "{}, {after}: {said}", r.status);
+        }
+        while s
+            .core
+            .list(None)
+            .iter()
+            .any(|t| t.state == TorrentState::Moving)
+        {
+            assert!(Instant::now() < until, "it is done");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
-    assert!(send(&s.app, s.get(&id, 1)).await.body == files[1].1);
 }
 
 /// A file that became a link to one of someone else's stays closed.

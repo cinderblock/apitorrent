@@ -8,5 +8,6 @@
   "Label (direct adds)": "Étiquette (ajouts directs)",
   "Folder, relative to the download directory (direct adds)": "Dossier, relatif au dossier de téléchargement (ajouts directs)",
   "Add paused (direct adds)": "Ajouter en pause (ajouts directs)",
-  "Check every (hours)": "Vérifier toutes les (heures)"
+  "Check every (hours)": "Vérifier toutes les (heures)",
+  "{host} answered {status}": "{host} a répondu {status}"
 }

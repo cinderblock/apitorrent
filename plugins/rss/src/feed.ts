@@ -4,6 +4,7 @@
  * from an info-hash element) or a `.torrent` URL (an enclosure, or the link).
  */
 
+import { text, TextError } from "@apitorrent/plugin-sdk";
 import { child, childrenNamed, parseXml, textOf, type XmlElement } from "@apitorrent/plugin-sdk/xml";
 
 export interface FeedItem {
@@ -140,18 +141,18 @@ function jsonItem(it: JsonFeedItem): FeedItem {
   });
 }
 
-export function parseFeed(text: string): Feed {
-  const trimmed = text.trimStart();
+export function parseFeed(source: string): Feed {
+  const trimmed = source.trimStart();
   if (trimmed.startsWith("{")) {
     const doc = JSON.parse(trimmed) as { title?: unknown; items?: unknown };
-    if (!Array.isArray(doc.items)) throw new Error("a JSON feed needs an items list");
+    if (!Array.isArray(doc.items)) throw new TextError(text("a JSON feed needs an items list"));
     return {
       title: typeof doc.title === "string" ? doc.title : undefined,
       items: (doc.items as JsonFeedItem[]).map(jsonItem),
     };
   }
-  const root = parseXml(text);
-  if (!root) throw new Error("not an RSS, Atom or JSON feed");
+  const root = parseXml(source);
+  if (!root) throw new TextError(text("not an RSS, Atom, or JSON feed"));
   switch (root.name) {
     case "rss": {
       const channel = child(root, "channel");
@@ -162,7 +163,7 @@ export function parseFeed(text: string): Feed {
     case "feed":
       return { title: textOf(root, "title"), items: childrenNamed(root, "entry").map(atomEntry) };
     default:
-      throw new Error(`not an RSS, Atom or JSON feed (root element <${root.name}>)`);
+      throw new TextError(text("not an RSS, Atom, or JSON feed (it starts with {element})", { element: `<${root.name}>` }));
   }
 }
 

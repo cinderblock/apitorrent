@@ -4,5 +4,9 @@
   "API token (Zone > DNS > Edit and Zone > Zone > Read, for this zone only)": "Token de API (Zone > DNS > Edit e Zone > Zone > Read, só para esta zona)",
   "Zone ID (leave empty to find the zone from the name)": "ID da zona (deixe em branco para encontrar a zona pelo nome)",
   "TTL of the records, in seconds": "TTL dos registros, em segundos",
-  "API address (change it only to test against a mock)": "Endereço da API (altere só para testar com um servidor simulado)"
+  "API address (change it only to test against a mock)": "Endereço da API (altere só para testar com um servidor simulado)",
+  "no API token is set in the plugin's settings": "nenhum token de API foi definido nas configurações do plugin",
+  "Cloudflare answered {request} with HTTP {status} and no JSON": "a Cloudflare respondeu a {request} com HTTP {status} e sem JSON",
+  "Cloudflare refused {request}": "a Cloudflare recusou {request}",
+  "no Cloudflare zone this token can see holds {domain}; set the zone ID, or give the token Zone > Zone > Read": "nenhuma zona da Cloudflare visível para este token contém {domain}; defina o ID da zona ou dê ao token a permissão Zone > Zone > Read"
 }

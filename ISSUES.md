@@ -13,15 +13,16 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
-## About 8 MiB more memory in every state since 2026-12-21
+## Downloads peak about 8 to 12 MiB higher since 2026-12-21
 
-Found 2026-12-22 by the client benchmarks. With no torrents, `apitorrentd` idles at 14.5 MiB of
-anonymous memory at `ff404207`, against 6.6 MiB at `aafc9163` (the day before) and 5.3 MiB at
-`36e080af` (2026-12-16). Single downloads peak about 8 to 12 MiB higher too, for example 32.8
-against 21.2 MiB in S1 over TCP. With 1,000 and 10,000 torrents memory went down in the same
-builds. Reproduce: the S5-0 cell in `bench/`, or start `apitorrentd` with no torrents in a memory
-cgroup and read `anon` from `memory.stat` after a few minutes; `git log aafc9163..ff404207 --
-crates` has the candidates. Why it matters: small servers, and it is now most of the idle memory.
+Found 2026-12-22 by the client benchmarks: S1 over TCP peaked at 32.8 MiB of anonymous memory at
+`ff404207`, against 21.2 MiB at `aafc9163` (the day before). Still so on 2026-12-25: the median
+peak of six downloads was 32 MiB. A server with no torrents starts at 17 to 24 MiB too, and since
+`f7e8ca6c` gives about 8 MiB back, but only after two to three minutes. Trimming once, as soon as
+the server listens, changed neither number: after a minute it still held about 21 MiB.
+Reproduce: S1 over TCP in `bench/`, or start `apitorrentd` with no torrents and read `anon` from
+its cgroup's `memory.stat` in the first two minutes; `git log aafc9163..ff404207 -- crates` has
+the candidates. Why it matters: small servers.
 
 ## A torrent of 1,000 files takes a second longer to get going
 
@@ -121,7 +122,9 @@ two failed, once `default_links_are_encrypted_utp` and once
 `ipv6_peers_connect_over_utp_and_tcp` and `required_encryption_refuses_plaintext_peers`
 failed the same way, and twice in a row `--test wire`'s `a_holepunch_connect_dials_over_utp`
 (no uTP connection within 10 s) and `an_unreachable_peer_is_asked_of_its_introducer`.
-Run alone they pass, and CI passes. Each one waits on an outgoing uTP connection. Why it
+Run alone they pass, and CI passed. Each one waits on an outgoing uTP connection. On 2026-12-26 the
+two `--test wire` tests also failed together in CI on Windows, at `64b96290`, which doesn't touch uTP:
+[first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52047544528/attempts/1). Why it
 matters: a flaky uTP connect looks like a regression, and may be a real one under load.
 
 ## Engine loopback tests time out under heavy load
@@ -171,17 +174,6 @@ the proxy they started with after the proxy setting changes. Why it matters: req
 the old way until the torrent restarts. To start: restart web seeds in the engine when the
 proxy changes, as a change of network interface does.
 
-## The test for fast same-length adds can fail on a busy machine
-
-Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`
-(`crates/apitorrent-core/tests/add_many.rs`) failed once in a full `cargo test` on a machine
-with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255ms". Run alone
-on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
-is 3 times plus 200 ms. Later that day, run alone 50 times on that machine (24 threads, load
-about 17), it failed 6 times, at 0.4 to 7.1 times the distinct-length time. To reproduce: run
-it while other work keeps the cores busy. Why it matters: a red run that says nothing about the
-change under test.
-
 ## Import: a client's folder mounted from another machine counts as not running
 
 Found 2026-12-20 by reading the code (`reach`, `crates/apitorrent-core/src/clients/remote.rs`),
@@ -198,6 +190,15 @@ Seen 2026-12-21 on the build host, in a full `cargo test` with other builds runn
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
 
+## Two reader tests fail when the CPU is very short
+
+Seen 2026-12-26 9:25 PM PST (2026-12-27 05:25Z) on the build host, with six copies of
+`cargo test -p apitorrent-engine --test readers` pinned to two cores: 4 of 6 runs failed.
+`a_reader_fetches_no_more_than_it_says` failed in four ("prepared.clone().all(|i| have.get(i))") and
+`a_dropped_reader_ends_its_priority` in three (nothing new arrived, or pieces near 137 still did).
+Both sleep for a fixed time and then look at which pieces are here. On free cores they pass. Why it
+matters: a red run that says nothing about the change under test.
+
 ## Web: some colored labels are a little too faint in the light theme
 
 Seen 2026-12-23 4:30 AM PST (12:30Z) in a headless browser. Small text should have a contrast of at
@@ -206,10 +207,6 @@ open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
 
-## A file can't be read for a moment while its torrent moves (Windows CI)
-
-Found 2026-12-24 in the Windows job of [CI run 51635304648](https://github.com/cinderblock/apitorrent/actions/runs/51635304648), at `2af77a50`. `a_renamed_or_moved_file_is_found` failed once: `assertion failed: send(&s.app, s.get(&id, 1)).await.body == files[1].1` (`crates/apitorrent-server/tests/content.rs:576`). The test moves a torrent's storage, waits until the file is in the new folder, and at once reads it over HTTP; the answer wasn't the file. The test doesn't say what it was. It passed on all three systems in the five runs checked before that. To reproduce: run that test in a loop on Windows, on a busy machine. Why it matters: it fails CI now and then, and someone streaming a file while it moves may get an error.
-
 ## A backup test fails when `apitorrent-core` is tested without the plugins
 
 Found 2026-12-24. `everything_else_comes_back` (`crates/apitorrent-core/tests/backup.rs`) compares
@@ -217,3 +214,19 @@ saved JSON as text. `cargo test -p apitorrent-core --test backup` fails on it: t
 server comes back with its keys in another order. `cargo test`, as in CI, passes, because there
 `deno_core` turns on `serde_json`'s `preserve_order`. Why it matters: testing one crate alone is
 the quick way to work on it.
+
+## The Windows Rust job in CI is getting close to its time limit
+
+Found 2026-12-25. In the last six successful runs on `master`, "Rust (windows-latest)" took 36 to 46 minutes, and it is stopped at 60 (`timeout-minutes` in `.github/workflows/ci.yml`, which says a limit should be a few times what the job normally takes). In mid-November it took about 12. Most of the time is the `cargo test --locked` step: 35 of 46 minutes in [CI run 51897471998](https://github.com/cinderblock/apitorrent/actions/runs/51897471998), at `4895d571`. On Linux and macOS the whole job took 23 to 25 minutes in that run. To reproduce: compare the step times of recent CI runs. Why it matters: a slow runner or a few more tests, and CI fails on a change that has nothing wrong with it.
+
+## A cross-seeding test can find no match on a busy machine
+
+Found 2026-12-26 in a full `cargo test --locked` on a busy Linux build host, at `a9b067a5`. `one_that_only_seemed_whole_is_never_started` failed once, at `state.matches[0]` (`crates/apitorrent-core/tests/cross_seed.rs:486`): the search was over, and the list of matches was empty. To reproduce: run that test in a loop while the machine compiles something. Why it matters: a red run that says nothing about the change under test, or a search that misses a match that is there.
+
+## Desktop app: a test of stopped saves failed once on Windows
+
+Found 2026-12-26 in the desktop job on Windows, [CI run 52076284273, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52076284273/attempts/1), at `3b90b625`, which doesn't touch the desktop app. `a_stopped_one_leaves_its_turn_to_the_next` (`apps/desktop/src-tauri/src/save_queue/tests.rs:483`) expected save 1 to be queued and save 2 to be saving. For 10 seconds, save 1 was saving and save 2 was `Away`, which is the state for a server that can't be reached. To reproduce: run that test in a loop on Windows. Why it matters: a red run that says nothing about the change under test, or a save that loses its turn when a server goes away just as another save is stopped.
+
+## A lock test missed one busy lock once on Linux
+
+Found 2026-12-27 in the Rust job on Linux, [CI run 52090330644, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52090330644/attempts/1), at `7a7989a1`, which only changes the version. `system::tests::a_held_lock_is_seen_among_busy_ones` (`crates/apitorrent-import/src/system.rs:976`) looks 3,000 times at a file that is locked the whole time, while four threads lock and unlock other files. One look didn't see the lock (`left: 1, right: 0`). The second attempt passed. To reproduce: run that test in a loop on Linux. Why it matters: a red run that says nothing about the change under test, or an import that now and then takes a running client for a stopped one.

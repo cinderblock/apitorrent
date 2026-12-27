@@ -8,7 +8,7 @@
 use apitorrent_text::text;
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
@@ -18,7 +18,8 @@ use apitorrent_core::media::{MOST_ENTRIES, MediaError, ROOT, View};
 use apitorrent_dlna::media_type;
 use apitorrent_types::auth::TokenPurpose;
 use apitorrent_types::media::{
-    AddMediaServerRequest, MediaEntry, MediaPage, MediaServer, MediaStatus,
+    AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaServer,
+    MediaStatus,
 };
 
 use crate::authn::RequestCtx;
@@ -32,10 +33,11 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::default()
         .routes(routes!(status))
         .routes(routes!(add_server))
-        .routes(routes!(remove_server))
+        .routes(routes!(change_server, remove_server))
         .routes(routes!(shared))
         .routes(routes!(shared_entry))
         .routes(routes!(shared_content))
+        .routes(routes!(shared_cover))
 }
 
 /// The media server for TVs, and the other servers whose media it shows.
@@ -82,6 +84,32 @@ pub(crate) async fn add_server(
     }
     match s.core.add_media_server(req).await {
         Ok(server) => (StatusCode::CREATED, Json(server)).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// Change the other addresses of another server, such as a relay near this one.
+///
+/// Large files come the way that is fastest, and everything the way that works. New addresses are
+/// asked first, with the server's token, so one that doesn't work is refused. Server admins only.
+#[utoipa::path(
+    patch,
+    path = "/media/servers/{id}",
+    operation_id = "changeMediaServer",
+    tag = "Shared media",
+    responses((status = 200, body = MediaServer))
+)]
+pub(crate) async fn change_server(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+    Json(req): Json<ChangeMediaServerRequest>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    match s.core.change_media_server(&id, req).await {
+        Ok(server) => Json(server).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }
@@ -262,18 +290,18 @@ pub(crate) async fn shared_content(
         let file = s.core.media_file(view, &id).await?;
         Ok::<_, MediaError>((entry, file))
     };
-    let (entry, (key, index)) = match found.await {
+    let (entry, place) = match found.await {
         Ok(f) => f,
         Err(e) => return failed(&e),
     };
     let ending = entry.ending.unwrap_or_default();
-    let file = match s.core.open(&key, index, None).await {
+    let file = match s.core.open_media(&place).await {
         Ok(f) => f,
         Err(e) => return refusal(&e),
     };
     let user = ctx.principal.as_ref().map_or("", |p| &p.user.id);
     let answer = Outgoing {
-        file: Source::Torrent(file),
+        file: Source::Media(file),
         tag: format!("\"{id}\""),
         content_type: media_type(&ending).map_or("application/octet-stream", |t| t.mime),
         started,
@@ -290,4 +318,55 @@ pub(crate) async fn shared_content(
     } else {
         answer
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CoverSize {
+    /// At most 160 pixels wide and high, if the cover has a small size.
+    Small,
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct CoverQuery {
+    /// The larger one when it is left out.
+    #[param(inline)]
+    size: Option<CoverSize>,
+}
+
+/// The cover of a folder or a file of the shared media.
+///
+/// For tokens for playing media only. The `ETag` is what the entry calls it (`cover.name`).
+#[utoipa::path(
+    get,
+    path = "/media/shared/{id}/cover",
+    operation_id = "getSharedMediaCover",
+    tag = "Shared media",
+    params(CoverQuery),
+    responses((status = 200, description = "The picture.", content(
+        (Binary = "image/jpeg"),
+        (Binary = "image/png"),
+    )))
+)]
+pub(crate) async fn shared_cover(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+    Query(q): Query<CoverQuery>,
+) -> Response {
+    if let Err(r) = for_media(&s, &ctx) {
+        return r;
+    }
+    let view = View::Space(here.id());
+    let cover = match s.core.media_cover(view, &id, q.size.is_some()).await {
+        Ok(c) => c,
+        Err(e) => return failed(&e),
+    };
+    let headers = [
+        (header::CONTENT_TYPE, cover.mime.to_owned()),
+        (header::ETAG, format!("\"{}\"", cover.name)),
+    ];
+    guarded((headers, cover.bytes).into_response(), &cover.name)
 }

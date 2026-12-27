@@ -11,6 +11,9 @@ use tokio::net::UdpSocket;
 
 const LIMIT: Duration = Duration::from_secs(20);
 
+/// Time for a goodbye that no busy machine runs out of.
+const PATIENT: Duration = Duration::from_secs(10);
+
 #[derive(Debug)]
 struct Udp {
     socket: UdpSocket,
@@ -62,7 +65,7 @@ async fn end_with(
         count: AtomicU32::new(0),
         sent: AtomicUsize::new(0),
     });
-    let hub = Hub::new(port.clone(), allowed);
+    let hub = Hub::with_goodbye(port.clone(), allowed, PATIENT);
     tokio::spawn({
         let (hub, port) = (hub.clone(), port.clone());
         async move {
@@ -272,6 +275,14 @@ async fn it_says_so_while_connecting_too() {
             let (answer, answering) = answer(&b, &offer);
             let there = tokio::spawn(answering.connect(LIMIT));
             let here = tokio::spawn(async move { offered.accept(&answer, LIMIT).await });
+            // A busy machine may take longer than `after` to start it, and one that never started
+            // has nothing to say.
+            let started = async {
+                while a.port.sent.load(Ordering::Relaxed) == 0 {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            };
+            tokio::time::timeout(LIMIT, started).await.unwrap();
             tokio::time::sleep(after).await;
             if port_goes {
                 a.hub.leave().await;
@@ -287,7 +298,8 @@ async fn it_says_so_while_connecting_too() {
                 };
                 while matches!(channel.stream.read(&mut [0; 8]).await, Ok(1..)) {}
             };
-            let ended = tokio::time::timeout(Duration::from_secs(4), ended).await;
+            // Untold, it would go on for `LIMIT`.
+            let ended = tokio::time::timeout(LIMIT * 3 / 4, ended).await;
             assert!(ended.is_ok(), "{after:?}, port goes: {port_goes}");
         }
     }

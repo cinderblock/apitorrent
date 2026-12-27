@@ -136,7 +136,7 @@ async fn says_goodbye_for_a_torrent_nobody_listens_for() {
     wait_for(|| tracker.log().last().unwrap()["event"] == "stopped").await;
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn comes_back_after_the_connection_breaks() {
     let tracker = WebSocketTracker::start().await.unwrap();
     let (tx, _rx) = mpsc::channel(4);
@@ -146,8 +146,10 @@ async fn comes_back_after_the_connection_breaks() {
     t.announce(&tracker.url(), plain, Seek::new(tx))
         .await
         .unwrap();
+    // From here on, time runs by itself while nothing else does. Not before: it would run out
+    // while the connection is being made, which takes real time.
+    tokio::time::pause();
     tracker.hang_up();
-    // Time runs by itself while nothing else does.
     tokio::time::timeout(Duration::from_mins(5), async {
         while tracker.log().len() < 2 {
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -164,12 +166,14 @@ async fn comes_back_after_the_connection_breaks() {
 }
 
 /// One that was opened for an announce that never came doesn't stay.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn an_unused_connection_closes() {
     let tracker = WebSocketTracker::start().await.unwrap();
     let t = trackers();
     t.open(&tracker.url(), PeerId([1; 20])).await.unwrap();
     assert_eq!(t.connections(), 1);
+    // Only now: connecting takes real time.
+    tokio::time::pause();
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert_eq!(t.connections(), 0);
 }
@@ -349,7 +353,7 @@ async fn offers_stay_here_when_the_tracker_is_another() {
 
 /// While the tracker is away, stopping needs no tracker, and nothing is announced for a torrent
 /// that was stopped once it is back.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn nothing_comes_back_for_a_torrent_stopped_meanwhile() {
     let tracker = WebSocketTracker::start().await.unwrap();
     let (url, t) = (tracker.url(), trackers());
@@ -362,6 +366,8 @@ async fn nothing_comes_back_for_a_torrent_stopped_meanwhile() {
     t.announce(&url, of(2, AnnounceEvent::Started), Seek::new(tx))
         .await
         .unwrap();
+    // Only now: connecting takes real time.
+    tokio::time::pause();
     tracker.hang_up();
     wanted.end();
     // Time runs by itself while nothing else does.

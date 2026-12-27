@@ -13,5 +13,11 @@
   "Add items directly (off: only offer them to rules)": "直接添加条目（关闭：仅提供给规则）",
   "Check every (minutes)": "检查间隔（分钟）",
   "Add items already in a feed when it is added (otherwise only new ones)": "添加订阅源时，也添加其中已有的条目（否则仅添加新条目）",
-  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "允许提供 .torrent 链接的其他主机（URL 或主机，例如 *.example.org）"
+  "Other hosts .torrent links may come from (URL or host, such as *.example.org)": "允许提供 .torrent 链接的其他主机（URL 或主机，例如 *.example.org）",
+  "a JSON feed needs an items list": "JSON 订阅源需要 items 列表",
+  "not an RSS, Atom, or JSON feed": "不是 RSS、Atom 或 JSON 订阅源",
+  "not an RSS, Atom, or JSON feed (it starts with {element})": "不是 RSS、Atom 或 JSON 订阅源（以 {element} 开头）",
+  "the include filter isn't a valid regular expression": "包含过滤器不是有效的正则表达式",
+  "the exclude filter isn't a valid regular expression": "排除过滤器不是有效的正则表达式",
+  "the feed answered {status}": "订阅源返回 {status}"
 }

@@ -1594,7 +1594,8 @@
               "sourceLabel": "qui 1.39.0 source"
             },
             "biglybt": "yes"
-          }
+          },
+          "notes": "The restart waits until nobody is watching or downloading a file from the server, and an admin can restart at once."
         },
         {
           "name": "Interface in other languages",

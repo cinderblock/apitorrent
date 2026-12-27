@@ -374,6 +374,10 @@ msgstr "un lien magnet pour {id} ne peut pas être utilisé"
 msgid "a magnet link was too long to use"
 msgstr "un lien magnet était trop long pour être utilisé"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a message goes to between 1 and {most} addresses"
+msgstr "un message est envoyé à un nombre d’adresses compris entre 1 et {most}"
+
 #: crates/apitorrent-core/src/automation/matcher.rs
 msgid "a metadata condition has no field"
 msgstr "une condition sur les métadonnées n’a pas de champ"
@@ -504,8 +508,16 @@ msgid "a server can have between 1 and {most} connections"
 msgstr "un serveur peut avoir entre 1 et {most} connexions"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "a server can have up to {most} extra addresses"
+msgstr "un serveur peut avoir jusqu’à {most} adresses supplémentaires"
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
 msgstr "le nom d’un serveur doit comporter de 1 à {most} caractères imprimables"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "a shared folder must be a full path on the server: \"{path}\""
+msgstr "un dossier partagé doit être un chemin complet sur le serveur : « {path} »"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "a size must be at least a byte"
@@ -538,6 +550,10 @@ msgstr "l’identifiant d’un espace comporte de 1 à 40 lettres minuscules, ch
 #: crates/apitorrent-types/src/share.rs
 msgid "a storage root takes at most {most} locators"
 msgstr "une racine de stockage accepte au plus {most} adresses de partage"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "a subject is one line of at most {most} characters"
+msgstr "un objet tient sur une ligne de {most} caractères au maximum"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 msgid "a subscription's name must be 1 to 200 characters"
@@ -679,6 +695,10 @@ msgstr "Tous les fichiers sont ignorés"
 #: crates/apitorrent-core/src/lib.rs
 msgid "already in this space"
 msgstr "déjà dans cet espace"
+
+#: apps/desktop/src-tauri/src/save_queue.rs
+msgid "Already in your downloads: {path}"
+msgstr "Déjà dans vos téléchargements : {path}"
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "Alternative"
@@ -826,6 +846,10 @@ msgstr "au plus {most} canaux"
 #: crates/apitorrent-types/src/filters.rs
 msgid "at most {most} characters each"
 msgstr "au plus {most} caractères chacune"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "at most {most} folders can be shared"
+msgstr "au plus {most} dossiers peuvent être partagés"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "at most {most} in one condition"
@@ -1119,6 +1143,10 @@ msgstr "impossible de savoir quels fichiers appartiennent à {client} : {config
 msgid "can't use this backup: {why}"
 msgstr "impossible d’utiliser cette sauvegarde : {why}"
 
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "can't use {url}: {why}"
+msgstr "impossible d’utiliser {url} : {why}"
+
 #: crates/apitorrent-update/src/install.rs
 msgid "can't write next to the executable in {dir}. Update with the tool that installed apitorrentd, or run `apitorrentd update` as a user who can"
 msgstr "impossible d’écrire à côté de l’exécutable dans {dir}. Faites la mise à jour avec l’outil qui a installé apitorrentd, ou lancez `apitorrentd update` avec un utilisateur qui en a le droit"
@@ -1328,6 +1356,10 @@ msgstr "impossible de vérifier les fichiers"
 msgid "could not check the token"
 msgstr "impossible de vérifier le jeton"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "could not connect to port {port}: {problem}"
+msgstr "connexion au port {port} impossible : {problem}"
+
 #: crates/apitorrent-core/src/client_import.rs
 msgid "could not create space {space}"
 msgstr "impossible de créer l’espace {space}"
@@ -1494,6 +1526,10 @@ msgstr "impossible de joindre Deluge pour y mettre ce torrent en pause"
 msgid "couldn't reach the release server"
 msgstr "impossible de joindre le serveur des versions"
 
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't reach TMDB ({why})"
+msgstr "impossible de joindre TMDB ({why})"
+
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "couldn't read Deluge's reply"
 msgstr "impossible de lire la réponse de Deluge"
@@ -1530,6 +1566,10 @@ msgstr "impossible de lire les fichiers"
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "couldn't read the token"
 msgstr "impossible de lire le jeton"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "couldn't read TMDB's answer"
+msgstr "impossible de lire la réponse de TMDB"
 
 #: crates/apitorrent-core/src/clients/closed.rs
 msgid "couldn't read what {kind} has"
@@ -2194,6 +2234,10 @@ msgstr "lecture impossible"
 msgid "it can't be read there"
 msgstr "lecture impossible sur cette machine"
 
+#: crates/apitorrent-core/src/following.rs
+msgid "it couldn't be imported"
+msgstr "importation impossible"
+
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "It couldn't be reached to stop them there: {why}."
 msgstr "Impossible de joindre ce client pour les y arrêter : {why}."
@@ -2239,7 +2283,7 @@ msgstr "le lien ne mène pas à un fichier NZB"
 msgid "it doesn't take a password from this account, only a key"
 msgstr "seule une clé est acceptée pour ce compte, pas un mot de passe"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/lib.rs
 msgid "it ended early"
 msgstr "la transmission s’est terminée trop tôt"
 
@@ -2412,6 +2456,10 @@ msgstr "torrent inactif ; seuls les torrents actifs s’annoncent"
 msgid "it isn't the torrent it is named for"
 msgstr "ce n’est pas le torrent indiqué par le nom"
 
+#: crates/apitorrent-transfer/src/ways.rs
+msgid "it isn't there"
+msgstr "il n’y est pas"
+
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "le lien mène à un torrent"
@@ -2470,6 +2518,7 @@ msgstr "ces identifiants ont été refusés"
 
 #: crates/apitorrent-core/src/search.rs
 #: crates/apitorrent-plugins/src/search.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 msgid "it took longer than {seconds} seconds"
 msgstr "la recherche a pris plus de {seconds} secondes"
 
@@ -3165,6 +3214,7 @@ msgstr "aucune adresse où écouter les pairs"
 msgid "no addresses for the name servers of {target}: {names}"
 msgstr "aucune adresse pour les serveurs de noms de {target} : {names}"
 
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer"
 msgstr "pas de réponse"
@@ -3217,6 +3267,10 @@ msgstr "pas de téléchargement {id}"
 msgid "No downloads."
 msgstr "Aucun téléchargement."
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "no encrypted connection"
+msgstr "pas de connexion chiffrée"
+
 #: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
 msgid "no file {bad}"
@@ -3238,6 +3292,10 @@ msgstr "aucun dossier parent n’est sur le même disque"
 #: crates/apitorrent-client/src/remote.rs
 msgid "no host"
 msgstr "aucun hôte"
+
+#: crates/apitorrent-update/src/lib.rs
+msgid "no installed update is waiting for a restart"
+msgstr "aucune mise à jour installée n’attend de redémarrage"
 
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "no limit"
@@ -3328,6 +3386,10 @@ msgstr "cet espace n’existe pas"
 #: crates/apitorrent-core/src/lib.rs
 msgid "no such torrent"
 msgstr "ce torrent n’existe pas"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "no TMDB token is set"
+msgstr "aucun jeton TMDB n’est défini"
 
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "no token was given"
@@ -3599,6 +3661,7 @@ msgid "nothing answers at {address}. If it isn't running, its session folder has
 msgstr "rien ne répond à l’adresse {address}. Si rTorrent n’est pas en cours d’exécution, un ancien rtorrent.lock reste dans son dossier de session : supprimez-le"
 
 #: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "rien n’est arrivé pendant un moment"
 
@@ -4599,6 +4662,10 @@ msgstr "c’est le dernier admin du serveur ; donnez d’abord ce rôle à que
 msgid "that is the passkey they already have"
 msgstr "c’est la passkey déjà utilisée"
 
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that is TMDB's API key; use the longer \"API Read Access Token\" from the same page"
+msgstr "c’est la clé d’API de TMDB ; utilisez le « API Read Access Token », plus long, de la même page"
+
 #: crates/apitorrent-core/src/certificates.rs
 msgid "that is too long for a certificate"
 msgstr "c’est trop long pour un certificat"
@@ -4626,6 +4693,10 @@ msgstr "ce n’est pas le nom d’un serveur : un nom de serveur ressemble à n
 #: crates/apitorrent-fetch/src/verify.rs
 msgid "that isn't a SHA-1, SHA-256, or SHA-512 checksum: those have 40, 64, or 128 hex digits"
 msgstr "ce n’est pas une somme de contrôle SHA-1, SHA-256 ou SHA-512 : elles comportent 40, 64 ou 128 chiffres hexadécimaux"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "that isn't a TMDB API Read Access Token"
+msgstr "ce n’est pas un API Read Access Token de TMDB"
 
 #: crates/apitorrent-core/src/automation/channels.rs
 #: crates/apitorrent-core/src/media/servers.rs
@@ -4822,6 +4893,7 @@ msgid "the connection ended before the file did"
 msgstr "la connexion s’est terminée avant la fin du fichier"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "la connexion d’origine a été retirée de l’application"
 
@@ -4838,6 +4910,7 @@ msgid "the connection to the server broke off"
 msgstr "la connexion au serveur a été coupée"
 
 #: crates/apitorrent-import/src/machine.rs
+#: crates/apitorrent-plugins/src/smtp.rs
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the connection was lost"
 msgstr "la connexion a été perdue"
@@ -4850,9 +4923,9 @@ msgstr "l’écriture sur la connexion a échoué"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "les copies de films ne peuvent pas être dans {folder}, où les torrents téléchargent"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "les copies de films d’autres serveurs nécessitent une limite d’au moins 1 Gio"
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "the cover isn't ready yet"
+msgstr "l’affiche n’est pas encore prête"
 
 #: crates/apitorrent-core/src/downloads.rs
 msgid "the credentials can't be used"
@@ -4972,6 +5045,7 @@ msgstr "la révision du flux a reculé ({revision} après {before}) ; refusé"
 msgid "the feed's signature doesn't verify"
 msgstr "la signature du flux n’est pas valide"
 
+#: crates/apitorrent-core/src/media/folders.rs
 #: crates/apitorrent-engine/src/torrent/readers.rs
 msgid "the file can't be read"
 msgstr "impossible de lire le fichier"
@@ -5040,6 +5114,7 @@ msgstr "le fichier n’est pas encore connu"
 msgid "the file on disk is a link that leads outside the torrent's folder"
 msgstr "le fichier sur le disque est un lien qui mène hors du dossier du torrent"
 
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 #: crates/apitorrent-fetch/src/http.rs
 msgid "the file on the server changed"
 msgstr "le fichier sur le serveur a changé"
@@ -5238,6 +5313,10 @@ msgstr "le lien magnet n’a pas d’info-hash"
 msgid "the magnet link has no v1 info-hash"
 msgstr "le lien magnet n’a pas d’info-hash v1"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the mail server must be a host name, such as smtp.example.com, or an IP address, optionally with a port"
+msgstr "le serveur de messagerie doit être un nom d’hôte, comme smtp.example.com, ou une adresse IP, avec un port facultatif"
+
 #: crates/apitorrent-update/src/manifest.rs
 msgid "the manifest has no build for {target}"
 msgstr "le manifeste n’a pas de version compilée pour {target}"
@@ -5265,6 +5344,10 @@ msgstr "la correspondance pour {remote} n’est pas vérifiée : {problem}"
 #: crates/apitorrent-server/src/mcp/mod.rs
 msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "le serveur MCP est désactivé : un admin du serveur peut l’activer dans les paramètres"
+
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "the media server for TVs can use at most {most} networks"
+msgstr "le serveur multimédia pour téléviseurs peut utiliser {most} réseaux au maximum"
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "the media server for TVs needs a network interface"
@@ -5605,6 +5688,10 @@ msgstr "le dossier en lecture seule doit être un chemin complet : {path}"
 msgid "the read-only folder needs a path"
 msgstr "le dossier en lecture seule nécessite un chemin"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the recipient `{address}` isn't an email address"
+msgstr "le destinataire `{address}` n’est pas une adresse e-mail"
+
 #: apps/desktop/src-tauri/src/system_trash.rs
 msgid "the Recycle Bin of {drive} is set to delete files at once"
 msgstr "la Corbeille de {drive} est réglée pour supprimer les fichiers immédiatement"
@@ -5653,9 +5740,17 @@ msgstr "le chemin d’enregistrement `{path}` doit être absolu, ou relatif au d
 msgid "the search isn't one a player would send"
 msgstr "cette recherche n’est pas de celles qu’un lecteur enverrait"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the sender `{address}` isn't an email address"
+msgstr "l’expéditeur `{address}` n’est pas une adresse e-mail"
+
 #: crates/apitorrent-usenet/src/nntp.rs
 msgid "the server allows no more connections"
 msgstr "le serveur n’autorise pas plus de connexions"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server answered"
+msgstr "le serveur a répondu"
 
 #: crates/apitorrent-core/src/blocklist.rs
 #: crates/apitorrent-fetch/src/http.rs
@@ -5689,6 +5784,7 @@ msgid "the server couldn't read or write a file"
 msgstr "le serveur n’a pas pu lire ou écrire un fichier"
 
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server didn't answer"
 msgstr "le serveur n’a pas répondu"
 
@@ -5715,6 +5811,10 @@ msgstr "le serveur n’accepte pas le jeton : il en faut un pour la lecture de 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't answer"
 msgstr "le serveur ne répond pas"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
+msgstr "le serveur ne propose pas STARTTLS, et les e-mails ne sont jamais envoyés sans chiffrement"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
@@ -5770,6 +5870,7 @@ msgstr "le serveur a envoyé plus que ce que contient le fichier"
 
 #: apps/desktop/src-tauri/src/backend.rs
 #: apps/desktop/src-tauri/src/save_queue.rs
+#: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the server stopped answering"
 msgstr "le serveur a cessé de répondre"
 
@@ -5825,6 +5926,10 @@ msgstr "la clé du serveur ({key}) n’est pas la clé épinglée, et son certif
 msgid "the server's key isn't the one the pairing code names"
 msgstr "la clé du serveur n’est pas celle qu’indique le code d’appairage"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the server's name wasn't found"
+msgstr "le nom du serveur est introuvable"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's name. Default: the one other commands use."
 msgstr "Le nom du serveur. Par défaut : celui qu’utilisent les autres commandes."
@@ -5852,6 +5957,10 @@ msgstr "la signature utilise l’ancien algorithme de minisign, qui n’est pas 
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "la signature a été faite avec une autre clé"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "la limite de taille des copies d’autres serveurs doit être d’au moins 1 Gio, ou de 0 pour aucune limite"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"
@@ -5908,6 +6017,10 @@ msgstr "le tag « {tag} » contient une virgule"
 #: crates/apitorrent-types/src/tags.rs
 msgid "the tag \"{tag}\" has a control character in it"
 msgstr "le tag « {tag} » contient un caractère de contrôle"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "the text is over {most} bytes"
+msgstr "le texte dépasse {most} octets"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "the throttle group {name}"
@@ -6114,6 +6227,14 @@ msgstr "il y a trop de fichiers nommés « {name} »"
 msgid "there can be at most {most} Usenet servers"
 msgstr "il peut y avoir au plus {most} serveurs Usenet"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a password but no username"
+msgstr "il y a un mot de passe, mais pas de nom d’utilisateur"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "there is a username but no password"
+msgstr "il y a un nom d’utilisateur, mais pas de mot de passe"
+
 #: crates/apitorrent-core/src/rename.rs
 msgid "there is already a file or folder at `{to}`"
 msgstr "il y a déjà un fichier ou un dossier à `{to}`"
@@ -6316,6 +6437,10 @@ msgstr "il manque : {option}"
 msgid "this is our own address"
 msgstr "c’est notre propre adresse"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "this isn't a mail server"
+msgstr "ce n’est pas un serveur de messagerie"
+
 #: crates/apitorrent-core/src/lib.rs
 msgid "this isn't a torrent that can be used: {why}"
 msgstr "ce torrent ne peut pas être utilisé : {why}"
@@ -6499,6 +6624,10 @@ msgstr "délai de connexion dépassé"
 msgid "TLS"
 msgstr "TLS"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "TLS could not be set up"
+msgstr "impossible d’établir la connexion TLS"
+
 #: crates/apitorrent-engine/src/ssl/stream.rs
 msgid "TLS handshake failed"
 msgstr "échec de la poignée de main TLS"
@@ -6514,6 +6643,18 @@ msgstr "TLS est impossible"
 #: crates/apitorrent-client/src/trust.rs
 msgid "TLS setup failed"
 msgstr "échec de la configuration de TLS"
+
+#: crates/apitorrent-core/src/media/covers.rs
+msgid "TMDB rejected the token"
+msgstr "TMDB a refusé le jeton"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB returned error {status}"
+msgstr "TMDB a renvoyé l’erreur {status}"
+
+#: crates/apitorrent-core/src/media/covers/tmdb.rs
+msgid "TMDB's answer is too large"
+msgstr "la réponse de TMDB est trop volumineuse"
 
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "To stop its torrents, apitorrent needs its {remote}, and that is off. Turn it on in {client}'s settings."
@@ -7388,6 +7529,10 @@ msgstr "{name} figure deux fois dans la liste"
 msgid "{name} is too large for a backup"
 msgstr "{name} est trop volumineux pour une sauvegarde"
 
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} isn't a server name"
+msgstr "{name} n’est pas un nom de serveur"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "{name} isn't a server you signed in to before, nor an address such as https://torrents.example.com"
 msgstr "{name} n’est ni un serveur auquel vous vous êtes déjà connecté, ni une adresse comme https://torrents.example.com"
@@ -7399,6 +7544,10 @@ msgstr "{name} n’est pas un torrent, et cette commande est réservée aux torr
 #: crates/apitorrent-core/src/pack.rs
 msgid "{name} isn't finished: wait for it, or leave it out"
 msgstr "{name} n’est pas terminé : attendez la fin, ou laissez ce torrent de côté"
+
+#: crates/apitorrent-plugins/src/smtp.rs
+msgid "{name} resolves only to local or private addresses; give a server on your own network by its IP address"
+msgstr "{name} ne mène qu’à des adresses locales ou privées ; indiquez un serveur de votre propre réseau par son adresse IP"
 
 #: crates/apitorrent-plugin-api/src/schema.rs
 msgid "{name}: allows at most {max, plural, one {# character} other {# characters}}"
@@ -7515,10 +7664,6 @@ msgstr "{path} est un programme ou un script, apitorrent ne l’ouvre donc pas�
 #: crates/apitorrent-core/src/lib.rs
 msgid "{path} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others"
 msgstr "{path} est un dossier surveillé et ne peut donc pas être dans le dossier des fichiers inachevés : les torrents qui y téléchargent pourraient en ajouter d’autres"
-
-#: apps/desktop/src-tauri/src/save_queue.rs
-msgid "{path} is already being downloaded"
-msgstr "{path} est déjà en cours de téléchargement"
 
 #: crates/apitorrent-deluge/src/lib.rs
 msgid "{path} is not a Deluge config directory (no state/ inside)"
@@ -7693,6 +7838,10 @@ msgstr "{url} ne peut pas être utilisée"
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} est le marqueur d’une autre racine de stockage, cette URL sert donc un autre dossier."
+
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "{url} is in the list twice"
+msgstr "{url} figure deux fois dans la liste"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "{url} is listed twice"

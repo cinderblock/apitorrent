@@ -1,10 +1,23 @@
 /** The services a message can go to, and what each wants to receive. */
 
-import { isApitorrentError, isNotCapable, type Api, type Email } from "@apitorrent/plugin-sdk";
+import { isApitorrentError, isNotCapable, rawText, text, textOf, type Api, type Email, type Text } from "@apitorrent/plugin-sdk";
 
-import { clipBytes, clipChars, compose, errorOf, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
+import { clipBytes, clipChars, errorOf, MAX_NAME, oneLine, withoutAddresses, type Message, type Notice } from "./message";
+
+/** The languages of messages, by their names in the settings: each in itself. */
+export const LANGUAGES = {
+  English: "en",
+  Deutsch: "de",
+  Español: "es",
+  Français: "fr",
+  "Português (Brasil)": "pt-BR",
+  Русский: "ru",
+  العربية: "ar",
+  简体中文: "zh-Hans",
+} as const;
 
 export interface Settings {
+  language: keyof typeof LANGUAGES;
   onAdded: boolean;
   onFinished: boolean;
   onError: boolean;
@@ -34,19 +47,23 @@ export interface WebRequest {
   authorization?: string;
   body: unknown;
   /** What the service's own refusals mean, by status, where that isn't plain. */
-  hints?: Record<number, string>;
+  hints?: Record<number, Text>;
   /** Its 429 means a quota that is used up, not "slow down". */
   quota?: boolean;
 }
 
 export type Outgoing = WebRequest | { email: Email };
 
+/** Writes the message about some events, in the language of the settings. */
+export type Compose = (notices: Notice[]) => Message;
+
 export interface Service {
-  name: string;
+  /** For logs too, and so in English unless translated. */
+  name: Text;
   /** Every event gets its own message; otherwise those close together share one. */
   each: boolean;
   /** What to send, or null when the service isn't set up. */
-  outgoing: (settings: Settings, notices: Notice[]) => Outgoing | null;
+  outgoing: (settings: Settings, notices: Notice[], compose: Compose) => Outgoing | null;
 }
 
 /** ntfy turns a message over 4,096 bytes into an attachment. */
@@ -86,9 +103,9 @@ export const slackText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const ntfy: Service = {
-  name: "ntfy",
+  name: rawText("ntfy"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const topic = s.ntfyTopic?.trim();
     if (!topic) return null;
     const { title, lines } = compose(notices);
@@ -110,9 +127,9 @@ const ntfy: Service = {
 };
 
 const telegram: Service = {
-  name: "Telegram",
+  name: rawText("Telegram"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const token = s.telegramBotToken?.trim();
     const chat = s.telegramChatId?.trim();
     if (!token || !chat) return null;
@@ -126,46 +143,46 @@ const telegram: Service = {
         link_preview_options: { is_disabled: true },
       },
       hints: {
-        400: "the chat wasn't found. Check the chat ID, and send the bot a message first, or add it to the group",
-        401: "the bot token wasn't accepted. Check it for typos",
-        403: "the bot can't write to that chat. Send it a message first, or add it to the group or channel",
-        404: "the bot token wasn't accepted. Check it for typos",
+        400: text("the chat wasn't found. Check the chat ID, and send the bot a message first, or add it to the group"),
+        401: text("the bot token wasn't accepted. Check it for typos"),
+        403: text("the bot can't write to that chat. Send it a message first, or add it to the group or channel"),
+        404: text("the bot token wasn't accepted. Check it for typos"),
       },
     };
   },
 };
 
 const slack: Service = {
-  name: "Slack",
+  name: rawText("Slack"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const url = s.slackWebhookUrl?.trim();
     if (!url) return null;
     const { title, lines } = compose(notices);
-    const text = clipChars(lines.join("\n"), SLACK_MAX_CHARS);
+    const message = clipChars(lines.join("\n"), SLACK_MAX_CHARS);
     return {
       url,
       body: {
         // For notifications, which don't show blocks.
-        text: slackText(`${title}: ${text}`),
+        text: slackText(`${title}: ${message}`),
         blocks: [
           { type: "header", text: { type: "plain_text", text: title, emoji: false } },
-          { type: "section", text: { type: "plain_text", text, emoji: false } },
+          { type: "section", text: { type: "plain_text", text: message, emoji: false } },
         ],
       },
       hints: {
-        403: "the webhook wasn't accepted. Check its URL, and that the app is still installed",
-        404: "the webhook or its channel is gone. Add a new webhook in the Slack app's settings",
-        410: "the webhook's channel was archived. Add a webhook for another channel",
+        403: text("the webhook wasn't accepted. Check its URL, and that the app is still installed"),
+        404: text("the webhook or its channel is gone. Add a new webhook in the Slack app's settings"),
+        410: text("the webhook's channel was archived. Add a webhook for another channel"),
       },
     };
   },
 };
 
 const pushover: Service = {
-  name: "Pushover",
+  name: rawText("Pushover"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const user = s.pushoverUserKey?.trim();
     const token = s.pushoverToken?.trim();
     if (!user || !token) return null;
@@ -182,8 +199,8 @@ const pushover: Service = {
         timestamp: Math.floor(notices.at(-1)!.time / 1000),
       },
       hints: {
-        400: "the user key or the API token wasn't accepted. Check both for typos",
-        429: "the application has sent all the messages it may this month",
+        400: text("the user key or the API token wasn't accepted. Check both for typos"),
+        429: text("the application has sent all the messages it may this month"),
       },
       quota: true,
     };
@@ -191,14 +208,14 @@ const pushover: Service = {
 };
 
 const gotify: Service = {
-  name: "Gotify",
+  name: rawText("Gotify"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const server = s.gotifyServer?.trim();
     const token = s.gotifyToken?.trim();
     if (!server || !token) return null;
     const { title, lines } = compose(notices);
-    const wrong = "the app token wasn't accepted. Take one from Apps, not from Clients";
+    const wrong = text("the app token wasn't accepted. Take one from Apps, not from Clients");
     return {
       url: `${server.replace(/\/+$/, "")}/message`,
       authorization: `Bearer ${token}`,
@@ -214,9 +231,9 @@ const gotify: Service = {
 };
 
 const email: Service = {
-  name: "Email",
+  name: text("Email"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const server = s.emailServer?.trim();
     const to = (s.emailTo ?? "").split(",").map((a) => a.trim()).filter(Boolean);
     if (!server || to.length === 0) return null;
@@ -241,9 +258,9 @@ const email: Service = {
 };
 
 const discord: Service = {
-  name: "Discord",
+  name: rawText("Discord"),
   each: false,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const url = s.discordWebhookUrl?.trim();
     if (!url) return null;
     const { title, lines } = compose(notices);
@@ -272,16 +289,18 @@ const discord: Service = {
 };
 
 const webhook: Service = {
-  name: "Webhook",
+  name: text("Webhook"),
   each: true,
-  outgoing(s, notices) {
+  outgoing(s, notices, compose) {
     const url = s.webhookUrl?.trim();
     if (!url) return null;
     const notice = notices[0]!;
     const { title, lines } = compose([notice]);
     const t = notice.torrent;
     const f = notice.file;
-    const error = errorOf(notice);
+    // In English, whatever the message is in: a program may look for it.
+    const why = errorOf({ ...notice, error: null });
+    const error = why && withoutAddresses(String(why));
     return {
       url,
       authorization: s.webhookAuthorization?.trim(),
@@ -299,7 +318,7 @@ const webhook: Service = {
           label: t.label,
           tags: t.tags,
           savePath: t.savePath,
-          error: error === null ? null : withoutAddresses(error),
+          error,
         },
         // For a file from a link, and then `torrent` is null.
         file: f
@@ -311,7 +330,7 @@ const webhook: Service = {
               label: f.label,
               tags: f.tags,
               savePath: f.savePath,
-              error: error === null ? null : withoutAddresses(error),
+              error,
             }
           : null,
       },
@@ -322,7 +341,7 @@ const webhook: Service = {
 export const SERVICES: readonly Service[] = [ntfy, email, telegram, slack, pushover, gotify, discord, webhook];
 
 /** How one attempt went. `problem` never holds a secret. */
-export type Attempt = { ok: true } | { ok: false; problem: string; again: boolean; waitMs?: number };
+export type Attempt = { ok: true } | { ok: false; problem: Text; again: boolean; waitMs?: number };
 
 /** The longest a server's `Retry-After` is followed. */
 const MAX_WAIT_MS = 10 * 60 * 1000;
@@ -335,8 +354,7 @@ function retryAfter(r: Response): number | undefined {
 }
 
 /** An error's text without addresses' paths and without any secret. */
-function safeText(error: unknown, settings: Settings): string {
-  let text = error instanceof Error ? error.message : String(error);
+function safeText(error: unknown, settings: Settings): Text {
   const secrets = [
     settings.webhookUrl,
     settings.discordWebhookUrl,
@@ -351,15 +369,19 @@ function safeText(error: unknown, settings: Settings): string {
     settings.emailPassword,
   ].flatMap((s) => (s?.trim() ? [s.trim()] : []));
   // Before the addresses, which would leave half of a secret that has one inside.
-  for (const secret of secrets) text = text.replaceAll(secret, "…");
-  return oneLine(withoutAddresses(text), 300);
+  const clean = (words: string) => secrets.reduce((w, secret) => w.replaceAll(secret, "…"), words);
+  return textOf(error).mapWords((words) => oneLine(withoutAddresses(clean(words)), 300));
 }
 
-function hint(status: number): string {
-  if (status === 401 || status === 403) return ": access was denied. Check the access token, the Authorization header, or the webhook URL";
-  if (status === 404) return ": nothing was found there. Check the address for typos, and that the webhook wasn't deleted";
-  if (status >= 300 && status < 400) return ": it redirects, and redirects aren't followed. Use the address it redirects to";
-  return "";
+function hint(status: number): Text | null {
+  if (status === 401 || status === 403) {
+    return text("access was denied. Check the access token, the Authorization header, or the webhook URL");
+  }
+  if (status === 404) return text("nothing was found there. Check the address for typos, and that the webhook wasn't deleted");
+  if (status >= 300 && status < 400) {
+    return text("it redirects, and redirects aren't followed. Use the address it redirects to");
+  }
+  return null;
 }
 
 /** Errors that the same message and settings would only meet again. */
@@ -371,10 +393,14 @@ async function sendEmail(api: Api<Settings>, message: Email, timeoutMs: number):
     return { ok: true };
   } catch (e) {
     const code = isApitorrentError(e) ? e.code : "";
-    const what = code === "sign_in_refused" ? "sign-in was refused. Check the username and password, and whether it needs an app password: " : "";
+    const why = safeText(e, api.settings.get());
+    const host = message.server;
     return {
       ok: false,
-      problem: `${message.server}: ${what}${safeText(e, api.settings.get())}`,
+      problem:
+        code === "sign_in_refused"
+          ? text("{host}: sign-in was refused. Check the username and password, and whether it needs an app password", { host }, why)
+          : text("{host}: {why}", { host, why }),
       again: !FINAL.has(code) && !isNotCapable(e),
     };
   }
@@ -382,7 +408,7 @@ async function sendEmail(api: Api<Settings>, message: Email, timeoutMs: number):
 
 export async function send(api: Api<Settings>, out: Outgoing, timeoutMs: number): Promise<Attempt> {
   if ("email" in out) return await sendEmail(api, out.email, timeoutMs);
-  const host = URL.parse(out.url)?.host ?? "the address";
+  const host = URL.parse(out.url)?.host ?? "?";
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (out.authorization) headers.authorization = out.authorization;
   let r: Response;
@@ -396,14 +422,17 @@ export async function send(api: Api<Settings>, out: Outgoing, timeoutMs: number)
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    return { ok: false, problem: `${host}: ${safeText(e, api.settings.get())}`, again: !isNotCapable(e) };
+    return { ok: false, problem: text("{host}: {why}", { host, why: safeText(e, api.settings.get()) }), again: !isNotCapable(e) };
   }
   if (r.ok) return { ok: true };
   // Without the answer's body: it may repeat what was sent.
-  const own = out.hints?.[r.status];
+  const why = out.hints?.[r.status] ?? hint(r.status);
+  const status = String(r.status);
   return {
     ok: false,
-    problem: `${host} answered ${r.status}${own ? `: ${own}` : hint(r.status)}`,
+    problem: why
+      ? text("{host} answered {status}: {why}", { host, status, why })
+      : text("{host} answered {status}", { host, status }),
     again: r.status === 408 || (r.status === 429 && !out.quota) || r.status >= 500,
     waitMs: r.status === 429 ? retryAfter(r) : undefined,
   };

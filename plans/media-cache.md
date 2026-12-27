@@ -12,10 +12,11 @@ notices nothing when the internet goes out. Optional.
   Not in the first version: the next episode in advance.
 - Setting: `Settings.media.cache { enabled, folder, maxSize }`. In Settings → Media, under "Media from
   other servers".
+- `maxSize` 0, a blank size limit, is no limit (the user, 2026-12-26: 50 GiB is tiny, look at the free space instead). At least 5 GiB stay free then, or `minFreeSpace` if that is more, and copies go when something else fills the disk. The default stays 50 GiB.
 - Players read a bit of each file while browsing. Until a player has taken 16 MiB (or a quarter of a
   small file) over 5 seconds, only what it reads, and a little more, is fetched. Such a start is thrown
   away after 10 minutes.
-- One request at a time for each film. It follows the reader that waits; then it fills the gaps.
+- Several connections for each film, since 2026-12-25 ([`adaptive-transfers.md`](adaptive-transfers.md)); at first it was one request at a time. It follows the reader that waits; then it fills the gaps.
 - Films nobody watches go on in the background, one at a time, and make way for one that plays.
 - What doesn't fit, or isn't wanted here, is passed on as before.
 - The id of a shared file is a hash of its torrent and place, so other content has another id: nothing

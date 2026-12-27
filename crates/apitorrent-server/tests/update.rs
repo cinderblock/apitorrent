@@ -13,7 +13,7 @@ use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_server::{
     AuthMode, ServerConfig, UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService, router,
 };
-use apitorrent_types::update::{UpdatePhase, UpdateSettings, UpdateStatus};
+use apitorrent_types::update::{UpdatePhase, UpdateSettings, UpdateStatus, UpdateWaiting};
 
 use common::{AuthFixture, PASSWORD, Req, core, send, server_config};
 
@@ -34,6 +34,7 @@ impl Fake {
                 checked_ms: None,
                 last_error: None,
                 phase: UpdatePhase::Idle,
+                waiting: None,
                 settings: UpdateSettings::default(),
             }),
             fail_install,
@@ -60,10 +61,27 @@ impl UpdateService for Fake {
             })
         } else {
             let mut s = self.status.lock().unwrap();
-            s.phase = UpdatePhase::Restarting;
+            s.phase = UpdatePhase::Waiting;
+            s.waiting = Some(UpdateWaiting {
+                version: "1.1.0".into(),
+                since_ms: 1,
+                in_use: true,
+            });
             Ok(s.clone())
         };
         Box::pin(async move { r })
+    }
+    fn restart_now(&self) -> Result<UpdateStatus, UpdateFailure> {
+        let mut s = self.status.lock().unwrap();
+        if s.waiting.is_none() {
+            return Err(UpdateFailure {
+                code: "no_update_waiting".into(),
+                message: Text::raw("no installed update is waiting for a restart"),
+                kind: UpdateFailureKind::Busy,
+            });
+        }
+        s.phase = UpdatePhase::Restarting;
+        Ok(s.clone())
     }
     fn set_settings(&self, settings: UpdateSettings) -> Result<UpdateStatus, UpdateFailure> {
         let mut s = self.status.lock().unwrap();
@@ -147,11 +165,25 @@ async fn admins_check_and_install() {
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.typed::<UpdateStatus>().settings.auto_install);
 
+    let restart = |token: &str| Req::post("/api/v1/system/update/restart").bearer(token);
+    let r = send(&app, restart(&full)).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.code(), "no_update_waiting");
+
     let r = send(
         &app,
         Req::post("/api/v1/system/update/install").bearer(&full),
     )
     .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let status = r.typed::<UpdateStatus>();
+    assert_eq!(status.phase, UpdatePhase::Waiting);
+    assert_eq!(status.waiting.unwrap().version, "1.1.0");
+
+    // Not for everyone, as it interrupts whoever is watching.
+    let r = send(&app, restart(&read)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = send(&app, restart(&full)).await;
     assert_eq!(r.status, StatusCode::ACCEPTED);
     assert_eq!(r.typed::<UpdateStatus>().phase, UpdatePhase::Restarting);
 

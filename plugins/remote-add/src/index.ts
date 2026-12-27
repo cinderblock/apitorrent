@@ -16,7 +16,15 @@
  * close itself; the image reply lets the tracker page show the result without one.
  */
 
-import { definePlugin, isApitorrentError, isNotCapable, type Api } from "@apitorrent/plugin-sdk";
+import {
+  definePlugin,
+  isApitorrentError,
+  isNotCapable,
+  text,
+  textOf,
+  type Api,
+  type Text,
+} from "@apitorrent/plugin-sdk";
 
 export interface Settings {
   key?: string;
@@ -34,12 +42,12 @@ const MAX_REDIRECTS = 5;
 export interface Outcome {
   status: number;
   /** For the page's title and the log. */
-  summary: string;
+  summary: Text;
   /** A sentence for the person reading the page. */
-  detail: string;
+  detail: Text;
 }
 
-const outcome = (status: number, summary: string, detail: string): Outcome => ({ status, summary, detail });
+const outcome = (status: number, summary: Text, detail: Text): Outcome => ({ status, summary, detail });
 
 /** Compare keys without leaking, through timing, how much of a wrong key was right. */
 export async function sameKey(given: string, expected: string): Promise<boolean> {
@@ -58,7 +66,7 @@ async function fetchTorrent(link: URL): Promise<Fetched> {
   let url = link;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (url.protocol !== "https:" && url.protocol !== "http:") {
-      return outcome(400, "Not a web link", `Only http and https links can be fetched, not ${url.protocol}`);
+      return outcome(400, text("Not a web link"), text("Only http and https links can be fetched, not {scheme}.", { scheme: url.protocol }));
     }
     let r: Response;
     try {
@@ -67,12 +75,12 @@ async function fetchTorrent(link: URL): Promise<Fetched> {
       if (isNotCapable(e)) {
         return outcome(
           403,
-          "Host not allowed",
-          `${url.host} isn't in this plugin's hosts setting, so links there can't be fetched.`,
+          text("Host not allowed"),
+          text("{host} isn't in this plugin's hosts setting, so links there can't be fetched.", { host: url.host }),
         );
       }
       console.warn(`could not fetch from ${url.host}: ${e}`);
-      return outcome(502, "Fetch failed", `Could not reach ${url.host}.`);
+      return outcome(502, text("Fetch failed"), text("Could not reach {host}.", { host: url.host }));
     }
     const location = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && location) {
@@ -81,7 +89,7 @@ async function fetchTorrent(link: URL): Promise<Fetched> {
     }
     if (!r.ok) {
       console.warn(`${url.host} answered HTTP ${r.status}`);
-      return outcome(502, "Fetch failed", `${url.host} answered HTTP ${r.status}.`);
+      return outcome(502, text("Fetch failed"), text("{host} answered HTTP {status}.", { host: url.host, status: String(r.status) }));
     }
     const length = Number(r.headers.get("content-length") ?? "0");
     if (length > MAX_TORRENT_BYTES) return tooLarge();
@@ -90,38 +98,41 @@ async function fetchTorrent(link: URL): Promise<Fetched> {
     // A torrent is a bencoded dictionary. Anything else is most likely a login or error
     // page, which says more than "invalid torrent" would.
     if (bytes[0] !== 0x64 /* d */) {
-      const type = r.headers.get("content-type")?.split(";")[0] ?? "something else";
+      const type = r.headers.get("content-type")?.split(";")[0] ?? text("something else");
       return outcome(
         502,
-        "Not a torrent",
-        `${url.host} sent ${type}, not a .torrent file. Is the link one that works without signing in (with your passkey in it)?`,
+        text("Not a torrent"),
+        text("{host} sent {type}, not a .torrent file. Is the link one that works without signing in (with your passkey in it)?", {
+          host: url.host,
+          type,
+        }),
       );
     }
     return { torrent: bytes };
   }
-  return outcome(502, "Too many redirects", `The link redirected more than ${MAX_REDIRECTS} times.`);
+  return outcome(502, text("Too many redirects"), text("The link redirected more than {most} times.", { most: MAX_REDIRECTS }));
 }
 
 const tooLarge = () =>
-  outcome(502, "Too large", `The file is larger than ${MAX_TORRENT_BYTES / 1024 / 1024} MiB; not a .torrent.`);
+  outcome(502, text("Too large"), text("The file is larger than {size} MiB; not a .torrent.", { size: MAX_TORRENT_BYTES / 1024 / 1024 }));
 
 /** Check the request, fetch the torrent and add it. */
 export async function addFromLink(api: Api<Settings>, params: URLSearchParams): Promise<Outcome> {
   const settings = api.settings.get();
   if (!settings.key) {
-    return outcome(503, "Not set up", "Set a key in this plugin's settings first.");
+    return outcome(503, text("Not set up"), text("Set a key in this plugin's settings first."));
   }
   const key = params.get("key");
   if (!key || !(await sameKey(key, settings.key))) {
-    return outcome(403, "Wrong key", "The key in the link is missing or wrong.");
+    return outcome(403, text("Wrong key"), text("The key in the link is missing or wrong."));
   }
   const raw = params.get("url")?.trim();
-  if (!raw) return outcome(400, "No link", "Give the .torrent link as `url`.");
+  if (!raw) return outcome(400, text("No link"), text("Give the .torrent link as `url`."));
   if (/^magnet:/i.test(raw)) {
-    return outcome(400, "Magnets not accepted", "Give the link to the .torrent file.");
+    return outcome(400, text("Magnets not accepted"), text("Give the link to the .torrent file."));
   }
   const link = URL.parse(raw);
-  if (!link) return outcome(400, "Not a link", "`url` isn't a link.");
+  if (!link) return outcome(400, text("Not a link"), text("`url` isn't a link."));
 
   const fetched = await fetchTorrent(link);
   if (!("torrent" in fetched)) return fetched;
@@ -133,13 +144,13 @@ export async function addFromLink(api: Api<Settings>, params: URLSearchParams): 
       savePath: settings.savePath || undefined,
       paused: settings.paused,
     });
-    if (r.duplicate) return outcome(200, "Already added", "apitorrent already has this torrent.");
+    if (r.duplicate) return outcome(200, text("Already added"), text("apitorrent already has this torrent."));
     // Only the host: links often carry a passkey.
     console.info(`added ${r.id} from ${link.host}`);
-    return outcome(200, "Added", "The torrent was added.");
+    return outcome(200, text("Added"), text("The torrent was added."));
   } catch (e) {
     if (isApitorrentError(e) && (e.code === "invalid_torrent" || e.code === "invalid_request")) {
-      return outcome(422, "Not a valid torrent", e.message);
+      return outcome(422, text("Not a valid torrent"), textOf(e));
     }
     throw e;
   }
@@ -156,16 +167,17 @@ const PIXEL = Uint8Array.from(
 
 const NO_STORE = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
 
-export function reply(o: Outcome, asImage: boolean): Response {
+export function reply(o: Outcome, asImage: boolean, say: (text: Text) => string = String, language = "en"): Response {
+  const [summary, detail] = [say(o.summary), say(o.detail)];
   if (asImage) {
     return o.status < 300
       ? new Response(PIXEL, { headers: { ...NO_STORE, "content-type": "image/gif" } })
-      : new Response(o.summary, { status: o.status, headers: { ...NO_STORE, "content-type": "text/plain" } });
+      : new Response(summary, { status: o.status, headers: { ...NO_STORE, "content-type": "text/plain; charset=utf-8" } });
   }
   const body = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>${escape(o.summary)} · apitorrent</title></head>
-<body><h1>${o.status < 300 ? "✓" : "✗"} ${escape(o.summary)}</h1><p>${escape(o.detail)}</p></body></html>`;
+<html lang="${language}" dir="${language === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>${escape(summary)} · apitorrent</title></head>
+<body><h1>${o.status < 300 ? "✓" : "✗"} ${escape(summary)}</h1><p>${escape(detail)}</p></body></html>`;
   return new Response(body, {
     status: o.status,
     headers: { ...NO_STORE, "content-type": "text/html; charset=utf-8" },
@@ -174,11 +186,11 @@ export function reply(o: Outcome, asImage: boolean): Response {
 
 export default definePlugin<Settings>({
   start(api) {
-    api.http.route("GET", "/add", async (request) => {
+    api.http.route("GET", "/add", async (request, { language }) => {
       const params = new URL(request.url).searchParams;
       const o = await addFromLink(api, params);
       if (o.status >= 300) console.warn(`refused an add: ${o.summary}`);
-      return reply(o, params.get("reply") === "image");
+      return reply(o, params.get("reply") === "image", (t) => api.translate(t, language), language ?? "en");
     });
     // `auth: plugin` routes need the role; there's nothing for the host to call.
     api.roles.provide("api-compat", {});

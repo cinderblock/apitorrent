@@ -16,7 +16,8 @@ use utoipa::ToSchema;
 pub struct UpdateSettings {
     /// Look for a new release once a day.
     pub check_daily: bool,
-    /// Install a new release as soon as a check finds it (and restart). Off by default:
+    /// Install a new release as soon as a check finds it, and restart when nobody is watching
+    /// or downloading a file from the server. Off by default:
     /// an admin installs from the UI, the API or `apitorrentd update`.
     pub auto_install: bool,
 }
@@ -39,6 +40,9 @@ pub enum UpdatePhase {
     Checking,
     /// Downloading and verifying.
     Installing,
+    /// The new binary is in place, and starts when nobody is watching or downloading a file from
+    /// the server (see [`UpdateWaiting`]).
+    Waiting,
     /// The new binary is in place; the daemon is restarting into it.
     Restarting,
 }
@@ -54,6 +58,24 @@ pub struct UpdateRelease {
     pub notes: Option<String>,
     #[ts(type = "number | null")]
     pub published_ms: Option<i64>,
+}
+
+/// An installed update that hasn't started yet.
+///
+/// The server restarts once nothing was sent to anyone for ten minutes. After a day, the next
+/// moment when nothing is being sent will do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateWaiting {
+    /// The version that starts then.
+    pub version: String,
+    /// When it was installed. A later one that takes its place doesn't change this.
+    #[ts(type = "number")]
+    pub since_ms: i64,
+    /// Whether someone is watching or downloading a file now. If not, the ten minutes are
+    /// running.
+    pub in_use: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -76,5 +98,24 @@ pub struct UpdateStatus {
     /// The last check's or install's failure, cleared by the next success.
     pub last_error: Option<Text>,
     pub phase: UpdatePhase,
+    /// The installed update that waits for its restart, if there is one.
+    pub waiting: Option<UpdateWaiting>,
     pub settings: UpdateSettings,
+}
+
+/// What `GET /health/restart` answers `apitorrentd ready-to-restart`. It isn't part of the API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "mayRestart",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum MayRestart {
+    Yes,
+    /// Someone is watching or downloading a file.
+    InUse,
+    /// Nobody is, but only since a moment ago.
+    JustEnded {
+        seconds_left: u64,
+    },
 }

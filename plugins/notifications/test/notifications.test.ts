@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 import type { DownloadSummary, Email, PluginManifest, TorrentSummary } from "@apitorrent/plugin-sdk";
+import { readTranslations } from "@apitorrent/plugin-sdk/build";
 import { ApitorrentError, createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import manifestJson from "../manifest.json";
@@ -9,6 +10,7 @@ import { clipBytes, clipChars, compose, oneLine, sizeText, withoutAddresses, typ
 import { discordText, slackText, telegramText } from "../src/services";
 
 const manifest = manifestJson as unknown as PluginManifest;
+const translated = { ...manifest, translations: await readTranslations(`${import.meta.dir}/../locales`) };
 
 const TOPIC = "topic-nobody-may-see";
 const DISCORD = "https://discord.example/api/webhooks/123/discord-key";
@@ -113,7 +115,7 @@ afterEach(async () => {
   for (const secret of SECRETS) expect(logged.join("\n")).not.toContain(secret);
 });
 
-/** The plugin with `settings`; each request goes to `answer`, then into `sent`, and each email to `mail`. */
+/** The plugin with `settings`, and its translations; each request goes to `answer`, then into `sent`, and each email to `mail`. */
 async function setup(
   settings: Partial<Settings>,
   answer: (n: number, request: Request) => Response | Promise<Response> = () => new Response(),
@@ -121,7 +123,7 @@ async function setup(
 ) {
   const sent: Sent[] = [];
   const host = createTestHost<Settings>({
-    manifest,
+    manifest: translated,
     settings,
     email: mail,
     async fetch(request) {
@@ -281,6 +283,41 @@ test("nothing is sent when nothing is set up", async () => {
   expect(sent).toEqual([]);
   const r = await host.request("POST", "/test");
   expect(await r.json()).toEqual({ results: [] });
+});
+
+test("messages are in the language of the settings, and what a program reads isn't", async () => {
+  const { host, sent, until } = await setup({
+    language: "Deutsch",
+    ntfyTopic: TOPIC,
+    ntfyServer: "https://ntfy.example",
+    webhookUrl: HOOK,
+  });
+  await host.emit(finished());
+  await until(2);
+  const ntfy = () => sent.filter((s) => s.host === "ntfy.example").at(-1)!.body;
+  expect(ntfy()).toMatchObject({ title: "Torrent fertig", message: "ubuntu-26.04.iso (1,4 GB)" });
+
+  // The error was kept by the server, which has it in both languages.
+  await host.emit(failed("the disk is full"), { de: failed("der Datenträger ist voll") });
+  await until(4);
+  expect(ntfy().title).toBe("Torrent-Fehler");
+  expect(ntfy().message).toContain("der Datenträger ist voll");
+  const hook = sent.filter((s) => s.host === "hook.example").at(-1)!.body;
+  expect(JSON.stringify(hook)).toContain("the disk is full");
+
+  for (let i = 0; i < 12; i++) await host.emit(finished({ name: `t${i}`, size: 0 }));
+  await until(17);
+  expect(ntfy().title).toBe("12 Torrents fertig");
+  expect(ntfy().message).toContain("und 2 weitere");
+});
+
+test("a test is sent in the language of the settings, and its result is in the reader's", async () => {
+  const { host, sent } = await setup({ language: "Русский", ntfyTopic: TOPIC, ntfyServer: "https://ntfy.example" }, () =>
+    new Response("", { status: 401 }),
+  );
+  const { results } = await (await host.request("POST", "/test", { language: "de" })).json();
+  expect(sent[0]!.body.title).toBe("Проверка от apitorrent");
+  expect(results[0].problem).toStartWith("ntfy.example antwortete mit 401: der Zugriff wurde verweigert.");
 });
 
 test("many at once are one message, and each its own for a webhook", async () => {
@@ -507,7 +544,7 @@ test("what a message says", () => {
     "ubuntu-26.04.iso: GET t.example failed",
   ]);
   expect(withoutAddresses("udp://t.example:80/passkey, and http://")).toBe("t.example:80 and http://");
-  expect([0, 999, 1000, 1_400_000_000, 250e9, 999.9e9].map(sizeText)).toEqual(["0 B", "999 B", "1.0 kB", "1.4 GB", "250 GB", "1.0 TB"]);
+  expect([0, 999, 1000, 1_400_000_000, 250e9, 999.9e9].map((n) => sizeText(n))).toEqual(["0 B", "999 B", "1.0 kB", "1.4 GB", "250 GB", "1.0 TB"]);
   expect(clipBytes("ééé", 6)).toBe("ééé");
   expect(clipBytes("éééé", 7)).toBe("éé…");
   expect(clipChars("😀😀", 4)).toBe("😀😀");

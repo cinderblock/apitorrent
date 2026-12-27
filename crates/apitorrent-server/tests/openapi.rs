@@ -198,6 +198,7 @@ async fn answers_nothing_else_asks_for() {
     ask(Req::new("DELETE", "/api/v1/spaces/tv"), 204).await;
     ask(Req::get("/api/v1/import/waiting"), 200).await;
     ask(Req::get("/api/v1/import/moves"), 200).await;
+    ask(Req::get("/api/v1/import/following"), 200).await;
     ask(Req::get("/api/v1/peer-countries"), 200).await;
     let none = serde_json::json!({ "ids": [] });
     ask(Req::post("/api/v1/import/take-over").json(&none), 200).await;

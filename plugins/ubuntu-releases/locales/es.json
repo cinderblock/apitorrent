@@ -8,5 +8,6 @@
   "Label (direct adds)": "Categoría (al añadir directamente)",
   "Folder, relative to the download directory (direct adds)": "Carpeta, relativa al directorio de descargas (al añadir directamente)",
   "Add paused (direct adds)": "Añadir en pausa (al añadir directamente)",
-  "Check every (hours)": "Comprobar cada (horas)"
+  "Check every (hours)": "Comprobar cada (horas)",
+  "{host} answered {status}": "{host} respondió {status}"
 }

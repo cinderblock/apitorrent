@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { PluginManifest, SearchHit, SearchSource } from "@apitorrent/plugin-sdk";
+import { readTranslations } from "@apitorrent/plugin-sdk/build";
 import { createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import plugin, { type Endpoint, searchUrl, type Settings } from "../src/index";
@@ -8,6 +9,7 @@ import { parseResults } from "../src/torznab";
 import manifestJson from "../manifest.json";
 
 const manifest = manifestJson as unknown as PluginManifest;
+const translated = { ...manifest, translations: await readTranslations(`${import.meta.dir}/../locales`) };
 const KEY = "0123456789abcdef";
 const at = new URL("http://indexers.lan:9696/1/api");
 const hash = (c: string) => c.repeat(40);
@@ -171,7 +173,7 @@ describe("requests", () => {
 describe("the plugin", () => {
   let host: ReturnType<typeof createTestHost<Settings>>;
   const start = async (endpoints: Partial<Endpoint>[], answer: (r: Request) => Response) => {
-    host = createTestHost<Settings>({ manifest, settings: { endpoints: endpoints as Endpoint[] }, fetch: answer });
+    host = createTestHost<Settings>({ manifest: translated, settings: { endpoints: endpoints as Endpoint[] }, fetch: answer });
     await host.start(plugin);
   };
   const search = async (source: string) =>
@@ -202,6 +204,13 @@ describe("the plugin", () => {
       "/1/api",
       "/api/v2.0/indexers/all/results/torznab/api",
     ]);
+  });
+
+  test("a problem can be read in any language", async () => {
+    await start([{ name: "One", url: "http://10.0.0.5:9696/1", apiKey: KEY }], () => new Response("nope", { status: 401 }));
+    const problem = await search("0").then(() => null, (e: unknown) => e);
+    expect(host.translate(problem, null)).toContain("didn't accept the API key");
+    expect(host.translate(problem, "de")).toContain("der API-Schlüssel wurde nicht akzeptiert");
   });
 
   test("says what an endpoint said, or what its status means", async () => {

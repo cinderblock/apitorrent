@@ -15,6 +15,9 @@ import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { AddDownloadRequest } from "./generated/AddDownloadRequest";
 import type { AddDownloadResponse } from "./generated/AddDownloadResponse";
 import type { DownloadLink } from "./generated/DownloadLink";
+import type { FollowedClient } from "./generated/FollowedClient";
+import type { FollowRequest } from "./generated/FollowRequest";
+import type { UpdateFollowRequest } from "./generated/UpdateFollowRequest";
 import type { DownloadLoginRequest } from "./generated/DownloadLoginRequest";
 import type { DownloadPasswordRequest } from "./generated/DownloadPasswordRequest";
 import type { EditDownloadRequest } from "./generated/EditDownloadRequest";
@@ -39,6 +42,7 @@ import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
 import type { AddMediaServerRequest } from "./generated/AddMediaServerRequest";
+import type { ChangeMediaServerRequest } from "./generated/ChangeMediaServerRequest";
 import type { MediaServer } from "./generated/MediaServer";
 import type { MediaStatus } from "./generated/MediaStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
@@ -422,6 +426,13 @@ export const api = {
   /** The same, in the background: answers at once with the job. */
   startTakeOver: (slug: string | null = null, logins: TakeOverLogin[] = []) =>
     requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [], logins } satisfies TakeOverRequest),
+  /** The clients whose new torrents are imported into the space as they appear. */
+  followedClients: (slug: string | null = null) => requestIn<FollowedClient[]>(slug, "GET", "/import/following"),
+  /** Import a client's new torrents from now on. */
+  followClient: (req: FollowRequest, slug: string | null = null) => requestIn<FollowedClient>(slug, "POST", "/import/following", req),
+  updateFollowedClient: (id: number, req: UpdateFollowRequest, slug: string | null = null) => requestIn<void>(slug, "PUT", `/import/following/${id}`, req),
+  /** Import no more of them. What came in stays. */
+  unfollowClient: (id: number, slug: string | null = null) => requestIn<void>(slug, "DELETE", `/import/following/${id}`),
   /** What another client holds, as the space `slug` (or the page's) would import it. */
   previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
     requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),
@@ -495,6 +506,8 @@ export const mediaApi = {
   status: () => request<MediaStatus>("GET", "/media/status"),
   /** The server is asked first, so a wrong address or token is refused. */
   addServer: (req: AddMediaServerRequest) => request<MediaServer>("POST", "/media/servers", req),
+  /** New addresses are asked first, too. */
+  changeServer: (id: string, req: ChangeMediaServerRequest) => request<MediaServer>("PATCH", `/media/servers/${enc(id)}`, req),
   removeServer: (id: string) => request<void>("DELETE", `/media/servers/${enc(id)}`),
 };
 
@@ -582,6 +595,8 @@ export const updateApi = {
   check: () => request<UpdateStatus>("POST", "/system/update/check"),
   /** Answers once the new binary is in place; the daemon then restarts. */
   install: () => request<UpdateStatus>("POST", "/system/update/install"),
+  /** Restart into the installed update now, without waiting until nobody is watching. */
+  restart: () => request<UpdateStatus>("POST", "/system/update/restart"),
   setSettings: (s: UpdateSettings) => request<UpdateStatus>("PUT", "/system/update/settings", s),
 };
 

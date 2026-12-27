@@ -13,10 +13,14 @@ import { describeError } from "../auth/flow";
 import { formatPercent, formatRate } from "../format";
 import { baseName, closePlayer, mediaKind, playerUrl, saveTorrentFile, tryFile, type ReadableFile } from "./fileContent";
 import { FileLinks } from "./FileLinks";
+import { untilBack } from "./reconnect";
 import "./filePlayer.css";
 
 /** A pause for data shorter than this isn't worth a word. */
 const SAY_AFTER_MS = 1500;
+
+/** How often playing goes on by itself without getting any further. */
+const MOST_TRIES = 3;
 
 interface Problem {
   text: string;
@@ -53,9 +57,12 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
   const [waiting, setWaiting] = useState(true);
   const [say, setSay] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const [sharing, setSharing] = useState(false);
   // Where playing stopped, to go on from there.
   const reached = useRef({ time: 0, share: 0 });
+  // Where it last went on by itself, and how often it did there.
+  const wentOn = useRef({ from: -1, times: 0 });
   // Only the last try's answer counts, and none after the dialog has closed.
   const tries = useRef(0);
   const url = playerUrl(file);
@@ -91,10 +98,24 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
     // Closing takes the source away, which isn't a problem.
     if (!player || code === undefined) return;
     const mine = ++tries.current;
-    const started = reached.current.time > 0;
+    const { time: from, share } = reached.current;
+    const started = from > 0;
+    const played = !player.paused;
     let found: Problem;
     try {
-      await tryFile(file, reached.current.share);
+      const wasGone = await untilBack(() => tryFile(file, share), {
+        // One that never played has nothing to go on with.
+        over: () => !started || mine !== tries.current,
+        onGone: () => setReconnecting(true),
+      });
+      if (mine !== tries.current) return;
+      const cut = wasGone || (code === MediaError.MEDIA_ERR_NETWORK && (finished || torrent.state !== "paused"));
+      const times = wentOn.current.from === from ? wentOn.current.times : 0;
+      if (started && cut && times < MOST_TRIES) {
+        wentOn.current = { from, times: times + 1 };
+        again(played);
+        return;
+      }
       // The server has it: the player couldn't use it, or lost the connection.
       const broke = started && code === MediaError.MEDIA_ERR_NETWORK;
       found = !broke
@@ -107,19 +128,27 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
       found = { text: describeError(e) ?? "", again: true, paused: why === "file_stopped" };
     }
     if (mine !== tries.current) return;
+    setReconnecting(false);
     setWaiting(false);
     setProblem(found);
     if (!found.again && links) setSharing(true);
   }
 
-  const again = useCallback(() => {
+  const again = useCallback((play = true) => {
     const player = media.current;
     if (!player) return;
     setProblem(null);
-    setWaiting(true);
+    setReconnecting(false);
+    setWaiting(play);
     const from = reached.current.time;
+    const speed = player.playbackRate;
     player.load();
-    if (from > 0) player.addEventListener("loadedmetadata", () => (player.currentTime = from), { once: true });
+    const goOn = () => {
+      player.currentTime = from;
+      player.playbackRate = speed;
+    };
+    if (from > 0) player.addEventListener("loadedmetadata", goOn, { once: true });
+    if (!play) return;
     // A browser may want a click first; its controls are there for that.
     player.play().catch(() => {});
   }, []);
@@ -170,6 +199,10 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
       <div className="player-status" role="status">
         {problem ? (
           <p className="error-text">{said(problem.text)}</p>
+        ) : reconnecting ? (
+          <p className="muted">
+            <Trans>Reconnecting…</Trans>
+          </p>
         ) : waiting && say ? (
           <p className="muted">{waitingFor(torrent, finished)}</p>
         ) : (
@@ -198,7 +231,7 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
           </button>
         )}
         {problem?.again && (
-          <button type="button" onClick={again}>
+          <button type="button" onClick={() => again()}>
             <Trans>Try again</Trans>
           </button>
         )}

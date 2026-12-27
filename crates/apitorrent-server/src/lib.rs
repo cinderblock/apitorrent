@@ -34,6 +34,7 @@ mod file_download_routes;
 mod filter_routes;
 mod folder_routes;
 mod guard;
+pub mod handover;
 mod language;
 mod library_routes;
 mod link_routes;
@@ -67,8 +68,8 @@ pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
 pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
-pub use tv::serve_tvs;
-pub use update_routes::{UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
+pub use tv::{Leaving, serve_tvs};
+pub use update_routes::{LOCAL_KEY, UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -286,6 +287,7 @@ pub(crate) fn build_router(
     let guard = guard::Guard::new(&config.public_hosts);
     let https = tls.is_some();
     core.set_backup_sources(backup_routes::sources(config));
+    let slots = content_routes::Slots::for_people(core.sending());
     let state = AppState {
         core,
         auth: config.auth.clone(),
@@ -298,7 +300,7 @@ pub(crate) fn build_router(
         started_at: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
-        slots: content_routes::Slots::default(),
+        slots,
         checksums: zip_stream::Checksums::default(),
     };
     let signed_in = || axum::middleware::from_fn_with_state(state.clone(), authn::layer);
@@ -308,6 +310,7 @@ pub(crate) fn build_router(
     let mcp = mcp::router(state.clone(), api.clone().with_state(state.clone()));
     let mut app = Router::new()
         .route("/health", get(health))
+        .route("/health/restart", get(update_routes::may_restart))
         .route("/metrics", get(metrics::handler).layer(signed_in()))
         .merge(
             mcp.layer(signed_in())
@@ -452,6 +455,11 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::force_start))
         .routes(routes!(routes::find_clients))
         .routes(routes!(routes::imports_waiting))
+        .routes(routes!(routes::followed_clients, routes::follow_client))
+        .routes(routes!(
+            routes::update_followed_client,
+            routes::unfollow_client
+        ))
         .routes(routes!(routes::take_over))
         .routes(routes!(routes::start_take_over))
         .routes(routes!(routes::connect_machine))
@@ -606,7 +614,7 @@ impl Server {
         self.opened.listeners.redirect_addresses().await
     }
 
-    /// Serve until `shutdown` resolves, then let open requests finish.
+    /// Serve until `shutdown` resolves, then give open requests a few seconds to finish.
     pub async fn run(
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,

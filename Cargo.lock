@@ -217,7 +217,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "apitorrent-auth"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-cli"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -279,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-client"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "apitorrent-tls",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-core"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "age",
  "apitorrent-bencode",
@@ -329,6 +329,7 @@ dependencies = [
  "apitorrent-ssh",
  "apitorrent-text",
  "apitorrent-tracker",
+ "apitorrent-transfer",
  "apitorrent-types",
  "apitorrent-unpack",
  "apitorrent-usenet",
@@ -361,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
@@ -383,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-desktop"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -397,6 +398,7 @@ dependencies = [
  "apitorrent-server",
  "apitorrent-text",
  "apitorrent-tls",
+ "apitorrent-transfer",
  "apitorrent-types",
  "apitorrent-update",
  "apitorrent-webui",
@@ -433,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -450,17 +452,18 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dlna"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "jiff 1.1.1",
  "proptest",
  "quick-xml",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "apitorrent-engine"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-dht",
@@ -505,7 +508,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-fetch"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
@@ -529,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-i2p"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-proxy",
@@ -545,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -578,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-log"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-types",
@@ -589,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "libc",
  "memory-stats",
@@ -599,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-text",
@@ -614,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-mount"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-core",
  "apitorrent-engine",
@@ -633,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-mse"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-metainfo",
  "crypto-bigint",
@@ -649,10 +652,11 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "hickory-resolver",
+ "libc",
  "netdev",
  "socket2",
  "tokio",
@@ -662,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugin-api"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -676,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugins"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-log",
  "apitorrent-memory",
@@ -712,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-portmap"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -725,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -736,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-rtc"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -750,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-server"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-core",
@@ -779,10 +783,12 @@ dependencies = [
  "ipnet",
  "jiff 1.1.1",
  "jsonschema",
+ "listenfd",
  "p256",
  "rars",
  "rcgen",
  "rmcp",
+ "rustix 1.1.6",
  "rustls",
  "schemars 1.2.3",
  "serde",
@@ -807,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-ssh"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-import",
  "apitorrent-text",
@@ -823,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-text"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "rusqlite",
  "serde",
@@ -834,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tls"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "bytes",
@@ -862,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-i2p",
@@ -898,8 +904,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-transfer"
+version = "0.6.4"
+dependencies = [
+ "apitorrent-text",
+ "bytes",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "apitorrent-types"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "serde",
@@ -910,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-unpack"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-text",
@@ -925,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-update"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -951,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-usenet"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-fetch",
  "apitorrent-metainfo",
@@ -982,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-utp"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-netif",
@@ -997,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-webui"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "brotli",
  "flate2",
@@ -1007,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -1018,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrentd"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-cli",
@@ -5175,6 +5194,17 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "listenfd"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b87bc54a4629b4294d0b3ef041b64c40c611097a677d9dc07b2c67739fe39dba"
+dependencies = [
+ "libc",
+ "uuid",
+ "winapi",
+]
 
 [[package]]
 name = "litemap"

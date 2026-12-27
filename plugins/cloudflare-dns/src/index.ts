@@ -13,7 +13,7 @@
  * - `POST /api/v1/plugins/cloudflare-dns/verify` checks the token (`/user/tokens/verify`).
  */
 
-import { definePlugin, type Api, type TxtRecord } from "@apitorrent/plugin-sdk";
+import { definePlugin, text, TextError, textOf, type Api, type Text, type TxtRecord } from "@apitorrent/plugin-sdk";
 
 export interface Settings {
   apiToken?: string;
@@ -38,13 +38,13 @@ interface DnsRecord {
 /** Cloudflare's "an identical record already exists". */
 const ALREADY_EXISTS = 81058;
 
-export class CloudflareError extends Error {
+export class CloudflareError extends TextError {
   override name = "CloudflareError";
   constructor(
-    message: string,
+    why: Text,
     public codes: number[],
   ) {
-    super(message);
+    super(why);
   }
 }
 
@@ -67,7 +67,7 @@ export class Cloudflare {
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const s = this.api.settings.get();
-    if (!s.apiToken) throw new CloudflareError("no API token is set in the plugin's settings", []);
+    if (!s.apiToken) throw new CloudflareError(text("no API token is set in the plugin's settings"), []);
     const base = s.apiBase.replace(/\/+$/, "");
     const headers: Record<string, string> = {
       authorization: `Bearer ${s.apiToken}`,
@@ -79,16 +79,18 @@ export class Cloudflare {
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    const request = `${method} ${path}`;
     let parsed: CfResponse<T>;
     try {
       parsed = (await r.json()) as CfResponse<T>;
     } catch {
-      throw new CloudflareError(`Cloudflare answered ${method} ${path} with HTTP ${r.status} and no JSON`, []);
+      const status = String(r.status);
+      throw new CloudflareError(text("Cloudflare answered {request} with HTTP {status} and no JSON", { request, status }), []);
     }
     if (!r.ok || !parsed.success) {
       const errors = parsed.errors ?? [];
-      const text = errors.map((e) => `${e.message} (${e.code})`).join("; ") || `HTTP ${r.status}`;
-      throw new CloudflareError(`Cloudflare refused ${method} ${path}: ${text}`, errors.map((e) => e.code));
+      const said = errors.map((e) => `${e.message} (${e.code})`).join("; ") || `HTTP ${r.status}`;
+      throw new CloudflareError(text("Cloudflare refused {request}", { request }, said), errors.map((e) => e.code));
     }
     return parsed.result;
   }
@@ -114,7 +116,9 @@ export class Cloudflare {
       }
     }
     throw new CloudflareError(
-      `no Cloudflare zone this token can see holds ${domain}; set the zone ID, or give the token Zone > Zone > Read`,
+      text("no Cloudflare zone this token can see holds {domain}; set the zone ID, or give the token Zone > Zone > Read", {
+        domain,
+      }),
       [],
     );
   }
@@ -151,12 +155,12 @@ export class Cloudflare {
     }
   }
 
-  async verify(): Promise<{ ok: boolean; status?: string; message?: string }> {
+  async verify(language: string | null): Promise<{ ok: boolean; status?: string; message?: string }> {
     try {
       const r = await this.call<{ status: string }>("GET", "/user/tokens/verify");
       return { ok: r.status === "active", status: r.status };
     } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      return { ok: false, message: this.api.translate(textOf(e), language) };
     }
   }
 }
@@ -168,6 +172,6 @@ export default definePlugin<Settings>({
       setTxt: (r) => cf.setTxt(r),
       removeTxt: (r) => cf.removeTxt(r),
     });
-    api.http.route("POST", "/verify", () => cf.verify());
+    api.http.route("POST", "/verify", (_request, { language }) => cf.verify(language));
   },
 });

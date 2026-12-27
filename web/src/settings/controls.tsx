@@ -324,6 +324,44 @@ export function ChoiceCards<T extends string>({
   );
 }
 
+/** Any number of choices, drawn like `ChoiceCards`. They keep the order they were picked in. */
+export function CheckCards({
+  value,
+  options,
+  onChange,
+  label,
+  columns = 1,
+}: {
+  value: readonly string[];
+  options: readonly Choice<string>[];
+  onChange: (v: string[]) => void;
+  /** The group's accessible name. */
+  label: string;
+  columns?: 1 | 2 | 3;
+}) {
+  return (
+    <div className={`s-choices s-choices-${columns}`} role="group" aria-label={label}>
+      {options.map((o) => {
+        const picked = value.includes(o.value);
+        return (
+          <label key={o.value} className={`s-choice${picked ? " picked" : ""}${o.tone === "warn" ? " warn" : ""}`}>
+            <input
+              type="checkbox"
+              value={o.value}
+              checked={picked}
+              onChange={() => onChange(picked ? value.filter((v) => v !== o.value) : [...value, o.value])}
+            />
+            <span className="s-choice-text">
+              <span className="s-choice-label">{o.label}</span>
+              {o.description && <span className="s-choice-desc">{o.description}</span>}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A short note in a section: what applies when, or a caution. */
 export function Note({ tone = "info", children }: { tone?: "info" | "warn"; children: ReactNode }) {
   return <div className={`s-note s-note-${tone}`}>{children}</div>;

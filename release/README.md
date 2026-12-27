@@ -20,6 +20,12 @@ The script generates the pair, stores the private key and its password as secret
 `update-signing.pub`, and deletes every local copy of the private key. Commit the public
 key afterwards. See `plans/update-signing.md` and "Updates" in `docs/architecture.md`.
 
+# Urgent releases
+
+After an update, a daemon waits to restart until nobody is watching or downloading a file from it. For a security fix that
+can't wait, commit an empty file `release/notes/<tag>.urgent` (such as `release/notes/v1.2.3.urgent`) before you tag. The
+signed manifest then says `urgent`, and every daemon that installs the release restarts at once, even while someone is watching.
+
 # Package signing
 
 `package-signing.asc` is the public half of another key (OpenPGP, RSA 4096), which signs the apt and dnf repositories and

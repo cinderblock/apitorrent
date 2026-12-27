@@ -50,7 +50,6 @@ fn fixture(version: Version) -> Fixture {
 fn config() -> SessionConfig {
     SessionConfig {
         listen: vec!["127.0.0.1:0".parse().unwrap()],
-        reader_patience: Duration::from_secs(2),
         ..SessionConfig::default()
     }
 }
@@ -73,6 +72,17 @@ fn write(root: &Path, fx: &Fixture) {
 
 /// A seeder that sends `rate` bytes a second, and a leecher that has nothing yet.
 async fn pair(version: Version, rate: u64, change: impl FnOnce(&mut AddTorrent)) -> Pair {
+    // As patient as by default: on a busy machine, what comes can take seconds.
+    pair_with(config(), version, rate, change).await
+}
+
+/// The same, with the leecher's settings.
+async fn pair_with(
+    leecher: SessionConfig,
+    version: Version,
+    rate: u64,
+    change: impl FnOnce(&mut AddTorrent),
+) -> Pair {
     let fx = fixture(version);
     let seed_dir = tempfile::tempdir().unwrap();
     write(seed_dir.path(), &fx);
@@ -86,7 +96,7 @@ async fn pair(version: Version, rate: u64, change: impl FnOnce(&mut AddTorrent))
         .expect("seeder check timed out");
 
     let dir = tempfile::tempdir().unwrap();
-    let leecher = Session::start(config()).await.unwrap();
+    let leecher = Session::start(leecher).await.unwrap();
     let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
     let mut add = AddTorrent {
         have: Some(Bitfield::new(pieces)),
@@ -260,7 +270,11 @@ async fn a_stopped_torrent_serves_what_it_has() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reader_without_peers_gets_an_answer() {
-    let p = pair(Version::V1, RATE, |a| a.peers.clear()).await;
+    let impatient = SessionConfig {
+        reader_patience: Duration::from_secs(2),
+        ..config()
+    };
+    let p = pair_with(impatient, Version::V1, RATE, |a| a.peers.clear()).await;
     let reader = p.leech.read_file(p.film);
     let started = Instant::now();
     assert_eq!(reader.read(0, 1000).await, Err(CantRead::NoPeers));

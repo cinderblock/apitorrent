@@ -406,14 +406,38 @@ async fn the_queue_and_readers() {
     api.core.set_settings(s).await.unwrap();
     api.complete(&second).await;
 
-    // Removed while it runs, it takes its unfinished file along.
+    // Removed while it runs, what is there of it stays, unless it is to go.
     let dir = Path::new(&api.get(&first).await.save_path).to_owned();
-    assert_eq!(parts(&dir), 1);
+    // It is where it belongs from the start, so that it can be opened.
+    let there = || std::fs::metadata(dir.join("slow.bin")).unwrap().len();
+    assert!(there() > 0);
+    assert_eq!(parts(&dir), 0);
     let resp = api
         .send("DELETE", &format!("/downloads/{first}"), None)
         .await;
     assert_eq!(resp.status, StatusCode::NO_CONTENT);
-    assert_eq!(parts(&dir), 0);
+    assert!(there() > 0);
+    // Unless the settings want another name.
+    let mut s = api.core.settings();
+    s.unfinished.ending = true;
+    api.core.set_settings(s).await.unwrap();
+    for how in ["trash=true", "deleteFiles=true&trash=false"] {
+        let next = api
+            .add(json!({ "url": "http://files.example/slow.bin" }))
+            .await;
+        api.wait(&next, |d| {
+            d.state == DownloadState::Downloading && d.done > 0
+        })
+        .await;
+        assert_eq!(parts(&dir), 1);
+        let path = format!("/downloads/{next}?{how}");
+        let resp = api.send("DELETE", &path, None).await;
+        assert_eq!(resp.status, StatusCode::NO_CONTENT);
+        assert_eq!(parts(&dir), 0, "{how}");
+        // Only the first way leaves it in the trash.
+        let trash = api.send("GET", "/trash", None).await.json();
+        assert_eq!(trash["items"].as_array().unwrap().len(), 1, "{how}");
+    }
 
     // Its place in the queue is changed as a torrent's is.
     let up = Some(json!({ "to": "top" }));
