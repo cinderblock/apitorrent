@@ -47,7 +47,8 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
-- [ ] In a release, on the server at home, with the relay's address added there
+- [x] In a release: 0.6.4, 2026-12-27
+- [ ] On the server at home, with the relay's address added there
 
 ## Findings in use
 
