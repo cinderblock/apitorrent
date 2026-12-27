@@ -4281,10 +4281,6 @@ msgstr "{what} kopiert"
 msgid "Copies from other servers"
 msgstr "Kopien von anderen Servern"
 
-#: src/settings/MediaCards.tsx
-msgid "Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing."
-msgstr "Kopien bleiben, bis apitorrent den Platz braucht. Zuerst werden die Kopien gelöscht, deren Wiedergabe am längsten zurückliegt, aber nie eine, die gerade abgespielt wird."
-
 #: src/library.ts
 #: src/rules/RulesPage.tsx
 msgid "copy"
@@ -8698,6 +8694,7 @@ msgstr "kein Limit"
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 #: src/desktop/SavesStatus.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr "Kein Limit"
@@ -11938,10 +11935,6 @@ msgstr "Passwort festlegen"
 #: src/rules/cleanup.ts
 msgid "set the label {label}"
 msgstr "Label {label} setzen"
-
-#: src/settings/media.ts
-msgid "Set the size limit for copies from other servers to at least 1 GiB."
-msgstr "Legen Sie das Größenlimit für Kopien von anderen Servern auf mindestens 1 GiB fest."
 
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
@@ -15241,6 +15234,10 @@ msgstr "Wenn eingeschaltet: Download {downloadRate}, Upload {uploadRate}, für d
 #: src/settings/CrossSeedCard.tsx
 msgid "When some of a match's files are missing"
 msgstr "Wenn einem Treffer Dateien fehlen"
+
+#: src/settings/MediaCards.tsx
+msgid "When space is needed, apitorrent deletes the copies played longest ago first, and never one that is playing. Leave blank to use the whole disk, keeping at least 5 GiB free (or “Keep free on each disk” in Settings → Files, if higher)."
+msgstr "Wenn Platz gebraucht wird, löscht apitorrent zuerst die Kopien, deren Wiedergabe am längsten zurückliegt, aber nie eine, die gerade abgespielt wird. Leer lassen, um den ganzen Datenträger zu nutzen; dabei bleiben mindestens 5 GiB frei (oder der Wert unter „Auf jedem Datenträger frei halten“ in Einstellungen → Dateien, falls er höher ist)."
 
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"

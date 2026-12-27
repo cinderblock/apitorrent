@@ -698,7 +698,7 @@ downloaded as a file.
   API, or the checkbox in the web UI.
 - **Names while downloading.** Files have their final name from the start, so you can open a video while
   it downloads. To keep unfinished files separate, give them their own folder, a `.part` ending, or
-  both, under **Unfinished files** in Settings → Storage. Existing files are never overwritten.
+  both, under **Unfinished files** in Settings → Files. Existing files are never overwritten.
 - **Checksums.** Give `"checksum"` in the API request: a SHA-1, SHA-256, or SHA-512 in hex, with or
   without a prefix such as `sha256:`. The file is checked when the download finishes.
 - **Network and safety.** Downloads use the space's network interfaces, and the proxy when it is
@@ -1480,8 +1480,10 @@ to the end even if the other server is unreachable. Before that, it plays only t
 downloaded. You can also start it again: while the other server is unreachable, its folder on the TV
 lists only complete copies.
 
-- Copies stay until apitorrent needs the space. You set the size limit (50 GiB at first). apitorrent
-  deletes the copies played longest ago first, and never deletes one that is playing.
+- Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and
+  never deletes one that is playing. The size limit is 50 GiB by default. Leave it blank to use the
+  whole disk, keeping at least 5 GiB free (or "Keep free on each disk" in Settings → Files, if
+  higher). If something else fills the disk, apitorrent deletes copies to free space.
 - Browsing doesn't start a full download. A file counts as playing only after the TV has read enough
   of it, over a few seconds.
 - apitorrent deletes a copy when the other server stops sharing the file, or when you remove that

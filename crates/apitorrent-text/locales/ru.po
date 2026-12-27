@@ -4910,10 +4910,6 @@ msgstr "сбой записи в соединение"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "копии фильмов нельзя хранить в {folder}: туда загружаются торренты"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "для копий фильмов с других серверов нужен лимит не менее 1 ГиБ"
-
 #: crates/apitorrent-core/src/media/covers.rs
 msgid "the cover isn't ready yet"
 msgstr "обложка ещё не готова"
@@ -5948,6 +5944,10 @@ msgstr "в подписи использован устаревший алгор
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "подпись сделана другим ключом"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "лимит размера для копий с других серверов должен быть не менее 1 ГиБ или 0, если лимит не нужен"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"

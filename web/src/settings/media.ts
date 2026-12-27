@@ -67,8 +67,7 @@ export function withTvInterfaces(names: readonly string[]): Pick<TvSettings, "in
 }
 
 /** What has to be fixed before the setting can be saved, as the daemon would say. */
-export function mediaProblem({ tvs, cache }: MediaSettings): string | null {
-  if (cache.enabled && cache.maxSize < GIB) return t`Set the size limit for copies from other servers to at least 1 GiB.`;
+export function mediaProblem({ tvs }: MediaSettings): string | null {
   if (tvs.enabled && tvInterfaces(tvs).length === 0) return t`Choose at least one network for your TVs, under Shared media.`;
   return null;
 }

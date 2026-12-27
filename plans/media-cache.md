@@ -12,6 +12,7 @@ notices nothing when the internet goes out. Optional.
   Not in the first version: the next episode in advance.
 - Setting: `Settings.media.cache { enabled, folder, maxSize }`. In Settings → Media, under "Media from
   other servers".
+- `maxSize` 0, a blank size limit, is no limit (the user, 2026-12-26: 50 GiB is tiny, look at the free space instead). At least 5 GiB stay free then, or `minFreeSpace` if that is more, and copies go when something else fills the disk. The default stays 50 GiB.
 - Players read a bit of each file while browsing. Until a player has taken 16 MiB (or a quarter of a
   small file) over 5 seconds, only what it reads, and a little more, is fetched. Such a start is thrown
   away after 10 minutes.

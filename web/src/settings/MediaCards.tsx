@@ -365,10 +365,10 @@ export function MediaCacheView({
       >
         <SettingRow
           label={t`Size limit`}
-          description={t`Copies stay until apitorrent needs the space. It deletes the copies played longest ago first, and never deletes one that is playing.`}
+          description={t`When space is needed, apitorrent deletes the copies played longest ago first, and never one that is playing. Leave blank to use the whole disk, keeping at least 5 GiB free (or “Keep free on each disk” in Settings → Files, if higher).`}
           htmlFor="s-cache-size"
         >
-          <AmountInput id="s-cache-size" value={Math.round((value.maxSize / GIB) * 100) / 100} unit={t`GiB`} onChange={(gib) => set({ maxSize: Math.round(gib * GIB) })} />
+          <AmountInput id="s-cache-size" value={Math.round((value.maxSize / GIB) * 100) / 100} unit={t`GiB`} placeholder={t`No limit`} onChange={(gib) => set({ maxSize: Math.round(gib * GIB) })} />
         </SettingRow>
         <SettingRow
           label={t`Folder for the copies`}

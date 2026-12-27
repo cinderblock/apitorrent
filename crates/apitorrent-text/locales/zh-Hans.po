@@ -4910,10 +4910,6 @@ msgstr "连接的写入端失败"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "影片副本不能放在种子的下载位置 {folder} 中"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "来自其他服务器的影片副本的限制至少为 1 GiB"
-
 #: crates/apitorrent-core/src/media/covers.rs
 msgid "the cover isn't ready yet"
 msgstr "封面尚未准备好"
@@ -5948,6 +5944,10 @@ msgstr "签名使用了 minisign 的旧版算法，不予接受"
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "签名使用的是另一个密钥"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "来自其他服务器的副本的大小上限必须至少为 1 GiB，或设为 0 表示无上限"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"

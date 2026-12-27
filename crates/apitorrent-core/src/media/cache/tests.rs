@@ -86,6 +86,25 @@ fn a_full_disk_takes_no_more() {
     assert_eq!(here(&c), ["new", "old"]);
 }
 
+/// Something else fills the disk.
+#[test]
+fn copies_go_until_enough_is_free() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = cache(&dir, u64::MAX);
+    copy(&c, "old", (MIB, MIB), 1);
+    let played = copy(&c, "played", (MIB, MIB), 2);
+    let reader = played.add_reader();
+    c.make_room(None, 0).unwrap();
+    assert_eq!(here(&c), ["old", "played"]);
+    c.limit(Limits {
+        most: u64::MAX,
+        floor: 1 << 60,
+    });
+    c.make_room(None, 0).unwrap();
+    assert_eq!(here(&c), ["played"]);
+    played.remove_reader(reader);
+}
+
 #[test]
 fn a_restart_keeps_what_is_right_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -157,10 +176,17 @@ fn settings() {
             ..MediaCacheSettings::default()
         }));
     }
-    let small = |enabled| MediaCacheSettings {
+    let sized = |enabled, max_size| MediaCacheSettings {
         enabled,
-        max_size: MIB,
+        max_size,
         ..MediaCacheSettings::default()
     };
-    assert!(ok(small(false)) && !ok(small(true)));
+    assert!(ok(sized(false, MIB)) && !ok(sized(true, MIB)) && ok(sized(true, 0)));
+    let limits = |max_size, floor| {
+        let l = Limits::of(&sized(true, max_size), floor);
+        (l.most, l.floor)
+    };
+    assert_eq!(limits(9 * GIB, 0), (9 * GIB, 0));
+    assert_eq!(limits(0, 0), (u64::MAX, 5 * GIB));
+    assert_eq!(limits(0, 8 * GIB), (u64::MAX, 8 * GIB));
 }

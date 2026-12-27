@@ -7975,7 +7975,7 @@
           },
           "maxSize": {
             "default": 53687091200,
-            "description": "The most bytes all copies take. What was played longest ago makes room first.",
+            "description": "The most bytes all copies take, at least 1 GiB. What was played longest ago makes room\nfirst. 0 is no limit: they take what the disk has, and leave `minFreeSpace` free on it,\nor 5 GiB if that is more.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"

@@ -4910,10 +4910,6 @@ msgstr "falha no envio de dados da conexão"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "as cópias de filmes não podem ficar em {folder}, para onde os torrents são baixados"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "as cópias de filmes de outros servidores precisam de um limite de pelo menos 1 GiB"
-
 #: crates/apitorrent-core/src/media/covers.rs
 msgid "the cover isn't ready yet"
 msgstr "a capa ainda não está pronta"
@@ -5948,6 +5944,10 @@ msgstr "a assinatura usa o algoritmo legado do minisign, que não é aceito"
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "a assinatura foi feita com outra chave"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "o limite de tamanho das cópias de outros servidores deve ser de pelo menos 1 GiB, ou 0 para não ter limite"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"

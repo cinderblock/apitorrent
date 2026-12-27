@@ -4910,10 +4910,6 @@ msgstr "l’écriture sur la connexion a échoué"
 msgid "the copies of films can't be in {folder}, where torrents download to"
 msgstr "les copies de films ne peuvent pas être dans {folder}, où les torrents téléchargent"
 
-#: crates/apitorrent-core/src/media/cache.rs
-msgid "the copies of films from other servers need a limit of at least 1 GiB"
-msgstr "les copies de films d’autres serveurs nécessitent une limite d’au moins 1 Gio"
-
 #: crates/apitorrent-core/src/media/covers.rs
 msgid "the cover isn't ready yet"
 msgstr "l’affiche n’est pas encore prête"
@@ -5948,6 +5944,10 @@ msgstr "la signature utilise l’ancien algorithme de minisign, qui n’est pas 
 #: crates/apitorrent-update/src/key.rs
 msgid "the signature was made with a different key"
 msgstr "la signature a été faite avec une autre clé"
+
+#: crates/apitorrent-core/src/media/cache.rs
+msgid "the size limit for copies from other servers must be at least 1 GiB, or 0 for no limit"
+msgstr "la limite de taille des copies d’autres serveurs doit être d’au moins 1 Gio, ou de 0 pour aucune limite"
 
 #: crates/apitorrent-core/src/automation/cleanup.rs
 msgid "the smallest size is above the largest"

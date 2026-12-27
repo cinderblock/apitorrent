@@ -55,7 +55,9 @@ pub struct MediaCacheSettings {
     /// The folder on this server that the copies' own folder is made in. Empty: the server's
     /// data folder. Moving it deletes the copies.
     pub folder: String,
-    /// The most bytes all copies take. What was played longest ago makes room first.
+    /// The most bytes all copies take, at least 1 GiB. What was played longest ago makes room
+    /// first. 0 is no limit: they take what the disk has, and leave `minFreeSpace` free on it,
+    /// or 5 GiB if that is more.
     #[ts(type = "number")]
     pub max_size: u64,
 }

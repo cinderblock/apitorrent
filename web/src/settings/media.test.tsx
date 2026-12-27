@@ -227,8 +227,7 @@ describe("copies of what plays from other servers", () => {
     expect(html).toContain("s-cache-folder");
     // Not saved yet, so nothing to say about it.
     expect(html).not.toContain("No copies yet");
-    expect(mediaProblem({ ...OFF, cache: { ...COPIES, maxSize: 0 } })).toContain("1 GiB");
-    expect(mediaProblem({ ...OFF, cache: { ...NO_COPIES, maxSize: 0 } })).toBeNull();
+    expect(render({ ...COPIES, maxSize: 0 }, NO_COPIES, null)).toMatch(/id="s-cache-size"[^>]*placeholder="No limit"[^>]*value=""/);
     expect(trimMedia({ ...OFF, cache: { ...COPIES, folder: " /films " } }).cache.folder).toBe("/films");
   });
 
