@@ -124,7 +124,9 @@ failed the same way, and twice in a row `--test wire`'s `a_holepunch_connect_dia
 (no uTP connection within 10 s) and `an_unreachable_peer_is_asked_of_its_introducer`.
 Run alone they pass, and CI passed. Each one waits on an outgoing uTP connection. On 2026-12-26 the
 two `--test wire` tests also failed together in CI on Windows, at `64b96290`, which doesn't touch uTP:
-[first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52047544528/attempts/1). Why it
+[first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52047544528/attempts/1). On 2026-12-27
+`default_links_are_encrypted_utp` failed there at `0c836a3c`, connected over TCP instead of uTP, and passed when
+run again: [first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52180943509/attempts/1). Why it
 matters: a flaky uTP connect looks like a regression, and may be a real one under load.
 
 ## Engine loopback tests time out under heavy load
