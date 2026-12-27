@@ -37,9 +37,13 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] Translations, README, architecture, Gemini review
 - [x] Library: same file once, Recently Added, Movies by Year
 - [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
-- [ ] In a release, for the always-on server at home
+- [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
 - [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
 - [ ] Relay route, and choosing between routes by measuring
+
+## Findings in use
+
+- The server at home with 0.6.3, 2026-12-26 7:37 PM PST, one film of 5.4 GB while a player read 17 Mbit/s of it: the first bytes came after 0.7 s. The copy went from one connection to 12 in 35 seconds, and the line from 42 to between 500 and 650 Mbit/s. One connection had brought 86 to 138 Mbit/s the night before.
 
 ## Findings for the UDP route
 

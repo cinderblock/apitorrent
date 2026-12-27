@@ -13,7 +13,7 @@ The user, 2026-12-26: yes to publishing 0.6.3 and to putting it on the server at
 - [x] Notes: `release/notes/v0.6.3.md`, with Gemini's review in them
 - [x] CI green on the tag (run 52024958283, second try), `release.yml` (run 52024986317) made the draft, and `smoke.yml` passed on it (52028796169)
 - [x] Published 2026-12-26 4:51 PM PST (00:51Z): `image-tags.yml`, `packages.yml`, Homebrew (`50de7342`), and `smoke.yml` on the published release (52034257346) all passed
-- [ ] The server at home runs 0.6.3, and copies a film over several connections. The version is set and its data is backed up, but its deploys are paused for now
+- [x] The server at home runs 0.6.3 since 2026-12-26 7:35 PM PST, and copies a film over several connections
 
 ## Findings
 
