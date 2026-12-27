@@ -124,8 +124,9 @@ system calls. In a profile of an earlier build, 68% was in the kernel.
 - [x] 6a. The run with real clients, prepared (see "The run").
 - [x] 6b. The run, in a build server slot. **Stop**: 0.93x, under the 1.25x it needed (see "The first run").
 - [x] 7a. The yielding test, prepared, with its limits (see "The yielding test").
-- [ ] 7b. **Next.** Run it, in a build server slot.
-- [ ] 7c. Ask the user about both defaults. Docs, then merge.
+- [x] 7b. Run it, in a build server slot. **Stop** for moving to TCP by default: all 4 peers moved while another
+      download was running. **Pass** for every 4th packet (see "The yielding run").
+- [ ] 7c. **Next, waiting for the user.** Ask about both defaults. Docs, then merge.
 - [x] 8. Idea 2: profile the current build. **Stop**: per-packet system calls are about a quarter of the CPU,
       not most of it (see "Where uTP's CPU goes").
 - [ ] 9. Not started, since step 8 said stop. Idea 2: choose the crate, receive batches, send batches: one step each.
@@ -390,6 +391,35 @@ the unsteady rate next to a TCP download can.
 **Not covered:** a link with a long queue (over 100 ms), where uTP gives way by delay. There the queuing limit
 should prevent the move, which so far only the decision's unit tests and the simulator show.
 
+## The yielding run
+
+2026-12-27, 5:30–6:00 AM PST, engine as of `574aecdd`. 16 runs, none failed, none tainted. Records:
+`bench/results/2026-12-27-yielding/`. They are not part of the published results. Two runs per cell, one seeder, one
+link: enough to apply the limits, not to give exact shares.
+
+| Question | Result | Verdict |
+| --- | --- | --- |
+| Y1: does the client stay on uTP next to another download? | 4 of 4 moved, at 32–35 s | **stop** |
+| Y2: what does the other download keep after a move? | 73% of its rate, 0.95x ours | trade-off |
+| Every 4th packet, switch off | 99% (Y1) and 100% (Y2) of its rate | pass |
+
+- **Y1.** The other download levels off at about 76 MB/s, and our uTP download then holds a steady 43–44 MB/s next
+  to it. The decision takes that for a link with room to spare, and moves. So "steady" doesn't mean "alone", and
+  neither sign in use (queuing and steadiness) prevented the move on this link.
+- The 97% that the other download kept in Y1 flatters the move: it includes about 5 s in which we downloaded nothing
+  while moving, and the other download took the whole link. In seconds 45–62, after every move, it had a median of
+  71 MB/s, against 79 MB/s with the switch off: about 10% less.
+- **Y2.** After a move the two share the link about in half (58 and 61 MB/s in 3 of 4 runs), as expected. With uTP the
+  other download had about 80 MB/s, and we had 37–40. In the fourth run it got 51 against our 69, or 0.74x. The
+  limit is on the median, so it isn't a stop, but one run was under it.
+- **Every 4th packet** left the other download's rate unchanged in both scenarios. With step 12 (20–27% less CPU,
+  neither seeder slower), it has now passed everything set for it. The link with a long queue isn't covered.
+- One run with the switch off took 130.8 s instead of about 109 s, at 31 MB/s, like the slow warmup in step 12. The
+  cause is still not known.
+
+**What another try would need:** a sign that somebody else is using the link. That is a new idea, not a different
+threshold, and nothing here shows that one works. It isn't started, and needs the user's yes.
+
 ## Findings
 
 From reading code on 2026-12-23. None of it has been tested against a running client.
@@ -449,10 +479,10 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
 
 ## Open questions
 
-1. Moving to TCP: on by default, or a setting? Recommendation: off until step 7, then on if yielding holds up.
-   The user decides.
-2. Acknowledge every 4th packet by default? Recommendation: yes, once the yielding test of step 7 has also passed
-   with it. The user decides.
+1. Moving to TCP: on by default, or a setting? Recommendation: **off by default**, kept as an option for people who
+   have the link to themselves. Step 7b was a stop: it moves even while another download is using the link. The user
+   decides.
+2. Acknowledge every 4th packet by default? Recommendation: **yes**. It passed step 12 and step 7b. The user decides.
 
 ## Things not to do
 
@@ -460,4 +490,4 @@ From reading code on 2026-12-23. None of it has been tested against a running cl
   Describe machines by role.
 - Don't open a second handshaken connection to compare speeds.
 - Don't switch uploads.
-- Don't merge with the switch on by default before step 7.
+- Don't merge with the switch on by default: step 7b was a stop.
