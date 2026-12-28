@@ -6,6 +6,10 @@
 //! wait somewhere, or when more get lost because it sends more: then the line is full, and there
 //! are others on it.
 //!
+//! What arrives says nothing about the line when less was sent than allowed. A system that is busy,
+//! or has coarse timers, wakes the sender late, and the library doesn't let it catch up. Such a
+//! round doesn't count, and the library is told a higher speed until the right one comes out.
+//!
 //! [`Pace`] knows no QUIC, so it can be tried on a made-up line. [`Paced`] is the same for `noq`.
 
 use std::any::Any;
@@ -29,6 +33,10 @@ const CRUISE: u32 = 5;
 const MORE_LOST: f64 = 0.05;
 /// At most this share of loss is made up for by sending more.
 const MOST_LOSS: f64 = 0.25;
+/// Less than this share of what is allowed was sent: the sender was held up.
+const HELD_UP: f64 = 0.9;
+/// The library is told at most this many times the speed.
+const MOST_HURRY: f64 = 16.0;
 /// What is sent before anything is known.
 const FIRST: u64 = 32 * 1200;
 
@@ -53,7 +61,7 @@ struct Round {
     rate: f64,
     /// The share that was lost.
     loss: f64,
-    /// There was too little to send, so the speed says nothing.
+    /// There was too little to send, or the sender was held up, so the speed says nothing.
     idle: bool,
 }
 
@@ -65,6 +73,13 @@ pub struct Pace {
     arrived: u64,
     lost: u64,
     idle: bool,
+    sent: u64,
+    /// As much was on its way as may be.
+    full: bool,
+    /// The sender was held up in the last round. What arrives was sent a round ago.
+    held_up: bool,
+    /// How many times the speed the library has to be told, so that it comes out.
+    hurry: f64,
     /// What arrived in the last rounds.
     rates: VecDeque<f64>,
     /// The share that got lost in the last rounds.
@@ -87,6 +102,10 @@ impl Pace {
             arrived: 0,
             lost: 0,
             idle: false,
+            sent: 0,
+            full: false,
+            held_up: false,
+            hurry: 1.0,
             rates: VecDeque::new(),
             losses: VecDeque::new(),
             rtt: Duration::from_millis(100),
@@ -139,6 +158,20 @@ impl Pace {
         (line * self.gain() / (1.0 - self.loss().min(MOST_LOSS))).max(least / 8.0)
     }
 
+    /// Bytes a second to tell the library.
+    pub fn to_send(&self) -> f64 {
+        self.rate() * self.hurry
+    }
+
+    pub fn sent(&mut self, bytes: u64) {
+        self.sent += bytes;
+    }
+
+    /// There was more to send, but too much is on its way.
+    pub fn window_full(&mut self) {
+        self.full = true;
+    }
+
     /// The most bytes that may be on their way.
     #[expect(
         clippy::cast_possible_truncation,
@@ -176,12 +209,22 @@ impl Pace {
     #[expect(clippy::cast_precision_loss, reason = "a speed needn't be exact")]
     fn round(&mut self, took: Duration) {
         let all = self.arrived + self.lost;
+        let loss = self.lost as f64 / all.max(1) as f64;
+        // All of what is allowed is 1.
+        let sent = self.sent as f64 / (self.rate() * took.as_secs_f64());
+        let free = !self.idle && !self.full;
+        if free && (sent < HELD_UP || self.hurry > 1.0) {
+            self.hurry = (self.hurry / sent.clamp(0.5, 2.0)).clamp(1.0, MOST_HURRY);
+        }
+        let held_up = free && sent < HELD_UP && !self.waits() && loss - self.loss() <= MORE_LOST;
         let round = Round {
             rate: self.arrived as f64 / took.as_secs_f64(),
-            loss: self.lost as f64 / all.max(1) as f64,
-            idle: self.idle,
+            loss,
+            idle: self.idle || held_up || self.held_up,
         };
-        (self.arrived, self.lost, self.idle) = (0, 0, false);
+        self.held_up = held_up;
+        (self.arrived, self.lost, self.sent) = (0, 0, 0);
+        (self.idle, self.full) = (false, false);
         if !round.idle || round.rate > self.line() {
             self.rates.push_back(round.rate);
             if self.rates.len() > ROUNDS {
@@ -269,6 +312,14 @@ impl ControllerFactory for PacedConfig {
 }
 
 impl Controller for Paced {
+    fn on_sent(&mut self, _: Instant, bytes: u64, _: u64) {
+        self.pace.sent(bytes);
+    }
+
+    fn on_cwnd_limited(&mut self) {
+        self.pace.window_full();
+    }
+
     fn on_ack(
         &mut self,
         now: Instant,
@@ -299,7 +350,7 @@ impl Controller for Paced {
         reason = "it is a positive number far below the limit"
     )]
     fn metrics(&self) -> ControllerMetrics {
-        let rate = self.pace.rate() as u64;
+        let rate = self.pace.to_send() as u64;
         let mut m = ControllerMetrics::default();
         m.congestion_window = self.window();
         m.pacing_rate = Some(rate);
@@ -333,7 +384,7 @@ mod tests {
 
     /// A made-up line: this fast, this long, with room for packets to wait, and some that get
     /// lost.
-    #[derive(Clone, Copy)]
+    #[derive(Debug, Clone, Copy)]
     struct Line {
         /// Bytes a second.
         speed: f64,
@@ -342,6 +393,8 @@ mod tests {
         /// How long packets may wait.
         room: Duration,
         loss: f64,
+        /// The sender is woken this often, and not always on time.
+        wakes: Duration,
     }
 
     const LINE: Line = Line {
@@ -349,6 +402,7 @@ mod tests {
         rtt: Duration::from_millis(165),
         room: Duration::from_millis(80),
         loss: 0.0,
+        wakes: Duration::from_millis(1),
     };
 
     #[derive(Debug, Default)]
@@ -380,6 +434,7 @@ mod tests {
         let mut now = Instant::now();
         let mut pace = Pace::new(now);
         let (mut free, mut tokens, mut flying) = (now, 0.0, 0);
+        let (mut wakes, mut woke) = (now, now);
         // When it is known what became of a packet: it took this long, or got lost.
         let mut news: VecDeque<(Instant, Option<Duration>)> = VecDeque::new();
         let mut srtt = None::<Duration>;
@@ -402,11 +457,19 @@ mod tests {
                         pace.lost(PACKET);
                     }
                 }
-                let most = pace.rate() * 0.003 + 2400.0;
-                tokens = (tokens + pace.rate() * step.as_secs_f64()).min(most);
+                if now < wakes {
+                    continue;
+                }
+                wakes = now + line.wakes.mul_f64(0.5 + dice.roll());
+                // As the library does it: 2 ms worth at once, or ten packets if that is more.
+                let most = (pace.to_send() * 0.002).clamp(10.0 * 1200.0, 256.0 * 1200.0);
+                let most = most.min(pace.to_send() * 0.01).max(1200.0);
+                tokens = (tokens + pace.to_send() * (now - woke).as_secs_f64()).min(most);
+                woke = now;
                 while tokens >= PACKET as f64 && flying + PACKET <= pace.window() {
                     tokens -= PACKET as f64;
                     flying += PACKET;
+                    pace.sent(PACKET);
                     free = free.max(now);
                     let wait = free - now;
                     let known = now + wait + line.rtt;
@@ -422,6 +485,9 @@ mod tests {
                     free += Duration::from_secs_f64(PACKET as f64 / line.speed);
                     let lost = dice.roll() < line.loss;
                     news.push_back((known, (!lost).then_some(wait + line.rtt)));
+                }
+                if tokens >= PACKET as f64 {
+                    pace.window_full();
                 }
             }
             let seconds = time.saturating_sub(skip).as_secs_f64().max(0.001);
@@ -467,6 +533,23 @@ mod tests {
         let went = over(Line { room, ..LINE });
         assert!(went.share > 0.75, "{went:?}");
         assert!(went.dropped < 0.06, "{went:?}");
+    }
+
+    #[test]
+    fn being_woken_late_isnt_a_slow_line() {
+        let near = Line {
+            rtt: Duration::from_millis(1),
+            ..LINE
+        };
+        for (line, late) in [(LINE, 4), (LINE, 16), (near, 4), (near, 16)] {
+            let went = over(Line {
+                speed: 10e6,
+                wakes: Duration::from_millis(late),
+                ..line
+            });
+            assert!(went.share > 0.75, "{line:?}, {late}: {went:?}");
+            assert!(went.dropped < 0.04, "{line:?}, {late}: {went:?}");
+        }
     }
 
     #[test]
