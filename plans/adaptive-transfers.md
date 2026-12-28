@@ -26,12 +26,17 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - Downloads from links keep one connection: those servers belong to other people. Where they are until complete is the setting for unfinished files that torrents have (`Settings.unfinished`), not one more.
 - A file that would replace another one in the desktop app always gets a temporary name: the old one stays until the new one is whole.
 - **Library**: the same file is one of the same title, version, size, and ending. Anything else stays, with its version in the title. "Movies by Year" is there if any film has a year. "Recently Added" has 50 entries, and shows a season once when several of its episodes came within a day.
-- **Several ways to one server** (`Routes`, `Ways`): a server entry can have more addresses than its own. Now and then one part comes another way, next to those that come the usual one, and what one connection brings is compared. All connections then take the way that is clearly faster, not both: they share the last stretch home, and the server counts them all.
-  - Another address has to be a quarter faster to be taken. The server's own is taken again once it is about as fast, since a relay costs someone traffic. Measured again after one minute, then less and less often up to ten, or 15 seconds after the usual way got much slower.
+- **Several ways to one server** (`Routes`, `Ways`): a server entry can have more addresses than its own. Now and then all connections go another way for a few seconds, and what they bring together is compared (since 2026-12-27; before, one connection next to the others was, which said little on an uneven line and nothing about UDP). They all take the way that is clearly faster, not both: they share the last stretch home, and the server counts them all.
+  - Another address has to be a quarter faster to be taken. The server's own is taken again once it is about as fast, since a relay costs someone traffic. Measured again after one minute, then less and less often up to ten, or 30 seconds after the usual way got much slower. It has to beat the best of the last three measurements of the usual way.
+  - Each way is compared with as many connections as it did best with, or with 12 while that isn't known. Only at the very start, when nothing is known, all ways are compared right away with the 4 a transfer begins with, and again half a minute later.
   - What was learned belongs to the server, not to the film.
   - When an answer is three seconds late, another way is asked too, and the first answer counts. A way that failed rests for 30 seconds, then longer.
   - Only the server's own address speaks for it. A 404 or 401 from a relay means that the relay doesn't work, not that a film is gone. Otherwise a relay with a wrong setting would delete the copies.
   - Added and removed at an existing entry (`PATCH /media/servers/{id}`): removing the entry would delete its copies. A new address is asked first.
+- **UDP** (`crates/apitorrent-quic`, decided 2026-12-27): QUIC with `noq`, because its pacer takes a rate, and a congestion control of our own (`Pace`). Each piece of 256 KiB has a stream of its own.
+  - The server that has the files turns it on (`Settings.media.udp`, off by default, port 8744). `GET /media/shared/udp` gives the port and the key's hash over HTTPS. The client accepts that key and no other. So a relay only forwards packets, and there is no second certificate to look after.
+  - A request goes through the HTTP router of the server, with the token, so there is one place that says who gets what.
+  - Every address is tried both ways, so with a relay there are four.
 - Unfinished files in the final place have their full length from the start, and are sparse. A player that catches up with the download sees zeros there, and may stop or glitch.
 
 ## Steps
@@ -44,12 +49,13 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] Library: same file once, Recently Added, Movies by Year
 - [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
 - [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
-- [ ] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through
+- [x] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through: built and tested on loopback, 2026-12-27
+- [ ] UDP on the real line: the port open on the seedbox and at the relay, a release at home, then all four ways measured while nothing plays
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
 - [x] In a release: 0.6.4, 2026-12-27
 - [x] On the server at home, with the relay's address added there, 2026-12-27
-- [ ] Fewer changes back and forth between two addresses on an uneven line (see the findings of 2026-12-27)
+- [x] Fewer changes back and forth between two addresses on an uneven line (see the findings of 2026-12-27): 4 changes in 11 minutes on a made-up uneven line, against one about every 20 seconds before. Not seen on the real line yet
 
 ## Findings in use
 
@@ -63,7 +69,11 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 
 - **The relay is no faster while the line is good** (2026-12-26 11:20 PM PST, nobody watching). In Mbit/s with 1, 4, and 12 connections: from the seedbox to home 125 to 133, 443 to 493, 825 to 842; from the seedbox to the relay 130 to 137, 387 to 459, 932. Both have the ocean in between (165 and 172 ms), and the relay is 14 ms from home. About 0.5% was sent again. So the relay can only help when the direct way is bad and the relay's isn't, and that hasn't been measured yet.
 
+- **A transfer could end as finished with parts missing** (found by a test, 2026-12-27; in 0.6.3 and 0.6.4 too): one connection broke off, and all others came to their end during the pause before it was tried again. Fixed in `run`. The media cache looks at what is missing and goes on by itself. The desktop app doesn't: a download there could be shown as finished with zeros in it. So the fix belongs in a release soon.
+
 ## Findings for the UDP route
+
+- Linux gives a UDP socket at most `net.core.rmem_max` (208 KiB by default, 2 ms at 800 Mbit/s). Whether that loses packets at home is still to be measured, before that limit is touched.
 
 - QUIC already does "send the pieces, and hear which ones are missing": every packet has a number, lost ones are sent again in new packets, and streams don't wait for each other. What decides the speed is the congestion control.
 - `quinn-proto` 0.11.19 has a BBR after version 1, marked "Experimental! Use at your own risk", and its pacer goes by the window, not by a rate.
