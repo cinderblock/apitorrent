@@ -74,6 +74,7 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 ## Findings for the UDP route
 
 - Linux gives a UDP socket at most `net.core.rmem_max` (208 KiB by default, 2 ms at 800 Mbit/s). Whether that loses packets at home is still to be measured, before that limit is touched.
+- Windows wakes a waiting program in steps of 15.6 ms, and `noq`'s pacer lets at most 2 ms worth of packets go out at once. So in CI the sender crawled there, and two tests ended with "the UDP connection was lost: connection lost". With 1 ms timers while sending (`timer.rs`), all pass in 13 seconds, three times out of three (2026-12-27).
 
 - QUIC already does "send the pieces, and hear which ones are missing": every packet has a number, lost ones are sent again in new packets, and streams don't wait for each other. What decides the speed is the congestion control.
 - `quinn-proto` 0.11.19 has a BBR after version 1, marked "Experimental! Use at your own risk", and its pacer goes by the window, not by a rate.
