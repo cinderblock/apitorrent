@@ -596,7 +596,9 @@ async fn a_film_comes_the_faster_way() {
 /// TCP is slow here, and UDP is not. When that is gone, everything comes over TCP again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_film_comes_over_udp_when_that_is_faster() {
-    let h = Home::new(40 * MB).await;
+    // It starts over TCP: until the film counts as being played, and until that way is measured and
+    // its last parts have come. That is up to 35 MB, so the film has to be much larger.
+    let h = Home::new(100 * MB).await;
     h.udp(true).await;
     h.line.speed.send_replace(400_000);
     let before = h.line.carried();
@@ -604,7 +606,7 @@ async fn a_film_comes_over_udp_when_that_is_faster() {
     assert!(player.take(h.film.len()).await == h.film);
     until(&h.home.core, |s| s.files == 1).await;
     let over_tcp = h.line.carried() - before;
-    assert!(over_tcp < 20 * MB, "{over_tcp}");
+    assert!(over_tcp < 50 * MB, "{over_tcp}");
     let here = h.seedbox_here().await;
     assert_eq!((here.fastest_url, here.problem), (None, None));
 
@@ -615,7 +617,7 @@ async fn a_film_comes_over_udp_when_that_is_faster() {
     let mut player = Player::start(&h.tv, h.path(), 0).await;
     assert!(player.take(h.film.len()).await == h.film);
     let over_tcp = h.line.carried() - before;
-    assert!(over_tcp >= 40 * MB, "{over_tcp}");
+    assert!(over_tcp >= 100 * MB, "{over_tcp}");
     assert_eq!(h.seedbox_here().await.problem, None);
     h.tv.stop().await;
 }
