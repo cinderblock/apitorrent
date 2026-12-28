@@ -1,0 +1,27 @@
+[package]
+name = "apitorrent-quic"
+description = "Sends large files over UDP (QUIC), for connections that lose packets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-client.workspace = true
+apitorrent-text.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+noq.workspace = true
+noq-proto.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -62,6 +62,13 @@ pub trait Source: Sync {
         &self,
         part: Range<u64>,
     ) -> impl Future<Output = Result<Self::Part, Trouble<Self::End>>> + Send;
+
+    /// Called a few times a second. `steady`: the number of connections is settled, so the speed
+    /// says something about the way. While the answer is yes, the source compares ways, and the
+    /// number should stay as it is.
+    fn compares(&self, _steady: bool) -> bool {
+        false
+    }
 }
 
 /// A part on its way.
@@ -203,7 +210,11 @@ pub async fn run<S: Source, T: Target<S::End>>(
             _ = look.tick() => {
                 let received = shared.received.load(Ordering::Relaxed);
                 let busy = shared.board().busy();
-                lanes.look(now, received, busy);
+                if from.compares(lanes.is_settled() && busy == lanes.count()) {
+                    lanes.wait();
+                } else {
+                    lanes.look(now, received, busy);
+                }
                 speed.look(now, received, busy);
             }
         }

@@ -72,6 +72,16 @@ impl Lanes {
         self.count
     }
 
+    /// No other number is being tried out.
+    pub fn is_settled(&self) -> bool {
+        matches!(self.phase, Phase::Hold { .. })
+    }
+
+    /// The speed says nothing about the number for now.
+    pub fn wait(&mut self) {
+        self.since = None;
+    }
+
     /// Look at how it goes: `received` bytes came so far, and `busy` connections are at work.
     /// Call it a few times a second.
     pub fn look(&mut self, now: Instant, received: u64, busy: usize) {

@@ -1,15 +1,18 @@
-//! Several ways to the same server, such as its own address and a relay near home.
+//! Several ways to the same server, such as its own address and a relay near home, each over TCP
+//! and over UDP.
 //!
-//! What a way brings changes with the hour, so it is measured while a transfer goes on: now and
-//! then one part comes another way, next to those that come the usual one. The speed of one
-//! connection is compared, not of all of them, since both share the last stretch home. The way
-//! that is clearly faster gets all the connections: they would only take room from each other,
-//! and the server counts all of them.
+//! What a way brings changes with the hour, so it is measured while a transfer goes on. Now and
+//! then all connections go another way for a few seconds, and what they bring together is compared
+//! with what came before. One connection next to those that go the usual way would say little:
+//! over UDP one brings all that the line has, and over TCP a twelfth of it. The first part goes
+//! alone, and the others follow once something came of it, so a way that doesn't work costs
+//! nothing.
 //!
-//! The first way is the server's own address. It is used unless another is clearly faster, and
-//! only what comes that way counts as the server's word: a relay that knows nothing of a file
-//! doesn't mean that there is none.
+//! The first way is the server's own address over TCP. It is used unless another is clearly
+//! faster, and only what comes that way counts as the server's word: a relay that knows nothing
+//! of a file doesn't mean that there is none.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -22,22 +25,23 @@ use tokio::time::Instant;
 
 use crate::{Part, Source, Trouble};
 
-/// A connection needs this long to get up to speed,
+/// Connections need this long to get up to speed.
 const SETTLE: Duration = Duration::from_millis(1500);
-/// unless it brought another part until this long ago.
-const WARM: Duration = Duration::from_secs(1);
-/// How long a speed is measured at a time,
-const SAMPLE: Duration = Duration::from_secs(1);
-/// and at least, at the end of a part.
-const SHORT_SAMPLE: Duration = Duration::from_millis(50);
-/// A way is judged after it was measured for this long.
-const JUDGE: Duration = Duration::from_secs(2);
-/// How long until another way is measured again: twice as long each time it isn't faster,
+/// How long the speed is measured at a time.
+const MEASURE: Duration = Duration::from_secs(4);
+/// On an uneven line one of two equal ways often looks faster. So another has to beat the best
+/// of this many times that the usual one was measured.
+const COMPARED: usize = 3;
+/// Parts that go the usual way have this long to end when another is tried.
+const MOVE: Duration = Duration::from_secs(8);
+/// How long until another way is tried again: twice as long each time it isn't faster,
 const AGAIN: Duration = Duration::from_mins(1);
 /// up to this,
 const LONGEST_AGAIN: Duration = Duration::from_mins(10);
 /// and only this long when the usual way got much slower.
-const SOONEST_AGAIN: Duration = Duration::from_secs(15);
+const SOONEST_AGAIN: Duration = Duration::from_secs(30);
+/// What the number of connections is said to be is good for this long.
+const SAID: Duration = Duration::from_secs(1);
 /// A way that failed is left alone for this long: twice as long each time,
 const REST: Duration = Duration::from_secs(30);
 /// up to this.
@@ -62,19 +66,15 @@ pub enum No<E> {
 
 #[derive(Debug)]
 struct Way {
-    /// Bytes a second of one connection.
-    speed: Option<f64>,
-    /// How long it was measured since it was last judged.
-    measured: Duration,
-    /// When it was last judged.
-    judged: Option<Instant>,
-    /// When it is measured next, if it isn't the usual one.
+    /// When it was last tried.
+    tried: Option<Instant>,
+    /// When it is tried next, if it isn't the usual one.
     next: Option<Instant>,
     again: Duration,
     /// How many parts come this way.
     open: usize,
-    /// When parts came whole, and left their connections to others.
-    left: Vec<Instant>,
+    /// All that came this way.
+    came: u64,
     rests_until: Option<Instant>,
     rest: Duration,
 }
@@ -82,13 +82,11 @@ struct Way {
 impl Way {
     fn new() -> Self {
         Self {
-            speed: None,
-            measured: Duration::ZERO,
-            judged: None,
+            tried: None,
             next: None,
             again: AGAIN,
             open: 0,
-            left: Vec::new(),
+            came: 0,
             rests_until: None,
             rest: REST,
         }
@@ -98,17 +96,39 @@ impl Way {
         self.rests_until.is_some_and(|t| t > now)
     }
 
-    /// Whether the next part takes over a connection that is up to speed. That is likely, not
-    /// sure: which one it gets isn't known here.
-    fn takes_warm(&mut self, now: Instant) -> bool {
-        self.left
-            .retain(|t| now.saturating_duration_since(*t) < WARM);
-        self.left.pop().is_some()
-    }
-
     fn is_due(&self, now: Instant) -> bool {
         self.next.is_none_or(|t| t <= now)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Stage {
+    /// One part is asked for. This much had come that way before.
+    First {
+        came: u64,
+    },
+    /// All new parts go that way, and the others end.
+    Move {
+        since: Instant,
+    },
+    Settle {
+        since: Instant,
+    },
+    /// This much had come then, over this many connections.
+    Measure {
+        since: Instant,
+        came: u64,
+        open: usize,
+    },
+}
+
+/// Another way is tried.
+#[derive(Debug, Clone, Copy)]
+struct Trial {
+    way: usize,
+    stage: Stage,
+    /// What the usual way brought before.
+    before: f64,
 }
 
 #[derive(Debug)]
@@ -116,8 +136,18 @@ struct State {
     all: Vec<Way>,
     /// The usual one.
     best: usize,
+    /// What all connections brought together the usual way, in bytes a second: the last times it
+    /// was measured, the latest first.
+    speeds: VecDeque<f64>,
+    /// Since when that is measured, and how much had come then.
+    since: Option<(Instant, u64)>,
+    /// When the number of connections was last said to be settled.
+    steady: Option<Instant>,
     /// What the usual one brought when it was last compared.
     then: Option<f64>,
+    trial: Option<Trial>,
+    #[cfg(test)]
+    changes: usize,
 }
 
 /// The ways to one server, and what is known about them. Keep it for as long as the server is
@@ -131,7 +161,13 @@ impl Ways {
         Self(Mutex::new(State {
             all: (0..count.max(1)).map(|_| Way::new()).collect(),
             best: 0,
+            speeds: VecDeque::new(),
+            since: None,
+            steady: None,
             then: None,
+            trial: None,
+            #[cfg(test)]
+            changes: 0,
         }))
     }
 
@@ -147,7 +183,12 @@ impl Ways {
     /// The way transfers take; `None` while its speed isn't known.
     pub fn fastest(&self) -> Option<usize> {
         let s = self.state();
-        s.all[s.best].speed.map(|_| s.best)
+        (!s.speeds.is_empty()).then_some(s.best)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn changes(&self) -> usize {
+        self.state().changes
     }
 
     /// Ask for something, `first` that way, and then the others: when that one doesn't work,
@@ -214,10 +255,24 @@ impl Ways {
 impl State {
     fn usual(&mut self, now: Instant) -> usize {
         let best = &self.all[self.best];
-        if best.speed.is_none() || best.rests(now) {
-            self.best = self.all.iter().position(|w| !w.rests(now)).unwrap_or(0);
+        if best.rests(now) || (self.speeds.is_empty() && self.best != 0) {
+            let works = self.all.iter().position(|w| !w.rests(now)).unwrap_or(0);
+            self.take(works);
         }
         self.best
+    }
+
+    fn take(&mut self, way: usize) {
+        if way != self.best {
+            self.best = way;
+            self.speeds.clear();
+            self.since = None;
+            self.then = None;
+            #[cfg(test)]
+            {
+                self.changes += 1;
+            }
+        }
     }
 
     /// All of them, `first` first, and those that rest last.
@@ -230,16 +285,16 @@ impl State {
     /// Which way the next part comes.
     fn for_a_part(&mut self, now: Instant) -> usize {
         let usual = self.usual(now);
-        // Another one is measured only next to some that come the usual way: there is nothing
-        // to compare it with otherwise, and someone may wait for this part.
-        if self.all[usual].open < 2 {
-            return usual;
+        match self.trial {
+            // The first goes alone: someone may wait for the others.
+            Some(Trial {
+                way,
+                stage: Stage::First { .. },
+                ..
+            }) if self.all[way].open > 0 => usual,
+            Some(trial) => trial.way,
+            None => usual,
         }
-        let due = |n: &usize| {
-            let w = &self.all[*n];
-            *n != usual && w.open == 0 && !w.rests(now) && w.is_due(now)
-        };
-        (0..self.all.len()).find(due).unwrap_or(usual)
     }
 
     fn works(&mut self, way: usize) {
@@ -258,77 +313,129 @@ impl State {
         w.rests_until = Some(now + w.rest);
         w.next = None;
         w.rest = (w.rest * 2).min(LONGEST_REST);
-        w.speed = None;
-        w.measured = Duration::ZERO;
-        if way == self.best {
-            self.then = None;
-            self.usual(now);
-        }
+        self.trial = self.trial.filter(|t| t.way != way);
+        self.since = None;
+        self.usual(now);
     }
 
-    /// One connection brought `bytes` in this time.
-    fn sample(&mut self, way: usize, bytes: u64, took: Duration, now: Instant) {
-        #[expect(clippy::cast_precision_loss, reason = "a speed needn't be exact")]
-        let speed = bytes as f64 / took.as_secs_f64();
-        let is_usual = way == self.best;
-        let w = &mut self.all[way];
-        if w.rests(now) {
-            return;
+    fn came(&self) -> u64 {
+        self.all.iter().map(|w| w.came).sum()
+    }
+
+    fn open(&self) -> usize {
+        self.all.iter().map(|w| w.open).sum()
+    }
+
+    /// See how it goes, and whether it is time to try another way. `steady`: the number of
+    /// connections is settled. Whether it should stay as it is, because ways are compared.
+    fn look(&mut self, now: Instant, steady: bool) -> bool {
+        if self.all.len() < 2 {
+            return false;
         }
-        // What another way brought the last time says little about now.
-        let old = w.speed.filter(|_| is_usual || !w.measured.is_zero());
-        // A second counts as much as all before it.
-        let old_counts = 0.5_f64.powf(took.as_secs_f64());
-        w.speed = Some(old.map_or(speed, |old| old * old_counts + speed * (1.0 - old_counts)));
-        if is_usual {
-            self.look_at_others_sooner(now);
-        } else if w.is_due(now) {
-            w.measured += took;
-            if w.measured >= JUDGE {
-                self.judge(way, now);
+        if steady {
+            self.steady = Some(now);
+        }
+        if let Some(trial) = self.trial {
+            self.trial = self.go_on(trial, now);
+            return self.trial.is_some();
+        }
+        // Several files may come at once, and not all have found their number of connections.
+        let steady = self.steady.is_some_and(|t| now - t < SAID);
+        if !steady || self.open() < 2 {
+            self.since = None;
+            return false;
+        }
+        let came = self.came();
+        let Some((since, before)) = self.since else {
+            self.since = Some((now, came));
+            return false;
+        };
+        if now - since < MEASURE {
+            return false;
+        }
+        let speed = speed(came - before, now - since);
+        self.speeds.push_front(speed);
+        self.speeds.truncate(COMPARED);
+        self.since = Some((now, came));
+        self.look_at_others_sooner(speed);
+        let usual = self.usual(now);
+        let due = |n: &usize| {
+            let w = &self.all[*n];
+            *n != usual && !w.rests(now) && w.is_due(now)
+        };
+        if let Some(way) = (0..self.all.len()).find(due) {
+            let came = self.all[way].came;
+            self.all[way].tried = Some(now);
+            self.trial = Some(Trial {
+                way,
+                stage: Stage::First { came },
+                before: self.speeds.iter().copied().fold(0.0, f64::max),
+            });
+        }
+        self.trial.is_some()
+    }
+
+    /// The next stage of a trial; `None` at its end.
+    fn go_on(&mut self, trial: Trial, now: Instant) -> Option<Trial> {
+        let Trial { way, stage, before } = trial;
+        if self.open() == 0 {
+            // There is nothing left to fetch. The next file tells.
+            self.since = None;
+            return None;
+        }
+        let others = self.open() - self.all[way].open;
+        let stage = match stage {
+            Stage::First { came } if self.all[way].came > came => Stage::Move { since: now },
+            Stage::Move { since } if others == 0 || now - since >= MOVE => {
+                Stage::Settle { since: now }
             }
-        }
+            Stage::Settle { since } if now - since >= SETTLE => Stage::Measure {
+                since: now,
+                came: self.came(),
+                open: self.open(),
+            },
+            Stage::Measure { since, came, open } if now - since >= MEASURE => {
+                // With too little left to fetch, the speed says nothing.
+                if self.open() * 2 > open {
+                    self.judge(way, speed(self.came() - came, now - since), before, now);
+                }
+                self.since = None;
+                return None;
+            }
+            same => same,
+        };
+        Some(Trial { stage, ..trial })
     }
 
     /// The usual way may have become much slower: then it is time for another.
-    fn look_at_others_sooner(&mut self, now: Instant) {
-        let speed = self.all[self.best].speed;
-        let (Some(speed), Some(then)) = (speed, self.then) else {
-            return;
-        };
+    fn look_at_others_sooner(&mut self, speed: f64) {
+        let then = *self.then.get_or_insert(speed);
         if speed > then * 0.6 {
             return;
         }
         self.then = Some(speed);
         for n in (0..self.all.len()).filter(|n| *n != self.best) {
             let w = &mut self.all[n];
-            let soon = w.judged.map_or(now, |t| t + SOONEST_AGAIN);
-            w.next = w.next.map(|t| t.min(soon));
+            if let (Some(next), Some(tried)) = (&mut w.next, w.tried) {
+                *next = (*next).min(tried + SOONEST_AGAIN);
+            }
         }
     }
 
-    fn judge(&mut self, way: usize, now: Instant) {
+    fn judge(&mut self, way: usize, speed: f64, usual: f64, now: Instant) {
         let old = self.best;
-        let (Some(speed), Some(usual)) = (self.all[way].speed, self.all[old].speed) else {
-            return;
-        };
         let better = speed >= usual * if way < old { ABOUT_AS_FAST } else { FASTER };
-        tracing::debug!(way, speed, old, usual, better, "measured another way");
+        tracing::debug!(way, speed, old, usual, better, "tried another way");
         if better {
             tracing::info!(from = old, to = way, "transfers go another way now");
-            self.best = way;
-            self.all.iter_mut().for_each(|w| w.again = AGAIN);
+            self.take(way);
+            self.speeds.push_front(speed);
         }
         self.then = Some(if better { speed } else { usual });
-        for n in [way, old] {
-            let w = &mut self.all[n];
-            w.measured = Duration::ZERO;
-            w.judged = Some(now);
-            if n != self.best {
-                w.next = Some(now + w.again);
-                w.again = (w.again * 2).min(LONGEST_AGAIN);
-            }
-        }
+        let other = &mut self.all[if better { old } else { way }];
+        other.tried = Some(now);
+        other.next = Some(now + other.again);
+        other.again = (other.again * 2).min(LONGEST_AGAIN);
     }
 
     /// Whether there is another way that isn't known to fail.
@@ -336,6 +443,11 @@ impl State {
         let mut all = self.all.iter().enumerate();
         all.any(|(n, w)| n != way && !w.rests(now))
     }
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a speed needn't be exact")]
+fn speed(bytes: u64, took: Duration) -> f64 {
+    bytes as f64 / took.as_secs_f64()
 }
 
 /// A file that can be had several ways: one [`Source`] for each, in the order of [`Ways`].
@@ -363,19 +475,15 @@ impl<S: Source> Source for Routes<S> {
                 })
             }
         };
-        let asked = Instant::now();
         let (way, part) = self.ways.ask(coming.way, ask).await?;
         if way != coming.way {
             coming = Counted::on(&self.ways, way);
         }
-        let warm = self.ways.state().all[way].takes_warm(asked);
-        Ok(Measured {
-            part,
-            coming,
-            since: Instant::now() + if warm { Duration::ZERO } else { SETTLE },
-            bytes: 0,
-            ended: false,
-        })
+        Ok(Measured { part, coming })
+    }
+
+    fn compares(&self, steady: bool) -> bool {
+        self.ways.state().look(Instant::now(), steady)
     }
 }
 
@@ -408,31 +516,14 @@ impl Drop for Counted {
     }
 }
 
-/// A part whose speed is measured.
+/// A part that is counted.
 #[derive(Debug)]
 pub struct Measured<P> {
     part: P,
     coming: Counted,
-    /// Since when `bytes` came. In the future while the connection gets up to speed.
-    since: Instant,
-    bytes: u64,
-    /// It came whole.
-    ended: bool,
 }
 
 impl<P> Measured<P> {
-    /// Tell what came, if that took at least this long.
-    fn tell(&mut self, least: Duration) {
-        let now = Instant::now();
-        let took = now.saturating_duration_since(self.since);
-        if took >= least {
-            let Counted { ways, way } = &self.coming;
-            ways.state().sample(*way, self.bytes, took, now);
-            self.since = now;
-            self.bytes = 0;
-        }
-    }
-
     /// Nothing comes. Whether another way may do better.
     fn give_up(&self) -> bool {
         let (Counted { ways, way }, now) = (&self.coming, Instant::now());
@@ -456,26 +547,10 @@ impl<P: Part> Part for Measured<P> {
             None if self.give_up() => return Err(text!("nothing came for a while")),
             None => self.part.next().await,
         };
-        match &next {
-            Ok(Some(bytes)) => {
-                if Instant::now() >= self.since {
-                    self.bytes += bytes.len() as u64;
-                }
-                self.tell(SAMPLE);
-            }
-            Ok(None) => self.ended = true,
-            Err(_) => {}
+        if let Ok(Some(bytes)) = &next {
+            let Counted { ways, way } = &self.coming;
+            ways.state().all[*way].came += bytes.len() as u64;
         }
         next
-    }
-}
-
-impl<P> Drop for Measured<P> {
-    fn drop(&mut self) {
-        self.tell(SHORT_SAMPLE);
-        if self.ended {
-            let Counted { ways, way } = &self.coming;
-            ways.state().all[*way].left.push(Instant::now());
-        }
     }
 }

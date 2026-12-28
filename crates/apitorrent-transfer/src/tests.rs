@@ -28,6 +28,8 @@ fn is_right(at: u64, bytes: &[u8]) -> bool {
 struct Way {
     /// Bytes a second of one connection.
     each: Box<dyn Fn(usize) -> u64 + Send + Sync>,
+    /// All connections share what one brings, as over UDP.
+    shared: bool,
     /// The server allows this many.
     most: usize,
     open: Arc<AtomicUsize>,
@@ -46,6 +48,7 @@ impl Way {
     fn new(each: impl Fn(usize) -> u64 + Send + Sync + 'static) -> Self {
         Self {
             each: Box::new(each),
+            shared: false,
             most: 100,
             open: Arc::default(),
             peak: AtomicUsize::new(0),
@@ -69,6 +72,7 @@ impl Way {
 struct Coming {
     left: Range<u64>,
     each: u64,
+    shared: bool,
     open: Arc<AtomicUsize>,
     carried: Arc<AtomicU64>,
     gone: Arc<AtomicBool>,
@@ -106,6 +110,7 @@ impl Source for Way {
         Ok(Coming {
             left: part,
             each: (self.each)(n),
+            shared: self.shared,
             open: self.open.clone(),
             carried: self.carried.clone(),
             gone: self.gone.clone(),
@@ -120,7 +125,13 @@ impl Part for Coming {
             return Ok(None);
         }
         let n = PIECE.min(self.left.end - self.left.start);
-        tokio::time::sleep(Duration::from_micros(n * 1_000_000 / self.each)).await;
+        let sharing = if self.shared {
+            self.open.load(Ordering::Relaxed) as u64
+        } else {
+            1
+        };
+        let takes = Duration::from_micros(n * 1_000_000 * sharing / self.each);
+        tokio::time::sleep(takes).await;
         if self.mute.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
@@ -381,7 +392,7 @@ async fn through_the_relay(ways: &Routes<Way>, size: u64) -> u64 {
 #[tokio::test(start_paused = true)]
 async fn the_faster_way_is_found() {
     let ways = two(Way::new(|_| MIB), Way::new(|_| 3 * MIB));
-    let part = through_the_relay(&ways, 600 * MIB).await;
+    let part = through_the_relay(&ways, 1200 * MIB).await;
     assert!(part > 80, "{part}%");
     assert_eq!(ways.ways.fastest(), Some(1));
     // The next film begins with what is known.
@@ -393,8 +404,40 @@ async fn the_faster_way_is_found() {
 async fn a_relay_that_is_no_faster_is_hardly_used() {
     let ways = two(Way::new(|_| MIB), Way::new(|_| MIB + MIB / 10));
     let part = through_the_relay(&ways, 3000 * MIB).await;
-    assert!(part < 8, "{part}%");
+    assert!(part < 20, "{part}%");
     assert_eq!(ways.ways.fastest(), Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_counts_is_what_all_bring_together() {
+    // Over UDP one connection brings as much as many. It is faster than one over TCP both times.
+    let udp = |all: u64| Way {
+        shared: true,
+        ..Way::new(move |_| all * MIB)
+    };
+    let ways = two(Way::new(|_| MIB), udp(30));
+    let part = through_the_relay(&ways, 2000 * MIB).await;
+    assert!(part > 80, "{part}%");
+    let ways = two(Way::new(|_| MIB), udp(6));
+    let part = through_the_relay(&ways, 2000 * MIB).await;
+    assert!(part < 20, "{part}%");
+    assert_eq!(ways.ways.fastest(), Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_uneven_line_doesnt_send_it_back_and_forth() {
+    // Both share the last stretch home, and what that brings changes every few seconds.
+    let start = Instant::now();
+    let line = move |_| {
+        let now = start.elapsed().as_secs() / 5;
+        let tenths = [9, 5, 2, 7, 10, 3, 4, 8, 2, 6, 10][usize::try_from(now % 11).unwrap()];
+        MIB * tenths / 5
+    };
+    let ways = two(Way::new(line), Way::new(line));
+    through_the_relay(&ways, 6000 * MIB).await;
+    let (changes, took) = (ways.ways.changes(), start.elapsed());
+    println!("{changes} changes in {took:?}");
+    assert!(changes <= 6, "{changes} in {took:?}");
 }
 
 #[tokio::test(start_paused = true)]
