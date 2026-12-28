@@ -1,7 +1,7 @@
 # The desktop app. scripts/homebrew.ts sets the version and the hash.
 cask "apitorrent" do
-  version "0.6.4"
-  sha256 "e33530cb2ab7edb19e061a520f3e38a9f3325dd8e5678197262f451083378771"
+  version "0.6.5"
+  sha256 "e9af4f0ac683790f1f7a6fe5b7f5b611fee560f2b624897d0332e7f19eabf113"
 
   url "https://github.com/cinderblock/apitorrent/releases/download/v#{version}/apitorrent_#{version}_aarch64.dmg"
   name "apitorrent"
