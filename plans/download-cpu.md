@@ -30,6 +30,11 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 4. [x] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`), and answers each connection after four datagrams at most. TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. TCP waits only after 50 ms of steady speed, or it slows a lossy link down. Both work (see Findings).
 5. [x] Before and after with S2, S1, S4 (seeding), and the lossy link (S7). The acknowledgement change is not part of these numbers.
 6. [x] Four-seeder speed: why a download takes so long to reach full speed. Measured 2026-12-27, 7:00–7:28 AM PST. The cause is the far senders' uTP window (see Findings), not how we ask for data, so there is nothing to fix in our requests.
+7. [ ] Rerun apitorrent's side of the published client comparison (29 cells, about 7 h), so that it includes the CPU and memory work. The other clients keep their published runs. Quiet slot on the build host: 2026-12-29, 12:30–8:00 AM PST (08:30–16:00Z).
+   - Don't start after 1:00 AM, with a reboot scheduled, or while the build host is busy. Last push to master before it: 11:15 PM PST on 2026-12-28.
+   - It needs the user's yes for that night's CPU pinning and for mounting the benchmark disk. Asked 2026-12-27, not answered yet. Without it, don't start: unpinned runs can't be compared with the published ones.
+   - Two system timers fall in the slot, at about 4:35 and 6:12 AM. Leave them on, and repeat the cells that ran then if they look disturbed.
+   - The harness belongs to the benchmark work (client-benchmarks.md). Agree with it who starts the run.
 
 ## Findings
 
