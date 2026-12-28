@@ -3338,6 +3338,10 @@ msgstr "não há perfil com o id {id}"
 msgid "no referral for {target}"
 msgstr "nenhuma referência para {target}"
 
+#: crates/apitorrent-quic/src/client.rs
+msgid "no response on UDP port {port}"
+msgstr "sem resposta na porta UDP {port}"
+
 #: crates/apitorrent-auth/src/lib.rs
 msgid "no second factor is pending"
 msgstr "nenhum segundo fator está pendente"
@@ -3647,10 +3651,6 @@ msgstr "as notas devem ter no máximo {most} caracteres, sem caracteres de contr
 #: crates/apitorrent-import/src/line.rs
 msgid "nothing answers"
 msgstr "nada responde"
-
-#: crates/apitorrent-quic/src/client.rs
-msgid "nothing answers at UDP port {port}"
-msgstr ""
 
 #: crates/apitorrent-import/src/remote.rs
 msgid "nothing answers at {address}"
@@ -4344,11 +4344,7 @@ msgstr "enviar e-mail criptografado pelo servidor de e-mail que você informar n
 
 #: crates/apitorrent-core/src/media/mod.rs
 msgid "sending over UDP needs a port"
-msgstr ""
-
-#: crates/apitorrent-server/src/udp.rs
-msgid "sending over UDP needs sign-in to be on"
-msgstr ""
+msgstr "o envio por UDP precisa de uma porta"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "serve {method} {path} under its API path"
@@ -4444,6 +4440,10 @@ msgstr "Entra sem navegador, com um token que você digita ou envia por um pipe:
 #: crates/apitorrent-cli/src/args.rs
 msgid "Sign out of a server, and forget it."
 msgstr "Sai de um servidor e o esquece."
+
+#: crates/apitorrent-server/src/udp.rs
+msgid "sign-in is turned off"
+msgstr "o login está desativado"
 
 #: crates/apitorrent-core/src/backup/parts.rs
 msgid "sign-ins"
@@ -4908,10 +4908,6 @@ msgstr "a conexão terminou antes do arquivo"
 #: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "a conexão de onde ele veio foi removida do aplicativo"
-
-#: crates/apitorrent-quic/src/client.rs
-msgid "the connection over UDP broke off"
-msgstr ""
 
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "the connection to Deluge broke"
@@ -5833,10 +5829,6 @@ msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
 msgstr "o servidor não oferece STARTTLS, e e-mails nunca são enviados sem criptografia"
 
 #: crates/apitorrent-core/src/media/servers.rs
-msgid "the server doesn't send over UDP"
-msgstr ""
-
-#: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
 msgstr "o servidor não compartilha mídia: talvez precise de uma atualização"
 
@@ -5904,7 +5896,7 @@ msgstr "o servidor usa HTTP sem criptografia, por isso só esta máquina pode ac
 
 #: crates/apitorrent-quic/src/client.rs
 msgid "the server's address can't be looked up"
-msgstr ""
+msgstr "não é possível resolver o endereço do servidor"
 
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's address, such as `https://torrents.example.com`, or the name of a server you signed in to before."
@@ -6149,6 +6141,10 @@ msgstr "não foi possível ler os totais da desduplicação"
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "the TXT record {name} didn't appear within {seconds} s: {why}"
 msgstr "o registro TXT {name} não apareceu em {seconds} s: {why}"
+
+#: crates/apitorrent-quic/src/client.rs
+msgid "the UDP connection was lost"
+msgstr "a conexão UDP foi perdida"
 
 #: crates/apitorrent-update/src/lib.rs
 msgid "the update's signature is not valid"
@@ -6581,7 +6577,7 @@ msgstr "este servidor não oferece pareamento de dispositivos (talvez seja mais 
 
 #: crates/apitorrent-server/src/media_routes.rs
 msgid "this server doesn't send over UDP"
-msgstr ""
+msgstr "este servidor não envia por UDP"
 
 #: crates/apitorrent-plugin-api/src/app.rs
 msgid "this server doesn't take blocklists"
@@ -6846,9 +6842,13 @@ msgstr "dois grupos se chamam “{name}”"
 msgid "two of the torrents have a file named {path}: leave one of them out"
 msgstr "dois dos torrents têm um arquivo chamado {path}: deixe um deles de fora"
 
+#: crates/apitorrent-core/src/media/servers.rs
+msgid "UDP isn't available on the server"
+msgstr "o UDP não está disponível no servidor"
+
 #: crates/apitorrent-quic/src/server.rs
 msgid "UDP port {port} can't be used"
-msgstr ""
+msgstr "não é possível usar a porta UDP {port}"
 
 #: crates/apitorrent-tracker/src/error.rs
 msgid "UDP trackers can't be reached through an HTTP or SOCKS4 proxy"

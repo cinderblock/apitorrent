@@ -93,12 +93,12 @@ impl Line {
 }
 
 fn lost(why: impl std::fmt::Display) -> Text {
-    text!("the connection over UDP broke off"; why.to_string())
+    text!("the UDP connection was lost"; why.to_string())
 }
 
 /// Connect to the first address of `host` that answers.
 async fn connect(host: &str, port: u16, key: SpkiHash) -> Result<Live, Text> {
-    let unreachable = || text!("nothing answers at UDP port {port}", port);
+    let unreachable = || text!("no response on UDP port {port}", port);
     let found = tokio::net::lookup_host((host, port)).await;
     let found: Vec<_> = found
         .map_err(|e| text!("the server's address can't be looked up"; e))?

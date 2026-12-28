@@ -15,13 +15,14 @@ import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaStatus } from "../api/generated/MediaStatus";
+import type { MediaUdpStatus } from "../api/generated/MediaUdpStatus";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
 import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
 import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { GIB, TV_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
+import { GIB, TV_PORT, UDP_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
 import { MediaCoversView } from "./MediaCovers";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
@@ -60,6 +61,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         spaces={spaces}
         interfaces={overview?.interfaces ?? null}
         status={status?.tvs ?? null}
+        udp={status?.udp ?? null}
         found={status?.folders ?? []}
         others={(status?.servers.length ?? 0) > 0}
         error={error}
@@ -107,6 +109,7 @@ export function MediaView({
   spaces,
   interfaces,
   status,
+  udp,
   found,
   others,
   error,
@@ -118,6 +121,7 @@ export function MediaView({
   /** The server's interfaces; null while they aren't known. */
   interfaces: readonly NetworkInterface[] | null;
   status: TvStatus | null;
+  udp: MediaUdpStatus | null;
   /** What is in the shared folders. */
   found: readonly MediaFolderStatus[];
   /** There are other servers whose media TVs see here. */
@@ -127,7 +131,7 @@ export function MediaView({
 }) {
   const { shared, folders, tvs } = value;
   const setTvs = (patch: Partial<TvSettings>) => onChange({ ...value, tvs: { ...tvs, ...patch } });
-  const lines = status && saved.tvs.enabled ? tvLines(status) : [];
+  const lines = [...(status && saved.tvs.enabled ? tvLines(status) : []), ...(udp && saved.udp.enabled ? udpLines(udp) : [])];
   return (
     <SettingCard
       title={t`Shared media`}
@@ -186,6 +190,26 @@ export function MediaView({
             <Trans>Nothing is shared yet, so TVs see an empty server.</Trans>
           </Note>
         )}
+      </ToggleRow>
+      <ToggleRow
+        label={t`Faster transfers to other servers (UDP)`}
+        description={t`For other apitorrent servers that copy this media for TVs. Over a long-distance or unreliable connection, UDP can be much faster than HTTPS. Each server measures both and uses the faster one. UDP transfers are encrypted and need the same API token.`}
+        checked={value.udp.enabled}
+        onChange={(enabled) => onChange({ ...value, udp: { ...value.udp, enabled } })}
+      >
+        <SettingRow
+          label={t`UDP port`}
+          description={t`Allow this UDP port in the server's firewall, and forward it on your router if there is one. If your other servers use a relay address, forward this port from the relay to this server too.`}
+          htmlFor="s-media-udp-port"
+        >
+          <AmountInput
+            id="s-media-udp-port"
+            value={value.udp.port}
+            max={65535}
+            placeholder={String(UDP_PORT)}
+            onChange={(port) => onChange({ ...value, udp: { ...value.udp, port } })}
+          />
+        </SettingRow>
       </ToggleRow>
       {(lines.length > 0 || error) && (
         <div className="s-row s-state">
@@ -528,7 +552,13 @@ export function MediaServersView({
                     {url === s.fastestUrl && (
                       <>
                         {" · "}
-                        <Trans>currently fastest</Trans>
+                        {s.overUdp ? <Trans>currently fastest, over UDP</Trans> : <Trans>currently fastest</Trans>}
+                      </>
+                    )}
+                    {i === 0 && s.fastestUrl === null && s.overUdp && (
+                      <>
+                        {" · "}
+                        <Trans>currently using UDP</Trans>
                       </>
                     )}
                     {i > 0 && (

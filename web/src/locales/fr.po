@@ -2781,6 +2781,10 @@ msgstr "Tous les paramètres de vitesse"
 msgid "Allow plain HTTP without a proxy"
 msgstr "Autoriser HTTP non chiffré sans proxy"
 
+#: src/settings/MediaCards.tsx
+msgid "Allow this UDP port in the server's firewall, and forward it on your router if there is one. If your other servers use a relay address, forward this port from the relay to this server too."
+msgstr "Autorisez ce port UDP dans le pare-feu du serveur et redirigez-le sur votre routeur s’il y en a un. Si vos autres serveurs utilisent l’adresse d’un relais, redirigez aussi ce port du relais vers ce serveur."
+
 #: src/settings/watchFolders.ts
 msgid "Already added"
 msgstr "Déjà ajouté"
@@ -3579,6 +3583,10 @@ msgstr "Impossible de lire ce disque : {error}"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Can't read this folder: {problem}"
 msgstr "Impossible de lire ce dossier : {problem}"
+
+#: src/settings/media.ts
+msgid "Can't send over UDP: {problem}. apitorrent keeps trying."
+msgstr "Impossible d’envoyer par UDP : {problem}. apitorrent continue d’essayer."
 
 #: src/rules/ruleForm.ts
 msgid "Can't use"
@@ -4693,6 +4701,14 @@ msgstr "Actuel"
 msgid "currently fastest"
 msgstr "la plus rapide actuellement"
 
+#: src/settings/MediaCards.tsx
+msgid "currently fastest, over UDP"
+msgstr "la plus rapide actuellement, par UDP"
+
+#: src/settings/MediaCards.tsx
+msgid "currently using UDP"
+msgstr "utilise UDP actuellement"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "Destination personnalisée"
@@ -5763,6 +5779,10 @@ msgstr "F2"
 msgid "Family"
 msgstr "Famille"
 
+#: src/settings/MediaCards.tsx
+msgid "Faster transfers to other servers (UDP)"
+msgstr "Transferts plus rapides vers d’autres serveurs (UDP)"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
 msgstr "Flux"
@@ -6168,6 +6188,10 @@ msgstr "Pour un seul torrent, les destinations doivent se trouver dans l’une d
 #: src/components/Unpacking.tsx
 msgid "For one torrent, the folder must be inside one of the space's storage roots."
 msgstr "Pour un seul torrent, le dossier doit se trouver dans l’une des racines de stockage de l’espace."
+
+#: src/settings/MediaCards.tsx
+msgid "For other apitorrent servers that copy this media for TVs. Over a long-distance or unreliable connection, UDP can be much faster than HTTPS. Each server measures both and uses the faster one. UDP transfers are encrypted and need the same API token."
+msgstr "Pour les autres serveurs apitorrent qui copient ces médias pour des téléviseurs. Sur une connexion longue distance ou peu fiable, UDP peut être beaucoup plus rapide que HTTPS. Chaque serveur mesure les deux et utilise le plus rapide. Les transferts UDP sont chiffrés et nécessitent le même jeton d’API."
 
 #: src/auth/AccountPage.tsx
 msgid "For scripts, other apps, and AI assistants. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords, or other tokens."
@@ -7705,6 +7729,10 @@ msgstr "En double dans la liste : {urls}"
 #: src/desktop/ProfileEditor.tsx
 msgid "Listen on"
 msgstr "Écouter sur"
+
+#: src/settings/media.ts
+msgid "Listening on UDP port {port}."
+msgstr "À l’écoute sur le port UDP {port}."
 
 #: src/App.tsx
 msgid "Live"
@@ -14404,6 +14432,10 @@ msgstr "Les téléviseurs, les consoles et les lecteurs comme VLC trouvent ce se
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
 msgstr "Deux groupes portent le nom « {name} »."
+
+#: src/settings/MediaCards.tsx
+msgid "UDP port"
+msgstr "Port UDP"
 
 #: src/settings/ServerSections.tsx
 msgid "UDP trackers are skipped while trackers go through a SOCKS4 proxy."

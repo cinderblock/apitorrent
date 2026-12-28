@@ -35,7 +35,7 @@ pub(crate) async fn serve(core: Core, app: Router, signs_in: bool) -> Infallible
         let opened = match (settings.enabled, signs_in) {
             (false, _) => Ok(None),
             // It is on this machine only, and this would open it to others.
-            (true, false) => Err(text!("sending over UDP needs sign-in to be on")),
+            (true, false) => Err(text!("sign-in is turned off")),
             (true, true) => Listener::open(settings.port).map(Some),
         };
         let now = opened.as_ref().map_err(Text::clone).map(|l| {

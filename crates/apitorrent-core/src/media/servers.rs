@@ -199,7 +199,7 @@ impl Addresses {
 
     /// Where the server sends over UDP. Its certificate was checked, so its word is good.
     async fn offer(&self, address: usize) -> Result<(u16, SpkiHash), Text> {
-        let none = || text!("the server doesn't send over UDP");
+        let none = || text!("UDP isn't available on the server");
         let no_udp = || self.no_udp.lock().unwrap_or_else(PoisonError::into_inner);
         if no_udp().is_some_and(|t| t.elapsed() < OFFER_AGAIN) {
             return Err(none());

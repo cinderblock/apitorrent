@@ -9,12 +9,14 @@ import type { MediaFolder } from "../api/generated/MediaFolder";
 import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaShare } from "../api/generated/MediaShare";
+import type { MediaUdpStatus } from "../api/generated/MediaUdpStatus";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
 import { formatBytes } from "../format";
 
 export const TV_PORT = 8743;
+export const UDP_PORT = 8744;
 export const GIB = 1024 ** 3;
 
 /** What a space shares. */
@@ -79,6 +81,7 @@ export function trimMedia(m: MediaSettings): MediaSettings {
     tvs: { ...m.tvs, ...withTvInterfaces(tvInterfaces(m.tvs)), name: m.tvs.name.trim(), port: m.tvs.port || TV_PORT },
     cache: { ...m.cache, folder: m.cache.folder.trim() },
     covers: m.covers.token === undefined ? m.covers : { ...m.covers, token: m.covers.token.trim() },
+    udp: { ...m.udp, port: m.udp.port || UDP_PORT },
   };
 }
 
@@ -106,6 +109,13 @@ export function coverLines(s: MediaCoverStatus): Line[] {
   else if (s.problem === null) lines.push({ text: t`No films or shows to look up yet.`, problem: false });
   if (s.problem !== null) lines.push({ text: t`Can't look for covers: ${{ problem: s.problem }}`, problem: true });
   return lines;
+}
+
+/** How sending to other servers over UDP is doing; empty when it is off. */
+export function udpLines(s: MediaUdpStatus): Line[] {
+  if (s.problem !== null) return [{ text: t`Can't send over UDP: ${{ problem: s.problem }}. apitorrent keeps trying.`, problem: true }];
+  if (s.port === null) return [];
+  return [{ text: t`Listening on UDP port ${{ port: String(s.port) }}.`, problem: false }];
 }
 
 /** How the media server for TVs is doing on each of its networks; empty when it is off. */

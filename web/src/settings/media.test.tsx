@@ -10,13 +10,13 @@ import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { GIB, cacheLines, coverLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, withFolder, withShares, withTvInterfaces } from "./media";
+import { GIB, cacheLines, coverLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 import { MediaCoversView } from "./MediaCovers";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
-const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false } };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false } };
+const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
 const network = (patch: Partial<TvNetworkStatus> = {}): TvNetworkStatus => ({ interface: "eth0", state: "on", address: "192.0.2.7:8743", public: false, problem: null, ...patch });
 const status = (networks: TvNetworkStatus[] = [network()], playing = 0): TvStatus => {
   const { state, address, public: isPublic, problem } = networks[0] ?? network({ state: "off", address: null });
@@ -92,6 +92,7 @@ describe("shared folders", () => {
         ]}
         interfaces={[]}
         status={null}
+        udp={null}
         found={[{ path: "/srv/films", files: 2, problem: null }]}
         others={false}
         error={null}
@@ -139,7 +140,7 @@ describe("covers", () => {
 describe("the media server for TVs", () => {
   const render = (value: MediaSettings, s: TvStatus | null, interfaces: NetworkInterface[] = []) =>
     renderToStaticMarkup(
-      <MediaView value={value} saved={value} spaces={[{ id: 1, name: "Home" }]} interfaces={interfaces} status={s} found={[]} others={false} error={null} onChange={() => {}} />,
+      <MediaView value={value} saved={value} spaces={[{ id: 1, name: "Home" }]} interfaces={interfaces} status={s} udp={{ port: 8744, problem: null }} found={[]} others={false} error={null} onChange={() => {}} />,
     );
 
   test("asks nothing more until it is on, and then says who can see it", () => {
@@ -194,8 +195,27 @@ describe("the media server for TVs", () => {
   });
 });
 
+describe("sending over UDP", () => {
+  const render = (value: MediaSettings, saved = value) =>
+    renderToStaticMarkup(
+      <MediaView value={value} saved={saved} spaces={[]} interfaces={[]} status={null} udp={{ port: 8744, problem: null }} found={[]} others={false} error={null} onChange={() => {}} />,
+    );
+
+  test("asks for a port once it is on, and says how it is doing", () => {
+    const on = { ...OFF, udp: { enabled: true, port: 9000 } };
+    expect(render(OFF)).not.toContain("s-media-udp-port");
+    expect(render(on)).toMatch(/id="s-media-udp-port"[^>]*value="9000"/);
+    expect(render(on)).toContain("UDP port 8744");
+    // Not saved yet.
+    expect(render(on, OFF)).not.toContain("UDP port 8744");
+    expect(udpLines({ port: null, problem: null })).toEqual([]);
+    expect(udpLines({ port: null, problem: "the port is taken" })).toEqual([{ text: "Can't send over UDP: the port is taken. apitorrent keeps trying.", problem: true }]);
+    expect(trimMedia({ ...on, udp: { enabled: true, port: 0 } }).udp).toEqual({ enabled: true, port: 8744 });
+  });
+});
+
 describe("media from other servers", () => {
-  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], fastestUrl: null, pairingCode: null, problem: null };
+  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], fastestUrl: null, overUdp: false, pairingCode: null, problem: null };
   const none = async () => {};
 
   test("lists them, with what is wrong", () => {
@@ -215,6 +235,8 @@ describe("media from other servers", () => {
     const html = show({ ...server, otherUrls: [relay], fastestUrl: relay });
     expect(html).toContain(`${relay} · currently fastest`);
     expect(html).toContain(`Remove ${relay}`);
+    expect(show({ ...server, otherUrls: [relay], fastestUrl: relay, overUdp: true })).toContain(`${relay} · currently fastest, over UDP`);
+    expect(show({ ...server, overUdp: true })).toContain(`${server.url} · currently using UDP`);
     // Its own address goes only with the server.
     expect(html).not.toContain("Remove https://seedbox.example.org/");
     expect(show(server)).not.toContain("s-ms-address");
