@@ -1476,7 +1476,15 @@ and uses the fastest one. If one stops working, it switches to another. The serv
 to every address you add, so only add addresses you trust. If you entered a pairing code, every address
 must use the same certificate key.
 
-The connection between the servers is always encrypted, and the certificate is always checked.
+**Over UDP too.** On a long connection that loses packets, UDP can be much faster than HTTPS. To let
+your server at home try it, turn on "Faster copies for your other servers (UDP)" in Settings → Media on
+the server that has the files, and allow its UDP port (8744 by default) in the firewall and on the
+router. There is nothing to set up at home. While copying a film, apitorrent measures both and uses the
+faster one, and it goes on over HTTPS if UDP doesn't get through. If you use a relay address as well,
+forward the same UDP port from the relay to the server. The relay can't read what it forwards.
+
+The connection between the servers is always encrypted, and the certificate is always checked. Over UDP,
+the server at home accepts only the key that the other server gave it over HTTPS.
 Backups include these servers and their tokens, except backups made without passwords.
 
 **When the connection is slow or drops.** Turn on "Keep a copy of what plays" in Settings → Media at

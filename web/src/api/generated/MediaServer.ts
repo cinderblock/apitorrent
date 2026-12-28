@@ -17,6 +17,10 @@ otherUrls: Array<string>,
  */
 fastestUrl: string | null, 
 /**
+ * Transfers go over UDP now, because that is faster.
+ */
+overUdp: boolean, 
+/**
  * The pairing code of the key it must have; null: its certificate is checked against the
  * authorities this system trusts.
  */

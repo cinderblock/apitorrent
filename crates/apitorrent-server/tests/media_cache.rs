@@ -12,11 +12,14 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{oneshot, watch};
 
-use apitorrent_auth::ClientMeta;
+use apitorrent_auth::{ClientMeta, CreateTokenRequest, TokenPurpose, TokenScope};
+use apitorrent_client::SpkiHash;
 use apitorrent_core::Core;
 use apitorrent_types::media::{
     ChangeMediaServerRequest, MediaCacheSettings, MediaCacheStatus, MediaServer, MediaSettings,
+    MediaUdpOffer, MediaUdpSettings,
 };
+use apitorrent_types::spaces::DEFAULT_SPACE;
 
 use common::files::*;
 use common::tv::*;
@@ -206,6 +209,39 @@ impl Home {
             .await
             .unwrap()
             .remove(0)
+    }
+
+    /// Whether the seedbox sends over UDP too.
+    async fn udp(&self, enabled: bool) {
+        let mut s = self.seedbox.core.settings();
+        let free = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        s.media.udp = MediaUdpSettings {
+            enabled,
+            port: free.local_addr().unwrap().port(),
+        };
+        drop(free);
+        let port = enabled.then_some(s.media.udp.port);
+        self.seedbox.core.set_settings(s).await.unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let now = self.seedbox.core.media_status().await.unwrap().udp;
+            if now.port == port {
+                return;
+            }
+            assert!(Instant::now() < end, "{now:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// Nothing is kept any more.
+    async fn forget(&self) {
+        for enabled in [false, true] {
+            let mut s = self.home.core.settings();
+            s.media.cache.enabled = enabled;
+            self.home.core.set_settings(s).await.unwrap();
+            until(&self.home.core, |s| s.folder.is_some() == enabled).await;
+        }
+        until(&self.home.core, |s| s.files == 0).await;
     }
 
     /// Play from the start for as long as it takes to count, and return what came.
@@ -542,8 +578,8 @@ async fn a_film_that_is_passed_on_ends_when_it_may_not_go_on() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_film_comes_the_faster_way() {
-    let h = Home::new(40 * MB).await;
-    let relay = Line::to(&h.url, 4_000_000).await;
+    let h = Home::new(100 * MB).await;
+    let relay = Line::to(&h.url, 1_500_000).await;
     h.also_at(&[&relay.url]).await.unwrap();
     h.line.speed.send_replace(400_000);
     let (own, other) = (h.line.carried(), relay.carried());
@@ -554,5 +590,91 @@ async fn a_film_comes_the_faster_way() {
     let fastest = h.seedbox_here().await.fastest_url;
     assert_eq!(fastest, Some(format!("{}/", relay.url)));
     drop(player);
+    h.tv.stop().await;
+}
+
+/// TCP is slow here, and UDP is not. When that is gone, everything comes over TCP again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_comes_over_udp_when_that_is_faster() {
+    let h = Home::new(40 * MB).await;
+    h.udp(true).await;
+    h.line.speed.send_replace(400_000);
+    let before = h.line.carried();
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    assert!(player.take(h.film.len()).await == h.film);
+    until(&h.home.core, |s| s.files == 1).await;
+    let over_tcp = h.line.carried() - before;
+    assert!(over_tcp < 20 * MB, "{over_tcp}");
+    let here = h.seedbox_here().await;
+    assert_eq!((here.fastest_url, here.problem), (None, None));
+
+    h.udp(false).await;
+    h.forget().await;
+    h.line.speed.send_replace(100_000_000);
+    let before = h.line.carried();
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    assert!(player.take(h.film.len()).await == h.film);
+    let over_tcp = h.line.carried() - before;
+    assert!(over_tcp >= 40 * MB, "{over_tcp}");
+    assert_eq!(h.seedbox_here().await.problem, None);
+    h.tv.stop().await;
+}
+
+/// The same token is needed, and it can be taken back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn udp_needs_the_token() {
+    use apitorrent_quic::{Ask, Line as Udp};
+
+    let h = Home::new(MB).await;
+    let token = media_token(&h.seedbox);
+    let at = h.url.strip_prefix("http://").unwrap().parse().unwrap();
+    let offer = async |token: &str| {
+        let head = format!(
+            "GET /api/v1/media/shared/udp HTTP/1.1\r\nHost: {at}\r\nAuthorization: Bearer {token}\r\n"
+        );
+        ask(at, &head, "").await
+    };
+    assert_eq!(offer(&token).await.status, 404, "it is off");
+    h.udp(true).await;
+    assert_eq!(offer("nobody").await.status, 401);
+    let offered: MediaUdpOffer = serde_json::from_slice(&offer(&token).await.body).unwrap();
+    let key = SpkiHash::parse(&offered.key).unwrap();
+
+    // The TV knows it as `~<server>~<id>`.
+    let id = h.path().split('/').nth(2).unwrap();
+    let id = id.split('~').nth(2).unwrap();
+    let over_udp = async |id: &str, token: &str| {
+        let ask = Ask {
+            id: id.to_owned(),
+            range: Some("bytes=10-19".into()),
+            token: token.to_owned(),
+        };
+        let line = Udp::new("127.0.0.1");
+        let offer = async { Ok((offered.port, key)) };
+        let mut answer = line.ask(offer, &ask).await.unwrap();
+        let mut got = Vec::new();
+        while let Some(more) = answer.chunk().await.unwrap() {
+            got.extend(more);
+        }
+        (answer.status(), got)
+    };
+    assert_eq!(over_udp(id, &token).await, (206, h.film[10..20].to_vec()));
+    assert_eq!(over_udp("nothing", &token).await.0, 404);
+    assert_eq!(over_udp(id, "nobody").await.0, 401);
+    // Only a token for playing media will do.
+    let whole = CreateTokenRequest {
+        name: "all".into(),
+        scope: TokenScope::Full,
+        purpose: TokenPurpose::Api,
+        expires_in_days: None,
+    };
+    let (auth, admin) = (&h.seedbox.auth.auth, h.seedbox.admin());
+    let made = auth.create_token_in(&admin, DEFAULT_SPACE, &whole, &ClientMeta::default());
+    assert_eq!(over_udp(id, &made.unwrap().token).await.0, 403);
+    for t in auth.list_tokens(&admin).unwrap() {
+        auth.revoke_token(&admin, &t.id, &ClientMeta::default())
+            .unwrap();
+    }
+    assert_eq!(over_udp(id, &token).await.0, 401);
     h.tv.stop().await;
 }

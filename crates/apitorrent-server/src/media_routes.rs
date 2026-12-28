@@ -19,7 +19,7 @@ use apitorrent_dlna::media_type;
 use apitorrent_types::auth::TokenPurpose;
 use apitorrent_types::media::{
     AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaServer,
-    MediaStatus,
+    MediaStatus, MediaUdpOffer,
 };
 
 use crate::authn::RequestCtx;
@@ -35,6 +35,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(add_server))
         .routes(routes!(change_server, remove_server))
         .routes(routes!(shared))
+        .routes(routes!(shared_udp))
         .routes(routes!(shared_entry))
         .routes(routes!(shared_content))
         .routes(routes!(shared_cover))
@@ -216,6 +217,34 @@ pub(crate) async fn shared(
     match page {
         Ok(p) => Json(p).into_response(),
         Err(e) => failed(&e),
+    }
+}
+
+/// Where this server sends the content of shared files over UDP.
+///
+/// For tokens for playing media only. 404 while it doesn't.
+#[utoipa::path(
+    get,
+    path = "/media/shared/udp",
+    operation_id = "getSharedMediaUdp",
+    tag = "Shared media",
+    responses((status = 200, body = MediaUdpOffer))
+)]
+pub(crate) async fn shared_udp(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(r) = for_media(&s, &ctx) {
+        return r;
+    }
+    match s.core.media_udp_offer() {
+        Some(offer) => Json(offer).into_response(),
+        None => error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            text!("this server doesn't send over UDP"),
+        )
+        .into_response(),
     }
 }
 

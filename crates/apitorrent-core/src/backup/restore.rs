@@ -255,6 +255,8 @@ impl Staged {
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);
         s.media.tvs.clone_from(&now.media.tvs);
+        // So are the ports that its router lets in.
+        s.media.udp.clone_from(&now.media.udp);
         if matches!(s.proxy.way, Some(ProxyWay::Own { .. })) {
             s.proxy.way.clone_from(&now.proxy.way);
         }

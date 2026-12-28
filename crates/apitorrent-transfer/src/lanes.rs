@@ -44,6 +44,10 @@ pub struct Lanes {
     /// Since when all of them were at work, and what had come then.
     since: Option<(Instant, u64)>,
     settled: bool,
+    /// This many are used instead, while ways are compared.
+    lent: Option<usize>,
+    /// The server wouldn't have more than this meanwhile.
+    allowed: usize,
 }
 
 impl Default for Lanes {
@@ -64,12 +68,14 @@ impl Lanes {
             tried_fewer: true,
             since: None,
             settled: false,
+            lent: None,
+            allowed: most,
         }
     }
 
     /// How many to use now.
     pub fn count(&self) -> usize {
-        self.count
+        self.lent.unwrap_or(self.count)
     }
 
     /// No other number is being tried out.
@@ -77,9 +83,27 @@ impl Lanes {
         matches!(self.phase, Phase::Hold { .. })
     }
 
-    /// The speed says nothing about the number for now.
-    pub fn wait(&mut self) {
+    /// Use this many for now, and learn nothing from it.
+    pub(crate) fn lend(&mut self, count: usize) {
+        self.lent = Some(count.clamp(1, self.allowed));
         self.since = None;
+    }
+
+    /// Go on with the number there was before.
+    pub(crate) fn give_back(&mut self) {
+        if self.lent.take().is_some() {
+            self.allowed = self.most;
+            self.since = None;
+        }
+    }
+
+    /// Begin again, with this many.
+    pub(crate) fn begin(&mut self, count: usize) {
+        let count = count.clamp(1, self.allowed);
+        *self = Self {
+            count,
+            ..Self::new(self.most)
+        };
     }
 
     /// Look at how it goes: `received` bytes came so far, and `busy` connections are at work.
@@ -213,6 +237,10 @@ impl Lanes {
 
     /// The server wouldn't have another connection besides `left`.
     pub fn refused(&mut self, now: Instant, left: usize) {
+        if self.lent.is_some() {
+            self.allowed = left.clamp(1, self.allowed);
+            return self.lend(self.allowed);
+        }
         let count = left.clamp(1, self.count);
         self.set(count);
         self.since = None;
@@ -317,6 +345,23 @@ mod tests {
         assert_eq!(way.lanes.count(), 1);
         way.lanes.lost(0);
         assert_eq!(way.lanes.count(), 4);
+    }
+
+    #[test]
+    fn a_number_can_be_lent() {
+        let mut way = Way::new(12);
+        way.go(60, |n| n.min(4.0) * 1e6);
+        way.lanes.lend(20);
+        assert_eq!(way.lanes.count(), 12);
+        way.lanes.refused(way.now, 7);
+        way.lanes.lend(12);
+        assert_eq!(way.lanes.count(), 7);
+        way.lanes.give_back();
+        assert_eq!(way.lanes.count(), 4);
+        assert!(way.lanes.is_settled());
+        way.lanes.begin(12);
+        assert_eq!(way.lanes.count(), 12);
+        assert_eq!(way.go(60, |n| n * 1e6).last(), Some(&12));
     }
 
     #[test]

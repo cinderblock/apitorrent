@@ -418,10 +418,34 @@ async fn what_counts_is_what_all_bring_together() {
     let ways = two(Way::new(|_| MIB), udp(30));
     let part = through_the_relay(&ways, 2000 * MIB).await;
     assert!(part > 80, "{part}%");
+    // With the few connections of the start it looks faster here too, but not for long.
     let ways = two(Way::new(|_| MIB), udp(6));
     let part = through_the_relay(&ways, 2000 * MIB).await;
-    assert!(part < 20, "{part}%");
+    assert!(part < 35, "{part}%");
+    let part = through_the_relay(&ways, 2000 * MIB).await;
+    assert!(part < 10, "{part}%");
     assert_eq!(ways.ways.fastest(), Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_way_has_its_own_number_of_connections() {
+    // One connection is enough for the second, and the first is faster with many.
+    let udp = Way {
+        shared: true,
+        ..Way::new(|_| 8 * MIB)
+    };
+    let ways = two(Way::new(|_| MIB), udp);
+    through_the_relay(&ways, 4000 * MIB).await;
+    assert_eq!(ways.ways.fastest(), Some(0));
+    // It is the other way around, and it is noticed at the start.
+    let ways = two(Way::new(|_| MIB / 5), Way::new(|_| MIB));
+    let start = Instant::now();
+    let part = through_the_relay(&ways, 60 * MIB).await;
+    let took = start.elapsed();
+    assert!(
+        part > 60 && took < Duration::from_secs(40),
+        "{part}%, {took:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

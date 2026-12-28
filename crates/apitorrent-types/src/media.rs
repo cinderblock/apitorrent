@@ -23,6 +23,56 @@ pub struct MediaSettings {
     pub cache: MediaCacheSettings,
     /// Covers for films and shows.
     pub covers: MediaCoverSettings,
+    /// Large files over UDP, for other apitorrent servers.
+    pub udp: MediaUdpSettings,
+}
+
+/// Sending the shared media over UDP too, to other apitorrent servers that show it. On a long
+/// connection that loses packets it can be much faster than HTTPS. They try both, and use what
+/// is faster. It is encrypted, and needs the same token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct MediaUdpSettings {
+    /// Off, nothing listens.
+    pub enabled: bool,
+    /// The UDP port. It has to be open to the internet, on the router and in the firewall, at
+    /// each address of this server that the other one knows.
+    pub port: u16,
+}
+
+pub const MEDIA_UDP_PORT: u16 = 8744;
+
+impl Default for MediaUdpSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: MEDIA_UDP_PORT,
+        }
+    }
+}
+
+/// `GET /media/shared/udp`: how to get the content of files over UDP.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaUdpOffer {
+    /// The UDP port, at the address this was asked at.
+    pub port: u16,
+    /// The SHA-256 hash of the key the server has there (its `SubjectPublicKeyInfo`), in hex. It
+    /// is a new one after each start.
+    pub key: String,
+}
+
+/// How sending over UDP is doing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaUdpStatus {
+    /// The port it listens on; null while it doesn't.
+    pub port: Option<u16>,
+    /// Why it can't listen. It keeps trying.
+    pub problem: Option<Text>,
 }
 
 /// Covers for the shared films, shows, seasons, and episodes, from The Movie Database (TMDB).
@@ -206,6 +256,7 @@ pub struct MediaStatus {
     /// The shared folders, in the order of the setting.
     pub folders: Vec<MediaFolderStatus>,
     pub covers: MediaCoverStatus,
+    pub udp: MediaUdpStatus,
 }
 
 /// How looking for covers is going.
@@ -267,6 +318,8 @@ pub struct MediaServer {
     pub other_urls: Vec<String>,
     /// The address that transfers take now; null while there is only one, or none was measured.
     pub fastest_url: Option<String>,
+    /// Transfers go over UDP now, because that is faster.
+    pub over_udp: bool,
     /// The pairing code of the key it must have; null: its certificate is checked against the
     /// authorities this system trusts.
     pub pairing_code: Option<String>,

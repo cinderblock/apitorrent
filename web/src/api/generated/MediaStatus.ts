@@ -3,6 +3,7 @@ import type { MediaCacheStatus } from "./MediaCacheStatus";
 import type { MediaCoverStatus } from "./MediaCoverStatus";
 import type { MediaFolderStatus } from "./MediaFolderStatus";
 import type { MediaServer } from "./MediaServer";
+import type { MediaUdpStatus } from "./MediaUdpStatus";
 import type { TvStatus } from "./TvStatus";
 
 /**
@@ -13,4 +14,4 @@ export type MediaStatus = { tvs: TvStatus, servers: Array<MediaServer>, cache: M
 /**
  * The shared folders, in the order of the setting.
  */
-folders: Array<MediaFolderStatus>, covers: MediaCoverStatus, };
+folders: Array<MediaFolderStatus>, covers: MediaCoverStatus, udp: MediaUdpStatus, };

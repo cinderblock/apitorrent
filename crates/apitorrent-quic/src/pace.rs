@@ -424,7 +424,7 @@ mod tests {
                     news.push_back((known, (!lost).then_some(wait + line.rtt)));
                 }
             }
-            let seconds = (*time - skip.min(*time)).as_secs_f64().max(0.001);
+            let seconds = time.saturating_sub(skip).as_secs_f64().max(0.001);
             went = Went {
                 share: (came * PACKET) as f64 / seconds / line.speed,
                 dropped: full as f64 / sent.max(1) as f64,

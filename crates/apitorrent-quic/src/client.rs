@@ -80,12 +80,11 @@ impl Line {
             let open = live
                 .take()
                 .filter(|l| l.connection.close_reason().is_none());
-            let open = match open {
-                Some(open) => open,
-                None => {
-                    let (port, key) = offer.await?;
-                    Arc::new(connect(&self.host, port, key).await?)
-                }
+            let open = if let Some(open) = open {
+                open
+            } else {
+                let (port, key) = offer.await?;
+                Arc::new(connect(&self.host, port, key).await?)
             };
             live.insert(open).clone()
         };

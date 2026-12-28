@@ -3648,6 +3648,10 @@ msgstr "las notas tienen como máximo {most} caracteres, sin caracteres de contr
 msgid "nothing answers"
 msgstr "nada responde"
 
+#: crates/apitorrent-quic/src/client.rs
+msgid "nothing answers at UDP port {port}"
+msgstr ""
+
 #: crates/apitorrent-import/src/remote.rs
 msgid "nothing answers at {address}"
 msgstr "nada responde en {address}"
@@ -4338,6 +4342,14 @@ msgstr "al seleccionar los archivos"
 msgid "send encrypted email through the mail server you enter in its `{setting}` setting"
 msgstr "enviar correo cifrado a través del servidor de correo indicado en su ajuste `{setting}`"
 
+#: crates/apitorrent-core/src/media/mod.rs
+msgid "sending over UDP needs a port"
+msgstr ""
+
+#: crates/apitorrent-server/src/udp.rs
+msgid "sending over UDP needs sign-in to be on"
+msgstr ""
+
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "serve {method} {path} under its API path"
 msgstr "atender {method} {path} bajo su ruta de la API"
@@ -4896,6 +4908,10 @@ msgstr "la conexión terminó antes que el archivo"
 #: apps/desktop/src-tauri/src/save_queue/parts.rs
 msgid "the connection it came from was removed from the app"
 msgstr "la conexión de la que venía se quitó de la aplicación"
+
+#: crates/apitorrent-quic/src/client.rs
+msgid "the connection over UDP broke off"
+msgstr ""
 
 #: crates/apitorrent-deluge/src/rpc/client.rs
 msgid "the connection to Deluge broke"
@@ -5817,6 +5833,10 @@ msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
 msgstr "el servidor no ofrece STARTTLS, y el correo nunca se envía sin cifrar"
 
 #: crates/apitorrent-core/src/media/servers.rs
+msgid "the server doesn't send over UDP"
+msgstr ""
+
+#: crates/apitorrent-core/src/media/servers.rs
 msgid "the server doesn't share media: it may need an update"
 msgstr "el servidor no comparte contenido multimedia: puede que necesite una actualización"
 
@@ -5881,6 +5901,10 @@ msgstr "el servidor dejó de enviar"
 #: crates/apitorrent-server/src/listen.rs
 msgid "the server uses plain HTTP, so only this machine may reach it. Start it with HTTPS (--tls-self-signed, --tls-cert or --acme-domain), behind a trusted proxy (--trusted-proxy), or with --allow-insecure-lan"
 msgstr "el servidor usa HTTP sin cifrar, así que solo esta máquina puede acceder a él. Hay que iniciarlo con HTTPS (--tls-self-signed, --tls-cert o --acme-domain), detrás de un proxy de confianza (--trusted-proxy) o con --allow-insecure-lan"
+
+#: crates/apitorrent-quic/src/client.rs
+msgid "the server's address can't be looked up"
+msgstr ""
 
 #: crates/apitorrent-cli/src/args.rs
 msgid "The server's address, such as `https://torrents.example.com`, or the name of a server you signed in to before."
@@ -6555,6 +6579,10 @@ msgstr "este servidor no descarga de Usenet"
 msgid "this server doesn't offer device pairing (it may be older): paste an API token instead"
 msgstr "este servidor no ofrece la vinculación de dispositivos (puede ser una versión anterior): se puede pegar un token de la API en su lugar"
 
+#: crates/apitorrent-server/src/media_routes.rs
+msgid "this server doesn't send over UDP"
+msgstr ""
+
 #: crates/apitorrent-plugin-api/src/app.rs
 msgid "this server doesn't take blocklists"
 msgstr "este servidor no acepta listas de bloqueo"
@@ -6817,6 +6845,10 @@ msgstr "dos grupos se llaman “{name}”"
 #: crates/apitorrent-core/src/pack.rs
 msgid "two of the torrents have a file named {path}: leave one of them out"
 msgstr "dos de los torrents tienen un archivo llamado {path}: hay que dejar fuera uno de ellos"
+
+#: crates/apitorrent-quic/src/server.rs
+msgid "UDP port {port} can't be used"
+msgstr ""
 
 #: crates/apitorrent-tracker/src/error.rs
 msgid "UDP trackers can't be reached through an HTTP or SOCKS4 proxy"

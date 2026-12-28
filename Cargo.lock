@@ -326,6 +326,7 @@ dependencies = [
  "apitorrent-mse",
  "apitorrent-plugin-api",
  "apitorrent-portmap",
+ "apitorrent-quic",
  "apitorrent-ssh",
  "apitorrent-text",
  "apitorrent-tracker",
@@ -776,6 +777,7 @@ name = "apitorrent-server"
 version = "0.6.4"
 dependencies = [
  "apitorrent-auth",
+ "apitorrent-client",
  "apitorrent-core",
  "apitorrent-dlna",
  "apitorrent-engine",
@@ -783,6 +785,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-plugin-api",
+ "apitorrent-quic",
  "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-types",

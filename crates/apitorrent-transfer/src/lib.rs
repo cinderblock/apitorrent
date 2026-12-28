@@ -63,12 +63,22 @@ pub trait Source: Sync {
         part: Range<u64>,
     ) -> impl Future<Output = Result<Self::Part, Trouble<Self::End>>> + Send;
 
-    /// Called a few times a second. `steady`: the number of connections is settled, so the speed
-    /// says something about the way. While the answer is yes, the source compares ways, and the
-    /// number should stay as it is.
-    fn compares(&self, _steady: bool) -> bool {
-        false
+    /// Called a few times a second. `full`: all connections there should be are at work, so the
+    /// speed says something about the way.
+    fn look(&self, _lanes: &Lanes, _full: bool) -> Look {
+        Look::Free
     }
+}
+
+/// What a source with several ways makes of the number of connections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// It is up to the transfer.
+    Free,
+    /// Ways are being compared, with this many.
+    Keep(usize),
+    /// Another way is the usual one now, and did well with this many.
+    From(usize),
 }
 
 /// A part on its way.
@@ -176,7 +186,16 @@ pub async fn run<S: Source, T: Target<S::End>>(
             }
         }
         if going.is_empty() {
-            return Ok(());
+            let again = not_before.filter(|t| !ends && *t > now);
+            let Some(again) = again.filter(|_| to.next(&Ranges::default()).is_some()) else {
+                return Ok(());
+            };
+            // One broke off, and the others came to their end before it may be tried again.
+            tokio::select! {
+                () = tokio::time::sleep_until(again) => {}
+                () = to.wanted() => {}
+            }
+            continue;
         }
         tokio::select! {
             Some((lane, ended)) = going.next() => {
@@ -210,10 +229,13 @@ pub async fn run<S: Source, T: Target<S::End>>(
             _ = look.tick() => {
                 let received = shared.received.load(Ordering::Relaxed);
                 let busy = shared.board().busy();
-                if from.compares(lanes.is_settled() && busy == lanes.count()) {
-                    lanes.wait();
-                } else {
-                    lanes.look(now, received, busy);
+                match from.look(lanes, busy == lanes.count()) {
+                    Look::Free => {
+                        lanes.give_back();
+                        lanes.look(now, received, busy);
+                    }
+                    Look::Keep(count) => lanes.lend(count),
+                    Look::From(count) => lanes.begin(count),
                 }
                 speed.look(now, received, busy);
             }

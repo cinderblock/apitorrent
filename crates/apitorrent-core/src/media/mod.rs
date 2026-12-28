@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 
 use apitorrent_dlna::Criteria;
 use apitorrent_types::media::{
-    MediaEntry, MediaFolder, MediaPage, MediaSettings, MediaShare, MediaStatus, TvStatus,
+    MediaEntry, MediaFolder, MediaPage, MediaSettings, MediaShare, MediaStatus, MediaUdpOffer,
+    MediaUdpStatus, TvStatus,
 };
 use apitorrent_types::spaces::SpaceId;
 use futures_util::StreamExt as _;
@@ -114,6 +115,9 @@ pub fn validate(s: &MediaSettings) -> Result<(), Text> {
     if s.tvs.port == 0 {
         return Err(text!("the media server for TVs needs a port"));
     }
+    if s.udp.port == 0 {
+        return Err(text!("sending over UDP needs a port"));
+    }
     let interfaces = s.tvs.interfaces().len();
     if s.tvs.enabled && interfaces == 0 {
         return Err(text!("the media server for TVs needs a network interface"));
@@ -180,12 +184,22 @@ pub(crate) struct MediaState {
     /// Counts the changes of the settings.
     settings: AtomicU64,
     tvs: Mutex<TvStatus>,
+    udp: Mutex<Udp>,
+    /// The settings changed, for whoever sends over UDP.
+    udp_changed: Notify,
     servers: servers::Servers,
     folders: folders::Folders,
     cache: cache::CacheState,
     covers: covers::CoverState,
     /// Held while a server is added or removed.
     changing: tokio::sync::Mutex<()>,
+}
+
+/// How sending over UDP is doing.
+#[derive(Debug, Clone, Default)]
+struct Udp {
+    offer: Option<MediaUdpOffer>,
+    problem: Option<Text>,
 }
 
 /// What was shared when someone last looked.
@@ -212,6 +226,8 @@ impl Default for MediaState {
             changed: Notify::new(),
             settings: AtomicU64::new(0),
             tvs: Mutex::default(),
+            udp: Mutex::default(),
+            udp_changed: Notify::new(),
             servers: servers::Servers::default(),
             folders: folders::Folders::default(),
             cache: cache::CacheState::default(),
@@ -236,6 +252,7 @@ impl Core {
     pub(crate) fn media_settings_changed(&self) {
         self.inner.media.settings.fetch_add(1, Ordering::SeqCst);
         self.inner.media.changed.notify_one();
+        self.inner.media.udp_changed.notify_one();
         self.inner.media.cache.changed.notify_one();
         self.covers_settings_changed();
     }
@@ -256,11 +273,42 @@ impl Core {
         *now = status;
     }
 
+    /// Wait until settings are saved, to look at those for sending over UDP again.
+    pub async fn media_udp_changed(&self) {
+        self.inner.media.udp_changed.notified().await;
+    }
+
+    /// Whoever sends over UDP says how that is doing.
+    pub fn set_media_udp(&self, now: Result<Option<MediaUdpOffer>, Text>) {
+        let now = match now {
+            Ok(offer) => Udp {
+                offer,
+                problem: None,
+            },
+            Err(problem) => Udp {
+                offer: None,
+                problem: Some(problem),
+            },
+        };
+        *self.udp() = now;
+    }
+
+    fn udp(&self) -> std::sync::MutexGuard<'_, Udp> {
+        let udp = self.inner.media.udp.lock();
+        udp.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Where files can be had over UDP, if they can.
+    pub fn media_udp_offer(&self) -> Option<MediaUdpOffer> {
+        self.udp().offer.clone()
+    }
+
     pub async fn media_status(&self) -> Result<MediaStatus, CoreError> {
         let servers = self.other_media_servers().await?;
         let cache = self.media_cache_status();
         let folders = self.folder_status();
         let covers = self.covers_status();
+        let udp = self.udp().clone();
         let tvs = self.inner.media.tvs.lock();
         Ok(MediaStatus {
             tvs: tvs.unwrap_or_else(PoisonError::into_inner).clone(),
@@ -268,6 +316,10 @@ impl Core {
             cache,
             folders,
             covers,
+            udp: MediaUdpStatus {
+                port: udp.offer.map(|o| o.port),
+                problem: udp.problem,
+            },
         })
     }
 

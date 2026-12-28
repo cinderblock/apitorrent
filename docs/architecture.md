@@ -120,6 +120,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
 | `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
+| `crates/apitorrent-quic` | Large files between two servers over QUIC (UDP): pieces on streams of their own, a pinned key, and a congestion control for lines that lose packets. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -2176,10 +2177,20 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   A search from the top asks all of them at once, and leaves out those that don't answer.
   *Several addresses.* A server can have more than its own, such as a relay near home. Everything goes
   the usual way first, and another when that fails or says nothing for three seconds. For films,
-  `apitorrent_transfer::Routes` sends one part another way now and then, next to the others, and
-  compares what one connection brings. Another address has to be a quarter faster to be used; its own
-  is used again once it is about as fast. Only its own address speaks for the server: a 404 or 401
-  from another one just means that this one doesn't work.
+  `apitorrent_transfer::Routes` knows two ways for each address: over HTTPS, and over UDP. Now and
+  then all connections go another way for a few seconds, as many of them as that way did best with,
+  and what they bring together is compared. Another way has to be a quarter faster to be used; its own
+  address over HTTPS is used again once it is about as fast. Only that one speaks for the server: a
+  404 or 401 from another way just means that this one doesn't work.
+  *Over UDP* (`Settings.media.udp`, off by default, `apitorrent-quic`). `GET /media/shared/udp` gives
+  the port and the hash of the key, over HTTPS, so its certificate vouches for the key, which is new
+  at each start and is the only one accepted. A request names a file, a range, and the token. The
+  server puts it through its own HTTP router (`server::udp`), so the token, the limits, and what is
+  shared are checked in one place, and nothing but the content of shared files can be asked for. The
+  content comes in pieces of 256 KiB, each on a stream of its own, so a lost packet holds up only its
+  piece. The congestion control (`Pace`) goes by what arrives and by the wait it causes, and makes up
+  for steady loss up to a quarter. A client's address is checked before the server does any work for
+  it. Since packets are encrypted end to end, a relay only has to forward one UDP port.
 - **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
   - *What is fetched next.* Each film has one task with several connections (see "Several connections

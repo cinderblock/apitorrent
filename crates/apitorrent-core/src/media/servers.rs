@@ -9,7 +9,8 @@
 //! A server may have several addresses, such as its own and a relay near this one. Whatever is
 //! asked goes the way that works, and large files the way that is fastest
 //! ([`apitorrent_transfer::Ways`]). Only its own address speaks for the server: another one that
-//! refuses something just doesn't work.
+//! refuses something just doesn't work. Large files may come over UDP too, by each address, if the
+//! server offers it ([`apitorrent_quic`]).
 //!
 //! **A server that is off holds up nothing but its own folder.** The top folder is made without
 //! asking anyone but a single server that takes its place; an answer is waited for only a few
@@ -23,10 +24,12 @@ use std::time::{Duration, Instant};
 
 use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
 use apitorrent_dlna::{Criteria, Kind, media_type};
+use apitorrent_quic::{Ask, Line};
 use apitorrent_transfer::{No, Ways};
 use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::media::{
     AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaKind, MediaPage, MediaServer,
+    MediaUdpOffer,
 };
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
@@ -52,6 +55,8 @@ const BACK_WITHIN: Duration = Duration::from_mins(1);
 const ASK_AGAIN: Duration = Duration::from_secs(1);
 /// A server that failed isn't asked again for this long.
 const REST: Duration = Duration::from_secs(30);
+/// A server that sends nothing over UDP is asked again whether it does after this long.
+const OFFER_AGAIN: Duration = Duration::from_mins(10);
 /// How long a listing is good: a TV asks for the same several times in a row.
 const LISTED_FOR: Duration = Duration::from_secs(20);
 const MAX_LISTED: usize = 128;
@@ -86,7 +91,49 @@ struct Stored {
 pub(super) struct Addresses {
     urls: Vec<String>,
     remotes: Vec<Remote>,
+    /// Which of them work.
+    works: Ways,
+    token: String,
+    /// The same by UDP.
+    lines: Vec<Line>,
+    /// When the server last said that it sends nothing over UDP.
+    no_udp: Mutex<Option<Instant>>,
+    /// The ways for large files: each address over TCP, and then over UDP ([`way_of`]).
     pub ways: Arc<Ways>,
+}
+
+/// The address a way goes by, and whether it is over UDP.
+fn way_of(way: usize) -> (usize, bool) {
+    (way / 2, way % 2 == 1)
+}
+
+/// A file on its way from another server.
+pub(super) enum Sent {
+    Http(Answer),
+    Udp(apitorrent_quic::Answer),
+}
+
+impl Sent {
+    pub fn status(&self) -> u16 {
+        match self {
+            Self::Http(a) => a.status(),
+            Self::Udp(a) => a.status(),
+        }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        match self {
+            Self::Http(a) => a.header(name),
+            Self::Udp(a) => a.header(name),
+        }
+    }
+
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, Text> {
+        match self {
+            Self::Http(a) => a.chunk().await.map_err(Text::from),
+            Self::Udp(a) => a.chunk().await,
+        }
+    }
 }
 
 impl Addresses {
@@ -105,15 +152,23 @@ impl Addresses {
             let token = Token::new(stored.token.as_str());
             Remote::new(url, &trust, Some(token))
         };
+        let remotes: Vec<_> = urls.iter().map(remote).collect::<Result<_, _>>()?;
+        let line = |r: &Remote| Line::new(r.base_url().host_str().unwrap_or_default());
         Ok(Self {
-            remotes: urls.iter().map(remote).collect::<Result<_, _>>()?,
-            ways: Arc::new(Ways::new(urls.len())),
+            works: Ways::new(urls.len()),
+            token: stored.token.clone(),
+            lines: remotes.iter().map(line).collect(),
+            no_udp: Mutex::default(),
+            ways: Arc::new(Ways::new(urls.len() * 2)),
+            remotes,
             urls,
         })
     }
 
-    pub fn count(&self) -> usize {
-        self.remotes.len()
+    /// The address that large files come by, and whether over UDP, once that was measured.
+    fn fastest(&self) -> Option<(&str, bool)> {
+        let (address, udp) = way_of(self.ways.fastest()?);
+        Some((&self.urls[address], udp))
     }
 
     /// Ask for a file's content one way, whatever the answer is.
@@ -122,9 +177,49 @@ impl Addresses {
         way: usize,
         id: &str,
         range: Option<&str>,
-    ) -> Result<Answer, MediaError> {
-        let path = content_path(id);
-        within(SEND_WITHIN, self.remotes[way].open(&path, range, None)).await
+    ) -> Result<Sent, MediaError> {
+        let (address, udp) = way_of(way);
+        if !udp {
+            let path = content_path(id);
+            let asked = self.remotes[address].open(&path, range, None);
+            return within(SEND_WITHIN, asked).await.map(Sent::Http);
+        }
+        let ask = Ask {
+            id: id.to_owned(),
+            range: range.map(str::to_owned),
+            token: self.token.clone(),
+        };
+        let asked = self.lines[address].ask(self.offer(address), &ask);
+        tokio::time::timeout(SEND_WITHIN, asked)
+            .await
+            .map_err(|_| MediaError::Unreachable(text!("the server doesn't answer")))?
+            .map(Sent::Udp)
+            .map_err(MediaError::Unreachable)
+    }
+
+    /// Where the server sends over UDP. Its certificate was checked, so its word is good.
+    async fn offer(&self, address: usize) -> Result<(u16, SpkiHash), Text> {
+        let none = || text!("the server doesn't send over UDP");
+        let no_udp = || self.no_udp.lock().unwrap_or_else(PoisonError::into_inner);
+        if no_udp().is_some_and(|t| t.elapsed() < OFFER_AGAIN) {
+            return Err(none());
+        }
+        let path = format!("{SHARED}/udp");
+        let asked = self.remotes[address].request("GET", &path, None, None);
+        let answer = tokio::time::timeout(ANSWER_WITHIN, asked)
+            .await
+            .map_err(|_| text!("the server doesn't answer"))?
+            .map_err(Text::from)?;
+        if answer.status != 200 {
+            // Only its own address speaks for the server. An older one knows no such thing.
+            if address == 0 && answer.status == 404 {
+                *no_udp() = Some(Instant::now());
+            }
+            return Err(none());
+        }
+        let offer: MediaUdpOffer = serde_json::from_slice(&answer.body).map_err(|_| none())?;
+        let key = SpkiHash::parse(&offer.key).map_err(|_| none())?;
+        Ok((offer.port, key))
     }
 
     /// Ask for something the usual way, and then the others.
@@ -145,7 +240,7 @@ impl Addresses {
                 Err(No::ThisWay(answered(answer.status())))
             }
         };
-        let answer = self.ways.ask(self.ways.usual(), ask).await;
+        let answer = self.works.ask(self.works.usual(), ask).await;
         answer.map(|(_, answer)| answer)
     }
 }
@@ -411,13 +506,15 @@ impl Server {
     fn shown(&self) -> MediaServer {
         let key = self.stored.key.as_deref();
         let addresses = self.addresses();
-        let fastest = addresses.ways.fastest().filter(|_| addresses.count() > 1);
+        let fastest = addresses.fastest();
+        let several = addresses.urls.len() > 1;
         MediaServer {
             id: self.stored.id.clone(),
             name: self.stored.name.clone(),
             url: self.stored.url.clone(),
             other_urls: addresses.urls[1..].to_vec(),
-            fastest_url: fastest.map(|way| addresses.urls[way].clone()),
+            fastest_url: fastest.filter(|_| several).map(|(url, _)| url.to_owned()),
+            over_udp: fastest.is_some_and(|(_, udp)| udp),
             pairing_code: key
                 .and_then(|k| SpkiHash::parse(k).ok())
                 .map(|k| k.pairing_code()),
@@ -558,7 +655,9 @@ impl Server {
         if_range: Option<&str>,
     ) -> Result<Answer, MediaError> {
         let asked = self.ask_content(id, range, if_range).await;
-        self.sends(asked.inspect_err(|e| self.lost(e))?)
+        let answer = asked.inspect_err(|e| self.lost(e))?;
+        self.sends(answer.status())?;
+        Ok(answer)
     }
 
     /// Ask for a file's content, whatever the answer is. When it can't be asked, that says
@@ -592,20 +691,20 @@ impl Server {
 
     /// [`Self::sends`] for what came one way: only the server's own address says that it doesn't
     /// have something, or doesn't accept the token.
-    pub fn sends_by(&self, way: usize, answer: Answer) -> Result<Answer, MediaError> {
-        if way == 0 || matches!(answer.status(), 200 | 206 | 416) {
-            self.sends(answer)
+    pub fn sends_by(&self, way: usize, status: u16) -> Result<(), MediaError> {
+        if way == 0 || matches!(status, 200 | 206 | 416) {
+            self.sends(status)
         } else {
-            Err(answered(answer.status()))
+            Err(answered(status))
         }
     }
 
-    /// The answer, if it has the content.
-    pub fn sends(&self, answer: Answer) -> Result<Answer, MediaError> {
-        match answer.status() {
+    /// Whether an answer with this status has the content.
+    pub fn sends(&self, status: u16) -> Result<(), MediaError> {
+        match status {
             200 | 206 | 416 => {
                 self.works();
-                Ok(answer)
+                Ok(())
             }
             // It has the file, and can't send it now.
             status @ (409 | 429 | 503) => Err(answered(status)),

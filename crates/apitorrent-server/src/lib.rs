@@ -57,6 +57,7 @@ mod sync;
 mod tls;
 mod trash_routes;
 mod tv;
+mod udp;
 mod update_routes;
 mod user_routes;
 mod webui;
@@ -633,8 +634,12 @@ impl Server {
             tls.log_certificate();
         }
         let ctx = tls.as_ref().map(TlsServe::ctx);
-        let app = build_router(core, &config, ctx, Some(listeners));
-        opened.run(app, redirect, shutdown).await?;
+        let app = build_router(core.clone(), &config, ctx, Some(listeners));
+        let signs_in = matches!(config.auth, AuthMode::Enabled(_));
+        tokio::select! {
+            ended = opened.run(app.clone(), redirect, shutdown) => ended?,
+            never = udp::serve(core, app, signs_in) => match never {},
+        }
         Ok(())
     }
 }

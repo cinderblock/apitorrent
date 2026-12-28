@@ -14,7 +14,7 @@ use bytes::Bytes;
 use super::film::Film;
 use super::{Cache, blocking};
 use crate::media::MediaError;
-use crate::media::servers::Addresses;
+use crate::media::servers::{Addresses, Sent};
 
 /// A server that sends nothing for this long is asked again.
 const SILENT: Duration = Duration::from_mins(1);
@@ -93,9 +93,10 @@ pub(super) async fn run(cache: Arc<Cache>, film: Arc<Film>) {
             }
             Err(Stopped::Lost(why)) => {
                 tracing::debug!(film = %film.id, %why, "a film to keep has to wait");
-                // Not one of its connections works.
+                // Not one of its addresses works. That it can't be asked over UDP, which is every
+                // second way, says nothing.
                 let unasked = |s: &There<'_>| s.unasked.load(Ordering::Relaxed);
-                if from.sources.iter().all(unasked) {
+                if from.sources.iter().step_by(2).all(unasked) {
                     film.server.lost(&MediaError::Unreachable(why));
                 }
             }
@@ -127,7 +128,7 @@ async fn rest(film: &Film, time: Duration) {
     }
 }
 
-/// A film's server, by all its addresses.
+/// A film's server, all the ways to it.
 fn there(film: &Film) -> Routes<There<'_>> {
     let addresses = film.server.addresses();
     let there = |way| There {
@@ -138,11 +139,11 @@ fn there(film: &Film) -> Routes<There<'_>> {
     };
     Routes {
         ways: addresses.ways.clone(),
-        sources: (0..addresses.count()).map(there).collect(),
+        sources: (0..addresses.ways.count()).map(there).collect(),
     }
 }
 
-/// A film's server, by one of its addresses.
+/// A film's server, one of the ways to it.
 struct There<'a> {
     film: &'a Film,
     addresses: Arc<Addresses>,
@@ -164,17 +165,20 @@ impl Source for There<'_> {
         let asked = asked.await;
         let unasked = matches!(asked, Err(MediaError::Unreachable(_)));
         self.unasked.store(unasked, Ordering::Relaxed);
-        check(self.film, self.way, &part, asked.map_err(trouble)?).map(Coming)
+        let answer = asked.map_err(trouble)?;
+        let header = |name: &str| answer.header(name).map(str::to_owned);
+        check(self.film, self.way, &part, answer.status(), header)?;
+        Ok(Coming(answer))
     }
 }
 
 /// A part of a film, on its way.
-struct Coming(Answer);
+struct Coming(Sent);
 
 impl Part for Coming {
     async fn next(&mut self) -> Result<Option<Bytes>, Text> {
         match tokio::time::timeout(SILENT, self.0.chunk()).await {
-            Ok(next) => next.map_err(Text::from),
+            Ok(next) => next,
             Err(_) => Err(text!("nothing came for a while")),
         }
     }
@@ -233,27 +237,26 @@ fn check(
     film: &Film,
     way: usize,
     part: &Range<u64>,
-    answer: Answer,
-) -> Result<Answer, Trouble<End>> {
-    let busy = matches!(answer.status(), 429 | 503);
-    let answer = film
-        .server
-        .sends_by(way, answer)
+    status: u16,
+    header: impl Fn(&str) -> Option<String>,
+) -> Result<(), Trouble<End>> {
+    let busy = matches!(status, 429 | 503);
+    film.server
+        .sends_by(way, status)
         .map_err(|e| match trouble(e) {
             Trouble::Lost(why) if busy => Trouble::Busy(why),
             other => other,
         })?;
-    let number = |name| answer.header(name).and_then(|v| v.parse::<u64>().ok());
-    let right = match answer.status() {
-        206 => answer
-            .header("content-range")
-            .and_then(placed)
+    let number = |name| header(name).and_then(|v| v.parse::<u64>().ok());
+    let right = match status {
+        206 => header("content-range")
+            .and_then(|r| placed(&r))
             .is_some_and(|(from, size)| from == part.start && size == film.size),
         200 => part.start == 0 && number("content-length") == Some(film.size),
         _ => false,
     };
     if right {
-        Ok(answer)
+        Ok(())
     } else {
         Err(Trouble::End(End::Other))
     }
@@ -273,10 +276,12 @@ async fn rest_from(film: &Film, at: u64) -> Result<Answer, MediaError> {
     let asked = film.server.ask_content(&film.there, Some(&range), None);
     let answer = asked.await.inspect_err(|e| film.server.lost(e))?;
     // What came another way than by its own address was looked at already.
-    check(film, 0, &part, answer).map_err(|e| match e {
+    let header = |name: &str| answer.header(name).map(str::to_owned);
+    check(film, 0, &part, answer.status(), header).map_err(|e| match e {
         Trouble::Lost(why) | Trouble::Busy(why) => MediaError::Unreachable(why),
         Trouble::End(_) => MediaError::NotFound,
-    })
+    })?;
+    Ok(answer)
 }
 
 /// A file passed on from its server, for a player that already gets it when it can't be kept

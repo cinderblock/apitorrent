@@ -17,7 +17,7 @@ const MIB: usize = 1024 * 1024;
 
 /// Each byte says where it belongs.
 fn content(from: usize, length: usize) -> Bytes {
-    let byte = |at: usize| (at * 31 + at / 251 + at / 65_521) as u8;
+    let byte = |at: usize| (at * 31 + at / 251 + at / 65_521).to_le_bytes()[0];
     (from..from + length).map(byte).collect()
 }
 
@@ -30,6 +30,10 @@ struct Files {
     breaks_at: Option<usize>,
 }
 
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "it needn't wait for anything"
+)]
 impl Answers for Files {
     async fn answer(&self, ask: Ask, _: SocketAddr) -> Reply {
         let refused = |status| Reply {
@@ -90,6 +94,7 @@ fn server(files: Files) -> Server {
     }
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "shorter calls")]
 fn asks(id: impl ToString, from: usize) -> Ask {
     Ask {
         id: id.to_string(),

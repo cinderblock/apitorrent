@@ -8,6 +8,10 @@
 //! alone, and the others follow once something came of it, so a way that doesn't work costs
 //! nothing.
 //!
+//! How many connections are best depends on the way too. A way is compared with as many as it had
+//! when it was the usual one, or with the most there can be. Only at the very start, when nothing
+//! is known, all of them are compared at once with the few that a transfer begins with.
+//!
 //! The first way is the server's own address over TCP. It is used unless another is clearly
 //! faster, and only what comes that way counts as the server's word: a relay that knows nothing
 //! of a file doesn't mean that there is none.
@@ -23,7 +27,7 @@ use futures_util::StreamExt as _;
 use futures_util::stream::FuturesUnordered;
 use tokio::time::Instant;
 
-use crate::{Part, Source, Trouble};
+use crate::{Lanes, Look, MOST, Part, Source, Trouble};
 
 /// Connections need this long to get up to speed.
 const SETTLE: Duration = Duration::from_millis(1500);
@@ -40,7 +44,7 @@ const AGAIN: Duration = Duration::from_mins(1);
 const LONGEST_AGAIN: Duration = Duration::from_mins(10);
 /// and only this long when the usual way got much slower.
 const SOONEST_AGAIN: Duration = Duration::from_secs(30);
-/// What the number of connections is said to be is good for this long.
+/// That all connections are at work is good for this long.
 const SAID: Duration = Duration::from_secs(1);
 /// A way that failed is left alone for this long: twice as long each time,
 const REST: Duration = Duration::from_secs(30);
@@ -77,6 +81,8 @@ struct Way {
     came: u64,
     rests_until: Option<Instant>,
     rest: Duration,
+    /// How many connections turned out best.
+    lanes: Option<usize>,
 }
 
 impl Way {
@@ -89,6 +95,7 @@ impl Way {
             came: 0,
             rests_until: None,
             rest: REST,
+            lanes: None,
         }
     }
 
@@ -129,6 +136,10 @@ struct Trial {
     stage: Stage,
     /// What the usual way brought before.
     before: f64,
+    /// How many connections it gets.
+    lanes: usize,
+    /// Nothing was known about it.
+    new: bool,
 }
 
 #[derive(Debug)]
@@ -139,10 +150,14 @@ struct State {
     /// What all connections brought together the usual way, in bytes a second: the last times it
     /// was measured, the latest first.
     speeds: VecDeque<f64>,
-    /// Since when that is measured, and how much had come then.
+    /// Since when that is measured, and how much had come then. First they get up to speed.
     since: Option<(Instant, u64)>,
-    /// When the number of connections was last said to be settled.
+    settled: bool,
+    /// When a transfer last had all its connections at work, as many as are best or few enough
+    /// for the first comparison.
     steady: Option<Instant>,
+    /// How many connections a transfer had when it was last looked at.
+    lanes: usize,
     /// What the usual one brought when it was last compared.
     then: Option<f64>,
     trial: Option<Trial>,
@@ -163,7 +178,9 @@ impl Ways {
             best: 0,
             speeds: VecDeque::new(),
             since: None,
+            settled: false,
             steady: None,
+            lanes: 1,
             then: None,
             trial: None,
             #[cfg(test)]
@@ -173,6 +190,11 @@ impl Ways {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How many there are.
+    pub fn count(&self) -> usize {
+        self.state().all.len()
     }
 
     /// The way to take for one thing, such as a listing.
@@ -309,13 +331,25 @@ impl State {
             return;
         }
         tracing::debug!(way, "a way to a server doesn't work");
+        let (usual, tried) = (self.best, self.trial.filter(|t| t.way == way));
         let w = &mut self.all[way];
         w.rests_until = Some(now + w.rest);
         w.next = None;
         w.rest = (w.rest * 2).min(LONGEST_REST);
-        self.trial = self.trial.filter(|t| t.way != way);
-        self.since = None;
         self.usual(now);
+        match tried {
+            // All others still go the usual way, so the next can be tried at once.
+            Some(Trial {
+                stage: Stage::First { .. },
+                before,
+                ..
+            }) if self.best == usual => self.trial = self.next_trial(before, now),
+            Some(_) => {
+                self.trial = None;
+                self.since = None;
+            }
+            None => self.since = None,
+        }
     }
 
     fn came(&self) -> u64 {
@@ -326,60 +360,105 @@ impl State {
         self.all.iter().map(|w| w.open).sum()
     }
 
-    /// See how it goes, and whether it is time to try another way. `steady`: the number of
-    /// connections is settled. Whether it should stay as it is, because ways are compared.
-    fn look(&mut self, now: Instant, steady: bool) -> bool {
+    /// Whether there is a way of which nothing is known.
+    fn is_new(&self, now: Instant) -> bool {
+        let mut all = self.all.iter().enumerate();
+        all.any(|(n, w)| n != self.best && w.tried.is_none() && !w.rests(now))
+    }
+
+    /// See how it goes, and whether it is time to try another way. `settled`: the transfer has
+    /// found how many connections are best. `full`: all of them are at work.
+    fn look(&mut self, now: Instant, lanes: usize, settled: bool, full: bool) -> Look {
         if self.all.len() < 2 {
-            return false;
-        }
-        if steady {
-            self.steady = Some(now);
+            return Look::Free;
         }
         if let Some(trial) = self.trial {
+            let usual = self.best;
             self.trial = self.go_on(trial, now);
-            return self.trial.is_some();
+            return match self.trial {
+                Some(trial) => Look::Keep(trial.lanes),
+                None if self.best != usual => Look::From(trial.lanes),
+                None => Look::Free,
+            };
         }
+        let new = self.is_new(now);
+        if full && (settled || new) {
+            self.steady = Some(now);
+            self.lanes = lanes;
+        }
+        if full && settled {
+            let best = self.best;
+            self.all[best].lanes = Some(lanes);
+        }
+        self.measure(now);
+        match self.trial {
+            Some(trial) => Look::Keep(trial.lanes),
+            None if new => Look::Keep(lanes),
+            None => Look::Free,
+        }
+    }
+
+    /// Measure what the usual way brings, and try another when it is time.
+    fn measure(&mut self, now: Instant) {
         // Several files may come at once, and not all have found their number of connections.
         let steady = self.steady.is_some_and(|t| now - t < SAID);
-        if !steady || self.open() < 2 {
+        if !steady || self.open() == 0 {
             self.since = None;
-            return false;
+            return;
         }
         let came = self.came();
         let Some((since, before)) = self.since else {
             self.since = Some((now, came));
-            return false;
+            self.settled = false;
+            return;
         };
-        if now - since < MEASURE {
-            return false;
+        if !self.settled && now - since >= SETTLE {
+            self.since = Some((now, came));
+            self.settled = true;
+            return;
+        }
+        if !self.settled || now - since < MEASURE {
+            return;
         }
         let speed = speed(came - before, now - since);
         self.speeds.push_front(speed);
         self.speeds.truncate(COMPARED);
         self.since = Some((now, came));
         self.look_at_others_sooner(speed);
+        let best = self.speeds.iter().copied().fold(0.0, f64::max);
+        self.trial = self.next_trial(best, now);
+    }
+
+    /// The next way that is to be tried, if one is. The usual one brings `before`.
+    fn next_trial(&mut self, before: f64, now: Instant) -> Option<Trial> {
         let usual = self.usual(now);
         let due = |n: &usize| {
             let w = &self.all[*n];
             *n != usual && !w.rests(now) && w.is_due(now)
         };
-        if let Some(way) = (0..self.all.len()).find(due) {
-            let came = self.all[way].came;
-            self.all[way].tried = Some(now);
-            self.trial = Some(Trial {
-                way,
-                stage: Stage::First { came },
-                before: self.speeds.iter().copied().fold(0.0, f64::max),
-            });
-        }
-        self.trial.is_some()
+        let way = (0..self.all.len()).find(due)?;
+        let w = &mut self.all[way];
+        let lanes = match w.tried {
+            None => self.lanes,
+            Some(_) => w.lanes.unwrap_or(MOST),
+        };
+        let new = w.tried.is_none();
+        w.tried = Some(now);
+        Some(Trial {
+            new,
+            way,
+            stage: Stage::First { came: w.came },
+            before,
+            lanes,
+        })
     }
 
     /// The next stage of a trial; `None` at its end.
     fn go_on(&mut self, trial: Trial, now: Instant) -> Option<Trial> {
-        let Trial { way, stage, before } = trial;
+        let Trial { way, stage, .. } = trial;
         if self.open() == 0 {
             // There is nothing left to fetch. The next file tells.
+            self.all[way].tried = None;
             self.since = None;
             return None;
         }
@@ -397,7 +476,7 @@ impl State {
             Stage::Measure { since, came, open } if now - since >= MEASURE => {
                 // With too little left to fetch, the speed says nothing.
                 if self.open() * 2 > open {
-                    self.judge(way, speed(self.came() - came, now - since), before, now);
+                    self.judge(trial, speed(self.came() - came, now - since), now);
                 }
                 self.since = None;
                 return None;
@@ -422,7 +501,8 @@ impl State {
         }
     }
 
-    fn judge(&mut self, way: usize, speed: f64, usual: f64, now: Instant) {
+    fn judge(&mut self, trial: Trial, speed: f64, now: Instant) {
+        let (way, usual) = (trial.way, trial.before);
         let old = self.best;
         let better = speed >= usual * if way < old { ABOUT_AS_FAST } else { FASTER };
         tracing::debug!(way, speed, old, usual, better, "tried another way");
@@ -434,8 +514,13 @@ impl State {
         self.then = Some(if better { speed } else { usual });
         let other = &mut self.all[if better { old } else { way }];
         other.tried = Some(now);
-        other.next = Some(now + other.again);
-        other.again = (other.again * 2).min(LONGEST_AGAIN);
+        if trial.new {
+            // With more connections it may be another matter.
+            other.next = Some(now + SOONEST_AGAIN);
+        } else {
+            other.next = Some(now + other.again);
+            other.again = (other.again * 2).min(LONGEST_AGAIN);
+        }
     }
 
     /// Whether there is another way that isn't known to fail.
@@ -482,8 +567,10 @@ impl<S: Source> Source for Routes<S> {
         Ok(Measured { part, coming })
     }
 
-    fn compares(&self, steady: bool) -> bool {
-        self.ways.state().look(Instant::now(), steady)
+    fn look(&self, lanes: &Lanes, full: bool) -> Look {
+        let (count, settled) = (lanes.count(), lanes.is_settled());
+        let mut ways = self.ways.state();
+        ways.look(Instant::now(), count, settled, full)
     }
 }
 

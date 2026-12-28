@@ -17,6 +17,7 @@ apitorrent-log.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-tls.workspace = true
 apitorrent-plugin-api.workspace = true
+apitorrent-quic.workspace = true
 apitorrent-types.workspace = true
 apitorrent-webui.workspace = true
 # http2: ALPN h2 on the built-in TLS listener.
@@ -54,6 +55,7 @@ listenfd = "1"
 rustix = { workspace = true, features = ["net"] }
 
 [dev-dependencies]
+apitorrent-client.workspace = true
 jsonschema.workspace = true
 data-encoding.workspace = true
 # The software authenticator in the tests; the same version webauthn-rs uses.

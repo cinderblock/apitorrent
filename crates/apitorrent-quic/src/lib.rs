@@ -35,6 +35,8 @@ const ALPN: &[u8] = b"apitorrent-files/1";
 /// What one stream carries. A library that waits for a gap in a stream remembers what came
 /// after it, and gives up on a stream with a thousand gaps.
 const PIECE: usize = 256 * 1024;
+/// How much of a stream may be on its way: more than a piece.
+const ONE_STREAM: u32 = 512 * 1024;
 /// What starts a piece: the number of the request, and where in its content the piece belongs.
 const HEAD: usize = 16;
 /// How many pieces may be on their way at once,
@@ -90,7 +92,7 @@ fn transport() -> Arc<TransportConfig> {
     let mut t = TransportConfig::default();
     t.max_concurrent_uni_streams(PIECES.into())
         .max_concurrent_bidi_streams(REQUESTS.into())
-        .stream_receive_window((2 * PIECE as u32).into())
+        .stream_receive_window(ONE_STREAM.into())
         .receive_window(ON_THE_WAY.into())
         .send_window(ON_THE_WAY.into())
         .max_idle_timeout(Some(

@@ -3,6 +3,7 @@ import type { MediaCacheSettings } from "./MediaCacheSettings";
 import type { MediaCoverSettings } from "./MediaCoverSettings";
 import type { MediaFolder } from "./MediaFolder";
 import type { MediaShare } from "./MediaShare";
+import type { MediaUdpSettings } from "./MediaUdpSettings";
 import type { TvSettings } from "./TvSettings";
 
 /**
@@ -28,4 +29,8 @@ cache: MediaCacheSettings,
 /**
  * Covers for films and shows.
  */
-covers: MediaCoverSettings, };
+covers: MediaCoverSettings, 
+/**
+ * Large files over UDP, for other apitorrent servers.
+ */
+udp: MediaUdpSettings, };
