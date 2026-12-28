@@ -50,7 +50,8 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
 - [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
 - [x] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through: built and tested on loopback, 2026-12-27
-- [ ] UDP on the real line: the port open on the seedbox (since 2026-12-28 2:09 AM PST; it answers from home, from the relay, and from the build host, over IPv4 and IPv6) and at the relay (forwarded since 2026-12-28 9:58 AM PST, IPv4 only; a QUIC packet from home gets its answer through it), a release at home (0.6.5), then all four ways measured while nothing plays
+- [x] UDP on the real line: the port open on the seedbox (since 2026-12-28 2:09 AM PST; it answers from home, from the relay, and from the build host, over IPv4 and IPv6) and at the relay (forwarded since 2026-12-28 9:58 AM PST, IPv4 only; a QUIC packet from home gets its answer through it), a release at home (0.6.5, since 2026-12-28 2:22 PM PST), and all four ways measured there while nothing else played: UDP straight from the seedbox is the fastest (see the findings)
+- [ ] The same in the evening, when the line loses packets
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
 - [x] In a release: 0.6.4, 2026-12-27
@@ -73,7 +74,17 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 
 ## Findings for the UDP route
 
-- Linux gives a UDP socket at most `net.core.rmem_max` (208 KiB by default, 2 ms at 800 Mbit/s). Whether that loses packets at home is still to be measured, before that limit is touched.
+- **UDP straight from the seedbox fills the line at home** (0.6.5, 2026-12-28 3:05 to 3:15 PM PST, two films of 4.7 and 4.9 GB, a minute each, while a player read 17 Mbit/s of them; the line was good). Averages at the network card, once a way was up to speed:
+  - Straight, UDP: 880 to 930 Mbit/s, most seconds about 950, which is all a gigabit port does.
+  - Straight, HTTPS: about 470 Mbit/s with 4 connections, about 680 with 12.
+  - Through the relay, HTTPS: about 155 Mbit/s, very even, for 15 seconds. How many connections it had wasn't recorded.
+  - Through the relay, UDP: 240 to 700 Mbit/s, still going up when its 4 seconds were over.
+  - The first film took UDP after 17 seconds. The second began with it, tried HTTPS with 12 connections after 30 seconds, and went back. The player got its first bytes after 0.5 to 0.6 s and never waited.
+  - Each try of another way costs 10 to 20 seconds at a lower speed. With a film of 5 GB that is noticeable in the copy, not in what is played.
+  - Before the relay's UDP there were about 3 seconds with next to no data. Probably its IPv6 address, which is tried first and doesn't pass UDP on. Not proven.
+- **208 KiB is enough for the UDP socket at home.** At 950 Mbit/s the system dropped no packet for lack of room (`RcvbufErrors` stayed 0 in both runs), so `net.core.rmem_max` stays as it is.
+
+- Linux gives a UDP socket at most `net.core.rmem_max` (208 KiB by default, 2 ms at 800 Mbit/s).
 - **A sender that is woken late took that for a slow line, on every system (fixed 2026-12-27).** `noq`'s pacer lets at most 2 ms worth of packets go out at once and doesn't catch up. `Pace` goes by what arrives, so each late wake-up lowered the speed a little more. On the made-up line, wake-ups 4 ms apart left 23% of the speed; over UDP on Windows a film came at 280 kB/s on one machine, and CI showed it as "the UDP connection was lost: connection lost" and as a film that came over TCP. Now a round in which less was sent than allowed doesn't count (`HELD_UP`), unless the window was full, packets wait, or more get lost, and the library is told a higher speed until the right one comes out (`hurry`). 96% on the made-up line, and 80 of 80 runs of the film test on Windows, half of them without the 1 ms timers (`timer.rs`), which still help above 20 MB/s.
 - **More rules for choosing a way weren't worth it.** Tried on 2026-12-27: comparing with the best of a minute instead of 12 seconds, forgetting old speeds only once a way stays slow, up to three measurements of the other way, and trying again soon when it was unclear. On random uneven lines all of them were 2 to 3% faster at best, and some were worse. A line that repeats every 55 seconds had made them look much better, so measure on random ones.
 

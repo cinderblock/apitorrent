@@ -14,4 +14,4 @@ The user, 2026-12-28: turn on UDP on the seedbox (done), and let the usual morni
 - [x] Notes: `release/notes/v0.6.5.md`, with Gemini's review in them
 - [x] CI green on the version commit ([run 52273603894](https://github.com/cinderblock/apitorrent/actions/runs/52273603894)), `release.yml` made the draft ([run 52273616627](https://github.com/cinderblock/apitorrent/actions/runs/52273616627)), and `smoke.yml` passed on it
 - [x] Published 2026-12-28 3:19 AM PST, with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml` ([run 52284423207](https://github.com/cinderblock/apitorrent/actions/runs/52284423207)). The image tags `0.6.5`, `0.6`, and `latest` are the same image
-- [ ] The server at home runs it
+- [x] The server at home runs it, since 2026-12-28 2:22 PM PST
