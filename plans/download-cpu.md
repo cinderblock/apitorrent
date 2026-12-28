@@ -10,7 +10,7 @@ Where it stands (published, pinned, 2026-12-22; S2, four seeders, 4 GiB):
 
 ## Decisions
 
-- uTP stays the first choice for dialing. It gives way to other traffic on a home line, so the work is to make it cheaper, not to avoid it. Whether to prefer TCP is the user's to decide, once uTP's real cost is known.
+- uTP stays the first choice for dialing. It gives way to other traffic on a home line, so the work is to make it cheaper, not to avoid it. The user confirmed it as the default on 2026-12-27, knowing the measured cost: 43.4 s against 39.4 s over TCP with four seeders. `--prefer-tcp` stays for people who want TCP first.
 - Measure before changing, one change at a time. Speed and memory must not get worse.
 - Changes must help every platform where possible. Linux-only batching comes on top.
 
@@ -18,7 +18,7 @@ Where it stands (published, pinned, 2026-12-22; S2, four seeders, 4 GiB):
 
 ## Who does what
 
-[adaptive-transport.md](adaptive-transport.md) (branch `t3/adaptive-transport`, not on master yet) already has the user's yes for two parts, so they are not done here: fewer uTP acknowledgements (its step 11), and moving held-back peers from uTP to TCP (its idea 1), which is also the likeliest gain in speed with four seeders. Batching with a new crate (its idea 2) stopped by its own rule.
+[adaptive-transport.md](adaptive-transport.md) (on master since 2026-12-27; moving to TCP is an option, off by default) already has the user's yes for two parts, so they are not done here: fewer uTP acknowledgements (its step 11), and moving held-back peers from uTP to TCP (its idea 1), which is also the likeliest gain in speed with four seeders. Batching with a new crate (its idea 2) stopped by its own rule.
 
 This plan does what is left: the CPU our own code spends. It changes how `crates/apitorrent-utp/src/socket.rs` receives, and leaves `conn.rs` alone.
 
@@ -30,10 +30,6 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 4. [x] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`), and answers each connection after four datagrams at most. TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. TCP waits only after 50 ms of steady speed, or it slows a lossy link down. Both work (see Findings).
 5. [x] Before and after with S2, S1, S4 (seeding), and the lossy link (S7). The acknowledgement change is not part of these numbers.
 6. [x] Four-seeder speed: why a download takes so long to reach full speed. Measured 2026-12-27, 7:00–7:28 AM PST. The cause is the far senders' uTP window (see Findings), not how we ask for data, so there is nothing to fix in our requests.
-
-## Open question
-
-Should a download dial TCP first? With these four seeders TCP takes 39.4 s and uTP 43.4 s. Moving held-back peers later (adaptive-transport.md) doesn't help here, and was a stop as a default because it also moves next to somebody else's download. Recommendation: keep uTP first, because it gives way to other traffic on the line, and leave TCP first as a choice (`--prefer-tcp`). The user decides.
 
 ## Findings
 
