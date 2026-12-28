@@ -24,7 +24,7 @@ Asked for by the user, 2026-12-27:
 - [x] Films passed on
 - [x] Goodbyes
 - [x] The daemon hands its sockets to systemd and takes them back
-- [ ] `FileDescriptorStoreMax=` and `NotifyAccess=main` in both units (`packaging/linux`)
+- [x] `FileDescriptorStoreMax=` and `NotifyAccess=main` in both units (`packaging/linux`)
 - [ ] Try it on a real TV
 
 ## Findings

@@ -272,6 +272,10 @@ Restart=on-failure
 RestartSec=3
 TimeoutStopSec=60
 LimitNOFILE=65536
+# While it restarts, systemd keeps its listening sockets open: who connects waits and isn't
+# refused.
+NotifyAccess=main
+FileDescriptorStoreMax=64
 
 NoNewPrivileges=yes
 PrivateTmp=yes
