@@ -50,7 +50,7 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] On `master` since 2026-12-26 (`3dc6590a`), with CI run on every system
 - [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
 - [x] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through: built and tested on loopback, 2026-12-27
-- [ ] UDP on the real line: the port open on the seedbox and at the relay, a release at home, then all four ways measured while nothing plays
+- [ ] UDP on the real line: the port open on the seedbox (since 2026-12-28 2:09 AM PST; it answers from home, from the relay, and from the build host, over IPv4 and IPv6) and at the relay, a release at home (0.6.5), then all four ways measured while nothing plays
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
 - [x] In a release: 0.6.4, 2026-12-27
