@@ -23,5 +23,8 @@ socket2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Media"] }
+
 [lints]
 workspace = true

@@ -92,8 +92,16 @@ impl Line {
     }
 }
 
-fn lost(why: impl std::fmt::Display) -> Text {
-    text!("the UDP connection was lost"; why.to_string())
+fn lost(why: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Text {
+    let why = why.into();
+    let mut said = why.to_string();
+    // "connection lost" alone doesn't say why.
+    let mut next = why.source();
+    while let Some(why) = next {
+        said = format!("{said}: {why}");
+        next = why.source();
+    }
+    text!("the UDP connection was lost"; said)
 }
 
 /// Connect to the first address of `host` that answers.

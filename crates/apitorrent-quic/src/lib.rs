@@ -17,6 +17,7 @@
 mod client;
 mod pace;
 mod server;
+mod timer;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;

@@ -17,6 +17,7 @@ use noq::{Connection, Endpoint, EndpointConfig, Incoming, SendStream, ServerConf
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use tokio::task::JoinSet;
 
+use crate::timer::Precise;
 use crate::{
     ALPN, Ask, BROKE_OFF, HEAD, NOT_NEEDED, PIECE, PIECES, Said, hear, say, socket,
     socket_everywhere, transport,
@@ -206,6 +207,7 @@ async fn serve(incoming: Incoming, from: SocketAddr, answers: impl Answers) -> R
                         .map_err(|_| "it took too long")??;
                     let reply = answers.answer(ask, from).await;
                     let status = reply.status;
+                    let _precise = Precise::new();
                     send(&connection, &mut to, reply).await?;
                     // Someone who may not be here has no use for the connection.
                     Ok::<_, String>(!matches!(status, 401 | 403))
