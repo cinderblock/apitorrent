@@ -43,6 +43,8 @@ struct Claim {
     since: Instant,
     /// When something came last.
     last: Instant,
+    /// The target is taking what came, and nothing more is asked of the connection until then.
+    writing: bool,
 }
 
 impl Claim {
@@ -119,6 +121,7 @@ impl Board {
             end: part.end,
             since: now,
             last: now,
+            writing: false,
         });
         (self.last_lane, part)
     }
@@ -143,8 +146,15 @@ impl Board {
         self.get(lane).left() == 0
     }
 
-    pub fn wrote(&mut self, lane: u64, n: u64) {
-        self.get(lane).written += n;
+    pub fn writes(&mut self, lane: u64) {
+        self.get(lane).writing = true;
+    }
+
+    pub fn wrote(&mut self, lane: u64, n: u64, now: Instant) {
+        let c = self.get(lane);
+        c.written += n;
+        c.writing = false;
+        c.last = now;
     }
 
     pub fn done(&mut self, lane: u64) {
@@ -214,7 +224,8 @@ impl Board {
 
     /// Give up connections that bring nothing while others do.
     pub fn give_up_stalled(&mut self, now: Instant) -> bool {
-        let quiet = |c: &Claim| now.saturating_duration_since(c.last) >= STALLED;
+        // A slow disk isn't the connection's fault.
+        let quiet = |c: &Claim| !c.writing && now.saturating_duration_since(c.last) >= STALLED;
         if self.claims.iter().all(quiet) {
             return false;
         }
@@ -282,7 +293,7 @@ mod tests {
             let (lane, part) = b.claim(at..1000 * MIB, None, now);
             at = part.end;
             let (n, _) = b.came(lane, usize::try_from(n).unwrap(), now);
-            b.wrote(lane, n as u64);
+            b.wrote(lane, n as u64, now);
         }
         b
     }
@@ -313,7 +324,7 @@ mod tests {
         let mut b = Board::default();
         let (lane, _) = b.claim(10..20, None, now);
         assert_eq!(b.came(lane, 4, now), (4, false));
-        b.wrote(lane, 4);
+        b.wrote(lane, 4, now);
         assert_eq!(b.coming(), Ranges::from(14..20));
         assert_eq!(b.came(lane, 100, now), (6, true));
         assert!(b.over(lane));
@@ -383,6 +394,13 @@ mod tests {
         b.came(2, 5, later);
         assert!(b.give_up_stalled(later));
         assert_eq!(ends(&b), [1, 8]);
+        // While it is written, nothing can come.
+        let mut b = board(start, &[MIB, MIB]);
+        b.writes(1);
+        b.came(2, 5, later);
+        assert!(!b.give_up_stalled(later));
+        b.wrote(1, 0, later);
+        assert!(!b.give_up_stalled(later));
         b.stop();
         assert!(b.over(1) && b.over(2));
     }

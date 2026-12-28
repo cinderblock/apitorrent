@@ -287,8 +287,9 @@ async fn fetch<S: Source, T: Target<S::End>>(
             if !buffer.is_empty() && (now || to.readers().iter().any(|r| r.waits)) {
                 let bytes = buffer.split().freeze();
                 let n = bytes.len() as u64;
+                shared.board().writes(lane);
                 to.take(at, bytes).await.map_err(Trouble::End)?;
-                shared.board().wrote(lane, n);
+                shared.board().wrote(lane, n, Instant::now());
                 at += n;
             }
             if over {
