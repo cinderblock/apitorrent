@@ -1477,12 +1477,14 @@ to every address you add, so only add addresses you trust. If you entered a pair
 must use the same certificate key.
 
 **Faster transfers over UDP.** On a long-distance connection that loses packets, UDP can be much faster
-than HTTPS. To let your server at home try it, turn on "Faster transfers to other servers (UDP)" in
-Settings → Media on the server that has the files. Allow its UDP port (8744 by default) in the firewall,
-and forward it on the router if there is one. There is nothing to set up at home. While copying a film,
-apitorrent measures UDP and HTTPS and uses the faster one. If UDP can't connect, it stays on HTTPS. If
-you use a relay address as well, forward the same UDP port from the relay to the server. The relay can't
-read what it forwards.
+than HTTPS. It is off by default. To let your server at home try it, turn on "Faster transfers to other
+servers (UDP)" in Settings → Media on the server that has the files. Allow its UDP port (8744 by default)
+in the firewall, publish it if the server runs in Docker (`-p 8744:8744/udp`), and forward it on the router
+if there is one. There is nothing to set up at home. While copying a film, apitorrent measures UDP and
+HTTPS and uses the faster one. If UDP can't connect, it stays on HTTPS. If you also use an extra address
+through a reverse proxy (a relay), forward the same UDP port from that machine to the server. The relay
+can't read the UDP packets it forwards, but its HTTPS reverse proxy can read what passes through it, so use
+a relay you trust.
 
 The connection between the servers is always encrypted, and the server's HTTPS certificate is always
 checked. Over UDP, the server at home accepts only the key that the other server gave it over HTTPS.
