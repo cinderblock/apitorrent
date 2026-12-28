@@ -450,18 +450,22 @@ async fn each_way_has_its_own_number_of_connections() {
 
 #[tokio::test(start_paused = true)]
 async fn an_uneven_line_doesnt_send_it_back_and_forth() {
-    // Both share the last stretch home, and what that brings changes every few seconds.
-    let start = Instant::now();
-    let line = move |_| {
-        let now = start.elapsed().as_secs() / 5;
-        let tenths = [9, 5, 2, 7, 10, 3, 4, 8, 2, 6, 10][usize::try_from(now % 11).unwrap()];
-        MIB * tenths / 5
-    };
-    let ways = two(Way::new(line), Way::new(line));
-    through_the_relay(&ways, 6000 * MIB).await;
-    let (changes, took) = (ways.ways.changes(), start.elapsed());
-    println!("{changes} changes in {took:?}");
-    assert!(changes <= 6, "{changes} in {took:?}");
+    // Both share the last stretch home, and what that brings changes every few seconds. How often
+    // it changes depends on luck: 1 to 9 times in 11 minutes, and 4 on average. If it went by one
+    // comparison each time, it would be 8.
+    let mut changes = 0;
+    for _ in 0..10 {
+        let start = Instant::now();
+        let line = move |_| {
+            let now = start.elapsed().as_secs() / 5;
+            let tenths = [9, 5, 2, 7, 10, 3, 4, 8, 2, 6, 10][usize::try_from(now % 11).unwrap()];
+            MIB * tenths / 5
+        };
+        let ways = two(Way::new(line), Way::new(line));
+        through_the_relay(&ways, 6000 * MIB).await;
+        changes += ways.ways.changes();
+    }
+    assert!(changes <= 60, "{changes}");
 }
 
 #[tokio::test(start_paused = true)]
