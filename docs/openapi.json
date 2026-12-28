@@ -8311,6 +8311,10 @@
             },
             "type": "array"
           },
+          "overUdp": {
+            "description": "Transfers go over UDP now, because that is faster.",
+            "type": "boolean"
+          },
           "pairingCode": {
             "description": "The pairing code of the key it must have; null: its certificate is checked against the\nauthorities this system trusts.",
             "type": [
@@ -8337,7 +8341,8 @@
           "id",
           "name",
           "url",
-          "otherUrls"
+          "otherUrls",
+          "overUdp"
         ],
         "type": "object"
       },
@@ -8387,6 +8392,14 @@
               "port": 8743
             },
             "description": "The media server for TVs."
+          },
+          "udp": {
+            "$ref": "#/components/schemas/MediaUdpSettings",
+            "default": {
+              "enabled": false,
+              "port": 8744
+            },
+            "description": "Large files over UDP, for other apitorrent servers."
           }
         },
         "type": "object"
@@ -8434,6 +8447,9 @@
           },
           "tvs": {
             "$ref": "#/components/schemas/TvStatus"
+          },
+          "udp": {
+            "$ref": "#/components/schemas/MediaUdpStatus"
           }
         },
         "required": [
@@ -8441,7 +8457,8 @@
           "servers",
           "cache",
           "folders",
-          "covers"
+          "covers",
+          "udp"
         ],
         "type": "object"
       },
@@ -8459,6 +8476,70 @@
           "id",
           "ending"
         ],
+        "type": "object"
+      },
+      "MediaUdpOffer": {
+        "description": "`GET /media/shared/udp`: how to get the content of files over UDP.",
+        "properties": {
+          "key": {
+            "description": "The SHA-256 hash of the key the server has there (its `SubjectPublicKeyInfo`), in hex. It\nis a new one after each start.",
+            "type": "string"
+          },
+          "port": {
+            "description": "The UDP port, at the address this was asked at.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "port",
+          "key"
+        ],
+        "type": "object"
+      },
+      "MediaUdpSettings": {
+        "description": "Sending the shared media over UDP too, to other apitorrent servers that show it. On a long\nconnection that loses packets it can be much faster than HTTPS. They try both, and use what\nis faster. It is encrypted, and needs the same token.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Off, nothing listens.",
+            "type": "boolean"
+          },
+          "port": {
+            "default": 8744,
+            "description": "The UDP port. It has to be open to the internet, on the router and in the firewall, at\neach address of this server that the other one knows.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MediaUdpStatus": {
+        "description": "How sending over UDP is doing.",
+        "properties": {
+          "port": {
+            "description": "The port it listens on; null while it doesn't.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Text",
+                "description": "Why it can't listen. It keeps trying."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "MemoryItem": {
@@ -21831,6 +21912,38 @@
           }
         },
         "summary": "The shared media in a folder.",
+        "tags": [
+          "Shared media"
+        ]
+      }
+    },
+    "/media/shared/udp": {
+      "get": {
+        "description": "For tokens for playing media only. 404 while it doesn't.",
+        "operationId": "getSharedMediaUdp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUdpOffer"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Where this server sends the content of shared files over UDP.",
         "tags": [
           "Shared media"
         ]
