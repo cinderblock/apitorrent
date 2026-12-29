@@ -3,9 +3,10 @@
 //!
 //! It is the part of the daemon that does "Media from other servers", without the rest: no
 //! torrents, API, web UI, or database. [`config`] is what it can be told, [`state`] is what it
-//! keeps, and [`show`] runs it.
+//! keeps, [`home`] finds the home network, and [`show`] runs it.
 
 mod config;
+mod home;
 mod show;
 mod size;
 mod state;

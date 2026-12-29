@@ -1,7 +1,7 @@
 //! Showing the upstream's media to TVs until the program ends.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use apitorrent_http::{Always, handover};
@@ -17,6 +17,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::config::{Config, Copies, Upstream, networks};
+use crate::home;
 use crate::state::{Pinned, State};
 
 /// How many covers are fetched at once.
@@ -50,10 +51,12 @@ pub async fn run(config: Config, stop: impl Future<Output = ()> + Send) -> Resul
             .duration_since(UNIX_EPOCH)
             .map_or(1, |d| u32::try_from(d.as_secs()).unwrap_or(1)),
         told: Mutex::default(),
+        home: Mutex::default(),
     }));
-    let covers = shown.0.covers.clone();
+    shown.look_for_home(true).await;
+    let here = shown.clone();
     let upkeep = tokio::spawn(async move {
-        tokio::join!(look_after(copies), tidy(&covers));
+        tokio::join!(look_after(copies), tidy(&here.0.covers), here.follow_home());
     });
     // Whatever listens has opened by then, or its network isn't there.
     let rest = tokio::spawn(async {
@@ -165,7 +168,7 @@ async fn copies(
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(f)
         .await
-        .expect("work on the copies of films panicked")
+        .expect("blocking work panicked")
 }
 
 /// Keep the copies within their limits.
@@ -215,6 +218,45 @@ struct Inner {
     started: u32,
     /// The interfaces that people were told aren't there.
     told: Mutex<Vec<String>>,
+    /// The home network's interface, for `auto`.
+    home: Mutex<Option<String>>,
+}
+
+impl Shown {
+    fn home(&self) -> MutexGuard<'_, Option<String>> {
+        self.0.home.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Find the home network's interface, if that is what is set. The `first` time, say also that
+    /// there is none yet.
+    async fn look_for_home(&self, first: bool) {
+        if self.0.tvs.interface != home::AUTO {
+            return;
+        }
+        let before = self.home().clone();
+        let current = before.clone();
+        let now = blocking(move || home::find(current.as_deref())).await;
+        match &now {
+            Some(interface) if now != before => {
+                tracing::info!(%interface, "this is the home network's interface");
+            }
+            None if first || before.is_some() => {
+                tracing::warn!(
+                    "no network interface has a router and a private address; waiting for one. This machine has {}",
+                    networks()
+                );
+            }
+            _ => {}
+        }
+        *self.home() = now;
+    }
+
+    async fn follow_home(&self) {
+        loop {
+            tokio::time::sleep(apitorrent_netif::WATCH_EVERY).await;
+            self.look_for_home(false).await;
+        }
+    }
 }
 
 impl Library for Shown {
@@ -227,10 +269,15 @@ impl Library for Shown {
     }
 
     fn settings(&self) -> TvSettings {
-        self.0.tvs.clone()
+        let mut tvs = self.0.tvs.clone();
+        if tvs.interface == home::AUTO {
+            tvs.interface = self.home().clone().unwrap_or_default();
+        }
+        tvs
     }
 
-    /// They are read once.
+    /// They are read once. The home network's interface is asked for whenever the networks are
+    /// looked at.
     fn changed(&self) -> impl Future<Output = ()> + Send {
         std::future::pending()
     }

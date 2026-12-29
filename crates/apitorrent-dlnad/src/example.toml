@@ -22,9 +22,9 @@ token = "paste it here"
 # other-urls = ["https://torrents.vpn.example.com"]
 
 [tv]
-# The network interfaces that the TVs are on. To see their names, set url and token above, remove
-# this line, and start the program.
-interfaces = ["eth0"]
+# The network interfaces that the TVs are on, by name, such as "eth0". "auto" is the one that this
+# machine reaches its router by, if its address there is private.
+interfaces = ["auto"]
 # The name that TVs show for it.
 # name = "apitorrent"
 # The TCP port that TVs get the media from.

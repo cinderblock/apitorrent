@@ -7,6 +7,7 @@ use apitorrent_types::media::TvSettings;
 use clap::Parser;
 use serde::Deserialize;
 
+use crate::home::AUTO;
 use crate::size::Size;
 
 pub const EXAMPLE: &str = include_str!("example.toml");
@@ -62,7 +63,8 @@ pub struct Args {
     )]
     other_urls: Option<Vec<String>>,
 
-    /// The network interfaces that the TVs are on, such as `eth0`, separated by commas.
+    /// The network interfaces that the TVs are on, such as `eth0`, separated by commas. `auto` is the
+    /// one that this machine reaches its router by, if its address there is private.
     #[arg(
         long = "interface",
         env = "APITORRENT_DLNA_INTERFACES",
@@ -259,10 +261,15 @@ impl Config {
         };
         if tvs.interfaces().is_empty() {
             let what = format!(
-                "No network interface is set for the TVs. This machine has {}",
+                "No network interface is set for the TVs. `auto` finds the home network's; this machine has {}",
                 networks()
             );
             return Err(missing(&what, "`interfaces` under [tv]", "--interface"));
+        }
+        if tvs.interfaces().len() > 1 && tvs.interfaces().contains(&AUTO) {
+            return Err(
+                "`auto` finds one interface, so it can't be in a list with others".to_owned(),
+            );
         }
         apitorrent_media::validate_tvs(&tvs).map_err(|e| e.to_string())?;
 
@@ -443,7 +450,8 @@ mod tests {
             ("url", "ulr", "line 2: unknown field `ulr`"),
             ("https", "http", "use https://"),
             ("token = \"secret\"\n", "", "No API token"),
-            ("\"eth0\", \"eth1\"", "", "This machine has"),
+            ("\"eth0\", \"eth1\"", "", "this machine has"),
+            ("eth1", "auto", "in a list with others"),
             ("[tv]\n", "[tv]\nport = 0\n", "needs a port"),
             (
                 "token = \"secret\"",
@@ -487,6 +495,23 @@ mod tests {
         );
         let both = with(Some(LEAST_FILE), &["--token-file", "x"], Some("t"));
         assert!(both.unwrap_err().contains(TOKEN));
+    }
+
+    /// A test of the web UI (`tvBox.test.tsx`) writes the same file.
+    #[test]
+    fn a_file_that_the_web_ui_made() {
+        let text = include_str!("../tests/from-the-web-ui.toml");
+        let c = with(Some(text), &[], None).unwrap();
+        assert_eq!(c.upstream.url, "https://seedbox.example.org/");
+        assert_eq!(c.upstream.token, "apt_secret");
+        let code = c.upstream.pairing_code.as_deref();
+        assert_eq!(code, Some("ABCD-EFGH-IJKL-MNOP-QRST"));
+        let others = ["https://relay.example.org/torrents/"];
+        assert_eq!(c.upstream.other_urls, others);
+        assert_eq!(c.tvs.interfaces(), ["eth0", "Wi-Fi 2"]);
+        assert_eq!((&*c.tvs.name, c.tvs.port), ("The \"Den\"", 8800));
+        let limits = c.copies.unwrap().limits;
+        assert_eq!((limits.most, limits.floor), (100 << 30, 20 << 30));
     }
 
     /// Every setting in the example is one, also those that are commented out.
