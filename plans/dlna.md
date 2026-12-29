@@ -129,9 +129,10 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] Names that were taken for films (reported by the user, 2026-12-28): `s07extra01`, `Season 1-2-3`, `E1` at
   the end, `E01.`, and names with both dots and spaces. Checked by reading the names of 5,663 real files and folders with the
   old and the new code: 278 differ, and none for the worse in a sample of each kind
-- [ ] One entry for each film and episode, with its copies inside: built on the branch `media-copies`,
-  2026-12-29. On the names of the real library: 648 entries in `Movies` instead of 735, and 352 of
-  3,255 episodes have several copies. Still to do: `master`, and a look at the live one
+- [x] One entry for each film and episode, with its copies inside: on `master` (`3b604c0f`) and on the
+  user's server since 2026-12-29 2:45 PM PST. Over DLNA, `Movies` went from 732 entries to 650, 75 of
+  them with several copies. After a restart the shared folder's films are missing for up to a minute
+- [ ] Seen by the user on a TV or a phone
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
