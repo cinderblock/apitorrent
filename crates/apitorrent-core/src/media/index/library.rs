@@ -2,13 +2,17 @@
 //!
 //! It is one more way to the same files. The shares' own folders have everything, this has what
 //! is worth watching: no samples, and of a Blu-ray's streams only the long ones. A file that is
-//! there several times is here once, and other versions of it are told apart.
+//! there several times is here once. A film or an episode with several copies is a folder of them,
+//! the best first ([`copies`](super::copies)).
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, PoisonError};
 
 use apitorrent_dlna::criteria::plain;
 use apitorrent_types::spaces::SpaceId;
 
+use super::copies::{alike, bytes, label, quality};
 use super::names::{Name, parse, readable};
 use super::{Builder, File, Node, Place, What, media_name, natural_title};
 use crate::media::covers::titles::{Kind as Of, Part, Subject, Work};
@@ -27,7 +31,27 @@ struct Episode {
     year: Option<u16>,
     season: Option<u32>,
     number: Option<u32>,
+    /// `S01E02`, and what it is called; `None` for an extra.
+    named: Option<(String, String)>,
     item: Item,
+}
+
+/// All of a show there is.
+struct Show {
+    /// Its name and year, as those of others are compared with it.
+    name: String,
+    year: Option<u16>,
+    work: Option<Arc<Work>>,
+    /// How many episodes are named after `work`.
+    most: usize,
+    episodes: Vec<Episode>,
+}
+
+/// What copies of one film or episode have in common.
+struct Same {
+    key: String,
+    /// What it is called without its edition.
+    title: String,
 }
 
 /// Something to be listed.
@@ -37,8 +61,12 @@ struct Item {
     /// is behind it.
     sort: (bool, String, Option<u16>),
     version: String,
+    /// `Final Cut`.
+    edition: String,
     year: Option<u16>,
     about: Option<Subject>,
+    /// `None`: nothing else is a copy of it.
+    same: Option<Same>,
     what: Is,
 }
 
@@ -46,6 +74,8 @@ enum Is {
     Film(Video),
     /// Several films of one torrent, whose hash this is.
     Folder(String, Vec<Item>),
+    /// The copies of one film or episode, in this order.
+    Copies(Vec<Item>),
 }
 
 /// The folders of a library, those there is something to put in: films, films by year, shows,
@@ -85,6 +115,7 @@ impl Builder {
         let mut new = Vec::new();
         if !films.is_empty() {
             let at = self.shelf(space, None, format!("{id}.m"), format!("Movies{of}"));
+            self.same_films(&mut films);
             let films = self.items(at, &id, None, films);
             new.extend(
                 films
@@ -147,6 +178,85 @@ impl Builder {
 
     fn title(&self, at: usize) -> String {
         self.index.nodes[at].title.clone()
+    }
+
+    /// Which of these are the same film or show under another name, by what TMDB has of them: the
+    /// key of each such one, and the key to use instead.
+    fn same_works<'a>(
+        &self,
+        works: impl Iterator<Item = &'a Arc<Work>>,
+    ) -> HashMap<String, String> {
+        let titles = self.index.titles.read();
+        let titles = titles.unwrap_or_else(PoisonError::into_inner);
+        let found = works.filter_map(|w| Some((&*w.key, (w.year, titles.id(w)?))));
+        let found: BTreeMap<&str, _> = found.collect();
+        let mut first: HashMap<u64, Vec<(Option<u16>, &str)>> = HashMap::new();
+        let mut same = HashMap::new();
+        for (key, (year, id)) in found {
+            let there = first.entry(id).or_default();
+            // Names that are more than a year apart mean two films, whatever was found for them.
+            let near = |y: Option<u16>| y.zip(year).is_none_or(|(a, b)| a.abs_diff(b) <= 1);
+            match there.iter().find(|(y, _)| near(*y)) {
+                Some((_, other)) => {
+                    same.insert(key.to_owned(), (*other).to_owned());
+                }
+                None => there.push((year, key)),
+            }
+        }
+        same
+    }
+
+    fn same_films(&self, films: &mut [Item]) {
+        let works = films.iter().filter(|i| i.same.is_some());
+        let same = self.same_works(works.filter_map(|i| Some(&i.about.as_ref()?.work)));
+        for s in films.iter_mut().filter_map(|i| i.same.as_mut()) {
+            if let Some(key) = same.get(&s.key) {
+                s.key.clone_from(key);
+            }
+        }
+    }
+
+    /// Say which episodes of a season are copies of one. Those of one torrent aren't if they have
+    /// different titles, and neither are specials: every release numbers those in its own way.
+    fn same_episodes(&self, season: Option<u32>, mut episodes: Vec<Episode>) -> Vec<Item> {
+        let torrent = |i: &Item| match &i.what {
+            Is::Film(v) => self.film(v).map(|f| f.torrent.clone()),
+            Is::Folder(..) | Is::Copies(_) => None,
+        };
+        // Those with a title first: they say what one without is.
+        episodes.sort_by_key(|e| e.named.as_ref().is_some_and(|(_, title)| title.is_empty()));
+        // By their numbers, the title and the torrents of each that is different.
+        let mut there: HashMap<String, Vec<(String, Vec<Option<String>>)>> = HashMap::new();
+        let mut items = Vec::with_capacity(episodes.len());
+        for mut e in episodes {
+            let Some((code, title)) = e.named else {
+                items.push(e.item);
+                continue;
+            };
+            let from = torrent(&e.item);
+            let others = there.entry(code.clone()).or_default();
+            let several = others.len() > 1;
+            let at = others.iter().position(|(other, torrents)| {
+                if plain(other) == plain(&title) {
+                    return true;
+                }
+                if title.is_empty() {
+                    return !several && season != Some(0);
+                }
+                !torrents.contains(&from) && alike(other, &title)
+            });
+            let at = at.unwrap_or_else(|| {
+                others.push((title, Vec::new()));
+                others.len() - 1
+            });
+            others[at].1.push(from);
+            e.item.same = Some(Same {
+                key: format!("{code} {at}"),
+                title: e.item.title.clone(),
+            });
+            items.push(e.item);
+        }
+        items
     }
 
     fn inside(&self, at: usize) -> &[usize] {
@@ -254,14 +364,24 @@ impl Builder {
                 left.push((v, file));
             }
         }
-        let film = |v, n: &Name| Item {
-            title: film_title(n),
-            sort: (false, n.title.clone(), n.year),
-            version: n.version.clone(),
-            year: n.year,
-            about: film_of(n),
-            what: Is::Film(v),
+        let item = |n: &Name, what| {
+            let about = film_of(n);
+            let same = about.as_ref().map(|s| Same {
+                key: s.work.key.clone(),
+                title: with_year(n),
+            });
+            Item {
+                title: film_title(n),
+                sort: (false, n.title.clone(), n.year),
+                version: n.version.clone(),
+                edition: n.rest.clone(),
+                year: n.year,
+                about,
+                same,
+                what,
+            }
         };
+        let film = |v, n: &Name| item(n, Is::Film(v));
         if left.len() == 1 {
             // The torrent's name tends to say more than its only film's.
             let says = torrent.year.is_some() || !torrent.version.is_empty();
@@ -279,19 +399,32 @@ impl Builder {
         if left.len() > 1 {
             let id = self.hash(&format!("torrent {id}"), 16);
             let about = film_of(&torrent);
-            let inside = left.into_iter().map(|(v, _)| Item {
-                about: about.clone(),
-                ..by_name(v)
+            let mut left: Vec<Video> = left.into_iter().map(|(v, _)| v).collect();
+            // The streams of a disc have numbers for names.
+            let numbered = |v: &Video| {
+                let disc = v.folders.iter().any(|f| f.eq_ignore_ascii_case("BDMV"));
+                disc && v.stem.bytes().all(|b| b.is_ascii_digit())
+            };
+            let numbered = left.iter().all(numbered);
+            if numbered {
+                left.sort_by(|a, b| a.stem.cmp(&b.stem));
+            }
+            let inside = left.into_iter().zip(1..).map(|(v, n)| {
+                let of = numbered.then(|| format!("Video {n} · {}", bytes(size(&v))));
+                let mut i = by_name(v);
+                if let Some(title) = of {
+                    (i.sort.1, i.title) = (title.clone(), title);
+                }
+                i.about.clone_from(&about);
+                i
             });
-            let inside = inside.collect();
-            films.push(Item {
-                title: format!("{}{extras}", film_title(&torrent)),
-                sort: (false, torrent.title.clone(), torrent.year),
-                version: torrent.version.clone(),
-                year: torrent.year,
-                about,
-                what: Is::Folder(id, inside),
-            });
+            let mut all = item(&torrent, Is::Folder(id, inside.collect()));
+            if !extras.is_empty() {
+                // They are no copy of the film.
+                all.same = None;
+                all.title.push_str(extras);
+            }
+            films.push(all);
         } else {
             films.extend(left.into_iter().map(|(v, file)| film(v, &file)));
         }
@@ -319,6 +452,105 @@ impl Builder {
         }
     }
 
+    /// Leave a file out that is there already. Its share still has it, and a search finds the other.
+    fn leave_out(&mut self, node: usize, about: Option<Subject>) {
+        self.index.nodes[node].about = about;
+        self.index.twins.insert(node);
+    }
+
+    /// Put the copies of each film or episode together.
+    fn together(&mut self, items: Vec<Item>) -> Vec<Item> {
+        let mut same: BTreeMap<String, Vec<Item>> = BTreeMap::new();
+        let mut all = Vec::with_capacity(items.len());
+        for i in items {
+            match &i.same {
+                Some(s) => same.entry(s.key.clone()).or_default().push(i),
+                None => all.push(i),
+            }
+        }
+        for mut copies in same.into_values() {
+            // Of one file that is there twice, the name that says more stays.
+            copies.sort_by_key(|i| i.version.is_empty());
+            let mut seen = HashSet::new();
+            let mut left = Vec::with_capacity(copies.len());
+            for i in copies {
+                let file = match &i.what {
+                    Is::Film(v) => self.film(v).map(|f| (f.size, f.ending.clone(), v.node)),
+                    Is::Folder(..) | Is::Copies(_) => None,
+                };
+                match file {
+                    Some((size, ending, node)) if !seen.insert((size, ending)) => {
+                        self.leave_out(node, i.about);
+                    }
+                    _ => left.push(i),
+                }
+            }
+            if left.len() > 1 {
+                all.push(self.copies(left));
+            } else {
+                all.extend(left);
+            }
+        }
+        all
+    }
+
+    /// One entry for all copies of a film or an episode, the best first.
+    fn copies(&self, copies: Vec<Item>) -> Item {
+        let mut copies: Vec<_> = copies
+            .into_iter()
+            .map(|mut i| {
+                let quality = quality(&i.version);
+                let size = |v: &Video| self.film(v).map_or(0, |f| f.size);
+                let (videos, size, name) = match &i.what {
+                    Is::Film(v) => (1, size(v), readable(&v.stem)),
+                    Is::Folder(_, inside) | Is::Copies(inside) => {
+                        let sizes = inside.iter().map(|i| match &i.what {
+                            Is::Film(v) => size(v),
+                            Is::Folder(..) | Is::Copies(_) => 0,
+                        });
+                        (inside.len(), sizes.sum(), i.title.clone())
+                    }
+                };
+                let label = label(&i.edition, &quality, videos, size);
+                let label = label.unwrap_or_else(|| format!("{name} · {}", bytes(size)));
+                let of = std::mem::replace(&mut i.title, label);
+                let of = i.same.take().map_or(of, |s| s.title);
+                ((Reverse(quality.lines), Reverse(size)), of, i)
+            })
+            .collect();
+        copies.sort_by(|(a, _, x), (b, _, y)| (a, &x.title).cmp(&(b, &y.title)));
+        // `S01E02` says less than `S01E02 Up`.
+        let names: Vec<&str> = copies.iter().map(|(_, of, _)| &**of).collect();
+        let less = |n: &&str| names.iter().any(|m| m.len() > n.len() && m.starts_with(n));
+        let title = usual(names.iter().copied().filter(|n| !less(n))).to_owned();
+        let named = copies.iter().find(|(_, of, _)| *of == title);
+        let named = named.map_or(&copies[0].2, |(.., i)| i);
+        let (sort, year, about) = (named.sort.clone(), named.year, named.about.clone());
+        let mut same: HashMap<String, usize> = HashMap::new();
+        for (.., i) in &copies {
+            *same.entry(i.title.clone()).or_default() += 1;
+        }
+        let others: BTreeSet<String> = copies.iter().map(|(_, of, _)| of.clone()).collect();
+        let others = others.into_iter().filter(|of| *of != title);
+        let edition = others.collect::<Vec<_>>().join(", ");
+        let copies = copies.into_iter().map(|(.., mut i)| {
+            if same[&i.title] > 1 && !i.version.is_empty() {
+                i.title = format!("{} [{}]", i.title, i.version);
+            }
+            i
+        });
+        Item {
+            title,
+            sort,
+            version: String::new(),
+            edition,
+            year,
+            about,
+            same: None,
+            what: Is::Copies(copies.collect()),
+        }
+    }
+
     /// Leave out what is there already: a file of the same name, version, and size.
     fn once(&mut self, items: Vec<Item>) -> Vec<Item> {
         let mut seen = HashSet::new();
@@ -326,14 +558,12 @@ impl Builder {
         for i in items {
             let file = match &i.what {
                 Is::Film(v) => self.film(v).map(|f| (f.size, f.ending.clone(), v.node)),
-                Is::Folder(..) => None,
+                Is::Folder(..) | Is::Copies(_) => None,
             };
             if let Some((size, ending, node)) = file
                 && !seen.insert((plain(&i.title), plain(&i.version), size, ending))
             {
-                // Its share still has it. A search finds the other.
-                self.index.nodes[node].about = i.about;
-                self.index.twins.insert(node);
+                self.leave_out(node, i.about);
                 continue;
             }
             left.push(i);
@@ -350,6 +580,7 @@ impl Builder {
         show: Option<&str>,
         items: Vec<Item>,
     ) -> Vec<(Option<u16>, usize)> {
+        let items = self.together(items);
         let items = self.once(items);
         let mut same: HashMap<String, usize> = HashMap::new();
         for i in &items {
@@ -368,28 +599,48 @@ impl Builder {
             })
             .collect();
         items.sort_by(|(a, x), (b, y)| (a, &x.title).cmp(&(b, &y.title)));
-        let space = self.index.nodes[folder].space;
         let mut children = Vec::with_capacity(items.len());
         for (_, item) in items {
             let year = item.year;
-            match item.what {
-                Is::Folder(torrent, inside) => {
-                    let own = format!("{id}.{torrent}");
-                    let at = self.shelf(space, Some(folder), own, item.title);
-                    self.index.nodes[at].about = item.about;
-                    self.items(at, id, None, inside);
-                    children.push((year, at));
-                }
-                Is::Film(v) => {
-                    let full = show.map(|s| format!("{s} {}", item.title));
-                    self.index.nodes[v.node].about = item.about;
-                    let at = self.again(folder, id, item.title, full, &v);
-                    children.extend(at.map(|at| (year, at)));
-                }
-            }
+            children.extend(self.item(folder, id, show, item).map(|at| (year, at)));
         }
         self.put(folder, children.iter().map(|(_, at)| *at).collect());
         children
+    }
+
+    fn item(&mut self, folder: usize, id: &str, show: Option<&str>, item: Item) -> Option<usize> {
+        let space = self.index.nodes[folder].space;
+        let full = show.map(|s| format!("{s} {}", item.title));
+        match item.what {
+            Is::Folder(torrent, inside) => {
+                let own = format!("{id}.{torrent}");
+                let at = self.shelf(space, Some(folder), own, item.title);
+                self.index.nodes[at].full = full;
+                self.index.nodes[at].about = item.about;
+                self.items(at, id, None, inside);
+                Some(at)
+            }
+            Is::Copies(copies) => {
+                let of = &self.index.nodes[folder].id;
+                let own = self.hash(&format!("copies {of} {}", plain(&item.title)), 8);
+                let of = full.clone().unwrap_or_else(|| item.title.clone());
+                let at = self.shelf(space, Some(folder), format!("{id}.c{own}"), item.title);
+                let copies = copies.into_iter();
+                let copies = copies.filter_map(|i| self.item(at, id, Some(&of), i));
+                let copies: Vec<usize> = copies.collect();
+                let mut pictures = copies.iter().map(|&c| &self.index.nodes[c].picture);
+                let picture = pictures.find_map(Clone::clone);
+                let node = &mut self.index.nodes[at];
+                (node.full, node.about, node.picture) = (full, item.about, picture);
+                node.alias = Some(item.edition).filter(|e| !e.is_empty());
+                self.put(at, copies);
+                Some(at)
+            }
+            Is::Film(v) => {
+                self.index.nodes[v.node].about = item.about;
+                self.again(folder, id, item.title, full, &v)
+            }
+        }
     }
 
     /// A share's film once more, in the library.
@@ -420,6 +671,36 @@ impl Builder {
         }))
     }
 
+    /// Put the episodes of a show together that has several names.
+    fn one_of_each(&self, shows: Vec<Show>) -> Vec<Show> {
+        let same = self.same_works(shows.iter().filter_map(|s| s.work.as_ref()));
+        let mut there: HashMap<String, usize> = HashMap::new();
+        let mut all: Vec<Show> = Vec::with_capacity(shows.len());
+        for show in shows {
+            let key = show.work.as_ref().map(|w| &w.key);
+            let key = key.map(|k| same.get(k).unwrap_or(k).clone());
+            let Some(&at) = key.as_ref().and_then(|k| there.get(k)) else {
+                there.extend(key.map(|k| (k, all.len())));
+                all.push(show);
+                continue;
+            };
+            let first = &mut all[at];
+            if show.most > first.most {
+                let Show {
+                    name,
+                    year,
+                    work,
+                    most,
+                    ..
+                } = show;
+                (first.name, first.year) = (name, year);
+                (first.work, first.most) = (work, most);
+            }
+            first.episodes.extend(show.episodes);
+        }
+        all
+    }
+
     /// Fill the folder of all shows, and return their seasons.
     fn shows(&mut self, top: usize, id: &str, episodes: Vec<Episode>) -> Vec<usize> {
         let mut years: HashMap<String, BTreeSet<u16>> = HashMap::new();
@@ -433,39 +714,54 @@ impl Builder {
             let year = e.year.filter(|_| years[&name].len() > 1);
             shows.entry((name, year)).or_default().push(e);
         }
-        let space = self.index.nodes[top].space;
-        let mut all = Vec::new();
-        let mut every = Vec::new();
-        for ((name, year), episodes) in shows {
+        let shows = shows.into_iter().map(|((name, year), mut episodes)| {
             let title = usual(episodes.iter().map(|e| &*e.show));
             // The one year that its names have, if they do.
             let mut only = years[&name].iter().copied();
             let only = only.next().filter(|_| only.next().is_none());
             let work = Work::new(Of::Show, title, year.or(only));
-            let of = |part| work.as_ref().map(|w| Subject::new(w, part));
+            for e in &mut episodes {
+                let part = match (e.season, e.number) {
+                    (Some(s), Some(n)) => Part::Episode(s, n),
+                    (Some(s), None) => Part::Season(s),
+                    (None, _) => Part::Whole,
+                };
+                e.item.about = work.as_ref().map(|w| Subject::new(w, part));
+            }
+            Show {
+                name,
+                year,
+                work,
+                most: episodes.len(),
+                episodes,
+            }
+        });
+        let space = self.index.nodes[top].space;
+        let mut all = Vec::new();
+        let mut every = Vec::new();
+        for show in self.one_of_each(shows.collect()) {
+            let Show { name, year, .. } = show;
+            let title = usual(show.episodes.iter().map(|e| &*e.show));
             let title = year.map_or_else(|| title.to_owned(), |y| format!("{title} ({y})"));
+            let of = |part| show.work.as_ref().map(|w| Subject::new(w, part));
+            let episodes = show.episodes;
             let what = format!("show {name} {}", year.unwrap_or_default());
             let show_id = format!("{id}.s{}", self.hash(&what, 8));
             let show = self.shelf(space, Some(top), show_id.clone(), title.clone());
             self.index.nodes[show].about = of(Part::Whole);
             all.push((natural_title(&title), show));
             // The specials come after the seasons, and what is of no season last.
-            let mut seasons: BTreeMap<(u8, u32), Vec<Item>> = BTreeMap::new();
-            for mut e in episodes {
-                e.item.about = of(match (e.season, e.number) {
-                    (Some(s), Some(n)) => Part::Episode(s, n),
-                    (Some(s), None) => Part::Season(s),
-                    (None, _) => Part::Whole,
-                });
+            let mut seasons: BTreeMap<(u8, u32), Vec<Episode>> = BTreeMap::new();
+            for e in episodes {
                 let place = match e.season {
                     Some(0) => (1, 0),
                     Some(n) => (0, n),
                     None => (2, 0),
                 };
-                seasons.entry(place).or_default().push(e.item);
+                seasons.entry(place).or_default().push(e);
             }
             let mut children = Vec::new();
-            for ((kind, n), items) in seasons {
+            for ((kind, n), episodes) in seasons {
                 let name = match kind {
                     0 => format!("Season {n}"),
                     1 => "Specials".to_owned(),
@@ -477,6 +773,7 @@ impl Builder {
                     2 => Part::Whole,
                     _ => Part::Season(n),
                 });
+                let items = self.same_episodes((kind < 2).then_some(n), episodes);
                 self.items(at, id, Some(&title), items);
                 children.push(at);
             }
@@ -495,15 +792,21 @@ fn usual<'a>(all: impl Iterator<Item = &'a str>) -> &'a str {
     for s in all {
         *count.entry(s).or_default() += 1;
     }
-    let most = count.into_iter().rev().max_by_key(|&(_, n)| n);
+    // Of two as common, rather not the one in capitals.
+    let small = |s: &str| s.chars().any(char::is_lowercase);
+    let most = count.into_iter().rev().max_by_key(|&(s, n)| (n, small(s)));
     most.map_or("", |(s, _)| s)
 }
 
-fn film_title(n: &Name) -> String {
-    let mut title = n.title.clone();
-    if let Some(y) = n.year {
-        title = format!("{title} ({y})");
+fn with_year(n: &Name) -> String {
+    match n.year {
+        Some(y) => format!("{} ({y})", n.title),
+        None => n.title.clone(),
     }
+}
+
+fn film_title(n: &Name) -> String {
+    let mut title = with_year(n);
     if !n.rest.is_empty() {
         title = format!("{title} {}", n.rest);
     }
@@ -533,8 +836,10 @@ fn by_name(v: Video) -> Item {
         sort: (false, title.clone(), None),
         title,
         version: String::new(),
+        edition: String::new(),
         year: None,
         about: None,
+        same: None,
         what: Is::Film(v),
     }
 }
@@ -556,12 +861,14 @@ fn episode(v: Video, torrent: &Name, folder: Option<&Name>, file: &Name, alone: 
         // `E02` looks like the others of its season.
         let of = season.filter(|_| e.starts_with('E'));
         let of = of.map_or(String::new(), |s| format!("S{s:02}"));
-        Some(format!("{of}{e} {}", n.rest).trim_end().to_owned())
+        Some((format!("{of}{e}"), n.rest.clone()))
     };
-    let own = says(file).or_else(|| says(torrent).filter(|_| alone));
+    let named = says(file).or_else(|| says(torrent).filter(|_| alone));
     let number = |n: &Name| episode_number(n.show.as_ref()?.episode.as_ref()?);
     let number = number(file).or_else(|| number(torrent).filter(|_| alone));
-    let extra = own.is_none();
+    let extra = named.is_none();
+    let own = named.as_ref();
+    let own = own.map(|(code, title)| format!("{code} {title}").trim_end().to_owned());
     // Of an extra, the show and the season are known by where it is.
     let own = own.or_else(|| file.show.as_ref().map(|_| file.rest.clone()));
     if let Some(title) = own.filter(|t| !t.is_empty()) {
@@ -579,6 +886,7 @@ fn episode(v: Video, torrent: &Name, folder: Option<&Name>, file: &Name, alone: 
         year: show.year,
         season,
         number,
+        named,
         item,
     }
 }

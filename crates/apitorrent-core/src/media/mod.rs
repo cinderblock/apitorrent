@@ -327,7 +327,7 @@ impl Core {
         let writes = writes();
         let started = Instant::now();
         let found = self.find_media(&shares, &folders, files).await;
-        let mut index = found.map_err(|e| {
+        let index = found.map_err(|e| {
             tracing::error!(error = %e, "couldn't list the shared media");
             MediaError::NotFound
         })?;
@@ -341,7 +341,6 @@ impl Core {
         if before.is_none() {
             self.forget_media_later();
         }
-        index.titles = state.covers.titles.clone();
         let index = Arc::new(index);
         *built = Some(Built {
             index: index.clone(),
@@ -382,7 +381,8 @@ impl Core {
         files: Vec<Arc<Vec<folders::OnDisk>>>,
     ) -> Result<Index, CoreError> {
         let identity = self.media_identity().await?;
-        let titles = self.share_titles(shares, folders);
+        let shown = self.share_titles(shares, folders);
+        let titles = self.inner.media.covers.titles.clone();
         let first = shares.len();
         let core = self.clone();
         let shares = shares.to_vec();
@@ -414,7 +414,7 @@ impl Core {
                     torrents.extend(folders::releases(first + at, free));
                 }
             }
-            Index::build(identity.secret().as_bytes(), titles, torrents)
+            Index::build(identity.secret().as_bytes(), shown, torrents, titles)
         });
         Ok(index.await.expect("sorting the shared media panicked"))
     }

@@ -5,6 +5,7 @@
 //!
 //! Films are there twice: in the folder of their share, and sorted in the [`library`].
 
+mod copies;
 mod library;
 mod names;
 
@@ -158,7 +159,7 @@ pub(super) struct Index {
     /// The shares' films that the library has too.
     twins: HashSet<usize>,
     /// What is known of the films and shows.
-    pub(super) titles: Arc<RwLock<Titles>>,
+    titles: Arc<RwLock<Titles>>,
 }
 
 /// A media file's name without its ending, and the ending in lower case; `None` for a file that
@@ -188,10 +189,19 @@ struct Tree<'a> {
 }
 
 impl Index {
-    pub(super) fn build(secret: &[u8], shares: Vec<ShareIn>, torrents: Vec<TorrentIn>) -> Self {
+    /// `titles` says too which films are the same under another name.
+    pub(super) fn build(
+        secret: &[u8],
+        shares: Vec<ShareIn>,
+        torrents: Vec<TorrentIn>,
+        titles: Arc<RwLock<Titles>>,
+    ) -> Self {
         let mut b = Builder {
             secret: hmac::Key::new(hmac::HMAC_SHA256, secret),
-            index: Self::default(),
+            index: Self {
+                titles,
+                ..Self::default()
+            },
             videos: Vec::new(),
         };
         let mut children = vec![Vec::new(); shares.len()];
@@ -775,6 +785,10 @@ mod tests {
     use super::*;
     use crate::media::covers::titles::Part;
 
+    fn build(secret: &[u8], shares: Vec<ShareIn>, torrents: Vec<TorrentIn>) -> Index {
+        Index::build(secret, shares, torrents, Arc::default())
+    }
+
     fn torrent(share: usize, id: &str, name: &str, files: &[&str]) -> TorrentIn {
         TorrentIn {
             share,
@@ -793,6 +807,14 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    /// With files of this many GB each.
+    fn large(gb: u64, mut t: TorrentIn) -> TorrentIn {
+        for f in &mut t.files {
+            f.length = gb * 1_000_000_000;
+        }
+        t
     }
 
     fn share(space: SpaceId, label: Option<&str>) -> ShareIn {
@@ -816,6 +838,12 @@ mod tests {
         p.entries.iter().map(|e| e.title.as_str()).collect()
     }
 
+    /// The same with simple spaces.
+    fn copies(p: &MediaPage) -> Vec<String> {
+        let titles = titles(p).into_iter();
+        titles.map(|t| t.replace('\u{a0}', " ")).collect()
+    }
+
     fn all(i: &Index, id: &str) -> MediaPage {
         i.children(View::All, id, 0, 100).unwrap()
     }
@@ -837,7 +865,7 @@ mod tests {
             "Album/cover.jpg",
             "Album/info.nfo",
         ];
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, Some("films")), share(2, None)],
             vec![
@@ -870,7 +898,7 @@ mod tests {
 
     #[test]
     fn a_space_sees_its_own() {
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None), share(2, None)],
             vec![
@@ -901,7 +929,7 @@ mod tests {
     fn ids_say_nothing_and_stay() {
         let build = |secret: &[u8]| {
             let t = vec![torrent(0, "c0ffee", "A.mkv", &["A.mkv"])];
-            let i = Index::build(secret, vec![share(1, Some("films"))], t);
+            let i = build(secret, vec![share(1, Some("films"))], t);
             i.nodes[1].id.clone()
         };
         assert_eq!(build(b"one"), build(b"one"));
@@ -918,7 +946,7 @@ mod tests {
             "Show/E10.srt",
             "Show/Subs/E1/2_German.srt",
         ];
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
@@ -945,7 +973,7 @@ mod tests {
 
     #[test]
     fn search() {
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
@@ -992,9 +1020,12 @@ mod tests {
             ("k", "Cliff", &cliff),
             ("l", "Cliff.E02.Up.1080p", &["Cliff.E02.Up.1080p.mkv"]),
         ];
-        let torrents = |share| films.iter().map(move |(id, n, f)| torrent(share, id, n, f));
+        let torrents = |share| {
+            let all = films.iter().zip(1..);
+            all.map(move |((id, n, f), gb)| large(gb, torrent(share, id, n, f)))
+        };
         // One torrent in two shares is in the library once.
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None), share(1, Some("films"))],
             torrents(0).chain(torrents(1)).collect(),
@@ -1013,12 +1044,15 @@ mod tests {
         assert_eq!(
             titles(&at(&i, &["Movies"])),
             [
-                "Lake (2020) [1080p WEB-DL]",
-                "Lake (2020) [2160p BluRay]",
+                "Lake (2020)",
                 "Sea (extras)",
                 "Sea One (2001)",
                 "Sea Two (2003)",
             ]
+        );
+        assert_eq!(
+            copies(&at(&i, &["Movies", "Lake (2020)"])),
+            ["4K · Blu-ray · 5 GB", "1080p · WEB · 4 GB"]
         );
         assert_eq!(titles(&at(&i, &["Movies", "Sea (extras)"])), ["x", "y"]);
         assert_eq!(
@@ -1034,16 +1068,12 @@ mod tests {
         assert_eq!(titles(&cliff("Season 1")), ["S01E02 Up"]);
         assert_eq!(titles(&cliff("Season 3")), ["S03E05", "S03E10"]);
         let season = at(&i, &["Shows", "The Alps", "Season 1"]);
+        assert_eq!(titles(&season), ["S01E02 Up", "S01E10 Down", "Bloopers"]);
         assert_eq!(
-            titles(&season),
-            [
-                "S01E02 Up [1080p WEB-DL]",
-                "S01E02 Up [2160p WEB-DL]",
-                "S01E10 Down",
-                "Bloopers",
-            ]
+            copies(&all(&i, &season.entries[0].id)),
+            ["4K · WEB · 3 GB", "1080p · WEB · 1 GB"]
         );
-        let file = i.file(View::All, &season.entries[2].id).unwrap();
+        let file = i.file(View::All, &season.entries[1].id).unwrap();
         assert_eq!(file, Place::Torrent(Key::new(1, "a"), 0));
         // The share still has all of it, with a season next to its episodes.
         let flat = titles(&at(&i, &["Space"])).join("|");
@@ -1070,20 +1100,21 @@ mod tests {
         let mut other = torrent(0, "d", "Lake.2020.1080p.WEB-DL", &["l.mkv"]);
         other.files[0].length += 1;
         let episode = ["The.Alps.S01E02.1080p.mkv"];
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
                 torrent(0, "a", "Lake.2020.1080p.WEB-DL", &["lake.mkv"]),
                 torrent(0, "b", "Lake 2020 1080p WEB-DL", &["lk.mkv"]),
-                torrent(0, "c", "Lake.2020.2160p.WEB-DL", &["lake.mkv"]),
+                large(5, torrent(0, "c", "Lake.2020.2160p.WEB-DL", &["lake.mkv"])),
                 torrent(0, "e", "The.Alps.S01.1080p", &episode),
                 torrent(0, "f", "The.Alps.S01E02.1080p", &episode),
             ],
         );
+        assert_eq!(titles(&at(&i, &["Movies"])), ["Lake (2020)"]);
         assert_eq!(
-            titles(&at(&i, &["Movies"])),
-            ["Lake (2020) [1080p WEB-DL]", "Lake (2020) [2160p WEB-DL]"]
+            copies(&at(&i, &["Movies", "Lake (2020)"])),
+            ["4K · WEB · 5 GB", "1080p · WEB · 100 B"]
         );
         let season = at(&i, &["Shows", "The Alps", "Season 1"]);
         assert_eq!(titles(&season), ["S01E02"]);
@@ -1097,14 +1128,198 @@ mod tests {
             torrent(0, "a", "Lake.2020.1080p.WEB-DL", &["lake.mkv"]),
             other,
         ];
-        let i = Index::build(b"secret", vec![share(1, None)], two);
-        assert_eq!(at(&i, &["Movies"]).total, 2);
+        let i = build(b"secret", vec![share(1, None)], two);
+        assert_eq!(at(&i, &["Movies", "Lake (2020)"]).total, 2);
+    }
+
+    #[test]
+    fn copies_of_a_film_are_together() {
+        let parts = ["L/cd1.mkv", "L/cd2.mkv"];
+        let disc = ["BDMV/STREAM/00488.m2ts", "BDMV/STREAM/00480.m2ts"];
+        let both = ["B/Bay.1982.Final.Cut.1080p.mkv", "B/Bay.1982.1080p.mkv"];
+        let torrents = || {
+            vec![
+                large(
+                    4,
+                    torrent(0, "a", "Lake.2020.1080p.WEB-DL.H.264-A", &["a.mkv"]),
+                ),
+                large(
+                    9,
+                    torrent(0, "b", "Lake.2020.1080p.BluRay.x264-B", &["b.mkv"]),
+                ),
+                large(
+                    8,
+                    torrent(
+                        0,
+                        "c",
+                        "Lake.2020.Extended.Cut.2160p.UHD.BluRay.DV",
+                        &["c.mkv"],
+                    ),
+                ),
+                large(1, torrent(0, "d", "Lake 2020 DVDRip", &parts)),
+                large(
+                    3,
+                    torrent(0, "e", "Lake.Part.One.2021.2160p.WEB-DL", &["e.mkv"]),
+                ),
+                // The same words, but not the same file.
+                large(
+                    4,
+                    torrent(0, "f", "Lake.2020.1080p.WEB-DL.H.265-F", &["f.mkv"]),
+                ),
+                torrent(0, "g", "Lake.2020.1080p.WEB-DL.H.265-G", &["g.mkv"]),
+                // Made again, and others.
+                large(5, torrent(0, "h", "Lake.1999.1080p", &["h.mkv"])),
+                large(6, torrent(0, "i", "Sea.2020.BluRay.1080p", &disc)),
+                large(7, torrent(0, "j", "Bay", &both)),
+                large(2, torrent(0, "k", "Holiday", &["Holiday.mkv"])),
+                large(3, torrent(0, "l", "holiday", &["holiday.mkv"])),
+            ]
+        };
+        let mut torrents = torrents();
+        torrents[5].files[0].length += 1;
+        torrents[6].files[0].length = 4_000_000_001;
+        torrents[9].files[1].length += 1;
+        let known = Titles::numbered(&[
+            ("film 2020 lake", 1),
+            ("film 2021 lake part one", 1),
+            // TMDB can't mean this one.
+            ("film 1999 lake", 1),
+        ]);
+        let known = Arc::new(RwLock::new(known));
+        let i = Index::build(b"secret", vec![share(1, None)], torrents, known);
+        assert_eq!(
+            titles(&at(&i, &["Movies"])),
+            [
+                "Bay (1982)",
+                "Holiday",
+                "holiday",
+                "Lake (1999)",
+                "Lake (2020)",
+                "Sea (2020)",
+            ]
+        );
+        let lake = at(&i, &["Movies", "Lake (2020)"]);
+        assert_eq!(
+            copies(&lake),
+            [
+                "Extended Cut · 4K · Dolby Vision · Blu-ray · 8 GB",
+                "4K · WEB · 3 GB",
+                "1080p · Blu-ray · 9 GB",
+                "1080p · WEB · 4 GB [1080p WEB-DL H.265-F]",
+                "1080p · WEB · 4 GB [1080p WEB-DL H.264-A]",
+                "DVD · 2 videos · 2 GB",
+            ]
+        );
+        assert_eq!(titles(&all(&i, &lake.entries[5].id)), ["cd1", "cd2"]);
+        assert_eq!(
+            copies(&at(&i, &["Movies", "Bay (1982)"])),
+            ["1080p · 7 GB", "Final Cut · 1080p · 7 GB"]
+        );
+        // The streams of a disc.
+        assert_eq!(
+            copies(&at(&i, &["Movies", "Sea (2020)"])),
+            ["Video 1 · 6 GB", "Video 2 · 6 GB"]
+        );
+        assert_eq!(i.ids.len(), i.nodes.len());
+
+        // Each copy is found by the film's name and by its own.
+        let find = |text: &str| {
+            let c = format!(
+                r#"upnp:class derivedfrom "object.item.videoItem" and dc:title contains "{text}""#
+            );
+            let c = Criteria::parse(&c).unwrap();
+            copies(&i.search(View::All, ROOT, &c, 0, 99).unwrap())
+        };
+        assert_eq!(
+            find("lake extended"),
+            ["Lake (2020) Extended Cut · 4K · Dolby Vision · Blu-ray · 8 GB"]
+        );
+        assert_eq!(find("lake (2020)").len(), 5);
+        // What is new is the film, wherever its last copy came from.
+        let recent = at(&i, &["Recently Added"]);
+        assert!(titles(&recent).contains(&"Lake (2020)"));
+        let year = at(&i, &["Movies by Year", "2020"]);
+        assert_eq!(titles(&year), ["Lake (2020)", "Sea (2020)"]);
+    }
+
+    #[test]
+    fn copies_of_an_episode_are_together() {
+        let twice = ["B/Alps.S01E05.Snow.mkv", "B/Alps.S01E05.Rain.mkv"];
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                large(
+                    1,
+                    torrent(0, "a", "Alps.S01E01.Up.Part.2.1080p.WEB-DL", &["x.mkv"]),
+                ),
+                large(
+                    2,
+                    torrent(0, "b", "Alps S01E01 Up, Part II 720p HDTV", &["x.mkv"]),
+                ),
+                large(3, torrent(0, "c", "Alps.S01E01.2160p", &["x.mkv"])),
+                // Numbered otherwise.
+                large(1, torrent(0, "d", "Alps.S01E02.Down.1080p", &["x.mkv"])),
+                large(2, torrent(0, "e", "Alps.S01E02.Sideways.1080p", &["x.mkv"])),
+                large(1, torrent(0, "f", "Alps.S00E01.1080p", &["x.mkv"])),
+                large(
+                    2,
+                    torrent(0, "g", "Alps.S00E01.The.Making.1080p", &["x.mkv"]),
+                ),
+                torrent(0, "h", "Alps.S01.Extras", &twice),
+                // A show with another name on TMDB.
+                large(
+                    4,
+                    torrent(0, "i", "High.Alps.S01E02.Down.2160p", &["x.mkv"]),
+                ),
+                large(4, torrent(0, "j", "High.Alps.S02E01.2160p", &["x.mkv"])),
+            ],
+            Arc::new(RwLock::new(Titles::numbered(&[
+                ("show 0 alps", 1),
+                ("show 0 high alps", 1),
+            ]))),
+        );
+        assert_eq!(titles(&at(&i, &["Shows"])), ["Alps"]);
+        assert_eq!(
+            titles(&at(&i, &["Shows", "Alps"])),
+            ["Season 1", "Season 2", "Specials"]
+        );
+        assert_eq!(
+            titles(&at(&i, &["Shows", "Alps", "Season 1"])),
+            [
+                "S01E01 Up Part 2",
+                "S01E02 Down",
+                "S01E02 Sideways",
+                "S01E05 Rain",
+                "S01E05 Snow",
+            ]
+        );
+        assert_eq!(
+            copies(&at(&i, &["Shows", "Alps", "Season 1", "S01E01 Up Part 2"])),
+            ["4K · 3 GB", "1080p · WEB · 1 GB", "720p · TV · 2 GB"]
+        );
+        assert_eq!(
+            copies(&at(&i, &["Shows", "Alps", "Season 1", "S01E02 Down"])),
+            ["4K · 4 GB", "1080p · 1 GB"]
+        );
+        assert_eq!(
+            titles(&at(&i, &["Shows", "Alps", "Specials"])),
+            ["S00E01", "S00E01 The Making"]
+        );
+        assert_eq!(i.ids.len(), i.nodes.len());
+        let c = r#"upnp:class derivedfrom "object.item" and dc:title contains "alps s01e01""#;
+        let found = i.search(View::All, ROOT, &Criteria::parse(c).unwrap(), 0, 9);
+        let found = copies(&found.unwrap());
+        assert_eq!(found[0], "Alps S01E01 Up Part 2 4K · 3 GB");
+        assert_eq!(found.len(), 3);
+        // Covers are looked for under both names, so both stay known.
+        assert_eq!(i.wanted().len(), 2);
     }
 
     #[test]
     fn extras_and_sequels_have_their_place() {
         let extra = "Alps s07extra01 - The End NTSC DVD x264-GRP.mkv";
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
@@ -1132,7 +1347,10 @@ mod tests {
                     "Green.2022.2160p.BluRay",
                     &["E01. Trees.mkv", "E02. Water.mkv"],
                 ),
-                torrent(0, "f", "Green.S01.1080p", &["Green.S01E01.Trees.1080p.mkv"]),
+                large(
+                    1,
+                    torrent(0, "f", "Green.S01.1080p", &["Green.S01E01.Trees.1080p.mkv"]),
+                ),
             ],
         );
         assert_eq!(
@@ -1144,10 +1362,7 @@ mod tests {
         assert_eq!(of("ALPS", "Season 1"), "S01E01");
         assert_eq!(of("ALPS", "Season 7"), "S07E01 Up|The End");
         assert_eq!(of("The War", "Season 1"), "S01E01|S01E02");
-        assert_eq!(
-            of("Green", "Season 1"),
-            "S01E01 Trees [1080p]|S01E01 Trees [2160p BluRay]|S01E02 Water"
-        );
+        assert_eq!(of("Green", "Season 1"), "S01E01 Trees|S01E02 Water");
     }
 
     #[test]
@@ -1157,7 +1372,7 @@ mod tests {
             ..torrent(0, id, name, files)
         };
         let both = ["Alps.S01E01.mkv", "Alps.S01E02.mkv"];
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
@@ -1225,7 +1440,7 @@ mod tests {
         let disc = ["BDMV/STREAM/1.m2ts", "BDMV/STREAM/2.m2ts"];
         let mut disc = torrent(0, "b", "Sea 2020 BluRay", &disc);
         disc.files[0].length = 1;
-        let i = Index::build(b"secret", vec![share(1, None)], vec![film, disc]);
+        let i = build(b"secret", vec![share(1, None)], vec![film, disc]);
         let films = at(&i, &["Movies"]);
         assert_eq!(titles(&films), ["Alps (2020)", "Sea (2020)"]);
         assert_eq!(number(&i, &films.entries[1].id), 1);
@@ -1238,13 +1453,16 @@ mod tests {
     fn what_everything_is_of() {
         let show = ["S/The.Alps.S01E01.1080p.mkv", "S/The.Alps.S01E02.1080p.mkv"];
         let both = ["B/Lake.2020.1080p.mkv", "B/Sea.2021.1080p.mkv"];
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
                 torrent(0, "a", "The Alps S01 1080p", &show),
                 torrent(0, "b", "Two films", &both),
-                torrent(0, "c", "Lake.2020.2160p", &["Lake.2020.2160p.mkv"]),
+                large(
+                    5,
+                    torrent(0, "c", "Lake.2020.2160p", &["Lake.2020.2160p.mkv"]),
+                ),
                 torrent(0, "d", "Holiday", &["Holiday.mkv"]),
                 torrent(0, "e", "News 2026-01-31", &["News.2026-01-31.mkv"]),
             ],
@@ -1273,7 +1491,8 @@ mod tests {
             of(&["Shows", "News", "Season 2026"], "2026-01-31"),
             is("show 0 news", Part::Season(2026))
         );
-        assert_eq!(of(&["Movies"], "Lake (2020) [2160p]"), lake);
+        assert_eq!(of(&["Movies"], "Lake (2020)"), lake);
+        assert_eq!(of(&["Movies", "Lake (2020)"], "4K · 5\u{a0}GB"), lake);
         assert_eq!(of(&["Movies"], "Holiday"), None);
         // The share's folders and files too, but not one with two films.
         assert_eq!(of(&["Space"], "Lake 2020 2160p"), lake);
@@ -1302,7 +1521,7 @@ mod tests {
         let films = ["F/Lake.mkv", "F/Lake-poster.jpg", "F/Sea.mkv"];
         let mut large = torrent(0, "c", "Large", &["L/x.mp3", "L/cover.jpg"]);
         large.files[1].length = MAX_PICTURE + 1;
-        let i = Index::build(
+        let i = build(
             b"secret",
             vec![share(1, None)],
             vec![
@@ -1349,7 +1568,7 @@ mod tests {
     fn a_change_shows() {
         let of = |name| {
             let t = vec![torrent(0, "aa", name, &["x.mkv"])];
-            Index::build(b"s", vec![share(1, None)], t).fingerprint()
+            build(b"s", vec![share(1, None)], t).fingerprint()
         };
         assert_eq!(of("A"), of("A"));
         assert_ne!(of("A"), of("B"));

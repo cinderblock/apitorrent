@@ -179,8 +179,32 @@ pub(in crate::media) struct Titles {
 }
 
 impl Titles {
+    /// With these numbers on TMDB, for tests.
+    #[cfg(test)]
+    pub fn numbered(all: &[(&str, u64)]) -> Self {
+        let known = |&(key, id): &(&str, u64)| {
+            let id = Some(id);
+            (
+                key.to_owned(),
+                Known {
+                    id,
+                    ..Known::default()
+                },
+            )
+        };
+        Self {
+            on: true,
+            known: all.iter().map(known).collect(),
+        }
+    }
+
     fn known(&self, s: &Subject) -> Option<&Known> {
         self.known.get(&s.work.key).filter(|_| self.on)
+    }
+
+    /// Its number on TMDB, which is the same for all its names.
+    pub fn id(&self, work: &Work) -> Option<u64> {
+        self.known.get(&work.key).filter(|_| self.on)?.id
     }
 
     /// The still of an episode.
@@ -283,6 +307,19 @@ mod tests {
         }
         t.on = false;
         assert_eq!(of(&t, Part::Whole), None);
+    }
+
+    #[test]
+    fn a_number_for_all_names() {
+        let mut t = Titles::default();
+        let known = Known {
+            id: Some(7),
+            ..Known::default()
+        };
+        t.known.insert(show().key.clone(), known);
+        assert_eq!(t.id(&show()), None, "turned off");
+        t.on = true;
+        assert_eq!(t.id(&show()), Some(7));
     }
 
     #[test]
