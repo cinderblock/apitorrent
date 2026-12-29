@@ -1,0 +1,278 @@
+//! Showing the upstream's media to TVs until the program ends.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use apitorrent_http::{Always, handover};
+use apitorrent_media::cache::{Cache, Cached, CopyError, EVERY, clear};
+use apitorrent_media::covers::{Cover, pictures};
+use apitorrent_media::in_use::InUse;
+use apitorrent_media::servers::{Server, Stored, presented_key, why_not};
+use apitorrent_media::{Everything, MediaError, Nothing};
+use apitorrent_text::Text;
+use apitorrent_tv::{Leaving, Library, Opened, serve_tvs};
+use apitorrent_types::media::{TvSettings, TvState, TvStatus};
+use sha2::{Digest as _, Sha256};
+use tokio::sync::Semaphore;
+
+use crate::config::{Config, Copies, Upstream, networks};
+use crate::state::{Pinned, State};
+
+/// How many covers are fetched at once.
+const COVERS_AT_ONCE: usize = 8;
+const TIDY_COVERS_EVERY: Duration = Duration::from_hours(1);
+
+/// Run until `stop` resolves.
+pub async fn run(config: Config, stop: impl Future<Output = ()> + Send) -> Result<(), String> {
+    let dir = &config.data_dir;
+    std::fs::create_dir_all(dir).map_err(|e| {
+        format!(
+            "{}: {e}. Set another `data-dir` if it can't be there",
+            dir.display()
+        )
+    })?;
+    let mut state = State::read(dir)?;
+    let key = key(&config.upstream, &mut state, dir).await?;
+    let server = Arc::new(server(&config.upstream, key)?);
+    first_look(&server).await?;
+    let copies = copies(config.copies.as_ref(), &mut state, dir, &server).await?;
+
+    let shown = Shown(Arc::new(Inner {
+        device: state.device,
+        tvs: config.tvs,
+        server,
+        copies: copies.clone(),
+        covers: dir.join("covers"),
+        covers_going: Semaphore::new(COVERS_AT_ONCE),
+        in_use: InUse::default(),
+        started: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |d| u32::try_from(d.as_secs()).unwrap_or(1)),
+        told: Mutex::default(),
+    }));
+    let covers = shown.0.covers.clone();
+    let upkeep = tokio::spawn(async move {
+        tokio::join!(look_after(copies), tidy(&covers));
+    });
+    // Whatever listens has opened by then, or its network isn't there.
+    let rest = tokio::spawn(async {
+        tokio::time::sleep(Duration::from_mins(1)).await;
+        handover::let_go_of_the_rest();
+    });
+    serve_tvs(shown.clone(), async move {
+        stop.await;
+        Leaving::ForGood
+    })
+    .await;
+    upkeep.abort();
+    rest.abort();
+    let _ = upkeep.await;
+    if let Some(copies) = &shown.0.copies {
+        copies.clone().close(false).await;
+    }
+    Ok(())
+}
+
+/// The host of an address, as the name of the server there.
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+/// The key that the server's pairing code names, which is asked for once.
+async fn key(up: &Upstream, state: &mut State, dir: &Path) -> Result<Option<String>, String> {
+    let Some(code) = &up.pairing_code else {
+        return Ok(None);
+    };
+    if let Some(p) = &state.pinned
+        && (&p.url, &p.pairing_code) == (&up.url, code)
+    {
+        return Ok(Some(p.key.clone()));
+    }
+    let key = presented_key(&up.url, code)
+        .await
+        .map_err(|e| format!("{}: {e}", up.url))?
+        .to_hex();
+    state.pinned = Some(Pinned {
+        url: up.url.clone(),
+        pairing_code: code.clone(),
+        key: key.clone(),
+    });
+    state.write(dir)?;
+    Ok(Some(key))
+}
+
+fn server(up: &Upstream, key: Option<String>) -> Result<Server, String> {
+    // The same after a restart, so that TVs find what they had, and copies are used again.
+    let id = hex::encode(&Sha256::digest(up.url.as_bytes())[..4]);
+    let stored = Stored {
+        id,
+        name: host(&up.url).to_owned(),
+        url: up.url.clone(),
+        token: up.token.clone(),
+        key,
+        other_urls: up.other_urls.clone(),
+    };
+    Server::new(stored).map_err(|e| format!("{}: {e}", up.url))
+}
+
+/// Ask the server once, so that a wrong address or token is noticed now and not on the sofa. One
+/// that is off may come back.
+async fn first_look(server: &Server) -> Result<(), String> {
+    let url = &server.stored().url;
+    match server.page(None, None, 0, 1).await {
+        Ok(_) => {
+            tracing::info!(%url, "showing what this server shares");
+            Ok(())
+        }
+        Err(e @ MediaError::Unreachable(_)) if !server.refuses() => {
+            tracing::warn!(%url, why = %why_not(e), "the server can't be reached now; it is asked again whenever a TV looks");
+            Ok(())
+        }
+        Err(e) => Err(format!("{url}: {}", why_not(e))),
+    }
+}
+
+/// Open the copies, if any are to be kept, and delete those that nobody wants any more.
+async fn copies(
+    wanted: Option<&Copies>,
+    state: &mut State,
+    dir: &Path,
+    server: &Arc<Server>,
+) -> Result<Option<Arc<Cache>>, String> {
+    // In a folder of their own: another server may use the same one.
+    let folder = format!("apitorrent-dlnad-{}", &state.device[..8]);
+    let root = wanted.map(|c| c.within.join(folder));
+    if state.copies != root {
+        if let Some(old) = state.copies.take() {
+            tracing::info!(folder = %old.display(), "deleting the copies that were kept there");
+            blocking(move || clear(&old)).await;
+        }
+        state.copies.clone_from(&root);
+        state.write(dir)?;
+    }
+    let (Some(root), Some(wanted)) = (root, wanted) else {
+        return Ok(None);
+    };
+    let (shown, limits, servers) = (root.clone(), wanted.limits, [server.clone()]);
+    let opened = blocking(move || Cache::open(root, limits, &servers)).await;
+    let cache = opened.map_err(|e| format!("{}: {e}", shown.display()))?;
+    tracing::info!(folder = %shown.display(), "keeping copies of what plays");
+    Ok(Some(cache))
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(f)
+        .await
+        .expect("work on the copies of films panicked")
+}
+
+/// Keep the copies within their limits.
+async fn look_after(copies: Option<Arc<Cache>>) {
+    let Some(copies) = copies else {
+        return;
+    };
+    let mut tick = tokio::time::interval(EVERY);
+    let mut told: Option<Text> = None;
+    loop {
+        tick.tick().await;
+        copies.sweep().await;
+        let problem = copies.status().problem;
+        if let Some(p) = problem.as_ref().filter(|p| told.as_ref() != Some(p)) {
+            tracing::warn!(problem = %p, "not everything can be copied");
+        }
+        told = problem;
+    }
+}
+
+/// Delete the covers that nobody has looked at for long.
+async fn tidy(covers: &Path) {
+    let mut tick = tokio::time::interval(TIDY_COVERS_EVERY);
+    loop {
+        tick.tick().await;
+        let dir = covers.to_owned();
+        if let Err(e) = blocking(move || pictures::tidy(&dir, SystemTime::now())).await {
+            tracing::warn!(error = %e, "couldn't delete old covers");
+        }
+    }
+}
+
+/// What TVs see: the upstream's media, and nothing else.
+#[derive(Clone)]
+struct Shown(Arc<Inner>);
+
+struct Inner {
+    device: String,
+    tvs: TvSettings,
+    server: Arc<Server>,
+    copies: Option<Arc<Cache>>,
+    /// Where covers are kept.
+    covers: PathBuf,
+    covers_going: Semaphore,
+    in_use: InUse,
+    /// Seconds since 1970, so that it is higher with every start.
+    started: u32,
+    /// The interfaces that people were told aren't there.
+    told: Mutex<Vec<String>>,
+}
+
+impl Library for Shown {
+    type Own = Nothing;
+    type File = Cached;
+    type Grant = Always;
+
+    fn device(&self) -> impl Future<Output = Result<String, Text>> + Send {
+        std::future::ready(Ok(self.0.device.clone()))
+    }
+
+    fn settings(&self) -> TvSettings {
+        self.0.tvs.clone()
+    }
+
+    /// They are read once.
+    fn changed(&self) -> impl Future<Output = ()> + Send {
+        std::future::pending()
+    }
+
+    fn set_status(&self, status: TvStatus) {
+        let missing = status.networks.into_iter();
+        let missing: Vec<String> = missing
+            .filter(|n| n.state == TvState::NoNetwork)
+            .map(|n| n.interface)
+            .collect();
+        let told = self.0.told.lock();
+        let mut told = told.unwrap_or_else(PoisonError::into_inner);
+        for interface in missing.iter().filter(|m| !told.contains(m)) {
+            tracing::warn!(%interface, "this network interface isn't there or has no IPv4 address; waiting for it. This machine has {}", networks());
+        }
+        *told = missing;
+    }
+
+    fn in_use(&self) -> &InUse {
+        &self.0.in_use
+    }
+
+    fn version(&self) -> impl Future<Output = u32> + Send {
+        std::future::ready(self.0.started)
+    }
+
+    fn everything(&self) -> impl Future<Output = Everything<'_, Nothing>> + Send {
+        std::future::ready(Everything {
+            own: &Nothing,
+            servers: vec![self.0.server.clone()],
+            cache: self.0.copies.clone(),
+        })
+    }
+
+    async fn cover(&self, id: &str, name: &str, small: bool) -> Result<Cover, MediaError> {
+        let all = self.everything().await;
+        all.cover(id, name, small, &self.0.covers, &self.0.covers_going)
+            .await
+    }
+
+    /// It has none of its own.
+    fn open(&self, _: &str) -> impl Future<Output = Opened<Self>> + Send {
+        std::future::ready(Err(CopyError::NotFound))
+    }
+}

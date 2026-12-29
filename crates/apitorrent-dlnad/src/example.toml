@@ -1,0 +1,43 @@
+# The settings of apitorrent-dlnad. Save this as apitorrent-dlnad.toml next to the program, or
+# name another file with --config.
+#
+# Paths can be relative to this file. Sizes are written as "500 GB" or "500 GiB". Every setting is
+# also an environment variable, and all but the token are options of the program. Those win over
+# this file: see --help.
+
+# Where it keeps copies, covers, the server's key, and the ID that TVs know it by.
+# data-dir = "apitorrent-dlnad-data"
+
+[upstream]
+# The apitorrent server whose shared media TVs see.
+url = "https://torrents.example.com"
+# An API token from the Account page of that server, made for "Another server (for TVs)".
+token = "paste it here"
+# Or a file with nothing else in it.
+# token-file = "token.txt"
+# Only for a server with a self-signed certificate: the pairing code from Settings → HTTPS there.
+# pairing-code = "the code"
+# More addresses of the same server, such as one over a VPN. The fastest one is used for copies.
+# Each gets the token, so add only those you trust.
+# other-urls = ["https://torrents.vpn.example.com"]
+
+[tv]
+# The network interfaces that the TVs are on. To see their names, set url and token above, remove
+# this line, and start the program.
+interfaces = ["eth0"]
+# The name that TVs show for it.
+# name = "apitorrent"
+# The TCP port that TVs get the media from.
+# port = 8743
+
+[cache]
+# Keep a copy of what plays, so that a film keeps playing if the connection to the server drops.
+# Either of these two limits turns that on. Copies that were played longest ago are deleted first.
+# Without either limit, or with another folder, the copies kept before are deleted.
+#
+# The most that all copies take, at least 1 GiB.
+# max-size = "100 GB"
+# How much stays free on the disk, whatever else is on it. 5 GiB if only max-size is set.
+# min-free-space = "50 GB"
+# An existing folder for the copies, which get a folder of their own in it.
+# folder = "/mnt/films"

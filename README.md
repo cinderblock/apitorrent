@@ -1524,6 +1524,48 @@ docker run -d --name apitorrent-tv --restart unless-stopped \
 `ssh -L 8742:localhost:8742 your-server`, or set up [built-in HTTPS](#built-in-https). You can also
 [set it up from the command line over SSH](#signing-in), without a browser.
 
+**Only the part for TVs.** `apitorrent-dlnad` is a small program that shows the shared media of one
+apitorrent server to the TVs on its network, and does nothing else: no torrents, no web UI, and no
+accounts. It suits a machine at home whose only job is to play from your seedbox. Download it from the
+[latest release](https://github.com/cinderblock/apitorrent/releases/latest) (`apitorrent-dlnad-*`), make it
+executable on Linux or macOS, and save its settings as `apitorrent-dlnad.toml` in the same folder (or
+anywhere, with `--config`):
+
+```toml
+[upstream]
+url = "https://torrents.example.com"
+token = "…"
+
+[tv]
+interfaces = ["eth0"]
+
+[cache]
+max-size = "100 GB"
+min-free-space = "20 GB"
+```
+
+- **`token`** is an API token from the other server. Follow steps 1 and 2 above to choose what it shares
+  and to create the token. If that server uses a self-signed certificate, also set `pairing-code`.
+- **`interfaces`** are the network interfaces your TVs are on. To see their names, set `url` and `token`,
+  leave this out, and start the program.
+- **`[cache]`** keeps copies of what plays, as above. `max-size` limits what all copies take,
+  `min-free-space` is how much stays free on the disk, and you can set either or both. Without them, it
+  keeps no copies, and deletes those it had.
+
+Then start `apitorrent-dlnad`. With `--example`, it prints a file with every setting explained. Every
+setting is also an environment variable, and all but the token are options (see `--help`), so it runs
+without a file too:
+
+```sh
+APITORRENT_DLNA_TOKEN=… apitorrent-dlnad --upstream https://torrents.example.com \
+  --interface eth0 --max-size '100 GB'
+```
+
+It reads its settings only when it starts. Its copies, and the ID that TVs know it by, are in the folder
+`apitorrent-dlnad-data` next to the config file, or next to the program without one. To use another
+folder, set `data-dir`. In the [firewall](#on-your-tv-dlna), let in TCP port 8743 and UDP port 1900 from
+your network.
+
 #### From a web server you already run
 
 If a web server already lists the download folder, such as nginx with `autoindex`, the web UI

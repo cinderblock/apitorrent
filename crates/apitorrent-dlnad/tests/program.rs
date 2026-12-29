@@ -1,0 +1,403 @@
+//! The program, run as a person would, between a real server and a TV.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
+use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+use apitorrent_auth::{
+    Auth, AuthConfig, ClientMeta, CreateTokenRequest, PasswordCost, PasswordMode, SetupToken,
+    TokenPurpose, TokenScope,
+};
+use apitorrent_core::{Core, CoreConfig};
+use apitorrent_dlna::description::path;
+use apitorrent_engine::SessionConfig;
+use apitorrent_server::{
+    AuthMode, BasePaths, ServeError, Server, ServerConfig, SpaceHosts, TrustedProxies, WebUi,
+};
+use apitorrent_types::media::MediaFolder;
+use apitorrent_types::spaces::DEFAULT_SPACE;
+
+const PATIENCE: Duration = Duration::from_secs(30);
+const FILM: usize = 24_000_000;
+
+fn data(len: usize) -> Vec<u8> {
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    let next = |_| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x.to_le_bytes()[0]
+    };
+    (0..len).map(next).collect()
+}
+
+/// An apitorrent that shares a folder with a film.
+struct Upstream {
+    core: Core,
+    url: String,
+    token: String,
+    film: Vec<u8>,
+    stop: oneshot::Sender<()>,
+    server: JoinHandle<Result<(), ServeError>>,
+}
+
+impl Upstream {
+    async fn start(dir: &Path) -> Self {
+        let films = dir.join("films");
+        std::fs::create_dir_all(&films).unwrap();
+        let film = data(FILM);
+        std::fs::write(films.join("Some.Film.2011.1080p.mkv"), &film).unwrap();
+        let core = Core::start(CoreConfig {
+            data_dir: dir.join("data"),
+            download_dir: dir.join("downloads"),
+            session: SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..SessionConfig::default()
+            },
+        })
+        .await
+        .unwrap();
+        let mut settings = core.settings();
+        settings.media.folders = vec![MediaFolder {
+            path: films.to_str().unwrap().to_owned(),
+            space: DEFAULT_SPACE,
+        }];
+        core.set_settings(settings).await.unwrap();
+
+        let setup = Arc::new(Mutex::new(String::new()));
+        let seen = setup.clone();
+        let mut config = AuthConfig::new(dir.join("data/auth.db"));
+        config.password_mode = PasswordMode::Fallback;
+        config.password_cost = PasswordCost {
+            memory_kib: 256,
+            iterations: 1,
+            parallelism: 1,
+        };
+        config.on_setup_token = Some(Arc::new(move |t: &SetupToken| {
+            seen.lock().unwrap().clone_from(&t.token);
+        }));
+        let auth = Auth::open(config).unwrap();
+        let (setup, meta) = (setup.lock().unwrap().clone(), ClientMeta::default());
+        let session = auth
+            .setup_with_password(&setup, "sam", None, "correct horse battery staple", &meta)
+            .unwrap();
+        let admin = auth.authenticate_session(&session.secret).unwrap().unwrap();
+        let request = CreateTokenRequest {
+            name: "TVs".into(),
+            scope: TokenScope::Full,
+            purpose: TokenPurpose::Media,
+            expires_in_days: None,
+        };
+        let made = auth.create_token_in(&admin, DEFAULT_SPACE, &request, &meta);
+        let token = made.unwrap().token;
+
+        let config = ServerConfig {
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
+            interfaces_in_settings: false,
+            public_hosts: Vec::new(),
+            base_paths: BasePaths::default(),
+            web_ui: WebUi::None,
+            auth: AuthMode::Enabled(auth),
+            trusted_proxies: TrustedProxies::default(),
+            allow_insecure_lan: false,
+            plugins: None,
+            updates: None,
+            space_hosts: SpaceHosts::default(),
+        };
+        let server = Server::bind(core.clone(), config, None).await.unwrap();
+        let url = format!("http://{}", server.addresses().await[0]);
+        let (stop, stopped) = oneshot::channel();
+        let server = tokio::spawn(server.run(async {
+            let _ = stopped.await;
+        }));
+        Self {
+            core,
+            url,
+            token,
+            film,
+            stop,
+            server,
+        }
+    }
+
+    async fn end(self) {
+        let _ = self.stop.send(());
+        self.server.await.unwrap().unwrap();
+        self.core.shutdown().await.unwrap();
+    }
+}
+
+fn program(args: &[&str]) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_apitorrent-dlnad"));
+    c.args(args)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // Windows can't open sockets without it.
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        c.env("SystemRoot", root);
+    }
+    c
+}
+
+/// What it prints when it ends by itself, and whether it was content.
+async fn ends(args: &[&str]) -> (bool, String) {
+    let ended = tokio::time::timeout(PATIENCE, program(args).output()).await;
+    let ended = ended.expect("it ends").unwrap();
+    let mut text = String::from_utf8(ended.stdout).unwrap();
+    text += &String::from_utf8(ended.stderr).unwrap();
+    (ended.status.success(), text)
+}
+
+/// The program, running with a config file.
+struct Running {
+    child: Child,
+    at: SocketAddr,
+    log: Arc<Mutex<String>>,
+}
+
+impl Running {
+    async fn start(config: &Path, port: u16) -> Self {
+        let mut child = program(&["--config", config.to_str().unwrap()])
+            .spawn()
+            .unwrap();
+        let log = Arc::new(Mutex::new(String::new()));
+        let mut lines = BufReader::new(child.stderr.take().unwrap()).lines();
+        let to = log.clone();
+        tokio::spawn(async move {
+            while let Ok(Some(line)) = lines.next_line().await {
+                *to.lock().unwrap() += &(line + "\n");
+            }
+        });
+        let at = SocketAddr::from(([127, 0, 0, 1], port));
+        let until = Instant::now() + PATIENCE;
+        while TcpStream::connect(at).await.is_err() {
+            let log = log.lock().unwrap().clone();
+            assert!(child.try_wait().unwrap().is_none(), "it ended: {log}");
+            assert!(Instant::now() < until, "it doesn't listen: {log}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Self { child, at, log }
+    }
+
+    fn log(&self) -> String {
+        self.log.lock().unwrap().clone()
+    }
+
+    async fn stop(mut self) {
+        #[cfg(unix)]
+        {
+            let pid = self.child.id().unwrap().to_string();
+            let sent = Command::new("kill").arg(pid).status().await.unwrap();
+            assert!(sent.success());
+            let ended = tokio::time::timeout(PATIENCE, self.child.wait()).await;
+            assert!(ended.expect("it ends").unwrap().success(), "{}", self.log());
+        }
+        #[cfg(not(unix))]
+        self.child.kill().await.unwrap();
+    }
+
+    /// Ask for something, and read the head of the answer.
+    async fn ask(&self, first: &str, body: &str) -> (String, TcpStream) {
+        // Not much may wait in the connection, or a whole film would.
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(256 * 1024).unwrap();
+        let mut c = socket.connect(self.at).await.unwrap();
+        let request = format!(
+            "{first}\r\nHost: {}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+            self.at,
+            body.len()
+        );
+        c.write_all(request.as_bytes()).await.unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(c.read_u8().await.unwrap());
+        }
+        (String::from_utf8(head).unwrap(), c)
+    }
+
+    async fn get(&self, path: &str) -> (String, Vec<u8>) {
+        let (head, mut c) = self.ask(&format!("GET {path} HTTP/1.1"), "").await;
+        let mut body = Vec::new();
+        c.read_to_end(&mut body).await.unwrap();
+        (head, body)
+    }
+
+    /// What is in a folder.
+    async fn browse(&self, id: &str) -> String {
+        let service = apitorrent_dlna::CONTENT_DIRECTORY;
+        let body = format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">\
+             <s:Body><u:Browse xmlns:u=\"{service}\"><ObjectID>{id}</ObjectID>\
+             <BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter>\
+             <StartingIndex>0</StartingIndex><RequestedCount>0</RequestedCount>\
+             <SortCriteria></SortCriteria></u:Browse></s:Body></s:Envelope>"
+        );
+        let first = format!(
+            "POST {} HTTP/1.1\r\nSOAPAction: \"{service}#Browse\"",
+            path::CONTENT_DIRECTORY_CONTROL
+        );
+        let (head, mut c) = self.ask(&first, &body).await;
+        let mut text = String::new();
+        c.read_to_string(&mut text).await.unwrap();
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}{text}");
+        text.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+    }
+
+    /// The path of the film, found from the top as a TV does.
+    async fn film(&self) -> Option<String> {
+        let top = self.browse("0").await;
+        let movies = self.browse(id_of(&top, "Movies")?).await;
+        let (_, url) = movies.split_once(&format!(">http://{}", self.at))?;
+        Some(url.split('<').next()?.to_owned())
+    }
+}
+
+/// The id of the folder in a list that is called `title`.
+fn id_of<'a>(list: &'a str, title: &str) -> Option<&'a str> {
+    let (before, _) = list.split_once(&format!("<dc:title>{title}</dc:title>"))?;
+    let (_, id) = before.rsplit_once("<container id=\"")?;
+    id.split('"').next()
+}
+
+struct Home {
+    dir: tempfile::TempDir,
+    port: u16,
+}
+
+impl Home {
+    async fn new() -> Self {
+        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            port: free.local_addr().unwrap().port(),
+        }
+    }
+
+    /// Write the config file. `more` is the end of it.
+    fn config(&self, up: &Upstream, token: &str, more: &str) -> PathBuf {
+        let all = apitorrent_netif::interfaces();
+        let own = all.into_iter().find(|i| i.loopback && i.up);
+        let text = format!(
+            "[upstream]\nurl = '{}'\ntoken = '{token}'\n[tv]\ninterfaces = ['{}']\nname = 'Den'\nport = {}\n{more}",
+            up.url,
+            own.expect("a loopback interface").name,
+            self.port
+        );
+        let file = self.dir.path().join("apitorrent-dlnad.toml");
+        std::fs::write(&file, text).unwrap();
+        file
+    }
+
+    /// The folders of copies in the data folder.
+    fn copies(&self) -> Vec<PathBuf> {
+        let data = self.dir.path().join("apitorrent-dlnad-data");
+        let all = std::fs::read_dir(data).unwrap().map(|e| e.unwrap().path());
+        let named = |p: &PathBuf| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("apitorrent-dlnad-"))
+        };
+        all.filter(named).collect()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
+    let there = tempfile::tempdir().unwrap();
+    let up = Upstream::start(there.path()).await;
+    let home = Home::new().await;
+    let config = home.config(
+        &up,
+        &up.token,
+        "[cache]\nmax-size = '1 GiB'\nmin-free-space = '1 MB'\n",
+    );
+    let tv = Running::start(&config, home.port).await;
+
+    let (_, about) = tv.get(path::DEVICE).await;
+    let about = String::from_utf8(about).unwrap();
+    assert!(
+        about.contains("<friendlyName>Den</friendlyName>"),
+        "{about}"
+    );
+    let until = Instant::now() + PATIENCE;
+    let film = loop {
+        if let Some(film) = tv.film().await {
+            break film;
+        }
+        assert!(
+            Instant::now() < until,
+            "{}{}",
+            tv.browse("0").await,
+            tv.log()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+
+    // It counts as playing after a few seconds, and is copied whole then.
+    let (head, mut c) = tv.ask(&format!("GET {film} HTTP/1.1"), "").await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let mut got = vec![0; FILM / 2];
+    c.read_exact(&mut got).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    c.read_to_end(&mut got).await.unwrap();
+    assert!(got == up.film);
+    let part = format!("GET {film} HTTP/1.1\r\nRange: bytes=1000-1999");
+    let (head, mut c) = tv.ask(&part, "").await;
+    let mut some = Vec::new();
+    c.read_to_end(&mut some).await.unwrap();
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    assert!(some == up.film[1000..2000]);
+    tv.stop().await;
+
+    // After a restart it is the same server to a TV, and has the film without the other one.
+    let bytes = up.film.clone();
+    up.end().await;
+    let tv = Running::start(&config, home.port).await;
+    assert!(tv.log().contains("can't be reached now"), "{}", tv.log());
+    let (_, again) = tv.get(path::DEVICE).await;
+    assert_eq!(String::from_utf8(again).unwrap(), about);
+    let (head, got) = tv.get(&film).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}{}", tv.log());
+    assert!(got == bytes);
+    tv.stop().await;
+
+    // Without a limit nothing is kept, also not what was.
+    assert_eq!(home.copies().len(), 1);
+    let settings = std::fs::read_to_string(&config).unwrap();
+    let (without, _) = settings.split_once("[cache]").unwrap();
+    std::fs::write(&config, without).unwrap();
+    let tv = Running::start(&config, home.port).await;
+    assert_eq!(home.copies(), Vec::<PathBuf>::new());
+    let (head, _) = tv.get(&film).await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}");
+    tv.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn it_says_what_is_missing_or_wrong() {
+    let (fine, text) = ends(&["--example"]).await;
+    assert!(fine && text.contains("[upstream]"), "{text}");
+    let (fine, text) = ends(&[]).await;
+    assert!(!fine && text.contains("--example"), "{text}");
+
+    let there = tempfile::tempdir().unwrap();
+    let up = Upstream::start(there.path()).await;
+    let home = Home::new().await;
+    let config = home.config(&up, "not-the-token", "");
+    let (fine, text) = ends(&["--config", config.to_str().unwrap()]).await;
+    assert!(!fine && text.contains("doesn't accept the token"), "{text}");
+    assert!(!text.contains("not-the-token"), "{text}");
+    up.end().await;
+}

@@ -114,6 +114,8 @@ jobs:
           cargo $build --release --locked -p apitorrentd --features embedded-ui,first-party-plugins --target $target
           # The command on its own, for computers without a daemon.
           cargo $build --release --locked -p apitorrent-cli --target $target
+          # The media server for TVs on its own.
+          cargo $build --release --locked -p apitorrent-dlnad --target $target
       - name: Package
         id: package
         shell: bash
@@ -135,6 +137,10 @@ jobs:
           [ "${{ runner.os }}" = Windows ] && command="$command.exe"
           cp "$release/$cli" "dist/$command"
           echo "command=dist/$command" >> "$GITHUB_OUTPUT"
+          dlna="apitorrent-dlnad-${GITHUB_REF_NAME}-${{ matrix.target }}" ending=
+          [ "${{ runner.os }}" = Windows ] && ending=.exe
+          cp "$release/apitorrent-dlnad$ending" "dist/$dlna$ending"
+          echo "dlna=dist/$dlna$ending" >> "$GITHUB_OUTPUT"
           cd stage
           if [ "${{ matrix.archive }}" = zip ]; then
             7z a "../dist/$name.zip" "$name" > /dev/null
@@ -169,6 +175,7 @@ jobs:
             ${{ steps.package.outputs.file }}
             ${{ steps.package.outputs.bare }}
             ${{ steps.package.outputs.command }}
+            ${{ steps.package.outputs.dlna }}
             dist/packages/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -177,6 +184,7 @@ jobs:
             ${{ steps.package.outputs.file }}
             ${{ steps.package.outputs.bare }}
             ${{ steps.package.outputs.command }}
+            ${{ steps.package.outputs.dlna }}
             dist/packages/*
 
   # The container image, ghcr.io/<owner>/apitorrent (Dockerfile at the root): each

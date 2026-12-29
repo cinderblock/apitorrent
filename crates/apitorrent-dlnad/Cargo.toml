@@ -1,0 +1,41 @@
+[package]
+name = "apitorrent-dlnad"
+description = "Shows the media of an apitorrent server elsewhere to the TVs on this network (DLNA)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-client.workspace = true
+apitorrent-http.workspace = true
+apitorrent-media.workspace = true
+apitorrent-memory.workspace = true
+apitorrent-netif.workspace = true
+apitorrent-text.workspace = true
+apitorrent-tv.workspace = true
+apitorrent-types.workspace = true
+clap = { workspace = true, features = ["wrap_help"] }
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+toml = "1"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# The tests run the program against a real server.
+apitorrent-auth.workspace = true
+apitorrent-core.workspace = true
+apitorrent-dlna.workspace = true
+apitorrent-engine.workspace = true
+apitorrent-server.workspace = true
+tokio = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

@@ -120,13 +120,14 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
 | `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
-| `crates/apitorrent-tv` | The media server that TVs find, on the interfaces that were chosen. What it shows comes from a `Library`, such as the daemon's core. |
+| `crates/apitorrent-tv` | The media server that TVs find, on the interfaces that were chosen. What it shows comes from a `Library`: the daemon's core, or the one server of `apitorrent-dlnad`. |
 | `crates/apitorrent-media` | What TVs see besides a server's own media: other servers, the copies of what plays from them, and covers on disk. `Everything` puts it together with the server's own (`Own`). |
 | `crates/apitorrent-http` | What the HTTP servers share: listeners that come and go and can outlive the process, and files sent whole or in parts. |
 | `crates/apitorrent-disk` | Reading and writing at a place in a file, sparse files, and free space. |
 | `crates/apitorrent-quic` | Large files between two servers over QUIC (UDP): pieces on streams of their own, a pinned key, and a congestion control for lines that lose packets. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
+| `crates/apitorrent-dlnad` | The media server for TVs on its own, for one apitorrent server elsewhere: a config file, and no core, database, API, or web UI. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
@@ -2219,6 +2220,12 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   - *Still shared?* Each film is asked about every six hours. One its server hasn't had for ten
     minutes is deleted. The id of a file is made from its torrent and its place in it, so other
     content has another id, and nothing has to be compared.
+- **Without the rest** (`apitorrent-dlnad`). The same listener, other servers, and copies, for one
+  server from a config file. Its own media is `Nothing`, so that server's folders are at the top.
+  The id of that server comes from its address, so ids and copies stay valid when the program is set up
+  again. It keeps the UUID that TVs know it by, and the key that the pairing code named, in `state.json`
+  in its data folder. It starts while the server can't be reached, and ends with an error when that
+  refuses the token.
 
 ### The read-only folder
 
