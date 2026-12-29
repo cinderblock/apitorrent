@@ -22,7 +22,7 @@ clap_complete = "4"
 directories.workspace = true
 jiff = "1"
 # Reads a token from the terminal without showing it.
-rpassword = "7"
+rpassword = "8"
 serde.workspace = true
 serde_json.workspace = true
 # The language that the system is in.

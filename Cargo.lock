@@ -264,7 +264,7 @@ dependencies = [
  "clap_complete",
  "directories",
  "jiff 1.1.1",
- "rpassword",
+ "rpassword 8.0.0",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -5567,7 +5567,7 @@ checksum = "71ba2fcd5f16feb2204d1cc9c585d5fcff5adbd02101ce6dc94e27d2fa2a51d3"
 dependencies = [
  "ct-codecs",
  "getrandom 0.4.4",
- "rpassword",
+ "rpassword 7.5.5",
  "scrypt",
  "sha2 0.11.3",
 ]
@@ -7409,6 +7409,17 @@ dependencies = [
  "libc",
  "rtoolbox",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rpassword"
+version = "8.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31faf93cc417e2ac862450bc241c6ec2453ad2e35cf3a6721e5fd5617ef6de8f"
+dependencies = [
+ "libc",
+ "rtoolbox",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
