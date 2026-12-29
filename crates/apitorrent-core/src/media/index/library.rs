@@ -12,7 +12,7 @@ use std::sync::{Arc, PoisonError};
 use apitorrent_dlna::criteria::plain;
 use apitorrent_types::spaces::SpaceId;
 
-use super::copies::{alike, bytes, label, others, quality};
+use super::copies::{alike, bytes, is_edition, label, others, quality, same_title};
 use super::names::{Name, parse, readable};
 use super::{Builder, File, Node, Place, What, media_name, natural_title};
 use crate::media::covers::titles::{Kind as Of, Part, Subject, Work};
@@ -209,7 +209,15 @@ impl Builder {
     fn same_films(&self, films: &mut [Item]) {
         let works = films.iter().filter(|i| i.same.is_some());
         let same = self.same_works(works.filter_map(|i| Some(&i.about.as_ref()?.work)));
-        for s in films.iter_mut().filter_map(|i| i.same.as_mut()) {
+        let titles = self.index.titles.read();
+        let titles = titles.unwrap_or_else(PoisonError::into_inner);
+        for i in films {
+            // `Alps 2005 The Lost Valley` may be a film of its own, unless TMDB has an `Alps`.
+            let known = i.about.as_ref().and_then(|s| titles.id(&s.work));
+            if known.is_none() && !i.edition.is_empty() && !is_edition(&i.edition) {
+                i.same = None;
+            }
+            let Some(s) = &mut i.same else { continue };
             if let Some(key) = same.get(&s.key) {
                 s.key.clone_from(key);
             }
@@ -219,39 +227,79 @@ impl Builder {
     /// Say which episodes of a season are copies of one. Those of one torrent aren't if they have
     /// different titles, and neither are specials: every release numbers those in its own way.
     fn same_episodes(&self, season: Option<u32>, mut episodes: Vec<Episode>) -> Vec<Item> {
+        /// Copies of one episode.
+        struct One {
+            code: String,
+            title: String,
+            /// The torrents they are in, and their numbers there.
+            from: Vec<(Option<String>, Option<u32>)>,
+        }
         let torrent = |i: &Item| match &i.what {
             Is::Film(v) => self.film(v).map(|f| f.torrent.clone()),
             Is::Folder(..) | Is::Copies(_) => None,
         };
         // Those with a title first: they say what one without is.
         episodes.sort_by_key(|e| e.named.as_ref().is_some_and(|(_, title)| title.is_empty()));
-        // By their numbers, the title and the torrents of each that is different.
-        let mut there: HashMap<String, Vec<(String, Vec<Option<String>>)>> = HashMap::new();
+        let mut titles: HashMap<(Option<String>, Option<u32>), String> = HashMap::new();
+        for e in &episodes {
+            if let Some((_, title)) = e.named.as_ref().filter(|(_, title)| !title.is_empty()) {
+                titles.insert((torrent(&e.item), e.number), title.clone());
+            }
+        }
+        let another = |torrent: &Option<String>, n: Option<u32>, title: &str| {
+            let there = titles.get(&(torrent.clone(), n));
+            there.is_some_and(|t| !alike(t, title))
+        };
+        let mut all: Vec<One> = Vec::new();
         let mut items = Vec::with_capacity(episodes.len());
         for mut e in episodes {
             let Some((code, title)) = e.named else {
                 items.push(e.item);
                 continue;
             };
-            let from = torrent(&e.item);
-            let others = there.entry(code.clone()).or_default();
-            let several = others.len() > 1;
-            let at = others.iter().position(|(other, torrents)| {
-                if plain(other) == plain(&title) {
+            let from = (torrent(&e.item), e.number);
+            let elsewhere = |o: &One| o.from.iter().all(|(t, _)| *t != from.0);
+            let several = all.iter().filter(|o| o.code == code).count() > 1;
+            let same = |o: &One| {
+                if o.code != code {
+                    return false;
+                }
+                if plain(&o.title) == plain(&title) {
                     return true;
                 }
                 if title.is_empty() {
                     return !several && season != Some(0);
                 }
-                !torrents.contains(&from) && alike(other, &title)
+                elsewhere(o) && alike(&o.title, &title)
+            };
+            // Two releases can count one apart, as when a pilot is one episode or two. Then one of
+            // them has another episode at the other's number.
+            let shifted = |o: &One| {
+                let near = |(t, n): &(Option<String>, Option<u32>)| {
+                    match n.zip(from.1).map(|(a, b)| a.abs_diff(b)) {
+                        // `S01E01` and `S01E01-E02`.
+                        Some(0) => true,
+                        Some(1) => another(t, from.1, &title) || another(&from.0, *n, &title),
+                        _ => false,
+                    }
+                };
+                same_title(&o.title, &title) && elsewhere(o) && o.from.iter().any(near)
+            };
+            let at = all.iter().position(same).or_else(|| {
+                let at = all.iter().position(shifted);
+                at.filter(|_| season != Some(0))
             });
             let at = at.unwrap_or_else(|| {
-                others.push((title, Vec::new()));
-                others.len() - 1
+                all.push(One {
+                    code,
+                    title,
+                    from: Vec::new(),
+                });
+                all.len() - 1
             });
-            others[at].1.push(from);
+            all[at].from.push(from);
             e.item.same = Some(Same {
-                key: format!("{code} {at}"),
+                key: at.to_string(),
                 title: e.item.title.clone(),
             });
             items.push(e.item);
@@ -510,7 +558,11 @@ impl Builder {
                     }
                 };
                 let label = label(&i.edition, &quality, videos, size);
-                let label = label.unwrap_or_else(|| format!("{name} · {}", bytes(size)));
+                let label = label.unwrap_or_else(|| {
+                    let more = others(&i.version);
+                    let name = if more.is_empty() { &name } else { &more };
+                    format!("{name} · {}", bytes(size))
+                });
                 let of = std::mem::replace(&mut i.title, label);
                 let of = i.same.take().map_or(of, |s| s.title);
                 ((Reverse(quality.lines), Reverse(size)), of, i)

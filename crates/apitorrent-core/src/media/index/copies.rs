@@ -163,6 +163,37 @@ fn words(title: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     all.partition(|w| !w.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Whether these words behind a film's year say which cut of it this is.
+pub(super) fn is_edition(words: &str) -> bool {
+    const WORDS: [&str; 18] = [
+        "3d",
+        "criterion",
+        "cut",
+        "edition",
+        "extended",
+        "imax",
+        "matte",
+        "multi",
+        "redux",
+        "remaster",
+        "remastered",
+        "restored",
+        "theatrical",
+        "uncensored",
+        "uncut",
+        "unrated",
+        "version",
+        "workprint",
+    ];
+    plain(words).split(' ').any(|w| WORDS.contains(&w))
+}
+
+/// Whether two titles have the same words: `The Way Down, Part II` and `Way Down (2)`.
+pub(super) fn same_title(a: &str, b: &str) -> bool {
+    let (a, b) = (words(a), words(b));
+    !a.0.is_empty() && a == b
+}
+
 /// Whether two titles are spellings of one: `Up, Part II` and `Up (2)`. Releases number the
 /// episodes of some shows differently, and then the titles have nothing in common.
 pub(super) fn alike(a: &str, b: &str) -> bool {

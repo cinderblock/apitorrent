@@ -60,7 +60,10 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - Copies under different names are put together by TMDB's number for them, if their years are at most
   one apart. The same goes for shows. Extras stay on their own.
 - Episodes with one number but titles that have little in common stay apart: releases number some
-  shows differently. So do specials without the same title.
+  shows differently. So do specials without the same title. Two releases that count one apart are put
+  together by the titles, if one of them has another episode at the other's number.
+- Words behind a film's year that aren't known for an edition can be the name of another film
+  (specials of a show), so they keep films apart unless TMDB has the film without them.
 - Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
 - In a share's folder, torrents with one file and with several are sorted together, and names are
   shown with spaces for dots.
@@ -127,7 +130,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   the end, `E01.`, and names with both dots and spaces. Checked by reading the names of 5,663 real files and folders with the
   old and the new code: 278 differ, and none for the worse in a sample of each kind
 - [ ] One entry for each film and episode, with its copies inside: built on the branch `media-copies`,
-  2026-12-29. Still to do: read the real library's names with it, `master`, and a look at the live one
+  2026-12-29. On the names of the real library: 648 entries in `Movies` instead of 735, and 352 of
+  3,255 episodes have several copies. Still to do: `master`, and a look at the live one
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)

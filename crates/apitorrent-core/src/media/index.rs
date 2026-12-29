@@ -1172,6 +1172,15 @@ mod tests {
                 large(6, torrent(0, "i", "Sea.2020.BluRay.1080p", &disc)),
                 large(7, torrent(0, "j", "Bay", &both)),
                 large(2, torrent(0, "k", "Holiday", &["Holiday.mkv"])),
+                // Not an edition, and nobody knows a film of that name.
+                large(
+                    1,
+                    torrent(0, "m", "Peak.2005.The.Lost.Valley.1080p", &["m.mkv"]),
+                ),
+                large(
+                    2,
+                    torrent(0, "n", "Peak.2005.The.Way.Down.1080p", &["n.mkv"]),
+                ),
                 large(3, torrent(0, "l", "holiday", &["holiday.mkv"])),
             ]
         };
@@ -1195,6 +1204,8 @@ mod tests {
                 "holiday",
                 "Lake (1999)",
                 "Lake (2020)",
+                "Peak (2005) The Lost Valley",
+                "Peak (2005) The Way Down",
                 "Sea (2020)",
             ]
         );
@@ -1231,7 +1242,7 @@ mod tests {
             copies(&i.search(View::All, ROOT, &c, 0, 99).unwrap())
         };
         assert_eq!(
-            find("lake extended"),
+            find("lake 2020 extended"),
             ["Lake (2020) Extended Cut · 4K · Dolby Vision · Blu-ray · 8 GB"]
         );
         assert_eq!(find("lake (2020)").len(), 5);
@@ -1314,6 +1325,49 @@ mod tests {
         assert_eq!(found.len(), 3);
         // Covers are looked for under both names, so both stay known.
         assert_eq!(i.wanted().len(), 2);
+    }
+
+    #[test]
+    fn releases_that_count_one_apart() {
+        let one = [
+            "A/Alps.S01E01-E02.Up.mkv",
+            "A/Alps.S01E03.The.Lake.mkv",
+            "A/Alps.S01E04.Down.Part.1.mkv",
+            "A/Alps.S01E05.Down.Part.2.mkv",
+        ];
+        let other = [
+            "B/Alps s01e01 Up x264-B.mkv",
+            "B/Alps s01e02 Lake x264-B.mkv",
+            "B/Alps s01e03 Down, Part I x264-B.mkv",
+            "B/Alps s01e04 Down, Part II x264-B.mkv",
+        ];
+        // A title that every episode has says nothing.
+        let talk = |id, name| large(3, torrent(0, id, name, &["x.mkv"]));
+        let i = build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                large(1, torrent(0, "a", "Alps.S01.DVD", &one)),
+                large(2, torrent(0, "b", "Alps S01", &other)),
+                talk("c", "Talk.S01E01.Live.1080p"),
+                talk("d", "Talk.S01E02.Live.1080p"),
+            ],
+        );
+        assert_eq!(
+            titles(&at(&i, &["Shows", "Alps", "Season 1"])),
+            [
+                "S01E01 Up",
+                "S01E02 Lake",
+                "S01E03 Down, Part I",
+                "S01E04 Down, Part II",
+            ]
+        );
+        assert_eq!(
+            copies(&at(&i, &["Shows", "Alps", "Season 1", "S01E02 Lake"])),
+            ["x264-B · 2 GB", "DVD · 1 GB"]
+        );
+        let talk = at(&i, &["Shows", "Talk", "Season 1"]);
+        assert_eq!(titles(&talk), ["S01E01 Live", "S01E02 Live"]);
     }
 
     #[test]
