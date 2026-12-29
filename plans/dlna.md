@@ -51,7 +51,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   each space, and the shares' folders stay as they are. No setting.
 - The server that has the torrents sorts them. One that shows another's media passes the folders on,
   so it needs no update for them; it does for the search from the top.
-- Sorted by names only. Covers are the one thing that is looked up on the internet, if turned on.
+- Sorted by names only: a film before its sequels, whatever their years are, and a season's extras
+  after its episodes (2026-12-28). Covers are the one thing that is looked up on the internet, if turned on.
 - Whatever is no episode is in `Movies`. Two versions of one film get the rest of their names in
   brackets. Shows with one name and different years are kept apart.
 - Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
@@ -115,7 +116,10 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   space is there. A folder opens in about 0.16 s the first time and at once after that
 - [x] Covers (2026-12-25). On the names of the same library, TMDB was asked for 804 titles in about half a
   minute; 710 of 755 films and 149 of 151 shows have a cover, and every match that looked odd was checked
-- [ ] Covers on the user's own TV, once both servers have them
+- [x] Covers on the user's own player: VLC on a phone shows them (the user, 2026-12-28)
+- [x] Names that were taken for films (reported by the user, 2026-12-28): `s07extra01`, `Season 1-2-3`, `E1` at
+  the end, `E01.`, and names with both dots and spaces. Checked by reading the names of 5,663 real files and folders with the
+  old and the new code: 278 differ, and none for the worse in a sample of each kind
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)

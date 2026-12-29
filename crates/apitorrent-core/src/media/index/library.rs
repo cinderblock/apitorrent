@@ -11,7 +11,6 @@ use apitorrent_types::spaces::SpaceId;
 
 use super::names::{Name, parse, readable};
 use super::{Builder, File, Node, Place, What, media_name, natural_title};
-use crate::automation::version::Chunk;
 use crate::media::covers::titles::{Kind as Of, Part, Subject, Work};
 
 /// A film in a share's folder.
@@ -34,6 +33,9 @@ struct Episode {
 /// Something to be listed.
 struct Item {
     title: String,
+    /// What it is sorted by: extras come last, and "Alps" comes before "Alps 2", whatever year
+    /// is behind it.
+    sort: (bool, String, Option<u16>),
     version: String,
     year: Option<u16>,
     about: Option<Subject>,
@@ -254,6 +256,7 @@ impl Builder {
         }
         let film = |v, n: &Name| Item {
             title: film_title(n),
+            sort: (false, n.title.clone(), n.year),
             version: n.version.clone(),
             year: n.year,
             about: film_of(n),
@@ -283,6 +286,7 @@ impl Builder {
             let inside = inside.collect();
             films.push(Item {
                 title: format!("{}{extras}", film_title(&torrent)),
+                sort: (false, torrent.title.clone(), torrent.year),
                 version: torrent.version.clone(),
                 year: torrent.year,
                 about,
@@ -351,14 +355,16 @@ impl Builder {
         for i in &items {
             *same.entry(plain(&i.title)).or_default() += 1;
         }
-        let mut items: Vec<(Vec<Chunk>, Item)> = items
+        let mut items: Vec<_> = items
             .into_iter()
             .map(|mut i| {
                 // Two versions of one film are told apart.
                 if same[&plain(&i.title)] > 1 && !i.version.is_empty() {
                     i.title = format!("{} [{}]", i.title, i.version);
                 }
-                (natural_title(&i.title), i)
+                let (last, name, year) = &i.sort;
+                let by = (*last, natural_title(name), *year, natural_title(&i.title));
+                (by, i)
             })
             .collect();
         items.sort_by(|(a, x), (b, y)| (a, &x.title).cmp(&(b, &y.title)));
@@ -522,8 +528,10 @@ fn episode_number(name: &str) -> Option<u32> {
 }
 
 fn by_name(v: Video) -> Item {
+    let title = readable(&v.stem);
     Item {
-        title: readable(&v.stem),
+        sort: (false, title.clone(), None),
+        title,
         version: String::new(),
         year: None,
         about: None,
@@ -545,14 +553,21 @@ fn episode(v: Video, torrent: &Name, folder: Option<&Name>, file: &Name, alone: 
     let mut item = by_name(v);
     let says = |n: &Name| {
         let e = n.show.as_ref()?.episode.as_ref()?;
-        Some(format!("{e} {}", n.rest).trim_end().to_owned())
+        // `E02` looks like the others of its season.
+        let of = season.filter(|_| e.starts_with('E'));
+        let of = of.map_or(String::new(), |s| format!("S{s:02}"));
+        Some(format!("{of}{e} {}", n.rest).trim_end().to_owned())
     };
     let own = says(file).or_else(|| says(torrent).filter(|_| alone));
     let number = |n: &Name| episode_number(n.show.as_ref()?.episode.as_ref()?);
     let number = number(file).or_else(|| number(torrent).filter(|_| alone));
-    if let Some(title) = own {
+    let extra = own.is_none();
+    // Of an extra, the show and the season are known by where it is.
+    let own = own.or_else(|| file.show.as_ref().map(|_| file.rest.clone()));
+    if let Some(title) = own.filter(|t| !t.is_empty()) {
         item.title = title;
     }
+    item.sort = (extra, item.title.clone(), None);
     let version = if file.version.is_empty() {
         torrent
     } else {

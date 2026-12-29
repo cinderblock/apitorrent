@@ -1031,19 +1031,19 @@ mod tests {
             ["Season 1", "Season 2"]
         );
         let cliff = |season| at(&i, &["Shows", "Cliff", season]);
-        assert_eq!(titles(&cliff("Season 1")), ["E02 Up"]);
-        assert_eq!(titles(&cliff("Season 3")), ["E05", "E10"]);
+        assert_eq!(titles(&cliff("Season 1")), ["S01E02 Up"]);
+        assert_eq!(titles(&cliff("Season 3")), ["S03E05", "S03E10"]);
         let season = at(&i, &["Shows", "The Alps", "Season 1"]);
         assert_eq!(
             titles(&season),
             [
-                "Bloopers",
                 "S01E02 Up [1080p WEB-DL]",
                 "S01E02 Up [2160p WEB-DL]",
                 "S01E10 Down",
+                "Bloopers",
             ]
         );
-        let file = i.file(View::All, &season.entries[3].id).unwrap();
+        let file = i.file(View::All, &season.entries[2].id).unwrap();
         assert_eq!(file, Place::Torrent(Key::new(1, "a"), 0));
         // The share still has all of it, with a season next to its episodes.
         let flat = titles(&at(&i, &["Space"])).join("|");
@@ -1099,6 +1099,55 @@ mod tests {
         ];
         let i = Index::build(b"secret", vec![share(1, None)], two);
         assert_eq!(at(&i, &["Movies"]).total, 2);
+    }
+
+    #[test]
+    fn extras_and_sequels_have_their_place() {
+        let extra = "Alps s07extra01 - The End NTSC DVD x264-GRP.mkv";
+        let i = Index::build(
+            b"secret",
+            vec![share(1, None)],
+            vec![
+                torrent(0, "a", "Lake.2.2016.1080p", &["a.mkv"]),
+                torrent(0, "b", "Lake.2001.1080p", &["b.mkv"]),
+                torrent(
+                    0,
+                    "c",
+                    "ALPS Season 1-2-3-4-5-6-7 Complete x264-GRP",
+                    &[
+                        "Alps s07e01 Up x264-GRP.mkv",
+                        extra,
+                        "Alps s01e01 x264-GRP.mkv",
+                    ],
+                ),
+                torrent(
+                    0,
+                    "d",
+                    "The War 1080p Remux",
+                    &["The War E1 1080p Remux.mkv", "The War E2  1080p Remux.mkv"],
+                ),
+                torrent(
+                    0,
+                    "e",
+                    "Green.2022.2160p.BluRay",
+                    &["E01. Trees.mkv", "E02. Water.mkv"],
+                ),
+                torrent(0, "f", "Green.S01.1080p", &["Green.S01E01.Trees.1080p.mkv"]),
+            ],
+        );
+        assert_eq!(
+            titles(&at(&i, &["Movies"])),
+            ["Lake (2001)", "Lake 2 (2016)"]
+        );
+        assert_eq!(titles(&at(&i, &["Shows"])), ["ALPS", "Green", "The War"]);
+        let of = |show, season| titles(&at(&i, &["Shows", show, season])).join("|");
+        assert_eq!(of("ALPS", "Season 1"), "S01E01");
+        assert_eq!(of("ALPS", "Season 7"), "S07E01 Up|The End");
+        assert_eq!(of("The War", "Season 1"), "S01E01|S01E02");
+        assert_eq!(
+            of("Green", "Season 1"),
+            "S01E01 Trees [1080p]|S01E01 Trees [2160p BluRay]|S01E02 Water"
+        );
     }
 
     #[test]

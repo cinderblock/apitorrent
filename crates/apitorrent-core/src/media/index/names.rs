@@ -11,8 +11,12 @@ const TAGS: &[&str] = &[
 ];
 /// Words that say it too, and can also come before those.
 const SOFT: &[&str] = &[
-    "complete", "dovi", "dv", "hdr", "hdr10", "hdr10+", "hdr10p", "hybrid", "internal", "proper",
-    "repack", "repack2", "repack3", "rerip", "sdr",
+    "bd", "complete", "dovi", "dv", "dvd", "hdr", "hdr10", "hdr10+", "hdr10p", "hybrid",
+    "internal", "ntsc", "proper", "repack", "repack2", "repack3", "rerip", "sdr",
+];
+/// Where a stream came from, which counts like those. Only as it is written here: `Ma` is a film.
+const FROM: &[&str] = &[
+    "AMZN", "APTV", "ATVP", "DSNP", "HMAX", "HULU", "MA", "NF", "PCOK", "PMTP",
 ];
 
 /// A name taken apart.
@@ -40,9 +44,24 @@ pub(in crate::media) struct Mark {
 /// A name with spaces where it has dots and underscores instead of them. Dots stay in `5.1`,
 /// `H.264`, and `S.W.A.T`.
 pub(super) fn readable(name: &str) -> String {
-    if name.contains(char::is_whitespace) || !name.contains(['.', '_']) {
+    if !name.contains(['.', '_']) {
         return name.to_owned();
     }
+    if name.contains(char::is_whitespace) {
+        // `The Alps.2020.1080p`: a few spaces got into a name with dots.
+        let spaced: Vec<_> = name.split_whitespace().map(spaces).collect();
+        let says = |w: &str| is_tag(w) || code(w).is_some();
+        let mixed = |w: &String| w.contains(' ') && w.split(' ').any(says);
+        return if spaced.iter().any(mixed) {
+            spaced.join(" ")
+        } else {
+            name.to_owned()
+        };
+    }
+    spaces(name)
+}
+
+fn spaces(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     // The word before a separator, and that separator.
     let mut before: Option<(&str, char)> = None;
@@ -76,9 +95,9 @@ fn belong_together(a: &str, b: &str) -> bool {
         && b.next().is_none_or(|c| !c.is_ascii_alphanumeric())
 }
 
-/// A word without the brackets around it.
+/// A word without the brackets around it, or the dot after it.
 fn bare(word: &str) -> &str {
-    word.trim_matches(['(', ')', '[', ']', '{', '}', ','])
+    word.trim_matches(['(', ')', '[', ']', '{', '}', ',', '.'])
 }
 
 fn is_tag(word: &str) -> bool {
@@ -96,7 +115,8 @@ fn is_tag(word: &str) -> bool {
 }
 
 fn is_soft(word: &str) -> bool {
-    SOFT.contains(&&*bare(word).to_ascii_lowercase())
+    let word = bare(word);
+    FROM.contains(&word) || SOFT.contains(&&*word.to_ascii_lowercase())
 }
 
 fn number(s: &str) -> Option<u32> {
@@ -150,7 +170,7 @@ fn last_episode(first: u32, mut rest: &str) -> u32 {
     }
 }
 
-/// `S01`, `S01E02`, `S01E02-E03`, `S01-S03`, or `1x02`.
+/// `S01`, `S01E02`, `S01E02-E03`, `S01-S03`, `S01Extra02`, or `1x02`.
 fn code(word: &str) -> Option<Mark> {
     let word = bare(word).to_ascii_lowercase();
     if let Some(s) = word.strip_prefix('s') {
@@ -158,6 +178,9 @@ fn code(word: &str) -> Option<Mark> {
         if let Some((first, rest)) = rest.strip_prefix('e').and_then(leading) {
             return Some(episode(season, first, last_episode(first, rest)));
         }
+        let extra = rest.strip_prefix("extra");
+        let extra = extra.map(|r| r.trim_start_matches(|c: char| c == 's' || c.is_ascii_digit()));
+        let rest = extra.filter(|r| ends(r)).unwrap_or(rest);
         if !ends(rest) || s.len() - rest.len() < 2 {
             return None;
         }
@@ -175,14 +198,21 @@ fn code(word: &str) -> Option<Mark> {
     fits.then(|| episode(season, first, first))
 }
 
-/// `E02`: an episode of the season that something else names, or of the only one.
-fn only_episode(word: &str, first: bool) -> Option<Mark> {
+/// `E02`: an episode of the season that something else names, or of the only one. One digit is
+/// enough at an `edge`: the start of the name, or right before the version.
+fn only_episode(word: &str, edge: bool) -> Option<Mark> {
     let digits = bare(word).strip_prefix('E')?;
-    let e = number(digits).filter(|_| first || digits.len() == 2)?;
+    let e = number(digits).filter(|_| edge || digits.len() == 2)?;
     Some(Mark {
         season: None,
         episode: Some(format!("E{e:02}")),
     })
+}
+
+/// Whether these are the numbers of several seasons: `1-7`, `1-2-3`, or `1,2`.
+fn several(word: &str) -> bool {
+    let all: Vec<_> = word.split(['-', ',', '+', '&']).map(number).collect();
+    all.len() > 1 && all.iter().all(|n| n.is_some_and(|n| n < 100))
 }
 
 /// The day of a show that is on every day, at the start of these words: `2026 01 31` or
@@ -214,15 +244,24 @@ fn mark(words: &[&str]) -> Option<(usize, usize, Mark)> {
         let is = word(i).eq_ignore_ascii_case(name);
         is.then(|| number(word(i + 1))).flatten()
     };
+    let seasons = |i: usize| {
+        let is = ["season", "seasons"]
+            .iter()
+            .any(|s| word(i).eq_ignore_ascii_case(s));
+        (is && several(word(i + 1))).then(Mark::default)
+    };
     for i in 0..words.len() {
         let season = |n| Mark {
             season: Some(n),
             episode: None,
         };
+        // "Open Season" (2006) is a film.
+        let one = || numbered(i, "season").filter(|_| year(word(i + 1)).is_none());
         let found = code(words[i])
-            .or_else(|| only_episode(words[i], i == 0))
+            .or_else(|| only_episode(words[i], i == 0 || i + 1 == words.len()))
             .map(|m| (1, m))
-            .or_else(|| numbered(i, "season").map(|n| (2, season(n))));
+            .or_else(|| one().map(|n| (2, season(n))))
+            .or_else(|| seasons(i).map(|m| (2, m)));
         let Some((n, m)) = found else {
             if let Some((n, m)) = date(&words[i..]) {
                 return Some((i, n, m));
@@ -321,6 +360,15 @@ mod tests {
             ("A.L.P.S.S01E02.Go...", "A.L.P.S S01E02 Go"),
             ("01_intro", "01 intro"),
             ("Mr. Alps vol.2", "Mr. Alps vol.2"),
+            ("Up. S.W.A.T. 5.1 1080p", "Up. S.W.A.T. 5.1 1080p"),
+            (
+                "The High Alps.2020.1080p.WEB-DL.DDP5.1.H.264-GRP",
+                "The High Alps 2020 1080p WEB-DL DDP5.1 H.264-GRP",
+            ),
+            (
+                "The.Alps.S03E10.Up.the Hill.1080p",
+                "The Alps S03E10 Up the Hill 1080p",
+            ),
             ("...", "..."),
             ("Älps.été", "Älps été"),
         ] {
@@ -357,6 +405,12 @@ mod tests {
                 "",
             ),
             ("Alps.2020", "Alps", Some(2020), ""),
+            ("Alps 2022.1080p.WEB-DL", "Alps", Some(2022), ""),
+            ("Alps (2022 BD) 1080p", "Alps", Some(2022), ""),
+            ("Alps.2024.MA.WEB-DL.2160p", "Alps", Some(2024), ""),
+            ("Ma.2019.1080p", "Ma", Some(2019), ""),
+            ("Open Season 2006 1080p", "Open Season", Some(2006), ""),
+            ("Live.from.E3.2019.1080p", "Live from E3", Some(2019), ""),
             (
                 "Holiday 2019 at the beach",
                 "Holiday 2019 at the beach",
@@ -415,6 +469,14 @@ mod tests {
             ("Alps 1x02 - Up", "Alps||1|S01E02|Up"),
             ("Alps Season 1 - Episode 2", "Alps||1|S01E02|"),
             ("Season 2", "||2||"),
+            ("Alps Season 1-2-3 Complete x264-GRP", "Alps||||"),
+            ("Alps Seasons 1-7 720p", "Alps||||"),
+            (
+                "Alps s07extra01 - The End Season Seven NTSC DVD x264",
+                "Alps||7||The End Season Seven",
+            ),
+            ("The Alps E1  1080p Remux", "The Alps|||E01|"),
+            ("E01. High Up", "|||E01|High Up"),
             ("Alps.2022.E02.Up.2160p", "Alps|2022||E02|Up"),
             (
                 "Alps.Tonight.2026.01.31.Guest.720p.HDTV",
