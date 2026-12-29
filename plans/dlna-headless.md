@@ -43,7 +43,7 @@ Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create
 - [x] The program, with tests against a real daemon as upstream (`tests/program.rs`: plays, copies, restarts without the upstream, deletes the copies without a limit)
 - [x] README, architecture, features, release build; Gemini reviewed the public text (2026-12-28)
 - [x] The dialog, the installer, and `auto`; Gemini's review and the translations of the new texts (2026-12-29)
-- [ ] Compile and test the Rust code of `auto` and of the app's save command: written while the build host was taken, so never built yet
+- [x] Compile and test the Rust code of `auto` and of the app's save command: it built the first time, and all tests pass on the build host
 - [ ] CI on all systems, where Linux also installs it with `install-dlnad.sh` for real
 
 ## Things not to do
