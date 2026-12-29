@@ -17,6 +17,9 @@ use crate::state::AppState;
 
 /// The largest playlist the page may save: it holds one link.
 const MAX_PLAYLIST: usize = 16 * 1024;
+/// How a config file of `apitorrent-dlnad` starts, and the largest that the page may save.
+const TV_CONFIG: &str = "# The settings of apitorrent-dlnad";
+const MAX_TV_CONFIG: usize = 16 * 1024;
 
 /// Why the server won't send something, as it said it.
 #[derive(Debug, Clone, Serialize)]
@@ -184,6 +187,25 @@ pub async fn save_playlist<R: Runtime>(
     }
     let name = format!("{}.m3u8", name.trim_end_matches(".m3u8"));
     let Some(to) = ask_where(&window, &name, &text!("Playlist"), "m3u8").await? else {
+        return Ok(false);
+    };
+    tokio::fs::write(&to, text)
+        .await
+        .map_err(|e| text!("can't write {path}", path = to.display(); e))?;
+    Ok(true)
+}
+
+/// Save a config file of `apitorrent-dlnad` that the page made, where the user says.
+#[tauri::command]
+pub async fn save_tv_config<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    text: String,
+) -> CmdResult<bool> {
+    if !text.starts_with(TV_CONFIG) || text.len() > MAX_TV_CONFIG {
+        return Err(text!("not a config file of apitorrent-dlnad"));
+    }
+    let name = "apitorrent-dlnad.toml";
+    let Some(to) = ask_where(&window, name, &text!("Config file"), "toml").await? else {
         return Ok(false);
     };
     tokio::fs::write(&to, text)

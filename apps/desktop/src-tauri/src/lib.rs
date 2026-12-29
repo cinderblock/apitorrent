@@ -346,6 +346,7 @@ pub fn run() {
             saving::saves_at_once,
             saving::saves_temporary_names,
             saving::save_playlist,
+            saving::save_tv_config,
             commands::open_backup,
             commands::device_pair_start,
             commands::device_pair_poll,

@@ -287,6 +287,8 @@ export const desktop = {
     call<{ status: number; code: string; message: string } | null>("check_content", { path, at }),
   /** Save a playlist the page made. false when cancelled. */
   savePlaylist: (name: string, text: string) => call<boolean>("save_playlist", { name, text }),
+  /** Save the config file of `apitorrent-dlnad` that the page made. false when cancelled. */
+  saveTvConfig: (text: string) => call<boolean>("save_tv_config", { text }),
   /** Save the server's log, at an API path (`…/log/file`), where the user says. false when cancelled. */
   saveLog: (path: string) => call<boolean>("save_log", { path }),
   /**

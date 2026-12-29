@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "../../test/render";
+
+import type { TlsStatus } from "../api/generated/TlsStatus";
+import { TvBoxForm, TvBoxMade } from "./TvBoxDialog";
+import { NEW_TV_BOX, codeOf, reachable, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
+
+const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, url: "https://seedbox.example.org", ...patch });
+
+/** Everything set, as crates/apitorrent-dlnad reads it in a test of its own. */
+const ALL = draft({
+  name: 'The "Den"',
+  maxSize: 100,
+  otherUrls: ["https://relay.example.org/torrents", " "],
+  pairingCode: " ABCD-EFGH-IJKL-MNOP-QRST ",
+  interfaces: ["eth0", "Wi-Fi 2"],
+  port: 8800,
+  minFree: 20,
+  folder: "D:\\Films",
+});
+
+describe("the config file", () => {
+  test("has all that was set, as the program reads it", async () => {
+    const fixture = await Bun.file(new URL("../../../crates/apitorrent-dlnad/tests/from-the-web-ui.toml", import.meta.url)).text();
+    expect(tvBoxConfig(ALL, "apt_secret")).toBe(fixture.replaceAll("\r\n", "\n"));
+  });
+
+  test("leaves out what is usual", () => {
+    const parse = (d: TvBoxDraft) => Bun.TOML.parse(tvBoxConfig(d, "apt_secret"));
+    expect(parse(draft())).toEqual({
+      upstream: { url: "https://seedbox.example.org", token: "apt_secret" },
+      tv: { interfaces: ["auto"] },
+      cache: { "max-size": "50 GiB" },
+    });
+    expect(parse(draft({ copies: false, folder: "/srv" }))).not.toHaveProperty("cache");
+    // Without a limit there would be no copies at all.
+    expect(parse(draft({ maxSize: 0 }))).toHaveProperty("cache", { "min-free-space": "5 GiB" });
+  });
+});
+
+describe("what is filled in", () => {
+  test("the page's address, if another computer could use it", () => {
+    expect(reachable("https://seedbox.example.org")).toBe("https://seedbox.example.org");
+    expect(reachable("https://example.org/torrents/")).toBe("https://example.org/torrents");
+    for (const own of ["http://seedbox.example.org", "https://localhost:8742", "https://127.0.0.1:8742", "https://[::1]:8742", "tauri://localhost", ""]) {
+      expect(reachable(own)).toBe("");
+    }
+  });
+
+  test("the pairing code, for a certificate the server made itself", () => {
+    const tls = (source: "selfSigned" | "acme", enabled = true): TlsStatus => ({
+      enabled,
+      certificate: { source, spkiSha256: "", pairingCode: "ABCD", notBeforeMs: 0, notAfterMs: 0, dnsNames: [], ipAddresses: [] },
+      acme: null,
+    });
+    expect(codeOf(tls("selfSigned"))).toBe("ABCD");
+    expect(codeOf(tls("acme"))).toBe("");
+    expect(codeOf(tls("selfSigned", false))).toBe("");
+    expect(codeOf(null)).toBe("");
+  });
+});
+
+test("what the program would refuse is said first", () => {
+  expect(tvBoxProblem(ALL)).toBeNull();
+  expect(tvBoxProblem(draft({ url: "" }))).toBeNull();
+  expect(tvBoxProblem(draft({ url: "seedbox.example.org" }))).toContain("https://");
+  expect(tvBoxProblem(draft({ otherUrls: ["http://relay.example.org"] }))).toContain("http://relay.example.org");
+  expect(tvBoxProblem(draft({ otherUrls: ["https://seedbox.example.org/"] }))).toContain("only once");
+  expect(tvBoxProblem(draft({ otherUrls: [1, 2, 3, 4, 5].map((n) => `https://r${n}.example.org`) }))).toContain("at most 4");
+  expect(tvBoxProblem(draft({ otherUrls: ["https://"] }))).not.toBeNull();
+});
+
+describe("the dialog", () => {
+  const form = (patch: Partial<Parameters<typeof TvBoxForm>[0]> = {}) =>
+    renderToStaticMarkup(
+      <TvBoxForm draft={draft()} set={() => {}} space={null} nothing={false} busy={false} error={null} onSubmit={() => {}} onClose={() => {}} {...patch} />,
+    );
+
+  test("says when nothing is shared, and from which space", () => {
+    expect(form()).not.toContain("Nothing is shared yet");
+    const html = form({ nothing: true, space: "Family" });
+    expect(html).toContain("Nothing is shared yet");
+    expect(html).toContain("Family");
+  });
+
+  test("makes nothing without an address", () => {
+    expect(form()).not.toContain("disabled");
+    expect(form({ draft: draft({ url: "" }) })).toContain("disabled");
+  });
+
+  test("ends with how to install it, and never shows the token", () => {
+    const html = renderToStaticMarkup(<TvBoxMade port={8800} busy={false} error={null} onSave={() => {}} onClose={() => {}} />);
+    expect(html).toContain("sudo sh install-dlnad.sh");
+    expect(html).toContain("/releases/latest/download/install-dlnad.sh");
+    expect(html).toContain("TCP port 8800");
+  });
+});

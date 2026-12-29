@@ -1274,6 +1274,10 @@ msgstr "备注"
 msgid "Complete"
 msgstr "已完成"
 
+#: apps/desktop/src-tauri/src/saving.rs
+msgid "Config file"
+msgstr "配置文件"
+
 #: crates/apitorrent-metainfo/src/magnet.rs
 msgid "conflicting info-hashes"
 msgstr "信息哈希相互冲突"
@@ -3474,6 +3478,10 @@ msgstr "不是 .torrent 文件的路径：{path}"
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "not a backup's path: {path}"
 msgstr "不是备份的路径：{path}"
+
+#: apps/desktop/src-tauri/src/saving.rs
+msgid "not a config file of apitorrent-dlnad"
+msgstr "不是 apitorrent-dlnad 的配置文件"
 
 #: crates/apitorrent-deluge/src/lib.rs
 #: crates/apitorrent-import/src/qbittorrent/mod.rs

@@ -1274,6 +1274,10 @@ msgstr "Commentaire"
 msgid "Complete"
 msgstr "Terminé"
 
+#: apps/desktop/src-tauri/src/saving.rs
+msgid "Config file"
+msgstr "Fichier de configuration"
+
 #: crates/apitorrent-metainfo/src/magnet.rs
 msgid "conflicting info-hashes"
 msgstr "info-hash contradictoires"
@@ -3474,6 +3478,10 @@ msgstr "pas le chemin d’un fichier .torrent : {path}"
 #: apps/desktop/src-tauri/src/commands.rs
 msgid "not a backup's path: {path}"
 msgstr "pas le chemin d’une sauvegarde : {path}"
+
+#: apps/desktop/src-tauri/src/saving.rs
+msgid "not a config file of apitorrent-dlnad"
+msgstr "ce n’est pas un fichier de configuration d’apitorrent-dlnad"
 
 #: crates/apitorrent-deluge/src/lib.rs
 #: crates/apitorrent-import/src/qbittorrent/mod.rs

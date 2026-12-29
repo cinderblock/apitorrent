@@ -27,6 +27,7 @@ import { MediaCoversView } from "./MediaCovers";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
+import { TvBoxCard } from "./TvBoxDialog";
 
 const POLL_MS = 5000;
 
@@ -67,6 +68,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         error={error}
         onChange={(media) => update({ media })}
       />
+      <TvBoxCard saved={saved.media} />
       {status && (
         <MediaServersView
           servers={status.servers}

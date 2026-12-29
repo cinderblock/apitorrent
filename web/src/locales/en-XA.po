@@ -337,6 +337,10 @@ msgstr ""
 msgid "{address} as {username} (with a password)"
 msgstr ""
 
+#: src/settings/tvBox.ts
+msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
+msgstr ""
+
 #: src/components/announce.ts
 msgid "{announces, plural, one {Next announce {when}.} other {Next announces {when}.}}"
 msgstr ""
@@ -2636,6 +2640,10 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Address of this server"
+msgstr ""
+
 #: src/settings/OtherSections.tsx
 msgid "Address to ban"
 msgstr ""
@@ -2666,6 +2674,7 @@ msgid "Administration"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "Advanced options"
 msgstr ""
 
@@ -2893,6 +2902,10 @@ msgstr ""
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "An existing folder on the computer for your TVs that the program can write to. Leave blank to keep them next to the config file."
+msgstr ""
+
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr ""
@@ -2989,6 +3002,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -3140,6 +3157,10 @@ msgstr ""
 msgid "Archives"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Are your TVs on a different network from this server? apitorrent-dlnad is a small program for a computer on their network that is always on. It shows your TVs what this server shares, and does nothing else."
+msgstr ""
+
 #: src/rules/RuleEditor.tsx
 msgid "As"
 msgstr ""
@@ -3273,6 +3294,7 @@ msgstr ""
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceBadgeFields.tsx
 #: src/spaces/spaceMenuModel.tsx
 msgid "Automatic"
@@ -3630,6 +3652,7 @@ msgstr ""
 #: src/settings/RestoreBackup.tsx
 #: src/settings/ServerLoginsCard.tsx
 #: src/settings/TrashCard.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/settings/WebNetworkCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
@@ -4301,8 +4324,16 @@ msgstr ""
 msgid "Copied {what}"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Copies are deleted when the computer for your TVs has less than this free. Leave blank for 5 GiB."
+msgstr ""
+
 #: src/settings/MediaCards.tsx
 msgid "Copies from other servers"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Copies played longest ago are deleted first. Leave blank for no limit."
 msgstr ""
 
 #: src/library.ts
@@ -4613,6 +4644,10 @@ msgstr ""
 msgid "Create another"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Create config file"
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 msgid "Create my account with a passkey"
 msgstr ""
@@ -4652,6 +4687,10 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "Creating a new account signs you out of that account here."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Creating an API token needs a fresh sign-in."
 msgstr ""
 
 #: src/components/DownloadDetail.tsx
@@ -5102,6 +5141,7 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/TransferDialog.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/users/Invitations.tsx
 msgid "Done"
 msgstr ""
@@ -5164,6 +5204,10 @@ msgstr ""
 msgid "Download (KiB/s)"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Download {installer}"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 #: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
@@ -5172,6 +5216,10 @@ msgstr ""
 
 #: src/components/ArchiveRows.tsx
 msgid "Download {path} from the torrent"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Download <0>apitorrent-dlnad</0> from the <1>latest release</1>, and start it with the config file in the same folder. On macOS, make it executable first."
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -5559,8 +5607,16 @@ msgstr ""
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr ""
 
+#: src/settings/tvBox.ts
+msgid "Enter at most {MOST_OTHER_URLS} other addresses."
+msgstr ""
+
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
+msgstr ""
+
+#: src/settings/tvBox.ts
+msgid "Enter each address only once."
 msgstr ""
 
 #: src/settings/ways.ts
@@ -6056,6 +6112,7 @@ msgid "Folder for other programs"
 msgstr ""
 
 #: src/settings/MediaCards.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "Folder for the copies"
 msgstr ""
 
@@ -6379,6 +6436,7 @@ msgstr ""
 #: src/format.ts
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "GiB"
 msgstr ""
 
@@ -6679,6 +6737,10 @@ msgstr ""
 
 #: src/components/ActivityChart.tsx
 msgid "Idle"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "If that computer has a firewall, allow TCP port {port} and UDP port 1900 from your network. Your TVs then list it with their other media sources."
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -6999,6 +7061,10 @@ msgstr ""
 msgid "It couldn't be added. The server's log says why."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "It downloads apitorrent-dlnad, and sets it up to start with that computer."
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 msgid "It has no torrents."
 msgstr ""
@@ -7160,6 +7226,7 @@ msgid "Keep"
 msgstr ""
 
 #: src/settings/MediaCards.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "Keep a copy of what plays"
 msgstr ""
 
@@ -7217,6 +7284,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Keep free on the disk"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -8322,6 +8393,7 @@ msgstr ""
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8426,6 +8498,7 @@ msgid "Network interface settings won’t be replaced."
 msgstr ""
 
 #: src/settings/NetworkCard.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Network interfaces"
 msgstr ""
@@ -8744,6 +8817,7 @@ msgstr ""
 #: src/desktop/SavesStatus.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "No limit"
 msgstr ""
 
@@ -9260,6 +9334,10 @@ msgstr ""
 msgid "Nothing is shared yet, so TVs see an empty server."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play."
+msgstr ""
+
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Nothing logged yet."
@@ -9378,6 +9456,10 @@ msgstr ""
 msgid "On disk"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "On Linux"
+msgstr ""
+
 #: src/settings/networks.ts
 msgid "On standby: torrents use it only while no main interface can be used."
 msgstr ""
@@ -9406,6 +9488,10 @@ msgstr ""
 msgid "on when the peer can"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "On Windows and macOS"
+msgstr ""
+
 #: src/components/fileSettings.ts
 msgid "On, but no destination is set"
 msgstr ""
@@ -9432,6 +9518,10 @@ msgstr ""
 
 #: src/components/AddPeers.tsx
 msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "One per line, such as a relay (a reverse proxy) closer to your TVs. Copies come from whichever address is fastest. If one stops working, another is used. Each address gets the API token, so only add addresses you trust."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -9488,6 +9578,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -9697,6 +9791,10 @@ msgstr ""
 msgid "Originally {path}"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Other addresses of this server"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
 msgstr ""
@@ -9769,6 +9867,7 @@ msgstr ""
 
 #: src/components/TlsSection.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "Pairing code"
 msgstr ""
 
@@ -10240,6 +10339,7 @@ msgstr ""
 #: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/TvBoxDialog.tsx
 #: src/settings/WayFields.tsx
 msgid "Port"
 msgstr ""
@@ -10448,6 +10548,10 @@ msgstr ""
 
 #: src/settings/TrashCard.tsx
 msgid "Put back"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Put both files in the same folder, such as on a USB stick. On the computer for your TVs, open a terminal in that folder."
 msgstr ""
 
 #: src/components/PackForm.tsx
@@ -11328,6 +11432,10 @@ msgstr ""
 msgid "Run rules now"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Run this command there:"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "running"
 msgstr ""
@@ -11408,6 +11516,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Save & start"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Save again"
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -11985,6 +12097,14 @@ msgstr ""
 msgid "set the label {label}"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Set up a computer for your TVs"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Set up a computer…"
+msgstr ""
+
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Set up a search plugin…"
@@ -12303,6 +12423,7 @@ msgid "Size"
 msgstr ""
 
 #: src/settings/MediaCards.tsx
+#: src/settings/TvBoxDialog.tsx
 msgid "Size limit"
 msgstr ""
 
@@ -13063,6 +13184,10 @@ msgstr ""
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer for your TVs must be able to reach this https:// address."
+msgstr ""
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr ""
@@ -13073,6 +13198,10 @@ msgstr ""
 
 #: src/components/ServerLoginFields.tsx
 msgid "The Cookie header value your browser sends when signed in to this server."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The copies are on the computer for your TVs, so films play on when the connection to this server is slow or drops."
 msgstr ""
 
 #: src/components/Updates.tsx
@@ -13501,6 +13630,10 @@ msgstr ""
 msgid "The setup token is wrong or has expired."
 msgstr ""
 
+#: src/settings/tvBox.ts
+msgid "The size limit must be at least 1 GiB, or blank for no limit."
+msgstr ""
+
 #: src/rules/cleanup.ts
 msgid "The smallest size is above the largest."
 msgstr ""
@@ -13601,6 +13734,10 @@ msgstr ""
 #: src/components/SeedLimitsFields.tsx
 #: src/settings/ServerSections.tsx
 msgid "Then"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Then, on any system"
 msgstr ""
 
 #: src/settings/BackupsCard.tsx
@@ -13813,6 +13950,10 @@ msgstr ""
 msgid "This list isn't loaded yet."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "This makes a config file for apitorrent-dlnad, with a new API token that can only read shared media."
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr ""
@@ -13920,6 +14061,10 @@ msgstr ""
 
 #: src/components/torrentNetwork.ts
 msgid "This tracker is on I2P, and the torrent isn't"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -14421,8 +14566,16 @@ msgstr ""
 msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "TVs somewhere else"
+msgstr ""
+
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "TVs will see what the space <0>{name}</0> shares."
 msgstr ""
 
 #: src/settings/MediaCards.tsx
@@ -15607,6 +15760,10 @@ msgstr ""
 msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this, because its API token can't be shown later."
+msgstr ""
+
 #: src/settings/CrossSeedCard.tsx
 msgid "Your files are linked and the rest is downloaded, which trackers count as a download."
 msgstr ""
@@ -15653,4 +15810,12 @@ msgstr ""
 
 #: src/components/certificateModel.ts
 msgid "Your SSL certificate isn't valid yet. The torrent will start once the certificate becomes valid. If that seems wrong, check the server's clock."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Your TVs connect to that computer on this TCP port."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Your TVs will show this name."
 msgstr ""
