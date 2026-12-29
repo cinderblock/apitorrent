@@ -1,6 +1,6 @@
 # Installs a release on fresh GitHub-hosted machines the way a user would, and checks that
 # it runs: install.sh on Linux (amd64 and arm64, as a systemd service), the Docker image
-# (amd64 and arm64), the .deb and .rpm (amd64 and arm64), Homebrew, and the Windows installer
+# (amd64 and arm64), the .deb and .rpm (amd64 and arm64), install-dlnad.sh, Homebrew, and the Windows installer
 # and daemon. Nothing is left behind: each job is a throwaway VM.
 #
 # Run it by hand with the tag, on the draft after `release.yml` builds it (install.sh then
@@ -87,6 +87,48 @@ jobs:
           sudo sh install.sh --uninstall
           if systemctl is-active --quiet apitorrentd; then echo "::error::still running"; exit 1; fi
           test ! -e /opt/apitorrent/apitorrentd
+
+  dlnad:
+    name: install-dlnad.sh (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      # A draft release is only visible to tokens that can write to the repository.
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET: ${{ matrix.target }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir stick && cd stick
+          draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)
+          if [ "$draft" = true ]; then
+            echo "::notice::$TAG is a draft: downloading the program without install-dlnad.sh"
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p install-dlnad.sh \
+              -p "apitorrent-dlnad-$TAG-$TARGET" -p apitorrent-dlnad-manifest.json
+            want=$(jq -er --arg t "$TARGET" '.. | objects | select(.target? == $t) | .sha256' apitorrent-dlnad-manifest.json)
+            echo "$want  apitorrent-dlnad-$TAG-$TARGET" | shasum -a 256 -c -
+            mv "apitorrent-dlnad-$TAG-$TARGET" apitorrent-dlnad
+            chmod +x apitorrent-dlnad
+          else
+            curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install-dlnad.sh"
+            sh install-dlnad.sh --download --version "$TAG"
+          fi
+          ./apitorrent-dlnad --version | tee /dev/stderr | grep -qF "${TAG#v}"
+      - name: Install, check, and remove
+        if: runner.os == 'Linux'
+        run: sudo sh packaging/linux/test-install-dlnad.sh stick/apitorrent-dlnad
 
   docker:
     name: Docker image (${{ matrix.platform }})
