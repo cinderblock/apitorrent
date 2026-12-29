@@ -194,6 +194,16 @@ impl Running {
         self.log.lock().unwrap().clone()
     }
 
+    /// Wait until it logs this.
+    #[cfg(not(unix))]
+    async fn says(&self, what: &str) {
+        let until = Instant::now() + PATIENCE;
+        while !self.log().contains(what) {
+            assert!(Instant::now() < until, "no {what:?}: {}", self.log());
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     async fn stop(mut self) {
         #[cfg(unix)]
         {
@@ -203,6 +213,7 @@ impl Running {
             let ended = tokio::time::timeout(PATIENCE, self.child.wait()).await;
             assert!(ended.expect("it ends").unwrap().success(), "{}", self.log());
         }
+        // Here it can only be ended at once, so what it keeps has to be written down already.
         #[cfg(not(unix))]
         self.child.kill().await.unwrap();
     }
@@ -359,6 +370,9 @@ async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
     c.read_to_end(&mut some).await.unwrap();
     assert!(head.starts_with("HTTP/1.1 206"), "{head}");
     assert!(some == up.film[1000..2000]);
+    // Where it can be asked to stop, it writes down what it has then.
+    #[cfg(not(unix))]
+    tv.says("all of a film is kept").await;
     tv.stop().await;
 
     // After a restart it is the same server to a TV, and has the film without the other one.
