@@ -6,12 +6,12 @@
 //! certificate per handshake, so renewals and reloads apply to new connections at once.
 //!
 //! Handshakes run in their own tasks, off the accept loop, so a slow or stalled client
-//! can't hold up others; at most [`MAX_HANDSHAKES`] run at once and each has
-//! [`HANDSHAKE_TIMEOUT`]. ALPN offers `h2` and `http/1.1`. The sync WebSocket works over
+//! can't hold up others; at most [`MAX_HANDSHAKES`](crate::MAX_HANDSHAKES) run at once and each has
+//! [`HANDSHAKE_TIMEOUT`](crate::HANDSHAKE_TIMEOUT). ALPN offers `h2` and `http/1.1`. The sync WebSocket works over
 //! both: HTTP/1.1 `Upgrade`, or HTTP/2 extended CONNECT (RFC 8441), which axum enables.
 
 use apitorrent_text::text;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use axum::Json;
 use axum::Router;
@@ -23,19 +23,16 @@ use axum::routing::get;
 use tokio::sync::watch;
 use tokio_rustls::TlsAcceptor;
 
+use apitorrent_http::{Local, Tls};
 use apitorrent_tls::acme::AcmeStatus;
-use apitorrent_tls::{CertSource, CertStore};
+use apitorrent_tls::{ACME_TLS_ALPN, CertSource, CertStore};
 use apitorrent_types::tls::{AcmeState, TlsCertificate, TlsCertificateSource, TlsStatus};
 
 use crate::guard::{Guard, strip_port};
-use crate::listen::{Listeners, Local};
+use crate::listen::Listeners;
 use crate::routes::error;
 use crate::{AppState, ServeError, ServerConfig};
 
-/// Most TLS handshakes in progress at once; connections beyond it are closed at once.
-pub const MAX_HANDSHAKES: usize = 512;
-/// A client that hasn't finished its handshake by then is dropped.
-pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// `Strict-Transport-Security` on HTTPS responses: one year, this host only.
 const HSTS: &str = "max-age=31536000";
 
@@ -79,11 +76,13 @@ impl TlsServe {
         }
     }
 
-    pub(crate) fn acceptor(&self) -> Result<TlsAcceptor, ServeError> {
-        self.store
-            .server_config()
-            .map(TlsAcceptor::from)
-            .map_err(|e| ServeError::Tls(e.to_string()))
+    pub(crate) fn acceptor(&self) -> Result<Tls, ServeError> {
+        let config = self.store.server_config();
+        let config = config.map_err(|e| ServeError::Tls(e.to_string()))?;
+        Ok(Tls {
+            acceptor: TlsAcceptor::from(config),
+            ends_after_handshake: ACME_TLS_ALPN,
+        })
     }
 
     pub(crate) fn redirect_router(&self, config: &ServerConfig, listeners: Listeners) -> Router {

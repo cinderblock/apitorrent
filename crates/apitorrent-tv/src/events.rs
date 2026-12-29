@@ -13,8 +13,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpSocket;
 use url::Url;
 
-use apitorrent_core::Core;
 use apitorrent_dlna::{event, media};
+
+use crate::Library;
 
 /// The longest a subscription holds before it is renewed, which is also what one without a
 /// wish gets.
@@ -76,7 +77,7 @@ impl Subscribers {
     /// Answer `SUBSCRIBE` and `UNSUBSCRIBE`.
     pub(super) fn answer(
         &self,
-        core: &Core,
+        library: &impl Library,
         topic: Topic,
         peer: IpAddr,
         method: &Method,
@@ -124,10 +125,10 @@ impl Subscribers {
                 });
                 drop(all);
                 // The first event says how things are, once the subscriber has its answer.
-                let (subscribers, core, first) = (self.clone(), core.clone(), id.clone());
+                let (subscribers, library, first) = (self.clone(), library.clone(), id.clone());
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(100)).await;
-                    let version = core.media_version().await;
+                    let version = library.version().await;
                     subscribers.tell(version, |s| s.id == first).await;
                 });
                 subscribed(&id, lasts)
@@ -248,13 +249,13 @@ fn new_id() -> String {
 }
 
 /// Look now and then whether the media changed, while someone wants to know.
-pub(super) async fn follow(subscribers: Subscribers, core: Core) {
+pub(super) async fn follow(subscribers: Subscribers, library: impl Library) {
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
         if !subscribers.all().iter().any(|s| s.topic == Topic::Content) {
             continue;
         }
-        let now = core.media_version().await;
+        let now = library.version().await;
         let news = |s: &Subscriber| {
             s.topic == Topic::Content && s.told.is_some_and(|before| before != now)
         };

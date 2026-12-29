@@ -23,11 +23,12 @@ use apitorrent_types::media::{
 };
 
 use crate::authn::RequestCtx;
-use crate::content_routes::{Access, Outgoing, Source, guarded, refusal};
+use crate::content_routes::{Access, Source, guarded, refusal};
 use crate::openapi::Binary;
 use crate::routes::{Failure, error};
 use crate::space::{Here, server_admin};
 use crate::{AppState, AuthMode};
+use apitorrent_http::Outgoing;
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::default()

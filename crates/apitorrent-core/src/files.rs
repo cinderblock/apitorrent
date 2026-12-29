@@ -20,9 +20,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::automation::matcher::FileGlob;
-use crate::automation::version::natural;
 use crate::journal::{Job, Place};
 use crate::{Core, CoreError, Key};
+use apitorrent_media::natural::natural;
 
 /// The file order that applies to a torrent in `group`, given its own.
 pub fn effective_order(

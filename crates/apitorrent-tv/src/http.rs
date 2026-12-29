@@ -12,20 +12,19 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 
-use apitorrent_core::Core;
-use apitorrent_core::media::{MOST_ENTRIES, MediaError, Passing, ROOT, View};
 use apitorrent_dlna::criteria::CAPABILITIES;
 use apitorrent_dlna::description::{self, path};
 use apitorrent_dlna::didl::{self, Cover, Filter, Object, Subtitle, What};
 use apitorrent_dlna::media::{self, Type, media_type};
 use apitorrent_dlna::soap::{self, Action, Fault};
 use apitorrent_dlna::{CONNECTION_MANAGER, CONTENT_DIRECTORY, SERVER};
+use apitorrent_http::{Always, Conn, Contents, Grant, Outgoing, Slot, Slots};
+use apitorrent_media::servers::{Passing, is_elsewhere};
+use apitorrent_media::{MOST_ENTRIES, MediaError, ROOT};
 use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage};
 
-use super::Place;
-use super::events::{Subscribers, Topic};
-use crate::content_routes::{Access, Outgoing, Slot, Slots, Source, refusal};
-use crate::listen::Conn;
+use crate::events::{Subscribers, Topic};
+use crate::{Library, Place};
 
 /// No request a TV makes is near this.
 const LONGEST_REQUEST: usize = 64 * 1024;
@@ -36,9 +35,9 @@ const WAIT_FOR_A_SLOT: Duration = Duration::from_secs(3);
 const LARGE: &str = "large";
 const SMALL: &str = "small";
 
-#[derive(Debug, Clone)]
-pub(super) struct Tv {
-    pub core: Core,
+#[derive(Clone)]
+pub(super) struct Tv<L> {
+    pub library: L,
     pub on: SocketAddr,
     pub place: Place,
     /// Its UUID.
@@ -47,7 +46,7 @@ pub(super) struct Tv {
     pub subscribers: Subscribers,
 }
 
-pub(super) fn router(tv: Tv) -> Router {
+pub(super) fn router<L: Library>(tv: Tv<L>) -> Router {
     let device = description::device(&tv.place.name, &tv.device);
     let xml = |text: String| get(move || async move { document(StatusCode::OK, text) });
     Router::new()
@@ -61,22 +60,22 @@ pub(super) fn router(tv: Tv) -> Router {
             xml(description::connection_manager()),
         )
         .route(path::ICON, get(icon))
-        .route(path::CONTENT_DIRECTORY_CONTROL, post(content))
+        .route(path::CONTENT_DIRECTORY_CONTROL, post(content::<L>))
         .route(path::CONNECTION_MANAGER_CONTROL, post(connections))
-        .route(path::CONTENT_DIRECTORY_EVENTS, any(content_events))
-        .route(path::CONNECTION_MANAGER_EVENTS, any(connection_events))
+        .route(path::CONTENT_DIRECTORY_EVENTS, any(content_events::<L>))
+        .route(path::CONNECTION_MANAGER_EVENTS, any(connection_events::<L>))
         // The name is for players that go by the ending.
-        .route("/media/{id}/{name}", get(file))
-        .route("/cover/{size}/{id}/{name}", get(cover))
+        .route("/media/{id}/{name}", get(file::<L>))
+        .route("/cover/{size}/{id}/{name}", get(cover::<L>))
         .layer(DefaultBodyLimit::max(LONGEST_REQUEST))
-        .layer(middleware::from_fn_with_state(tv.clone(), guard))
+        .layer(middleware::from_fn_with_state(tv.clone(), guard::<L>))
         .with_state(tv)
 }
 
 /// Only devices on the interface's own network, and only when they ask for this very address:
 /// a website that points its name here (DNS rebinding) is told nothing.
-async fn guard(
-    State(tv): State<Tv>,
+async fn guard<L: Library>(
+    State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
     req: Request,
     next: Next,
@@ -127,26 +126,26 @@ async fn icon() -> Response {
     ([(header::CONTENT_TYPE, "image/png")], description::ICON).into_response()
 }
 
-async fn content_events(
-    State(tv): State<Tv>,
+async fn content_events<L: Library>(
+    State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     let peer = conn.peer.ip().to_canonical();
     tv.subscribers
-        .answer(&tv.core, Topic::Content, peer, &method, &headers)
+        .answer(&tv.library, Topic::Content, peer, &method, &headers)
 }
 
-async fn connection_events(
-    State(tv): State<Tv>,
+async fn connection_events<L: Library>(
+    State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     let peer = conn.peer.ip().to_canonical();
     tv.subscribers
-        .answer(&tv.core, Topic::Connections, peer, &method, &headers)
+        .answer(&tv.library, Topic::Connections, peer, &method, &headers)
 }
 
 fn answered(service: &str, action: &str, done: Result<Vec<(&str, String)>, Fault>) -> Response {
@@ -159,7 +158,7 @@ fn answered(service: &str, action: &str, done: Result<Vec<(&str, String)>, Fault
     }
 }
 
-async fn content(State(tv): State<Tv>, body: Bytes) -> Response {
+async fn content<L: Library>(State(tv): State<Tv<L>>, body: Bytes) -> Response {
     let Some(a) = soap::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -170,7 +169,7 @@ async fn content(State(tv): State<Tv>, body: Bytes) -> Response {
         // Folders come sorted, and only that way.
         "GetSortCapabilities" => Ok(vec![("SortCaps", String::new())]),
         "GetSystemUpdateID" => {
-            let version = tv.core.media_version().await;
+            let version = tv.library.version().await;
             Ok(vec![("Id", version.to_string())])
         }
         _ => Err(Fault::INVALID_ACTION),
@@ -215,7 +214,7 @@ fn fault(e: &MediaError) -> Fault {
 
 type Values = Vec<(&'static str, String)>;
 
-impl Tv {
+impl<L: Library> Tv<L> {
     async fn browse(&self, a: &Action) -> Result<Values, Fault> {
         // Some players of old call it that.
         let id = a.get("ObjectID").or_else(|| a.get("ContainerID"));
@@ -224,7 +223,7 @@ impl Tv {
         match a.get("BrowseFlag") {
             Some("BrowseMetadata") => {
                 let object = if id == ROOT {
-                    let top = self.core.tv_children(ROOT, 0, 0).await;
+                    let top = self.library.everything().await.children(ROOT, 0, 0).await;
                     Object {
                         id: ROOT.to_owned(),
                         parent: "-1".to_owned(),
@@ -235,14 +234,16 @@ impl Tv {
                         },
                     }
                 } else {
-                    let entry = self.core.tv_entry(id).await.map_err(|e| fault(&e))?;
+                    let entry = self.library.everything().await.entry(id).await;
+                    let entry = entry.map_err(|e| fault(&e))?;
                     self.object(entry).ok_or(Fault::NO_SUCH_OBJECT)?
                 };
                 Ok(self.listing(&[object], 1, &filter).await)
             }
             Some("BrowseDirectChildren") => {
                 let (from, most) = part(a)?;
-                let page = self.core.tv_children(id, from, most).await;
+                let all = self.library.everything().await;
+                let page = all.children(id, from, most).await;
                 let page = page.map_err(|e| match e {
                     MediaError::NotFound => Fault::NO_SUCH_CONTAINER,
                     e => fault(&e),
@@ -258,7 +259,8 @@ impl Tv {
         let criteria = a.get("SearchCriteria").ok_or(Fault::INVALID_ARGS)?;
         let filter = Filter::parse(a.get("Filter").unwrap_or("*"));
         let (from, most) = part(a)?;
-        let page = self.core.tv_search(folder, criteria, from, most).await;
+        let all = self.library.everything().await;
+        let page = all.search(folder, criteria, from, most).await;
         let page = page.map_err(|e| match e {
             MediaError::NotFound => Fault::NO_SUCH_CONTAINER,
             e => fault(&e),
@@ -280,7 +282,7 @@ impl Tv {
             ("Result", didl::write(objects, filter)),
             ("NumberReturned", objects.len().to_string()),
             ("TotalMatches", total.to_string()),
-            ("UpdateID", self.core.media_version().await.to_string()),
+            ("UpdateID", self.library.version().await.to_string()),
         ]
     }
 
@@ -344,8 +346,8 @@ fn part(a: &Action) -> Result<(usize, usize), Fault> {
 }
 
 /// The cover of a folder or a file.
-async fn cover(
-    State(tv): State<Tv>,
+async fn cover<L: Library>(
+    State(tv): State<Tv<L>>,
     Path((size, id, name)): Path<(String, String, String)>,
 ) -> Response {
     let small = match &*size {
@@ -353,7 +355,7 @@ async fn cover(
         SMALL => true,
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
-    let cover = match tv.core.tv_cover(&id, &name, small).await {
+    let cover = match tv.library.cover(&id, &name, small).await {
         Ok(c) => c,
         Err(e) => return unavailable(&e),
     };
@@ -373,16 +375,44 @@ async fn cover(
     (headers, cover.bytes).into_response()
 }
 
+/// A TV that wants a file, or a part of it.
+struct Asks<'a> {
+    slots: &'a Slots,
+    /// The TV, by its address.
+    who: String,
+    started: tokio::time::Instant,
+    method: &'a Method,
+    headers: &'a HeaderMap,
+    kind: Type,
+}
+
+impl Asks<'_> {
+    async fn send(&self, file: impl Contents, tag: String, access: impl Grant) -> Response {
+        let outgoing = Outgoing {
+            file,
+            tag,
+            content_type: self.kind.mime,
+            started: self.started,
+            slots: self.slots,
+            wait: WAIT_FOR_A_SLOT,
+            who: &self.who,
+            access,
+        };
+        outgoing.send(self.method, self.headers).await
+    }
+}
+
 /// A file, or a part of it.
-async fn file(
-    State(tv): State<Tv>,
+async fn file<L: Library>(
+    State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
     Path((id, _)): Path<(String, String)>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     let started = tokio::time::Instant::now();
-    let entry = match tv.core.tv_entry(&id).await {
+    let all = tv.library.everything().await;
+    let entry = match all.entry(&id).await {
         Ok(e) => e,
         Err(e) => return unavailable(&e),
     };
@@ -390,46 +420,33 @@ async fn file(
     let Some(kind) = kind else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let who = conn.peer.ip().to_canonical().to_string();
-    let outgoing = |file, tag, access| Outgoing {
-        file,
-        tag,
-        content_type: kind.mime,
-        started,
+    let asks = Asks {
         slots: &tv.slots,
-        wait: WAIT_FOR_A_SLOT,
-        who: &who,
-        access,
+        who: conn.peer.ip().to_canonical().to_string(),
+        started,
+        method: &method,
+        headers: &headers,
+        kind,
     };
-    let r = if Core::is_elsewhere(&id) {
+    let r = if is_elsewhere(&id) {
         // To say how long it is, nothing has to be read.
         let copy = if method == Method::HEAD {
             None
         } else {
-            tv.core.tv_cached(&entry).await
+            all.cached(&entry).await
         };
         match copy {
             Some(copy) => {
                 let tag = copy.tag();
-                outgoing(Source::Copy(copy), tag, Access::tv_elsewhere())
-                    .send(&method, &headers)
-                    .await
+                asks.send(copy, tag, Always).await
             }
-            None => pass(&tv, &entry, kind, &method, &headers, &who).await,
+            None => pass(&tv, &entry, &asks).await,
         }
     } else {
-        let place = match tv.core.media_file(View::All, &id).await {
-            Ok(p) => p,
-            Err(e) => return unavailable(&e),
-        };
-        let file = match tv.core.open_media(&place).await {
-            Ok(f) => f,
-            Err(e) => return bare(&refusal(&e)),
-        };
-        let (tag, access) = (format!("\"{id}\""), Access::tv(&tv.core, &id));
-        outgoing(Source::Media(file), tag, access)
-            .send(&method, &headers)
-            .await
+        match tv.library.open(&id).await {
+            Ok((file, access)) => asks.send(file, format!("\"{id}\""), access).await,
+            Err(e) => L::File::refusal(&e),
+        }
     };
     if r.status().is_success() {
         described(&tv, r, &entry, kind, &headers)
@@ -439,8 +456,8 @@ async fn file(
 }
 
 /// What DLNA adds to the headers of a file.
-fn described(
-    tv: &Tv,
+fn described<L: Library>(
+    tv: &Tv<L>,
     mut r: Response,
     entry: &MediaEntry,
     kind: Type,
@@ -491,30 +508,24 @@ fn unavailable(e: &MediaError) -> Response {
 }
 
 /// Pass a file on from another server.
-async fn pass(
-    tv: &Tv,
-    entry: &MediaEntry,
-    kind: Type,
-    method: &Method,
-    headers: &HeaderMap,
-    who: &str,
-) -> Response {
+async fn pass<L: Library>(tv: &Tv<L>, entry: &MediaEntry, asks: &Asks<'_>) -> Response {
     let answer = Response::builder()
-        .header(header::CONTENT_TYPE, kind.mime)
+        .header(header::CONTENT_TYPE, asks.kind.mime)
         .header(header::ACCEPT_RANGES, "bytes");
-    if method == Method::HEAD {
+    if asks.method == Method::HEAD {
         let answer = match entry.size {
             Some(n) => answer.header(header::CONTENT_LENGTH, n),
             None => answer,
         };
         return answer.body(Body::empty()).expect("the headers are valid");
     }
-    let Some(slot) = tv.slots.take_within(who, WAIT_FOR_A_SLOT).await else {
+    let Some(slot) = asks.slots.take_within(&asks.who, WAIT_FOR_A_SLOT).await else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let given = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    let given = |name| asks.headers.get(name).and_then(|v| v.to_str().ok());
     let (range, if_range) = (given(header::RANGE), given(header::IF_RANGE));
-    let passing = match tv.core.tv_pass(&entry.id, range, if_range).await {
+    let all = tv.library.everything().await;
+    let passing = match all.pass(&entry.id, range, if_range).await {
         Ok(p) => p,
         Err(e) => return unavailable(&e),
     };

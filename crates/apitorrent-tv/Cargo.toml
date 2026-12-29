@@ -1,0 +1,28 @@
+[package]
+name = "apitorrent-tv"
+description = "The media server that the TVs on a network find (DLNA)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-dlna.workspace = true
+apitorrent-http.workspace = true
+apitorrent-media.workspace = true
+apitorrent-netif.workspace = true
+apitorrent-text.workspace = true
+apitorrent-types.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+getrandom = "0.4"
+ipnet = "2"
+socket2 = { workspace = true, features = ["all"] }
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

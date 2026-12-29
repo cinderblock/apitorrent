@@ -1,0 +1,20 @@
+[package]
+name = "apitorrent-disk"
+description = "Reading and writing at a place in a file, sparse files, and free space"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-text.workspace = true
+fs4.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+tracing.workspace = true
+windows-sys.workspace = true
+
+[lints]
+workspace = true

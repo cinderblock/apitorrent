@@ -34,7 +34,6 @@ mod file_download_routes;
 mod filter_routes;
 mod folder_routes;
 mod guard;
-pub mod handover;
 mod language;
 mod library_routes;
 mod link_routes;
@@ -63,12 +62,13 @@ mod user_routes;
 mod webui;
 mod zip_stream;
 
+pub use apitorrent_http::{HANDSHAKE_TIMEOUT, ListenError, MAX_HANDSHAKES, handover};
 use apitorrent_text::{Text, text};
 pub use listen::{Listen, TRIAL};
 pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
-pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
+pub use tls::TlsServe;
 pub use tv::{Leaving, serve_tvs};
 pub use update_routes::{LOCAL_KEY, UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
@@ -216,8 +216,7 @@ pub enum ServeError {
     NoAuthNotLoopback(Listen),
     NoAuthWithProxies,
     InsecureLan(Listen),
-    Reserved(SocketAddr),
-    Bind(SocketAddr, #[source] std::io::Error),
+    Listen(#[from] ListenError),
     Io(#[from] std::io::Error),
     Tls(String),
 }
@@ -240,13 +239,7 @@ impl ServeError {
                  --trusted-proxy, or accept the risk with --allow-insecure-lan",
                 address = on.to_string()
             ),
-            Self::Reserved(on) => text!(
-                "cannot listen on {address}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port",
-                address = on.to_string()
-            ),
-            Self::Bind(on, e) => {
-                text!("cannot listen on {address}", address = on.to_string(); e)
-            }
+            Self::Listen(e) => e.text(),
             Self::Io(e) => text!("I/O error"; e),
             Self::Tls(why) => text!("TLS"; why),
         }
@@ -270,7 +263,7 @@ pub(crate) struct AppState {
     /// When it was made: seconds since 1970.
     pub(crate) started_at: u64,
     /// The torrents' files on their way out.
-    pub(crate) slots: content_routes::Slots,
+    pub(crate) slots: apitorrent_http::Slots,
     pub(crate) checksums: zip_stream::Checksums,
 }
 
@@ -288,7 +281,7 @@ pub(crate) fn build_router(
     let guard = guard::Guard::new(&config.public_hosts);
     let https = tls.is_some();
     core.set_backup_sources(backup_routes::sources(config));
-    let slots = content_routes::Slots::for_people(core.sending());
+    let slots = content_routes::slots(core.sending());
     let state = AppState {
         core,
         auth: config.auth.clone(),

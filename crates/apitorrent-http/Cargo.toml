@@ -1,0 +1,30 @@
+[package]
+name = "apitorrent-http"
+description = "Listening for HTTP on addresses that come and go, and sending files in parts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-media.workspace = true
+apitorrent-text.workspace = true
+apitorrent-types.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+socket2 = { workspace = true, features = ["all"] }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tower = { version = "0.5", features = ["util"] }
+tracing.workspace = true
+
+# Listening sockets that systemd keeps open during a restart.
+[target.'cfg(target_os = "linux")'.dependencies]
+listenfd = "1"
+rustix = { workspace = true, features = ["net"] }
+
+[lints]
+workspace = true

@@ -13,8 +13,8 @@ use bytes::Bytes;
 
 use super::film::Film;
 use super::{Cache, blocking};
-use crate::media::MediaError;
-use crate::media::servers::{Addresses, Sent};
+use crate::MediaError;
+use crate::servers::{Addresses, Sent};
 
 /// A server that sends nothing for this long is asked again.
 const SILENT: Duration = Duration::from_mins(1);
@@ -202,7 +202,7 @@ impl Target<End> for Here<'_> {
         let film = self.film.clone();
         blocking(move || {
             let file = film.open()?;
-            apitorrent_engine::storage::write_all_at(&file, &bytes, at)
+            apitorrent_disk::write_all_at(&file, &bytes, at)
         })
         .await
         .map_err(|e| End::Disk(Text::from(e)))?;

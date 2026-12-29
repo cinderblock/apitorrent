@@ -316,21 +316,21 @@ dependencies = [
  "apitorrent-client",
  "apitorrent-deluge",
  "apitorrent-dht",
+ "apitorrent-disk",
  "apitorrent-dlna",
  "apitorrent-engine",
  "apitorrent-fetch",
  "apitorrent-i2p",
  "apitorrent-import",
+ "apitorrent-media",
  "apitorrent-memory",
  "apitorrent-metainfo",
  "apitorrent-mse",
  "apitorrent-plugin-api",
  "apitorrent-portmap",
- "apitorrent-quic",
  "apitorrent-ssh",
  "apitorrent-text",
  "apitorrent-tracker",
- "apitorrent-transfer",
  "apitorrent-types",
  "apitorrent-unpack",
  "apitorrent-usenet",
@@ -452,6 +452,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-disk"
+version = "0.6.5"
+dependencies = [
+ "apitorrent-text",
+ "fs4",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "apitorrent-dlna"
 version = "0.6.5"
 dependencies = [
@@ -468,6 +478,7 @@ version = "0.6.5"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-dht",
+ "apitorrent-disk",
  "apitorrent-i2p",
  "apitorrent-memory",
  "apitorrent-metainfo",
@@ -532,6 +543,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-http"
+version = "0.6.5"
+dependencies = [
+ "apitorrent-media",
+ "apitorrent-text",
+ "apitorrent-types",
+ "axum",
+ "futures-util",
+ "listenfd",
+ "rustix 1.1.6",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "apitorrent-i2p"
 version = "0.6.5"
 dependencies = [
@@ -589,6 +619,32 @@ dependencies = [
  "jiff 1.1.1",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "apitorrent-media"
+version = "0.6.5"
+dependencies = [
+ "apitorrent-client",
+ "apitorrent-disk",
+ "apitorrent-dlna",
+ "apitorrent-quic",
+ "apitorrent-text",
+ "apitorrent-transfer",
+ "apitorrent-types",
+ "bytes",
+ "futures-util",
+ "hex",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -782,13 +838,16 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dlna",
  "apitorrent-engine",
+ "apitorrent-http",
  "apitorrent-log",
+ "apitorrent-media",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-plugin-api",
  "apitorrent-quic",
  "apitorrent-text",
  "apitorrent-tls",
+ "apitorrent-tv",
  "apitorrent-types",
  "apitorrent-usenet",
  "apitorrent-webui",
@@ -806,12 +865,10 @@ dependencies = [
  "ipnet",
  "jiff 1.1.1",
  "jsonschema",
- "listenfd",
  "p256",
  "rars",
  "rcgen",
  "rmcp",
- "rustix 1.1.6",
  "rustls",
  "schemars 1.2.3",
  "serde",
@@ -937,6 +994,26 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "apitorrent-tv"
+version = "0.6.5"
+dependencies = [
+ "apitorrent-dlna",
+ "apitorrent-http",
+ "apitorrent-media",
+ "apitorrent-netif",
+ "apitorrent-text",
+ "apitorrent-types",
+ "axum",
+ "futures-util",
+ "getrandom 0.4.4",
+ "ipnet",
+ "socket2",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]

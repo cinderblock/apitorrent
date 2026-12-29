@@ -25,7 +25,8 @@ use tokio::sync::mpsc;
 use apitorrent_core::content::{ContentFile, OpenFile};
 use apitorrent_core::{Core, Key};
 
-use crate::content_routes::{Access, Slot};
+use crate::content_routes::Access;
+use apitorrent_http::{Grant as _, Slot};
 
 /// What one of Deflate's uncompressed blocks holds at most.
 const BLOCK: usize = 0xffff;

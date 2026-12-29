@@ -1,6 +1,6 @@
 //! HTTP handlers.
 
-use apitorrent_text::{Text, text};
+use apitorrent_text::text;
 use std::time::Duration;
 
 use axum::Json;
@@ -19,8 +19,8 @@ use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::transfer::TransferQuery;
 use apitorrent_types::{
-    API_VERSION, AddPeersReport, AddPeersRequest, AddTorrentRequest, AddTorrentResponse, ApiError,
-    Ban, BanRequest, ClientKind, ExportTorrentsRequest, ImportReport, ImportRequest,
+    API_VERSION, AddPeersReport, AddPeersRequest, AddTorrentRequest, AddTorrentResponse, Ban,
+    BanRequest, ClientKind, ExportTorrentsRequest, ImportReport, ImportRequest,
     InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest, ReleaseHeldRequest, ServerInfo,
     SessionStats, SetFilePrioritiesRequest, SetLabelRequest, SetTagsRequest, SetTrackersRequest,
     SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
@@ -30,20 +30,11 @@ use crate::AppState;
 use crate::auth_routes::enabled;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
-use crate::listen::{ChangeError, Local};
+use crate::listen::ChangeError;
 use crate::openapi::Binary;
 use crate::space::{Here, server_admin};
+pub(crate) use apitorrent_http::{Local, error};
 use apitorrent_types::spaces::SpaceRole;
-
-pub(crate) fn error(status: StatusCode, code: &str, message: Text) -> (StatusCode, Json<ApiError>) {
-    (
-        status,
-        Json(ApiError {
-            code: code.to_owned(),
-            message,
-        }),
-    )
-}
 
 /// A core error as an HTTP response.
 pub(crate) struct Failure(CoreError);

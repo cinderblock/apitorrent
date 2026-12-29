@@ -623,7 +623,7 @@ msgstr "não é possível ler um arquivo ZIP dividido em .z01, .z02 e assim por 
 msgid "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
 msgstr "não é possível extrair um arquivo ZIP dividido em .z01, .z02 e assim por diante"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 #: crates/apitorrent-server/src/zip_stream.rs
 msgid "access was taken away"
 msgstr "o acesso foi retirado"
@@ -1157,11 +1157,11 @@ msgstr "não é possível gravar ao lado do executável em {dir}. Atualize com a
 msgid "can't write {path}"
 msgstr "não foi possível gravar {path}"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}"
 msgstr "não foi possível escutar em {address}"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port"
 msgstr "não foi possível escutar em {address}: o Windows reservou a porta (muitas vezes para o Hyper-V ou o WSL). Liste as faixas reservadas com `netsh int ipv4 show excludedportrange protocol=tcp` e escolha outra porta"
 
@@ -2083,6 +2083,7 @@ msgstr "nome de host longo demais"
 msgid "How many hours the link works, up to 720."
 msgstr "Por quantas horas o link funciona, até 720."
 
+#: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
 msgid "I/O error"
 msgstr "erro de E/S"
@@ -2366,7 +2367,7 @@ msgstr "foi compactado com um método que não pode ser lido ({method})"
 msgid "it is in {folder} now, outside space {space}'s storage roots"
 msgstr "agora está em {folder}, fora das raízes de armazenamento do espaço {space}"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "it is larger than all copies may be together"
 msgstr "é maior do que o espaço permitido para todas as cópias juntas"
 
@@ -3359,7 +3360,8 @@ msgstr "esse endpoint não existe"
 msgid "no such file"
 msgstr "esse arquivo não existe"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "no such folder or file in the shared media"
 msgstr "essa pasta ou esse arquivo não existe na mídia compartilhada"
 
@@ -3664,7 +3666,7 @@ msgstr "nada responde em {address} lá"
 msgid "nothing answers at {address}. If it isn't running, its session folder has an old rtorrent.lock: remove that"
 msgstr "nada responde em {address}. Se ele não estiver em execução, há um rtorrent.lock antigo na pasta de sessão dele: remova-o"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-media/src/cache/fetch.rs
 #: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "nada chegou por algum tempo"
@@ -4967,7 +4969,7 @@ msgstr "o dispositivo ainda não foi aprovado"
 msgid "the DH parameters aren't PEM (-----BEGIN DH PARAMETERS-----)"
 msgstr "os parâmetros DH não estão em PEM (-----BEGIN DH PARAMETERS-----)"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the disk doesn't have enough free space"
 msgstr "o disco não tem espaço livre suficiente"
 
@@ -5102,7 +5104,7 @@ msgstr "o arquivo está vazio"
 msgid "the file is over {max_bytes} bytes"
 msgstr "o arquivo passa de {max_bytes} bytes"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "the file is shorter than that"
 msgstr "o arquivo é menor que isso"
 
@@ -5179,7 +5181,7 @@ msgstr "os arquivos são diferentes"
 msgid "the files of {name} are arriving from another machine. Look again once it has moved"
 msgstr "os arquivos de {name} estão chegando de outra máquina. Procure de novo quando a mudança terminar"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the films being played take all of the space for copies"
 msgstr "os filmes em reprodução ocupam todo o espaço das cópias"
 
@@ -5357,15 +5359,15 @@ msgstr "o mapeamento de {remote} não foi verificado: {problem}"
 msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "o servidor MCP está desativado: um administrador do servidor pode ativá-lo nas configurações"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs can use at most {most} networks"
 msgstr "o servidor de mídia para TVs pode usar no máximo {most} redes"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a network interface"
 msgstr "o servidor de mídia para TVs precisa de uma interface de rede"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a port"
 msgstr "o servidor de mídia para TVs precisa de uma porta"
 
@@ -5406,7 +5408,7 @@ msgstr "o nome é longo demais: {name} bytes, e o limite é {most}"
 msgid "the name of {file} has characters a torrent can't store: rename it first"
 msgstr "o nome de {file} tem caracteres que um torrent não pode armazenar: renomeie-o primeiro"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the name TVs see can have at most {most} characters, all of them printable"
 msgstr "o nome que as TVs veem pode ter no máximo {most} caracteres, todos imprimíveis"
 
@@ -5748,7 +5750,7 @@ msgstr "a janela de salvar fechou inesperadamente"
 msgid "the save path `{path}` must be absolute, or relative to the download directory with no `..`"
 msgstr "a pasta de salvamento `{path}` deve ser um caminho absoluto, ou relativo à pasta de download e sem `..`"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the search isn't one a player would send"
 msgstr "a busca não é do tipo que um player enviaria"
 
@@ -5769,7 +5771,7 @@ msgstr "o servidor respondeu"
 msgid "the server answered HTTP {status}"
 msgstr "o servidor respondeu HTTP {status}"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server answered with status {status}"
 msgstr "o servidor respondeu com o status {status}"
 
@@ -5783,7 +5785,7 @@ msgstr "o servidor respondeu {status}"
 msgid "the server answered {status}, and not as apitorrent does: check the address"
 msgstr "o servidor respondeu {status}, e não como o apitorrent responde: confira o endereço"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server can't be asked: {why}"
 msgstr "não é possível consultar o servidor: {why}"
 
@@ -5804,7 +5806,7 @@ msgstr "o servidor não respondeu"
 msgid "the server didn't answer in time"
 msgstr "o servidor não respondeu a tempo"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server didn't present a certificate"
 msgstr "o servidor não apresentou um certificado"
 
@@ -5812,15 +5814,16 @@ msgstr "o servidor não apresentou um certificado"
 msgid "the server didn't present a certificate (is the URL https://?)"
 msgstr "o servidor não apresentou um certificado (a URL é https://?)"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token (any more)"
 msgstr "o servidor não aceita (mais) o token"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token: it has to be one for playing media"
 msgstr "o servidor não aceita o token: precisa ser um token para reproduzir mídia"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't answer"
 msgstr "o servidor não responde"
 
@@ -5828,7 +5831,7 @@ msgstr "o servidor não responde"
 msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
 msgstr "o servidor não oferece STARTTLS, e e-mails nunca são enviados sem criptografia"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't share media: it may need an update"
 msgstr "o servidor não compartilha mídia: talvez precise de uma atualização"
 
@@ -5902,7 +5905,7 @@ msgstr "não é possível resolver o endereço do servidor"
 msgid "The server's address, such as `https://torrents.example.com`, or the name of a server you signed in to before."
 msgstr "O endereço do servidor, como `https://torrents.example.com`, ou o nome de um servidor em que você já entrou antes."
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer can't be read"
 msgstr "não foi possível ler a resposta do servidor"
 
@@ -5910,7 +5913,7 @@ msgstr "não foi possível ler a resposta do servidor"
 msgid "the server's answer is larger than {bytes} bytes"
 msgstr "a resposta do servidor é maior que {bytes} bytes"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer is too long"
 msgstr "a resposta do servidor é longa demais"
 
@@ -5938,7 +5941,7 @@ msgstr "a chave do servidor ({key}) não é a chave fixada"
 msgid "the server's key ({key}) is not the pinned key, and its certificate is not trusted either"
 msgstr "a chave do servidor ({key}) não é a chave fixada, e o certificado dele também não é confiável"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's key isn't the one the pairing code names"
 msgstr "a chave do servidor não é a indicada pelo código de pareamento"
 
@@ -6708,7 +6711,7 @@ msgstr "tentativas demais; tente de novo em {seconds} s"
 msgid "too many CNAMEs from {name}"
 msgstr "CNAMEs demais a partir de {name}"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "too many files are being downloaded or played at once"
 msgstr "arquivos demais estão sendo baixados ou reproduzidos ao mesmo tempo"
 
@@ -6826,7 +6829,7 @@ msgstr "Tentar trazê-la para a frente de novo"
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr "ativar e desativar os limites de velocidade alternativos de todo o servidor"
 
-#: crates/apitorrent-server/src/tv/mod.rs
+#: crates/apitorrent-tv/src/lib.rs
 msgid "TVs can't find it, because port {port} can't be used"
 msgstr "as TVs não conseguem encontrá-lo, porque não é possível usar a porta {port}"
 
@@ -6842,7 +6845,7 @@ msgstr "dois grupos se chamam “{name}”"
 msgid "two of the torrents have a file named {path}: leave one of them out"
 msgstr "dois dos torrents têm um arquivo chamado {path}: deixe um deles de fora"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "UDP isn't available on the server"
 msgstr "o UDP não está disponível no servidor"
 
@@ -7356,7 +7359,7 @@ msgstr "{dir} não é uma pasta do {kind}: informe a que contém resume.dat"
 msgid "{dir} isn't a {kind} folder: give the one with {file} in it"
 msgstr "{dir} não é uma pasta do {kind}: informe a que contém {file}"
 
-#: crates/apitorrent-core/src/storage.rs
+#: crates/apitorrent-disk/src/lib.rs
 msgid "{dir}: no part of the path exists"
 msgstr "{dir}: nenhuma parte do caminho existe"
 

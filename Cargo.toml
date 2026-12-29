@@ -48,7 +48,11 @@ apitorrent-unpack = { path = "crates/apitorrent-unpack" }
 apitorrent-mount = { path = "crates/apitorrent-mount" }
 apitorrent-i2p = { path = "crates/apitorrent-i2p" }
 apitorrent-rtc = { path = "crates/apitorrent-rtc" }
+apitorrent-disk = { path = "crates/apitorrent-disk" }
 apitorrent-dlna = { path = "crates/apitorrent-dlna" }
+apitorrent-http = { path = "crates/apitorrent-http" }
+apitorrent-tv = { path = "crates/apitorrent-tv" }
+apitorrent-media = { path = "crates/apitorrent-media" }
 apitorrent-fetch = { path = "crates/apitorrent-fetch" }
 apitorrent-transfer = { path = "crates/apitorrent-transfer" }
 apitorrent-usenet = { path = "crates/apitorrent-usenet" }

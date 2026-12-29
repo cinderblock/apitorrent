@@ -120,6 +120,10 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
 | `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
+| `crates/apitorrent-tv` | The media server that TVs find, on the interfaces that were chosen. What it shows comes from a `Library`, such as the daemon's core. |
+| `crates/apitorrent-media` | What TVs see besides a server's own media: other servers, the copies of what plays from them, and covers on disk. `Everything` puts it together with the server's own (`Own`). |
+| `crates/apitorrent-http` | What the HTTP servers share: listeners that come and go and can outlive the process, and files sent whole or in parts. |
+| `crates/apitorrent-disk` | Reading and writing at a place in a file, sparse files, and free space. |
 | `crates/apitorrent-quic` | Large files between two servers over QUIC (UDP): pieces on streams of their own, a pinned key, and a congestion control for lines that lose packets. See "Media for TVs, and between servers". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
@@ -2153,7 +2157,7 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     is nobody's cover. Pictures are fetched when they are first asked for, in two sizes, and kept in
     `covers/pictures` (512 MiB at most, the ones used longest ago go first). The server at home gets
     them from the server that has the files, never from TMDB, and keeps them the same way.
-- **The TVs' listener** (`server::tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
+- **The TVs' listener** (`apitorrent-tv`). `apitorrent-dlna` holds the protocol without I/O: SSDP,
   the descriptions, SOAP, DIDL-Lite, and the search criteria. The listener is its own, on the IPv4
   address of each interface that was chosen (`interface`, then `moreInterfaces`; there is no "any"),
   and has no route of the API or web UI. Each network has its own sockets, SSDP, and event
@@ -2166,7 +2170,7 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   - At most 16 files go out at once over all networks, 8 of them to one device.
   - It follows the settings and the interfaces: when an address goes away, it stops, and it starts
     again on a new one. `GET /media/status` says how it is doing.
-- **Other servers** (`media::servers`). A token with the purpose `media` can read
+- **Other servers** (`apitorrent_media::servers`). A token with the purpose `media` can read
   `/media/shared…` of the space it was made in, and nothing else, and nothing else can read those
   routes. The server at home keeps such tokens (`meta.media_servers`; never shown, logged, or in a
   backup), asks through `apitorrent-client`, and passes files through with their ranges.
@@ -2191,7 +2195,7 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   piece. The congestion control (`Pace`) goes by what arrives and by the wait it causes, and makes up
   for steady loss up to a quarter. A client's address is checked before the server does any work for
   it. Since packets are encrypted end to end, a relay only has to forward one UDP port.
-- **Copies of what plays** (`media::cache`, `Settings.media.cache`, off by default). Films and music
+- **Copies of what plays** (`apitorrent_media::cache`, `Settings.media.cache`, off by default). Films and music
   from other servers are played from a file here while it is downloaded.
   - *What is fetched next.* Each film has one task with several connections (see "Several connections
     for one file"). One that fails says nothing about the server; only when none works is it left
@@ -2886,7 +2890,7 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   under systemd (`INVOCATION_ID` set) it exits with code 75 for `Restart=on-failure` to start the
   new binary; otherwise it re-executes itself with the same arguments. If it is stopped for
   another reason while it waits, it stays stopped, and the next start is the new version.
-- **The quiet moment** (`InUse` in `apitorrent-core`, `in_use.rs`; plan: `plans/restart-when-quiet.md`):
+- **The quiet moment** (`InUse` in `apitorrent-media`, `in_use.rs`; plan: `plans/restart-when-quiet.md`):
   whatever sends a file to a person holds a `Use` while it does: every download slot (torrents' files, zips,
   shared media, and what TVs play), and downloads of backups and `.torrent` files. BitTorrent peers and the
   read-only folder don't count. It is quiet 10 minutes after the last one ended, or after the start. An open connection that
@@ -2903,7 +2907,7 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   (`Passing`) waits as long for that server and asks for the rest, on the same connection to the TV. The TVs' listener says no goodbye before
   a restart (`Leaving::BackSoon`), because some TVs would then stop: that is a restart for an update, or a stop within two minutes
   of a yes to `ready-to-restart`.
-- **Listening sockets can outlive the process** (`handover` in `apitorrent-server`): with `FileDescriptorStoreMax=` and
+- **Listening sockets can outlive the process** (`handover` in `apitorrent-http`): with `FileDescriptorStoreMax=` and
   `NotifyAccess=main` in the unit, systemd keeps each one while the service restarts, and hands them to the next process. Who connects in between waits
   and isn't refused. The daemon tells systemd to let go of an address that it no longer listens on.
 - **The desktop app** uses `tauri-plugin-updater` with the same key, checks daily, and

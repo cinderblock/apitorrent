@@ -11,7 +11,6 @@
 //!
 //! The server that has the files does this. One that shows them passes the pictures on.
 
-mod pictures;
 pub(super) mod titles;
 mod tmdb;
 
@@ -21,6 +20,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
+pub use apitorrent_media::covers::Cover;
+use apitorrent_media::covers::pictures;
 use apitorrent_tracker::{Http, Strict};
 use apitorrent_types::media::{MediaCoverSettings, MediaCoverStatus};
 use bytes::Bytes;
@@ -28,7 +29,6 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, Semaphore};
 
-use super::servers::elsewhere;
 use super::{MediaError, Place, View};
 use crate::{Core, now_ms};
 use titles::{Known, Titles, Wanted};
@@ -65,22 +65,6 @@ pub(super) struct Local {
 pub(super) enum Picture {
     Local(Arc<Local>),
     Tmdb(titles::Remote),
-}
-
-/// A cover, whole.
-#[derive(Debug, Clone)]
-pub struct Cover {
-    /// Another picture has another one.
-    pub name: String,
-    pub mime: &'static str,
-    pub bytes: Bytes,
-}
-
-impl Cover {
-    fn new(name: String, bytes: Bytes) -> Result<Self, MediaError> {
-        let mime = pictures::mime(&bytes).ok_or(MediaError::NotFound)?;
-        Ok(Self { name, mime, bytes })
-    }
 }
 
 #[derive(Debug)]
@@ -144,15 +128,6 @@ pub(super) fn validate(s: &MediaCoverSettings) -> Result<(), Text> {
     Ok(())
 }
 
-/// Whether what another server calls a picture can be part of an address here.
-pub(super) fn is_name(name: &str) -> bool {
-    let known = name
-        .rsplit_once('.')
-        .is_some_and(|(stem, ending)| !stem.is_empty() && matches!(ending, "jpg" | "png"));
-    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
-    known && name.len() <= 200 && name.bytes().all(plain)
-}
-
 impl Core {
     fn covers(&self) -> &CoverState {
         &self.inner.media.covers
@@ -164,6 +139,11 @@ impl Core {
 
     fn pictures_dir(&self) -> PathBuf {
         self.covers_dir().join("pictures")
+    }
+
+    /// Where covers of other servers are kept, and what limits how many are fetched at once.
+    pub(super) fn passed_covers(&self) -> (PathBuf, &Semaphore) {
+        (self.pictures_dir(), &self.covers().going)
     }
 
     fn titles_file(&self) -> PathBuf {
@@ -469,35 +449,6 @@ impl Core {
         }
         Ok(all.into())
     }
-
-    /// The cover of an entry as TVs see it, here or on another server. `name` is what the entry
-    /// calls it.
-    pub async fn tv_cover(&self, id: &str, name: &str, small: bool) -> Result<Cover, MediaError> {
-        let Some((server, there)) = elsewhere(id) else {
-            return self.media_cover(View::All, id, small).await;
-        };
-        let there = there.ok_or(MediaError::NotFound)?;
-        let server = self.media_server(server).await?;
-        if server.refuses() {
-            return Err(MediaError::NotFound);
-        }
-        let dir = self.pictures_dir();
-        let key = format!("{} {name} {small}", server.id());
-        if let Some(bytes) = pictures::get(&dir, &key).await {
-            return Cover::new(name.to_owned(), bytes);
-        }
-        let _one = self.covers().going.acquire().await;
-        if let Some(bytes) = pictures::get(&dir, &key).await {
-            return Cover::new(name.to_owned(), bytes);
-        }
-        let (sent, bytes) = server.cover(there, small).await?;
-        let cover = Cover::new(name.to_owned(), bytes)?;
-        // Not another one that it has by now.
-        if sent.as_deref() == Some(name) {
-            pictures::put(&dir, &key, cover.bytes.clone()).await;
-        }
-        Ok(cover)
-    }
 }
 
 fn slow() -> Text {
@@ -522,13 +473,5 @@ mod tests {
         assert!(!ok("two words") && !ok(&"x".repeat(MAX_TOKEN + 1)));
         // The other secret on the same page.
         assert!(!ok("0123456789abcdef0123456789abcdef"));
-    }
-
-    #[test]
-    fn names() {
-        assert!(is_name("a1B2.jpg") && is_name("a-b_c.png"));
-        for bad in ["", ".jpg", "a.svg", "a", "../a.jpg", "a b.jpg", "a?x.jpg"] {
-            assert!(!is_name(bad), "{bad}");
-        }
     }
 }

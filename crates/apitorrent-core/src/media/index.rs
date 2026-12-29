@@ -21,14 +21,14 @@ use aws_lc_rs::hmac;
 
 use super::covers::titles::{Subject, Titles, Wanted, wanted};
 use super::covers::{Local, MAX_PICTURE, Picture};
+use apitorrent_media::ROOT;
+
 use crate::Key;
-use crate::automation::version::{Chunk, natural};
+use apitorrent_media::natural::{Chunk, natural};
 use library::Video;
 pub(super) use names::parse;
 use names::readable;
 
-/// The id of the top folder.
-pub const ROOT: &str = "0";
 /// In the ids of folders between a share and what is in it.
 const BETWEEN: &str = ".b";
 /// What a folder's cover is called, the likeliest first.

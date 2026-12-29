@@ -15,8 +15,8 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::media::servers::Server;
 use crate::now_ms;
+use crate::servers::Server;
 
 const MIB: u64 = 1024 * 1024;
 
@@ -210,7 +210,7 @@ impl Film {
             .truncate(true)
             .open(&path)?;
         // Players read the end early, for a film's index.
-        apitorrent_engine::storage::set_sparse(&file);
+        apitorrent_disk::set_sparse(&file);
         let about = About {
             version: VERSION,
             entry,
@@ -423,7 +423,7 @@ pub(super) fn named(file: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::servers::tests::{film as entry, server};
+    use crate::servers::tests::{film as entry, server};
 
     const SIZE: u64 = 1000 * MIB;
 
@@ -536,7 +536,7 @@ mod tests {
         assert!(!about.exists(), "nobody played it");
 
         film.state().whole = true;
-        apitorrent_engine::storage::write_all_at(&film.open().unwrap(), b"abc", 0).unwrap();
+        apitorrent_disk::write_all_at(&film.open().unwrap(), b"abc", 0).unwrap();
         film.add(0..3);
         film.save().unwrap();
         let load = |known: bool| {

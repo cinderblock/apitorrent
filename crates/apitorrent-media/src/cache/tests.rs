@@ -1,5 +1,5 @@
 use super::*;
-use crate::media::servers::tests::{film as entry, server};
+use crate::servers::tests::{film as entry, server};
 
 const MIB: u64 = 1 << 20;
 
@@ -166,24 +166,14 @@ fn covers_come_first() {
 }
 
 #[test]
-fn settings() {
-    let ok = |s: MediaCacheSettings| validate(&s).is_ok();
-    assert!(ok(MediaCacheSettings::default()));
-    for folder in ["films", "../films"] {
-        let folder = folder.to_owned();
-        assert!(!ok(MediaCacheSettings {
-            folder,
-            ..MediaCacheSettings::default()
-        }));
-    }
-    let sized = |enabled, max_size| MediaCacheSettings {
-        enabled,
-        max_size,
-        ..MediaCacheSettings::default()
-    };
-    assert!(ok(sized(false, MIB)) && !ok(sized(true, MIB)) && ok(sized(true, 0)));
+fn how_much_they_may_take() {
     let limits = |max_size, floor| {
-        let l = Limits::of(&sized(true, max_size), floor);
+        let settings = MediaCacheSettings {
+            enabled: true,
+            max_size,
+            ..MediaCacheSettings::default()
+        };
+        let l = Limits::of(&settings, floor);
         (l.most, l.floor)
     };
     assert_eq!(limits(9 * GIB, 0), (9 * GIB, 0));

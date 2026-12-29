@@ -25,15 +25,13 @@ use apitorrent_types::media::{
 };
 use apitorrent_types::spaces::SpaceId;
 use futures_util::StreamExt as _;
-use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, OnceCell};
 
-pub use cache::Cached;
+pub use apitorrent_media::{Identity, MOST_ENTRIES, MediaError, ROOT, is_identity, validate_tvs};
 pub use covers::Cover;
 pub use folders::OpenMedia;
 use index::{FileIn, Index, ShareIn, Shared, TorrentIn, media_name};
-pub use index::{Place, ROOT, View};
-pub use servers::Passing;
+pub use index::{Place, View};
 
 use crate::content::{is_here, split, wanted};
 use crate::{Core, CoreError, Key};
@@ -50,47 +48,9 @@ const SHARE_OF_TIME: u32 = 20;
 const KEEP: Duration = Duration::from_mins(10);
 /// How many torrents are read before others get a turn at the lock.
 const AT_ONCE: usize = 256;
-/// The most entries in one answer.
-pub const MOST_ENTRIES: usize = 1000;
 
 const MAX_SHARES: usize = 100;
 const MAX_FOLDERS: usize = 100;
-/// How many network interfaces the media server for TVs is for at most.
-const MAX_INTERFACES: usize = 16;
-const MAX_NAME: usize = 64;
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", self.text())]
-pub enum MediaError {
-    NotFound,
-    BadSearch,
-    /// It is on another server, which can't be asked now.
-    Unreachable(Text),
-}
-
-impl MediaError {
-    /// What to tell a person.
-    pub fn text(&self) -> Text {
-        match self {
-            Self::NotFound => text!("no such folder or file in the shared media"),
-            Self::BadSearch => text!("the search isn't one a player would send"),
-            Self::Unreachable(why) => why.clone(),
-        }
-    }
-}
-
-apitorrent_text::told!(MediaError);
-
-impl MediaError {
-    /// What the API calls it.
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::NotFound => "not_found",
-            Self::BadSearch => "bad_search",
-            Self::Unreachable(_) => "server_unreachable",
-        }
-    }
-}
 
 /// Whether these settings can be used.
 pub fn validate(s: &MediaSettings) -> Result<(), Text> {
@@ -106,70 +66,12 @@ pub fn validate(s: &MediaSettings) -> Result<(), Text> {
             most = MAX_FOLDERS
         ));
     }
-    if s.tvs.name.chars().count() > MAX_NAME || s.tvs.name.chars().any(char::is_control) {
-        return Err(text!(
-            "the name TVs see can have at most {most} characters, all of them printable",
-            most = MAX_NAME
-        ));
-    }
-    if s.tvs.port == 0 {
-        return Err(text!("the media server for TVs needs a port"));
-    }
+    validate_tvs(&s.tvs)?;
     if s.udp.port == 0 {
         return Err(text!("sending over UDP needs a port"));
     }
-    let interfaces = s.tvs.interfaces().len();
-    if s.tvs.enabled && interfaces == 0 {
-        return Err(text!("the media server for TVs needs a network interface"));
-    }
-    if interfaces > MAX_INTERFACES {
-        return Err(text!(
-            "the media server for TVs can use at most {most} networks",
-            most = MAX_INTERFACES
-        ));
-    }
     covers::validate(&s.covers)?;
     cache::validate(&s.cache)
-}
-
-/// What stays the same about this server for the TVs that know it.
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Identity {
-    /// Its UUID.
-    pub device: String,
-    secret: String,
-}
-
-impl std::fmt::Debug for Identity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Identity")
-            .field("device", &self.device)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Whether this is a stored [`Identity`] that can be read.
-pub(crate) fn is_identity(stored: &str) -> bool {
-    serde_json::from_str::<Identity>(stored).is_ok()
-}
-
-impl Identity {
-    fn new() -> Self {
-        // A random UUID (version 4).
-        let n = rand::random::<u128>() & !(0xf << 76) & !(0x3 << 62) | (4 << 76) | (0x2 << 62);
-        let h = format!("{n:032x}");
-        Self {
-            device: format!(
-                "{}-{}-{}-{}-{}",
-                &h[..8],
-                &h[8..12],
-                &h[12..16],
-                &h[16..20],
-                &h[20..]
-            ),
-            secret: hex::encode(rand::random::<[u8; 32]>()),
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -512,7 +414,7 @@ impl Core {
                     torrents.extend(folders::releases(first + at, free));
                 }
             }
-            Index::build(identity.secret.as_bytes(), titles, torrents)
+            Index::build(identity.secret().as_bytes(), titles, torrents)
         });
         Ok(index.await.expect("sorting the shared media panicked"))
     }
@@ -690,67 +592,5 @@ impl Core {
             return Ok(());
         }
         self.set_settings(s).await
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use apitorrent_types::media::TvSettings;
-
-    use super::*;
-
-    #[test]
-    fn settings() {
-        let ok = |tvs: TvSettings| {
-            validate(&MediaSettings {
-                tvs,
-                ..MediaSettings::default()
-            })
-            .is_ok()
-        };
-        let on = TvSettings {
-            enabled: true,
-            interface: "eth0".into(),
-            ..TvSettings::default()
-        };
-        assert!(ok(TvSettings::default()) && ok(on.clone()));
-        assert!(ok(TvSettings {
-            interface: String::new(),
-            more_interfaces: vec!["eth1".into()],
-            ..on.clone()
-        }));
-        for bad in [
-            TvSettings {
-                interface: " ".into(),
-                ..on.clone()
-            },
-            TvSettings {
-                more_interfaces: (0..MAX_INTERFACES).map(|i| format!("vlan{i}")).collect(),
-                ..on.clone()
-            },
-            TvSettings {
-                port: 0,
-                ..on.clone()
-            },
-            TvSettings {
-                name: "a\nb".into(),
-                ..on.clone()
-            },
-            TvSettings {
-                name: "x".repeat(65),
-                ..on
-            },
-        ] {
-            assert!(!ok(bad.clone()), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn a_uuid() {
-        let i = Identity::new();
-        assert_eq!(i.device.len(), 36);
-        assert_eq!(i.device.as_bytes()[14], b'4');
-        assert!(b"89ab".contains(&i.device.as_bytes()[19]));
-        assert!(!format!("{i:?}").contains(&i.secret));
     }
 }

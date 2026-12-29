@@ -13,9 +13,12 @@ apitorrent-text.workspace = true
 apitorrent-auth.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dlna.workspace = true
+apitorrent-http.workspace = true
+apitorrent-media.workspace = true
 apitorrent-log.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-tls.workspace = true
+apitorrent-tv.workspace = true
 apitorrent-plugin-api.workspace = true
 apitorrent-quic.workspace = true
 apitorrent-types.workspace = true
@@ -38,7 +41,6 @@ schemars = "1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-socket2 = { workspace = true, features = ["all"] }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
@@ -48,11 +50,6 @@ tracing.workspace = true
 url.workspace = true
 utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-axum.workspace = true
-
-# Listening sockets that systemd keeps open during a restart.
-[target.'cfg(target_os = "linux")'.dependencies]
-listenfd = "1"
-rustix = { workspace = true, features = ["net"] }
 
 [dev-dependencies]
 apitorrent-client.workspace = true
@@ -64,6 +61,7 @@ apitorrent-engine.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-usenet = { workspace = true, features = ["test-server"] }
 base64.workspace = true
+socket2 = { workspace = true, features = ["all"] }
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
 http-body-util = "0.1"

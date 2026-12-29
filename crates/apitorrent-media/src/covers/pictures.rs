@@ -13,7 +13,7 @@ const MOST: u64 = 512 << 20;
 const KEPT_FOR: Duration = Duration::from_hours(150 * 24);
 
 /// A picture's type, from what it starts with; `None` when it isn't one that players show.
-pub(super) fn mime(bytes: &[u8]) -> Option<&'static str> {
+pub fn mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Some("image/jpeg")
     } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -28,7 +28,7 @@ fn path(dir: &Path, key: &str) -> PathBuf {
 }
 
 /// The picture kept under `key`.
-pub(super) async fn get(dir: &Path, key: &str) -> Option<Bytes> {
+pub async fn get(dir: &Path, key: &str) -> Option<Bytes> {
     let path = path(dir, key);
     let read = tokio::task::spawn_blocking(move || std::fs::read(path));
     let bytes = read.await.expect("reading a cover panicked").ok()?;
@@ -36,7 +36,7 @@ pub(super) async fn get(dir: &Path, key: &str) -> Option<Bytes> {
 }
 
 /// Keep a picture. When that fails, it is fetched again the next time.
-pub(super) async fn put(dir: &Path, key: &str, bytes: Bytes) {
+pub async fn put(dir: &Path, key: &str, bytes: Bytes) {
     let (dir, path) = (dir.to_owned(), path(dir, key));
     let write = move || {
         std::fs::create_dir_all(&dir)?;
@@ -52,7 +52,7 @@ pub(super) async fn put(dir: &Path, key: &str, bytes: Bytes) {
 }
 
 /// Delete what is too old, and the oldest of what is too much.
-pub(super) fn tidy(dir: &Path, now: SystemTime) -> io::Result<()> {
+pub fn tidy(dir: &Path, now: SystemTime) -> io::Result<()> {
     tidy_to(dir, now, MOST)
 }
 

@@ -436,7 +436,13 @@ async fn a_revoked_token_ends_the_copies_too() {
     }
     // Home notices when it asks for something.
     let top = format!("~{}", h.id);
-    let asked = h.home.core.tv_search(&top, "*", 0, 10).await;
+    let asked = h
+        .home
+        .core
+        .everything()
+        .await
+        .search(&top, "*", 0, 10)
+        .await;
     assert!(asked.is_err());
     assert_ne!(h.tv.get(h.path()).await.status, 200);
     h.line.cut();
@@ -524,7 +530,9 @@ async fn a_film_goes_on_by_another_address() {
             let _ = h
                 .home
                 .core
-                .tv_search("0", r#"dc:title contains "x""#, 0, 1)
+                .everything()
+                .await
+                .search("0", r#"dc:title contains "x""#, 0, 1)
                 .await;
             tokio::time::sleep(Duration::from_millis(200)).await;
         }

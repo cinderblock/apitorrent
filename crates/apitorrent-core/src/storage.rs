@@ -11,6 +11,8 @@ use apitorrent_text::{Text, text};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+pub(crate) use apitorrent_disk::available;
+use apitorrent_disk::existing;
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::storage::StorageVolume;
 
@@ -192,12 +194,6 @@ fn read_volume(mount: &Path) -> StorageVolume {
     }
 }
 
-/// How much may still be written to the disk `dir` is (or will be) on.
-pub(crate) fn available(dir: &Path) -> Result<u64, Text> {
-    let at = existing(dir)?;
-    fs4::available_space(&at).map_err(|e| text!("{path}", path = at.display(); e))
-}
-
 /// Whether both are (or will be) on one disk. `false` when that can't be told.
 pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
     matches!((probe(a), probe(b)), (Ok(a), Ok(b)) if a.key == b.key)
@@ -206,23 +202,6 @@ pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
 /// Which disk `dir` is (or will be) on: the same for every folder on it.
 pub(crate) fn volume(dir: &Path) -> Result<String, Text> {
     probe(dir).map(|p| p.key)
-}
-
-/// `dir`, or the nearest of its parents that exists (a download folder not made yet is
-/// on its parent's filesystem).
-fn existing(dir: &Path) -> Result<PathBuf, Text> {
-    let mut at = Some(dir);
-    while let Some(p) = at {
-        match std::fs::metadata(p) {
-            Ok(_) => return Ok(p.to_path_buf()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => at = p.parent(),
-            Err(e) => return Err(text!("{path}", path = p.display(); e)),
-        }
-    }
-    Err(text!(
-        "{dir}: no part of the path exists",
-        dir = dir.display()
-    ))
 }
 
 /// The filesystem `dir` is on: the device it's on, and the topmost folder still on that

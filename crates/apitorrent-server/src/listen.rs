@@ -13,34 +13,21 @@
 //! always kept, as a way back in.
 
 use apitorrent_text::{Text, text};
-use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::connect_info::Connected;
-use axum::extract::{ConnectInfo, Request};
-use axum::serve::IncomingStream;
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::{TcpListener, TcpSocket, TcpStream};
-use tokio::sync::{Semaphore, mpsc, watch};
-use tokio::task::JoinHandle;
-use tokio_rustls::TlsAcceptor;
-use tokio_rustls::server::TlsStream;
-use tower::Layer as _;
+use tokio::sync::watch;
 
 use apitorrent_core::Core;
+use apitorrent_http::{Door, Incoming, Tls, covers, serve};
 use apitorrent_netif::Interface;
-use apitorrent_tls::ACME_TLS_ALPN;
 use apitorrent_types::network::{WebNetwork, WebTrial};
 
-use crate::tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES};
-use crate::{AuthMode, ServeError, ServerConfig, handover};
+use crate::{AuthMode, ServeError, ServerConfig};
 
 /// How long open requests have to finish once the server stops.
 const FINISH: Duration = Duration::from_secs(5);
@@ -129,30 +116,6 @@ impl FromStr for Listen {
             port,
         })
     }
-}
-
-/// The addresses a connection came from and to.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Conn {
-    pub peer: SocketAddr,
-    /// This server's side, with IPv4 as IPv4 on a dual-stack socket.
-    pub local: SocketAddr,
-}
-
-/// The address of this server a request came in on.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Local(pub SocketAddr);
-
-/// Whether something listening on `on` takes connections to `to`.
-fn covers(on: SocketAddr, to: SocketAddr) -> bool {
-    on.port() == to.port()
-        && (on.ip() == to.ip()
-            // An IPv6 wildcard takes IPv4 too on most systems.
-            || (on.ip().is_unspecified() && (on.is_ipv6() || to.is_ipv4())))
-}
-
-fn plain(a: SocketAddr) -> SocketAddr {
-    SocketAddr::new(a.ip().to_canonical(), a.port())
 }
 
 /// What may listen where, from the server's configuration.
@@ -287,8 +250,8 @@ struct State {
     /// again.
     confirmed: Option<String>,
     api: Door,
-    /// Plain HTTP, redirected to HTTPS.
-    redirect: Option<Door>,
+    /// Plain HTTP, redirected to HTTPS, and its port.
+    redirect: Option<(Door, u16)>,
 }
 
 /// Why a change of interfaces wasn't made.
@@ -402,7 +365,7 @@ impl Listeners {
     pub async fn open(
         core: &Core,
         config: &ServerConfig,
-        tls: Option<TlsAcceptor>,
+        tls: Option<Tls>,
         redirect_port: Option<u16>,
     ) -> Result<Opened, ServeError> {
         let read: Interfaces = Arc::new(apitorrent_netif::interfaces);
@@ -432,7 +395,7 @@ impl Listeners {
         rules: Rules,
         chosen: Option<Vec<String>>,
         interfaces: Interfaces,
-        tls: Option<TlsAcceptor>,
+        tls: Option<Tls>,
         redirect_port: Option<u16>,
     ) -> Result<Opened, ServeError> {
         let all = read(&interfaces).await;
@@ -491,8 +454,7 @@ impl Listeners {
             for a in &fixed {
                 port = door.open_now(SocketAddr::new(a.ip(), port), &[])?.port();
             }
-            door.port = port;
-            state.redirect = Some(door);
+            state.redirect = Some((door, port));
         }
         let listeners = Self {
             inner: Arc::new(Inner {
@@ -505,7 +467,7 @@ impl Listeners {
         };
         let mut state = listeners.inner.state.lock().await;
         listeners.inner.arrange(&mut state, &all).await;
-        let nothing = state.api.open.is_empty();
+        let nothing = state.api.is_closed();
         drop(state);
         if nothing {
             tracing::warn!(
@@ -529,7 +491,7 @@ impl Listeners {
     async fn close(&self) {
         let mut state = self.inner.state.lock().await;
         state.api.close();
-        if let Some(door) = &mut state.redirect {
+        if let Some((door, _)) = &mut state.redirect {
             door.close();
         }
     }
@@ -538,7 +500,7 @@ impl Listeners {
         let state = self.inner.state.lock().await;
         // Connections are kept only as long as their address is.
         state.api.keep(Vec::new());
-        if let Some(door) = &state.redirect {
+        if let Some((door, _)) = &state.redirect {
             door.keep(Vec::new());
         }
     }
@@ -554,7 +516,7 @@ impl Listeners {
         state
             .redirect
             .as_ref()
-            .map_or_else(Vec::new, Door::addresses)
+            .map_or_else(Vec::new, |(door, _)| door.addresses())
     }
 
     /// Follow the interfaces, and undo what isn't confirmed in time.
@@ -738,11 +700,9 @@ impl State {
     }
 
     fn retrying(&self) -> bool {
-        !self.api.problems.is_empty()
-            || self
-                .redirect
-                .as_ref()
-                .is_some_and(|d| !d.problems.is_empty())
+        let redirect = self.redirect.as_ref().map(|(door, _)| door);
+        let mut doors = redirect.into_iter().chain([&self.api]);
+        doors.any(|d| d.problems().next().is_some())
     }
 }
 
@@ -759,11 +719,10 @@ impl Inner {
             }
         }
         state.api.arrange(&wanted).await;
-        if let Some(door) = &mut state.redirect {
-            let port = door.port;
+        if let Some((door, port)) = &mut state.redirect {
             let wanted: Vec<SocketAddr> = wanted
                 .iter()
-                .map(|a| SocketAddr::new(a.ip(), port))
+                .map(|a| SocketAddr::new(a.ip(), *port))
                 .collect();
             door.arrange(&wanted).await;
         }
@@ -789,7 +748,7 @@ impl Inner {
                     .filter(move |a| covers(on, *a))
                     .chain((!any).then_some(on))
             })
-            .filter(|a| state.api.open.keys().any(|on| covers(*on, *a)))
+            .filter(|a| state.api.takes(*a))
             .collect();
         let (here, elsewhere): (Vec<_>, Vec<_>) = new.into_iter().partition(|a| {
             [
@@ -822,7 +781,7 @@ impl Inner {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
-            problems: state.api.problems.values().cloned().collect(),
+            problems: state.api.problems().cloned().collect(),
             trial: state.trial.as_ref().map(|t| WebTrial {
                 seconds_left: u32::try_from(
                     t.ends.saturating_duration_since(Instant::now()).as_secs(),
@@ -832,418 +791,6 @@ impl Inner {
             }),
         }
     }
-}
-
-/// Listeners that hand their connections to one server.
-pub(crate) struct Door {
-    open: HashMap<SocketAddr, JoinHandle<()>>,
-    /// Addresses that should be open and can't be, and why.
-    problems: std::collections::BTreeMap<SocketAddr, Text>,
-    /// The one port of a redirect's listeners.
-    port: u16,
-    tls: Option<TlsAcceptor>,
-    tx: mpsc::Sender<(Stream, Conn)>,
-    handshakes: Arc<Semaphore>,
-    /// The addresses connections may stay on.
-    kept: watch::Sender<Arc<[SocketAddr]>>,
-}
-
-impl Door {
-    pub(crate) fn new(tls: Option<TlsAcceptor>) -> (Self, Incoming) {
-        let (tx, rx) = mpsc::channel(64);
-        let door = Self {
-            open: HashMap::new(),
-            problems: std::collections::BTreeMap::new(),
-            port: 0,
-            tls,
-            tx,
-            handshakes: Arc::new(Semaphore::new(MAX_HANDSHAKES)),
-            kept: watch::Sender::new(Arc::from([])),
-        };
-        (door, Incoming { rx })
-    }
-
-    fn addresses(&self) -> Vec<SocketAddr> {
-        let mut all: Vec<SocketAddr> = self.open.keys().copied().collect();
-        all.sort_by_key(|a| (!a.ip().is_loopback(), *a));
-        all
-    }
-
-    /// Open `addr`; `beside` is what else will be. Returns the address with its port.
-    pub(crate) fn open_now(
-        &mut self,
-        addr: SocketAddr,
-        beside: &[SocketAddr],
-    ) -> Result<SocketAddr, ServeError> {
-        let listener = bind(addr, beside)?;
-        let on = listener.local_addr()?;
-        handover::keep(&listener, on);
-        tracing::info!(addr = %on, https = self.tls.is_some(), "listening");
-        let task = tokio::spawn(accept_loop(
-            listener,
-            self.tls.clone(),
-            self.tx.clone(),
-            self.handshakes.clone(),
-            self.kept.subscribe(),
-        ));
-        self.open.insert(on, task);
-        self.keep(self.open.keys().copied().collect());
-        Ok(on)
-    }
-
-    /// Accept nothing more. What systemd keeps stays open for the next process.
-    pub(crate) fn close(&mut self) {
-        for (_, task) in self.open.drain() {
-            task.abort();
-        }
-    }
-
-    /// Accept nothing more, now or after a restart.
-    pub(crate) fn close_for_good(&mut self) {
-        for on in self.open.keys() {
-            handover::let_go(*on);
-        }
-        self.close();
-    }
-
-    pub(crate) fn keep(&self, addresses: Vec<SocketAddr>) {
-        self.kept.send_replace(Arc::from(addresses));
-    }
-
-    /// Have exactly `wanted` open. New ones open before old ones close, except where an old
-    /// one is in their way.
-    async fn arrange(&mut self, wanted: &[SocketAddr]) {
-        let mut problems = std::collections::BTreeMap::new();
-        let mut open = |door: &mut Self, blocked: bool| {
-            let mut later = false;
-            for a in wanted {
-                if door.open.contains_key(a) {
-                    continue;
-                }
-                match door.open_now(*a, wanted) {
-                    Ok(_) => {
-                        problems.remove(a);
-                    }
-                    // A wildcard of ours has the port, which takes these connections too.
-                    Err(_) if blocked && door.open.keys().any(|on| covers(*on, *a)) => {
-                        later = true;
-                    }
-                    Err(_)
-                        if door
-                            .open
-                            .keys()
-                            .any(|on| covers(*on, *a) && wanted.contains(on)) => {}
-                    Err(e) => {
-                        problems.insert(*a, text!("{address}", address = a.to_string(); e));
-                    }
-                }
-            }
-            later
-        };
-        // Connections on an address that stays wanted survive its listener being replaced.
-        self.keep(
-            wanted
-                .iter()
-                .copied()
-                .chain(self.open.keys().copied())
-                .collect(),
-        );
-        let later = open(self, true);
-        let old: Vec<SocketAddr> = self
-            .open
-            .keys()
-            .copied()
-            .filter(|a| !wanted.contains(a))
-            .collect();
-        for a in old {
-            if let Some(task) = self.open.remove(&a) {
-                task.abort();
-                // The socket closes with the task.
-                let _ = task.await;
-                handover::let_go(a);
-                tracing::info!(addr = %a, "no longer listening");
-            }
-        }
-        if later {
-            open(self, false);
-        }
-        self.keep(wanted.to_vec());
-        for (a, problem) in &problems {
-            if self.problems.get(a) != Some(problem) {
-                tracing::warn!(%problem, "can't listen; trying again");
-            }
-        }
-        self.problems = problems;
-    }
-}
-
-impl Drop for Door {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
-
-fn bind(addr: SocketAddr, beside: &[SocketAddr]) -> Result<TcpListener, ServeError> {
-    // Both wildcards on one port: each takes its own family.
-    let both = addr.ip().is_unspecified()
-        && beside
-            .iter()
-            .any(|a| a.is_ipv4() && a.ip().is_unspecified() && a.port() == addr.port());
-    if let Some(l) = handover::take(addr, both) {
-        return TcpListener::from_std(l).map_err(|e| ServeError::Bind(addr, e));
-    }
-    let bound = || {
-        let socket = if addr.is_ipv6() {
-            TcpSocket::new_v6()?
-        } else {
-            TcpSocket::new_v4()?
-        };
-        // Elsewhere it lets another program take the port over.
-        #[cfg(unix)]
-        socket.set_reuseaddr(true)?;
-        if addr.is_ipv6() && both {
-            socket2::SockRef::from(&socket).set_only_v6(true)?;
-        }
-        socket.bind(addr)?;
-        socket.listen(1024)
-    };
-    let mut opened = bound();
-    if matches!(&opened, Err(e) if e.kind() == io::ErrorKind::AddrInUse) && handover::make_way(addr)
-    {
-        opened = bound();
-    }
-    match opened {
-        Ok(l) => Ok(l),
-        Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {
-            Err(ServeError::Reserved(addr))
-        }
-        Err(e) => Err(ServeError::Bind(addr, e)),
-    }
-}
-
-/// Accept connections, and run each TLS handshake in its own task so that a stalled client
-/// can't hold up others.
-async fn accept_loop(
-    listener: TcpListener,
-    tls: Option<TlsAcceptor>,
-    tx: mpsc::Sender<(Stream, Conn)>,
-    handshakes: Arc<Semaphore>,
-    kept: watch::Receiver<Arc<[SocketAddr]>>,
-) {
-    loop {
-        let (tcp, peer) = match listener.accept().await {
-            Ok(v) => v,
-            Err(e) => {
-                use io::ErrorKind::{ConnectionAborted, ConnectionRefused, ConnectionReset};
-                if !matches!(
-                    e.kind(),
-                    ConnectionAborted | ConnectionRefused | ConnectionReset
-                ) {
-                    // Out of file descriptors and the like: back off instead of spinning.
-                    tracing::warn!(error = %e, "accept failed");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
-                continue;
-            }
-        };
-        let Ok(local) = tcp.local_addr() else {
-            continue;
-        };
-        let conn = Conn {
-            peer,
-            local: plain(local),
-        };
-        let _ = tcp.set_nodelay(true);
-        let ended = ended(kept.clone(), conn.local);
-        let Some(acceptor) = tls.clone() else {
-            let stream = Stream {
-                io: Io::Plain(tcp),
-                ended,
-            };
-            if tx.send((stream, conn)).await.is_err() {
-                return;
-            }
-            continue;
-        };
-        let Ok(permit) = handshakes.clone().try_acquire_owned() else {
-            tracing::debug!(%peer, "too many TLS handshakes in progress; dropping a connection");
-            continue;
-        };
-        let tx = tx.clone();
-        tokio::spawn(async move {
-            let stream = match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await {
-                Ok(Ok(s)) => s,
-                Ok(Err(e)) => {
-                    tracing::debug!(%peer, error = %e, "TLS handshake failed");
-                    return;
-                }
-                Err(_) => {
-                    tracing::debug!(%peer, "TLS handshake timed out");
-                    return;
-                }
-            };
-            drop(permit);
-            // A TLS-ALPN-01 validation is complete once the handshake is: it never speaks
-            // HTTP (RFC 8737 §3).
-            if stream.get_ref().1.alpn_protocol() == Some(ACME_TLS_ALPN) {
-                tracing::debug!(%peer, "answered an ACME TLS-ALPN-01 validation");
-                return;
-            }
-            let stream = Stream {
-                io: Io::Tls(Box::new(stream)),
-                ended,
-            };
-            let _ = tx.send((stream, conn)).await;
-        });
-    }
-}
-
-/// Resolves once the server no longer listens on `local`.
-fn ended(mut kept: watch::Receiver<Arc<[SocketAddr]>>, local: SocketAddr) -> Ended {
-    Box::pin(async move {
-        // Without a sender the server is stopping, which lets requests finish.
-        if kept
-            .wait_for(|k| !k.iter().any(|on| covers(*on, local)))
-            .await
-            .is_err()
-        {
-            std::future::pending::<()>().await;
-        }
-    })
-}
-
-type Ended = Pin<Box<dyn Future<Output = ()> + Send>>;
-
-enum Io {
-    Plain(TcpStream),
-    Tls(Box<TlsStream<TcpStream>>),
-}
-
-/// A connection, which ends when the address it came in on is no longer listened on.
-pub(crate) struct Stream {
-    io: Io,
-    ended: Ended,
-}
-
-impl Stream {
-    fn poll_ended(&mut self, cx: &mut Context<'_>) -> io::Result<()> {
-        match self.ended.as_mut().poll(cx) {
-            Poll::Ready(()) => Err(io::ErrorKind::ConnectionAborted.into()),
-            Poll::Pending => Ok(()),
-        }
-    }
-}
-
-impl AsyncRead for Stream {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        self.poll_ended(cx)?;
-        match &mut self.io {
-            Io::Plain(s) => Pin::new(s).poll_read(cx, buf),
-            Io::Tls(s) => Pin::new(s).poll_read(cx, buf),
-        }
-    }
-}
-
-impl AsyncWrite for Stream {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        self.poll_ended(cx)?;
-        match &mut self.io {
-            Io::Plain(s) => Pin::new(s).poll_write(cx, buf),
-            Io::Tls(s) => Pin::new(s).poll_write(cx, buf),
-        }
-    }
-
-    fn poll_write_vectored(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        bufs: &[io::IoSlice<'_>],
-    ) -> Poll<io::Result<usize>> {
-        self.poll_ended(cx)?;
-        match &mut self.io {
-            Io::Plain(s) => Pin::new(s).poll_write_vectored(cx, bufs),
-            Io::Tls(s) => Pin::new(s).poll_write_vectored(cx, bufs),
-        }
-    }
-
-    fn is_write_vectored(&self) -> bool {
-        match &self.io {
-            Io::Plain(s) => s.is_write_vectored(),
-            Io::Tls(s) => s.is_write_vectored(),
-        }
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match &mut self.io {
-            Io::Plain(s) => Pin::new(s).poll_flush(cx),
-            Io::Tls(s) => Pin::new(s).poll_flush(cx),
-        }
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match &mut self.io {
-            Io::Plain(s) => Pin::new(s).poll_shutdown(cx),
-            Io::Tls(s) => Pin::new(s).poll_shutdown(cx),
-        }
-    }
-}
-
-/// The connections of a door, for axum.
-pub(crate) struct Incoming {
-    rx: mpsc::Receiver<(Stream, Conn)>,
-}
-
-impl axum::serve::Listener for Incoming {
-    type Io = Stream;
-    type Addr = Conn;
-
-    async fn accept(&mut self) -> (Stream, Conn) {
-        match self.rx.recv().await {
-            Some(conn) => conn,
-            // Shutting down: nothing more comes.
-            None => std::future::pending().await,
-        }
-    }
-
-    fn local_addr(&self) -> io::Result<Conn> {
-        // Only asked for logging; there is no one address.
-        let a = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-        Ok(Conn { peer: a, local: a })
-    }
-}
-
-impl Connected<IncomingStream<'_, Incoming>> for Conn {
-    fn connect_info(stream: IncomingStream<'_, Incoming>) -> Self {
-        *stream.remote_addr()
-    }
-}
-
-/// Serve `app` on the connections until `stop` resolves, then let open requests finish.
-/// Requests carry the peer's address (`ConnectInfo<SocketAddr>`) and [`Local`].
-pub(crate) async fn serve(
-    incoming: Incoming,
-    app: Router,
-    stop: impl Future<Output = ()> + Send + 'static,
-) -> io::Result<()> {
-    let app = tower::util::MapRequestLayer::new(|mut req: Request| {
-        if let Some(ConnectInfo(conn)) = req.extensions().get::<ConnectInfo<Conn>>().copied() {
-            req.extensions_mut().insert(ConnectInfo(conn.peer));
-            req.extensions_mut().insert(Local(conn.local));
-        }
-        req
-    })
-    .layer(app);
-    let app = Router::new().fallback_service(app);
-    axum::serve(incoming, app.into_make_service_with_connect_info::<Conn>())
-        .with_graceful_shutdown(stop)
-        .await
 }
 
 #[cfg(test)]
@@ -1342,17 +889,6 @@ mod tests {
     }
 
     #[test]
-    fn a_wildcard_takes_its_family() {
-        let covers = |on: &str, to: &str| covers(on.parse().unwrap(), to.parse().unwrap());
-        assert!(covers("0.0.0.0:80", "10.0.0.1:80"));
-        assert!(covers("[::]:80", "[2001:db8::1]:80"));
-        assert!(covers("[::]:80", "10.0.0.1:80"));
-        assert!(!covers("0.0.0.0:80", "[2001:db8::1]:80"));
-        assert!(!covers("0.0.0.0:80", "10.0.0.1:81"));
-        assert!(!covers("10.0.0.1:80", "10.0.0.2:80"));
-    }
-
-    #[test]
     fn plain_http_stays_on_this_machine() {
         let rules = Rules {
             no_auth: false,
@@ -1401,6 +937,7 @@ mod tests {
         use std::sync::Mutex;
 
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        use tokio::net::TcpStream;
 
         use super::*;
 

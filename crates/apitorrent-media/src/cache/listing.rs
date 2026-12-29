@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use apitorrent_types::media::{MediaEntry, MediaKind};
 
-use crate::automation::version::natural;
+use crate::natural::natural;
 
 /// A file that is here whole.
 #[derive(Debug, Clone)]

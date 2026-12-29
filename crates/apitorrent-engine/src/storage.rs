@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+pub use apitorrent_disk::{read_exact_at, set_sparse, write_all_at};
+
 use crate::fileid;
 use crate::filepool::FilePool;
 use crate::foreign_parts::ForeignParts;
@@ -1658,41 +1660,6 @@ fn open_plain(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-/// Mark a file sparse, so writing far past its end doesn't make NTFS zero-fill the gap
-/// first. Pieces arrive in random order, and without this the first write near the end of
-/// a large file blocks for as long as it takes to write gigabytes of zeros. Other
-/// platforms' filesystems leave holes on their own. Failure (FAT32, exFAT, some network
-/// shares) is harmless: writes still work, just slower.
-#[cfg(windows)]
-#[allow(unsafe_code)]
-pub fn set_sparse(f: &File) {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::IO::DeviceIoControl;
-    use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
-
-    let mut returned = 0u32;
-    // SAFETY: the handle is a valid open file for the duration of the call; with no input
-    // buffer FSCTL_SET_SPARSE sets the flag, and there is no output buffer or OVERLAPPED.
-    let ok = unsafe {
-        DeviceIoControl(
-            f.as_raw_handle(),
-            FSCTL_SET_SPARSE,
-            std::ptr::null(),
-            0,
-            std::ptr::null_mut(),
-            0,
-            &raw mut returned,
-            std::ptr::null_mut(),
-        )
-    };
-    if ok == 0 {
-        tracing::debug!(error = %io::Error::last_os_error(), "could not make a file sparse");
-    }
-}
-
-#[cfg(not(windows))]
-pub fn set_sparse(_: &File) {}
-
 /// Remove the now-empty directories between `path` and `root` (both excluded).
 fn prune_empty_dirs(path: &Path, root: &Path) {
     let mut dir = path.parent();
@@ -1743,52 +1710,6 @@ pub(crate) fn long_path(p: &Path) -> PathBuf {
 #[cfg(not(windows))]
 pub(crate) fn long_path(p: &Path) -> PathBuf {
     p.to_path_buf()
-}
-
-#[cfg(unix)]
-pub fn read_exact_at(f: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
-    use std::os::unix::fs::FileExt;
-    f.read_exact_at(buf, offset)
-}
-
-#[cfg(unix)]
-pub fn write_all_at(f: &File, buf: &[u8], offset: u64) -> io::Result<()> {
-    use std::os::unix::fs::FileExt;
-    f.write_all_at(buf, offset)
-}
-
-#[cfg(windows)]
-pub fn read_exact_at(f: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        match f.seek_read(buf, offset) {
-            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(n) => {
-                buf = &mut buf[n..];
-                offset += n as u64;
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-pub fn write_all_at(f: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        match f.seek_write(buf, offset) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => {
-                buf = &buf[n..];
-                offset += n as u64;
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

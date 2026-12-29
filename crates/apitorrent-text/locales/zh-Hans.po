@@ -623,7 +623,7 @@ msgstr "无法读取分割为 .z01、.z02 等文件的 ZIP 压缩包"
 msgid "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
 msgstr "无法解压分割为 .z01、.z02 等文件的 ZIP 压缩包"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 #: crates/apitorrent-server/src/zip_stream.rs
 msgid "access was taken away"
 msgstr "访问权限已被收回"
@@ -1157,11 +1157,11 @@ msgstr "无法在 {dir} 中的可执行文件旁写入。请使用安装 apitorr
 msgid "can't write {path}"
 msgstr "无法写入 {path}"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}"
 msgstr "无法在 {address} 上监听"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port"
 msgstr "无法在 {address} 上监听：Windows 已保留该端口（通常用于 Hyper-V 或 WSL）。请使用 `netsh int ipv4 show excludedportrange protocol=tcp` 列出保留的范围，并选择其他端口"
 
@@ -2083,6 +2083,7 @@ msgstr "主机名过长"
 msgid "How many hours the link works, up to 720."
 msgstr "链接的有效小时数，最多 720。"
 
+#: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
 msgid "I/O error"
 msgstr "I/O 错误"
@@ -2366,7 +2367,7 @@ msgstr "使用了无法读取的压缩方法（{method}）"
 msgid "it is in {folder} now, outside space {space}'s storage roots"
 msgstr "现在位于 {folder}，在空间 {space} 的存储根目录之外"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "it is larger than all copies may be together"
 msgstr "超过了所有副本合计允许的大小"
 
@@ -3359,7 +3360,8 @@ msgstr "没有该端点"
 msgid "no such file"
 msgstr "没有该文件"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "no such folder or file in the shared media"
 msgstr "共享媒体中没有该文件夹或文件"
 
@@ -3664,7 +3666,7 @@ msgstr "那里的 {address} 没有任何响应"
 msgid "nothing answers at {address}. If it isn't running, its session folder has an old rtorrent.lock: remove that"
 msgstr "{address} 没有任何响应。如果它未在运行，则其会话文件夹中有旧的 rtorrent.lock：请将其删除"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-media/src/cache/fetch.rs
 #: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "有一段时间没有收到任何数据"
@@ -4967,7 +4969,7 @@ msgstr "设备尚未获得批准"
 msgid "the DH parameters aren't PEM (-----BEGIN DH PARAMETERS-----)"
 msgstr "DH 参数不是 PEM 格式（-----BEGIN DH PARAMETERS-----）"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the disk doesn't have enough free space"
 msgstr "磁盘可用空间不足"
 
@@ -5102,7 +5104,7 @@ msgstr "文件为空"
 msgid "the file is over {max_bytes} bytes"
 msgstr "文件超过 {max_bytes} 字节"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "the file is shorter than that"
 msgstr "文件没有那么长"
 
@@ -5179,7 +5181,7 @@ msgstr "文件不同"
 msgid "the files of {name} are arriving from another machine. Look again once it has moved"
 msgstr "{name} 的文件正从另一台计算机传来。请在移动完成后重新查找"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the films being played take all of the space for copies"
 msgstr "正在播放的影片占用了副本的全部可用空间"
 
@@ -5357,15 +5359,15 @@ msgstr "{remote} 的映射未通过验证：{problem}"
 msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "MCP 服务器已关闭：服务器管理员可以在设置中开启"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs can use at most {most} networks"
 msgstr "供电视使用的媒体服务器最多可以使用 {most} 个网络"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a network interface"
 msgstr "供电视使用的媒体服务器需要网络接口"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a port"
 msgstr "供电视使用的媒体服务器需要端口"
 
@@ -5406,7 +5408,7 @@ msgstr "名称过长：{name} 字节，上限为 {most} 字节"
 msgid "the name of {file} has characters a torrent can't store: rename it first"
 msgstr "{file} 的名称包含种子无法存储的字符：请先重命名"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the name TVs see can have at most {most} characters, all of them printable"
 msgstr "电视上显示的名称最多 {most} 个字符，且必须都是可打印字符"
 
@@ -5748,7 +5750,7 @@ msgstr "保存对话框意外关闭"
 msgid "the save path `{path}` must be absolute, or relative to the download directory with no `..`"
 msgstr "保存路径 `{path}` 必须是绝对路径，或相对于下载目录且不含 `..` 的路径"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the search isn't one a player would send"
 msgstr "这不是播放器会发送的搜索"
 
@@ -5769,7 +5771,7 @@ msgstr "服务器回应"
 msgid "the server answered HTTP {status}"
 msgstr "服务器返回了 HTTP {status}"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server answered with status {status}"
 msgstr "服务器返回了状态 {status}"
 
@@ -5783,7 +5785,7 @@ msgstr "服务器返回了 {status}"
 msgid "the server answered {status}, and not as apitorrent does: check the address"
 msgstr "服务器返回了 {status}，且不是 apitorrent 的响应：请检查地址"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server can't be asked: {why}"
 msgstr "无法向服务器发出请求：{why}"
 
@@ -5804,7 +5806,7 @@ msgstr "服务器没有响应"
 msgid "the server didn't answer in time"
 msgstr "服务器未及时响应"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server didn't present a certificate"
 msgstr "服务器未出示证书"
 
@@ -5812,15 +5814,16 @@ msgstr "服务器未出示证书"
 msgid "the server didn't present a certificate (is the URL https://?)"
 msgstr "服务器未出示证书（URL 是否以 https:// 开头？）"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token (any more)"
 msgstr "服务器不接受该令牌（可能已失效）"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token: it has to be one for playing media"
 msgstr "服务器不接受该令牌：必须是用于播放媒体的令牌"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't answer"
 msgstr "服务器没有响应"
 
@@ -5828,7 +5831,7 @@ msgstr "服务器没有响应"
 msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
 msgstr "服务器不提供 STARTTLS，而邮件绝不会以未加密方式发送"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't share media: it may need an update"
 msgstr "服务器未共享媒体：可能需要更新"
 
@@ -5902,7 +5905,7 @@ msgstr "无法解析服务器的地址"
 msgid "The server's address, such as `https://torrents.example.com`, or the name of a server you signed in to before."
 msgstr "服务器的地址，例如 `https://torrents.example.com`，或以前登录过的服务器的名称。"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer can't be read"
 msgstr "无法读取服务器的响应"
 
@@ -5910,7 +5913,7 @@ msgstr "无法读取服务器的响应"
 msgid "the server's answer is larger than {bytes} bytes"
 msgstr "服务器的响应超过 {bytes} 字节"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer is too long"
 msgstr "服务器的响应过长"
 
@@ -5938,7 +5941,7 @@ msgstr "服务器的密钥（{key}）不是固定的密钥"
 msgid "the server's key ({key}) is not the pinned key, and its certificate is not trusted either"
 msgstr "服务器的密钥（{key}）不是固定的密钥，其证书也不受信任"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's key isn't the one the pairing code names"
 msgstr "服务器的密钥与配对码对应的密钥不符"
 
@@ -6708,7 +6711,7 @@ msgstr "尝试次数过多；请在 {seconds} 秒后重试"
 msgid "too many CNAMEs from {name}"
 msgstr "{name} 的 CNAME 过多"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "too many files are being downloaded or played at once"
 msgstr "同时下载或播放的文件过多"
 
@@ -6826,7 +6829,7 @@ msgstr "再次尝试切换到前台"
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr "为整个服务器开启和关闭备用速度限制"
 
-#: crates/apitorrent-server/src/tv/mod.rs
+#: crates/apitorrent-tv/src/lib.rs
 msgid "TVs can't find it, because port {port} can't be used"
 msgstr "电视找不到它，因为端口 {port} 无法使用"
 
@@ -6842,7 +6845,7 @@ msgstr "有两个分组都名为“{name}”"
 msgid "two of the torrents have a file named {path}: leave one of them out"
 msgstr "有两个种子都包含名为 {path} 的文件：请去掉其中一个种子"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "UDP isn't available on the server"
 msgstr "服务器上的 UDP 不可用"
 
@@ -7356,7 +7359,7 @@ msgstr "{dir} 不是 {kind} 文件夹：请提供包含 resume.dat 的文件夹"
 msgid "{dir} isn't a {kind} folder: give the one with {file} in it"
 msgstr "{dir} 不是 {kind} 文件夹：请提供包含 {file} 的文件夹"
 
-#: crates/apitorrent-core/src/storage.rs
+#: crates/apitorrent-disk/src/lib.rs
 msgid "{dir}: no part of the path exists"
 msgstr "{dir}：路径的任何部分都不存在"
 

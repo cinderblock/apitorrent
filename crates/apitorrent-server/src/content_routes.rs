@@ -9,10 +9,6 @@
 //! no speed limit holds it back. What a reader makes the torrent download counts as always.
 
 use apitorrent_text::{Text, text};
-use std::collections::HashMap;
-use std::io;
-use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -25,10 +21,11 @@ use tokio::sync::watch;
 
 use apitorrent_auth::{Auth, Principal};
 use apitorrent_core::content::{CantRead, ContentError, Open};
-use apitorrent_core::in_use::{InUse, Use};
+use apitorrent_core::in_use::InUse;
 use apitorrent_core::inside::Which;
-use apitorrent_core::media::{Cached, OpenMedia, View};
+use apitorrent_core::media::{OpenMedia, View};
 use apitorrent_core::{Core, Key};
+use apitorrent_http::{Asked, Contents, FIRST_WAIT, Grant, Outgoing, Slots, asked, beyond, busy};
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::unpack::{ArchiveContents, SetArchiveFilesRequest};
 
@@ -39,102 +36,14 @@ use crate::routes::error;
 use crate::space::Here;
 use crate::{AppState, AuthMode, zip_stream};
 
-/// How much is read at a time.
-const CHUNK: u64 = 256 * 1024;
-/// The first read is smaller: a player that jumps gets going sooner.
-const FIRST_CHUNK: u64 = 64 * 1024;
-/// How long an answer waits for its first bytes, so that it can still say why they don't come.
-/// After that it starts without them. Reverse proxies give up after a minute (nginx) or later.
-const FIRST_WAIT: Duration = Duration::from_secs(45);
-
 /// How many files may be on their way out at once.
 const MOST: usize = 64;
 /// Of those, how many for one person or one link: a player holds a few connections open.
 const MOST_EACH: usize = 16;
 
-/// The files on their way out, by who gets them.
-#[derive(Debug, Clone)]
-pub(crate) struct Slots {
-    now: Arc<Mutex<HashMap<String, usize>>>,
-    in_use: InUse,
-    most: usize,
-    most_each: usize,
-}
-
-/// Held as long as an answer goes out.
-#[derive(Debug)]
-pub(crate) struct Slot {
-    all: Slots,
-    who: String,
-    held: Use,
-}
-
-impl Slot {
-    /// More of the answer went out.
-    pub(crate) fn sent(&self) {
-        self.held.sent();
-    }
-}
-
-impl Slots {
-    /// Those for people who use the API or the web UI.
-    pub(crate) fn for_people(in_use: &InUse) -> Self {
-        Self::new(in_use, MOST, MOST_EACH)
-    }
-
-    /// `most` at once, and `most_each` for each who gets them.
-    pub(crate) fn new(in_use: &InUse, most: usize, most_each: usize) -> Self {
-        Self {
-            now: Arc::default(),
-            in_use: in_use.clone(),
-            most,
-            most_each,
-        }
-    }
-
-    /// How many have at least one.
-    pub(crate) fn holders(&self) -> usize {
-        let now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
-        now.len()
-    }
-
-    /// Take one, or wait up to `wait` for one to be free.
-    pub(crate) async fn take_within(&self, who: &str, wait: Duration) -> Option<Slot> {
-        let until = tokio::time::Instant::now() + wait;
-        loop {
-            let slot = self.take(who);
-            if slot.is_some() || tokio::time::Instant::now() >= until {
-                return slot;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    }
-
-    pub(crate) fn take(&self, who: &str) -> Option<Slot> {
-        let mut now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
-        let mine = now.get(who).copied().unwrap_or(0);
-        if mine >= self.most_each || now.values().sum::<usize>() >= self.most {
-            return None;
-        }
-        now.insert(who.to_owned(), mine + 1);
-        Some(Slot {
-            all: self.clone(),
-            who: who.to_owned(),
-            held: self.in_use.start(),
-        })
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        let mut now = self.all.now.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(n) = now.get_mut(&self.who) {
-            *n -= 1;
-            if *n == 0 {
-                now.remove(&self.who);
-            }
-        }
-    }
+/// Those for people who use the API or the web UI.
+pub(crate) fn slots(in_use: &InUse) -> Slots {
+    Slots::new(in_use, MOST, MOST_EACH)
 }
 
 /// Whether whoever asked for a file may still have it, while it goes out: signing out, a
@@ -195,15 +104,11 @@ impl Access {
 
     /// For a TV, which doesn't sign in: as long as `id` is shared media.
     pub(crate) fn tv(core: &Core, id: &str) -> Self {
-        Self::tv_elsewhere().while_shared(core, View::All, id)
-    }
-
-    /// For a TV that plays the copy of a file on another server, which looks after that itself.
-    pub(crate) fn tv_elsewhere() -> Self {
-        Self {
+        let anyone = Self {
             who: None,
             shared: None,
-        }
+        };
+        anyone.while_shared(core, View::All, id)
     }
 
     /// The same, but only as long as `id` is shared media.
@@ -216,8 +121,10 @@ impl Access {
         });
         self
     }
+}
 
-    pub(crate) async fn holds(&mut self) -> bool {
+impl Grant for Access {
+    async fn holds(&mut self) -> bool {
         if !self.who.as_mut().is_none_or(Watched::holds) {
             return false;
         }
@@ -459,16 +366,15 @@ pub(crate) async fn send_file(
 pub(crate) enum Source {
     Torrent(Open),
     Media(OpenMedia),
-    /// The copy of one on another server.
-    Copy(Cached),
 }
 
-impl Source {
+impl Contents for Source {
+    type Error = ContentError;
+
     fn length(&self) -> u64 {
         match self {
             Self::Torrent(f) => f.length(),
             Self::Media(f) => f.length(),
-            Self::Copy(f) => f.length(),
         }
     }
 
@@ -476,81 +382,11 @@ impl Source {
         match self {
             Self::Torrent(f) => f.read(from, len).await,
             Self::Media(f) => f.read(from, len).await,
-            Self::Copy(f) => f.read(from, len).await,
         }
     }
-}
 
-/// An open file, and who it goes to.
-pub(crate) struct Outgoing<'a> {
-    pub file: Source,
-    /// Its `ETag`.
-    pub tag: String,
-    pub content_type: &'static str,
-    /// When it was asked for.
-    pub started: tokio::time::Instant,
-    pub slots: &'a Slots,
-    /// How long it may wait for a slot.
-    pub wait: Duration,
-    pub who: &'a str,
-    pub access: Access,
-}
-
-impl Outgoing<'_> {
-    /// The answer to a request for it: the whole, a part, or why not.
-    pub(crate) async fn send(self, method: &Method, headers: &HeaderMap) -> Response {
-        let Self { mut file, tag, .. } = self;
-        let given = |name| {
-            headers
-                .get(name)
-                .and_then(|v: &HeaderValue| v.to_str().ok())
-        };
-        if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
-            return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
-        }
-        let range = given(header::RANGE)
-            .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
-            .map_or(Asked::Whole, |v| asked(v, file.length()));
-        let (status, part) = match range {
-            Asked::Whole => (StatusCode::OK, 0..file.length()),
-            Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
-            Asked::Beyond => return beyond(file.length()),
-        };
-        let mut answer = Response::builder()
-            .status(status)
-            .header(header::CONTENT_TYPE, self.content_type)
-            .header(header::CONTENT_LENGTH, part.end - part.start)
-            .header(header::ACCEPT_RANGES, "bytes")
-            .header(header::ETAG, tag);
-        if status == StatusCode::PARTIAL_CONTENT {
-            let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length());
-            answer = answer.header(header::CONTENT_RANGE, what);
-        }
-        let body = if method == Method::HEAD || part.is_empty() {
-            Body::empty()
-        } else {
-            let Some(slot) = self.slots.take_within(self.who, self.wait).await else {
-                return busy();
-            };
-            let first = (part.end - part.start).min(FIRST_CHUNK);
-            let first = usize::try_from(first).expect("small");
-            let read = file.read(part.start, first);
-            let first = match tokio::time::timeout_at(self.started + FIRST_WAIT, read).await {
-                Ok(Ok(bytes)) => Some(bytes),
-                Ok(Err(e)) => return refusal(&e),
-                // It comes, but slowly.
-                Err(_) => None,
-            };
-            Sending {
-                file,
-                part,
-                first,
-                access: self.access,
-                slot,
-            }
-            .into_body()
-        };
-        answer.body(body).expect("the headers are valid")
+    fn refusal(e: &ContentError) -> Response {
+        refusal(e)
     }
 }
 
@@ -586,58 +422,6 @@ fn text(value: String) -> HeaderValue {
     HeaderValue::try_from(value).expect("plain ASCII")
 }
 
-pub(crate) fn busy() -> Response {
-    let r = error(
-        StatusCode::TOO_MANY_REQUESTS,
-        "too_many_downloads",
-        text!("too many files are being downloaded or played at once"),
-    );
-    ([(header::RETRY_AFTER, "10")], r).into_response()
-}
-
-/// An open file on its way out.
-struct Sending {
-    file: Source,
-    /// What is left to send.
-    part: Range<u64>,
-    first: Option<Bytes>,
-    access: Access,
-    slot: Slot,
-}
-
-impl Sending {
-    fn into_body(self) -> Body {
-        Body::from_stream(futures_util::stream::try_unfold(self, |mut s| async move {
-            let bytes = s.next().await?;
-            Ok::<_, io::Error>(bytes.map(|b| (b, s)))
-        }))
-    }
-
-    /// An error ends the connection short of its length, so nobody takes it for the whole.
-    async fn next(&mut self) -> io::Result<Option<Bytes>> {
-        if self.part.is_empty() {
-            return Ok(None);
-        }
-        if !self.access.holds().await {
-            return Err(io::Error::other(text!("access was taken away")));
-        }
-        let bytes = if let Some(first) = self.first.take() {
-            first
-        } else {
-            let len = (self.part.end - self.part.start).min(CHUNK);
-            let len = usize::try_from(len).expect("small");
-            self.file
-                .read(self.part.start, len)
-                .await
-                .inspect_err(|e| tracing::debug!(error = %e, "a file ended early"))
-                .map_err(io::Error::other)?
-        };
-        self.part.start += bytes.len() as u64;
-        self.slot.sent();
-        Ok(Some(bytes))
-    }
-}
-
 /// Why a file can't be had, as an answer.
 pub(crate) fn refusal(e: &ContentError) -> Response {
     const LATER: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
@@ -663,57 +447,6 @@ pub(crate) fn refusal(e: &ContentError) -> Response {
             .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
     }
     r
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Asked {
-    Whole,
-    Part(Range<u64>),
-    Beyond,
-}
-
-/// What a `Range` header asks for. One that makes no sense, or names several parts, gets the
-/// whole file, as the standard allows (RFC 9110, 14.2).
-fn asked(range: &str, length: u64) -> Asked {
-    let Some((unit, spec)) = range.split_once('=') else {
-        return Asked::Whole;
-    };
-    let Some((from, to)) = spec.trim().split_once('-') else {
-        return Asked::Whole;
-    };
-    if !unit.trim().eq_ignore_ascii_case("bytes") || spec.contains(',') {
-        return Asked::Whole;
-    }
-    let number = |s: &str| {
-        let digits = !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        // More than fits is past the end of any file.
-        digits.then(|| s.parse::<u64>().unwrap_or(u64::MAX))
-    };
-    let (from, to) = (from.trim(), to.trim());
-    let part = match (number(from), number(to)) {
-        (Some(a), Some(b)) if a <= b => a..b.saturating_add(1).min(length),
-        (Some(a), None) if to.is_empty() => a..length,
-        (None, Some(n)) if from.is_empty() => {
-            if n == 0 {
-                return Asked::Beyond;
-            }
-            length.saturating_sub(n)..length
-        }
-        _ => return Asked::Whole,
-    };
-    if part.start < length {
-        Asked::Part(part)
-    } else {
-        Asked::Beyond
-    }
-}
-
-/// Whether an `If-None-Match` names `tag`.
-fn names_tag(given: &str, tag: &str) -> bool {
-    given.split(',').any(|t| {
-        let t = t.trim();
-        t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag
-    })
 }
 
 /// A file's type by its ending, and only if it is something to play. Anything else is just
@@ -861,19 +594,6 @@ pub(crate) async fn archive(
     guarded(answer, &format!("{name}.zip"))
 }
 
-/// The answer to a range that starts past the end.
-fn beyond(length: u64) -> Response {
-    let mut r = error(
-        StatusCode::RANGE_NOT_SATISFIABLE,
-        "bad_range",
-        text!("the file is shorter than that"),
-    )
-    .into_response();
-    let length = format!("bytes */{length}");
-    r.headers_mut().insert(header::CONTENT_RANGE, text(length));
-    r
-}
-
 /// `0-99,105` as ranges.
 fn numbers(list: &str) -> Option<Vec<std::ops::RangeInclusive<usize>>> {
     list.split(',')
@@ -889,37 +609,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ranges() {
-        use Asked::{Beyond, Part, Whole};
-        for (range, expected) in [
-            ("bytes=0-", Part(0..1000)),
-            ("bytes=0-0", Part(0..1)),
-            ("bytes=10-19", Part(10..20)),
-            ("Bytes = 10 - 19", Part(10..20)),
-            ("bytes=990-2000", Part(990..1000)),
-            ("bytes=999-", Part(999..1000)),
-            ("bytes=-10", Part(990..1000)),
-            ("bytes=-5000", Part(0..1000)),
-            ("bytes=0-99999999999999999999999", Part(0..1000)),
-            ("bytes=1000-", Beyond),
-            ("bytes=99999999999999999999999-", Beyond),
-            ("bytes=-0", Beyond),
-            ("bytes=20-10", Whole),
-            ("bytes=0-1,5-6", Whole),
-            ("bytes=-", Whole),
-            ("bytes=+1-5", Whole),
-            ("bytes=a-b", Whole),
-            ("items=0-1", Whole),
-            ("nonsense", Whole),
-            ("", Whole),
-        ] {
-            assert_eq!(asked(range, 1000), expected, "{range}");
-        }
-        assert_eq!(asked("bytes=0-", 0), Beyond);
-        assert_eq!(asked("bytes=-1", 0), Beyond);
-    }
-
-    #[test]
     fn only_things_to_play_have_a_type() {
         for name in [
             "a.html", "a.svg", "a.xhtml", "a.js", "a.pdf", "mp4", "a.", "",
@@ -928,32 +617,6 @@ mod tests {
         }
         assert_eq!(content_type("Film.MP4"), "video/mp4");
         assert_eq!(content_type("a.html.mkv"), "video/x-matroska");
-    }
-
-    #[test]
-    fn tags() {
-        assert!(names_tag("\"a\", W/\"b\"", "\"b\""));
-        assert!(names_tag("*", "\"b\""));
-        assert!(!names_tag("\"a\"", "\"b\""));
-    }
-
-    #[test]
-    fn slots_run_out_and_come_back() {
-        let in_use = InUse::default();
-        let slots = Slots::for_people(&in_use);
-        let mut one: Vec<_> = (0..MOST_EACH).map(|_| slots.take("a").unwrap()).collect();
-        assert!(slots.take("a").is_none());
-        assert_eq!(slots.holders(), 1);
-        let others: Vec<_> = (0..MOST - MOST_EACH)
-            .map(|i| slots.take(&format!("b{}", i / MOST_EACH)).unwrap())
-            .collect();
-        assert!(slots.take("c").is_none());
-        one.pop();
-        assert!(slots.take("c").is_some());
-        assert!(in_use.is_open());
-        drop((one, others));
-        assert_eq!(slots.holders(), 0);
-        assert!(!in_use.is_open());
     }
 
     #[test]

@@ -623,7 +623,7 @@ msgstr "لا يمكن قراءة أرشيف ZIP مقسَّم إلى .z01 و.z02 
 msgid "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
 msgstr "لا يمكن فك ضغط أرشيف ZIP مقسَّم إلى .z01 و.z02 وما بعدهما"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 #: crates/apitorrent-server/src/zip_stream.rs
 msgid "access was taken away"
 msgstr "سُحبت صلاحية الوصول"
@@ -1157,11 +1157,11 @@ msgstr "تتعذّر الكتابة بجوار الملف التنفيذي في 
 msgid "can't write {path}"
 msgstr "تتعذّر الكتابة إلى {path}"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}"
 msgstr "يتعذّر استقبال الاتصالات على {address}"
 
-#: crates/apitorrent-server/src/lib.rs
+#: crates/apitorrent-http/src/door.rs
 msgid "cannot listen on {address}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port"
 msgstr "يتعذّر استقبال الاتصالات على {address}: حجز Windows المنفذ (غالبًا من أجل Hyper-V أو WSL). اعرض النطاقات المحجوزة بالأمر `netsh int ipv4 show excludedportrange protocol=tcp` واختر منفذًا آخر"
 
@@ -2083,6 +2083,7 @@ msgstr "اسم المضيف طويل جدًا"
 msgid "How many hours the link works, up to 720."
 msgstr "عدد الساعات التي يعمل خلالها الرابط، بحد أقصى 720."
 
+#: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
 msgid "I/O error"
 msgstr "خطأ إدخال/إخراج"
@@ -2366,7 +2367,7 @@ msgstr "مضغوط بطريقة لا يمكن قراءتها ({method})"
 msgid "it is in {folder} now, outside space {space}'s storage roots"
 msgstr "موجود الآن في {folder}، خارج مجلدات التخزين الجذر للمساحة {space}"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "it is larger than all copies may be together"
 msgstr "حجمه أكبر من الحد المسموح لكل النسخ معًا"
 
@@ -3359,7 +3360,8 @@ msgstr "لا توجد نقطة نهاية كهذه"
 msgid "no such file"
 msgstr "لا يوجد ملف كهذا"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "no such folder or file in the shared media"
 msgstr "لا يوجد مجلد أو ملف كهذا في الوسائط المشتركة"
 
@@ -3664,7 +3666,7 @@ msgstr "لا شيء يستجيب على {address} هناك"
 msgid "nothing answers at {address}. If it isn't running, its session folder has an old rtorrent.lock: remove that"
 msgstr "لا شيء يستجيب على {address}. إذا لم يكن يعمل، ففي مجلد جلسته ملف rtorrent.lock قديم: أزل ذلك الملف"
 
-#: crates/apitorrent-core/src/media/cache/fetch.rs
+#: crates/apitorrent-media/src/cache/fetch.rs
 #: crates/apitorrent-transfer/src/ways.rs
 msgid "nothing came for a while"
 msgstr "لم يصل شيء لفترة"
@@ -4967,7 +4969,7 @@ msgstr "لم تتم الموافقة على الجهاز بعد"
 msgid "the DH parameters aren't PEM (-----BEGIN DH PARAMETERS-----)"
 msgstr "معاملات DH ليست بصيغة PEM (-----BEGIN DH PARAMETERS-----)"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the disk doesn't have enough free space"
 msgstr "لا توجد مساحة حرة كافية على القرص"
 
@@ -5102,7 +5104,7 @@ msgstr "الملف فارغ"
 msgid "the file is over {max_bytes} bytes"
 msgstr "حجم الملف أكبر من {max_bytes} بايت"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "the file is shorter than that"
 msgstr "الملف أقصر من ذلك"
 
@@ -5179,7 +5181,7 @@ msgstr "الملفات مختلفة"
 msgid "the files of {name} are arriving from another machine. Look again once it has moved"
 msgstr "ملفات {name} في طريقها من جهاز آخر. أعد البحث بعد انتهاء النقل"
 
-#: crates/apitorrent-core/src/media/cache.rs
+#: crates/apitorrent-media/src/cache.rs
 msgid "the films being played take all of the space for copies"
 msgstr "تشغل الأفلام قيد التشغيل كل المساحة المخصصة للنسخ"
 
@@ -5357,15 +5359,15 @@ msgstr "لم يُتحقق من ربط {remote}: {problem}"
 msgid "the MCP server is off: a server admin can turn it on in the settings"
 msgstr "خادم MCP متوقف: يمكن لمسؤول الخادم تشغيله من الإعدادات"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs can use at most {most} networks"
 msgstr "الحد الأقصى لعدد الشبكات التي يمكن أن يستخدمها خادم الوسائط لأجهزة التلفاز هو {most}"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a network interface"
 msgstr "يحتاج خادم الوسائط لأجهزة التلفاز إلى واجهة شبكة"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the media server for TVs needs a port"
 msgstr "يحتاج خادم الوسائط لأجهزة التلفاز إلى منفذ"
 
@@ -5406,7 +5408,7 @@ msgstr "الاسم طويل جدًا: {name} بايت، والحد هو {most}"
 msgid "the name of {file} has characters a torrent can't store: rename it first"
 msgstr "يحتوي اسم {file} على أحرف لا يمكن للتورنت تخزينها: أعد تسميته أولًا"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the name TVs see can have at most {most} characters, all of them printable"
 msgstr "يجب ألا يتجاوز عدد أحرف الاسم الظاهر لأجهزة التلفاز {most}، وأن تكون كلها قابلة للطباعة"
 
@@ -5748,7 +5750,7 @@ msgstr "أُغلقت نافذة الحفظ على نحو غير متوقع"
 msgid "the save path `{path}` must be absolute, or relative to the download directory with no `..`"
 msgstr "يجب أن يكون مسار الحفظ `{path}` مطلقًا، أو نسبيًا إلى مجلد التنزيل دون `..`"
 
-#: crates/apitorrent-core/src/media/mod.rs
+#: crates/apitorrent-media/src/lib.rs
 msgid "the search isn't one a player would send"
 msgstr "ليس هذا بحثًا يرسله مشغّل وسائط"
 
@@ -5769,7 +5771,7 @@ msgstr "ردّ الخادم"
 msgid "the server answered HTTP {status}"
 msgstr "أجاب الخادم بحالة HTTP {status}"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server answered with status {status}"
 msgstr "أجاب الخادم بالحالة {status}"
 
@@ -5783,7 +5785,7 @@ msgstr "أجاب الخادم بالحالة {status}"
 msgid "the server answered {status}, and not as apitorrent does: check the address"
 msgstr "أجاب الخادم بالحالة {status}، وليس كما يجيب apitorrent: تحقق من العنوان"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server can't be asked: {why}"
 msgstr "يتعذّر سؤال الخادم: {why}"
 
@@ -5804,7 +5806,7 @@ msgstr "لم يستجب الخادم"
 msgid "the server didn't answer in time"
 msgstr "لم يستجب الخادم في الوقت المحدد"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server didn't present a certificate"
 msgstr "لم يقدّم الخادم شهادة"
 
@@ -5812,15 +5814,16 @@ msgstr "لم يقدّم الخادم شهادة"
 msgid "the server didn't present a certificate (is the URL https://?)"
 msgstr "لم يقدّم الخادم شهادة (هل يبدأ عنوان URL بـ https://؟)"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token (any more)"
 msgstr "لا يقبل الخادم الرمز المميز (أو لم يعد يقبله)"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't accept the token: it has to be one for playing media"
 msgstr "لا يقبل الخادم الرمز المميز: يجب أن يكون رمزًا لتشغيل الوسائط"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/cache.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't answer"
 msgstr "الخادم لا يستجيب"
 
@@ -5828,7 +5831,7 @@ msgstr "الخادم لا يستجيب"
 msgid "the server doesn't offer STARTTLS, and email is never sent unencrypted"
 msgstr "لا يوفّر الخادم STARTTLS، ولا يُرسل البريد أبدًا دون تشفير"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server doesn't share media: it may need an update"
 msgstr "لا يشارك الخادم الوسائط: قد يحتاج إلى تحديث"
 
@@ -5902,7 +5905,7 @@ msgstr "يتعذّر العثور على عنوان الخادم"
 msgid "The server's address, such as `https://torrents.example.com`, or the name of a server you signed in to before."
 msgstr "عنوان الخادم، مثل `https://torrents.example.com`، أو اسم خادم سبق أن سجّلت الدخول إليه."
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer can't be read"
 msgstr "تتعذّر قراءة إجابة الخادم"
 
@@ -5910,7 +5913,7 @@ msgstr "تتعذّر قراءة إجابة الخادم"
 msgid "the server's answer is larger than {bytes} bytes"
 msgstr "إجابة الخادم أكبر من {bytes} بايت"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's answer is too long"
 msgstr "إجابة الخادم طويلة جدًا"
 
@@ -5938,7 +5941,7 @@ msgstr "مفتاح الخادم ({key}) ليس المفتاح المثبَّت"
 msgid "the server's key ({key}) is not the pinned key, and its certificate is not trusted either"
 msgstr "مفتاح الخادم ({key}) ليس المفتاح المثبَّت، وشهادته غير موثوقة أيضًا"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server's key isn't the one the pairing code names"
 msgstr "مفتاح الخادم ليس المفتاح الذي يحدده رمز الإقران"
 
@@ -6708,7 +6711,7 @@ msgstr "محاولات كثيرة جدًا؛ حاول مجددًا بعد {secon
 msgid "too many CNAMEs from {name}"
 msgstr "سجلات CNAME كثيرة جدًا بدءًا من {name}"
 
-#: crates/apitorrent-server/src/content_routes.rs
+#: crates/apitorrent-http/src/send.rs
 msgid "too many files are being downloaded or played at once"
 msgstr "عدد الملفات الجاري تنزيلها أو تشغيلها في الوقت نفسه كبير جدًا"
 
@@ -6826,7 +6829,7 @@ msgstr "محاولة إظهارها في المقدمة مجددًا"
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr "تفعيل حدود السرعة البديلة وإيقافها للخادم بأكمله"
 
-#: crates/apitorrent-server/src/tv/mod.rs
+#: crates/apitorrent-tv/src/lib.rs
 msgid "TVs can't find it, because port {port} can't be used"
 msgstr "لا يمكن لأجهزة التلفاز العثور عليه، لأن المنفذ {port} لا يمكن استخدامه"
 
@@ -6842,7 +6845,7 @@ msgstr "توجد مجموعتان باسم «{name}»"
 msgid "two of the torrents have a file named {path}: leave one of them out"
 msgstr "في اثنين من التورنتات ملف باسم {path}: استبعد أحدهما"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "UDP isn't available on the server"
 msgstr "UDP غير متاح على الخادم"
 
@@ -7356,7 +7359,7 @@ msgstr "{dir} ليس مجلد {kind}: أدخل المجلد الذي يحتوي 
 msgid "{dir} isn't a {kind} folder: give the one with {file} in it"
 msgstr "{dir} ليس مجلد {kind}: أدخل المجلد الذي يحتوي على {file}"
 
-#: crates/apitorrent-core/src/storage.rs
+#: crates/apitorrent-disk/src/lib.rs
 msgid "{dir}: no part of the path exists"
 msgstr "{dir}: لا يوجد أي جزء من المسار"
 

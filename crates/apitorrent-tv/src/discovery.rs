@@ -13,7 +13,7 @@ use tokio::sync::{Semaphore, oneshot};
 
 use apitorrent_dlna::ssdp::{GROUP, MAX_AGE, MAX_DATAGRAM, PORT, Search, Server};
 
-use super::Place;
+use crate::Place;
 
 /// The group is told twice, this far apart: datagrams get lost.
 const AGAIN_AFTER: Duration = Duration::from_millis(200);

@@ -10,8 +10,8 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::authn::is_websocket;
-use crate::listen::Local;
 use crate::routes::error;
+use apitorrent_http::Local;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Guard {
