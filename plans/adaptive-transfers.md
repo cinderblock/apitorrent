@@ -51,7 +51,7 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
 - [x] In a release, for the always-on server at home: 0.6.3, 2026-12-26
 - [x] UDP route (QUIC, a sender that doesn't slow down for each lost packet), TCP when UDP doesn't get through: built and tested on loopback, 2026-12-27
 - [x] UDP on the real line: the port open on the seedbox (since 2026-12-28 2:09 AM PST; it answers from home, from the relay, and from the build host, over IPv4 and IPv6) and at the relay (forwarded since 2026-12-28 9:58 AM PST, IPv4 only; a QUIC packet from home gets its answer through it), a release at home (0.6.5, since 2026-12-28 2:22 PM PST), and all four ways measured there while nothing else played: UDP straight from the seedbox is the fastest (see the findings)
-- [ ] The same in the evening, when the line loses packets
+- [ ] The same in the evening, when the line loses packets. Not measured yet: at 8:02 PM PST on 2026-12-28 somebody was watching, and at 12:30 AM the line was good again
 - [x] Relay near home, 2026-12-26: passes on the shared media and nothing else
 - [x] Choosing between addresses by measuring, 2026-12-27. Only measured in tests so far, not yet on a line that is really bad
 - [x] In a release: 0.6.4, 2026-12-27
@@ -82,6 +82,11 @@ One connection over 160 ms of distance and about 8% of segments sent again broug
   - The first film took UDP after 17 seconds. The second began with it, tried HTTPS with 12 connections after 30 seconds, and went back. The player got its first bytes after 0.5 to 0.6 s and never waited.
   - Each try of another way costs 10 to 20 seconds at a lower speed. With a film of 5 GB that is noticeable in the copy, not in what is played.
   - Before the relay's UDP there were about 3 seconds with next to no data. Probably its IPv6 address, which is tried first and doesn't pass UDP on. Not proven.
+- **After midnight, straight HTTPS was as fast as UDP** (0.6.5, 2026-12-29 12:30 AM PST, one film of 5.2 GB, a minute; the line was good, so this says nothing about a bad one). Averages at the network card:
+  - Straight, UDP: about 910 Mbit/s over 20 seconds. Straight, HTTPS with 12 connections: about 935 over 15 seconds, against 680 in the afternoon. The copy changed from UDP to HTTPS after 28 seconds.
+  - Then it tried the relay over HTTPS, which brought about 165 Mbit/s. For about 14 seconds the whole copy went at 150 to 570 Mbit/s instead of 900. The film was complete about 66 seconds after its copy began.
+  - The start was slower than in the afternoon: first bytes after 2.8 s instead of 0.5 to 0.6, and about 6 seconds until the line was in use. After that the player never waited longer than 0.2 s. Seen once, cause not known.
+  - The system dropped no UDP packet for lack of room.
 - **208 KiB is enough for the UDP socket at home.** At 950 Mbit/s the system dropped no packet for lack of room (`RcvbufErrors` stayed 0 in both runs), so `net.core.rmem_max` stays as it is.
 
 - Linux gives a UDP socket at most `net.core.rmem_max` (208 KiB by default, 2 ms at 800 Mbit/s).
