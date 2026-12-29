@@ -24,12 +24,25 @@ Reproduce: S1 over TCP in `bench/`, or start `apitorrentd` with no torrents and 
 its cgroup's `memory.stat` in the first two minutes; `git log aafc9163..ff404207 -- crates` has
 the candidates. Why it matters: small servers.
 
+0.6.5 (2026-12-29) is the same with four cores, 33.4 MiB. With one core it went up again, from 21.6
+to 27.2 MiB (with encryption required, from 20.3 to 27.3 MiB).
+
 ## A torrent of 1,000 files takes a second longer to get going
 
 Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeders). The time until
 1% of the data has arrived was 0.61 s at `36e080af` (2026-12-16) and is 1.60 s in every round at
 `ff404207` and at `aafc9163`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
-in `bench/`. Why it matters: qBittorrent, Deluge, and rTorrent now finish this test first.
+in `bench/`. Why it matters: rqbit and Deluge finish this test first. 0.6.5 still takes 1.60 s to get
+going, and 21.1 s in all.
+
+## Restarting takes longer in 0.6.5, and idling costs a little more CPU
+
+Found 2026-12-29 by the client benchmarks (S5), 0.6.5 (`3e2d8aa1`) against `ff404207`. Restart until
+every torrent is ready: 0.20 to 0.24 s with no torrents, 0.31 to 0.39 s with 1,000, and 0.97 to
+1.37 s with 10,000, in every one of seven rounds. Idle CPU, in percent of a core: 0.087 to 0.094,
+0.31 to 0.35, and 2.12 to 2.29. Reproduce: the S5 cells in `bench/`; `git log ff404207..3e2d8aa1 --
+crates` has the candidates. Why it matters: with 1,000 torrents, Transmission now restarts first, and
+every restart is time without seeding.
 
 ## Daemon: a Windows debug build overflows its stack at start
 

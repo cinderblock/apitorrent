@@ -63,10 +63,10 @@ export const SOURCES: Source[] = [
     what: 'S5 (10,000 torrents), other clients; S6, qBittorrent on libtorrent 1.2 (quiet server)',
     take: others,
   },
-  { dir: '2026-12-22-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
-  { dir: '2026-12-22-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
-  { dir: '2026-12-22-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },
-  { dir: '2026-12-22-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
+  { dir: '2026-12-29-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
+  { dir: '2026-12-29-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
+  { dir: '2026-12-29-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },
+  { dir: '2026-12-29-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
 ];
 
 /**
@@ -189,10 +189,13 @@ const tainted = (c: CellSummary) => c.taintedRounds.length > 0;
  */
 const rankedElsewhere = (c: Cell) => c.sameStack && (c.scenario === 'S1' || c.scenario === 'S7');
 
+/** S9's times jump by about a minute at random, so who is faster there is luck: shown, never ranked. */
+const unfairTimes = (c: Cell) => c.scenario === 'S9';
+
 /** apitorrent against one other client in the same cell, by the rule fixed before the runs. */
 export function verdict(us: CellSummary, them: CellSummary, m: Metric, linkMbit: Loaded['linkMbit']): Verdict {
   if (!m.class || rankedElsewhere(them.cell)) return 'not ranked';
-  if (m.transfer && (tainted(us) || tainted(them))) return 'not ranked';
+  if (m.transfer && (tainted(us) || tainted(them) || unfairTimes(us.cell))) return 'not ranked';
   // Transfer times compare as goodput, which the rule can hold against the link's rate.
   const key = m.transfer ? 'goodputMbit' : m.key;
   const a = us.metrics[key];

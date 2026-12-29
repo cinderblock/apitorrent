@@ -30,13 +30,23 @@ This plan does what is left: the CPU our own code spends. It changes how `crates
 4. [x] Wake less often in fast transfers. uTP: the driver rests about 1 ms between reads, with its socket not watched meanwhile (`halves.rs` in `apitorrent-netif`, `Pace` in `socket.rs`), and answers each connection after four datagrams at most. TCP: Linux wakes us only once about a millisecond's worth has come (`SO_RCVLOWAT`, `gather.rs`), and after 5 ms at the latest. TCP waits only after 50 ms of steady speed, or it slows a lossy link down. Both work (see Findings).
 5. [x] Before and after with S2, S1, S4 (seeding), and the lossy link (S7). The acknowledgement change is not part of these numbers.
 6. [x] Four-seeder speed: why a download takes so long to reach full speed. Measured 2026-12-27, 7:00–7:28 AM PST. The cause is the far senders' uTP window (see Findings), not how we ask for data, so there is nothing to fix in our requests.
-7. [ ] Rerun apitorrent's side of the published client comparison (29 cells, about 7 h), so that it includes the CPU and memory work. It measures the release 0.6.5 (`3e2d8aa1`). The other clients keep their published runs. Quiet slot on the build host: 2026-12-29, 12:30–8:00 AM PST (08:30–16:00Z).
+7. [x] Rerun apitorrent's side of the published client comparison (29 cells, about 7 h), so that it includes the CPU and memory work. It measures the release 0.6.5 (`3e2d8aa1`). The other clients keep their published runs. Quiet slot on the build host: 2026-12-29, 12:30–8:00 AM PST (08:30–16:00Z).
    - Don't start after 1:00 AM, with a reboot scheduled, or while the build host is busy. Last push to master before it: 11:15 PM PST on 2026-12-28.
    - The user said yes on 2026-12-28 to that night's CPU pinning and to mounting the benchmark disk. Both are undone when the run ends.
    - Two system timers fall in the slot, at about 4:35 and 6:12 AM. Leave them on, and repeat the cells that ran then if they look disturbed.
    - It runs from its own clone, so the benchmark work's clone (client-benchmarks.md) stays as it is. Afterwards: copy the results to `bench/results/2026-12-29-apitorrent-night{1,2,3,4}`, point `SOURCES` in `bench/src/report.ts` at them, refill `RESULTS.md`, and check its prose against the new numbers.
 
 ## Findings
+
+The comparison of 2026-12-29 (0.6.5, pinned, quiet host, 12:52–6:16 AM PST, 192 runs kept, no cell failed; medians against the published run of 2026-12-22). Two attempts were repeated because the seeder was near its own limit. Neither system timer disturbed a run: the rest of the host never averaged half a core.
+
+- CPU per GiB: S2 12.9 to 4.79 s (default) and 11.1 to 3.37 s (equalized); S1 over TCP 5.15 to 1.54 s, over uTP 9.44 to 2.68 s; S3 10.1 to 3.34 s; S4 with default settings 10.2 to 8.41 s. Least of all clients in every download test but two, where Transmission uses less (no link limit, and uTP over the lossy link).
+- Memory: S2 177 to 52.5 MiB, S3 114 to 39.1, S9 126 to 96.8, idle with 10,000 torrents 364 to 285, idle with none 14.5 to 9.66. Up by 6 to 7 MiB in the one-core downloads.
+- Time: S2 44.4 to 44.1 s, still behind rqbit (39.3) and rTorrent (41.1). S10 21.3 to 20.1 s, now level with the first.
+- Worse: restart with 10,000 torrents 0.97 to 1.37 s (ISSUES.md). S1 over uTP from Transmission 98.3 to 102 s; the likely cause is fewer acknowledgements (every 4th packet), not tested. S1 over uTP from qBittorrent varies more, 38.3 to 57.4 s.
+- S7 over uTP: the tie rule calls every client level there. Without its link condition, qBittorrent would be ahead of us with Transmission seeding (179 against 192 s).
+
+Earlier findings:
 
 - A profile of 2026-12-12 (an earlier build): 68% of the CPU time was in the kernel, one system call per packet.
 - From the code: each packet received costs a read, an allocation, and a hand-off to the driver's task. The driver acknowledges after each batch it finds waiting, which is often one packet.
