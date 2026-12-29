@@ -54,7 +54,8 @@ async fn run() -> ExitCode {
     }
 }
 
-/// Ctrl-C or SIGTERM.
+/// Ctrl-C or SIGTERM. On Windows also Ctrl-Break, and when the window is closed or the user signs out:
+/// Windows waits a few seconds then, in which what is kept is written down.
 async fn stopped() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -62,12 +63,26 @@ async fn stopped() {
     #[cfg(unix)]
     let terminate = async {
         use tokio::signal::unix::{SignalKind, signal};
-        if let Ok(mut s) = signal(SignalKind::terminate()) {
-            s.recv().await;
+        match signal(SignalKind::terminate()) {
+            Ok(mut s) => _ = s.recv().await,
+            Err(_) => std::future::pending().await,
         }
     };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
+    #[cfg(windows)]
+    let terminate = async {
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_logoff, ctrl_shutdown};
+        let (Ok(mut pause), Ok(mut close), Ok(mut sign_out), Ok(mut shut_down)) =
+            (ctrl_break(), ctrl_close(), ctrl_logoff(), ctrl_shutdown())
+        else {
+            return std::future::pending().await;
+        };
+        tokio::select! {
+            _ = pause.recv() => {},
+            _ = close.recv() => {},
+            _ = sign_out.recv() => {},
+            _ = shut_down.recv() => {},
+        }
+    };
     tokio::select! {
         () = ctrl_c => {},
         () = terminate => {},
