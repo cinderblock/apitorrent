@@ -128,6 +128,13 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
         run: cargo test --locked -p apitorrent-mount --test mount -- --ignored --nocapture
+      # The installer of the media server for TVs, as a service on this machine.
+      - name: install-dlnad.sh
+        if: runner.os == 'Linux'
+        run: |
+          shellcheck packaging/linux/install-dlnad.sh packaging/linux/test-install-dlnad.sh
+          cargo build --locked -p apitorrent-dlnad
+          sudo sh packaging/linux/test-install-dlnad.sh target/debug/apitorrent-dlnad
       # A release daemon with the UI and the first-party plugins compiled in.
       - run: cargo build --locked -p apitorrentd --features embedded-ui,first-party-plugins
       - run: cargo test --locked -p apitorrentd --features first-party-plugins --bin apitorrentd

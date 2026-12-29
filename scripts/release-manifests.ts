@@ -5,6 +5,8 @@
  *
  * - `apitorrentd-manifest.json`: the daemon's. For each target, the bare executable's URL,
  *   size and SHA-256. The workflow signs it; the daemon trusts nothing outside it.
+ * - `apitorrent-dlnad-manifest.json`: the same for the media server for TVs, which
+ *   packaging/linux/install-dlnad.sh reads.
  * - `latest.json`: the desktop app's, in the format `tauri-plugin-updater` reads. Each
  *   platform's entry carries the installer's own signature (`<file>.sig`).
  *
@@ -21,7 +23,8 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-export const DAEMON_MANIFEST = "apitorrentd-manifest.json";
+/** The programs that have a manifest of their bare executables. */
+export type Product = "apitorrentd" | "apitorrent-dlnad";
 
 export interface DaemonAsset {
   target: string;
@@ -31,7 +34,7 @@ export interface DaemonAsset {
 }
 
 export interface DaemonManifest {
-  product: "apitorrentd";
+  product: Product;
   version: string;
   pubDate: string;
   notesUrl: string;
@@ -62,8 +65,8 @@ export function downloadUrl(r: Release, name: string): string {
 }
 
 /** `apitorrentd-v1.2.3-x86_64-pc-windows-msvc.exe` → the target, for bare executables. */
-export function daemonTarget(name: string, tag: string): string | null {
-  const prefix = `apitorrentd-${tag}-`;
+export function daemonTarget(name: string, tag: string, product: Product = "apitorrentd"): string | null {
+  const prefix = `${product}-${tag}-`;
   if (!name.startsWith(prefix)) return null;
   const rest = name.slice(prefix.length);
   if (/\.(zip|tar\.gz|sig|json)$/.test(rest)) return null;
@@ -96,10 +99,10 @@ export interface FileInfo {
   bytes: Uint8Array;
 }
 
-export function daemonManifest(r: Release, files: FileInfo[]): DaemonManifest {
+export function daemonManifest(r: Release, files: FileInfo[], product: Product = "apitorrentd"): DaemonManifest {
   const assets = files
     .flatMap((f) => {
-      const target = daemonTarget(f.name, r.tag);
+      const target = daemonTarget(f.name, r.tag, product);
       if (!target) return [];
       return [
         {
@@ -113,11 +116,11 @@ export function daemonManifest(r: Release, files: FileInfo[]): DaemonManifest {
     .sort((a, b) => a.target.localeCompare(b.target));
   const targets = new Set<string>();
   for (const a of assets) {
-    if (targets.has(a.target)) throw new Error(`two daemon builds for ${a.target}`);
+    if (targets.has(a.target)) throw new Error(`two ${product} builds for ${a.target}`);
     targets.add(a.target);
   }
   return {
-    product: "apitorrentd",
+    product,
     version: r.version,
     pubDate: r.pubDate,
     notesUrl: `${r.repoUrl}/releases/tag/${encodeURIComponent(r.tag)}`,
@@ -184,17 +187,19 @@ async function main(): Promise<void> {
     if (!(await stat(path)).isFile()) continue;
     if (name.endsWith(".sig")) {
       signatures.set(name.slice(0, -4), await readFile(path, "utf8"));
-    } else if (daemonTarget(name, tag)) {
+    } else if (daemonTarget(name, tag) ?? daemonTarget(name, tag, "apitorrent-dlnad")) {
       files.push({ name, bytes: new Uint8Array(await readFile(path)) });
     }
   }
-  const daemon = daemonManifest(release, files);
-  if (daemon.assets.length === 0) throw new Error(`no apitorrentd-${tag}-<target> executables in ${dir}`);
-  // Pretty-printed, one field per line: packaging/linux/install.sh reads it with awk.
-  await writeFile(join(dir, DAEMON_MANIFEST), `${JSON.stringify(daemon, null, 2)}\n`);
+  for (const product of ["apitorrentd", "apitorrent-dlnad"] as const) {
+    const manifest = daemonManifest(release, files, product);
+    if (manifest.assets.length === 0) throw new Error(`no ${product}-${tag}-<target> executables in ${dir}`);
+    // Pretty-printed, one field per line: the installers in packaging/linux read it with awk.
+    await writeFile(join(dir, `${product}-manifest.json`), `${JSON.stringify(manifest, null, 2)}\n`);
+    console.log(`${product}: ${manifest.assets.map((a) => a.target).join(", ")}`);
+  }
   const latest = latestJson(release, names, signatures);
   await writeFile(join(dir, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
-  console.log(`daemon: ${daemon.assets.map((a) => a.target).join(", ")}`);
   console.log(`desktop: ${Object.keys(latest.platforms).join(", ") || "(no signed installers)"}`);
 }
 

@@ -420,8 +420,8 @@ jobs:
             find artifacts -type f
             exit 1
           fi
-          # The Linux installer, at releases/latest/download/install.sh.
-          cp packaging/linux/install.sh files/
+          # The Linux installers, at releases/latest/download/install.sh and install-dlnad.sh.
+          cp packaging/linux/install.sh packaging/linux/install-dlnad.sh files/
           ls -l files
       # A version's release notes are written by hand in release/notes/<tag>.md and
       # committed before the tag; the generated changelog link follows them. A tag without
@@ -459,6 +459,7 @@ jobs:
           bun scripts/release-manifests.ts --dir files --tag "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" "${urgent[@]}"
           sign files/apitorrentd-manifest.json
+          sign files/apitorrent-dlnad-manifest.json
           sign files/latest.json
       - name: No signing key
         if: env.HAS_SIGNING_KEY != 'true'

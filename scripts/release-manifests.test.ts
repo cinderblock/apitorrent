@@ -46,6 +46,14 @@ describe("release manifests", () => {
     ]);
   });
 
+  test("the media server for TVs has a manifest of its own", () => {
+    const files = ["apitorrentd-v1.2.3-x86_64-unknown-linux-gnu", "apitorrent-dlnad-v1.2.3-x86_64-unknown-linux-gnu", "apitorrent-dlnad-v1.2.3-x86_64-pc-windows-msvc.exe"];
+    const m = daemonManifest(release, files.map((name) => ({ name, bytes: new Uint8Array() })), "apitorrent-dlnad");
+    expect(m.product).toBe("apitorrent-dlnad");
+    expect(m.assets.map((a) => a.target)).toEqual(["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]);
+    expect(m.assets.every((a) => a.url.includes("/apitorrent-dlnad-v1.2.3-"))).toBe(true);
+  });
+
   test("only an urgent fix says so", () => {
     expect(daemonManifest(release, [])).not.toHaveProperty("urgent");
     expect(daemonManifest({ ...release, urgent: true }, []).urgent).toBe(true);

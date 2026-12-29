@@ -2225,7 +2225,10 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   The id of that server comes from its address, so ids and copies stay valid when the program is set up
   again. It keeps the UUID that TVs know it by, and the key that the pairing code named, in `state.json`
   in its data folder. It starts while the server can't be reached, and ends with an error when that
-  refuses the token.
+  refuses the token. `interfaces = ["auto"]` is the interface with a router and a private address, so
+  that one file works on any machine. The web UI writes that file (`web/src/settings/tvBox.ts`), and
+  `packaging/linux/install-dlnad.sh` installs both; `tests/from-the-web-ui.toml` keeps the two sides
+  the same.
 
 ### The read-only folder
 
