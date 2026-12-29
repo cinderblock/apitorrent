@@ -12,7 +12,7 @@ use std::sync::{Arc, PoisonError};
 use apitorrent_dlna::criteria::plain;
 use apitorrent_types::spaces::SpaceId;
 
-use super::copies::{alike, bytes, label, quality};
+use super::copies::{alike, bytes, label, others, quality};
 use super::names::{Name, parse, readable};
 use super::{Builder, File, Node, Place, What, media_name, natural_title};
 use crate::media::covers::titles::{Kind as Of, Part, Subject, Work};
@@ -478,10 +478,8 @@ impl Builder {
                     Is::Film(v) => self.film(v).map(|f| (f.size, f.ending.clone(), v.node)),
                     Is::Folder(..) | Is::Copies(_) => None,
                 };
-                match file {
-                    Some((size, ending, node)) if !seen.insert((size, ending)) => {
-                        self.leave_out(node, i.about);
-                    }
+                match file.map(|(size, ending, node)| (seen.insert((size, ending)), node)) {
+                    Some((false, node)) => self.leave_out(node, i.about),
                     _ => left.push(i),
                 }
             }
@@ -530,12 +528,13 @@ impl Builder {
         for (.., i) in &copies {
             *same.entry(i.title.clone()).or_default() += 1;
         }
-        let others: BTreeSet<String> = copies.iter().map(|(_, of, _)| of.clone()).collect();
-        let others = others.into_iter().filter(|of| *of != title);
-        let edition = others.collect::<Vec<_>>().join(", ");
+        let names: BTreeSet<String> = copies.iter().map(|(_, of, _)| of.clone()).collect();
+        let names = names.into_iter().filter(|of| *of != title);
+        let edition = names.collect::<Vec<_>>().join(", ");
         let copies = copies.into_iter().map(|(.., mut i)| {
-            if same[&i.title] > 1 && !i.version.is_empty() {
-                i.title = format!("{} [{}]", i.title, i.version);
+            let more = others(&i.version);
+            if same[&i.title] > 1 && !more.is_empty() {
+                i.title = format!("{} · {more}", i.title);
             }
             i
         });

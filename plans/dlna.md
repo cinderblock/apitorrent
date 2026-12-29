@@ -53,8 +53,14 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   so it needs no update for them; it does for the search from the top.
 - Sorted by names only: a film before its sequels, whatever their years are, and a season's extras
   after its episodes (2026-12-28). Covers are the one thing that is looked up on the internet, if turned on.
-- Whatever is no episode is in `Movies`. Two versions of one film get the rest of their names in
-  brackets. Shows with one name and different years are kept apart.
+- Whatever is no episode is in `Movies`. Shows with one name and different years are kept apart.
+- Each film and episode is there once. Several copies are a folder, the most lines first and then the
+  largest, called by what tells them apart: "The Final Cut · 4K · Blu-ray · 51 GB" (the user said yes,
+  2026-12-29). No copy is picked for the user: players differ in what they can play.
+- Copies under different names are put together by TMDB's number for them, if their years are at most
+  one apart. The same goes for shows. Extras stay on their own.
+- Episodes with one number but titles that have little in common stay apart: releases number some
+  shows differently. So do specials without the same title.
 - Left out there, and still in the share's folder: samples, and the short streams of a Blu-ray.
 - In a share's folder, torrents with one file and with several are sorted together, and names are
   shown with spaces for dots.
@@ -120,6 +126,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] Names that were taken for films (reported by the user, 2026-12-28): `s07extra01`, `Season 1-2-3`, `E1` at
   the end, `E01.`, and names with both dots and spaces. Checked by reading the names of 5,663 real files and folders with the
   old and the new code: 278 differ, and none for the worse in a sample of each kind
+- [ ] One entry for each film and episode, with its copies inside: built on the branch `media-copies`,
+  2026-12-29. Still to do: read the real library's names with it, `master`, and a look at the live one
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
@@ -128,6 +136,9 @@ Not tested: multicast on Windows and macOS with a real player.
 
 ## Open questions
 
+- A folder of its own for miniseries (asked by the user, 2026-12-29)? Recommended: no, names don't say
+  what is one, and it would be a second place to look. Instead, a show with one season could open
+  straight to its episodes.
 - Sorting for players that ask for it? Lists always go out from A to Z now, and players may sort them
   again. Recommended: wait and see whether Recently Added and Movies by Year are enough.
 - Correcting a wrong cover by hand? There is no way yet, except a `poster.jpg` next to the file.

@@ -2133,8 +2133,10 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     apart, `index::library` sorts). Each film in them is a second entry for the same file, with an id
     of its own. Names are guessed at, so whatever is no episode counts as a film, and the shares' own
     folders still have everything. A search from the top finds such a film once, under a title that
-    names its show. A file of the same title, version, size, and ending is listed once; other
-    versions have theirs in the title. `Movies by Year` and `Recently Added` are views: folders that
+    names its show. A file of the same title, version, size, and ending is listed once. Several
+    copies of a film or an episode are a folder (`index::copies`): films with the same title and
+    year, or that TMDB has under one number, and episodes with the same number and similar titles,
+    as releases number some shows differently. `Movies by Year` and `Recently Added` are views: folders that
     point at entries of `Movies` and `Shows`, so these keep their id, their cover, and their copy at
     home.
   - *Folders* (`media::folders`, `Settings.media.folders`) add what is on the disk and in no torrent.

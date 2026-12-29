@@ -89,6 +89,49 @@ pub(super) fn label(edition: &str, quality: &Quality, videos: usize, size: u64) 
     Some(all.join(" · "))
 }
 
+/// The words of a version that [`label`] doesn't show, for two copies it calls the same:
+/// `AMZN DDP5.1 H.264-GRP`.
+pub(super) fn others(version: &str) -> String {
+    const SHOWN: [&str; 26] = [
+        "3d",
+        "4k",
+        "bd",
+        "bdrip",
+        "blu-ray",
+        "bluray",
+        "brrip",
+        "dovi",
+        "dv",
+        "dvd",
+        "dvdrip",
+        "hdr",
+        "hdr10",
+        "hdr10+",
+        "hdr10p",
+        "hdr10plus",
+        "hdtv",
+        "pdtv",
+        "remux",
+        "sdtv",
+        "uhd",
+        "web",
+        "web-dl",
+        "web-rip",
+        "webdl",
+        "webrip",
+    ];
+    let shown = |w: &&str| {
+        let w = w
+            .trim_matches(['(', ')', '[', ']', ','])
+            .to_ascii_lowercase();
+        let lines = w.strip_suffix(['p', 'i']);
+        let lines = lines.is_some_and(|n| n.len() > 2 && n.bytes().all(|b| b.is_ascii_digit()));
+        lines || SHOWN.contains(&&*w)
+    };
+    let left: Vec<&str> = version.split(' ').filter(|w| !shown(w)).collect();
+    left.join(" ")
+}
+
 /// `51 GB`, `4.7 GB`, or `700 MB`.
 pub(super) fn bytes(n: u64) -> String {
     let (mut unit, mut name) = (1, "B");
@@ -164,6 +207,20 @@ mod tests {
         let disc = label("", &quality("1080p BluRay"), 2, 90_000_000_000);
         let is = "1080p · Blu-ray · 2\u{a0}videos · 90\u{a0}GB";
         assert_eq!(disc.as_deref(), Some(is));
+    }
+
+    #[test]
+    fn what_a_label_leaves_out() {
+        for (version, is) in [
+            (
+                "1080p AMZN WEB-DL DDP5.1 H.264-GRP",
+                "AMZN DDP5.1 H.264-GRP",
+            ),
+            ("(2160p UHD Blu-ray DV) x265", "x265"),
+            ("1080p WEB-DL", ""),
+        ] {
+            assert_eq!(others(version), is);
+        }
     }
 
     #[test]

@@ -1412,10 +1412,14 @@ At the top are four folders, organized from file and torrent names only:
 - **Recently Added** has the 50 newest films and episodes. When several episodes of a season arrive
   within a day, it shows the season once.
 
-If you have the same file twice (same title, release, size, and file type), these four folders list it
-once. Different releases and qualities of a film are all listed, so you can choose. Below the four
-folders, each space or label you share is a folder with everything, torrent by torrent, including
-duplicates, music, and pictures. Any folders you share on the server appear there too.
+Each film and episode appears once. With one copy, it plays right away; with several, such as an
+extended cut or another resolution, opening the entry lists them, highest resolution first (for example,
+"4K · Dolby Vision · Blu-ray · 51 GB"). The same file in more than one place is listed once. With TMDB
+covers on (see below), copies that match the same entry are grouped together even under different names,
+such as a film's original and English titles.
+
+Below those four folders, each shared space or label lists everything torrent by torrent, including
+duplicates, music, and pictures. Any folders you share from the server appear alongside them.
 If your player has search, it looks through this server and any other apitorrent servers shown here,
 ignoring dots, dashes, and accents.
 

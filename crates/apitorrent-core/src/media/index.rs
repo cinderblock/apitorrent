@@ -1205,8 +1205,8 @@ mod tests {
                 "Extended Cut · 4K · Dolby Vision · Blu-ray · 8 GB",
                 "4K · WEB · 3 GB",
                 "1080p · Blu-ray · 9 GB",
-                "1080p · WEB · 4 GB [1080p WEB-DL H.265-F]",
-                "1080p · WEB · 4 GB [1080p WEB-DL H.264-A]",
+                "1080p · WEB · 4 GB · H.265-F",
+                "1080p · WEB · 4 GB · H.264-A",
                 "DVD · 2 videos · 2 GB",
             ]
         );
