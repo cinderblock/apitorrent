@@ -44,7 +44,8 @@ Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create
 - [x] README, architecture, features, release build; Gemini reviewed the public text (2026-12-28)
 - [x] The dialog, the installer, and `auto`; Gemini's review and the translations of the new texts (2026-12-29)
 - [x] Compile and test the Rust code of `auto` and of the app's save command: it built the first time, and all tests pass on the build host
-- [ ] CI on all systems, where Linux also installs it with `install-dlnad.sh` for real
+- [x] On `master` as `f231f89c` (2026-12-29). CI passes on all systems, and Linux installs it with `install-dlnad.sh` for real. Only the fuzz job fails, as it did before: that day's nightly Rust doesn't compile `asn1-rs` (rust-lang/rust#168350)
+- Not tried yet: the installer's download, because no release has the program. The first release after `f231f89c` is the first it can download, and the user decides when
 
 ## Things not to do
 
