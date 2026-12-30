@@ -13,6 +13,7 @@ The user, 2026-12-30: "Yes, publish.", to apitorrent 0.6.7 with everything on `m
 
 - [x] Version 0.6.7 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.7.md`, with Gemini's review in them
-- [ ] CI on the version commit
-- [ ] The draft, and `smoke.yml` on it
-- [ ] Published, with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml`
+- [x] CI on the version commit ([run 52802613236](https://github.com/cinderblock/apitorrent/actions/runs/52802613236))
+- [x] The draft, and `smoke.yml` on it ([run 52809399068](https://github.com/cinderblock/apitorrent/actions/runs/52809399068))
+- [x] Published 2026-12-30 12:18 PM PST (20:18Z), with `packages.yml`, Homebrew, and `smoke.yml` ([run 52832531056](https://github.com/cinderblock/apitorrent/actions/runs/52832531056))
+- [ ] The image's `latest` tag. It still points to 0.6.6 on purpose: a server that follows it updates by itself, and needs a backup of its data folder first, because of `auth.db`. `0.6` and `0.6.7` are moved. How it was held: published with `--latest=false`, and marked as the latest release once `image-tags.yml` was done. To move it, after the user's yes to that server's backup and update: `gh run rerun 52832061162`, which asks again which release is the latest
