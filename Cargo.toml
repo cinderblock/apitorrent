@@ -94,7 +94,7 @@ fuser = "0.23"
 fs4 = "1"
 # The process's resident memory, on systems apitorrent-memory has no backend of its own for.
 memory-stats = "1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
 data-encoding = "2"
 proptest = "1"
 rand = "0.10"
