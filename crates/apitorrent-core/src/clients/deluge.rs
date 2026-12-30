@@ -262,6 +262,7 @@ mod tests {
     use apitorrent_import::system::Places;
 
     use super::*;
+    use crate::clients::closed_port;
 
     #[tokio::test]
     async fn a_missing_config_dir_is_not_running() {
@@ -274,14 +275,10 @@ mod tests {
         assert_eq!(pause(&Host::here(), &gone, &[]).await, Ok(TakeOver::Paused));
     }
 
-    /// A config dir whose daemon port nothing listens on.
-    fn closed_port_dir() -> tempfile::TempDir {
+    /// A config dir whose daemon port nothing listens on while the returned socket is kept.
+    fn closed_port_dir() -> (tempfile::TempDir, tokio::net::TcpSocket) {
         let dir = tempfile::tempdir().unwrap();
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let (held, port) = closed_port();
         std::fs::write(
             dir.path().join("core.conf"),
             format!("{{\"file\": 1, \"format\": 1}}{{\"daemon_port\": {port}}}"),
@@ -297,7 +294,7 @@ mod tests {
             dir.path().join("ssl/daemon.cert"),
         )
         .unwrap();
-        dir
+        (dir, held)
     }
 
     /// A machine with no `/proc`, or one whose `/proc` lists these `deluged` command lines.
@@ -317,7 +314,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_closed_port_is_not_running() {
-        let dir = closed_port_dir();
+        let (dir, _port) = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
         assert_eq!(
             pause(&host(machine.path(), &[]), dir.path(), &["aa".repeat(20)]).await,
@@ -330,13 +327,9 @@ mod tests {
     /// apitorrent must not start its copy.
     #[tokio::test]
     async fn a_running_daemon_that_does_not_answer_is_an_error() {
-        let dir = closed_port_dir();
+        let (dir, _port) = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
-        let other = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let (_held, other) = closed_port();
         let daemon = vec![
             "/usr/bin/deluged".to_owned(),
             "-c".to_owned(),
@@ -359,7 +352,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn one_that_may_run_on_another_machine_is_an_error() {
-        let dir = closed_port_dir();
+        let (dir, _port) = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
         let folder = apitorrent_import::testing::Folder::new(Path::new("/"));
         let there = Host::other(std::sync::Arc::new(folder), machine.path()).await;
@@ -383,7 +376,7 @@ mod tests {
             Ok(Rechecked::released(ids.to_vec()))
         );
         // Not running, but it may start again: keep asking.
-        let dir = closed_port_dir();
+        let (dir, _port) = closed_port_dir();
         assert_eq!(
             recheck(&none, dir.path(), &ids).await,
             Ok(Rechecked::default())
@@ -396,7 +389,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_recheck_refuses_while_a_running_daemon_does_not_answer() {
-        let dir = closed_port_dir();
+        let (dir, _port) = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
         let daemon = vec![
             "/usr/bin/deluged".to_owned(),

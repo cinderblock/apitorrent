@@ -286,9 +286,7 @@ async fn one_that_is_not_running_is_taken_over() {
 /// Its lock is left when it crashes.
 #[tokio::test]
 async fn an_old_lock_is_named_when_nothing_answers() {
-    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
+    let (_held, port) = crate::clients::closed_port();
     let m = machine(&format!("scgi_port = 127.0.0.1:{port}"), false);
     save(&m, A);
     std::fs::write(m.dir.join("rtorrent.lock"), "some-container:+7\n").unwrap();

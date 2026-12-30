@@ -349,3 +349,13 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked,
         ClientKind::Vuze => remote::recheck::<biglybt::Vuze>(host, dir, ids).await,
     }
 }
+
+/// A port on loopback that refuses connections. Keep the socket for as long as that matters: it
+/// holds the port without listening, so no test running beside this one is given it.
+#[cfg(test)]
+fn closed_port() -> (tokio::net::TcpSocket, u16) {
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let port = held.local_addr().unwrap().port();
+    (held, port)
+}

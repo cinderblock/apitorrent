@@ -358,9 +358,7 @@ async fn where_it_cannot_be_asked_its_files_there_answer() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn one_that_may_run_there_is_not_taken_over() {
-    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
+    let (_held, port) = crate::clients::closed_port();
     let m = machine(&format!("[WebUI]\nEnabled=true\nPort={port}\n"), false);
     save(&m, A, false);
     assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::NotRunning));
