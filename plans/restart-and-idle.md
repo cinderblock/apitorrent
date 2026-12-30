@@ -35,7 +35,8 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 8. [x] Idle: saving asks and writes only what changed, and doesn't go to another thread and back for each torrent.
 9. [x] Idle: seeding time is counted every 5 s unless a seed limit is in effect, and saved every 5 minutes, on stop, and before a backup. Looking for finished torrents no longer builds a set of all torrents every second.
 10. [x] Checks and push (`3a7f521e`).
-11. [ ] Measure S5 again with the harness, then update the published comparison. Pinning cores needs a new yes from the user.
+11. [x] `it_runs_for_new_and_finished_torrents` failed on macOS in two of the three CI runs since `3a7f521e`: `ran 3 of 4 times`. See "The missing finish" below. Fixed in `08a2bd4c` (not by this thread), where every CI job passed. The second gap is closed after that, with a test that hears the changes late.
+12. [ ] Measure S5 again with the harness, with 0.6.7, then update the published comparison. The user said yes on 2026-12-30 to pinning cores and mounting the benchmark disk for this one run. It is to start by itself on 2026-12-31 between 12:30 and 4:00 AM PST, once the host is quiet, and takes about 1.5 hours. The published text has to say that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
 
 ## Findings
 
@@ -57,3 +58,9 @@ Later on 2026-12-29:
 - **Idle:** the plugin watchdog woke 50 times a second, in old versions too. A full save sent every torrent to other threads and back twice. With 10,000 torrents, most of the rest was counting seeding time and building a set of all torrents, both every second.
 - **Found on the way:** a plugin whose code ran too long after an `await` was stopped, but its run never ended, so callers waited and it wasn't shown as failed. It now ends with the watchdog's reason, and a test covers it.
 - **Idle CPU over 60 s with a tracker that answers, percent of a core, `ff404207` / 0.6.5 / now:** no torrents 0.058 / 0.061 / 0.018; 1,000: 0.130 / 0.159 / 0.063; 10,000: 0.75 / 0.77 / 0.37 in one run and 1.06 / 1.26 / 0.51 in another. The process now wakes 6 to 13 times a second, instead of 56 with no torrents. (Without a tracker, failing announces are most of the cost, in every version.)
+
+2026-12-30:
+
+- **The missing finish:** a torrent whose data is already there could be dated as finished before its first summary was published, so nobody was told it had finished. And the task that turns changes into events began watching a new torrent when it got the change, which could be after the torrent finished. Both gaps are older than the faster restarts, which probably made them more likely. Now a torrent is dated only once it has been published, and a change says when it was made. The macOS test passed 30 of 30 times on two cores.
+- **Don't run all of `apitorrent-server`'s tests at once on the build host:** they are 56 programs, 71 GB together. Its disk was down to 12 GB. Run its unit tests, and leave the rest to CI or do a few at a time.
+- The fuzz job passed in the CI runs for `34cada1d`, so no rerun is needed.

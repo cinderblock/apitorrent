@@ -345,6 +345,7 @@ mod tests {
     fn changes_in_other_spaces_leave_no_gap_in_revisions() {
         let in_space = |space, revision| apitorrent_core::Patch {
             revision,
+            at: 0,
             upserted: summaries(1)
                 .into_iter()
                 .map(|t| apitorrent_types::TorrentSummary { space, ..t })
