@@ -7,6 +7,7 @@
 
 use apitorrent_text::text;
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -14,25 +15,29 @@ use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use apitorrent_core::media::{MOST_ENTRIES, MediaError, ROOT, View};
+use apitorrent_auth::{Auth, Credential, Transfer};
+use apitorrent_core::content::ContentError;
+use apitorrent_core::media::{MOST_ENTRIES, MediaError, OpenMedia, ROOT, View};
 use apitorrent_dlna::media_type;
 use apitorrent_types::auth::TokenPurpose;
 use apitorrent_types::media::{
-    AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaServer,
-    MediaStatus, MediaUdpOffer,
+    AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaRemote,
+    MediaServer, MediaStatus, MediaUdpOffer,
 };
 
+use crate::auth_routes::blocking;
 use crate::authn::RequestCtx;
-use crate::content_routes::{Access, Source, guarded, refusal};
+use crate::content_routes::{Access, guarded, refusal};
 use crate::openapi::Binary;
 use crate::routes::{Failure, error};
 use crate::space::{Here, server_admin};
 use crate::{AppState, AuthMode};
-use apitorrent_http::Outgoing;
+use apitorrent_http::{Contents, Outgoing};
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::default()
         .routes(routes!(status))
+        .routes(routes!(remotes))
         .routes(routes!(add_server))
         .routes(routes!(change_server, remove_server))
         .routes(routes!(shared))
@@ -62,6 +67,36 @@ pub(crate) async fn status(
     match s.core.media_status().await {
         Ok(status) => Json(status).into_response(),
         Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// The computers and servers that this server's shared media goes to.
+///
+/// One for each API token for playing media that works, also those of other users: how much goes
+/// to it now, and how much went to it before. Revoking its token (`revokeToken`) ends its access,
+/// and what is being sent to it. Server admins only.
+#[utoipa::path(
+    get,
+    path = "/media/remotes",
+    operation_id = "listMediaRemotes",
+    tag = "Shared media",
+    responses((status = 200, body = Vec<MediaRemote>))
+)]
+pub(crate) async fn remotes(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    let asks = match server_admin(&ctx) {
+        Ok(p) => p.clone(),
+        Err(e) => return e.into_response(),
+    };
+    let AuthMode::Enabled(auth) = &s.auth else {
+        return Json(Vec::<MediaRemote>::new()).into_response();
+    };
+    let auth = auth.clone();
+    match blocking(move || auth.media_remotes(&asks)).await {
+        Ok(all) => Json(all).into_response(),
+        Err(e) => e.into_response(),
     }
 }
 
@@ -147,6 +182,9 @@ fn for_media(s: &AppState, ctx: &RequestCtx) -> Result<(), Response> {
         .principal
         .as_ref()
         .map(apitorrent_auth::Principal::purpose);
+    if let Some((auth, token)) = media_token(s, ctx) {
+        auth.asked(token, ctx.meta.ip);
+    }
     if purpose == Some(TokenPurpose::Media) || matches!(s.auth, AuthMode::DisabledOnLoopback) {
         return Ok(());
     }
@@ -156,6 +194,47 @@ fn for_media(s: &AppState, ctx: &RequestCtx) -> Result<(), Response> {
         text!("this needs an API token for playing media"),
     )
     .into_response())
+}
+
+/// The API token for playing media that a request came with.
+fn media_token<'a>(s: &'a AppState, ctx: &'a RequestCtx) -> Option<(&'a Auth, &'a str)> {
+    let AuthMode::Enabled(auth) = &s.auth else {
+        return None;
+    };
+    match &ctx.principal.as_ref()?.credential {
+        Credential::Token {
+            id,
+            purpose: TokenPurpose::Media,
+            ..
+        } => Some((auth, id)),
+        _ => None,
+    }
+}
+
+/// A shared file on its way to another computer, which is counted.
+struct Counted {
+    file: OpenMedia,
+    to: Option<Transfer>,
+}
+
+impl Contents for Counted {
+    type Error = ContentError;
+
+    fn length(&self) -> u64 {
+        self.file.length()
+    }
+
+    async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, ContentError> {
+        let bytes = self.file.read(from, len).await?;
+        if let Some(to) = &self.to {
+            to.sent(bytes.len() as u64);
+        }
+        Ok(bytes)
+    }
+
+    fn refusal(e: &ContentError) -> Response {
+        refusal(e)
+    }
 }
 
 fn failed(e: &MediaError) -> Response {
@@ -331,7 +410,10 @@ pub(crate) async fn shared_content(
     };
     let user = ctx.principal.as_ref().map_or("", |p| &p.user.id);
     let answer = Outgoing {
-        file: Source::Media(file),
+        file: Counted {
+            file,
+            to: media_token(&s, &ctx).map(|(auth, token)| auth.transfer(token, ctx.meta.ip)),
+        },
         tag: format!("\"{id}\""),
         content_type: media_type(&ending).map_or("application/octet-stream", |t| t.mime),
         started,

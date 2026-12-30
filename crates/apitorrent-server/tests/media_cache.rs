@@ -616,6 +616,10 @@ async fn a_film_comes_over_udp_when_that_is_faster() {
     until(&h.home.core, |s| s.files == 1).await;
     let over_tcp = h.line.carried() - before;
     assert!(over_tcp < 50 * MB, "{over_tcp}");
+    // The seedbox counts what goes either way.
+    let auth = &h.seedbox.auth.auth;
+    let sent = auth.media_remotes(&h.seedbox.admin()).unwrap()[0].total;
+    assert!(sent >= 100 * MB as u64, "{sent}");
     let here = h.seedbox_here().await;
     assert_eq!((here.fastest_url, here.problem), (None, None));
 

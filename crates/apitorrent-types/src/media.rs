@@ -259,6 +259,46 @@ pub struct MediaStatus {
     pub udp: MediaUdpStatus,
 }
 
+/// Another computer or server that this server's shared media goes to. Each has an API token of
+/// its own for that (`purpose: "media"`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaRemote {
+    /// The id of its token. Once that is revoked, it has no access any more.
+    pub token: String,
+    /// What the token is called.
+    pub name: String,
+    /// Whose token it is: the user's display name.
+    pub user: String,
+    /// It is the token of whoever asks, who can revoke it.
+    pub yours: bool,
+    /// The space whose shared media it gets.
+    #[ts(type = "number")]
+    pub space: SpaceId,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number | null")]
+    pub last_used_at: Option<i64>,
+    /// How many files, or parts of files, are being sent to it now.
+    pub transfers: u32,
+    /// Bytes per second that go to it now.
+    #[ts(type = "number")]
+    pub speed: u64,
+    /// The addresses it is connected from now. Without a transfer, the one it last asked from
+    /// since the server started. Through a relay, it is the relay's.
+    pub addresses: Vec<String>,
+    /// Bytes of files sent to it in the last 24 hours, counted by the hour.
+    #[ts(type = "number")]
+    pub last_day: u64,
+    /// The same for the last 30 days.
+    #[ts(type = "number")]
+    pub last_month: u64,
+    /// The same since the token was made.
+    #[ts(type = "number")]
+    pub total: u64,
+}
+
 /// How looking for covers is going.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]

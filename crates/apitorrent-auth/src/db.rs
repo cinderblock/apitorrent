@@ -197,6 +197,13 @@ const MIGRATIONS: &[&str] = &[
     // 9: API tokens that work in one part of the server only (`TokenPurpose`). No CHECK: a
     // purpose added later needs no new table, and one that isn't known authenticates nobody.
     "ALTER TABLE api_tokens ADD COLUMN purpose TEXT NOT NULL DEFAULT 'api';",
+    // 10: how much shared media went out by a token in each hour (`usage`).
+    "CREATE TABLE token_usage (
+         token_id TEXT NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+         hour INTEGER NOT NULL,               -- hours since the Unix epoch
+         bytes INTEGER NOT NULL,
+         PRIMARY KEY (token_id, hour)
+     ) WITHOUT ROWID;",
 ];
 
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {

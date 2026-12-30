@@ -462,7 +462,8 @@ mod tests {
         there.retain(|t| !t.starts_with("sqlite_"));
         let mut decided: Vec<&str> = TABLES.iter().map(|t| t.name).collect();
         decided.extend(USERS);
-        decided.extend(["auth_events", "enrollment_spaces"]);
+        // What went out by a token says nothing about who may have what.
+        decided.extend(["auth_events", "enrollment_spaces", "token_usage"]);
         decided.sort_unstable();
         assert_eq!(there, decided);
         for t in TABLES {

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use apitorrent_types::backup::{RestoreKind, RestoreMore};
+use apitorrent_types::media::MediaRemote;
 
 use super::*;
 
@@ -1658,4 +1659,111 @@ fn access_from_a_backup() {
 
 fn count(log: &serde_json::Value) -> u32 {
     u32::try_from(log.as_array().unwrap().len()).unwrap()
+}
+
+/// What goes out by each token for playing media: now, over time, and after a restart.
+#[test]
+fn what_goes_out_by_a_token() {
+    let f = fixture(PasswordMode::Fallback);
+    let admin = f.admin();
+    let make = |name: &str, purpose| {
+        f.clock.advance(Duration::from_millis(1));
+        let req = CreateTokenRequest {
+            name: name.into(),
+            scope: TokenScope::Read,
+            purpose,
+            expires_in_days: None,
+        };
+        f.auth.create_token(&admin, &req, &meta()).unwrap().info.id
+    };
+    let den = make("Den", TokenPurpose::Media);
+    make("Attic", TokenPurpose::Media);
+    make("Script", TokenPurpose::Api);
+    let all = |auth: &Auth| auth.media_remotes(&admin).unwrap();
+    let sums = |r: &MediaRemote| (r.last_day, r.last_month, r.total);
+
+    let none = all(&f.auth);
+    let names: Vec<&str> = none.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["Den", "Attic"], "only those for playing media");
+    assert!(
+        none.iter()
+            .all(|r| r.yours && r.user == admin.user.display_name)
+    );
+    assert!(none.iter().all(|r| (r.transfers, r.speed) == (0, 0)));
+
+    let home = "198.51.100.7".parse().ok();
+    let relay = "198.51.100.9".parse().ok();
+    f.auth.asked(&den, home);
+    assert_eq!(all(&f.auth)[0].addresses, ["198.51.100.7"]);
+    let first = f.auth.transfer(&den, relay);
+    let second = f.auth.transfer(&den, relay);
+    for _ in 0..5 {
+        first.sent(600);
+        second.sent(400);
+        f.clock.advance(Duration::from_secs(1));
+    }
+    let now = all(&f.auth);
+    assert_eq!((now[0].transfers, now[0].speed), (2, 1000));
+    assert_eq!(now[0].addresses, ["198.51.100.9"], "where it is now");
+    assert_eq!(sums(&now[0]), (5000, 5000, 5000));
+    assert_eq!((now[1].transfers, sums(&now[1])), (0, (0, 0, 0)));
+
+    // It stalls, and ends.
+    f.clock.advance(Duration::from_secs(6));
+    assert_eq!((all(&f.auth)[0].transfers, all(&f.auth)[0].speed), (2, 0));
+    drop((first, second));
+    assert_eq!(all(&f.auth)[0].transfers, 0);
+
+    // The next start knows how much it was.
+    f.auth.save_usage().unwrap();
+    f.auth.save_usage().unwrap();
+    let mut config = AuthConfig::new(f.dir.path().join("auth.db"));
+    config.clock = f.clock.clone();
+    let next = Auth::open(config).unwrap();
+    assert_eq!(sums(&all(&next)[0]), (5000, 5000, 5000));
+    f.clock.advance(Duration::from_hours(25));
+    next.transfer(&den, None).sent(70);
+    assert_eq!(sums(&all(&next)[0]), (70, 5070, 5070));
+    f.clock.advance(Duration::from_hours(30 * 24));
+    assert_eq!(sums(&all(&next)[0]), (0, 0, 5070));
+
+    // Without its token it is gone, whatever is still on its way.
+    let late = next.transfer(&den, None);
+    next.revoke_token(&admin, &den, &meta()).unwrap();
+    late.sent(5);
+    next.save_usage().unwrap();
+    let left = all(&next);
+    assert_eq!(left.len(), 1);
+    assert_eq!((left[0].name.as_str(), left[0].total), ("Attic", 0));
+    let rows: i64 = next
+        .db()
+        .query_row("SELECT COUNT(*) FROM token_usage", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
+/// A server that is busy all day writes it down on its own.
+#[test]
+fn what_goes_out_is_written_down_each_minute() {
+    let f = fixture(PasswordMode::Fallback);
+    let req = CreateTokenRequest {
+        name: "Den".into(),
+        scope: TokenScope::Read,
+        purpose: TokenPurpose::Media,
+        expires_in_days: None,
+    };
+    let den = f.auth.create_token(&f.admin(), &req, &meta()).unwrap();
+    let written = || -> i64 {
+        let sum = "SELECT COALESCE(SUM(bytes), 0) FROM token_usage";
+        f.auth.db().query_row(sum, [], |r| r.get(0)).unwrap()
+    };
+    f.auth.save_usage().unwrap();
+    let film = f.auth.transfer(&den.info.id, None);
+    film.sent(10);
+    f.clock.advance(Duration::from_secs(59));
+    film.sent(10);
+    assert_eq!(written(), 0);
+    f.clock.advance(Duration::from_secs(1));
+    film.sent(10);
+    assert_eq!(written(), 30);
 }

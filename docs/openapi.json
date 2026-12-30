@@ -8287,6 +8287,94 @@
         ],
         "type": "object"
       },
+      "MediaRemote": {
+        "description": "Another computer or server that this server's shared media goes to. Each has an API token of\nits own for that (`purpose: \"media\"`).",
+        "properties": {
+          "addresses": {
+            "description": "The addresses it is connected from now. Without a transfer, the one it last asked from\nsince the server started. Through a relay, it is the relay's.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastDay": {
+            "description": "Bytes of files sent to it in the last 24 hours, counted by the hour.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastMonth": {
+            "description": "The same for the last 30 days.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastUsedAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What the token is called.",
+            "type": "string"
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64",
+            "description": "The space whose shared media it gets."
+          },
+          "speed": {
+            "description": "Bytes per second that go to it now.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token": {
+            "description": "The id of its token. Once that is revoked, it has no access any more.",
+            "type": "string"
+          },
+          "total": {
+            "description": "The same since the token was made.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transfers": {
+            "description": "How many files, or parts of files, are being sent to it now.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "user": {
+            "description": "Whose token it is: the user's display name.",
+            "type": "string"
+          },
+          "yours": {
+            "description": "It is the token of whoever asks, who can revoke it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token",
+          "name",
+          "user",
+          "yours",
+          "space",
+          "createdAt",
+          "transfers",
+          "speed",
+          "addresses",
+          "lastDay",
+          "lastMonth",
+          "total"
+        ],
+        "type": "object"
+      },
       "MediaServer": {
         "description": "Another apitorrent server whose shared media TVs see here.",
         "properties": {
@@ -21713,6 +21801,41 @@
         "summary": "The server's own log, as a text file.",
         "tags": [
           "Server"
+        ]
+      }
+    },
+    "/media/remotes": {
+      "get": {
+        "description": "One for each API token for playing media that works, also those of other users: how much goes\nto it now, and how much went to it before. Revoking its token (`revokeToken`) ends its access,\nand what is being sent to it. Server admins only.",
+        "operationId": "listMediaRemotes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MediaRemote"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "The computers and servers that this server's shared media goes to.",
+        "tags": [
+          "Shared media"
         ]
       }
     },

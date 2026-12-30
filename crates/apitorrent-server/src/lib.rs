@@ -629,10 +629,16 @@ impl Server {
         let ctx = tls.as_ref().map(TlsServe::ctx);
         let app = build_router(core.clone(), &config, ctx, Some(listeners));
         let signs_in = matches!(config.auth, AuthMode::Enabled(_));
-        tokio::select! {
-            ended = opened.run(app.clone(), redirect, shutdown) => ended?,
+        let ended = tokio::select! {
+            ended = opened.run(app.clone(), redirect, shutdown) => ended,
             never = udp::serve(core, app, signs_in) => match never {},
+        };
+        if let AuthMode::Enabled(auth) = &config.auth
+            && let Err(e) = auth.save_usage()
+        {
+            tracing::warn!(error = %e, "couldn't write down how much shared media was sent");
         }
+        ended?;
         Ok(())
     }
 }

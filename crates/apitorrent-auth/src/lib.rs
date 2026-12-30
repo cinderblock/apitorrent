@@ -29,6 +29,7 @@ pub mod saved_access;
 mod secret;
 mod spaces;
 mod store;
+mod usage;
 
 use apitorrent_text::text;
 use std::collections::HashMap;
@@ -64,6 +65,7 @@ pub use registration::{IssuedRegistration, REGISTRATION_TTL, create_registration
 use crate::clock::ms;
 use crate::secret::Digest32;
 use crate::store::{PasskeyRow, SessionRow, TokenRow, UserRow};
+pub use crate::usage::Transfer;
 
 /// The prefix of every API token, so they're recognisable in configs and secret scanners.
 pub const TOKEN_PREFIX: &str = "apt_";
@@ -387,6 +389,8 @@ struct Inner {
     revoked: watch::Sender<u64>,
     /// Device pairing requests waiting for approval or for their app to collect them.
     device_requests: Mutex<Vec<devices::PendingDevice>>,
+    /// What goes out by API tokens for playing media.
+    usage: usage::Usage,
 }
 
 /// The auth service. Cheap to clone.
@@ -597,6 +601,7 @@ impl Auth {
                 gate: password::Gate::new(2),
                 revoked: watch::Sender::new(0),
                 device_requests: Mutex::new(Vec::new()),
+                usage: usage::Usage::default(),
             }),
         };
         auth.tick()?;
