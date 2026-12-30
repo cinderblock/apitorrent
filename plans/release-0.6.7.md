@@ -17,4 +17,4 @@ The user, 2026-12-30: "Yes, publish.", to apitorrent 0.6.7 with everything on `m
 - [x] The draft, and `smoke.yml` on it ([run 52809399068](https://github.com/cinderblock/apitorrent/actions/runs/52809399068))
 - [x] Published 2026-12-30 12:18 PM PST (20:18Z), with `packages.yml`, Homebrew, and `smoke.yml` ([run 52832531056](https://github.com/cinderblock/apitorrent/actions/runs/52832531056))
 - [x] The image's `latest` tag, moved 2026-12-30 12:39 PM PST (20:39Z) by rerunning [run 52832061162](https://github.com/cinderblock/apitorrent/actions/runs/52832061162). It waited for a backup of the server at home, which follows it and updates by itself: 0.6.6 can't open `auth.db` after the update. How it was held: published with `--latest=false`, and marked as the latest release once `image-tags.yml` was done
-- [ ] The server at home runs 0.6.7
+- [x] The server at home runs 0.6.7, updated 2026-12-30 1:02 PM PST (21:02Z). Browsed as a TV would: 7,678 entries, none named `file.*`, and the three films tried play from their real names. A TV was back two seconds after the restart. Its library has no separate subtitle files, so those are only tested in CI
