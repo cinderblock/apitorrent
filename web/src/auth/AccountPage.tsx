@@ -1,6 +1,6 @@
 import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { said } from "../i18n/said";
 import { api, authApi } from "../api/client";
@@ -19,11 +19,12 @@ import { useWindowTitle } from "../windowTitle";
 import { Cancelled, describeError, describeUserAgent, withReauth } from "./flow";
 import { InsecureBanner } from "./LoginPage";
 import { ReauthDialog } from "./ReauthDialog";
+import { ShowToken } from "./ShowToken";
 import { createPasskey, passkeysSupported } from "./webauthn";
 import { DevicesSection, readPairCode } from "./DevicesSection";
 import { useSpaceContext } from "../spaces/context";
 import { desktop, isDesktop } from "../desktop/bridge";
-import { ConnectAssistant } from "../settings/McpCard";
+import { useCapability } from "../components/capabilities";
 import { ROLE_TEXT } from "../users/format";
 
 interface Props {
@@ -63,7 +64,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
-  const [created, setCreated] = useState<CreatedToken | null>(null);
+  const [created, setCreated] = useState<{ token: CreatedToken; rolled: boolean } | null>(null);
   // The desktop app signs in as a paired device, not a browser session: passkeys, tokens
   // and sessions are managed in the browser, which the app can open signed in.
   const inApp = isDesktop() && !status.session;
@@ -166,12 +167,12 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       {inApp && <BrowserSignInSection device={devices.find((d) => d.current)} />}
       {!inApp && <PasskeysSection status={status} passkeys={passkeys} busy={busy} change={change} />}
       {!inApp && status.passwordMode !== "off" && <PasswordSection status={status} busy={busy} change={change} />}
-      {!inApp && <TokensSection tokens={tokens} busy={busy} change={change} onCreated={setCreated} />}
+      {!inApp && <TokensSection tokens={tokens} busy={busy} change={change} onCreated={(token, rolled) => setCreated({ token, rolled })} />}
       <DevicesSection devices={devices} busy={busy} change={change} initialCode={pairCode} />
       {links.length > 0 && <LinksSection links={links} busy={busy} change={change} />}
       {!inApp && <SessionsSection sessions={sessions} busy={busy} change={change} />}
 
-      {created && <ShowToken created={created} onClose={() => setCreated(null)} />}
+      {created && <ShowToken created={created.token} rolled={created.rolled} onClose={() => setCreated(null)} />}
       {reauth && (
         <ReauthDialog
           status={status}
@@ -426,12 +427,16 @@ function TokensSection({
   tokens: ApiTokenInfo[];
   busy: boolean;
   change: Change;
-  onCreated: (t: CreatedToken) => void;
+  /** `rolled`: it is the new secret of one that was there. */
+  onCreated: (t: CreatedToken, rolled: boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState<TokenPurpose>("api");
   const [scope, setScope] = useState<TokenScope>("read");
   const [expiry, setExpiry] = useState(0);
+  const rolls = useCapability("roll-token");
+  /** The token that is asked about before it gets a new secret. */
+  const [rolling, setRolling] = useState<string | null>(null);
   // With several spaces, a token works in the one it was made in: say which.
   const space = useSpaceContext();
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
@@ -485,14 +490,46 @@ function TokensSection({
                 <When ms={t.lastUsedAt} empty={tr`never`} />
               </td>
               <td className="end">
-                <button
-                  type="button"
-                  className="link danger-text"
-                  disabled={busy}
-                  onClick={() => void change(() => authApi.revokeToken(t.id))}
-                >
-                  <Trans>Revoke</Trans>
-                </button>
+                {rolling === t.id ? (
+                  <>
+                    <Trans>The old secret stops working immediately.</Trans>{" "}
+                    <button
+                      type="button"
+                      className="link danger-text"
+                      disabled={busy}
+                      onClick={() =>
+                        void change(async () => {
+                          const made = await authApi.rollToken(t.id);
+                          setRolling(null);
+                          onCreated(made, true);
+                        })
+                      }
+                    >
+                      <Trans>Replace secret</Trans>
+                    </button>{" "}
+                    <button type="button" className="link" disabled={busy} onClick={() => setRolling(null)}>
+                      <Trans>Cancel</Trans>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {rolls && (
+                      <>
+                        <button type="button" className="link" disabled={busy} aria-label={tr`New secret for ${{ name: t.name }}`} onClick={() => setRolling(t.id)}>
+                          <Trans>New secret</Trans>
+                        </button>{" "}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="link danger-text"
+                      disabled={busy}
+                      onClick={() => void change(() => authApi.revokeToken(t.id))}
+                    >
+                      <Trans>Revoke</Trans>
+                    </button>
+                  </>
+                )}
               </td>
             </tr>
           ))}
@@ -517,7 +554,7 @@ function TokensSection({
               expiresInDays: EXPIRY_CHOICES[expiry]?.days ?? null,
             });
             setName("");
-            onCreated(t);
+            onCreated(t, false);
           });
         }}
       >
@@ -543,7 +580,7 @@ function TokensSection({
       </form>
       {purpose === "media" && (
         <p className="muted">
-          <Trans>For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else.</Trans>
+          <Trans>For another apitorrent server, or a computer with apitorrent-dlnad, that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else.</Trans>
         </p>
       )}
     </section>
@@ -643,38 +680,6 @@ function SessionsSection({ sessions, busy, change }: { sessions: SessionInfo[]; 
         </tbody>
       </table>
     </section>
-  );
-}
-
-/** The new token, shown once. */
-function ShowToken({ created, onClose }: { created: CreatedToken; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return (
-    <dialog ref={dialog} className="dialog" onClose={onClose} aria-labelledby="token-title">
-      <h2 id="token-title"><Trans>Token “{ph({ name: created.info.name })}” created</Trans></h2>
-      <p><Trans>Copy it now. It won't be shown again.</Trans></p>
-      <p className="token-box">
-        <code>{created.token}</code>
-      </p>
-      {created.info.purpose === "assistant" && <ConnectAssistant />}
-      <div className="actions">
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(created.token).then(() => setCopied(true));
-          }}
-        >
-          {copied ? tr`Copied` : tr`Copy`}
-        </button>
-        <button type="button" className="primary" onClick={onClose}>
-          <Trans>Done</Trans>
-        </button>
-      </div>
-    </dialog>
   );
 }
 

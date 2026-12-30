@@ -1087,8 +1087,10 @@ in.
 - **Passwords** are off by default. `--passwords fallback` lets a password sign in on its
   own (for hosts without passkey support); `--passwords second-factor` asks for it after
   the passkey.
-- **API tokens** for scripts are made on the Account page, read-only or full, and sent
-  as `Authorization: Bearer <token>`.
+- **API tokens** for scripts are made on the Account page or with [`apitorrent
+  tokens`](#from-the-command-line), read-only or full, and sent as `Authorization: Bearer
+  <token>`. "New secret" replaces one that may have leaked, and the old one stops working at
+  once.
 - **Paired devices**: the desktop app pairs instead of taking a token. It shows a short
   code and opens the server's `/pair` page in your browser, where you approve it (or enter
   the code under Account → Paired devices), or it registers with a token from the
@@ -1469,26 +1471,32 @@ servers, such as a seedbox. Each one is a folder on the TV. If there is only one
 has no media of its own to show, the TV opens straight to that server's Movies and Shows. Everything plays
 through the server at home, and the other server doesn't need DLNA.
 
-1. On the other server, open Settings → Media, choose what to share, and save. Leave DLNA off.
-2. On its Account page, create an API token, and choose "Another server (for TVs)". It can read that
-   space's shared media and nothing else, and you can revoke it there at any time.
+1. On the other server, open Settings → Media, choose what to share, and save. DLNA doesn't need to
+   be on there.
+2. There, under "Shared media access", press "Create token", and name it for your server at home. The
+   token can read that space's shared media and nothing else, and you can revoke it there at any time.
 3. At home, open Settings → Media and add the server under "Media from other servers": a name for its
    folder, its `https://` address, and the token. If it uses a self-signed certificate, also enter the
    pairing code from Settings → HTTPS on the other server.
 4. If the media server for TVs isn't on at home yet, turn it on, as above.
 
-**Extra addresses.** If the connection to the other server is sometimes slow, put a reverse proxy on a
+**Several addresses.** If the connection to the other server is sometimes slow, put a reverse proxy on a
 machine closer to home that forwards `/api/v1/media/shared` to that server. Then add the proxy's
-address with "Add address" next to the server. While copying a film, apitorrent measures each address
-and uses the fastest one. If one stops working, it switches to another. The server's API token is sent
-to every address you add, so only add addresses you trust. If you entered a pairing code, every address
-must use the same certificate key.
+address with "Edit" next to the server. While copying a film, apitorrent measures the addresses and uses
+the fastest one. If one stops working, it switches to another. To prefer one address over the others,
+give it a lower priority number (for example, 1 before 2). Addresses without a number come last. Each
+address can also be set to use only TCP or only UDP for large files. To give TCP and UDP different
+priorities, list the address once for each. The server's API token is sent to every address you add, so
+only add addresses you trust. If you entered a pairing code, every address must use the same
+certificate key.
 
 **Shared media access.** On the server that has the files, Settings → Media lists every computer and
 server that can access its shared media: the current speed, the address it connects from (or the relay's, if
 it uses one), and how much data was sent to it in the last 24 hours, in the last 30 days, and in total. If a
 device is lost or stolen, select "Revoke access" next to it. That stops any active stream or download from
-this server without affecting other devices. Files already saved on the device stay on its disk.
+this server without affecting other devices. Files already saved on the device stay on its disk. "New
+secret" replaces a device's token: the old one stops working at once, and the name and totals stay. Put
+the new one in the device's config file, or under "Edit" next to the server in "Media from other servers".
 
 **Faster transfers over UDP.** On a long-distance connection that loses packets, UDP can be much faster
 than HTTPS. It is off by default. To let your server at home try it, turn on "Faster transfers to other
@@ -1544,12 +1552,14 @@ torrents, no web UI, and no accounts. It suits a machine whose only job is to pl
 set one up on Linux:
 
 1. On the seedbox, open Settings → Media, choose what to share, and save.
-2. Under "TVs somewhere else", press "Set up a computer…". It makes a config file, `apitorrent-dlnad.toml`,
-   with an API token that can only read shared media.
-3. Put that file in a folder with
+2. Under "Shared media access", press "Create token", and name the machine it is for. The token can only
+   read shared media.
+3. Where the new token is shown, press "Download config with this token…". Check the settings, and download
+   `apitorrent-dlnad.yml`. It has the token, the seedbox's addresses, and the name your TVs show.
+4. Put that file in a folder with
    [`install-dlnad.sh`](https://github.com/cinderblock/apitorrent/releases/latest/download/install-dlnad.sh),
    such as on a USB stick.
-4. In that folder on the machine at home, run `sudo sh install-dlnad.sh`. It downloads the program for that
+5. In that folder on the machine at home, run `sudo sh install-dlnad.sh`. It downloads the program for that
    machine to `/opt/apitorrent-dlnad`, and systemd starts it from then on. Run it again to upgrade, or with
    `--uninstall` to remove it. With `--download`, the script only downloads the program, into its own folder.
 
@@ -1559,38 +1569,55 @@ executable on macOS, and start it with the config file in the same folder.
 
 You can also write the config file yourself:
 
-```toml
-[upstream]
-url = "https://torrents.example.com"
-token = "…"
+```yaml
+upstream:
+  urls:
+    - https://torrents.example.com
+  token: …
 
-[tv]
-interfaces = ["auto"]
+tv:
+  interfaces: [auto]
 
-[cache]
-max-size = "100 GB"
-min-free-space = "20 GB"
+cache:
+  max-size: 100 GB
+  min-free-space: 20 GB
 ```
 
-- **`token`** is an API token from the Account page of the apitorrent server, for "Another server (for TVs)".
-  If that server uses a self-signed certificate, also set `pairing-code`.
+- **`token`** is an API token of the apitorrent server for shared media: "Create token" under "Shared media
+  access", or `apitorrent tokens create "Living room PC" --for media`. If that server uses a self-signed
+  certificate, also set `pairing-code`.
+- **`urls`** are all the addresses of that server, such as its own and a [relay](#on-your-tv-dlna) closer to
+  home. The API token is sent to each, so only add addresses you trust. If one fails, another is used. The log
+  shows at startup which ones work. An entry can say more:
+
+  ```yaml
+  urls:
+    - https://torrents.example.com
+    - url: https://relay.example.com
+      priority: 1
+      transport: udp
+  ```
+
+  - `priority`: lower numbers are tried first (for example, 1 before 2). Addresses without one come last.
+    If several share the same priority, large files use the fastest.
+  - `transport`: large files from this address use only `udp` or only `tcp`. Without it, they use
+    whichever is faster. Lists and covers always use HTTPS over TCP. To give UDP and TCP different priorities,
+    list the address once for each.
 - **`interfaces`** are the network interfaces your TVs are on, such as `eth0`. `auto` is the one that
   connects the machine to its router. It never picks one with a public address.
-- **`other-urls`** in `[upstream]` are [extra addresses](#on-your-tv-dlna) of the same server, such as a
-  relay closer to home. If the server also sends over UDP, that works through the relay too.
-- **`mp4`** in `[tv]` offers each MKV film as MP4 too, for TVs and set-top boxes that can't play MKV. The
+- **`mp4`** under `tv` offers each MKV film as MP4 too, for TVs and set-top boxes that can't play MKV. The
   player picks one. Nothing is re-encoded: the MP4 has the same video and sound, and is made while it plays.
-  The default, `"also"`, lists the MP4 after the MKV. If a player still doesn't play MKV films, set
-  `mp4 = "first"`, since some only try the first format. `"off"` lists only the MKV. The MP4 needs H.264,
+  The default, `also`, lists the MP4 after the MKV. If a player still doesn't play MKV films, set
+  `mp4: first`, since some only try the first format. `off` lists only the MKV. The MP4 needs H.264,
   HEVC, or AV1 video, and leaves out subtitles inside the MKV, and TrueHD, PCM, and Vorbis sound.
-- **`subtitles = false`** in `[tv]` leaves out the subtitle files that come with films.
-- **`[cache]`** keeps copies of what plays, as above. `max-size` limits what all copies take,
+- **`subtitles: false`** under `tv` leaves out the subtitle files that come with films.
+- **`cache`** keeps copies of what plays, as above. `max-size` limits what all copies take,
   `min-free-space` is how much stays free on the disk, and you can set either or both. Without them, it
   keeps no copies, and deletes those it had.
 
-`apitorrent-dlnad --example` prints a file with every setting explained, and `--config` names another file. Every
-setting is also an environment variable, and all but the token are options (see `--help`), so it runs
-without a file too:
+`apitorrent-dlnad --example` prints an example config file with every setting explained, and `--config` loads one from
+another path. Versions before 0.6.8 used TOML. Existing `apitorrent-dlnad.toml` files still work for now. Every setting is also an
+environment variable, and all but the token are options (see `--help`), so it runs without a file too:
 
 ```sh
 APITORRENT_DLNA_TOKEN=… apitorrent-dlnad --upstream https://torrents.example.com \
@@ -1649,11 +1676,13 @@ apitorrent show 3fa9                            # the first 4 characters of its 
 apitorrent link 3fa9 --file episode.02          # a link to one file, for a player
 apitorrent limits 3fa9 --down 2M --up none
 apitorrent remove 3fa9 --trash
+apitorrent tokens create backup-script --days 90   # an API token; `tokens roll` replaces it
 ```
 
 `apitorrent --help` lists the commands: `list`, `show`, `add`, `start`, `stop`, `recheck`,
-`announce`, `remove`, `move`, `label`, `tag`, `limits`, and `stats`. `apitorrent <command>
---help` has each one's options.
+`announce`, `remove`, `move`, `label`, `tag`, `limits`, `stats`, and `tokens`. `apitorrent
+<command> --help` has each one's options. `tokens` lists, creates, rolls, and revokes API tokens.
+For that, allow this computer to manage your account when you approve `apitorrent login`.
 
 - **Signing in.** `login` shows a page to open in a browser where you are signed in. Without a
   browser, `login --token` asks for an API token, or for a one-use token from `apitorrentd

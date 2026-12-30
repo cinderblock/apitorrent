@@ -507,9 +507,13 @@ msgstr "做种分享率必须是大于或等于 0 的数字"
 msgid "a server can have between 1 and {most} connections"
 msgstr "每个服务器可以有 1 到 {most} 个连接"
 
-#: crates/apitorrent-core/src/media/servers.rs
-msgid "a server can have up to {most} extra addresses"
-msgstr "一台服务器最多可以有 {most} 个额外地址"
+#: crates/apitorrent-media/src/servers.rs
+msgid "a server can have up to {most} addresses"
+msgstr "一个服务器最多可以有 {most} 个地址"
+
+#: crates/apitorrent-media/src/servers.rs
+msgid "a server needs an address"
+msgstr "服务器需要一个地址"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
@@ -579,6 +583,10 @@ msgstr "速度计划中的时间必须在 00:00 到 23:59 之间"
 msgid "a time must be at least a minute"
 msgstr "时间至少为 1 分钟"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "a token for shared media can only read: leave out --full"
+msgstr "用于共享媒体的令牌只能读取：请去掉 --full"
+
 #: crates/apitorrent-types/src/tags.rs
 msgid "a torrent can have at most {most} tags"
 msgstr "每个种子最多可有 {most} 个标签"
@@ -622,6 +630,10 @@ msgstr "无法读取分割为 .z01、.z02 等文件的 ZIP 压缩包"
 #: crates/apitorrent-core/src/unpack.rs
 msgid "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
 msgstr "无法解压分割为 .z01、.z02 等文件的 ZIP 压缩包"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "ACCESS"
+msgstr "权限"
 
 #: crates/apitorrent-http/src/send.rs
 #: crates/apitorrent-server/src/zip_stream.rs
@@ -825,6 +837,10 @@ msgstr "参数"
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Ask the running copy to show its window on this desktop."
 msgstr "请求正在运行的 apitorrent 在此桌面上显示窗口。"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "assistant"
+msgstr "助手"
 
 #: apps/desktop/src-tauri/src/saving.rs
 msgid "at least one at a time"
@@ -1144,6 +1160,7 @@ msgid "can't use this backup: {why}"
 msgstr "无法使用此备份：{why}"
 
 #: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "can't use {url}: {why}"
 msgstr "无法使用 {url}：{why}"
 
@@ -1671,6 +1688,14 @@ msgstr "无法写入磁盘"
 msgid "couldn't write {path}"
 msgstr "无法写入 {path}"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Create a token, and print it. It is shown only this once."
+msgstr "创建令牌并输出。令牌只显示这一次。"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "CREATED"
+msgstr "创建时间"
+
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "cross-seed searches a day must be at least 1"
 msgstr "每天的辅种搜索次数至少为 1"
@@ -1678,6 +1703,10 @@ msgstr "每天的辅种搜索次数至少为 1"
 #: crates/apitorrent-auth/src/error.rs
 msgid "database error"
 msgstr "数据库错误"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Days until it expires, up to 3650. Default: it lasts until you revoke it."
+msgstr "多少天后过期，最多 3650 天。默认：在撤销之前一直有效。"
 
 #: crates/apitorrent-core/src/library_index.rs
 msgid "dedupe is off in the library settings"
@@ -1890,6 +1919,10 @@ msgstr "应为文件编号，例如 0-9,12"
 msgid "expected {expected} piece hashes, found {found}"
 msgstr "应有 {expected} 个区块哈希，实际有 {found} 个"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "EXPIRES"
+msgstr "过期时间"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Fastest download first."
 msgstr "下载速度最快的在前。"
@@ -1954,6 +1987,10 @@ msgstr "文件夹“{folder}”不能包含 `..`"
 msgid "folders it watches for .torrent files"
 msgstr "监视 .torrent 文件的文件夹"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "FOR"
+msgstr "用途"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "For bash: `apitorrent completions bash > ~/.local/share/bash-completion/completions/apitorrent`. For zsh, save it as `_apitorrent` in a folder of your `fpath`. For fish: `apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`. For elvish, add `eval (apitorrent completions elvish | slurp)` to `~/.config/elvish/rc.elv`. For PowerShell, add `apitorrent completions powershell | Out-String | Invoke-Expression` to your profile."
 msgstr "bash：`apitorrent completions bash > ~/.local/share/bash-completion/completions/apitorrent`。zsh：以 `_apitorrent` 为文件名保存到 `fpath` 中的某个文件夹。fish：`apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`。elvish：将 `eval (apitorrent completions elvish | slurp)` 添加到 `~/.config/elvish/rc.elv`。PowerShell：将 `apitorrent completions powershell | Out-String | Invoke-Expression` 添加到配置文件。"
@@ -1985,6 +2022,10 @@ msgstr "来源"
 #: crates/apitorrent-cli/src/args.rs
 msgid "From A to Z."
 msgstr "从 A 到 Z。"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "full"
+msgstr "完全"
 
 #: crates/apitorrent-cli/src/output.rs
 msgid "GiB"
@@ -2461,10 +2502,6 @@ msgstr "未在运行，只有运行中的种子才会汇报"
 msgid "it isn't the torrent it is named for"
 msgstr "与其名称所指的种子不符"
 
-#: crates/apitorrent-transfer/src/ways.rs
-msgid "it isn't there"
-msgstr "文件不在那里"
-
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "指向的是种子"
@@ -2752,6 +2789,10 @@ msgstr "其链接无法使用"
 msgid "its magnet link in the backup is broken"
 msgstr "备份中的磁力链接已损坏"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Its name, its id, or how it starts: `apt_` and 6 characters."
+msgstr "令牌的名称、ID 或开头部分：`apt_` 加 6 个字符。"
+
 #: crates/apitorrent-core/src/usenet.rs
 msgid "its NZB file is gone"
 msgstr "其 NZB 文件已不存在"
@@ -2973,6 +3014,10 @@ msgstr "分类 {name}：{note}"
 msgid "Largest first."
 msgstr "最大的在前。"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "LAST USED"
+msgstr "上次使用"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Least done first."
 msgstr "进度最低的在前。"
@@ -2980,6 +3025,10 @@ msgstr "进度最低的在前。"
 #: crates/apitorrent-cli/src/show.rs
 msgid "LEECHERS"
 msgstr "下载者"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Let it make changes too. Default: it can only read."
+msgstr "还允许其进行更改。默认：只能读取。"
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "Limit"
@@ -3037,6 +3086,14 @@ msgstr "同时列出其节点。"
 msgid "List the servers you signed in to."
 msgstr "列出已登录的服务器。"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "List your API tokens."
+msgstr "列出你的 API 令牌。"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "List, create, roll, or revoke API tokens: for scripts, AI assistants, and computers that play this server's media."
+msgstr "列出、创建、更换或撤销 API 令牌：用于脚本、AI 助手，以及播放此服务器媒体的计算机。"
+
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "lost touch with the DNS servers while waiting for {name}: {why}"
 msgstr "等待 {name} 时与 DNS 服务器失去联系：{why}"
@@ -3081,6 +3138,10 @@ msgstr "信息哈希 `{hash}` 格式错误"
 #: crates/apitorrent-tracker/src/error.rs
 msgid "malformed tracker response"
 msgstr "Tracker 响应格式错误"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "media"
+msgstr "媒体"
 
 #: crates/apitorrent-engine/src/webrtc.rs
 msgid "meeting enough peers already"
@@ -3152,6 +3213,7 @@ msgstr "正在移动 {name}"
 
 #: crates/apitorrent-cli/src/show.rs
 #: crates/apitorrent-cli/src/sign_in.rs
+#: crates/apitorrent-cli/src/tokens.rs
 msgid "NAME"
 msgstr "名称"
 
@@ -3190,6 +3252,10 @@ msgstr "此处既不能链接也不能克隆，且复制已关闭"
 #: crates/apitorrent-tracker/src/error.rs
 msgid "network error"
 msgstr "网络错误"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "never"
+msgstr "从不"
 
 #: crates/apitorrent-import/src/biglybt/tags.rs
 msgid "new downloads go in {dir}"
@@ -3239,6 +3305,10 @@ msgstr "{to} 没有响应"
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer to the login"
 msgstr "登录没有得到响应"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "No API tokens."
+msgstr "没有 API 令牌。"
 
 #: crates/apitorrent-metainfo/src/magnet.rs
 msgid "no BitTorrent info-hash (`xt=urn:btih:` or `xt=urn:btmh:`)"
@@ -3392,6 +3462,10 @@ msgstr "没有该已保存的筛选；它可能已被删除"
 #: crates/apitorrent-server/src/user_routes.rs
 msgid "no such space"
 msgstr "没有该空间"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "no such token: `{command}` lists yours"
+msgstr "没有这个令牌：可用 `{command}` 列出你的令牌"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "no such torrent"
@@ -3794,6 +3868,14 @@ msgid "only SOCKS5 proxies carry UDP"
 msgstr "只有 SOCKS5 代理支持 UDP"
 
 #: crates/apitorrent-cli/src/args.rs
+msgid "Only the MCP server, for an AI assistant."
+msgstr "仅 MCP 服务器，用于 AI 助手。"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Only the shared media, for `apitorrent-dlnad` or another server."
+msgstr "仅共享的媒体，用于 `apitorrent-dlnad` 或另一台服务器。"
+
+#: crates/apitorrent-cli/src/args.rs
 msgid "Only those in these states, separated by commas."
 msgstr "仅限处于这些状态的下载，多个状态以逗号分隔。"
 
@@ -4139,6 +4221,10 @@ msgstr "请使用通行密钥重新验证身份"
 msgid "read failed"
 msgstr "读取失败"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "read only"
+msgstr "只读"
+
 #: crates/apitorrent-core/src/watch_folders.rs
 msgid "reading it failed"
 msgstr "读取失败"
@@ -4227,6 +4313,10 @@ msgstr "已移除 {name}，并将其文件移到了回收站"
 msgid "removing torrents and keeping their files frees no space, so it would go on until none are left"
 msgstr "移除种子但保留文件不会释放磁盘空间，因此会一直移除到一个种子都不剩"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Replace a token's secret, and print the new one. The old one stops working at once, and the token keeps its name and what it may do."
+msgstr "更换令牌的密钥并输出新密钥。旧密钥会立即失效，令牌的名称和权限保持不变。"
+
 #: crates/apitorrent-server/src/guard.rs
 msgid "requests from other sites are not allowed"
 msgstr "不允许来自其他网站的请求"
@@ -4238,6 +4328,14 @@ msgstr "正在预留磁盘空间"
 #: crates/apitorrent-cli/src/item.rs
 msgid "Retrying"
 msgstr "正在重试"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Revoke a token. It stops working at once."
+msgstr "撤销令牌。令牌会立即失效。"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "Revoked {name}."
+msgstr "已撤销 {name}。"
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "rTorrent's rtorrent.rc wasn't found, so its own settings and limits are taken as its defaults"
@@ -4306,6 +4404,10 @@ msgstr "请指定要添加的标签"
 #: crates/apitorrent-core/src/create.rs
 msgid "Scanning files"
 msgstr "正在扫描文件"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "scripts"
+msgstr "脚本"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "see all downloads from links and Usenet"
@@ -4399,6 +4501,10 @@ msgstr "设置必须是对象"
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "settings.dat couldn't be read, so {kind}'s own settings and limits are taken as its defaults"
 msgstr "无法读取 settings.dat，因此 {kind} 自身的设置和限制按默认值处理"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "several tokens have that name. Use one of these prefixes instead:"
+msgstr "有多个令牌使用该名称。请改用以下前缀之一："
 
 #: crates/apitorrent-update/src/install.rs
 msgid "SHA-256 {found} doesn't match the manifest's {expected}"
@@ -4556,6 +4662,10 @@ msgstr "正在启动"
 #: crates/apitorrent-core/src/lib.rs
 msgid "Starting them here"
 msgstr "正在此处启动"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "STARTS WITH"
+msgstr "开头"
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "STATE"
@@ -6066,6 +6176,10 @@ msgstr "TLS 握手中未指定种子"
 msgid "the TLS settings don't work"
 msgstr "TLS 设置无效"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "The token for {name}. It won't be shown again:"
+msgstr "{name} 的令牌。之后不会再显示："
+
 #: apps/desktop/src-tauri/src/local.rs
 msgid "the torrent engine couldn't start"
 msgstr "无法启动种子引擎"
@@ -6205,6 +6319,10 @@ msgstr "已被看门狗停止：其代码连续运行超过 {ms} 毫秒而未让
 #: crates/apitorrent-tracker/src/guarded.rs
 msgid "the website answered HTTP {status}"
 msgstr "网站返回了 HTTP {status}"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "The whole API, for scripts and other apps."
+msgstr "整个 API，用于脚本和其他应用。"
 
 #: crates/apitorrent-core/src/blocklist.rs
 msgid "the zip holds no file"
@@ -6428,6 +6546,10 @@ msgstr "此计算机不信任服务器的证书（{why}）。"
 msgid "this computer doesn't trust the server's certificate ({why}). Trust its key with --key CODE, the code it prints when it starts, or its certificate authority with --ca FILE"
 msgstr "此计算机不信任服务器的证书（{why}）。请用 --key CODE 信任其密钥（CODE 为服务器启动时显示的配对码），或用 --ca FILE 信任其证书颁发机构"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "This computer must be allowed to manage your account: choose that in the browser when you approve `apitorrent login`."
+msgstr "必须允许此计算机管理你的账号：在浏览器中批准 `apitorrent login` 时选择该项。"
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "this computer was refused"
 msgstr "此计算机的登录请求被拒绝"
@@ -6448,6 +6570,10 @@ msgstr "此凭据只有读取权限"
 #: crates/apitorrent-server/src/backup_routes.rs
 msgid "this credential may only read, and a backup holds secrets"
 msgstr "此凭据只有读取权限，而备份包含机密信息"
+
+#: crates/apitorrent-auth/src/lib.rs
+msgid "this device isn't allowed to manage your account. Sign in again, and allow managing the account when you approve this device in the browser"
+msgstr "此设备无权管理你的账号。请重新登录，并在浏览器中批准此设备时允许管理账号"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "this instance is already set up"
@@ -7080,9 +7206,17 @@ msgstr "仍在读取压缩包的内容"
 msgid "what it does with a torrent that reaches its ratio"
 msgstr "种子达到分享率后执行的操作"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "What it is for."
+msgstr "令牌的用途。"
+
 #: crates/apitorrent-import/src/rtorrent/config.rs
 msgid "what it runs when a torrent finishes"
 msgstr "种子完成时运行的内容"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "What to call it in lists of tokens, such as the computer it is for."
+msgstr "在令牌列表中显示的名称，例如使用它的计算机的名称。"
 
 #: crates/apitorrent-cli/src/args.rs
 msgid "What to call the server here. Default: its host name."
@@ -7883,7 +8017,7 @@ msgstr "{url} 无法使用"
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} 是另一个存储根目录的标记文件，因此该 URL 提供的是其他文件夹。"
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "{url} is in the list twice"
 msgstr "{url} 在列表中出现了两次"
 

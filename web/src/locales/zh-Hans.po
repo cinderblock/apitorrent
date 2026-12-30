@@ -337,7 +337,11 @@ msgstr "{address}，用户名 {username}"
 msgid "{address} as {username} (with a password)"
 msgstr "{address}，用户名 {username}（有密码）"
 
-#: src/settings/tvBox.ts
+#: src/settings/addresses.ts
+msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
+msgstr "{address} 重复出现。只有当一条使用 TCP、另一条使用 UDP 时，同一地址才能列出两次。"
+
+#: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
 msgstr "{address} 不是有效的服务器地址。地址须以 https:// 开头，且不含用户名、密码、? 或 #。"
 
@@ -1919,6 +1923,10 @@ msgstr "↑ 升序"
 msgid "↓ High first"
 msgstr "↓ 降序"
 
+#: src/settings/AddressList.tsx
+msgid "+ Add address"
+msgstr "+ 添加地址"
+
 #: src/settings/ServerSections.tsx
 msgid "+ Add group"
 msgstr "+ 添加分组"
@@ -1938,6 +1946,10 @@ msgstr "+ 添加服务器"
 #: src/settings/WatchFoldersCard.tsx
 msgid "+ Add watch folder"
 msgstr "+ 添加监视文件夹"
+
+#: src/settings/MediaRemotes.tsx
+msgid "+ Create token"
+msgstr "+ 创建令牌"
 
 #: src/rules/RuleEditor.tsx
 msgid "+ Metadata condition"
@@ -2130,6 +2142,10 @@ msgstr "链接会打开一个页面，列出此文件夹中已完成的文件，
 #: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "链接可以在 VLC、mpv 等播放器或其他浏览器中打开此文件，无需登录。任何有链接的人都可以下载这一个文件，直到链接过期或被撤销。"
+
+#: src/settings/MediaRemotes.tsx
+msgid "A name for the computer or server that will use this token. TVs never show it."
+msgstr "将使用此令牌的计算机或服务器的名称。电视上不会显示。"
 
 #: src/settings/routes.ts
 msgid "A network interface chosen as a backup."
@@ -2430,14 +2446,6 @@ msgstr "添加 Tracker"
 msgid "Add a user…"
 msgstr "添加用户…"
 
-#: src/settings/MediaCards.tsx
-msgid "Add address"
-msgstr "添加地址"
-
-#: src/settings/MediaCards.tsx
-msgid "Add address for {name}"
-msgstr "为 {name} 添加地址"
-
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "重新添加"
@@ -2475,6 +2483,10 @@ msgstr "添加下载"
 #: src/components/EmptyStart.tsx
 msgid "Add download…"
 msgstr "添加下载…"
+
+#: src/settings/AddressList.tsx
+msgid "Add every address that reaches the server, such as its direct address and a relay (a reverse proxy). The API token is sent to each, so only add addresses you trust."
+msgstr "添加能连接到该服务器的所有地址，例如它的直连地址和中继（反向代理）。API 令牌会发送到每个地址，因此请只添加信任的地址。"
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2644,13 +2656,21 @@ msgstr "地址"
 msgid "Address"
 msgstr "地址"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Address of this server"
-msgstr "此服务器的地址"
+#: src/settings/AddressList.tsx
+msgid "Address {number}"
+msgstr "地址 {number}"
 
 #: src/settings/OtherSections.tsx
 msgid "Address to ban"
 msgstr "要封禁的地址"
+
+#: src/settings/MediaCards.tsx
+msgid "Addresses of {name}"
+msgstr "{name} 的地址"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Addresses of this server"
+msgstr "此服务器的地址"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Adds .added to its name."
@@ -2964,10 +2984,6 @@ msgstr "正在为 {torrents}汇报。"
 msgid "Announcing to {trackers}."
 msgstr "正在向 {trackers} 汇报。"
 
-#: src/settings/MediaCards.tsx
-msgid "Another address for {name}"
-msgstr "{name} 的其他地址"
-
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "已选择另一个发布"
@@ -2979,10 +2995,6 @@ msgstr "已有同名的已保存筛选。"
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "另一台服务器（供电视使用）"
-
-#: src/settings/MediaCards.tsx
-msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
-msgstr "访问同一台服务器的另一条途径，例如离家更近的中继。大文件会使用最快的地址。如果某个地址无法使用，apitorrent 会切换到其他地址。服务器的 API 令牌也会发送到此地址，因此请只添加您信任的地址。"
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -3009,8 +3021,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "任何人只要有这些链接，无需登录即可下载对应的文件或文件夹。可在种子的“文件”选项卡中创建链接。"
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
-msgstr "任何拥有此配置文件的人都可以查看和播放此服务器共享的内容。要阻止访问，请在“共享媒体的访问权限”中撤销该计算机的访问权限。"
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its token under Shared media access."
+msgstr "任何拥有此配置文件的人都可以查看和播放此服务器共享的内容。要阻止访问，请在“共享媒体的访问权限”中撤销其令牌。"
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -3081,6 +3093,10 @@ msgstr "apitorrent 通过 {name} 的{interface}停止其中的种子，需要登
 #: src/components/ImportWizard.tsx
 msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
 msgstr "apitorrent 现在会导入 {name} 中新添加的种子。可以在“设置 → 导入”中查看状态或停止导入。"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "apitorrent-dlnad runs on a computer on the same network as your TVs, and shows them what this server shares. Its config file has the token you just made."
+msgstr "apitorrent-dlnad 在与电视处于同一网络的计算机上运行，向电视显示此服务器共享的内容。其配置文件包含刚刚创建的令牌。"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -3161,9 +3177,9 @@ msgstr "以你的身份登录的应用，例如 apitorrent 桌面应用。要配
 msgid "Archives"
 msgstr "压缩包"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Are your TVs on a different network from this server? apitorrent-dlnad is a small program for a computer on their network that is always on. It shows your TVs what this server shares, and does nothing else."
-msgstr "电视和此服务器不在同一个网络中？apitorrent-dlnad 是一个小程序，适合在电视所在网络中一台始终开机的计算机上运行。它只做一件事：向电视展示此服务器共享的内容。"
+#: src/settings/MediaRemotes.tsx
+msgid "Are your TVs on a different network? Create a token for a computer on their network that is always on, and run <0>apitorrent-dlnad</0> there. This small program shows your TVs what this server shares."
+msgstr "电视在另一个网络中？请为该网络中一台始终开机的计算机创建令牌，并在其上运行 <0>apitorrent-dlnad</0>。这个小程序会向电视显示此服务器共享的内容。"
 
 #: src/rules/RuleEditor.tsx
 msgid "As"
@@ -4147,13 +4163,13 @@ msgstr "完成于"
 msgid "Completed files"
 msgstr "已完成的文件"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Computer name"
-msgstr "计算机名称"
-
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
 msgstr "可以访问此服务器共享媒体的计算机和服务器。每台都有自己的 API 令牌，因此撤销其中一个不会影响其他设备。"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Config file for apitorrent-dlnad"
+msgstr "apitorrent-dlnad 的配置文件"
 
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
@@ -4333,7 +4349,7 @@ msgstr "控制端口 {port}"
 msgid "Cookies"
 msgstr "Cookie"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/Toast.tsx
 #: src/users/Invitations.tsx
@@ -4362,7 +4378,7 @@ msgstr "最久未播放的副本最先删除。留空则不限制。"
 msgid "copy"
 msgstr "副本"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/DetailPane.tsx
 #: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4417,7 +4433,7 @@ msgstr "复制 IP（{ip}）"
 msgid "Copy it now: once saved, it isn't shown again."
 msgstr "请立即复制：保存后不会再显示。"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "请立即复制，之后不会再显示。"
@@ -4665,10 +4681,6 @@ msgstr "用密码创建管理员"
 msgid "Create another"
 msgstr "再制作一个"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Create config file"
-msgstr "创建配置文件"
-
 #: src/auth/EnrollPage.tsx
 msgid "Create my account with a passkey"
 msgstr "用通行密钥创建账号"
@@ -4690,6 +4702,7 @@ msgid "Create the link"
 msgstr "创建链接"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Create token"
 msgstr "创建令牌"
 
@@ -4710,7 +4723,7 @@ msgstr "制作工具"
 msgid "Creating a new account signs you out of that account here."
 msgstr "创建新账号会在此处退出该账号。"
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Creating an API token needs a fresh sign-in."
 msgstr "创建 API 令牌需要重新登录。"
 
@@ -4756,18 +4769,6 @@ msgstr "当前"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "当前"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest"
-msgstr "当前最快"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest, over UDP"
-msgstr "当前最快，通过 UDP"
-
-#: src/settings/MediaCards.tsx
-msgid "currently using UDP"
-msgstr "当前使用 UDP"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
@@ -5155,7 +5156,7 @@ msgstr "不移动"
 msgid "Don't unpack"
 msgstr "不解压"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/ColumnChooser.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FileLinks.tsx
@@ -5254,6 +5255,14 @@ msgstr "下载为 zip"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Download behavior"
 msgstr "下载行为"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Download config"
+msgstr "下载配置"
+
+#: src/auth/ShowToken.tsx
+msgid "Download config with this token…"
+msgstr "下载包含此令牌的配置…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Download folder"
@@ -5461,11 +5470,13 @@ msgid "Each wanted file's first and last piece come before the rest, so a video 
 msgstr "优先下载每个所需文件的首尾区块，这样在下载完成前就能打开视频或压缩包进行检查。"
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 msgid "Edit"
 msgstr "编辑"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/MediaCards.tsx
 msgid "Edit {name}"
 msgstr "编辑 {name}"
 
@@ -5628,17 +5639,13 @@ msgstr "输入数字，留空表示无限制。"
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "要加密自动备份，请输入密码短语。"
 
-#: src/settings/tvBox.ts
-msgid "Enter at most {MOST_OTHER_URLS} other addresses."
-msgstr "最多输入 {MOST_OTHER_URLS} 个其他地址。"
+#: src/settings/addresses.ts
+msgid "Enter at most {MOST_ADDRESSES} addresses."
+msgstr "最多输入 {MOST_ADDRESSES} 个地址。"
 
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "DNS 服务器必须填写 IP 地址。“{bad}”不是 IP 地址。"
-
-#: src/settings/tvBox.ts
-msgid "Enter each address only once."
-msgstr "每个地址只能输入一次。"
 
 #: src/settings/ways.ts
 msgid "Enter the host of the proxy for the I2P router."
@@ -5859,6 +5866,10 @@ msgstr "协议族"
 #: src/settings/MediaCards.tsx
 msgid "Faster transfers to other servers (UDP)"
 msgstr "更快地传输到其他服务器（UDP）"
+
+#: src/settings/AddressList.tsx
+msgid "Fastest"
+msgstr "最快"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
@@ -6228,8 +6239,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "用于有自己转发端口的接口（某些 VPN 提供商会分配）。留空则使用服务器的节点端口。"
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
-msgstr "用于另一台 apitorrent 服务器，由它在电视上显示此服务器的媒体。它只能读取在“设置 → 媒体”中共享的内容。"
+msgid "For another apitorrent server, or a computer with apitorrent-dlnad, that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "用于另一台 apitorrent 服务器或装有 apitorrent-dlnad 的计算机，由它在电视上显示此服务器的媒体。它只能读取在“设置 → 媒体”中共享的内容。"
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -6760,10 +6771,6 @@ msgstr "ID <0>（小写字母、数字、-）</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "各种子分别下载的、位于同一驱动器上的相同副本会变为指向同一个文件的硬链接。每个种子保留自己的路径；只有重新读取并确认内容相同后才会替换文件。"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
-msgstr "用于标识正在设置的计算机。它显示在“共享媒体的访问权限”中，可在那里撤销其访问权限；它不会显示在电视上。"
-
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "空闲"
@@ -6779,6 +6786,10 @@ msgstr "如果文件在其他文件夹中，请在“选项”中设置路径。
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "如果服务器有防火墙，请允许来自你的网络的此 TCP 端口和 UDP 端口 1900。"
+
+#: src/settings/MediaCards.tsx
+msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
+msgstr "如果该服务器上的令牌已更换，请在此粘贴新令牌。留空则保留当前令牌。"
 
 #: src/settings/RestoreBackup.tsx
 msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
@@ -6882,6 +6893,14 @@ msgstr "在备份中，种子仅限使用 {interfaces}。在此服务器上，�
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
 msgstr "涉及过多校验失败的区块"
+
+#: src/settings/MediaCards.tsx
+msgid "in use"
+msgstr "使用中"
+
+#: src/settings/MediaCards.tsx
+msgid "in use, over UDP"
+msgstr "使用中，通过 UDP"
 
 #: src/settings/MediaCards.tsx
 msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
@@ -7526,6 +7545,10 @@ msgstr "语言：{language}"
 msgid "Laptop, phone, security key…"
 msgstr "笔记本电脑、手机、安全密钥…"
 
+#: src/settings/AddressList.tsx
+msgid "Large files"
+msgstr "大文件"
+
 #: src/rules/cleanup.ts
 msgid "Largest"
 msgstr "最大的"
@@ -7842,7 +7865,7 @@ msgstr "正在监听 UDP 端口 {port}。"
 msgid "Live"
 msgstr "实时"
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Living room PC"
 msgstr "客厅计算机"
 
@@ -8007,6 +8030,10 @@ msgstr "磁盘空间不足"
 #: src/components/multiDetailModel.ts
 msgid "Low space ({folder})"
 msgstr "磁盘空间不足（{folder}）"
+
+#: src/settings/AddressList.tsx
+msgid "Lower priority numbers are tried first (for example, 1 before 2). Addresses without a number come last. If several share the same priority, large files use the fastest."
+msgstr "优先级数字越小越先尝试（例如 1 先于 2）。没有数字的地址排在最后。如果多个地址优先级相同，大文件会使用最快的地址。"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Made {madeAt} by apitorrent {version}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below."
@@ -8577,6 +8604,10 @@ msgstr "从不"
 msgid "Never encrypt"
 msgstr "从不加密"
 
+#: src/settings/MediaCards.tsx
+msgid "New API token"
+msgstr "新的 API 令牌"
+
 #: src/rules/ChannelsSection.tsx
 msgid "New channel…"
 msgstr "新建频道…"
@@ -8644,6 +8675,20 @@ msgstr "新建规则"
 #: src/rules/RulesPage.tsx
 msgid "New rule…"
 msgstr "新建规则…"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret"
+msgstr "新密钥"
+
+#: src/auth/ShowToken.tsx
+msgid "New secret for “{name}”"
+msgstr "“{name}”的新密钥"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret for {name}"
+msgstr "{name} 的新密钥"
 
 #: src/spaces/SpacesPage.tsx
 msgid "New space"
@@ -9088,6 +9133,7 @@ msgstr "无"
 #: src/components/BulkEdit.tsx
 #: src/components/multiDetailModel.ts
 #: src/components/MultiDetailPane.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "None"
 msgstr "无"
@@ -9382,6 +9428,10 @@ msgstr "添加之前不会下载任何内容。"
 msgid "Nothing is shared yet, so TVs see an empty server."
 msgstr "尚未共享任何内容，因此电视看到的是空的服务器。"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Nothing is shared yet. Choose what to share under Shared media, and save."
+msgstr "尚未共享任何内容。请在“共享的媒体”下选择要共享的内容并保存。"
+
 #: src/settings/TvBoxDialog.tsx
 msgid "Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play."
 msgstr "尚未共享任何内容。请在“共享的媒体”下选择要共享的内容并保存。在此之前，电视找不到可播放的内容。"
@@ -9517,8 +9567,8 @@ msgid "On the backup, {name}"
 msgstr "正在使用备用接口 {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "在另一台服务器上，打开“设置 → 媒体”，选择要共享的内容，让 DLNA 保持关闭，然后保存。接着打开其账号页面，为“另一台服务器（供电视使用）”创建 API 令牌。该令牌只能读取共享的媒体。"
+msgid "On the other server, open Settings → Media, choose what to share, and save. DLNA doesn't need to be on there. Then create a token under Shared media access. It can read shared media and nothing else."
+msgstr "在另一台服务器上，打开“设置 → 媒体”，选择要共享的内容，然后保存。那里不需要开启 DLNA。接着在“共享媒体的访问权限”下创建令牌。该令牌只能读取共享的媒体。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -9567,10 +9617,6 @@ msgstr "全部使用同一个分类"
 #: src/components/AddPeers.tsx
 msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
 msgstr "每行一个节点：IP 地址和端口。IPv6 地址请放在方括号中。对于 I2P 上的节点，请输入其以 .b32.i2p 结尾的地址，不带端口。屏蔽列表、封禁的节点、网络接口和连接数限制同样适用于这些节点。代理也适用，但 I2P 除外。"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "One per line, such as a relay (a reverse proxy) closer to your TVs. Copies come from whichever address is fastest. If one stops working, another is used. Each address gets the API token, so only add addresses you trust."
-msgstr "每行一个，例如离电视更近的中继（反向代理）。副本来自最快的地址。如果某个地址失效，则使用另一个。每个地址都会收到 API 令牌，因此请只添加信任的地址。"
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -9839,10 +9885,6 @@ msgstr "原始名称"
 msgid "Originally {path}"
 msgstr "原为 {path}"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Other addresses of this server"
-msgstr "此服务器的其他地址"
-
 #: src/desktop/ProfileEditor.tsx
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
 msgstr "其他应用使用运行后显示的配对码固定此证书。浏览器会就证书警告一次，并使用密码登录（通行密钥需要受信任的证书：为此请使用带公网 URL 的反向代理）。"
@@ -10003,6 +10045,10 @@ msgstr "密码"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "这样，密码和会话 Cookie 会以未加密的方式通过网络，浏览器也不会提供通行密钥。如有可能，请使用 TLS 反向代理。"
+
+#: src/auth/ShowToken.tsx
+msgid "Paste it into another apitorrent server (Settings → Media → Media from other servers) or an existing apitorrent-dlnad config file. Are you setting up apitorrent-dlnad for the first time? Download a config file with this token."
+msgstr "将其粘贴到另一台 apitorrent 服务器（设置 → 媒体 → 其他服务器的媒体）或现有的 apitorrent-dlnad 配置文件中。首次设置 apitorrent-dlnad？请下载包含此令牌的配置文件。"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -10432,8 +10478,13 @@ msgid "Prioritize first & last pieces"
 msgstr "优先下载首尾区块"
 
 #: src/components/FilesTreeTab.tsx
+#: src/settings/AddressList.tsx
 msgid "Priority"
 msgstr "优先级"
+
+#: src/settings/addresses.ts
+msgid "priority {priority}"
+msgstr "优先级 {priority}"
 
 #: src/components/AddTorrent.tsx
 msgid "Priority for {path}"
@@ -10876,6 +10927,7 @@ msgstr "远程控制"
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/plugins/SchemaForm.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
@@ -10891,6 +10943,7 @@ msgstr "移除 {displayName}"
 
 #: src/components/AddTorrent.tsx
 #: src/desktop/ServersPage.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
@@ -10907,6 +10960,10 @@ msgstr "移除 {server}"
 #: src/components/ConfirmRemove.tsx
 msgid "Remove {what}?"
 msgstr "移除{what}？"
+
+#: src/settings/AddressList.tsx
+msgid "Remove address {number}"
+msgstr "移除地址 {number}"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Remove all tags"
@@ -11162,6 +11219,11 @@ msgstr "替换证书"
 #: src/desktop/ProfileEditor.tsx
 msgid "Replace saved API token"
 msgstr "替换已保存的 API 令牌"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "Replace secret"
+msgstr "更换密钥"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Replace settings with the ones from the backup"
@@ -11552,6 +11614,7 @@ msgstr "星期六"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
@@ -12164,14 +12227,6 @@ msgstr "设置密码"
 #: src/rules/cleanup.ts
 msgid "set the label {label}"
 msgstr "将分类设为 {label}"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer for your TVs"
-msgstr "设置供电视使用的计算机"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer…"
-msgstr "设置计算机…"
 
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
@@ -13173,6 +13228,7 @@ msgid "TCP and uTP"
 msgstr "TCP 和 uTP"
 
 #: src/components/StatusTips.tsx
+#: src/settings/addresses.ts
 msgid "TCP only"
 msgstr "仅 TCP"
 
@@ -13261,10 +13317,6 @@ msgid "The change is kept. Use this address from now on. You may need to sign in
 msgstr "更改已保留。今后请使用此地址。可能需要在此登录。"
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The computer for your TVs must be able to reach this https:// address."
-msgstr "供电视使用的计算机必须能访问此 https:// 地址。"
-
-#: src/settings/TvBoxDialog.tsx
 msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
 msgstr "计算机使用此代码验证此服务器的自签名证书。上面的所有地址都必须使用相同的证书密钥。"
 
@@ -13281,7 +13333,7 @@ msgid "The Cookie header value your browser sends when signed in to this server.
 msgstr "登录此服务器后，浏览器发送的 Cookie 标头的值。"
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The copies are on the computer for your TVs, so films play on when the connection to this server is slow or drops."
+msgid "The copies are on the computer for your TVs, so films keep playing when the connection to this server is slow or drops."
 msgstr "副本保存在供电视使用的计算机上，因此与此服务器的连接缓慢或中断时，影片仍可继续播放。"
 
 #: src/components/Updates.tsx
@@ -13479,6 +13531,18 @@ msgstr "最新的行在底部。密码、令牌和 Tracker Passkey 不会显示�
 #: src/settings/i2p.ts
 msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
 msgstr "每个方向的 I2P 隧道数量必须在 1 到 {max} 之间。"
+
+#: src/auth/ShowToken.tsx
+msgid "The old secret no longer works."
+msgstr "旧密钥已失效。"
+
+#: src/settings/MediaRemotes.tsx
+msgid "The old secret stops working immediately, including for any active stream or download. The name and usage totals stay. Put the new secret on the device to restore access."
+msgstr "旧密钥会立即失效，包括正在进行的播放或下载。名称和用量统计会保留。请在设备上填入新密钥以恢复访问。"
+
+#: src/auth/AccountPage.tsx
+msgid "The old secret stops working immediately."
+msgstr "旧密钥会立即失效。"
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -14034,10 +14098,6 @@ msgstr "此链接不会再显示。播放列表是一个小文件，可在播放
 msgid "This list isn't loaded yet."
 msgstr "此列表尚未加载。"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "This makes a config file for apitorrent-dlnad, with a new API token that can only read shared media."
-msgstr "这会为 apitorrent-dlnad 创建一个配置文件，其中包含一个只能读取共享媒体的新 API 令牌。"
-
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "此页面需要邀请中的链接。请打开收到的完整链接；<0>#</0> 之后的部分就是邀请本身。"
@@ -14122,6 +14182,10 @@ msgstr "此空间：{space}"
 #: src/components/AddTorrent.tsx
 msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
 msgstr "此 SSL 种子需要其发布者提供的证书才能连接节点。可以现在添加，也可以稍后在种子详情中添加。"
+
+#: src/settings/MediaRemotes.tsx
+msgid "This token can read what the space <0>{name}</0> shares."
+msgstr "此令牌可以读取空间 <0>{name}</0> 共享的内容。"
 
 #: src/components/torrentNetwork.ts
 msgid "This torrent is only on I2P"
@@ -14248,11 +14312,12 @@ msgstr "要保留更改，请在 {left, plural, other {# 秒}}内打开以下任
 msgid "Token"
 msgstr "令牌"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 msgid "Token “{name}” created"
 msgstr "已创建令牌“{name}”"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Token name"
 msgstr "令牌名称"
 
@@ -14650,10 +14715,6 @@ msgstr "{on} 上的电视可以在 {address} 找到此服务器。"
 msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
 msgstr "{on} 上的电视无法找到此服务器：{why}。apitorrent 会继续尝试。"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "TVs somewhere else"
-msgstr "其他地方的电视"
-
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
 msgstr "电视将不再在此看到它的媒体。在那台服务器上撤销之前，令牌仍然有效。"
@@ -14669,6 +14730,10 @@ msgstr "电视、游戏机和 VLC 等播放器会自动找到此服务器。文�
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
 msgstr "有两个分组都叫“{name}”。"
+
+#: src/settings/addresses.ts
+msgid "UDP only"
+msgstr "仅 UDP"
 
 #: src/settings/MediaCards.tsx
 msgid "UDP port"
@@ -15143,6 +15208,10 @@ msgstr "正在使用 {database}，制作于 {made}。"
 #: src/settings/peerCountries.ts
 msgid "Using {database}."
 msgstr "正在使用 {database}。"
+
+#: src/settings/MediaCards.tsx
+msgid "using UDP"
+msgstr "通过 UDP"
 
 #: src/components/memory.ts
 msgid "uTP connections"
@@ -15845,8 +15914,8 @@ msgid "Your browser should have opened the server's page. Create a passkey there
 msgstr "浏览器应该已打开服务器的页面。请在那里创建通行密钥以完成登录；该链接只能使用一次，十分钟内有效。"
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this, because its API token can't be shown later."
-msgstr "配置文件 <0>{file}</0> 已就绪。如果尚未保存，请在关闭此窗口前再次保存，因为之后无法再显示其 API 令牌。"
+msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this."
+msgstr "配置文件 <0>{file}</0> 已就绪。如果尚未保存，请在关闭此窗口前再次保存。"
 
 #: src/settings/CrossSeedCard.tsx
 msgid "Your files are linked and the rest is downloaded, which trackers count as a download."

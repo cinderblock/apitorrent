@@ -337,7 +337,11 @@ msgstr "{address}, пользователь {username}"
 msgid "{address} as {username} (with a password)"
 msgstr "{address}, пользователь {username} (с паролем)"
 
-#: src/settings/tvBox.ts
+#: src/settings/addresses.ts
+msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
+msgstr "Адрес {address} указан несколько раз. Указать адрес дважды можно, только если одна запись использует TCP, а другая — UDP."
+
+#: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
 msgstr "{address} — недопустимый адрес сервера. Он должен начинаться с https:// и не содержать имени пользователя, пароля, ? и #."
 
@@ -1919,6 +1923,10 @@ msgstr "↑ По возрастанию"
 msgid "↓ High first"
 msgstr "↓ По убыванию"
 
+#: src/settings/AddressList.tsx
+msgid "+ Add address"
+msgstr "+ Добавить адрес"
+
 #: src/settings/ServerSections.tsx
 msgid "+ Add group"
 msgstr "+ Добавить группу"
@@ -1938,6 +1946,10 @@ msgstr "+ Добавить сервер"
 #: src/settings/WatchFoldersCard.tsx
 msgid "+ Add watch folder"
 msgstr "+ Добавить отслеживаемую папку"
+
+#: src/settings/MediaRemotes.tsx
+msgid "+ Create token"
+msgstr "+ Создать токен"
 
 #: src/rules/RuleEditor.tsx
 msgid "+ Metadata condition"
@@ -2130,6 +2142,10 @@ msgstr "Ссылка открывает страницу со списком г�
 #: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "Ссылка открывает этот файл в проигрывателях, таких как VLC и mpv, или в другом браузере без входа. Любой, у кого она есть, может скачать только этот файл, пока она не истечёт или вы её не отзовёте."
+
+#: src/settings/MediaRemotes.tsx
+msgid "A name for the computer or server that will use this token. TVs never show it."
+msgstr "Название компьютера или сервера, который будет использовать этот токен. Телевизоры его не показывают."
 
 #: src/settings/routes.ts
 msgid "A network interface chosen as a backup."
@@ -2430,14 +2446,6 @@ msgstr "Добавить трекер"
 msgid "Add a user…"
 msgstr "Добавить пользователя…"
 
-#: src/settings/MediaCards.tsx
-msgid "Add address"
-msgstr "Добавить адрес"
-
-#: src/settings/MediaCards.tsx
-msgid "Add address for {name}"
-msgstr "Добавить адрес для {name}"
-
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "Добавить снова"
@@ -2475,6 +2483,10 @@ msgstr "Добавить загрузку"
 #: src/components/EmptyStart.tsx
 msgid "Add download…"
 msgstr "Добавить загрузку…"
+
+#: src/settings/AddressList.tsx
+msgid "Add every address that reaches the server, such as its direct address and a relay (a reverse proxy). The API token is sent to each, so only add addresses you trust."
+msgstr "Добавьте все адреса, по которым доступен сервер, например его прямой адрес и ретранслятор (обратный прокси). Токен API отправляется на каждый из них, поэтому добавляйте только те адреса, которым доверяете."
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2644,13 +2656,21 @@ msgstr "адрес"
 msgid "Address"
 msgstr "Адрес"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Address of this server"
-msgstr "Адрес этого сервера"
+#: src/settings/AddressList.tsx
+msgid "Address {number}"
+msgstr "Адрес {number}"
 
 #: src/settings/OtherSections.tsx
 msgid "Address to ban"
 msgstr "Адрес для блокировки"
+
+#: src/settings/MediaCards.tsx
+msgid "Addresses of {name}"
+msgstr "Адреса сервера {name}"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Addresses of this server"
+msgstr "Адреса этого сервера"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Adds .added to its name."
@@ -2964,10 +2984,6 @@ msgstr "Анонсируется: {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "Анонс отправляется: {trackers}."
 
-#: src/settings/MediaCards.tsx
-msgid "Another address for {name}"
-msgstr "Ещё один адрес для {name}"
-
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "выбран другой релиз"
@@ -2979,10 +2995,6 @@ msgstr "Сохранённый фильтр с таким названием у�
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "Другой сервер (для телевизоров)"
-
-#: src/settings/MediaCards.tsx
-msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
-msgstr "Ещё один путь к тому же серверу, например через ретранслятор ближе к дому. Большие файлы передаются через самый быстрый адрес. Если один из адресов перестаёт работать, apitorrent переходит на другой. Токен API сервера отправляется и на этот адрес, поэтому добавляйте только те адреса, которым доверяете."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -3009,8 +3021,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "Любой, у кого есть такая ссылка, может скачать её файл или папку без входа. Ссылки создаются на вкладке «Файлы» торрента."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
-msgstr "Любой, у кого есть файл конфигурации, может просматривать и воспроизводить всё, чем делится этот сервер. Чтобы это прекратить, отзовите доступ компьютера в разделе «Доступ к общим медиафайлам»."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its token under Shared media access."
+msgstr "Любой, у кого есть файл конфигурации, может просматривать и воспроизводить всё, чем делится этот сервер. Чтобы это прекратить, отзовите его токен в разделе «Доступ к общим медиафайлам»."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -3081,6 +3093,10 @@ msgstr "apitorrent останавливает торренты в {name} чер�
 #: src/components/ImportWizard.tsx
 msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
 msgstr "Теперь apitorrent будет импортировать новые торренты, добавленные в клиент {name}. Посмотреть состояние или остановить импорт можно в разделе «Настройки → Импорт»."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "apitorrent-dlnad runs on a computer on the same network as your TVs, and shows them what this server shares. Its config file has the token you just made."
+msgstr "apitorrent-dlnad работает на компьютере в одной сети с телевизорами и показывает им то, чем делится этот сервер. В его файле конфигурации записан только что созданный токен."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -3161,9 +3177,9 @@ msgstr "Приложения, которые входят от вашего им
 msgid "Archives"
 msgstr "Архивы"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Are your TVs on a different network from this server? apitorrent-dlnad is a small program for a computer on their network that is always on. It shows your TVs what this server shares, and does nothing else."
-msgstr "Телевизоры находятся не в той сети, что этот сервер? apitorrent-dlnad — небольшая программа для постоянно включённого компьютера в их сети. Она показывает телевизорам общие файлы этого сервера и больше ничего не делает."
+#: src/settings/MediaRemotes.tsx
+msgid "Are your TVs on a different network? Create a token for a computer on their network that is always on, and run <0>apitorrent-dlnad</0> there. This small program shows your TVs what this server shares."
+msgstr "Телевизоры в другой сети? Создайте токен для компьютера в их сети, который всегда включён, и запустите на нём <0>apitorrent-dlnad</0>. Эта небольшая программа показывает телевизорам то, чем делится этот сервер."
 
 #: src/rules/RuleEditor.tsx
 msgid "As"
@@ -4147,13 +4163,13 @@ msgstr "Завершено"
 msgid "Completed files"
 msgstr "Завершённые файлы"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Computer name"
-msgstr "Имя компьютера"
-
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
 msgstr "Компьютеры и серверы, у которых есть доступ к общим медиафайлам этого сервера. У каждого свой токен API, поэтому можно отозвать один, не затрагивая остальные."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Config file for apitorrent-dlnad"
+msgstr "Файл конфигурации для apitorrent-dlnad"
 
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
@@ -4333,7 +4349,7 @@ msgstr "порт управления {port}"
 msgid "Cookies"
 msgstr "Куки"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/Toast.tsx
 #: src/users/Invitations.tsx
@@ -4362,7 +4378,7 @@ msgstr "Сначала удаляются копии, которые дольш�
 msgid "copy"
 msgstr "копия"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/DetailPane.tsx
 #: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4417,7 +4433,7 @@ msgstr "Копировать IP ({ip})"
 msgid "Copy it now: once saved, it isn't shown again."
 msgstr "Скопируйте сейчас: после сохранения он больше не показывается."
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "Скопируйте сейчас: повторно это показано не будет."
@@ -4665,10 +4681,6 @@ msgstr "Создать администратора с паролем"
 msgid "Create another"
 msgstr "Создать ещё один"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Create config file"
-msgstr "Создать файл конфигурации"
-
 #: src/auth/EnrollPage.tsx
 msgid "Create my account with a passkey"
 msgstr "Создать учётную запись с ключом доступа"
@@ -4690,6 +4702,7 @@ msgid "Create the link"
 msgstr "Создать ссылку"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Create token"
 msgstr "Создать токен"
 
@@ -4710,7 +4723,7 @@ msgstr "Создано в"
 msgid "Creating a new account signs you out of that account here."
 msgstr "При создании новой учётной записи здесь будет выполнен выход из той учётной записи."
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Creating an API token needs a fresh sign-in."
 msgstr "Чтобы создать токен API, нужно войти заново."
 
@@ -4756,18 +4769,6 @@ msgstr "текущее"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "Текущий"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest"
-msgstr "сейчас самый быстрый"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest, over UDP"
-msgstr "сейчас самый быстрый, по UDP"
-
-#: src/settings/MediaCards.tsx
-msgid "currently using UDP"
-msgstr "сейчас используется UDP"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
@@ -5155,7 +5156,7 @@ msgstr "Не перемещать"
 msgid "Don't unpack"
 msgstr "Не распаковывать"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/ColumnChooser.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FileLinks.tsx
@@ -5254,6 +5255,14 @@ msgstr "Скачать как zip"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Download behavior"
 msgstr "Параметры загрузки"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Download config"
+msgstr "Скачать конфигурацию"
+
+#: src/auth/ShowToken.tsx
+msgid "Download config with this token…"
+msgstr "Скачать конфигурацию с этим токеном…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Download folder"
@@ -5461,11 +5470,13 @@ msgid "Each wanted file's first and last piece come before the rest, so a video 
 msgstr "Первая и последняя части каждого нужного файла скачиваются раньше остальных, чтобы видео или архив можно было открыть и проверить до завершения."
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 msgid "Edit"
 msgstr "Изменить"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/MediaCards.tsx
 msgid "Edit {name}"
 msgstr "Изменить {name}"
 
@@ -5628,17 +5639,13 @@ msgstr "Введите число или оставьте поле пустым,
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "Введите парольную фразу, чтобы шифровать автоматические копии."
 
-#: src/settings/tvBox.ts
-msgid "Enter at most {MOST_OTHER_URLS} other addresses."
-msgstr "Число других адресов должно быть не больше {MOST_OTHER_URLS}."
+#: src/settings/addresses.ts
+msgid "Enter at most {MOST_ADDRESSES} addresses."
+msgstr "Максимальное количество адресов: {MOST_ADDRESSES}."
 
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "Укажите DNS-серверы в виде IP-адресов. «{bad}» — не IP-адрес."
-
-#: src/settings/tvBox.ts
-msgid "Enter each address only once."
-msgstr "Укажите каждый адрес только один раз."
 
 #: src/settings/ways.ts
 msgid "Enter the host of the proxy for the I2P router."
@@ -5859,6 +5866,10 @@ msgstr "Версия IP"
 #: src/settings/MediaCards.tsx
 msgid "Faster transfers to other servers (UDP)"
 msgstr "Более быстрая передача на другие серверы (UDP)"
+
+#: src/settings/AddressList.tsx
+msgid "Fastest"
+msgstr "Самый быстрый"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
@@ -6228,8 +6239,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "Для интерфейса с собственным проброшенным портом, который выдают некоторые VPN-провайдеры. Оставьте пустым, чтобы использовать порт сервера для пиров."
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
-msgstr "Для другого сервера apitorrent, который показывает медиа этого сервера на телевизорах. Он может читать только то, чем вы поделились в разделе «Настройки → Медиа», и ничего больше."
+msgid "For another apitorrent server, or a computer with apitorrent-dlnad, that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "Для другого сервера apitorrent или компьютера с apitorrent-dlnad, который показывает медиа этого сервера на телевизорах. Он может читать только то, чем вы поделились в разделе «Настройки → Медиа», и ничего больше."
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -6760,10 +6771,6 @@ msgstr "Идентификатор <0>(строчные буквы, цифры, 
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Одинаковые копии на одном диске, скачанные торрентами по отдельности, становятся жёсткими ссылками на один файл. У каждого торрента остаётся свой путь; файл заменяется, только если повторное чтение подтвердило, что он идентичен."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
-msgstr "Обозначает компьютер, который вы настраиваете. Отображается в разделе «Доступ к общим медиафайлам», где можно отозвать его доступ, и никогда не показывается на телевизорах."
-
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "Нет активности"
@@ -6779,6 +6786,10 @@ msgstr "Если файлы в другой папке, укажите путь 
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "Если на сервере есть брандмауэр, разрешите в нём этот порт TCP и порт UDP 1900 для вашей сети."
+
+#: src/settings/MediaCards.tsx
+msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
+msgstr "Если токен на том сервере был заменён, вставьте сюда новый. Оставьте пустым, чтобы сохранить текущий токен."
 
 #: src/settings/RestoreBackup.tsx
 msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
@@ -6882,6 +6893,14 @@ msgstr "В резервной копии торренты были ограни�
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
 msgstr "Слишком много повреждённых частей с его участием"
+
+#: src/settings/MediaCards.tsx
+msgid "in use"
+msgstr "используется"
+
+#: src/settings/MediaCards.tsx
+msgid "in use, over UDP"
+msgstr "используется, по UDP"
 
 #: src/settings/MediaCards.tsx
 msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
@@ -7526,6 +7545,10 @@ msgstr "Язык: {language}"
 msgid "Laptop, phone, security key…"
 msgstr "Ноутбук, телефон, ключ безопасности…"
 
+#: src/settings/AddressList.tsx
+msgid "Large files"
+msgstr "Большие файлы"
+
 #: src/rules/cleanup.ts
 msgid "Largest"
 msgstr "Самые большие"
@@ -7842,7 +7865,7 @@ msgstr "Ожидает подключений на порту UDP {port}."
 msgid "Live"
 msgstr "На связи"
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Living room PC"
 msgstr "ПК в гостиной"
 
@@ -8007,6 +8030,10 @@ msgstr "Мало места"
 #: src/components/multiDetailModel.ts
 msgid "Low space ({folder})"
 msgstr "Мало места ({folder})"
+
+#: src/settings/AddressList.tsx
+msgid "Lower priority numbers are tried first (for example, 1 before 2). Addresses without a number come last. If several share the same priority, large files use the fastest."
+msgstr "Сначала пробуются адреса с меньшим числом приоритета (например, 1 раньше 2). Адреса без числа идут последними. Если приоритет одинаковый, большие файлы передаются через самый быстрый адрес."
 
 #: src/settings/RestoreBackup.tsx
 msgid "Made {madeAt} by apitorrent {version}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below."
@@ -8577,6 +8604,10 @@ msgstr "Никогда"
 msgid "Never encrypt"
 msgstr "Никогда не шифровать"
 
+#: src/settings/MediaCards.tsx
+msgid "New API token"
+msgstr "Новый токен API"
+
 #: src/rules/ChannelsSection.tsx
 msgid "New channel…"
 msgstr "Новый канал…"
@@ -8644,6 +8675,20 @@ msgstr "Новое правило"
 #: src/rules/RulesPage.tsx
 msgid "New rule…"
 msgstr "Новое правило…"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret"
+msgstr "Новый секретный ключ"
+
+#: src/auth/ShowToken.tsx
+msgid "New secret for “{name}”"
+msgstr "Новый секретный ключ для «{name}»"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret for {name}"
+msgstr "Новый секретный ключ для {name}"
 
 #: src/spaces/SpacesPage.tsx
 msgid "New space"
@@ -9088,6 +9133,7 @@ msgstr "нет"
 #: src/components/BulkEdit.tsx
 #: src/components/multiDetailModel.ts
 #: src/components/MultiDetailPane.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "None"
 msgstr "Нет"
@@ -9382,6 +9428,10 @@ msgstr "Ничего не скачивается, пока вы не добав�
 msgid "Nothing is shared yet, so TVs see an empty server."
 msgstr "Общих файлов пока нет, поэтому телевизоры видят пустой сервер."
 
+#: src/settings/MediaRemotes.tsx
+msgid "Nothing is shared yet. Choose what to share under Shared media, and save."
+msgstr "Общих файлов пока нет. Выберите их в разделе «Общие медиафайлы» и сохраните."
+
 #: src/settings/TvBoxDialog.tsx
 msgid "Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play."
 msgstr "Общих файлов пока нет. Выберите их в разделе «Общие медиафайлы» и сохраните. До этого телевизорам нечего воспроизводить."
@@ -9517,8 +9567,8 @@ msgid "On the backup, {name}"
 msgstr "На резервном: {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "На другом сервере откройте «Настройки → Медиа», выберите, к чему открыть общий доступ, оставьте DLNA выключенным и сохраните. Затем откройте там страницу «Учётная запись» и создайте токен API «Другой сервер (для телевизоров)». Он позволяет читать общие медиафайлы и ничего больше."
+msgid "On the other server, open Settings → Media, choose what to share, and save. DLNA doesn't need to be on there. Then create a token under Shared media access. It can read shared media and nothing else."
+msgstr "На другом сервере откройте «Настройки → Медиа», выберите, к чему открыть общий доступ, и сохраните. Включать DLNA там не нужно. Затем создайте токен в разделе «Доступ к общим медиафайлам». Он позволяет читать общие медиафайлы и ничего больше."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -9567,10 +9617,6 @@ msgstr "Одна метка для всех"
 #: src/components/AddPeers.tsx
 msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
 msgstr "По одному пиру в строке: IP-адрес и порт. Адреса IPv6 указывайте в квадратных скобках. Для пира в I2P введите его адрес, оканчивающийся на .b32.i2p, без порта. На этих пиров тоже действуют список блокировки, блокировки пиров, сетевые интерфейсы и ограничения соединений, а также прокси (кроме I2P)."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "One per line, such as a relay (a reverse proxy) closer to your TVs. Copies come from whichever address is fastest. If one stops working, another is used. Each address gets the API token, so only add addresses you trust."
-msgstr "По одному в строке, например ретранслятор (обратный прокси) ближе к телевизорам. Копии загружаются с самого быстрого адреса. Если один перестаёт работать, используется другой. Каждый адрес получает токен API, поэтому добавляйте только те, которым доверяете."
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -9839,10 +9885,6 @@ msgstr "Исходное название"
 msgid "Originally {path}"
 msgstr "Исходно: {path}"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Other addresses of this server"
-msgstr "Другие адреса этого сервера"
-
 #: src/desktop/ProfileEditor.tsx
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
 msgstr "Другие приложения закрепляют этот сертификат по коду, который появится после запуска. Браузеры один раз предупредят о сертификате, вход — по паролю (для ключей доступа нужен доверенный сертификат: используйте для них обратный прокси с публичным URL)."
@@ -10003,6 +10045,10 @@ msgstr "Пароли"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "Пароли и куки сеансов тогда передаются по сети без шифрования, а браузеры не предлагают ключи доступа. По возможности используйте обратный прокси с TLS."
+
+#: src/auth/ShowToken.tsx
+msgid "Paste it into another apitorrent server (Settings → Media → Media from other servers) or an existing apitorrent-dlnad config file. Are you setting up apitorrent-dlnad for the first time? Download a config file with this token."
+msgstr "Вставьте его на другом сервере apitorrent («Настройки → Медиа → Медиафайлы с других серверов») или в существующий файл конфигурации apitorrent-dlnad. Настраиваете apitorrent-dlnad впервые? Скачайте файл конфигурации с этим токеном."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -10432,8 +10478,13 @@ msgid "Prioritize first & last pieces"
 msgstr "Сначала первая и последняя части"
 
 #: src/components/FilesTreeTab.tsx
+#: src/settings/AddressList.tsx
 msgid "Priority"
 msgstr "Приоритет"
+
+#: src/settings/addresses.ts
+msgid "priority {priority}"
+msgstr "приоритет {priority}"
 
 #: src/components/AddTorrent.tsx
 msgid "Priority for {path}"
@@ -10876,6 +10927,7 @@ msgstr "удалённое управление"
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/plugins/SchemaForm.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
@@ -10891,6 +10943,7 @@ msgstr "Удалить {displayName}"
 
 #: src/components/AddTorrent.tsx
 #: src/desktop/ServersPage.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
@@ -10907,6 +10960,10 @@ msgstr "Удалить {server}"
 #: src/components/ConfirmRemove.tsx
 msgid "Remove {what}?"
 msgstr "Удалить {what}?"
+
+#: src/settings/AddressList.tsx
+msgid "Remove address {number}"
+msgstr "Удалить адрес {number}"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Remove all tags"
@@ -11162,6 +11219,11 @@ msgstr "Заменить сертификат"
 #: src/desktop/ProfileEditor.tsx
 msgid "Replace saved API token"
 msgstr "Заменить сохранённый токен API"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "Replace secret"
+msgstr "Заменить секретный ключ"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Replace settings with the ones from the backup"
@@ -11552,6 +11614,7 @@ msgstr "Суббота"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
@@ -12164,14 +12227,6 @@ msgstr "Задать пароль"
 #: src/rules/cleanup.ts
 msgid "set the label {label}"
 msgstr "поставить метку {label}"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer for your TVs"
-msgstr "Настройка компьютера для телевизоров"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer…"
-msgstr "Настроить компьютер…"
 
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
@@ -13173,6 +13228,7 @@ msgid "TCP and uTP"
 msgstr "TCP и uTP"
 
 #: src/components/StatusTips.tsx
+#: src/settings/addresses.ts
 msgid "TCP only"
 msgstr "Только TCP"
 
@@ -13261,10 +13317,6 @@ msgid "The change is kept. Use this address from now on. You may need to sign in
 msgstr "Изменение сохранено. Теперь используйте этот адрес. Возможно, здесь нужно будет войти."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The computer for your TVs must be able to reach this https:// address."
-msgstr "Этот адрес https:// должен быть доступен с компьютера для телевизоров."
-
-#: src/settings/TvBoxDialog.tsx
 msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
 msgstr "По этому коду компьютер проверяет самоподписанный сертификат этого сервера. Все адреса выше должны использовать один и тот же ключ сертификата."
 
@@ -13281,7 +13333,7 @@ msgid "The Cookie header value your browser sends when signed in to this server.
 msgstr "Значение заголовка Cookie, который отправляет ваш браузер после входа на этот сервер."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The copies are on the computer for your TVs, so films play on when the connection to this server is slow or drops."
+msgid "The copies are on the computer for your TVs, so films keep playing when the connection to this server is slow or drops."
 msgstr "Копии хранятся на компьютере для телевизоров, поэтому фильмы продолжают воспроизводиться, когда соединение с этим сервером медленное или прерывается."
 
 #: src/components/Updates.tsx
@@ -13479,6 +13531,18 @@ msgstr "Самые новые строки внизу. Пароли, токен�
 #: src/settings/i2p.ts
 msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
 msgstr "Число туннелей I2P в каждом направлении должно быть от 1 до {max}."
+
+#: src/auth/ShowToken.tsx
+msgid "The old secret no longer works."
+msgstr "Старый секретный ключ больше не действует."
+
+#: src/settings/MediaRemotes.tsx
+msgid "The old secret stops working immediately, including for any active stream or download. The name and usage totals stay. Put the new secret on the device to restore access."
+msgstr "Старый секретный ключ сразу перестаёт действовать, в том числе для текущих воспроизведений и загрузок. Название и статистика использования сохраняются. Чтобы восстановить доступ, укажите новый секретный ключ на устройстве."
+
+#: src/auth/AccountPage.tsx
+msgid "The old secret stops working immediately."
+msgstr "Старый секретный ключ сразу перестаёт действовать."
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -14034,10 +14098,6 @@ msgstr "Эта ссылка больше не будет показана. Пл�
 msgid "This list isn't loaded yet."
 msgstr "Этот список ещё не загружен."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "This makes a config file for apitorrent-dlnad, with a new API token that can only read shared media."
-msgstr "Будет создан файл конфигурации для apitorrent-dlnad с новым токеном API, который позволяет только читать общие медиафайлы."
-
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "Для этой страницы нужна ссылка из приглашения. Откройте присланную ссылку целиком: само приглашение — это часть после <0>#</0>."
@@ -14122,6 +14182,10 @@ msgstr "Это пространство: {space}"
 #: src/components/AddTorrent.tsx
 msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
 msgstr "Этому SSL-торренту для подключения к пирам нужен сертификат от издателя. Добавьте свой сейчас или позже в сведениях о торренте."
+
+#: src/settings/MediaRemotes.tsx
+msgid "This token can read what the space <0>{name}</0> shares."
+msgstr "Этот токен позволяет читать общие файлы пространства <0>{name}</0>."
 
 #: src/components/torrentNetwork.ts
 msgid "This torrent is only on I2P"
@@ -14248,11 +14312,12 @@ msgstr "Чтобы сохранить изменение, откройте од�
 msgid "Token"
 msgstr "Токен"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 msgid "Token “{name}” created"
 msgstr "Токен «{name}» создан"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Token name"
 msgstr "Название токена"
 
@@ -14650,10 +14715,6 @@ msgstr "Телевизоры в сети интерфейса {on} могут н
 msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
 msgstr "Телевизоры в сети интерфейса {on} не могут найти этот сервер: {why}. apitorrent продолжает попытки."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "TVs somewhere else"
-msgstr "Телевизоры в другом месте"
-
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
 msgstr "Телевизоры больше не будут видеть здесь его медиафайлы. Токен продолжит работать, пока вы не отзовёте его на том сервере."
@@ -14669,6 +14730,10 @@ msgstr "Телевизоры, консоли и плееры, такие как 
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
 msgstr "Две группы называются «{name}»."
+
+#: src/settings/addresses.ts
+msgid "UDP only"
+msgstr "только UDP"
 
 #: src/settings/MediaCards.tsx
 msgid "UDP port"
@@ -15143,6 +15208,10 @@ msgstr "Используется {database} от {made}."
 #: src/settings/peerCountries.ts
 msgid "Using {database}."
 msgstr "Используется {database}."
+
+#: src/settings/MediaCards.tsx
+msgid "using UDP"
+msgstr "по UDP"
 
 #: src/components/memory.ts
 msgid "uTP connections"
@@ -15845,8 +15914,8 @@ msgid "Your browser should have opened the server's page. Create a passkey there
 msgstr "В браузере должна была открыться страница сервера. Создайте там ключ доступа, чтобы завершить вход; ссылка срабатывает один раз и действует десять минут."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this, because its API token can't be shown later."
-msgstr "Файл конфигурации <0>{file}</0> готов. Если он не сохранился, сохраните его ещё раз, прежде чем закрыть это окно: показать его токен API позже нельзя."
+msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this."
+msgstr "Файл конфигурации <0>{file}</0> готов. Если он не сохранился, сохраните его ещё раз, прежде чем закрыть это окно."
 
 #: src/settings/CrossSeedCard.tsx
 msgid "Your files are linked and the rest is downloaded, which trackers count as a download."

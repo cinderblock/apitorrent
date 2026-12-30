@@ -1,41 +1,22 @@
-// Settings → Media → "TVs somewhere else": makes the config file of `apitorrent-dlnad`, with a new
-// API token that can only read shared media, and says how to set a machine up with it.
+// The config file of `apitorrent-dlnad`, with an API token for shared media in it (`ShowToken`), and
+// how to set a computer up with it.
 
 import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { api, authApi } from "../api/client";
-import type { AuthStatus } from "../api/generated/AuthStatus";
-import type { MediaSettings } from "../api/generated/MediaSettings";
-import { Cancelled, describeError, withReauth } from "../auth/flow";
-import { ReauthDialog } from "../auth/ReauthDialog";
+import { api } from "../api/client";
+import { describeError } from "../auth/flow";
 import { saveFile } from "../components/saveFile";
 import { desktop, isDesktop } from "../desktop/bridge";
 import { said } from "../i18n/said";
 import { useSpaceContext } from "../spaces/context";
 import { serverBase } from "../spaces/prefix";
-import { AmountInput, LinesInput, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
-import { TV_PORT } from "./media";
-import { CONFIG_FILE, DOWNLOADS_URL, INSTALLER, INSTALLER_URL, INSTALL_COMMAND, NEW_TV_BOX, codeOf, reachable, sharesAnything, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
-
-export function TvBoxCard({ saved }: { saved: MediaSettings }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <SettingCard
-        title={t`TVs somewhere else`}
-        description={t`Are your TVs on a different network from this server? apitorrent-dlnad is a small program for a computer on their network that is always on. It shows your TVs what this server shares, and does nothing else.`}
-        footer={
-          <button type="button" onClick={() => setOpen(true)}>
-            <Trans>Set up a computer…</Trans>
-          </button>
-        }
-      />
-      {open && <TvBoxDialog saved={saved} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
+import { AddressHelp, AddressList } from "./AddressList";
+import { address, filledIn } from "./addresses";
+import { AmountInput, ListInput, Note, SettingRow, ToggleRow } from "./controls";
+import { TV_PORT, sharesAnything } from "./media";
+import { CONFIG_FILE, DOWNLOADS_URL, INSTALLER, INSTALLER_URL, INSTALL_COMMAND, NEW_TV_BOX, codeOf, reachable, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
 
 /** The address this server is reached at, as far as this page knows. */
 async function ownAddress(): Promise<string> {
@@ -46,23 +27,24 @@ async function ownAddress(): Promise<string> {
   return reachable(active.mode === "remote" ? active.baseUrl : (active.lan?.publicUrls[0] ?? ""));
 }
 
-function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => void }) {
+/** `space`: the one that the token works in. */
+export function TvBoxDialog({ token, space, onClose }: { token: string; space: number; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const ctx = useSpaceContext();
   const [draft, setDraft] = useState<TvBoxDraft>(NEW_TV_BOX);
   const [selfSigned, setSelfSigned] = useState(false);
+  const [nothing, setNothing] = useState(false);
   const [config, setConfig] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reauth, setReauth] = useState<{ status: AuthStatus; resolve: () => void; reject: (e: unknown) => void } | null>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
     let live = true;
     // Only fills in what can be typed too.
     void ownAddress().then(
-      (url) => live && setDraft((d) => ({ ...d, url: d.url || url })),
+      (url) => live && setDraft((d) => (filledIn(d.addresses).length > 0 ? d : { ...d, addresses: [address(url)] })),
       () => {},
     );
     // Without the code of a self-signed certificate, the computer couldn't connect: say so.
@@ -75,84 +57,55 @@ function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => 
       },
       (e: unknown) => live && setError(describeError(e)),
     );
+    // Only a hint, and not everyone may read the settings.
+    void api.settings().then(
+      (s) => live && setNothing(!sharesAnything(s.media, space)),
+      () => {},
+    );
     return () => {
       live = false;
     };
-  }, []);
+  }, [space]);
 
-  async function confirmIdentity() {
-    const status = await authApi.status();
-    await new Promise<void>((resolve, reject) => setReauth({ status, resolve, reject }));
-  }
-
-  async function run(what: () => Promise<void>) {
+  async function save(text: string) {
     setBusy(true);
     setError(null);
+    // Shown before it is saved: should that fail, the file is still here.
+    setConfig(text);
     try {
-      await what();
+      if (isDesktop()) await desktop.saveTvConfig(text);
+      else saveFile(new Blob([text], { type: "application/yaml" }), CONFIG_FILE);
     } catch (e) {
-      if (!(e instanceof Cancelled)) setError(describeError(e));
+      setError(describeError(e));
     } finally {
       setBusy(false);
     }
   }
 
-  async function save(text: string) {
-    if (isDesktop()) await desktop.saveTvConfig(text);
-    else saveFile(new Blob([text], { type: "application/toml" }), CONFIG_FILE);
-  }
-
-  const make = () =>
-    run(async () => {
-      const request = { name: draft.computer.trim(), scope: "read", purpose: "media", expiresInDays: null } as const;
-      const { token } = await withReauth(() => authApi.createToken(request), confirmIdentity);
-      const text = tvBoxConfig(draft, token);
-      // Shown before it is saved: should that fail, the file is still here.
-      setConfig(text);
-      await save(text);
-    });
-
-  const nothing = ctx !== null && !sharesAnything(saved, ctx.current.id);
   return (
-    <>
-      <dialog ref={dialog} className="dialog wide tvb" onClose={onClose} aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`}>
-          <Trans>Set up a computer for your TVs</Trans>
-        </h2>
-        {config === null ? (
-          <TvBoxForm
-            draft={draft}
-            set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
-            space={ctx && ctx.spaces.length > 1 ? ctx.current.name : null}
-            nothing={nothing}
-            selfSigned={selfSigned}
-            busy={busy}
-            error={error}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void make();
-            }}
-            onClose={onClose}
-          />
-        ) : (
-          <TvBoxMade port={draft.port || TV_PORT} error={error} busy={busy} onSave={() => void run(() => save(config))} onClose={onClose} />
-        )}
-      </dialog>
-      {reauth && (
-        <ReauthDialog
-          status={reauth.status}
-          reason={t`Creating an API token needs a fresh sign-in.`}
-          onDone={() => {
-            reauth.resolve();
-            setReauth(null);
+    <dialog ref={dialog} className="dialog wide tvb" onClose={onClose} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>
+        <Trans>Config file for apitorrent-dlnad</Trans>
+      </h2>
+      {config === null ? (
+        <TvBoxForm
+          draft={draft}
+          set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+          space={(ctx && ctx.spaces.length > 1 && ctx.spaces.find((s) => s.id === space)?.name) || null}
+          nothing={nothing}
+          selfSigned={selfSigned}
+          busy={busy}
+          error={error}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(tvBoxConfig(draft, token));
           }}
-          onCancel={() => {
-            reauth.reject(new Cancelled());
-            setReauth(null);
-          }}
+          onClose={onClose}
         />
+      ) : (
+        <TvBoxMade port={draft.port || TV_PORT} error={error} busy={busy} onSave={() => void save(config)} onClose={onClose} />
       )}
-    </>
+    </dialog>
   );
 }
 
@@ -186,7 +139,7 @@ export function TvBoxForm({
   return (
     <form onSubmit={onSubmit}>
       <p className="muted">
-        <Trans>This makes a config file for apitorrent-dlnad, with a new API token that can only read shared media.</Trans>
+        <Trans>apitorrent-dlnad runs on a computer on the same network as your TVs, and shows them what this server shares. Its config file has the token you just made.</Trans>
         {space !== null && (
           <>
             {" "}
@@ -201,39 +154,15 @@ export function TvBoxForm({
           <Trans>Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play.</Trans>
         </Note>
       )}
-      <SettingRow label={t`Computer name`} description={t`Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs.`} htmlFor="tvb-computer">
-        <input
-          id="tvb-computer"
-          className="s-text"
-          required
-          value={draft.computer}
-          maxLength={64}
-          placeholder={t`Living room PC`}
-          autoComplete="off"
-          onChange={(e) => set({ computer: e.target.value })}
-        />
-      </SettingRow>
-      <SettingRow label={t`Address of this server`} description={t`The computer for your TVs must be able to reach this https:// address.`} htmlFor="tvb-url" wide>
-        <input
-          id="tvb-url"
-          className="s-text"
-          type="text"
-          inputMode="url"
-          required
-          value={draft.url}
-          placeholder="https://seedbox.example.org"
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          onChange={(e) => set({ url: e.target.value })}
-        />
+      <SettingRow label={t`Addresses of this server`} description={<AddressHelp several={draft.addresses.length > 1} />} htmlFor="tvb-url" wide>
+        <AddressList id="tvb-url" value={draft.addresses} onChange={(addresses) => set({ addresses })} />
       </SettingRow>
       <SettingRow label={t`Name on TVs`} description={t`The name your TVs show for this server, such as "My media".`} htmlFor="tvb-name">
         <input id="tvb-name" className="s-text" value={draft.name} maxLength={64} placeholder="apitorrent" autoComplete="off" onChange={(e) => set({ name: e.target.value })} />
       </SettingRow>
       <ToggleRow
         label={t`Keep a copy of what plays`}
-        description={t`The copies are on the computer for your TVs, so films play on when the connection to this server is slow or drops.`}
+        description={t`The copies are on the computer for your TVs, so films keep playing when the connection to this server is slow or drops.`}
         checked={draft.copies}
         onChange={(copies) => set({ copies })}
       >
@@ -245,14 +174,6 @@ export function TvBoxForm({
         <summary>
           <Trans>Advanced options</Trans>
         </summary>
-        <SettingRow
-          label={t`Other addresses of this server`}
-          description={t`One per line, such as a relay (a reverse proxy) closer to your TVs. Copies come from whichever address is fastest. If one stops working, another is used. Each address gets the API token, so only add addresses you trust.`}
-          htmlFor="tvb-others"
-          wide
-        >
-          <LinesInput id="tvb-others" value={draft.otherUrls} placeholder="https://relay.example.org" onChange={(otherUrls) => set({ otherUrls })} />
-        </SettingRow>
         {selfSigned && (
           <SettingRow
             label={t`Pairing code`}
@@ -314,8 +235,8 @@ export function TvBoxForm({
         <button type="button" onClick={onClose}>
           <Trans>Cancel</Trans>
         </button>
-        <button type="submit" className="primary" disabled={busy || problem !== null || draft.url.trim() === "" || draft.computer.trim() === ""}>
-          <Trans>Create config file</Trans>
+        <button type="submit" className="primary" disabled={busy || problem !== null || filledIn(draft.addresses).length === 0}>
+          <Trans>Download config</Trans>
         </button>
       </div>
     </form>
@@ -329,7 +250,7 @@ export function TvBoxMade({ port, busy, error, onSave, onClose }: { port: number
     <>
       <p>
         <Trans>
-          Your config file, <code>{ph({ file })}</code>, is ready. If it wasn&apos;t saved, save it again before you close this, because its API token can&apos;t be shown later.
+          Your config file, <code>{ph({ file })}</code>, is ready. If it wasn&apos;t saved, save it again before you close this.
         </Trans>
       </p>
       <h3>
@@ -373,7 +294,7 @@ export function TvBoxMade({ port, busy, error, onSave, onClose }: { port: number
         </Trans>
       </p>
       <Note>
-        <Trans>Anyone with the config file can see and play what this server shares. To stop that, revoke the computer&apos;s access under Shared media access.</Trans>
+        <Trans>Anyone with the config file can see and play what this server shares. To stop that, revoke its token under Shared media access.</Trans>
       </Note>
       {error && (
         <p className="error-text" role="alert">

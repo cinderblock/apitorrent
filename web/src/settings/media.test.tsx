@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
+import type { MediaAddress } from "../api/generated/MediaAddress";
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaCoverSettings } from "../api/generated/MediaCoverSettings";
@@ -217,36 +218,52 @@ describe("sending over UDP", () => {
 });
 
 describe("media from other servers", () => {
-  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], fastestUrl: null, overUdp: false, pairingCode: null, problem: null };
+  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], addresses: [{ url: "https://seedbox.example.org/", priority: null, transport: null }], fastestUrl: null, overUdp: false, pairingCode: null, problem: null };
   const none = async () => {};
 
   test("lists them, with what is wrong", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn onAdd={none} onAddresses={none} onRemove={none} />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn onAdd={none} onChange={none} onRemove={none} />);
     expect(html).toContain("https://seedbox.example.org/");
     expect(html).toContain("Remove Seedbox");
     expect(html).toContain("it doesn&#x27;t answer");
     expect(html).not.toContain("s-ms-token");
     expect(html).not.toContain("above is off");
-    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} onAdd={none} onAddresses={none} onRemove={none} />)).toContain("above is off");
+    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} onAdd={none} onChange={none} onRemove={none} />)).toContain("above is off");
   });
 
-  test("another address, and which one is fastest", () => {
+  test("its addresses, and which one is in use", () => {
+    const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ url, priority: null, transport: null, ...more });
     const relay = "https://relay.example.org/";
-    const show = (s: MediaServer, addingTo: string | null = null) =>
-      renderToStaticMarkup(<MediaServersView servers={[s]} tvsOn onAdd={none} onAddresses={none} onRemove={none} initialAddingTo={addingTo} />);
-    const html = show({ ...server, otherUrls: [relay], fastestUrl: relay });
-    expect(html).toContain(`${relay} · currently fastest`);
-    expect(html).toContain(`Remove ${relay}`);
-    expect(show({ ...server, otherUrls: [relay], fastestUrl: relay, overUdp: true })).toContain(`${relay} · currently fastest, over UDP`);
-    expect(show({ ...server, overUdp: true })).toContain(`${server.url} · currently using UDP`);
-    // Its own address goes only with the server.
-    expect(html).not.toContain("Remove https://seedbox.example.org/");
-    expect(show(server)).not.toContain("s-ms-address");
-    expect(show(server, "a1")).toContain('id="s-ms-address"');
+    const show = (s: MediaServer, editing: string | null = null) =>
+      renderToStaticMarkup(<MediaServersView servers={[s]} tvsOn onAdd={none} onChange={none} onRemove={none} initialEditing={editing} />);
+    const two = { ...server, addresses: [at(server.url), at(relay, { priority: 1 })], fastestUrl: relay };
+    expect(show(two)).toContain(`${relay} · priority 1 · in use<`);
+    expect(show(two)).toContain(`${server.url}<`);
+    expect(show({ ...two, overUdp: true })).toContain(`${relay} · priority 1 · in use, over UDP<`);
+    // One address for each: only the one that carries it now is in use.
+    const each = { ...two, addresses: [at(relay, { priority: 1, transport: "udp" }), at(relay, { transport: "tcp" })], overUdp: true };
+    expect(show(each)).toContain(`${relay} · priority 1 · UDP only · in use<`);
+    expect(show(each)).toContain(`${relay} · TCP only<`);
+    expect(show({ ...server, overUdp: true })).toContain(`${server.url} · using UDP<`);
+
+    expect(show(two)).toContain("Edit Seedbox");
+    expect(show(two)).not.toContain("s-ms-address");
+    const edit = show(two, "a1");
+    expect(edit).toContain('id="s-ms-address"');
+    for (const url of [server.url, relay]) expect(edit).toContain(`Remove ${url}`);
+    // One that was rolled there.
+    expect(edit).toMatch(/id="s-ms-new-token"[^>]*type="password"/);
+  });
+
+  test("a server from before 0.6.8 still shows, without what it can't do", () => {
+    const { addresses: _, ...old } = { ...server, otherUrls: ["https://relay.example.org/"] };
+    const html = renderToStaticMarkup(<MediaServersView servers={[old as MediaServer]} tvsOn onAdd={none} onChange={none} onRemove={none} />);
+    expect(html).toContain("https://relay.example.org/");
+    expect(html).not.toContain("Edit Seedbox");
   });
 
   test("the token is typed out of sight", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onAddresses={none} onRemove={none} initialAdding />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onChange={none} onRemove={none} initialAdding />);
     expect(html).toMatch(/<input[^>]*id="s-ms-token"[^>]*type="password"/);
   });
 });
@@ -267,8 +284,11 @@ describe("who gets the shared media", () => {
     lastMonth: 40 * GIB,
     total: 80 * GIB,
   };
-  const show = (r: Partial<MediaRemote> = {}, revoking: string | null = null) =>
-    renderToStaticMarkup(<MediaRemotesView remotes={[{ ...box, ...r }]} error={null} onRevoke={() => Promise.resolve()} initialRevoking={revoking} />);
+  type Props = Parameters<typeof MediaRemotesView>[0];
+  const none = () => Promise.resolve();
+  const view = (props: Partial<Props>) =>
+    renderToStaticMarkup(<MediaRemotesView remotes={[]} error={null} creates rolls space={null} nothing={false} onCreate={none} onRoll={none} onRevoke={none} {...props} />);
+  const show = (r: Partial<MediaRemote> = {}, what: "roll" | "revoke" | null = null) => view({ remotes: [{ ...box, ...r }], creates: false, initialAsked: what && { token: "t1", what } });
 
   test("what goes to it now", () => {
     const busy = { transfers: 2, speed: 5 * 1024 ** 2 };
@@ -293,14 +313,31 @@ describe("who gets the shared media", () => {
   test("it is asked before access is taken away, and only its owner can", () => {
     expect(show()).toContain("Revoke access for Den");
     expect(show()).not.toContain("danger-outline");
-    expect(show({}, "t1")).toContain("danger-outline");
+    expect(show({}, "revoke")).toContain("danger-outline");
     const others = show({ yours: false });
     expect(others).toContain("Sam");
     expect(others).not.toContain("<button");
   });
 
-  test("nothing is there while nobody has access", () => {
-    expect(renderToStaticMarkup(<MediaRemotesView remotes={[]} error={null} onRevoke={() => Promise.resolve()} />)).toBe("");
+  test("it is asked before a new secret ends the old one's use", () => {
+    expect(show()).toContain("New secret for Den");
+    expect(show({}, "roll")).toContain("The old secret stops working immediately");
+    // An older server.
+    expect(view({ remotes: [box], rolls: false })).not.toContain("New secret");
+  });
+
+  test("the first step is a token, and its name is all there is to say", () => {
+    expect(view({})).toContain("Create token");
+    expect(view({})).not.toContain("s-remote-name");
+    const naming = view({ initialNaming: true, nothing: true, space: "Family" });
+    expect(naming).toContain('id="s-remote-name"');
+    expect(naming.match(/<input/g)).toHaveLength(1);
+    expect(naming).toContain("Nothing is shared yet");
+    expect(naming).toContain("Family");
+  });
+
+  test("nothing is there where nobody signs in", () => {
+    expect(view({ creates: false })).toBe("");
   });
 });
 

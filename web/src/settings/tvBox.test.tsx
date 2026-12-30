@@ -1,17 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
+import type { MediaAddress } from "../api/generated/MediaAddress";
 import type { TlsStatus } from "../api/generated/TlsStatus";
 import { TvBoxForm, TvBoxMade } from "./TvBoxDialog";
 import { NEW_TV_BOX, codeOf, reachable, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
 
-const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, url: "https://seedbox.example.org", computer: "Living room", ...patch });
+const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ url, priority: null, transport: null, ...more });
+const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, addresses: [at("https://seedbox.example.org")], ...patch });
 
 /** Everything set, as crates/apitorrent-dlnad reads it in a test of its own. */
 const ALL = draft({
   name: 'The "Den"',
   maxSize: 100,
-  otherUrls: ["https://relay.example.org/torrents", " "],
+  addresses: [at("https://seedbox.example.org "), at("https://relay.example.org/torrents", { priority: 1, transport: "udp" }), at(" ")],
   pairingCode: " ABCD-EFGH-IJKL-MNOP-QRST ",
   interfaces: ["eth0", "Wi-Fi 2"],
   port: 8800,
@@ -21,18 +23,23 @@ const ALL = draft({
 
 describe("the config file", () => {
   test("has all that was set, as the program reads it", async () => {
-    const fixture = await Bun.file(new URL("../../../crates/apitorrent-dlnad/tests/from-the-web-ui.toml", import.meta.url)).text();
+    const fixture = await Bun.file(new URL("../../../crates/apitorrent-dlnad/tests/from-the-web-ui.yml", import.meta.url)).text();
     expect(tvBoxConfig(ALL, "apt_secret")).toBe(fixture.replaceAll("\r\n", "\n"));
   });
 
   test("leaves out what is usual", () => {
-    const parse = (d: TvBoxDraft) => Bun.TOML.parse(tvBoxConfig(d, "apt_secret"));
+    const parse = (d: TvBoxDraft) => Bun.YAML.parse(tvBoxConfig(d, "apt_secret"));
     expect(parse(draft())).toEqual({
-      upstream: { url: "https://seedbox.example.org", token: "apt_secret" },
+      upstream: { urls: ["https://seedbox.example.org"], token: "apt_secret" },
       tv: { interfaces: ["auto"] },
       cache: { "max-size": "50 GiB" },
     });
     expect(parse(draft({ copies: false, folder: "/srv" }))).not.toHaveProperty("cache");
+    const relay = "https://relay.example.org";
+    expect(parse(draft({ addresses: [at(relay, { priority: 2 }), at(relay, { transport: "tcp" })] }))).toHaveProperty("upstream.urls", [
+      { url: relay, priority: 2 },
+      { url: relay, transport: "tcp" },
+    ]);
     // Without a limit there would be no copies at all.
     expect(parse(draft({ maxSize: 0 }))).toHaveProperty("cache", { "min-free-space": "5 GiB" });
   });
@@ -61,13 +68,20 @@ describe("what is filled in", () => {
 });
 
 test("what the program would refuse is said first", () => {
+  const said = (...addresses: MediaAddress[]) => tvBoxProblem(draft({ addresses }));
+  const own = "https://seedbox.example.org";
   expect(tvBoxProblem(ALL)).toBeNull();
-  expect(tvBoxProblem(draft({ url: "" }))).toBeNull();
-  expect(tvBoxProblem(draft({ url: "seedbox.example.org" }))).toContain("https://");
-  expect(tvBoxProblem(draft({ otherUrls: ["http://relay.example.org"] }))).toContain("http://relay.example.org");
-  expect(tvBoxProblem(draft({ otherUrls: ["https://seedbox.example.org/"] }))).toContain("only once");
-  expect(tvBoxProblem(draft({ otherUrls: [1, 2, 3, 4, 5].map((n) => `https://r${n}.example.org`) }))).toContain("at most 4");
-  expect(tvBoxProblem(draft({ otherUrls: ["https://"] }))).not.toBeNull();
+  expect(said(at(""))).toBeNull();
+  expect(said(at("seedbox.example.org"))).toContain("https://");
+  expect(said(at(own), at("http://relay.example.org"))).toContain("http://relay.example.org");
+  expect(said(at("https://"))).not.toBeNull();
+  // Twice is only for TCP and UDP.
+  expect(said(at(own), at(`${own}/`))).toContain("twice");
+  expect(said(at(own), at(own, { transport: "udp" }))).toContain("twice");
+  expect(said(at(own, { transport: "tcp" }), at(own, { transport: "udp" }))).toBeNull();
+  const many = (n: number) => Array.from({ length: n }, (_, i) => at(`https://r${i}.example.org`));
+  expect(said(...many(8))).toBeNull();
+  expect(said(...many(9))).toContain("at most 8");
 });
 
 describe("the dialog", () => {
@@ -83,16 +97,21 @@ describe("the dialog", () => {
     expect(html).toContain("Family");
   });
 
-  test("makes nothing without an address, or a name to know the computer by", () => {
+  test("makes nothing without an address", () => {
     expect(form()).not.toContain("disabled");
-    expect(form({ draft: draft({ url: "" }) })).toContain("disabled");
-    expect(form({ draft: draft({ computer: " " }) })).toContain("disabled");
+    expect(form({ draft: draft({ addresses: [at(" ")] }) })).toContain("disabled");
   });
 
-  test("the computer's name stays here, and only TVs get the other one", () => {
-    const file = tvBoxConfig(draft({ name: "Seedbox" }), "apt_secret");
-    expect(file).toContain('name = "Seedbox"');
-    expect(file).not.toContain("Living room");
+  test("asks which address goes first when there are several", () => {
+    expect(form()).not.toContain("Priority");
+    expect(form()).not.toContain("Remove");
+    expect(form()).toContain("Large files");
+    const html = form({ draft: ALL });
+    expect(html).toContain("Lower priority numbers");
+    expect(html).toContain("Remove https://relay.example.org/torrents");
+    expect(html).toMatch(/aria-checked="true"[^>]*>UDP</);
+    // None is special, so none is without a way to take it out.
+    expect(html).toMatch(/Remove https:\/\/seedbox\.example\.org/);
   });
 
   test("asks for a pairing code only when the server made its certificate itself", () => {

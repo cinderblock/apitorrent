@@ -3,31 +3,27 @@
 
 import { t } from "@lingui/core/macro";
 
-import type { MediaSettings } from "../api/generated/MediaSettings";
+import type { MediaAddress } from "../api/generated/MediaAddress";
 import type { TlsStatus } from "../api/generated/TlsStatus";
+import { address, addressProblem, filledIn } from "./addresses";
 import { TV_PORT } from "./media";
 
 /** The name the program looks for, in its own folder. */
-export const CONFIG_FILE = "apitorrent-dlnad.toml";
+export const CONFIG_FILE = "apitorrent-dlnad.yml";
 export const INSTALLER = "install-dlnad.sh";
 const RELEASE = "https://github.com/cinderblock/apitorrent/releases/latest";
 export const INSTALLER_URL = `${RELEASE}/download/${INSTALLER}`;
 export const DOWNLOADS_URL = RELEASE;
 export const INSTALL_COMMAND = `sudo sh ${INSTALLER}`; // oxlint-disable-line lingui/no-unlocalized-strings -- a command
 
-/** As many as the program takes besides the server's own address. */
-const MOST_OTHER_URLS = 4;
-
 export interface TvBoxDraft {
-  url: string;
-  /** What this server calls the computer: the name of its API token. It isn't in the file. */
-  computer: string;
+  /** All that this server can be reached at. */
+  addresses: MediaAddress[];
   /** What TVs call this server. */
   name: string;
   copies: boolean;
   /** GiB; 0 for no limit. */
   maxSize: number;
-  otherUrls: string[];
   pairingCode: string;
   /** Interface names; none for the home network's. */
   interfaces: string[];
@@ -39,12 +35,10 @@ export interface TvBoxDraft {
 }
 
 export const NEW_TV_BOX: TvBoxDraft = {
-  url: "",
-  computer: "",
+  addresses: [address("")],
   name: "",
   copies: true,
   maxSize: 50,
-  otherUrls: [],
   pairingCode: "",
   interfaces: [],
   port: TV_PORT,
@@ -70,65 +64,53 @@ export function codeOf(tls: TlsStatus | null): string {
   return c?.source === "selfSigned" ? c.pairingCode : "";
 }
 
-/** Whether a space shares anything, so that TVs have something to show. */
-export function sharesAnything(media: MediaSettings, space: number): boolean {
-  return media.shared.some((s) => s.space === space) || media.folders.some((f) => f.space === space);
-}
-
-function isAddress(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && u.username === "" && u.password === "" && u.search === "" && u.hash === "";
-  } catch {
-    return false;
-  }
-}
-
 /** What the program would refuse, said while it can still be changed. */
 export function tvBoxProblem(d: TvBoxDraft): string | null {
-  const [url, others] = [d.url.trim(), d.otherUrls.map((u) => u.trim()).filter(Boolean)];
-  const wrong = [url, ...others].find((u) => u !== "" && !isAddress(u));
-  if (wrong !== undefined) return t`${{ address: wrong }} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #.`;
-  if (others.length > MOST_OTHER_URLS) return t`Enter at most ${MOST_OTHER_URLS} other addresses.`;
-  const same = [url, ...others].map((u) => u && new URL(u).href.replace(/\/$/, ""));
-  if (new Set(same).size < same.length) return t`Enter each address only once.`;
+  const wrong = addressProblem(d.addresses);
+  if (wrong !== null) return wrong;
   if (d.copies && d.maxSize > 0 && d.maxSize < 1) return t`The size limit must be at least 1 GiB, or blank for no limit.`;
   return null;
 }
 
-/** A TOML string: JSON escapes the same characters in the same way. */
+/** A YAML string: one in JSON is one in YAML too. Always in quotes, so that nothing is taken for a number. */
 const text = (s: string) => JSON.stringify(s);
 const list = (all: readonly string[]) => `[${all.map(text).join(", ")}]`;
 
 /* oxlint-disable lingui/no-unlocalized-strings -- a config file */
+/** One entry of the list of addresses: the address alone when there is nothing to say about it. */
+function entry({ url, priority, transport }: MediaAddress): string[] {
+  if (priority === null && transport === null) return [`    - ${text(url)}`];
+  const more = [priority === null ? [] : `      priority: ${priority}`, transport === null ? [] : `      transport: ${transport}`];
+  return [`    - url: ${text(url)}`, ...more.flat()];
+}
+
 /** The file, with the token in it. Its comments are English, as the program's own are. */
 export function tvBoxConfig(d: TvBoxDraft, token: string): string {
-  const others = d.otherUrls.map((u) => u.trim()).filter(Boolean);
   const [code, name, folder] = [d.pairingCode.trim(), d.name.trim(), d.folder.trim()];
   const lines = [
     "# The settings of apitorrent-dlnad, made in Settings → Media of the server below.",
     `# Keep this file as ${CONFIG_FILE} next to the program. It has an API token, so keep it private.`,
     "# `apitorrent-dlnad --example` explains every setting.",
     "",
-    "[upstream]",
-    `url = ${text(d.url.trim())}`,
-    `token = ${text(token)}`,
-    code ? `pairing-code = ${text(code)}` : null,
-    others.length > 0 ? `other-urls = ${list(others)}` : null,
+    "upstream:",
+    "  urls:",
+    ...filledIn(d.addresses).flatMap(entry),
+    `  token: ${text(token)}`,
+    code ? `  pairing-code: ${text(code)}` : null,
     "",
-    "[tv]",
-    `interfaces = ${list(d.interfaces.length > 0 ? d.interfaces : ["auto"])}`,
-    name ? `name = ${text(name)}` : null,
-    d.port > 0 && d.port !== TV_PORT ? `port = ${d.port}` : null,
+    "tv:",
+    `  interfaces: ${list(d.interfaces.length > 0 ? d.interfaces : ["auto"])}`,
+    name ? `  name: ${text(name)}` : null,
+    d.port > 0 && d.port !== TV_PORT ? `  port: ${d.port}` : null,
   ];
   if (d.copies) {
     lines.push(
       "",
-      "[cache]",
-      d.maxSize > 0 ? `max-size = "${d.maxSize} GiB"` : null,
+      "cache:",
+      d.maxSize > 0 ? `  max-size: "${d.maxSize} GiB"` : null,
       // One of the two has to be there, or nothing is copied. This much stays free anyway.
-      d.minFree > 0 || d.maxSize === 0 ? `min-free-space = "${d.minFree || 5} GiB"` : null,
-      folder ? `folder = ${text(folder)}` : null,
+      d.minFree > 0 || d.maxSize === 0 ? `  min-free-space: "${d.minFree || 5} GiB"` : null,
+      folder ? `  folder: ${text(folder)}` : null,
     );
   }
   return `${lines.filter((l) => l !== null).join("\n")}\n`;

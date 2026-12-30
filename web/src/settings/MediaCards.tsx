@@ -9,6 +9,8 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { said } from "../i18n/said";
 import { mediaApi } from "../api/client";
 import type { AddMediaServerRequest } from "../api/generated/AddMediaServerRequest";
+import type { ChangeMediaServerRequest } from "../api/generated/ChangeMediaServerRequest";
+import type { MediaAddress } from "../api/generated/MediaAddress";
 import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
@@ -24,11 +26,12 @@ import { useSpaceContext } from "../spaces/context";
 import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
 import { GIB, TV_PORT, UDP_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
 import { MediaCoversView } from "./MediaCovers";
+import { AddressHelp, AddressList } from "./AddressList";
+import { address, addressNotes, addressProblem, addressesOf, filledIn } from "./addresses";
 import { MediaRemotes } from "./MediaRemotes";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
-import { TvBoxCard } from "./TvBoxDialog";
 
 const POLL_MS = 5000;
 
@@ -69,8 +72,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         error={error}
         onChange={(media) => update({ media })}
       />
-      <TvBoxCard saved={saved.media} />
-      <MediaRemotes />
+      <MediaRemotes saved={saved.media} />
       {status && (
         <MediaServersView
           servers={status.servers}
@@ -79,8 +81,8 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
             await mediaApi.addServer(req);
             await load();
           }}
-          onAddresses={async (id, otherUrls) => {
-            await mediaApi.changeServer(id, { otherUrls });
+          onChange={async (id, change) => {
+            await mediaApi.changeServer(id, change);
             await load();
           }}
           onRemove={async (id) => {
@@ -447,31 +449,43 @@ export function MediaCacheView({
 
 const EMPTY = { name: "", url: "", token: "", pairingCode: "" };
 
+/** Whether large files come by this address now. */
+function inUse(s: MediaServer, a: MediaAddress): string[] {
+  // With a single address, only UDP is worth a word.
+  if (s.fastestUrl === null) return s.overUdp && a.transport === null ? [t`using UDP`] : [];
+  if (a.url !== s.fastestUrl || a.transport === (s.overUdp ? "tcp" : "udp")) return [];
+  return [s.overUdp && a.transport === null ? t`in use, over UDP` : t`in use`];
+}
+
 export function MediaServersView({
   servers,
   tvsOn,
   onAdd,
-  onAddresses,
+  onChange,
   onRemove,
   initialAdding = false,
-  initialAddingTo = null,
+  initialEditing = null,
 }: {
   servers: readonly MediaServer[];
   /** TVs can find this server, and so the media of the others. */
   tvsOn: boolean;
   onAdd: (req: AddMediaServerRequest) => Promise<void>;
-  /** Change the addresses a server has besides its own. */
-  onAddresses: (id: string, otherUrls: string[]) => Promise<void>;
+  /** `addresses` are all of them; `token` is null to keep the one it has. */
+  onChange: (id: string, change: ChangeMediaServerRequest) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   initialAdding?: boolean;
-  /** The server that gets another address. */
-  initialAddingTo?: string | null;
+  /** The server that is being edited. */
+  initialEditing?: string | null;
 }) {
   const [adding, setAdding] = useState(initialAdding);
   const [form, setForm] = useState(EMPTY);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [addingTo, setAddingTo] = useState(initialAddingTo);
-  const [address, setAddress] = useState("");
+  const [editing, setEditing] = useState(initialEditing);
+  const [newToken, setNewToken] = useState("");
+  const [addresses, setAddresses] = useState<MediaAddress[]>(() => {
+    const s = servers.find((s) => s.id === initialEditing);
+    return (s && addressesOf(s)) ?? [];
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (change: () => Promise<void>) => {
@@ -500,14 +514,16 @@ export function MediaServersView({
   const remove = async (id: string) => {
     if (await run(() => onRemove(id))) setRemoving(null);
   };
-  const addTo = (id: string | null) => {
-    setAddingTo(id);
-    setAddress("");
+  const edit = (id: string | null, all: MediaAddress[] = []) => {
+    setEditing(id);
+    setAddresses(all);
+    setNewToken("");
     setError(null);
   };
-  const addAddress = async (s: MediaServer) => {
-    if (await run(() => onAddresses(s.id, [...s.otherUrls, address.trim()]))) addTo(null);
+  const save = async (id: string) => {
+    if (await run(() => onChange(id, { addresses: filledIn(addresses), token: newToken.trim() || null }))) edit(null);
   };
+  const problem = addressProblem(addresses);
   const field = (key: keyof typeof EMPTY, more: { placeholder?: string; type?: "password" } = {}) => (
     <input
       id={`s-ms-${key}`}
@@ -550,42 +566,16 @@ export function MediaServersView({
           <Trans>TVs don&apos;t see these servers yet: &quot;Media server for TVs (DLNA)&quot; above is off.</Trans>
         </Note>
       )}
-      {servers.map((s) => (
+      {servers.map((s) => {
+        const all = addressesOf(s);
+        return (
         <Fragment key={s.id}>
           <SettingRow
             label={s.name}
             description={
               <>
-                {[s.url, ...s.otherUrls].map((url, i) => (
-                  <div key={url}>
-                    {url}
-                    {url === s.fastestUrl && (
-                      <>
-                        {" · "}
-                        {s.overUdp ? <Trans>currently fastest, over UDP</Trans> : <Trans>currently fastest</Trans>}
-                      </>
-                    )}
-                    {i === 0 && s.fastestUrl === null && s.overUdp && (
-                      <>
-                        {" · "}
-                        <Trans>currently using UDP</Trans>
-                      </>
-                    )}
-                    {i > 0 && (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className="link"
-                          disabled={busy}
-                          aria-label={t`Remove ${{ name: url }}`}
-                          onClick={() => void run(() => onAddresses(s.id, s.otherUrls.filter((u) => u !== url)))}
-                        >
-                          <Trans>Remove</Trans>
-                        </button>
-                      </>
-                    )}
-                  </div>
+                {(all ?? [s.url, ...s.otherUrls].map(address)).map((a) => (
+                  <div key={`${a.url} ${a.transport}`}>{[a.url, ...addressNotes(a), ...inUse(s, a)].join(" · ")}</div>
                 ))}
                 {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
                 {removing === s.id && (
@@ -607,9 +597,9 @@ export function MediaServersView({
               </div>
             ) : (
               <div className="actions">
-                {addingTo !== s.id && (
-                  <button type="button" aria-label={t`Add address for ${{ name: s.name }}`} disabled={busy} onClick={() => addTo(s.id)}>
-                    <Trans>Add address</Trans>
+                {editing !== s.id && all && (
+                  <button type="button" aria-label={t`Edit ${{ name: s.name }}`} disabled={busy} onClick={() => edit(s.id, all)}>
+                    <Trans>Edit</Trans>
                   </button>
                 )}
                 <button type="button" aria-label={t`Remove ${{ name: s.name }}`} onClick={() => setRemoving(s.id)}>
@@ -618,44 +608,47 @@ export function MediaServersView({
               </div>
             )}
           </SettingRow>
-          {addingTo === s.id && (
-            <SettingRow
-              label={t`Another address for ${{ name: s.name }}`}
-              description={t`Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust.`}
-              htmlFor="s-ms-address"
-            >
+          {editing === s.id && (
+            <>
+            <SettingRow label={t`Addresses of ${{ name: s.name }}`} description={<AddressHelp several={addresses.length > 1} />} htmlFor="s-ms-address" wide>
+              <AddressList id="s-ms-address" value={addresses} onChange={setAddresses} />
+              {problem && (
+                <p className="error-text" role="alert">
+                  {said(problem)}
+                </p>
+              )}
+            </SettingRow>
+            <SettingRow label={t`New API token`} description={t`If the token was replaced on that server, paste the new one here. Leave blank to keep the current token.`} htmlFor="s-ms-new-token">
               <input
-                id="s-ms-address"
+                id="s-ms-new-token"
                 className="s-text"
-                type="text"
-                value={address}
-                placeholder="https://relay.example.org"
+                type="password"
+                value={newToken}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoComplete="off"
-                onChange={(e) => setAddress(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && address.trim() !== "" && !busy) void addAddress(s);
-                }}
+                onChange={(e) => setNewToken(e.target.value)}
               />
               <div className="actions">
-                <button type="button" className="primary" disabled={busy || address.trim() === ""} onClick={() => void addAddress(s)}>
-                  <Trans>Add address</Trans>
+                <button type="button" className="primary" disabled={busy || problem !== null || filledIn(addresses).length === 0} onClick={() => void save(s.id)}>
+                  <Trans>Save</Trans>
                 </button>
-                <button type="button" disabled={busy} onClick={() => addTo(null)}>
+                <button type="button" disabled={busy} onClick={() => edit(null)}>
                   <Trans>Cancel</Trans>
                 </button>
               </div>
             </SettingRow>
+            </>
           )}
         </Fragment>
-      ))}
+        );
+      })}
       {adding && (
         <>
           <Note>
             <Trans>
-              On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for &quot;Another
-              server (for TVs)&quot;. It can read shared media and nothing else.
+              On the other server, open Settings → Media, choose what to share, and save. DLNA doesn&apos;t need to be on there. Then create a token under Shared media access. It can read
+              shared media and nothing else.
             </Trans>
           </Note>
           <SettingRow label={t`Name`} description={t`The folder name shown on your TV`} htmlFor="s-ms-name">
