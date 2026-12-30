@@ -12,12 +12,19 @@
 //! or expired certificate fails with [`crate::TrackerError::Network`]; the integration test
 //! `https_rejects_self_signed_certificate` checks this.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use rustls::ClientConfig;
+use rustls::client::Resumption;
 use rustls_platform_verifier::BuilderVerifierExt as _;
 
 use crate::error::TrackerError;
+
+/// How long the system's trusted roots, once read, serve for more configurations. A start makes
+/// several at once, and reading them is a good part of a start without torrents. Short, so that
+/// one made later knows of roots installed since.
+const ROOTS_SERVE: Duration = Duration::from_secs(10);
 
 /// The rustls configuration for every HTTPS tracker request: [`strict_tls`], for HTTP/1.1.
 pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
@@ -38,6 +45,26 @@ pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
 /// and so tell others which tracker is in use from the wrong address. There the check is
 /// webpki's, as it always is on Linux, with the OS's trusted roots.
 pub fn strict_tls(bound: bool) -> Result<ClientConfig, TrackerError> {
+    static RECENT: [Mutex<Option<(Instant, ClientConfig)>>; 2] =
+        [Mutex::new(None), Mutex::new(None)];
+    let mut recent = RECENT[usize::from(bound)]
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let mut config = match &*recent {
+        Some((read, config)) if read.elapsed() < ROOTS_SERVE => config.clone(),
+        _ => {
+            let config = read_roots(bound)?;
+            *recent = Some((Instant::now(), config.clone()));
+            config
+        }
+    };
+    // Clones would share the sessions to resume, by which a server could tell that two clients,
+    // perhaps on different networks, are one.
+    config.resumption = Resumption::default();
+    Ok(config)
+}
+
+fn read_roots(bound: bool) -> Result<ClientConfig, TrackerError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
