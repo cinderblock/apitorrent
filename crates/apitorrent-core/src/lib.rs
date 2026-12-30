@@ -6512,7 +6512,6 @@ impl Core {
     /// Date the torrents that now have every file they want. One whose completion is
     /// unknown counts as not complete once it is seen downloading.
     async fn note_completed(&self) {
-        let now = now_ms();
         // Those whose files aren't at their final place yet.
         let mut settling: Vec<Key> = Vec::new();
         let mut changed: Vec<(Key, Completed)> = self
@@ -6535,6 +6534,9 @@ impl Core {
                 let next = match e.completed {
                     // With no file chosen there is nothing to complete.
                     Completed::NotYet if stats.finished && stats.wanted_total > 0 => {
+                        // Being added, and not in the list yet: it has to be seen there
+                        // unfinished first, or nobody is told that it finished (see `events`).
+                        self.inner.store.get(key)?;
                         // Finished is when its files are at their final place: what is told
                         // then (a program, say) looks for them there. One that can't get
                         // there doesn't hold it up for good.
@@ -6545,7 +6547,8 @@ impl Core {
                         ) {
                             settling.push(key.clone());
                         }
-                        Completed::At(now)
+                        // Read here, so that it is never before it got into the list.
+                        Completed::At(now_ms())
                     }
                     Completed::Unknown
                         if stats.state == EngineState::Downloading && !stats.finished =>
@@ -7670,6 +7673,76 @@ mod refresh_tests {
             done.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         assert_eq!(core.store().get(&key), None);
+        core.shutdown().await.unwrap();
+    }
+
+    /// One whose data is already there can be checked before it gets into the list. It is
+    /// shown unfinished first: a finish is told from the change.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_not_in_the_list_yet_does_not_finish() {
+        let root = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreConfig {
+            data_dir: root.path().join("data"),
+            download_dir: root.path().join("downloads"),
+            session: SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..SessionConfig::default()
+            },
+        })
+        .await
+        .unwrap();
+        // This test looks at the torrents in place of the background loop. That one hears
+        // this only between two rounds, so it is told more than once.
+        for _ in 0..50 {
+            core.inner.stop.notify_waiters();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let data = vec![1; 1000];
+        std::fs::write(root.path().join("downloads").join("a.bin"), &data).unwrap();
+        let torrent = TorrentBuilder::new("a.bin", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], data))
+            .build()
+            .unwrap();
+        let req = AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        });
+        let id = core.add(DEFAULT_SPACE, req).await.unwrap();
+        let key = Key::new(DEFAULT_SPACE, id);
+        let completed = || {
+            core.inner
+                .torrents
+                .read()
+                .unwrap()
+                .get(&key)
+                .unwrap()
+                .completed
+        };
+        let checked = || {
+            let torrents = core.inner.torrents.read().unwrap();
+            let stats = torrents.get(&key).unwrap().handle.stats();
+            stats.finished && !stats.entries.is_empty()
+        };
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while !checked() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("its data is there");
+
+        // As it is until `add` gets to showing it.
+        core.show_removed(&key);
+        core.note_completed().await;
+        assert_eq!(completed(), Completed::NotYet);
+
+        core.refresh_one(&key);
+        assert_eq!(core.store().get(&key).unwrap().completed_at, None);
+        core.note_completed().await;
+        assert!(completed().at().is_some());
+        core.refresh_one(&key);
+        assert!(core.store().get(&key).unwrap().completed_at.is_some());
         core.shutdown().await.unwrap();
     }
 }
