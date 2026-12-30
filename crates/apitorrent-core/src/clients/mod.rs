@@ -350,12 +350,17 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked,
     }
 }
 
-/// A port on loopback that refuses connections. Keep the socket for as long as that matters: it
-/// holds the port without listening, so no test running beside this one is given it.
+/// Holds the port of [`closed_port`]: a connection from that port, and what it is connected to.
 #[cfg(test)]
-fn closed_port() -> (tokio::net::TcpSocket, u16) {
-    let held = tokio::net::TcpSocket::new_v4().unwrap();
-    held.bind(([127, 0, 0, 1], 0).into()).unwrap();
+type HeldPort = (std::net::TcpStream, std::net::TcpListener);
+
+/// A port on loopback that refuses connections. Keep the first value for as long as that matters:
+/// it keeps the port in use, so no test running beside this one is given it. (macOS doesn't refuse
+/// connections to a port that is only bound: it doesn't answer them.)
+#[cfg(test)]
+fn closed_port() -> (HeldPort, u16) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let held = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let port = held.local_addr().unwrap().port();
-    (held, port)
+    ((held, listener), port)
 }
