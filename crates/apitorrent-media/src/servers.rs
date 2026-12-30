@@ -7,10 +7,9 @@
 //! can't go in circles.
 //!
 //! A server may have several addresses, such as its own and a relay near this one. Whatever is
-//! asked goes the way that works, and large files the way that is fastest
-//! ([`apitorrent_transfer::Ways`]). Only its own address speaks for the server: another one that
-//! refuses something just doesn't work. Large files may come over UDP too, by each address, if the
-//! server offers it ([`apitorrent_quic`]).
+//! asked goes the way that works, and large files the way that is fastest, unless the addresses
+//! have priorities ([`apitorrent_transfer::Ways`]). Large files may come over UDP too, by each
+//! address, if the server offers it ([`apitorrent_quic`]).
 //!
 //! **A server that is off holds up nothing but its own folder.** The top folder is made without
 //! asking anyone but a single server that takes its place; an answer is waited for only a few
@@ -26,8 +25,11 @@ use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
 use apitorrent_dlna::{Kind, media_type};
 use apitorrent_quic::{Ask, Line};
 use apitorrent_transfer::{No, Ways};
-use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage, MediaServer, MediaUdpOffer};
+use apitorrent_types::media::{
+    MediaAddress, MediaEntry, MediaKind, MediaPage, MediaServer, MediaTransport, MediaUdpOffer,
+};
 use bytes::Bytes;
+use futures_util::future::join_all;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +52,8 @@ const OFFER_AGAIN: Duration = Duration::from_mins(10);
 /// How long a listing is good: a TV asks for the same several times in a row.
 const LISTED_FOR: Duration = Duration::from_secs(20);
 const MAX_LISTED: usize = 128;
+/// A server has at most this many addresses.
+pub const MAX_ADDRESSES: usize = 8;
 /// A page of the longest listing is far smaller.
 const MAX_ANSWER: usize = 8 * 1024 * 1024;
 
@@ -64,17 +68,89 @@ const ELSEWHERE: char = '~';
 
 /// A server, as it is kept, with its token.
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "Kept")]
 pub struct Stored {
     /// Part of the ids of what it has, as they are here.
     pub id: String,
     pub name: String,
-    pub url: String,
     pub token: String,
     /// The hash of the key it must have; `None`: the system's authorities vouch for it.
-    #[serde(default)]
     pub key: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub other_urls: Vec<String>,
+    /// One at least ([`checked`]).
+    pub addresses: Vec<MediaAddress>,
+}
+
+/// [`Stored`] as it is read. Before 0.6.8 a server had an address of its own, and others.
+#[derive(Deserialize)]
+struct Kept {
+    id: String,
+    name: String,
+    token: String,
+    #[serde(default)]
+    key: Option<String>,
+    #[serde(default)]
+    addresses: Vec<MediaAddress>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    other_urls: Vec<String>,
+}
+
+impl From<Kept> for Stored {
+    fn from(k: Kept) -> Self {
+        let mut addresses = k.addresses;
+        addresses.extend(k.url.into_iter().chain(k.other_urls).map(address));
+        Self {
+            id: k.id,
+            name: k.name,
+            token: k.token,
+            key: k.key,
+            addresses,
+        }
+    }
+}
+
+/// An address with nothing said about it.
+pub fn address(url: String) -> MediaAddress {
+    MediaAddress {
+        url,
+        ..MediaAddress::default()
+    }
+}
+
+/// The addresses of one server as they are kept, if they can be.
+pub fn checked(addresses: Vec<MediaAddress>) -> Result<Vec<MediaAddress>, Text> {
+    if addresses.is_empty() {
+        return Err(text!("a server needs an address"));
+    }
+    if addresses.len() > MAX_ADDRESSES {
+        return Err(text!(
+            "a server can have up to {most} addresses",
+            most = MAX_ADDRESSES
+        ));
+    }
+    let mut out: Vec<MediaAddress> = Vec::new();
+    for a in addresses {
+        let url = apitorrent_client::remote::parse_base_url(&a.url)
+            .map_err(|e| {
+                text!(
+                    "can't use {url}: {why}",
+                    url = a.url.clone(),
+                    why = Text::from(e)
+                )
+            })?
+            .to_string();
+        // One entry may be for TCP and another for UDP.
+        let same = |o: &MediaAddress| {
+            o.url == url
+                && (o.transport.is_none() || a.transport.is_none() || o.transport == a.transport)
+        };
+        if out.iter().any(same) {
+            return Err(text!("{url} is in the list twice", url));
+        }
+        out.push(MediaAddress { url, ..a });
+    }
+    Ok(out)
 }
 
 impl std::fmt::Debug for Stored {
@@ -86,24 +162,55 @@ impl std::fmt::Debug for Stored {
     }
 }
 
-/// The addresses of a server: its own, and then the others.
+/// The addresses of a server.
 pub struct Addresses {
-    urls: Vec<String>,
-    remotes: Vec<Remote>,
-    /// Which of them work.
+    all: Vec<MediaAddress>,
+    /// Those that differ. An address may be listed once for TCP and once for UDP.
+    hosts: Vec<Host>,
+    /// Which of the hosts each address in `all` is.
+    host_of: Vec<usize>,
+    /// Which of the hosts work.
     works: Ways,
     token: String,
-    /// The same by UDP.
-    lines: Vec<Line>,
-    /// When the server last said that it sends nothing over UDP.
-    no_udp: Mutex<Option<Instant>>,
-    /// The ways for large files: each address over TCP, and then over UDP ([`way_of`]).
+    /// The ways for large files, in the order of `ways`: the number of the address in `all`, and
+    /// whether it is over UDP.
+    for_files: Vec<(usize, bool)>,
     pub(crate) ways: Arc<Ways>,
 }
 
-/// The address a way goes by, and whether it is over UDP.
-fn way_of(way: usize) -> (usize, bool) {
-    (way / 2, way % 2 == 1)
+struct Host {
+    remote: Remote,
+    /// The same by UDP.
+    line: Line,
+    /// When it was last said there that nothing is sent over UDP.
+    no_udp: Mutex<Option<Instant>>,
+}
+
+/// What came of asking one address.
+#[derive(Debug)]
+pub struct Tried {
+    pub address: MediaAddress,
+    /// How long the answer took, or why there is none.
+    pub answer: Result<Duration, Text>,
+    /// Large files can come over UDP too. `None`: it isn't to be used.
+    pub over_udp: Option<bool>,
+}
+
+/// Lower ones go first.
+fn rank(a: &MediaAddress) -> u32 {
+    a.priority.map_or(u32::MAX, u32::from)
+}
+
+/// Why something couldn't be had by one address.
+enum Not {
+    Away(MediaError),
+    /// It answered with something else.
+    Said(Answer),
+}
+
+/// Whether an answer with this status only says that the server itself can't be reached.
+fn is_a_gateways(status: u16) -> bool {
+    matches!(status, 502 | 504 | 520..=530)
 }
 
 /// A file on its way from another server.
@@ -138,7 +245,7 @@ impl Sent {
 impl std::fmt::Debug for Addresses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Addresses")
-            .field("urls", &self.urls)
+            .field("all", &self.all)
             .finish_non_exhaustive()
     }
 }
@@ -151,36 +258,93 @@ impl Addresses {
             },
             None => Trust::Os,
         };
-        let urls: Vec<_> = std::iter::once(&stored.url)
-            .chain(&stored.other_urls)
-            .cloned()
-            .collect();
-        let remote = |url: &String| {
+        let all = stored.addresses.clone();
+        let (mut hosts, mut ranks) = (Vec::new(), Vec::new());
+        let mut host_of: Vec<usize> = Vec::new();
+        for (n, a) in all.iter().enumerate() {
+            if let Some(same) = all[..n].iter().position(|b| b.url == a.url) {
+                host_of.push(host_of[same]);
+                continue;
+            }
+            host_of.push(hosts.len());
             let token = Token::new(stored.token.as_str());
-            Remote::new(url, &trust, Some(token))
-        };
-        let remotes: Vec<_> = urls.iter().map(remote).collect::<Result<_, _>>()?;
-        let line = |r: &Remote| Line::new(r.base_url().host_str().unwrap_or_default());
+            let remote = Remote::new(&a.url, &trust, Some(token))?;
+            hosts.push(Host {
+                line: Line::new(remote.base_url().host_str().unwrap_or_default()),
+                remote,
+                no_udp: Mutex::default(),
+            });
+            let same = all.iter().filter(|b| b.url == a.url);
+            ranks.push(same.map(rank).min().unwrap_or(u32::MAX));
+        }
+        let both = all.iter().enumerate().flat_map(|(n, a)| {
+            let tcp = (a.transport != Some(MediaTransport::Udp)).then_some((n, false));
+            let udp = (a.transport != Some(MediaTransport::Tcp)).then_some((n, true));
+            tcp.into_iter().chain(udp)
+        });
+        let for_files: Vec<_> = both.collect();
         Ok(Self {
-            works: Ways::new(urls.len()),
+            ways: Arc::new(Ways::new(for_files.iter().map(|(n, _)| rank(&all[*n])))),
+            works: Ways::new(ranks),
             token: stored.token.clone(),
-            lines: remotes.iter().map(line).collect(),
-            no_udp: Mutex::default(),
-            ways: Arc::new(Ways::new(urls.len() * 2)),
-            remotes,
-            urls,
+            for_files,
+            hosts,
+            host_of,
+            all,
         })
     }
 
-    /// Its own, and then the others.
-    pub fn urls(&self) -> &[String] {
-        &self.urls
+    pub fn all(&self) -> &[MediaAddress] {
+        &self.all
+    }
+
+    fn host(&self, address: usize) -> &Host {
+        &self.hosts[self.host_of[address]]
+    }
+
+    /// Ask each of them for the same small thing, all at once.
+    pub async fn try_each(&self) -> Vec<Tried> {
+        join_all((0..self.all.len()).map(|a| self.try_one(a))).await
+    }
+
+    async fn try_one(&self, address: usize) -> Tried {
+        let (host, about) = (self.host(address), self.all[address].clone());
+        let start = Instant::now();
+        let path = listing(None, None, 0, 1);
+        let asked = host.remote.open(&path, None, None);
+        let answer = match within(ANSWER_WITHIN, asked).await {
+            Ok(a) => match a.status() {
+                200 => Ok(start.elapsed()),
+                401 | 403 => Err(MediaError::Unreachable(refused())),
+                404 => Err(MediaError::NotFound),
+                status => Err(answered(status)),
+            },
+            Err(e) => Err(e),
+        };
+        let over_udp = if about.transport == Some(MediaTransport::Tcp) {
+            None
+        } else {
+            // No file is called that. Any answer tells that the way works.
+            let asked = self.ask_over_udp(host, "0", None);
+            let asked = tokio::time::timeout(ANSWER_WITHIN, asked);
+            Some(answer.is_ok() && asked.await.is_ok_and(|answer| answer.is_ok()))
+        };
+        Tried {
+            address: about,
+            answer: answer.map_err(why_not),
+            over_udp,
+        }
     }
 
     /// The address that large files come by, and whether over UDP, once that was measured.
     fn fastest(&self) -> Option<(&str, bool)> {
-        let (address, udp) = way_of(self.ways.fastest()?);
-        Some((&self.urls[address], udp))
+        let (address, udp) = self.for_files[self.ways.fastest()?];
+        Some((&self.all[address].url, udp))
+    }
+
+    /// Whether a way for large files is over UDP.
+    pub(crate) fn is_udp(&self, way: usize) -> bool {
+        self.for_files[way].1
     }
 
     /// Ask for a file's content one way, whatever the answer is.
@@ -190,48 +354,33 @@ impl Addresses {
         id: &str,
         range: Option<&str>,
     ) -> Result<Sent, MediaError> {
-        let (address, udp) = way_of(way);
-        if !udp {
-            let path = content_path(id);
-            let asked = self.remotes[address].open(&path, range, None);
-            return within(SEND_WITHIN, asked).await.map(Sent::Http);
+        let (address, udp) = self.for_files[way];
+        let host = self.host(address);
+        if udp {
+            return self.ask_over_udp(host, id, range).await;
         }
+        let path = content_path(id);
+        let asked = host.remote.open(&path, range, None);
+        within(SEND_WITHIN, asked).await.map(Sent::Http)
+    }
+
+    async fn ask_over_udp(
+        &self,
+        host: &Host,
+        id: &str,
+        range: Option<&str>,
+    ) -> Result<Sent, MediaError> {
         let ask = Ask {
             id: id.to_owned(),
             range: range.map(str::to_owned),
             token: self.token.clone(),
         };
-        let asked = self.lines[address].ask(self.offer(address), &ask);
+        let asked = host.line.ask(host.offer(), &ask);
         tokio::time::timeout(SEND_WITHIN, asked)
             .await
             .map_err(|_| MediaError::Unreachable(text!("the server doesn't answer")))?
             .map(Sent::Udp)
             .map_err(MediaError::Unreachable)
-    }
-
-    /// Where the server sends over UDP. Its certificate was checked, so its word is good.
-    async fn offer(&self, address: usize) -> Result<(u16, SpkiHash), Text> {
-        let none = || text!("UDP isn't available on the server");
-        let no_udp = || self.no_udp.lock().unwrap_or_else(PoisonError::into_inner);
-        if no_udp().is_some_and(|t| t.elapsed() < OFFER_AGAIN) {
-            return Err(none());
-        }
-        let path = format!("{SHARED}/udp");
-        let asked = self.remotes[address].request("GET", &path, None, None);
-        let answer = tokio::time::timeout(ANSWER_WITHIN, asked)
-            .await
-            .map_err(|_| text!("the server doesn't answer"))?
-            .map_err(Text::from)?;
-        if answer.status != 200 {
-            // Only its own address speaks for the server. An older one knows no such thing.
-            if address == 0 && answer.status == 404 {
-                *no_udp() = Some(Instant::now());
-            }
-            return Err(none());
-        }
-        let offer: MediaUdpOffer = serde_json::from_slice(&answer.body).map_err(|_| none())?;
-        let key = SpkiHash::parse(&offer.key).map_err(|_| none())?;
-        Ok((offer.port, key))
     }
 
     /// Ask for something the usual way, and then the others.
@@ -242,18 +391,47 @@ impl Addresses {
         if_range: Option<&str>,
         time: Duration,
     ) -> Result<Answer, MediaError> {
-        let ask = |way: usize| async move {
-            let asked = self.remotes[way].open(path, range, if_range);
-            let answer = within(time, asked).await.map_err(No::ThisWay)?;
-            // Only the server's own address speaks for it.
-            if way == 0 || matches!(answer.status(), 200 | 206 | 416) {
-                Ok(answer)
-            } else {
-                Err(No::ThisWay(answered(answer.status())))
+        let ask = |host: usize| async move {
+            let asked = self.hosts[host].remote.open(path, range, if_range);
+            let away = |e| No::ThisWay(Not::Away(e));
+            let answer = within(time, asked).await.map_err(away)?;
+            match answer.status() {
+                200 | 206 | 416 => Ok(answer),
+                status if is_a_gateways(status) => Err(away(answered(status))),
+                _ => Err(No::Refused(Not::Said(answer))),
             }
         };
-        let answer = self.works.ask(self.works.usual(), ask).await;
-        answer.map(|(_, answer)| answer)
+        match self.works.ask(self.works.usual(), ask).await {
+            Ok((_, answer)) | Err(Not::Said(answer)) => Ok(answer),
+            Err(Not::Away(e)) => Err(e),
+        }
+    }
+}
+
+impl Host {
+    /// Where the server sends over UDP. Its certificate was checked, so its word is good.
+    async fn offer(&self) -> Result<(u16, SpkiHash), Text> {
+        let none = || text!("UDP isn't available on the server");
+        let no_udp = || self.no_udp.lock().unwrap_or_else(PoisonError::into_inner);
+        if no_udp().is_some_and(|t| t.elapsed() < OFFER_AGAIN) {
+            return Err(none());
+        }
+        let path = format!("{SHARED}/udp");
+        let asked = self.remote.request("GET", &path, None, None);
+        let answer = tokio::time::timeout(ANSWER_WITHIN, asked)
+            .await
+            .map_err(|_| text!("the server doesn't answer"))?
+            .map_err(Text::from)?;
+        if answer.status != 200 {
+            // An older one knows no such thing.
+            if answer.status == 404 {
+                *no_udp() = Some(Instant::now());
+            }
+            return Err(none());
+        }
+        let offer: MediaUdpOffer = serde_json::from_slice(&answer.body).map_err(|_| none())?;
+        let key = SpkiHash::parse(&offer.key).map_err(|_| none())?;
+        Ok((offer.port, key))
     }
 }
 
@@ -272,12 +450,12 @@ fn content_path(id: &str) -> String {
 }
 
 /// An answer that says nothing about whether the server has it.
-fn answered(status: u16) -> MediaError {
+pub(crate) fn answered(status: u16) -> MediaError {
     MediaError::Unreachable(text!("the server answered with status {status}", status))
 }
 
 pub struct Server {
-    /// Without its other addresses, which may change.
+    /// Its addresses may have changed since: see `addresses`.
     stored: Stored,
     addresses: Mutex<Arc<Addresses>>,
     health: Mutex<Health>,
@@ -573,7 +751,7 @@ impl Server {
         &self.stored.id
     }
 
-    /// What it was made from. Its other addresses may have changed since: see
+    /// What it was made from. Its addresses and its token may have changed since: see
     /// [`Self::to_store`].
     pub fn stored(&self) -> &Stored {
         &self.stored
@@ -584,11 +762,16 @@ impl Server {
         addresses.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Go by these addresses from now on, and by the token they were made with.
     pub fn change_addresses(&self, new: Addresses) {
         let mut addresses = self
             .addresses
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        if addresses.token != new.token {
+            // What was said to the old one says nothing about this one.
+            *self.health() = Health::default();
+        }
         *addresses = Arc::new(new);
     }
 
@@ -598,8 +781,10 @@ impl Server {
     }
 
     pub fn to_store(&self) -> Stored {
+        let addresses = self.addresses();
         Stored {
-            other_urls: self.addresses().urls[1..].to_vec(),
+            addresses: addresses.all.clone(),
+            token: addresses.token.clone(),
             ..self.stored.clone()
         }
     }
@@ -627,12 +812,14 @@ impl Server {
         let key = self.stored.key.as_deref();
         let addresses = self.addresses();
         let fastest = addresses.fastest();
-        let several = addresses.urls.len() > 1;
+        let several = addresses.all.len() > 1;
+        let mut urls = addresses.all.iter().map(|a| a.url.clone());
         MediaServer {
             id: self.stored.id.clone(),
             name: self.stored.name.clone(),
-            url: self.stored.url.clone(),
-            other_urls: addresses.urls[1..].to_vec(),
+            url: urls.next().unwrap_or_default(),
+            other_urls: urls.collect(),
+            addresses: addresses.all.clone(),
             fastest_url: fastest.filter(|_| several).map(|(url, _)| url.to_owned()),
             over_udp: fastest.is_some_and(|(_, udp)| udp),
             pairing_code: key
@@ -807,16 +994,6 @@ impl Server {
     pub fn lost(&self, e: &MediaError) {
         if let MediaError::Unreachable(why) = e {
             self.failed(why.clone());
-        }
-    }
-
-    /// [`Self::sends`] for what came one way: only the server's own address says that it doesn't
-    /// have something, or doesn't accept the token.
-    pub fn sends_by(&self, way: usize, status: u16) -> Result<(), MediaError> {
-        if way == 0 || matches!(status, 200 | 206 | 416) {
-            self.sends(status)
-        } else {
-            Err(answered(status))
         }
     }
 
@@ -999,10 +1176,9 @@ pub(crate) mod tests {
         Server::new(Stored {
             id: "ab".into(),
             name: "Seedbox".into(),
-            url: "https://seedbox.example/".into(),
             token: "secret".into(),
             key: None,
-            other_urls: Vec::new(),
+            addresses: vec![address("https://seedbox.example/".into())],
         })
         .unwrap()
     }
@@ -1132,13 +1308,83 @@ pub(crate) mod tests {
     async fn one_connection_of_several_says_nothing_about_a_server() {
         let mut stored = server().stored;
         // Nothing listens there.
-        stored.url = "http://127.0.0.1:1/".into();
+        stored.addresses = vec![address("http://127.0.0.1:1/".into())];
         let s = Server::new(stored).unwrap();
         let asked = s.ask_content("a", None, None).await;
         assert!(matches!(asked, Err(MediaError::Unreachable(_))));
         assert!(s.rests().is_ok());
         assert!(s.content("a", None, None).await.is_err());
         assert!(s.rests().is_err());
+    }
+
+    #[test]
+    fn servers_from_before_there_was_a_list() {
+        let old = r#"{"id":"ab","name":"Seedbox","url":"https://a.example/","token":"t",
+            "key":null,"other_urls":["https://b.example/"]}"#;
+        let stored: Stored = serde_json::from_str(old).unwrap();
+        let all = ["https://a.example/", "https://b.example/"].map(|u| address(u.into()));
+        assert_eq!(stored.addresses, all);
+        let again = serde_json::to_string(&stored).unwrap();
+        let again: Stored = serde_json::from_str(&again).unwrap();
+        assert_eq!(again.addresses, all);
+    }
+
+    #[test]
+    fn which_addresses_can_be() {
+        let over = |url: &str, transport| MediaAddress {
+            transport,
+            ..address(url.into())
+        };
+        let (tcp, udp) = (Some(MediaTransport::Tcp), Some(MediaTransport::Udp));
+        let a = "https://a.example";
+        let all = checked(vec![over(a, udp), over(a, tcp)]).unwrap();
+        assert_eq!(all[0].url, "https://a.example/");
+        for bad in [
+            vec![],
+            vec![over(a, None), over("https://a.example/", None)],
+            vec![over(a, None), over(a, udp)],
+            vec![over(a, tcp), over(a, tcp)],
+            vec![over("http://a.example", None)],
+            vec![over("a.example", None)],
+            (0..9).map(|n| over(&format!("{a}/{n}"), None)).collect(),
+        ] {
+            assert!(checked(bad.clone()).is_err(), "{bad:?}");
+        }
+    }
+
+    /// The ways for large files: the address, whether it is over UDP, and what is taken first.
+    #[test]
+    fn ways_by_transport_and_priority() {
+        let one = |url: &str, priority, transport| MediaAddress {
+            url: url.into(),
+            priority,
+            transport,
+        };
+        let ways = |all: Vec<MediaAddress>| {
+            let stored = Stored {
+                addresses: checked(all).unwrap(),
+                ..server().stored
+            };
+            let a = Addresses::new(&stored).unwrap();
+            let first = a.for_files[a.ways.usual()];
+            (a.for_files.clone(), first, a.hosts.len(), a.works.usual())
+        };
+        let (tcp, udp) = (Some(MediaTransport::Tcp), Some(MediaTransport::Udp));
+        let (a, b) = ("https://a.example", "https://b.example");
+        assert_eq!(
+            ways(vec![one(a, None, None), one(b, Some(1), None)]),
+            (
+                vec![(0, false), (0, true), (1, false), (1, true)],
+                (1, false),
+                2,
+                1
+            )
+        );
+        // One address, over UDP if that works.
+        assert_eq!(
+            ways(vec![one(a, None, tcp), one(a, Some(1), udp)]),
+            (vec![(0, false), (1, true)], (1, true), 1, 0)
+        );
     }
 
     #[test]

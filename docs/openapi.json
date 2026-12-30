@@ -1936,16 +1936,23 @@
       "ChangeMediaServerRequest": {
         "description": "`PATCH /media/servers/{id}`: change what is known about another server.",
         "properties": {
-          "otherUrls": {
-            "description": "All other addresses it can be reached at, `https://…`. Its token is sent to them, so they\nhave to be yours, and their certificates are checked as that of its own address is.",
+          "addresses": {
+            "description": "All addresses it can be reached at: one at least. Its token is sent to each, so they have\nto be yours, and their certificates are all checked the same way.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/MediaAddress"
             },
             "type": "array"
+          },
+          "token": {
+            "description": "A new token, such as after the old one was rolled there; null: it keeps the one it has.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "otherUrls"
+          "addresses"
         ],
         "type": "object"
       },
@@ -7976,6 +7983,39 @@
         },
         "type": "object"
       },
+      "MediaAddress": {
+        "description": "One address of another apitorrent server.",
+        "properties": {
+          "priority": {
+            "description": "Those with the lowest number are used while one of them works, and then those with the\nnext. Those without one come last. Among equals, copies come from the fastest.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "transport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaTransport",
+                "description": "What copies come over by this address; null: whichever is faster. Everything else is HTTPS\nover TCP."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "description": "`https://…`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "MediaCacheSettings": {
         "description": "Copies of the films and music that TVs play from other servers. A film that starts playing\nis downloaded whole, as fast as it comes, and played from the copy, so it goes on when the\nconnection doesn't.",
         "properties": {
@@ -8385,6 +8425,13 @@
       "MediaServer": {
         "description": "Another apitorrent server whose shared media TVs see here.",
         "properties": {
+          "addresses": {
+            "description": "All it can be reached at, such as its own and a relay near this server.",
+            "items": {
+              "$ref": "#/components/schemas/MediaAddress"
+            },
+            "type": "array"
+          },
           "fastestUrl": {
             "description": "The address that transfers take now; null while there is only one, or none was measured.",
             "type": [
@@ -8400,7 +8447,7 @@
             "type": "string"
           },
           "otherUrls": {
-            "description": "Other addresses it can be reached at, such as a relay near this server.",
+            "description": "The others, for the same apps.",
             "items": {
               "type": "string"
             },
@@ -8429,12 +8476,14 @@
             ]
           },
           "url": {
+            "description": "The first of `addresses`, for apps from before there was that.",
             "type": "string"
           }
         },
         "required": [
           "id",
           "name",
+          "addresses",
           "url",
           "otherUrls",
           "overUdp"
@@ -8580,6 +8629,14 @@
           "ending"
         ],
         "type": "object"
+      },
+      "MediaTransport": {
+        "description": "What copies of films come over.",
+        "enum": [
+          "tcp",
+          "udp"
+        ],
+        "type": "string"
       },
       "MediaUdpOffer": {
         "description": "`GET /media/shared/udp`: how to get the content of files over UDP.",
@@ -18510,7 +18567,7 @@
         ]
       },
       "post": {
-        "description": "It works in the space this request is in. Needs a browser session with a recent sign-in.\nThe token itself is shown only here.",
+        "description": "It works in the space this request is in. Needs a browser session with a recent sign-in,\nor a device that may manage the account. The token itself is shown only here.",
         "operationId": "createToken",
         "requestBody": {
           "content": {
@@ -18580,6 +18637,49 @@
           }
         },
         "summary": "Revoke an API token.",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/auth/tokens/{id}/roll": {
+      "post": {
+        "description": "The old one stops working at once. The token's name and what it may do stay. Needs a browser\nsession with a recent sign-in, or a device that may manage the account. The new secret is shown\nonly here.",
+        "operationId": "rollToken",
+        "parameters": [
+          {
+            "description": "The token's id, not the token.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Give an API token a new secret.",
         "tags": [
           "Account"
         ]
@@ -21937,7 +22037,7 @@
         ]
       },
       "patch": {
-        "description": "Large files come the way that is fastest, and everything the way that works. New addresses are\nasked first, with the server's token, so one that doesn't work is refused. Server admins only.",
+        "description": "Those with the lowest `priority` are used while one of them works. Among equals, copies come\nfrom the fastest. New addresses are asked first, with the server's token, so one that doesn't\nwork is refused, and so is a new token. Server admins only.",
         "operationId": "changeMediaServer",
         "parameters": [
           {
@@ -21982,7 +22082,7 @@
             "description": "It didn't work."
           }
         },
-        "summary": "Change the other addresses of another server, such as a relay near this one.",
+        "summary": "Change the addresses of another server, such as to add a relay near this one, or its token.",
         "tags": [
           "Shared media"
         ]

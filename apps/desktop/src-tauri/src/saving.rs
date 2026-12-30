@@ -204,8 +204,8 @@ pub async fn save_tv_config<R: Runtime>(
     if !text.starts_with(TV_CONFIG) || text.len() > MAX_TV_CONFIG {
         return Err(text!("not a config file of apitorrent-dlnad"));
     }
-    let name = "apitorrent-dlnad.toml";
-    let Some(to) = ask_where(&window, name, &text!("Config file"), "toml").await? else {
+    let name = "apitorrent-dlnad.yml";
+    let Some(to) = ask_where(&window, name, &text!("Config file"), "yml").await? else {
         return Ok(false);
     };
     tokio::fs::write(&to, text)

@@ -357,8 +357,11 @@ pub struct MediaServer {
     pub id: String,
     /// The name of its folder on TVs.
     pub name: String,
+    /// All it can be reached at, such as its own and a relay near this server.
+    pub addresses: Vec<MediaAddress>,
+    /// The first of `addresses`, for apps from before there was that.
     pub url: String,
-    /// Other addresses it can be reached at, such as a relay near this server.
+    /// The others, for the same apps.
     pub other_urls: Vec<String>,
     /// The address that transfers take now; null while there is only one, or none was measured.
     pub fastest_url: Option<String>,
@@ -369,6 +372,33 @@ pub struct MediaServer {
     pub pairing_code: Option<String>,
     /// Why it couldn't be asked the last time.
     pub problem: Option<Text>,
+}
+
+/// One address of another apitorrent server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaAddress {
+    /// `https://…`.
+    pub url: String,
+    /// Those with the lowest number are used while one of them works, and then those with the
+    /// next. Those without one come last. Among equals, copies come from the fastest.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub priority: Option<u16>,
+    /// What copies come over by this address; null: whichever is faster. Everything else is HTTPS
+    /// over TCP.
+    #[serde(default)]
+    pub transport: Option<MediaTransport>,
+}
+
+/// What copies of films come over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MediaTransport {
+    Tcp,
+    Udp,
 }
 
 /// `POST /media/servers`: show another server's shared media.
@@ -392,9 +422,12 @@ pub struct AddMediaServerRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChangeMediaServerRequest {
-    /// All other addresses it can be reached at, `https://…`. Its token is sent to them, so they
-    /// have to be yours, and their certificates are checked as that of its own address is.
-    pub other_urls: Vec<String>,
+    /// All addresses it can be reached at: one at least. Its token is sent to each, so they have
+    /// to be yours, and their certificates are all checked the same way.
+    pub addresses: Vec<MediaAddress>,
+    /// A new token, such as after the old one was rolled there; null: it keeps the one it has.
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 /// What an entry in the shared media is.

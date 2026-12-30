@@ -5,6 +5,7 @@
 //! torrents, API, web UI, or database. [`config`] is what it can be told, [`state`] is what it
 //! keeps, [`home`] finds the home network, and [`show`] runs it.
 
+mod address;
 mod config;
 mod home;
 mod show;

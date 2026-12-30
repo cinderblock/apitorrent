@@ -55,7 +55,7 @@ impl<'de> Deserialize<'de> for Size {
             type Value = Size;
 
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a size in quotes, such as \"500 GB\"")
+                f.write_str("a size with its unit, such as \"500 GB\"")
             }
 
             fn visit_str<E: Error>(self, s: &str) -> Result<Size, E> {

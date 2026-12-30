@@ -1,5 +1,5 @@
-//! Several ways to the same server, such as its own address and a relay near home, each over TCP
-//! and over UDP.
+//! Several ways to the same server, such as its address and a relay near home, each over TCP and
+//! over UDP.
 //!
 //! What a way brings changes with the hour, so it is measured while a transfer goes on. Now and
 //! then all connections go another way for a few seconds, and what they bring together is compared
@@ -12,9 +12,13 @@
 //! when it was the usual one, or with the most there can be. Only at the very start, when nothing
 //! is known, all of them are compared at once with the few that a transfer begins with.
 //!
-//! The first way is the server's own address over TCP. It is used unless another is clearly
-//! faster, and only what comes that way counts as the server's word: a relay that knows nothing
-//! of a file doesn't mean that there is none.
+//! Each way has a rank. Those of the lowest are used and compared, however fast the others are,
+//! until none of them works; then those of the next. As soon as a better one may work again, it is
+//! tried. Among equals, the first is used unless another is clearly faster.
+//!
+//! No way is told apart as the server's own. One that brought something leads to the server for
+//! sure, so when it says that there is no such file, that counts, unless another way brings it. A
+//! relay that never worked may just know nothing of the server.
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -62,14 +66,21 @@ const ABOUT_AS_FAST: f64 = 0.9;
 /// Why something couldn't be had one way.
 #[derive(Debug)]
 pub enum No<E> {
-    /// It may be had another way.
+    /// Nobody answered. It may be had another way.
     ThisWay(E),
-    /// Not any other way either.
+    /// Someone answered that it can't be had. That may be the server, or a relay that knows nothing
+    /// of it.
+    Refused(E),
+    /// There is no need to ask another way.
     AnyWay(E),
 }
 
 #[derive(Debug)]
 struct Way {
+    /// Those of the lowest are used while they work.
+    rank: u32,
+    /// Something came this way, so it leads to the server.
+    proven: bool,
     /// When it was last tried.
     tried: Option<Instant>,
     /// When it is tried next, if it isn't the usual one.
@@ -86,8 +97,10 @@ struct Way {
 }
 
 impl Way {
-    fn new() -> Self {
+    fn new(rank: u32) -> Self {
         Self {
+            rank,
+            proven: false,
             tried: None,
             next: None,
             again: AGAIN,
@@ -171,11 +184,16 @@ struct State {
 pub struct Ways(Mutex<State>);
 
 impl Ways {
-    /// `count` ways, and at least one.
-    pub fn new(count: usize) -> Self {
+    /// Ways with these ranks: one at least.
+    pub fn new(ranks: impl IntoIterator<Item = u32>) -> Self {
+        let mut all: Vec<_> = ranks.into_iter().map(Way::new).collect();
+        if all.is_empty() {
+            all.push(Way::new(0));
+        }
+        let best = (0..all.len()).min_by_key(|w| all[*w].rank).unwrap_or(0);
         Self(Mutex::new(State {
-            all: (0..count.max(1)).map(|_| Way::new()).collect(),
-            best: 0,
+            all,
+            best,
             speeds: VecDeque::new(),
             since: None,
             settled: false,
@@ -217,7 +235,8 @@ impl Ways {
     /// or when its answer is late. `ask` gets the number of the way, and the number of the one
     /// that worked comes back.
     ///
-    /// When none works, the error is what the server's own address said.
+    /// A refusal is passed on if it comes from the server for sure, or if every way says so.
+    /// Otherwise the error is why the first of the others didn't work.
     pub async fn ask<T, E, F>(
         &self,
         first: usize,
@@ -226,62 +245,101 @@ impl Ways {
     where
         F: Future<Output = Result<T, No<E>>>,
     {
-        let mut left = self.state().order(first, Instant::now()).into_iter();
+        let mut left = self.state().order(Some(first), Instant::now());
+        left.reverse();
         let start = |way: usize| {
             let asked = ask(way);
             async move { (way, asked.await) }
         };
         let mut asked = FuturesUnordered::new();
         let mut waiting = Vec::new();
-        let mut said = None;
+        let mut refused = Vec::new();
+        let (mut sure, mut broken) = (None, None);
         loop {
-            if let Some(way) = left.next() {
+            if let Some(way) = left.pop() {
                 asked.push(start(way));
                 waiting.push(way);
             }
-            let answer = if left.len() == 0 {
+            let answer = if left.is_empty() && sure.is_none() {
                 asked.next().await
             } else {
-                let Ok(answer) = tokio::time::timeout(LATE, asked.next()).await else {
-                    continue;
-                };
-                answer
+                match tokio::time::timeout(LATE, asked.next()).await {
+                    Ok(answer) => answer,
+                    Err(_) if left.is_empty() => None,
+                    Err(_) => continue,
+                }
             };
-            let Some((way, answer)) = answer else {
-                return Err(said.expect("one was asked at least"));
-            };
+            let Some((way, answer)) = answer else { break };
             waiting.retain(|w| *w != way);
             let now = Instant::now();
             match answer {
                 Ok(it) => {
                     let mut s = self.state();
                     s.works(way);
-                    // Those that were asked before it, and still say nothing.
-                    for w in waiting {
+                    // Those that were asked before it, and still say nothing or were wrong.
+                    for w in waiting
+                        .into_iter()
+                        .chain(refused.into_iter().map(|(w, _)| w))
+                    {
                         s.fails(w, now);
                     }
                     return Ok((way, it));
                 }
                 Err(No::AnyWay(e)) => return Err(e),
+                Err(No::Refused(e)) => {
+                    let s = self.state();
+                    if s.all[way].proven && sure.is_none() {
+                        sure = Some(refused.len());
+                        // Those that work are asked too, in case it is wrong.
+                        left.retain(|w| !s.all[*w].rests(now));
+                    }
+                    refused.push((way, e));
+                }
                 Err(No::ThisWay(e)) => {
                     self.state().fails(way, now);
-                    if way == 0 || said.is_none() {
-                        said = Some(e);
-                    }
+                    broken.get_or_insert(e);
                 }
             }
+        }
+        let now = Instant::now();
+        for w in waiting {
+            self.state().fails(w, now);
+        }
+        match (sure, broken) {
+            (None, Some(e)) => Err(e),
+            (n, _) => Err(refused.swap_remove(n.unwrap_or(0)).1),
         }
     }
 }
 
 impl State {
     fn usual(&mut self, now: Instant) -> usize {
-        let best = &self.all[self.best];
-        if best.rests(now) || (self.speeds.is_empty() && self.best != 0) {
-            let works = self.all.iter().position(|w| !w.rests(now)).unwrap_or(0);
-            self.take(works);
+        let first = self.first();
+        // When none works, that is the one to try.
+        let next = self.order(None, now)[0];
+        let works = !self.all[next].rests(now);
+        let next = if works { next } else { first };
+        // A better one may work again.
+        let back = works && self.all[next].rank < self.all[self.best].rank;
+        if back {
+            self.trial = None;
+        }
+        let unknown = self.speeds.is_empty() && self.best != first;
+        if back || unknown || self.all[self.best].rests(now) {
+            self.take(next);
         }
         self.best
+    }
+
+    /// The first of those with the lowest rank.
+    fn first(&self) -> usize {
+        let all = 0..self.all.len();
+        all.min_by_key(|w| self.all[*w].rank).unwrap_or(0)
+    }
+
+    /// Whether it may be compared with the usual one.
+    fn is_a_match(&self, way: usize) -> bool {
+        way != self.best && self.all[way].rank == self.all[self.best].rank
     }
 
     fn take(&mut self, way: usize) {
@@ -297,10 +355,13 @@ impl State {
         }
     }
 
-    /// All of them, `first` first, and those that rest last.
-    fn order(&self, first: usize, now: Instant) -> Vec<usize> {
+    /// All of them: `first`, then by rank, and those that rest last.
+    fn order(&self, first: Option<usize>, now: Instant) -> Vec<usize> {
         let mut all: Vec<_> = (0..self.all.len()).collect();
-        all.sort_by_key(|w| (*w != first, self.all[*w].rests(now), *w));
+        all.sort_by_key(|w| {
+            let way = &self.all[*w];
+            (Some(*w) != first, way.rests(now), way.rank, *w)
+        });
         all
     }
 
@@ -321,6 +382,7 @@ impl State {
 
     fn works(&mut self, way: usize) {
         let w = &mut self.all[way];
+        w.proven = true;
         w.rests_until = None;
         w.rest = REST;
     }
@@ -363,7 +425,7 @@ impl State {
     /// Whether there is a way of which nothing is known.
     fn is_new(&self, now: Instant) -> bool {
         let mut all = self.all.iter().enumerate();
-        all.any(|(n, w)| n != self.best && w.tried.is_none() && !w.rests(now))
+        all.any(|(n, w)| self.is_a_match(n) && w.tried.is_none() && !w.rests(now))
     }
 
     /// See how it goes, and whether it is time to try another way. `settled`: the transfer has
@@ -431,10 +493,10 @@ impl State {
 
     /// The next way that is to be tried, if one is. The usual one brings `before`.
     fn next_trial(&mut self, before: f64, now: Instant) -> Option<Trial> {
-        let usual = self.usual(now);
+        self.usual(now);
         let due = |n: &usize| {
             let w = &self.all[*n];
-            *n != usual && !w.rests(now) && w.is_due(now)
+            self.is_a_match(*n) && !w.rests(now) && w.is_due(now)
         };
         let way = (0..self.all.len()).find(due)?;
         let w = &mut self.all[way];
@@ -554,8 +616,7 @@ impl<S: Source> Source for Routes<S> {
             async move {
                 asked.await.map_err(|e| match e {
                     Trouble::Busy(_) => No::AnyWay(e),
-                    Trouble::End(_) if way == 0 => No::AnyWay(e),
-                    Trouble::End(_) => No::ThisWay(Trouble::Lost(text!("it isn't there"))),
+                    Trouble::End(_) => No::Refused(e),
                     Trouble::Lost(_) => No::ThisWay(e),
                 })
             }

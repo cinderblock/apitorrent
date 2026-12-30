@@ -125,10 +125,11 @@ pub(crate) async fn add_server(
     }
 }
 
-/// Change the other addresses of another server, such as a relay near this one.
+/// Change the addresses of another server, such as to add a relay near this one, or its token.
 ///
-/// Large files come the way that is fastest, and everything the way that works. New addresses are
-/// asked first, with the server's token, so one that doesn't work is refused. Server admins only.
+/// Those with the lowest `priority` are used while one of them works. Among equals, copies come
+/// from the fastest. New addresses are asked first, with the server's token, so one that doesn't
+/// work is refused, and so is a new token. Server admins only.
 #[utoipa::path(
     patch,
     path = "/media/servers/{id}",
