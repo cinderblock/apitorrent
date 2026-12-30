@@ -166,3 +166,8 @@ function networkLines(s: TvNetworkStatus): Line[] {
     }
   }
 }
+
+/** Whether a space shares anything, so that TVs have something to show. */
+export function sharesAnything(media: MediaSettings, space: number): boolean {
+  return media.shared.some((s) => s.space === space) || media.folders.some((f) => f.space === space);
+}

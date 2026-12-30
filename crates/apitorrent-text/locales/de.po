@@ -507,9 +507,13 @@ msgstr "eine Seeding-Ratio muss eine Zahl ab 0 sein"
 msgid "a server can have between 1 and {most} connections"
 msgstr "ein Server kann zwischen 1 und {most} Verbindungen haben"
 
-#: crates/apitorrent-core/src/media/servers.rs
-msgid "a server can have up to {most} extra addresses"
-msgstr "ein Server kann bis zu {most} weitere Adressen haben"
+#: crates/apitorrent-media/src/servers.rs
+msgid "a server can have up to {most} addresses"
+msgstr "ein Server kann höchstens {most} Adressen haben"
+
+#: crates/apitorrent-media/src/servers.rs
+msgid "a server needs an address"
+msgstr "ein Server braucht eine Adresse"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "a server's name must be 1 to {most} printable characters"
@@ -579,6 +583,10 @@ msgstr "eine Uhrzeit im Zeitplan der Geschwindigkeitslimits muss zwischen 00:00 
 msgid "a time must be at least a minute"
 msgstr "eine Zeit muss mindestens eine Minute betragen"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "a token for shared media can only read: leave out --full"
+msgstr "ein Token für freigegebene Medien kann nur lesen: Lassen Sie --full weg"
+
 #: crates/apitorrent-types/src/tags.rs
 msgid "a torrent can have at most {most} tags"
 msgstr "ein Torrent kann höchstens {most} Tags haben"
@@ -622,6 +630,10 @@ msgstr "ein in .z01, .z02 usw. aufgeteiltes ZIP-Archiv kann nicht gelesen werden
 #: crates/apitorrent-core/src/unpack.rs
 msgid "a ZIP archive that is split into .z01, .z02, and so on can't be unpacked"
 msgstr "ein in .z01, .z02 usw. aufgeteiltes ZIP-Archiv kann nicht entpackt werden"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "ACCESS"
+msgstr "ZUGRIFF"
 
 #: crates/apitorrent-http/src/send.rs
 #: crates/apitorrent-server/src/zip_stream.rs
@@ -825,6 +837,10 @@ msgstr "Argumente"
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Ask the running copy to show its window on this desktop."
 msgstr "Fordert die laufende Instanz auf, ihr Fenster auf diesem Desktop anzuzeigen."
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "assistant"
+msgstr "Assistent"
 
 #: apps/desktop/src-tauri/src/saving.rs
 msgid "at least one at a time"
@@ -1144,6 +1160,7 @@ msgid "can't use this backup: {why}"
 msgstr "dieses Backup kann nicht verwendet werden: {why}"
 
 #: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "can't use {url}: {why}"
 msgstr "{url} kann nicht verwendet werden: {why}"
 
@@ -1671,6 +1688,14 @@ msgstr "auf den Datenträger konnte nicht geschrieben werden"
 msgid "couldn't write {path}"
 msgstr "{path} konnte nicht geschrieben werden"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Create a token, and print it. It is shown only this once."
+msgstr "Ein Token erstellen und ausgeben. Es wird nur dieses eine Mal angezeigt."
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "CREATED"
+msgstr "ERSTELLT"
+
 #: crates/apitorrent-core/src/cross_seed.rs
 msgid "cross-seed searches a day must be at least 1"
 msgstr "pro Tag muss mindestens 1 Cross-Seed-Suche erlaubt sein"
@@ -1678,6 +1703,10 @@ msgstr "pro Tag muss mindestens 1 Cross-Seed-Suche erlaubt sein"
 #: crates/apitorrent-auth/src/error.rs
 msgid "database error"
 msgstr "Datenbankfehler"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Days until it expires, up to 3650. Default: it lasts until you revoke it."
+msgstr "Tage bis zum Ablauf, höchstens 3650. Standard: Es gilt, bis Sie es widerrufen."
 
 #: crates/apitorrent-core/src/library_index.rs
 msgid "dedupe is off in the library settings"
@@ -1890,6 +1919,10 @@ msgstr "erwartet werden Dateinummern, etwa 0-9,12"
 msgid "expected {expected} piece hashes, found {found}"
 msgstr "{expected} Teil-Hashes erwartet, {found} gefunden"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "EXPIRES"
+msgstr "LÄUFT AB"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Fastest download first."
 msgstr "Schnellster Download zuerst."
@@ -1954,6 +1987,10 @@ msgstr "der Ordner „{folder}“ darf kein `..` enthalten"
 msgid "folders it watches for .torrent files"
 msgstr "Ordner, die auf .torrent-Dateien überwacht werden"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "FOR"
+msgstr "FÜR"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "For bash: `apitorrent completions bash > ~/.local/share/bash-completion/completions/apitorrent`. For zsh, save it as `_apitorrent` in a folder of your `fpath`. For fish: `apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`. For elvish, add `eval (apitorrent completions elvish | slurp)` to `~/.config/elvish/rc.elv`. For PowerShell, add `apitorrent completions powershell | Out-String | Invoke-Expression` to your profile."
 msgstr "Für bash: `apitorrent completions bash > ~/.local/share/bash-completion/completions/apitorrent`. Für zsh die Ausgabe als `_apitorrent` in einem Ordner aus `fpath` speichern. Für fish: `apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`. Für elvish `eval (apitorrent completions elvish | slurp)` in `~/.config/elvish/rc.elv` einfügen. Für PowerShell `apitorrent completions powershell | Out-String | Invoke-Expression` in das Profil einfügen."
@@ -1985,6 +2022,10 @@ msgstr "Von"
 #: crates/apitorrent-cli/src/args.rs
 msgid "From A to Z."
 msgstr "Von A bis Z."
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "full"
+msgstr "voll"
 
 #: crates/apitorrent-cli/src/output.rs
 msgid "GiB"
@@ -2461,10 +2502,6 @@ msgstr "läuft nicht, und nur laufende Torrents melden sich beim Tracker"
 msgid "it isn't the torrent it is named for"
 msgstr "das ist nicht der Torrent, nach dem die Datei benannt ist"
 
-#: crates/apitorrent-transfer/src/ways.rs
-msgid "it isn't there"
-msgstr "sie ist nicht da"
-
 #: crates/apitorrent-core/src/search.rs
 msgid "it leads to a torrent"
 msgstr "führt zu einem Torrent"
@@ -2752,6 +2789,10 @@ msgstr "der Link kann nicht verwendet werden"
 msgid "its magnet link in the backup is broken"
 msgstr "der Magnet-Link im Backup ist beschädigt"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Its name, its id, or how it starts: `apt_` and 6 characters."
+msgstr "Sein Name, seine ID oder sein Anfang: `apt_` und 6 Zeichen."
+
 #: crates/apitorrent-core/src/usenet.rs
 msgid "its NZB file is gone"
 msgstr "die NZB-Datei ist nicht mehr vorhanden"
@@ -2973,6 +3014,10 @@ msgstr "Label {name}: {note}"
 msgid "Largest first."
 msgstr "Größte zuerst."
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "LAST USED"
+msgstr "ZULETZT VERWENDET"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Least done first."
 msgstr "Geringster Fortschritt zuerst."
@@ -2980,6 +3025,10 @@ msgstr "Geringster Fortschritt zuerst."
 #: crates/apitorrent-cli/src/show.rs
 msgid "LEECHERS"
 msgstr "LEECHER"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Let it make changes too. Default: it can only read."
+msgstr "Auch Änderungen erlauben. Standard: Es kann nur lesen."
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "Limit"
@@ -3037,6 +3086,14 @@ msgstr "Auch die Peers auflisten."
 msgid "List the servers you signed in to."
 msgstr "Die Server auflisten, bei denen Sie angemeldet sind."
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "List your API tokens."
+msgstr "Ihre API-Token auflisten."
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "List, create, roll, or revoke API tokens: for scripts, AI assistants, and computers that play this server's media."
+msgstr "API-Token auflisten, erstellen, erneuern oder widerrufen: für Skripte, KI-Assistenten und Computer, die die Medien dieses Servers abspielen."
+
 #: crates/apitorrent-tls/src/acme/propagation.rs
 msgid "lost touch with the DNS servers while waiting for {name}: {why}"
 msgstr "der Kontakt zu den DNS-Servern ging beim Warten auf {name} verloren: {why}"
@@ -3081,6 +3138,10 @@ msgstr "fehlerhafter Info-Hash `{hash}`"
 #: crates/apitorrent-tracker/src/error.rs
 msgid "malformed tracker response"
 msgstr "fehlerhafte Tracker-Antwort"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "media"
+msgstr "Medien"
 
 #: crates/apitorrent-engine/src/webrtc.rs
 msgid "meeting enough peers already"
@@ -3152,6 +3213,7 @@ msgstr "{name} wird verschoben"
 
 #: crates/apitorrent-cli/src/show.rs
 #: crates/apitorrent-cli/src/sign_in.rs
+#: crates/apitorrent-cli/src/tokens.rs
 msgid "NAME"
 msgstr "NAME"
 
@@ -3190,6 +3252,10 @@ msgstr "hier funktioniert weder ein Link noch ein Klon, und Kopien sind ausgesch
 #: crates/apitorrent-tracker/src/error.rs
 msgid "network error"
 msgstr "Netzwerkfehler"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "never"
+msgstr "nie"
 
 #: crates/apitorrent-import/src/biglybt/tags.rs
 msgid "new downloads go in {dir}"
@@ -3239,6 +3305,10 @@ msgstr "keine Antwort von {to}"
 #: crates/apitorrent-ssh/src/lib.rs
 msgid "no answer to the login"
 msgstr "keine Antwort auf die Anmeldung"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "No API tokens."
+msgstr "Keine API-Token."
 
 #: crates/apitorrent-metainfo/src/magnet.rs
 msgid "no BitTorrent info-hash (`xt=urn:btih:` or `xt=urn:btmh:`)"
@@ -3392,6 +3462,10 @@ msgstr "kein solcher gespeicherter Filter; vielleicht wurde er gelöscht"
 #: crates/apitorrent-server/src/user_routes.rs
 msgid "no such space"
 msgstr "kein solcher Bereich"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "no such token: `{command}` lists yours"
+msgstr "dieses Token gibt es nicht: `{command}` listet Ihre auf"
 
 #: crates/apitorrent-core/src/lib.rs
 msgid "no such torrent"
@@ -3794,6 +3868,14 @@ msgid "only SOCKS5 proxies carry UDP"
 msgstr "nur SOCKS5-Proxys übertragen UDP"
 
 #: crates/apitorrent-cli/src/args.rs
+msgid "Only the MCP server, for an AI assistant."
+msgstr "Nur der MCP-Server, für einen KI-Assistenten."
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Only the shared media, for `apitorrent-dlnad` or another server."
+msgstr "Nur die freigegebenen Medien, für `apitorrent-dlnad` oder einen anderen Server."
+
+#: crates/apitorrent-cli/src/args.rs
 msgid "Only those in these states, separated by commas."
 msgstr "Nur Downloads in diesen Zuständen, durch Kommas getrennt."
 
@@ -4139,6 +4221,10 @@ msgstr "authentifizieren Sie sich erneut mit Ihrem Passkey"
 msgid "read failed"
 msgstr "Lesen fehlgeschlagen"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "read only"
+msgstr "nur lesen"
+
 #: crates/apitorrent-core/src/watch_folders.rs
 msgid "reading it failed"
 msgstr "das Lesen ist fehlgeschlagen"
@@ -4227,6 +4313,10 @@ msgstr "{name} entfernt und die Dateien in den Papierkorb verschoben"
 msgid "removing torrents and keeping their files frees no space, so it would go on until none are left"
 msgstr "Torrents zu entfernen und ihre Dateien zu behalten gibt keinen Speicherplatz frei; es ginge also weiter, bis keine mehr übrig sind"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "Replace a token's secret, and print the new one. The old one stops working at once, and the token keeps its name and what it may do."
+msgstr "Den geheimen Schlüssel eines Tokens ersetzen und den neuen ausgeben. Der alte funktioniert sofort nicht mehr; das Token behält seinen Namen und seine Berechtigungen."
+
 #: crates/apitorrent-server/src/guard.rs
 msgid "requests from other sites are not allowed"
 msgstr "Anfragen von anderen Websites sind nicht erlaubt"
@@ -4238,6 +4328,14 @@ msgstr "Speicherplatz wird reserviert"
 #: crates/apitorrent-cli/src/item.rs
 msgid "Retrying"
 msgstr "Neuer Versuch"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "Revoke a token. It stops working at once."
+msgstr "Ein Token widerrufen. Es funktioniert sofort nicht mehr."
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "Revoked {name}."
+msgstr "{name} wurde widerrufen."
 
 #: crates/apitorrent-import/src/rtorrent/mod.rs
 msgid "rTorrent's rtorrent.rc wasn't found, so its own settings and limits are taken as its defaults"
@@ -4306,6 +4404,10 @@ msgstr "geben Sie an, welche Tags gesetzt werden sollen"
 #: crates/apitorrent-core/src/create.rs
 msgid "Scanning files"
 msgstr "Dateien werden erfasst"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "scripts"
+msgstr "Skripte"
 
 #: crates/apitorrent-plugin-api/src/capabilities.rs
 msgid "see all downloads from links and Usenet"
@@ -4399,6 +4501,10 @@ msgstr "Einstellungen müssen ein Objekt sein"
 #: crates/apitorrent-import/src/utorrent/mod.rs
 msgid "settings.dat couldn't be read, so {kind}'s own settings and limits are taken as its defaults"
 msgstr "settings.dat konnte nicht gelesen werden, daher werden für die eigenen Einstellungen und Limits von {kind} die Standardwerte angenommen"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "several tokens have that name. Use one of these prefixes instead:"
+msgstr "mehrere Token haben diesen Namen. Verwenden Sie stattdessen einen dieser Anfänge:"
 
 #: crates/apitorrent-update/src/install.rs
 msgid "SHA-256 {found} doesn't match the manifest's {expected}"
@@ -4556,6 +4662,10 @@ msgstr "Torrents werden gestartet"
 #: crates/apitorrent-core/src/lib.rs
 msgid "Starting them here"
 msgstr "Torrents werden hier gestartet"
+
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "STARTS WITH"
+msgstr "BEGINNT MIT"
 
 #: crates/apitorrent-cli/src/show.rs
 msgid "STATE"
@@ -6066,6 +6176,10 @@ msgstr "der TLS-Handshake nennt keinen Torrent"
 msgid "the TLS settings don't work"
 msgstr "die TLS-Einstellungen funktionieren nicht"
 
+#: crates/apitorrent-cli/src/tokens.rs
+msgid "The token for {name}. It won't be shown again:"
+msgstr "Das Token für {name}. Es wird nicht noch einmal angezeigt:"
+
 #: apps/desktop/src-tauri/src/local.rs
 msgid "the torrent engine couldn't start"
 msgstr "die Torrent-Engine konnte nicht starten"
@@ -6205,6 +6319,10 @@ msgstr "vom Watchdog beendet: Der Code lief mehr als {ms} ms ohne Unterbrechung"
 #: crates/apitorrent-tracker/src/guarded.rs
 msgid "the website answered HTTP {status}"
 msgstr "die Website hat mit HTTP {status} geantwortet"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "The whole API, for scripts and other apps."
+msgstr "Die gesamte API, für Skripte und andere Apps."
 
 #: crates/apitorrent-core/src/blocklist.rs
 msgid "the zip holds no file"
@@ -6428,6 +6546,10 @@ msgstr "Dieser Computer vertraut dem Zertifikat des Servers nicht ({why})."
 msgid "this computer doesn't trust the server's certificate ({why}). Trust its key with --key CODE, the code it prints when it starts, or its certificate authority with --ca FILE"
 msgstr "dieser Computer vertraut dem Zertifikat des Servers nicht ({why}). Vertrauen Sie seinem Schlüssel mit --key CODE, dem Code, den der Server beim Start ausgibt, oder seiner Zertifizierungsstelle mit --ca FILE"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "This computer must be allowed to manage your account: choose that in the browser when you approve `apitorrent login`."
+msgstr "Dieser Computer muss Ihr Konto verwalten dürfen: Wählen Sie das im Browser aus, wenn Sie `apitorrent login` bestätigen."
+
 #: crates/apitorrent-cli/src/sign_in.rs
 msgid "this computer was refused"
 msgstr "dieser Computer wurde abgelehnt"
@@ -6448,6 +6570,10 @@ msgstr "diese Zugangsdaten erlauben nur Lesezugriff"
 #: crates/apitorrent-server/src/backup_routes.rs
 msgid "this credential may only read, and a backup holds secrets"
 msgstr "diese Zugangsdaten erlauben nur Lesezugriff, und ein Backup enthält vertrauliche Daten"
+
+#: crates/apitorrent-auth/src/lib.rs
+msgid "this device isn't allowed to manage your account. Sign in again, and allow managing the account when you approve this device in the browser"
+msgstr "dieses Gerät darf Ihr Konto nicht verwalten. Melden Sie sich erneut an, und erlauben Sie die Kontoverwaltung, wenn Sie dieses Gerät im Browser bestätigen"
 
 #: crates/apitorrent-auth/src/error.rs
 msgid "this instance is already set up"
@@ -7080,9 +7206,17 @@ msgstr "der Inhalt des Archivs wird noch gelesen"
 msgid "what it does with a torrent that reaches its ratio"
 msgstr "was mit einem Torrent geschieht, der seine Ratio erreicht"
 
+#: crates/apitorrent-cli/src/args.rs
+msgid "What it is for."
+msgstr "Wofür es ist."
+
 #: crates/apitorrent-import/src/rtorrent/config.rs
 msgid "what it runs when a torrent finishes"
 msgstr "was ausgeführt wird, wenn ein Torrent fertig ist"
+
+#: crates/apitorrent-cli/src/args.rs
+msgid "What to call it in lists of tokens, such as the computer it is for."
+msgstr "Wie es in Token-Listen heißen soll, zum Beispiel nach dem Computer, für den es ist."
 
 #: crates/apitorrent-cli/src/args.rs
 msgid "What to call the server here. Default: its host name."
@@ -7883,7 +8017,7 @@ msgstr "{url} kann nicht verwendet werden"
 msgid "{url} is another storage root's marker, so this URL serves a different folder."
 msgstr "{url} ist die Markierungsdatei eines anderen Stammordners, diese URL stellt also einen anderen Ordner bereit."
 
-#: crates/apitorrent-core/src/media/servers.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "{url} is in the list twice"
 msgstr "{url} steht zweimal in der Liste"
 

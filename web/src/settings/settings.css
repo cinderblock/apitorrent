@@ -284,6 +284,69 @@ a.button-link:hover {
   width: 100%;
 }
 
+/* Addresses with when to use each (`AddressList`) */
+.s-addresses {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.s-address {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.s-address-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.s-address-line input.s-text {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.s-address-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.s-address-more > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s-address-more .segmented {
+  margin-bottom: 0;
+}
+
+.s-address-more .s-amount {
+  width: 5.5rem;
+}
+
+.s-address-add {
+  align-self: flex-start;
+}
+
+.s-remote-new {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
 .tvb-more {
   margin: 16px 0;
 }

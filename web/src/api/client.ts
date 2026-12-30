@@ -636,6 +636,8 @@ export const authApi = {
 
   tokens: () => request<ApiTokenInfo[]>("GET", "/auth/tokens"),
   createToken: (req: CreateTokenRequest) => request<CreatedToken>("POST", "/auth/tokens", req),
+  /** Its secret is a new one then, and the old one stops working. */
+  rollToken: (id: string) => request<CreatedToken>("POST", `/auth/tokens/${enc(id)}/roll`),
   revokeToken: (id: string) => request<void>("DELETE", `/auth/tokens/${enc(id)}`),
 
   /** Paired devices (the desktop app); a device sees only itself. */

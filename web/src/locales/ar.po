@@ -337,7 +337,11 @@ msgstr "{address} باسم {username}"
 msgid "{address} as {username} (with a password)"
 msgstr "{address} باسم {username} (مع كلمة مرور)"
 
-#: src/settings/tvBox.ts
+#: src/settings/addresses.ts
+msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
+msgstr "العنوان {address} مدرج أكثر من مرة. لا يمكن إدراج عنوان مرتين إلا إذا استخدم أحد الإدخالين TCP واستخدم الآخر UDP."
+
+#: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
 msgstr "{address} ليس عنوان خادم صالحًا. يجب أن يبدأ بـ https:// وألا يتضمن اسم مستخدم أو كلمة مرور أو ? أو #."
 
@@ -1919,6 +1923,10 @@ msgstr "↑ الأدنى أولًا"
 msgid "↓ High first"
 msgstr "↓ الأعلى أولًا"
 
+#: src/settings/AddressList.tsx
+msgid "+ Add address"
+msgstr "+ إضافة عنوان"
+
 #: src/settings/ServerSections.tsx
 msgid "+ Add group"
 msgstr "+ إضافة مجموعة"
@@ -1938,6 +1946,10 @@ msgstr "+ إضافة خادم"
 #: src/settings/WatchFoldersCard.tsx
 msgid "+ Add watch folder"
 msgstr "+ إضافة مجلد مراقَب"
+
+#: src/settings/MediaRemotes.tsx
+msgid "+ Create token"
+msgstr "+ إنشاء رمز مميز"
 
 #: src/rules/RuleEditor.tsx
 msgid "+ Metadata condition"
@@ -2130,6 +2142,10 @@ msgstr "يفتح الرابط صفحة تعرض الملفات المكتملة 
 #: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr "يفتح الرابط هذا الملف في مشغّلات مثل VLC وmpv، أو في متصفح آخر، دون تسجيل الدخول. يمكن لأي شخص لديه الرابط تنزيل هذا الملف وحده إلى أن تنتهي صلاحيته أو تبطله."
+
+#: src/settings/MediaRemotes.tsx
+msgid "A name for the computer or server that will use this token. TVs never show it."
+msgstr "اسم للكمبيوتر أو الخادم الذي سيستخدم هذا الرمز المميز. لا تعرضه أجهزة التلفاز أبدًا."
 
 #: src/settings/routes.ts
 msgid "A network interface chosen as a backup."
@@ -2430,14 +2446,6 @@ msgstr "إضافة متتبع"
 msgid "Add a user…"
 msgstr "إضافة مستخدم…"
 
-#: src/settings/MediaCards.tsx
-msgid "Add address"
-msgstr "إضافة عنوان"
-
-#: src/settings/MediaCards.tsx
-msgid "Add address for {name}"
-msgstr "إضافة عنوان لـ {name}"
-
 #: src/components/crossSeedModel.ts
 msgid "Add again"
 msgstr "إضافة مجددًا"
@@ -2475,6 +2483,10 @@ msgstr "إضافة تنزيل"
 #: src/components/EmptyStart.tsx
 msgid "Add download…"
 msgstr "إضافة تنزيل…"
+
+#: src/settings/AddressList.tsx
+msgid "Add every address that reaches the server, such as its direct address and a relay (a reverse proxy). The API token is sent to each, so only add addresses you trust."
+msgstr "أضف كل العناوين التي توصل إلى الخادم، مثل عنوانه المباشر وخادم ترحيل (وكيل عكسي). يُرسَل رمز API المميز إلى كل منها، لذا لا تُضِف إلا العناوين التي تثق بها."
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2644,13 +2656,21 @@ msgstr "العنوان"
 msgid "Address"
 msgstr "العنوان"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Address of this server"
-msgstr "عنوان هذا الخادم"
+#: src/settings/AddressList.tsx
+msgid "Address {number}"
+msgstr "العنوان {number}"
 
 #: src/settings/OtherSections.tsx
 msgid "Address to ban"
 msgstr "العنوان المراد حظره"
+
+#: src/settings/MediaCards.tsx
+msgid "Addresses of {name}"
+msgstr "عناوين {name}"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Addresses of this server"
+msgstr "عناوين هذا الخادم"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Adds .added to its name."
@@ -2964,10 +2984,6 @@ msgstr "جارٍ الإعلان عن {torrents}."
 msgid "Announcing to {trackers}."
 msgstr "جارٍ الإعلان إلى {trackers}."
 
-#: src/settings/MediaCards.tsx
-msgid "Another address for {name}"
-msgstr "عنوان آخر لـ {name}"
-
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "اختير إصدار آخر"
@@ -2979,10 +2995,6 @@ msgstr "يوجد عامل تصفية محفوظ آخر بهذا الاسم."
 #: src/auth/AccountPage.tsx
 msgid "Another server (for TVs)"
 msgstr "خادم آخر (لأجهزة التلفاز)"
-
-#: src/settings/MediaCards.tsx
-msgid "Another way to reach the same server, such as a relay closer to home. Large files use whichever address is fastest. If one stops working, apitorrent switches to another. The server's API token is sent to this address too, so only add addresses you trust."
-msgstr "طريق آخر إلى الخادم نفسه، مثل خادم ترحيل أقرب إلى المنزل. تُنقل الملفات الكبيرة عبر العنوان الأسرع. وإذا توقف أحد العناوين عن العمل، ينتقل apitorrent إلى عنوان آخر. يُرسَل رمز API المميز الخاص بالخادم إلى هذا العنوان أيضًا، لذا لا تُضِف إلا العناوين التي تثق بها."
 
 #: src/plugins/settingsSchema.ts
 msgid "answer torrent searches, and return links for the server to download"
@@ -3009,8 +3021,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "يمكن لأي شخص لديه أحد هذه الروابط تنزيل ملفه أو مجلده دون تسجيل الدخول. تُنشأ الروابط من تبويب «الملفات» في التورنت."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
-msgstr "يمكن لأي شخص لديه ملف الإعدادات رؤية ما يشاركه هذا الخادم وتشغيله. لمنع ذلك، أبطل وصول الحاسوب ضمن «الوصول إلى الوسائط المشتركة»."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its token under Shared media access."
+msgstr "يمكن لأي شخص لديه ملف الإعدادات رؤية ما يشاركه هذا الخادم وتشغيله. لمنع ذلك، أبطل رمزه المميز ضمن «الوصول إلى الوسائط المشتركة»."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -3081,6 +3093,10 @@ msgstr "يوقف apitorrent التورنتات في {name} عن طريق {interf
 #: src/components/ImportWizard.tsx
 msgid "apitorrent will now import new torrents added to {name}. Check the status or stop importing under Settings → Import."
 msgstr "سيستورد apitorrent من الآن التورنتات الجديدة المضافة إلى {name}. يمكنك متابعة الحالة أو إيقاف الاستيراد من الإعدادات ← الاستيراد."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "apitorrent-dlnad runs on a computer on the same network as your TVs, and shows them what this server shares. Its config file has the token you just made."
+msgstr "يعمل apitorrent-dlnad على كمبيوتر في الشبكة نفسها التي توجد فيها أجهزة التلفاز، ويعرض لها ما يشاركه هذا الخادم. يحتوي ملف إعداداته على الرمز المميز الذي أنشأته للتو."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
@@ -3161,9 +3177,9 @@ msgstr "التطبيقات التي تسجّل الدخول بحسابك، مث�
 msgid "Archives"
 msgstr "الأرشيفات"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Are your TVs on a different network from this server? apitorrent-dlnad is a small program for a computer on their network that is always on. It shows your TVs what this server shares, and does nothing else."
-msgstr "هل أجهزة التلفاز على شبكة مختلفة عن شبكة هذا الخادم؟ apitorrent-dlnad برنامج صغير لحاسوب على شبكتها يعمل دائمًا. يعرض على أجهزة التلفاز ما يشاركه هذا الخادم، ولا يفعل شيئًا آخر."
+#: src/settings/MediaRemotes.tsx
+msgid "Are your TVs on a different network? Create a token for a computer on their network that is always on, and run <0>apitorrent-dlnad</0> there. This small program shows your TVs what this server shares."
+msgstr "هل أجهزة التلفاز لديك على شبكة أخرى؟ أنشئ رمزًا مميزًا لكمبيوتر على شبكتها يعمل دائمًا، وشغّل عليه <0>apitorrent-dlnad</0>. يعرض هذا البرنامج الصغير لأجهزة التلفاز ما يشاركه هذا الخادم."
 
 #: src/rules/RuleEditor.tsx
 msgid "As"
@@ -4147,13 +4163,13 @@ msgstr "تاريخ الاكتمال"
 msgid "Completed files"
 msgstr "الملفات المكتملة"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Computer name"
-msgstr "اسم الحاسوب"
-
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
 msgstr "أجهزة الكمبيوتر والخوادم التي يمكنها الوصول إلى الوسائط المشتركة لهذا الخادم. لكل منها رمز API مميز خاص به، لذا يمكنك إبطال أحدها دون التأثير في البقية."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Config file for apitorrent-dlnad"
+msgstr "ملف إعدادات apitorrent-dlnad"
 
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
@@ -4333,7 +4349,7 @@ msgstr "منفذ التحكم {port}"
 msgid "Cookies"
 msgstr "ملفات تعريف الارتباط"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/Toast.tsx
 #: src/users/Invitations.tsx
@@ -4362,7 +4378,7 @@ msgstr "تُحذف أولًا النسخ التي مضى أطول وقت على 
 msgid "copy"
 msgstr "نسخة"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/DetailPane.tsx
 #: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4417,7 +4433,7 @@ msgstr "نسخ عنوان IP ({ip})"
 msgid "Copy it now: once saved, it isn't shown again."
 msgstr "انسخه الآن: لن يظهر مجددًا بعد حفظه."
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "انسخه الآن، فلن يُعرض مرة أخرى."
@@ -4665,10 +4681,6 @@ msgstr "إنشاء حساب المسؤول بكلمة مرور"
 msgid "Create another"
 msgstr "إنشاء آخر"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Create config file"
-msgstr "إنشاء ملف الإعدادات"
-
 #: src/auth/EnrollPage.tsx
 msgid "Create my account with a passkey"
 msgstr "إنشاء حسابي بمفتاح مرور"
@@ -4690,6 +4702,7 @@ msgid "Create the link"
 msgstr "إنشاء الرابط"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Create token"
 msgstr "إنشاء رمز مميز"
 
@@ -4710,7 +4723,7 @@ msgstr "أُنشئ بواسطة"
 msgid "Creating a new account signs you out of that account here."
 msgstr "بإنشاء حساب جديد سيُسجَّل خروجك من ذلك الحساب هنا."
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Creating an API token needs a fresh sign-in."
 msgstr "يتطلب إنشاء رمز API مميز تسجيل دخول جديدًا."
 
@@ -4756,18 +4769,6 @@ msgstr "الحالية"
 #: src/spaces/SpacesPage.tsx
 msgid "Current"
 msgstr "قيد الاستخدام"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest"
-msgstr "الأسرع حاليًا"
-
-#: src/settings/MediaCards.tsx
-msgid "currently fastest, over UDP"
-msgstr "الأسرع حاليًا، عبر UDP"
-
-#: src/settings/MediaCards.tsx
-msgid "currently using UDP"
-msgstr "يستخدم UDP حاليًا"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
@@ -5155,7 +5156,7 @@ msgstr "عدم النقل"
 msgid "Don't unpack"
 msgstr "عدم فك الضغط"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 #: src/components/ColumnChooser.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FileLinks.tsx
@@ -5254,6 +5255,14 @@ msgstr "تنزيل كملف zip"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Download behavior"
 msgstr "سلوك التنزيل"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Download config"
+msgstr "تنزيل ملف الإعدادات"
+
+#: src/auth/ShowToken.tsx
+msgid "Download config with this token…"
+msgstr "تنزيل ملف إعدادات بهذا الرمز المميز…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Download folder"
@@ -5461,11 +5470,13 @@ msgid "Each wanted file's first and last piece come before the rest, so a video 
 msgstr "تأتي القطعة الأولى والأخيرة من كل ملف مطلوب قبل غيرهما، ليمكن فتح فيديو أو أرشيف للتحقق منه قبل اكتماله."
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 msgid "Edit"
 msgstr "تعديل"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/MediaCards.tsx
 msgid "Edit {name}"
 msgstr "تعديل {name}"
 
@@ -5628,17 +5639,13 @@ msgstr "أدخل رقمًا، أو اتركه فارغًا لعدم وضع حد.
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "أدخل عبارة مرور لتشفير النسخ الاحتياطية التلقائية."
 
-#: src/settings/tvBox.ts
-msgid "Enter at most {MOST_OTHER_URLS} other addresses."
-msgstr "الحد الأقصى لعدد العناوين الأخرى هو {MOST_OTHER_URLS}."
+#: src/settings/addresses.ts
+msgid "Enter at most {MOST_ADDRESSES} addresses."
+msgstr "الحد الأقصى لعدد العناوين هو {MOST_ADDRESSES}."
 
 #: src/settings/networks.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
 msgstr "أدخل خوادم DNS كعناوين IP. «{bad}» ليس عنوان IP."
-
-#: src/settings/tvBox.ts
-msgid "Enter each address only once."
-msgstr "أدخل كل عنوان مرة واحدة فقط."
 
 #: src/settings/ways.ts
 msgid "Enter the host of the proxy for the I2P router."
@@ -5859,6 +5866,10 @@ msgstr "إصدار IP"
 #: src/settings/MediaCards.tsx
 msgid "Faster transfers to other servers (UDP)"
 msgstr "نقل أسرع إلى الخوادم الأخرى (UDP)"
+
+#: src/settings/AddressList.tsx
+msgid "Fastest"
+msgstr "الأسرع"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
@@ -6228,8 +6239,8 @@ msgid "For an interface with its own forwarded port, as some VPN providers assig
 msgstr "للواجهة التي لها منفذ موجَّه خاص بها، كما يخصصه بعض مزوّدي VPN. اتركه فارغًا لاستخدام منفذ الأنداد الخاص بالخادم."
 
 #: src/auth/AccountPage.tsx
-msgid "For another apitorrent server that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
-msgstr "لخادم apitorrent آخر يعرض وسائط هذا الخادم على أجهزة التلفاز. يمكنه قراءة ما تتم مشاركته في الإعدادات ← الوسائط، ولا شيء غير ذلك."
+msgid "For another apitorrent server, or a computer with apitorrent-dlnad, that shows this server's media on TVs. It can read what is shared in Settings → Media, and nothing else."
+msgstr "لخادم apitorrent آخر، أو كمبيوتر عليه apitorrent-dlnad، يعرض وسائط هذا الخادم على أجهزة التلفاز. يمكنه قراءة ما تتم مشاركته في الإعدادات ← الوسائط، ولا شيء غير ذلك."
 
 #: src/settings/ServerSections.tsx
 msgid "For at least"
@@ -6760,10 +6771,6 @@ msgstr "المعرّف <0>(أحرف لاتينية صغيرة، أرقام، -)<
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "النسخ المتطابقة على قرص واحد التي نزّلتها التورنتات كل على حدة تصبح روابط ثابتة لملف واحد. يحتفظ كل تورنت بمساره؛ ولا يُستبدل ملف إلا بعد قراءته من جديد والتأكد من تطابقه."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
-msgstr "يحدد الحاسوب الذي تقوم بإعداده. يظهر ضمن «الوصول إلى الوسائط المشتركة»، حيث يمكنك إبطال وصوله، ولا يظهر أبدًا على أجهزة التلفاز."
-
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "خامل"
@@ -6779,6 +6786,10 @@ msgstr "إذا كانت الملفات في مجلد آخر، فحدد المس�
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "إذا كان على الخادم جدار حماية، فاسمح بمنفذ TCP هذا ومنفذ UDP رقم 1900 من شبكتك."
+
+#: src/settings/MediaCards.tsx
+msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
+msgstr "إذا استُبدل الرمز المميز على ذلك الخادم، فالصق الجديد هنا. اتركه فارغًا للاحتفاظ بالرمز المميز الحالي."
 
 #: src/settings/RestoreBackup.tsx
 msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
@@ -6882,6 +6893,14 @@ msgstr "في النسخة الاحتياطية، كانت التورنتات م�
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
 msgstr "مشارك في قطع فاشلة كثيرة"
+
+#: src/settings/MediaCards.tsx
+msgid "in use"
+msgstr "قيد الاستخدام"
+
+#: src/settings/MediaCards.tsx
+msgid "in use, over UDP"
+msgstr "قيد الاستخدام، عبر UDP"
 
 #: src/settings/MediaCards.tsx
 msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
@@ -7526,6 +7545,10 @@ msgstr "اللغة: {language}"
 msgid "Laptop, phone, security key…"
 msgstr "حاسوب محمول، هاتف، مفتاح أمان…"
 
+#: src/settings/AddressList.tsx
+msgid "Large files"
+msgstr "الملفات الكبيرة"
+
 #: src/rules/cleanup.ts
 msgid "Largest"
 msgstr "الأكبر حجمًا"
@@ -7842,7 +7865,7 @@ msgstr "يستمع على منفذ UDP رقم {port}."
 msgid "Live"
 msgstr "مباشر"
 
-#: src/settings/TvBoxDialog.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Living room PC"
 msgstr "حاسوب غرفة المعيشة"
 
@@ -8007,6 +8030,10 @@ msgstr "مساحة القرص منخفضة"
 #: src/components/multiDetailModel.ts
 msgid "Low space ({folder})"
 msgstr "مساحة القرص منخفضة ({folder})"
+
+#: src/settings/AddressList.tsx
+msgid "Lower priority numbers are tried first (for example, 1 before 2). Addresses without a number come last. If several share the same priority, large files use the fastest."
+msgstr "تُجرَّب أرقام الأولوية الأصغر أولًا (مثلًا 1 قبل 2). تأتي العناوين التي بلا رقم في الأخير. إذا تساوت أولوية عدة عناوين، تُنقل الملفات الكبيرة عبر الأسرع."
 
 #: src/settings/RestoreBackup.tsx
 msgid "Made {madeAt} by apitorrent {version}. Restoring never removes anything, and never changes your downloaded files. Server settings, space settings, and plugin settings are replaced only if you tick them below."
@@ -8577,6 +8604,10 @@ msgstr "أبدًا"
 msgid "Never encrypt"
 msgstr "عدم التشفير أبدًا"
 
+#: src/settings/MediaCards.tsx
+msgid "New API token"
+msgstr "رمز API مميز جديد"
+
 #: src/rules/ChannelsSection.tsx
 msgid "New channel…"
 msgstr "قناة جديدة…"
@@ -8644,6 +8675,20 @@ msgstr "قاعدة جديدة"
 #: src/rules/RulesPage.tsx
 msgid "New rule…"
 msgstr "قاعدة جديدة…"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret"
+msgstr "مفتاح سري جديد"
+
+#: src/auth/ShowToken.tsx
+msgid "New secret for “{name}”"
+msgstr "مفتاح سري جديد لـ «{name}»"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "New secret for {name}"
+msgstr "مفتاح سري جديد لـ {name}"
 
 #: src/spaces/SpacesPage.tsx
 msgid "New space"
@@ -9088,6 +9133,7 @@ msgstr "لا شيء"
 #: src/components/BulkEdit.tsx
 #: src/components/multiDetailModel.ts
 #: src/components/MultiDetailPane.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "None"
 msgstr "بلا"
@@ -9382,6 +9428,10 @@ msgstr "لا يُنزَّل شيء حتى تضيفه."
 msgid "Nothing is shared yet, so TVs see an empty server."
 msgstr "لا شيء مشترك بعد، لذا ترى أجهزة التلفاز خادمًا فارغًا."
 
+#: src/settings/MediaRemotes.tsx
+msgid "Nothing is shared yet. Choose what to share under Shared media, and save."
+msgstr "لا شيء مشترك بعد. اختر ما تريد مشاركته ضمن «الوسائط المشتركة»، ثم احفظ."
+
 #: src/settings/TvBoxDialog.tsx
 msgid "Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play."
 msgstr "لا شيء مشترك بعد. اختر ما تريد مشاركته ضمن «الوسائط المشتركة»، ثم احفظ. وحتى ذلك الحين، لن تجد أجهزة التلفاز شيئًا لتشغيله."
@@ -9517,8 +9567,8 @@ msgid "On the backup, {name}"
 msgstr "على الاحتياطية {name}"
 
 #: src/settings/MediaCards.tsx
-msgid "On the other server, open Settings → Media, choose what to share, leave DLNA off, and save. Then open its Account page and create an API token for \"Another server (for TVs)\". It can read shared media and nothing else."
-msgstr "على الخادم الآخر، افتح الإعدادات ← الوسائط، واختر ما تشاركه، واترك DLNA متوقفًا، ثم احفظ. بعد ذلك افتح صفحة الحساب فيه وأنشئ رمز API مميزًا لـ «خادم آخر (لأجهزة التلفاز)». يمكنه قراءة الوسائط المشتركة ولا شيء غيرها."
+msgid "On the other server, open Settings → Media, choose what to share, and save. DLNA doesn't need to be on there. Then create a token under Shared media access. It can read shared media and nothing else."
+msgstr "على الخادم الآخر، افتح الإعدادات ← الوسائط، واختر ما تشاركه، ثم احفظ. لا يلزم أن يكون DLNA مشغّلًا هناك. بعد ذلك أنشئ رمزًا مميزًا ضمن «الوصول إلى الوسائط المشتركة». يمكنه قراءة الوسائط المشتركة ولا شيء غيرها."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "On the server"
@@ -9567,10 +9617,6 @@ msgstr "تسمية واحدة لها كلها"
 #: src/components/AddPeers.tsx
 msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. For a peer on I2P, enter its address ending in .b32.i2p, without a port. Your blocklist, banned peers, network interfaces, and connection limits apply to these peers too. So does your proxy, except on I2P."
 msgstr "ند واحد في كل سطر: عنوان IP ومنفذ. ضع عناوين IPv6 بين قوسين مربعين. لإضافة ند على I2P، أدخل عنوانه المنتهي بـ .b32.i2p دون منفذ. تنطبق قائمة الحظر والأنداد المحظورون وواجهات الشبكة وحدود الاتصال على هؤلاء الأنداد أيضًا، وكذلك الوكيل، إلا على I2P."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "One per line, such as a relay (a reverse proxy) closer to your TVs. Copies come from whichever address is fastest. If one stops working, another is used. Each address gets the API token, so only add addresses you trust."
-msgstr "عنوان واحد في كل سطر، مثل خادم ترحيل (وكيل عكسي) أقرب إلى أجهزة التلفاز. تأتي النسخ من العنوان الأسرع. وإذا توقف أحدها عن العمل، يُستخدم غيره. يحصل كل عنوان على رمز API المميز، لذا لا تُضف إلا عناوين تثق بها."
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -9839,10 +9885,6 @@ msgstr "الاسم الأصلي"
 msgid "Originally {path}"
 msgstr "في الأصل {path}"
 
-#: src/settings/TvBoxDialog.tsx
-msgid "Other addresses of this server"
-msgstr "العناوين الأخرى لهذا الخادم"
-
 #: src/desktop/ProfileEditor.tsx
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
 msgstr "تثبّت التطبيقات الأخرى هذه الشهادة بالرمز الذي يظهر بعد التشغيل. أما المتصفحات فتحذّر من الشهادة مرة واحدة، وتسجّل الدخول بكلمة مرور (مفاتيح المرور تحتاج إلى شهادة موثوقة: استخدم لها وكيلًا عكسيًا بعنوان URL عام)."
@@ -10003,6 +10045,10 @@ msgstr "كلمات المرور"
 #: src/desktop/ProfileEditor.tsx
 msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
 msgstr "ستنتقل كلمات المرور وملفات تعريف ارتباط الجلسات حينها عبر الشبكة دون تشفير، ولن تعرض المتصفحات مفاتيح المرور. استخدم وكيلًا عكسيًا بـ TLS إن أمكن."
+
+#: src/auth/ShowToken.tsx
+msgid "Paste it into another apitorrent server (Settings → Media → Media from other servers) or an existing apitorrent-dlnad config file. Are you setting up apitorrent-dlnad for the first time? Download a config file with this token."
+msgstr "الصقه في خادم apitorrent آخر (الإعدادات ← الوسائط ← وسائط من خوادم أخرى) أو في ملف إعدادات موجود لـ apitorrent-dlnad. هل تُعِدّ apitorrent-dlnad للمرة الأولى؟ نزّل ملف إعدادات بهذا الرمز المميز."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
@@ -10432,8 +10478,13 @@ msgid "Prioritize first & last pieces"
 msgstr "أولوية للقطعة الأولى والأخيرة"
 
 #: src/components/FilesTreeTab.tsx
+#: src/settings/AddressList.tsx
 msgid "Priority"
 msgstr "الأولوية"
+
+#: src/settings/addresses.ts
+msgid "priority {priority}"
+msgstr "الأولوية {priority}"
 
 #: src/components/AddTorrent.tsx
 msgid "Priority for {path}"
@@ -10876,6 +10927,7 @@ msgstr "واجهة التحكم عن بُعد"
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/plugins/SchemaForm.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
@@ -10891,6 +10943,7 @@ msgstr "إزالة {displayName}"
 
 #: src/components/AddTorrent.tsx
 #: src/desktop/ServersPage.tsx
+#: src/settings/AddressList.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
@@ -10907,6 +10960,10 @@ msgstr "إزالة {server}"
 #: src/components/ConfirmRemove.tsx
 msgid "Remove {what}?"
 msgstr "إزالة {what}؟"
+
+#: src/settings/AddressList.tsx
+msgid "Remove address {number}"
+msgstr "إزالة العنوان {number}"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Remove all tags"
@@ -11162,6 +11219,11 @@ msgstr "استبدال الشهادة"
 #: src/desktop/ProfileEditor.tsx
 msgid "Replace saved API token"
 msgstr "استبدال رمز API المحفوظ"
+
+#: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
+msgid "Replace secret"
+msgstr "استبدال المفتاح السري"
 
 #: src/settings/RestoreBackup.tsx
 msgid "Replace settings with the ones from the backup"
@@ -11552,6 +11614,7 @@ msgstr "السبت"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
@@ -12164,14 +12227,6 @@ msgstr "تعيين كلمة مرور"
 #: src/rules/cleanup.ts
 msgid "set the label {label}"
 msgstr "تعيين التسمية {label}"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer for your TVs"
-msgstr "إعداد حاسوب لأجهزة التلفاز"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Set up a computer…"
-msgstr "إعداد حاسوب…"
 
 #: src/components/CrossSeedDialog.tsx
 #: src/components/TorrentSearch.tsx
@@ -13173,6 +13228,7 @@ msgid "TCP and uTP"
 msgstr "TCP وuTP"
 
 #: src/components/StatusTips.tsx
+#: src/settings/addresses.ts
 msgid "TCP only"
 msgstr "TCP فقط"
 
@@ -13261,10 +13317,6 @@ msgid "The change is kept. Use this address from now on. You may need to sign in
 msgstr "ثُبّت التغيير. استخدم هذا العنوان من الآن فصاعدًا. وقد تحتاج إلى تسجيل الدخول هنا."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The computer for your TVs must be able to reach this https:// address."
-msgstr "يجب أن يتمكن الحاسوب المخصص لأجهزة التلفاز من الوصول إلى عنوان https:// هذا."
-
-#: src/settings/TvBoxDialog.tsx
 msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
 msgstr "يستخدم الحاسوب هذا الرمز للتحقق من شهادة هذا الخادم الموقعة ذاتيًا. يجب أن تستخدم جميع العناوين أعلاه مفتاح الشهادة نفسه."
 
@@ -13281,8 +13333,8 @@ msgid "The Cookie header value your browser sends when signed in to this server.
 msgstr "قيمة ترويسة Cookie التي يرسلها متصفحك عند تسجيل الدخول إلى هذا الخادم."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "The copies are on the computer for your TVs, so films play on when the connection to this server is slow or drops."
-msgstr "توجد النسخ على الحاسوب المخصص لأجهزة التلفاز، لذا يستمر تشغيل الأفلام عندما يكون الاتصال بهذا الخادم بطيئًا أو ينقطع."
+msgid "The copies are on the computer for your TVs, so films keep playing when the connection to this server is slow or drops."
+msgstr "توجد النسخ على الكمبيوتر المخصص لأجهزة التلفاز، لذا يستمر تشغيل الأفلام عندما يكون الاتصال بهذا الخادم بطيئًا أو ينقطع."
 
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
@@ -13479,6 +13531,18 @@ msgstr "أحدث الأسطر في الأسفل. تُستبعد كلمات ال�
 #: src/settings/i2p.ts
 msgid "The number of I2P tunnels in each direction must be from 1 to {max}."
 msgstr "يجب أن يكون عدد أنفاق I2P في كل اتجاه من 1 إلى {max}."
+
+#: src/auth/ShowToken.tsx
+msgid "The old secret no longer works."
+msgstr "لم يعد المفتاح السري القديم يعمل."
+
+#: src/settings/MediaRemotes.tsx
+msgid "The old secret stops working immediately, including for any active stream or download. The name and usage totals stay. Put the new secret on the device to restore access."
+msgstr "يتوقف المفتاح السري القديم عن العمل فورًا، حتى لأي بث أو تنزيل جارٍ. يبقى الاسم وإجماليات الاستخدام. ضع المفتاح السري الجديد على الجهاز لاستعادة الوصول."
+
+#: src/auth/AccountPage.tsx
+msgid "The old secret stops working immediately."
+msgstr "يتوقف المفتاح السري القديم عن العمل فورًا."
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -14034,10 +14098,6 @@ msgstr "لن يُعرض هذا الرابط مرة أخرى. قائمة التش
 msgid "This list isn't loaded yet."
 msgstr "لم تُحمَّل هذه القائمة بعد."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "This makes a config file for apitorrent-dlnad, with a new API token that can only read shared media."
-msgstr "ينشئ هذا ملف إعدادات لبرنامج apitorrent-dlnad، مع رمز API مميز جديد لا يمكنه إلا قراءة الوسائط المشتركة."
-
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
 msgstr "تحتاج هذه الصفحة إلى الرابط الوارد في دعوتك. افتح الرابط الذي وصلك كاملًا؛ فالجزء الذي يلي <0>#</0> هو الدعوة نفسها."
@@ -14122,6 +14182,10 @@ msgstr "هذه المساحة: {space}"
 #: src/components/AddTorrent.tsx
 msgid "This SSL torrent needs a certificate from its publisher to connect to peers. Add yours now, or later in the torrent's details."
 msgstr "يحتاج تورنت SSL هذا إلى شهادة من ناشره للاتصال بالأنداد. أضف شهادتك الآن، أو لاحقًا من تفاصيل التورنت."
+
+#: src/settings/MediaRemotes.tsx
+msgid "This token can read what the space <0>{name}</0> shares."
+msgstr "يمكن لهذا الرمز المميز قراءة ما تشاركه المساحة <0>{name}</0>."
 
 #: src/components/torrentNetwork.ts
 msgid "This torrent is only on I2P"
@@ -14248,11 +14312,12 @@ msgstr "للإبقاء على التغيير، افتح أحد هذه الروا
 msgid "Token"
 msgstr "الرمز المميز"
 
-#: src/auth/AccountPage.tsx
+#: src/auth/ShowToken.tsx
 msgid "Token “{name}” created"
 msgstr "أُنشئ الرمز المميز «{name}»"
 
 #: src/auth/AccountPage.tsx
+#: src/settings/MediaRemotes.tsx
 msgid "Token name"
 msgstr "اسم الرمز المميز"
 
@@ -14650,10 +14715,6 @@ msgstr "يمكن لأجهزة التلفاز على {on} العثور على ه�
 msgid "TVs on {on} can't find this server: {why}. apitorrent keeps trying."
 msgstr "لا يمكن لأجهزة التلفاز على {on} العثور على هذا الخادم: {why}. يواصل apitorrent المحاولة."
 
-#: src/settings/TvBoxDialog.tsx
-msgid "TVs somewhere else"
-msgstr "أجهزة تلفاز في مكان آخر"
-
 #: src/settings/MediaCards.tsx
 msgid "TVs will no longer see its media here. The token still works until you revoke it on that server."
 msgstr "لن ترى أجهزة التلفاز وسائطه هنا بعد الآن. ويبقى الرمز المميز صالحًا حتى تلغيه على ذلك الخادم."
@@ -14669,6 +14730,10 @@ msgstr "تعثر أجهزة التلفاز وأجهزة الألعاب والم�
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
 msgstr "توجد مجموعتان باسم «{name}»."
+
+#: src/settings/addresses.ts
+msgid "UDP only"
+msgstr "UDP فقط"
 
 #: src/settings/MediaCards.tsx
 msgid "UDP port"
@@ -15143,6 +15208,10 @@ msgstr "تُستخدم {database}، المُنشأة في {made}."
 #: src/settings/peerCountries.ts
 msgid "Using {database}."
 msgstr "تُستخدم {database}."
+
+#: src/settings/MediaCards.tsx
+msgid "using UDP"
+msgstr "عبر UDP"
 
 #: src/components/memory.ts
 msgid "uTP connections"
@@ -15845,8 +15914,8 @@ msgid "Your browser should have opened the server's page. Create a passkey there
 msgstr "من المفترض أن متصفحك فتح صفحة الخادم. أنشئ مفتاح مرور فيها لإتمام تسجيل الدخول؛ يعمل الرابط مرة واحدة، ولمدة عشر دقائق."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this, because its API token can't be shown later."
-msgstr "ملف الإعدادات <0>{file}</0> جاهز. إذا لم يُحفظ، فاحفظه مرة أخرى قبل إغلاق هذه النافذة، لأنه لا يمكن عرض رمز API المميز الخاص به لاحقًا."
+msgid "Your config file, <0>{file}</0>, is ready. If it wasn't saved, save it again before you close this."
+msgstr "ملف الإعدادات <0>{file}</0> جاهز. إذا لم يُحفظ، فاحفظه مرة أخرى قبل إغلاق هذه النافذة."
 
 #: src/settings/CrossSeedCard.tsx
 msgid "Your files are linked and the rest is downloaded, which trackers count as a download."

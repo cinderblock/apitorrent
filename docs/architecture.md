@@ -1001,7 +1001,9 @@ from the torrent database.
   scope `read` (`GET` and the sync socket) or `full`, an optional expiry, last-used time,
   and revocation. Each is bound to the space it was made in (see "Spaces"), and works
   there only. Tokens can never manage credentials: account endpoints need a browser
-  session. Finer scopes (`torrents:write`, `admin`, …) and IP-range binding can extend
+  session. A token can be rolled: its secret is replaced, and its id, name, scope, and usage
+  stay. The old secret ends at once, with the sessions it opened (`Credential::Token::made`), and
+  an expiry starts again. Finer scopes (`torrents:write`, `admin`, …) and IP-range binding can extend
   this later.
 - **Rate limits and lockout**: sign-in and setup calls are limited per client address
   (IPv6 by /64) to bursts of 15 and 30 a minute, and ten consecutive failures lock the
@@ -1049,8 +1051,8 @@ from the torrent database.
     group) than the data directory, and a token there makes an admin's device.
   - **Account permission and browser sign-in** (`devices.account`, auth migration 6):
     a full-scope device may manage its user's account. Console-registered devices get
-    it; a browser approval grants it only when ticked. Such a device may make API tokens
-    without a fresh sign-in, and ask for a browser sign-in link
+    it; a browser approval grants it only when ticked. Such a device may manage API tokens
+    (`apitorrent tokens`) without a fresh sign-in, and ask for a browser sign-in link
     (`POST /auth/devices/browser-link`): a third enrollment kind, `browser`, for its own
     user, ten minutes, one at a time (a new one revokes the last), a new random secret
     each time. Redeeming it at `/enroll#token=…` requires creating a passkey (passwords
@@ -2189,13 +2191,16 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   anyone, except when there is one other server and nothing of its own to show: then that server's
   folders take its place, or a folder with its name while it can't be reached. A listing waits six seconds at most, and a server that didn't answer is left alone for 30.
   A search from the top asks all of them at once, and leaves out those that don't answer.
-  *Several addresses.* A server can have more than its own, such as a relay near home. Everything goes
-  the usual way first, and another when that fails or says nothing for three seconds. For films,
-  `apitorrent_transfer::Routes` knows two ways for each address: over HTTPS, and over UDP. Now and
+  *Several addresses.* A server has a flat list of them (`MediaAddress`), such as its own and a relay near
+  home, and none is special. Each may have a priority: one with a lower number is used while it works,
+  and those without one come last. Everything goes the usual way first, and another when that fails or
+  says nothing for three seconds. For films, `apitorrent_transfer::Ways` knows two ways for each address,
+  over HTTPS and over UDP, unless its `transport` names one. Among ways of the same priority, now and
   then all connections go another way for a few seconds, as many of them as that way did best with,
-  and what they bring together is compared. Another way has to be a quarter faster to be used; its own
-  address over HTTPS is used again once it is about as fast. Only that one speaks for the server: a
-  404 or 401 from another way just means that this one doesn't work.
+  and what they bring together is compared. Another way has to be a quarter faster to be used; the first
+  is used again once it is about as fast. A "no" (404, 401) is believed from a way that worked before,
+  or when all ways say it. Otherwise the others are asked, and if one has the file, the way that said
+  "no" is left alone for a while.
   *Over UDP* (`Settings.media.udp`, off by default, `apitorrent-quic`). `GET /media/shared/udp` gives
   the port and the hash of the key, over HTTPS, so its certificate vouches for the key, which is new
   at each start and is the only one accepted. A request names a file, a range, and the token. The
@@ -2231,13 +2236,15 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     content has another id, and nothing has to be compared.
 - **Without the rest** (`apitorrent-dlnad`). The same listener, other servers, and copies, for one
   server from a config file. Its own media is `Nothing`, so that server's folders are at the top.
-  The id of that server comes from its address, so ids and copies stay valid when the program is set up
-  again. It keeps the UUID that TVs know it by, and the key that the pairing code named, in `state.json`
+  The id of that server comes from its first address, so ids and copies stay valid when the program is set
+  up again. It keeps the UUID that TVs know it by, and the key that the pairing code named, in `state.json`
   in its data folder. It starts while the server can't be reached, and ends with an error when that
-  refuses the token. `interfaces = ["auto"]` is the interface with a router and a private address, so
+  refuses the token. `interfaces: [auto]` is the interface with a router and a private address, so
   that one file works on any machine. The web UI writes that file (`web/src/settings/tvBox.ts`), and
-  `packaging/linux/install-dlnad.sh` installs both; `tests/from-the-web-ui.toml` keeps the two sides
-  the same.
+  `packaging/linux/install-dlnad.sh` installs both; `tests/from-the-web-ui.yml` keeps the two sides
+  the same. Until 0.6.7 the file was TOML, and one that ends in `.toml` is still read as that.
+  At the start each address is asked once, and the log says which ones work. The server's id is kept in
+  `state.json` too, and stays as long as one address does.
 
 - **MKV as MP4** (`apitorrent-remux`, `apitorrent_tv::Mp4`, only in `apitorrent-dlnad` so far). A film from
   another server gets a second `<res>`, `/mp4/<id>/<name>.mp4`, with the same video and sound in another
