@@ -300,10 +300,9 @@ mod tests {
                 id: id.into(),
                 name: format!("Seedbox {id}"),
                 // Nothing listens there.
-                url: "http://127.0.0.1:1/".into(),
+                addresses: vec![crate::servers::address("http://127.0.0.1:1/".into())],
                 token: "secret".into(),
                 key: None,
-                other_urls: Vec::new(),
             };
             Arc::new(Server::new(stored).unwrap())
         };

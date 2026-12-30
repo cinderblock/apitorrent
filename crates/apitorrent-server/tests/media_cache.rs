@@ -16,8 +16,8 @@ use apitorrent_auth::{ClientMeta, CreateTokenRequest, TokenPurpose, TokenScope};
 use apitorrent_client::SpkiHash;
 use apitorrent_core::Core;
 use apitorrent_types::media::{
-    ChangeMediaServerRequest, MediaCacheSettings, MediaCacheStatus, MediaServer, MediaSettings,
-    MediaUdpOffer, MediaUdpSettings,
+    ChangeMediaServerRequest, MediaAddress, MediaCacheSettings, MediaCacheStatus, MediaServer,
+    MediaSettings, MediaTransport, MediaUdpOffer, MediaUdpSettings,
 };
 use apitorrent_types::spaces::DEFAULT_SPACE;
 
@@ -196,8 +196,20 @@ impl Home {
 
     /// Give the seedbox these addresses besides its own.
     async fn also_at(&self, urls: &[&str]) -> Result<MediaServer, String> {
-        let other_urls = urls.iter().map(ToString::to_string).collect();
-        let req = ChangeMediaServerRequest { other_urls };
+        let own = std::iter::once(&*self.line.url);
+        let one = |url: &str| MediaAddress {
+            url: url.to_owned(),
+            ..MediaAddress::default()
+        };
+        self.only_at(own.chain(urls.iter().copied()).map(one).collect())
+            .await
+    }
+
+    async fn only_at(&self, addresses: Vec<MediaAddress>) -> Result<MediaServer, String> {
+        let req = ChangeMediaServerRequest {
+            addresses,
+            token: None,
+        };
         let changed = self.home.core.change_media_server(&self.id, req).await;
         changed.map_err(|e| e.to_string())
     }
@@ -451,6 +463,46 @@ async fn a_revoked_token_ends_the_copies_too() {
     h.tv.stop().await;
 }
 
+/// The seedbox gives the token a new secret, and home is told: all is as before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rolled_token_can_be_put_in_place_of_the_old_one() {
+    let h = Home::new(8 * MB).await;
+    let (player, _) = h.play().await;
+    until(&h.home.core, |s| s.files == 1).await;
+    drop(player);
+    let (auth, admin) = (&h.seedbox.auth.auth, h.seedbox.admin());
+    let all = auth.list_tokens(&admin).unwrap();
+    let token = all.iter().find(|t| t.name == "home").unwrap();
+    let new = auth
+        .roll_token(&admin, &token.id, &ClientMeta::default())
+        .unwrap();
+    let top = format!("~{}", h.id);
+    let everything = h.home.core.everything().await;
+    assert!(everything.search(&top, "*", 0, 10).await.is_err());
+    assert_ne!(h.tv.get(h.path()).await.status, 200);
+
+    let change = async |token: &str| {
+        let req = ChangeMediaServerRequest {
+            addresses: h.seedbox_here().await.addresses,
+            token: Some(token.to_owned()),
+        };
+        h.home.core.change_media_server(&h.id, req).await
+    };
+    assert!(change("apt_wrong").await.is_err());
+    assert!(change(" ").await.is_err());
+    assert_ne!(h.tv.get(h.path()).await.status, 200);
+    let changed = change(&new.token).await.unwrap();
+    assert_eq!((&changed.id, changed.problem), (&h.id, None));
+    let everything = h.home.core.everything().await;
+    assert!(everything.search(&top, "*", 0, 10).await.is_ok());
+    assert_eq!(
+        h.tv.get(h.path()).await.status,
+        200,
+        "the copy counts again"
+    );
+    h.tv.stop().await;
+}
+
 /// Among downloads, the copies would be taken for some.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn where_the_folder_can_be() {
@@ -498,6 +550,17 @@ async fn another_address_is_checked_first() {
     let again = h.also_at(&[&h.url]).await.unwrap();
     assert_eq!(again.other_urls, changed.other_urls);
     assert!(h.also_at(&[]).await.unwrap().other_urls.is_empty());
+    // It needs one, and none is more its own than another.
+    assert!(h.only_at(Vec::new()).await.is_err());
+    let relay = MediaAddress {
+        url: h.url.clone(),
+        priority: Some(1),
+        transport: Some(MediaTransport::Tcp),
+    };
+    let moved = h.only_at(vec![relay.clone()]).await.unwrap();
+    let url = format!("{}/", h.url);
+    assert_eq!(moved.addresses, [MediaAddress { url, ..relay }]);
+    assert!(!paths(&h.list().await).is_empty());
     h.tv.stop().await;
 }
 

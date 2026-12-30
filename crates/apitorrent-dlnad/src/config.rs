@@ -3,21 +3,23 @@
 use std::path::{Path, PathBuf};
 
 use apitorrent_media::cache::{LEFT_FREE, Limits};
-use apitorrent_types::media::TvSettings;
+use apitorrent_media::servers;
+use apitorrent_types::media::{MediaAddress, TvSettings};
 use clap::{Parser, ValueEnum};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
+use crate::address::Address;
 use crate::home::AUTO;
 use crate::size::Size;
 
-pub const EXAMPLE: &str = include_str!("example.toml");
-const FILE: &str = "apitorrent-dlnad.toml";
+pub const EXAMPLE: &str = include_str!("example.yml");
+const FILE: &str = "apitorrent-dlnad.yml";
+/// What it was before 0.6.8. Such files still work for a while.
+const OLD_FILE: &str = "apitorrent-dlnad.toml";
 const DATA_DIR: &str = "apitorrent-dlnad-data";
 /// The token isn't an option: other users of this machine can read a program's options.
 pub const TOKEN: &str = "APITORRENT_DLNA_TOKEN";
 
-/// Besides its own.
-const MAX_OTHER_URLS: usize = 4;
 /// A film of an hour takes about this much.
 const LEAST: u64 = 1 << 30;
 
@@ -26,14 +28,15 @@ Set the API token with the environment variable APITORRENT_DLNA_TOKEN or with --
 both), or in the config file.
 
 Options and environment variables override the config file. Without --config, it reads \
-apitorrent-dlnad.toml next to the program, if there is one.";
+apitorrent-dlnad.yml next to the program, if there is one, or else apitorrent-dlnad.toml, as \
+versions before 0.6.8 did.";
 
 /// Shows films, music, and pictures from an apitorrent server elsewhere to the TVs on this network
 /// (DLNA). It has no torrents, web UI, or accounts of its own.
 #[derive(Debug, Default, Parser)]
 #[command(version, about, after_help = AFTER_HELP)]
 pub struct Args {
-    /// The config file.
+    /// The config file, in YAML. One that ends in `.toml` is read as TOML.
     #[arg(long, env = "APITORRENT_DLNA_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
 
@@ -41,9 +44,27 @@ pub struct Args {
     #[arg(long)]
     pub example: bool,
 
-    /// The address of the apitorrent server to show on TVs, such as `https://torrents.example.com`.
-    #[arg(long, env = "APITORRENT_DLNA_UPSTREAM", value_name = "URL")]
-    upstream: Option<String>,
+    /// The addresses of the apitorrent server to show on TVs, such as
+    /// `https://torrents.example.com`, separated by commas. Each gets the token, so add only those
+    /// you trust. Say more about one after a space: `priority=1` (the lowest is used while it
+    /// works) and `transport=udp` or `transport=tcp` (what copies come over).
+    #[arg(
+        long,
+        env = "APITORRENT_DLNA_UPSTREAM",
+        value_name = "URL",
+        value_delimiter = ','
+    )]
+    upstream: Option<Vec<Address>>,
+
+    /// What more addresses were before `--upstream` took several.
+    #[arg(
+        long = "other-url",
+        env = "APITORRENT_DLNA_OTHER_URLS",
+        value_name = "URL",
+        value_delimiter = ',',
+        hide = true
+    )]
+    other_urls: Option<Vec<Address>>,
 
     /// A file with that server's API token, and nothing else in it.
     #[arg(long, env = "APITORRENT_DLNA_TOKEN_FILE", value_name = "FILE")]
@@ -52,16 +73,6 @@ pub struct Args {
     /// The pairing code from Settings → HTTPS on that server, if its certificate is self-signed.
     #[arg(long, env = "APITORRENT_DLNA_PAIRING_CODE", value_name = "CODE")]
     pairing_code: Option<String>,
-
-    /// More addresses of the same server, separated by commas. The fastest one is used for copies.
-    /// Each gets the token, so add only those you trust.
-    #[arg(
-        long = "other-url",
-        env = "APITORRENT_DLNA_OTHER_URLS",
-        value_name = "URL",
-        value_delimiter = ','
-    )]
-    other_urls: Option<Vec<String>>,
 
     /// The network interfaces that the TVs are on, such as `eth0`, separated by commas. `auto` is the
     /// one that this machine reaches its router by, if its address there is private.
@@ -136,25 +147,39 @@ impl From<Mp4> for apitorrent_tv::Mp4 {
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 struct File {
     data_dir: Option<PathBuf>,
+    #[serde(deserialize_with = "maybe_empty")]
     upstream: UpstreamPart,
+    #[serde(deserialize_with = "maybe_empty")]
     tv: TvPart,
+    #[serde(deserialize_with = "maybe_empty")]
     cache: CachePart,
+}
+
+/// In YAML, a part whose settings are all commented out is there, but nothing.
+fn maybe_empty<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Option::deserialize(d).map(Option::unwrap_or_default)
 }
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 struct UpstreamPart {
-    url: Option<String>,
+    urls: Option<Vec<Address>>,
     token: Option<String>,
     token_file: Option<PathBuf>,
     pairing_code: Option<String>,
-    other_urls: Option<Vec<String>>,
+    /// These two were for the addresses in TOML.
+    url: Option<Address>,
+    other_urls: Option<Vec<Address>>,
 }
 
 impl std::fmt::Debug for UpstreamPart {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("UpstreamPart")
-            .field("url", &self.url)
+            .field("urls", &self.urls)
             .finish_non_exhaustive()
     }
 }
@@ -189,16 +214,16 @@ pub struct Config {
 }
 
 pub struct Upstream {
-    pub url: String,
+    /// One at least.
+    pub addresses: Vec<MediaAddress>,
     pub token: String,
     pub pairing_code: Option<String>,
-    pub other_urls: Vec<String>,
 }
 
 impl std::fmt::Debug for Upstream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Upstream")
-            .field("url", &self.url)
+            .field("addresses", &self.addresses)
             .finish_non_exhaustive()
     }
 }
@@ -215,10 +240,15 @@ impl Config {
     pub fn read(args: Args, token: Option<String>, home: &Path) -> Result<Self, String> {
         let at = match &args.config {
             Some(f) => std::path::absolute(f).map_err(|e| format!("{}: {e}", f.display()))?,
-            None => home.join(FILE),
+            None => beside_the_program(home),
         };
         let file = match std::fs::read_to_string(&at) {
-            Ok(text) => Some(parse(&at, &text)?),
+            Ok(text) => {
+                if is_toml(&at) {
+                    tracing::warn!(file = %at.display(), "the config file is TOML, which a later version won't read. Use YAML instead: `apitorrent-dlnad --example` prints an example");
+                }
+                Some(parse(&at, &text)?)
+            }
             // Options and variables may say everything.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && args.config.is_none() => None,
             Err(e) => return Err(format!("{}: {e}", at.display())),
@@ -239,44 +269,30 @@ impl Config {
         let none = File::default();
         let f = file.as_ref().unwrap_or(&none);
 
-        let url = args.upstream.or_else(|| f.upstream.url.clone());
-        let url = url.ok_or_else(|| {
-            missing(
+        let written = f.upstream.urls.clone().or_else(|| {
+            let first = f.upstream.url.clone()?;
+            let others = f.upstream.other_urls.iter().flatten().cloned();
+            Some(std::iter::once(first).chain(others).collect())
+        });
+        let mut addresses = args.upstream.or(written).unwrap_or_default();
+        addresses.extend(args.other_urls.unwrap_or_default());
+        if addresses.is_empty() {
+            return Err(missing(
                 "No apitorrent server is set",
-                "`url` under [upstream]",
+                "`urls` under `upstream`",
                 "--upstream",
-            )
-        })?;
-        let url = address(&url)?;
+            ));
+        }
+        let addresses = servers::checked(addresses.into_iter().map(|a| a.0).collect())
+            .map_err(|e| e.to_string())?;
         let token = one_token(token, args.token_file, &f.upstream, near)?;
         let token = token.ok_or_else(|| {
             missing(
                 "No API token is set for the server",
-                "`token` or `token-file` under [upstream]",
+                "`token` or `token-file` under `upstream`",
                 &format!("{TOKEN} or --token-file"),
             )
         })?;
-        let other_urls = args.other_urls.or_else(|| f.upstream.other_urls.clone());
-        let other_urls: Vec<String> = other_urls
-            .unwrap_or_default()
-            .iter()
-            .map(|u| address(u))
-            .collect::<Result<_, _>>()?;
-        if other_urls.len() > MAX_OTHER_URLS {
-            return Err(format!(
-                "`other-urls` (--other-url) can have at most {MAX_OTHER_URLS} addresses"
-            ));
-        }
-        for (i, u) in other_urls.iter().enumerate() {
-            if *u == url {
-                return Err(format!(
-                    "{u} is the server's `url` already. Remove it from `other-urls` (--other-url)"
-                ));
-            }
-            if other_urls[..i].contains(u) {
-                return Err(format!("{u} is in `other-urls` (--other-url) twice"));
-            }
-        }
         let code = args
             .pairing_code
             .or_else(|| f.upstream.pairing_code.clone());
@@ -299,7 +315,7 @@ impl Config {
                 "No network interface is set for the TVs. `auto` finds the home network's; this machine has {}",
                 networks()
             );
-            return Err(missing(&what, "`interfaces` under [tv]", "--interface"));
+            return Err(missing(&what, "`interfaces` under `tv`", "--interface"));
         }
         if tvs.interfaces().len() > 1 && tvs.interfaces().contains(&AUTO) {
             return Err(
@@ -322,7 +338,7 @@ impl Config {
             return Err("`max-size` (--max-size) must be at least 1 GiB".to_owned());
         }
         if most.is_none() && free.is_none() && folder.is_some() {
-            return Err("`folder` under [cache] (--cache-folder) needs `max-size` or `min-free-space` too, or no copies are kept".to_owned());
+            return Err("`folder` under `cache` (--cache-folder) needs `max-size` or `min-free-space` too, or no copies are kept".to_owned());
         }
         let copies = (most.is_some() || free.is_some()).then(|| Copies {
             within: folder.unwrap_or_else(|| data_dir.clone()),
@@ -334,10 +350,9 @@ impl Config {
         Ok(Self {
             data_dir,
             upstream: Upstream {
-                url,
+                addresses,
                 token,
                 pairing_code: code.map(|c| c.trim().to_owned()).filter(|c| !c.is_empty()),
-                other_urls,
             },
             tvs,
             mp4: args.mp4.or(f.tv.mp4).unwrap_or(Mp4::Also).into(),
@@ -346,20 +361,45 @@ impl Config {
     }
 }
 
-fn parse(at: &Path, text: &str) -> Result<File, String> {
-    toml::from_str(text).map_err(|e| {
-        // Not the line itself, which the error would show too: it may be the token's.
-        let line = e
-            .span()
-            .map_or(1, |s| text[..s.start].matches('\n').count() + 1);
-        format!("{}, line {line}: {}", at.display(), e.message())
-    })
+/// The config file in the program's own folder.
+fn beside_the_program(home: &Path) -> PathBuf {
+    let (new, old) = (home.join(FILE), home.join(OLD_FILE));
+    match (new.exists(), old.exists()) {
+        (false, true) => return old,
+        (true, true) => {
+            tracing::warn!(read = %new.display(), ignored = %old.display(), "found two config files, and uses the YAML one");
+        }
+        _ => {}
+    }
+    new
 }
 
-fn address(url: &str) -> Result<String, String> {
-    apitorrent_client::remote::parse_base_url(url)
-        .map(|u| u.to_string())
-        .map_err(|e| format!("{url}: {e}"))
+fn is_toml(file: &Path) -> bool {
+    file.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("toml"))
+}
+
+fn parse(at: &Path, text: &str) -> Result<File, String> {
+    // Not the line itself, which the errors would show too: it may be the token's.
+    let wrong = |line: u64, what: &str| format!("{}, line {line}: {what}", at.display());
+    if is_toml(at) {
+        return toml::from_str(text).map_err(|e| {
+            let before = e.span().map_or("", |s| &text[..s.start]);
+            wrong(before.matches('\n').count() as u64 + 1, e.message())
+        });
+    }
+    let options = serde_saphyr::options! { with_snippet: false };
+    let file: Result<Option<File>, _> = serde_saphyr::from_str_with_options(text, options);
+    let file = file
+        .map(Option::unwrap_or_default)
+        .map_err(|e| wrong(e.location().map_or(1, |l| l.line()), &e.to_string()))?;
+    if file.upstream.url.is_some() || file.upstream.other_urls.is_some() {
+        return Err(format!(
+            "{}: list the server's addresses in `urls` under `upstream`, instead of `url` and `other-urls`",
+            at.display()
+        ));
+    }
+    Ok(file)
 }
 
 /// The token, from the variable, the option, or the file: the first that has one.
@@ -379,7 +419,7 @@ fn one_token(
         (Some(t), ..) => t,
         (None, Some(path), ..) => read(path)?,
         (None, None, Some(_), Some(_)) => {
-            return Err("set only one of `token` and `token-file` under [upstream]".to_owned());
+            return Err("set only one of `token` and `token-file` under `upstream`".to_owned());
         }
         (None, None, Some(t), None) => t.clone(),
         (None, None, None, Some(path)) => read(near(path))?,
@@ -410,9 +450,17 @@ pub fn networks() -> String {
 
 #[cfg(test)]
 mod tests {
+    use apitorrent_types::media::MediaTransport;
+
     use super::*;
 
-    const LEAST_FILE: &str = "[upstream]\nurl = \"https://a.example\"\ntoken = \"secret\"\n[tv]\ninterfaces = [\"eth0\", \"eth1\"]\n";
+    const LEAST_FILE: &str = "\
+upstream:
+  urls: [https://a.example]
+  token: secret
+tv:
+  interfaces: [eth0, eth1]
+";
 
     fn with(file: Option<&str>, args: &[&str], token: Option<&str>) -> Result<Config, String> {
         let home = tempfile::tempdir().unwrap();
@@ -425,10 +473,14 @@ mod tests {
         Config::read(args, token.map(str::to_owned), home.path())
     }
 
+    fn urls(c: &Config) -> Vec<&str> {
+        c.upstream.addresses.iter().map(|a| &*a.url).collect()
+    }
+
     #[test]
     fn a_file_is_enough_and_so_are_options() {
         let c = with(Some(LEAST_FILE), &[], None).unwrap();
-        assert_eq!(c.upstream.url, "https://a.example/");
+        assert_eq!(urls(&c), ["https://a.example/"]);
         assert_eq!(c.upstream.token, "secret");
         assert_eq!(c.tvs.interfaces(), ["eth0", "eth1"]);
         assert_eq!(c.tvs.port, 8743);
@@ -439,15 +491,13 @@ mod tests {
 
         let options = ["--upstream", "https://b.example/x", "--interface", "wlan0"];
         let c = with(None, &options, Some("t")).unwrap();
-        assert_eq!(c.upstream.url, "https://b.example/x/");
+        assert_eq!(urls(&c), ["https://b.example/x/"]);
         assert_eq!(c.tvs.interfaces(), ["wlan0"]);
 
         // Together, the options win.
         let c = with(Some(LEAST_FILE), &options, Some("t")).unwrap();
-        assert_eq!(
-            (&*c.upstream.url, &*c.upstream.token),
-            ("https://b.example/x/", "t")
-        );
+        assert_eq!(urls(&c), ["https://b.example/x/"]);
+        assert_eq!(c.upstream.token, "t");
         assert_eq!(c.tvs.interfaces(), ["wlan0"]);
     }
 
@@ -469,7 +519,7 @@ mod tests {
         let both = ["--max-size=9 GB", "--min-free-space=0 B"];
         assert_eq!(limits(&both), Some((9_000_000_000, 0)));
 
-        let text = format!("{LEAST_FILE}[cache]\nmax-size = \"2 GiB\"\nfolder = \"films\"\n");
+        let text = format!("{LEAST_FILE}cache:\n  max-size: 2 GiB\n  folder: films\n");
         let copies = with(Some(&text), &[], None).unwrap().copies.unwrap();
         assert!(copies.within.is_absolute() && copies.within.ends_with("films"));
         assert_eq!(copies.limits.most, 2 << 30);
@@ -477,7 +527,7 @@ mod tests {
 
     #[test]
     fn films_as_mp4() {
-        let text = format!("{LEAST_FILE}mp4 = \"first\"\n");
+        let text = format!("{LEAST_FILE}  mp4: first\n");
         let mp4 = |args: &[&str]| with(Some(&text), args, None).unwrap().mp4;
         assert_eq!(mp4(&[]), apitorrent_tv::Mp4::First);
         assert_eq!(mp4(&["--mp4", "off"]), apitorrent_tv::Mp4::Off);
@@ -486,7 +536,7 @@ mod tests {
 
     #[test]
     fn subtitles() {
-        let text = format!("{LEAST_FILE}subtitles = false\n");
+        let text = format!("{LEAST_FILE}  subtitles: false\n");
         let on = |file: &str, args: &[&str]| with(Some(file), args, None).unwrap().tvs.subtitles;
         assert!(on(LEAST_FILE, &[]) && !on(&text, &[]));
         assert!(on(&text, &["--subtitles", "true"]));
@@ -502,49 +552,140 @@ mod tests {
             "{nothing}"
         );
         for (from, to, says) in [
-            ("url", "ulr", "line 2: unknown field `ulr`"),
+            ("urls", "ulrs", "line 2: unknown field `ulrs`"),
+            ("[https://a.example]", "[]", "No apitorrent server"),
+            (
+                "urls: [https://a.example]",
+                "url: https://a.example",
+                "in `urls`",
+            ),
             ("https", "http", "use https://"),
-            ("token = \"secret\"\n", "", "No API token"),
-            ("\"eth0\", \"eth1\"", "", "this machine has"),
+            ("https://a.example", "{priority: 1}", "missing field `url`"),
+            (
+                "https://a.example",
+                "{url: https://a.example, first: true}",
+                "`first`",
+            ),
+            (
+                "https://a.example",
+                "{url: https://a.example, transport: quic}",
+                "`quic`",
+            ),
+            (
+                "https://a.example",
+                "{url: https://a.example, priority: high}",
+                "line 2",
+            ),
+            ("  token: secret\n", "", "No API token"),
+            ("secret", "", "No API token"),
+            ("eth0, eth1", "", "this machine has"),
             ("eth1", "auto", "in a list with others"),
-            ("[tv]\n", "[tv]\nport = 0\n", "needs a port"),
-            ("[tv]\n", "[tv]\nmp4 = \"yes\"\n", "`also`, `first`"),
+            ("tv:\n", "tv:\n  port: 0\n", "needs a port"),
+            ("tv:\n", "tv:\n  mp4: maybe\n", "also"),
+            ("secret", "secret\n  token-file: token.txt", "only one"),
+            ("tv:", "cache:\n  max-size: 5 MB\ntv:", "at least 1 GiB"),
+            ("tv:", "cache:\n  max-size: 5\ntv:", "`5` isn't a size"),
+            ("tv:", "cache:\n  folder: films\ntv:", "no copies are kept"),
             (
-                "token = \"secret\"",
-                "token = \"secret\"\ntoken-file = \"token.txt\"",
-                "only one",
+                "https://a.example",
+                "https://a.example, https://a.example/",
+                "twice",
             ),
-            (
-                "[tv]",
-                "[cache]\nmax-size = \"5 MB\"\n[tv]",
-                "at least 1 GiB",
-            ),
-            ("[tv]", "[cache]\nmax-size = 5\n[tv]", "a size in quotes"),
-            (
-                "[tv]",
-                "[cache]\nfolder = \"films\"\n[tv]",
-                "no copies are kept",
-            ),
-            (
-                "[tv]",
-                "other-urls = [\"https://a.example/\"]\n[tv]",
-                "already",
-            ),
-            ("\"secret\"", "\"paste it here\"", "has spaces"),
+            ("secret", "paste it here", "has spaces"),
+            // Also when the whole file is from before.
+            ("upstream:", "[upstream]", "line "),
         ] {
             let e = wrong(Some(&LEAST_FILE.replace(from, to)), &[]);
             assert!(e.contains(says), "{e}");
         }
-        // The line with the token isn't shown.
-        let e = wrong(Some(&LEAST_FILE.replace("\"secret\"", "\"secret")), &[]);
-        assert!(e.contains("line 3") && !e.contains("secret"), "{e}");
-        let e = wrong(None, &["--config", "no-such-file.toml"]);
-        assert!(e.contains("no-such-file.toml"), "{e}");
+        // The token isn't shown, wherever something is wrong with it.
+        for bad in [
+            "token: \"secret",
+            "token: [secret]",
+            "token: {secret: 1}",
+            "token: secret: secret",
+            "token: !!int secret",
+            "token: *secret",
+            "token: secret\n  token: secret",
+            "token secret",
+            "tokens: secret",
+            "token:secret",
+        ] {
+            let e = wrong(Some(&LEAST_FILE.replace("token: secret", bad)), &[]);
+            assert!(e.contains("line ") && !e.contains("secret"), "{bad}: {e}");
+        }
+        let e = wrong(None, &["--config", "no-such-file.yml"]);
+        assert!(e.contains("no-such-file.yml"), "{e}");
+    }
+
+    #[test]
+    fn several_addresses() {
+        let list = "
+    - url: https://relay.example/torrents
+      priority: 1
+      transport: udp
+    - {url: https://relay.example/torrents, priority: 2, transport: tcp}
+    - https://a.example";
+        let text = LEAST_FILE.replace("[https://a.example]", list);
+        let all = with(Some(&text), &[], None).unwrap().upstream.addresses;
+        let relay = |priority, transport| MediaAddress {
+            url: "https://relay.example/torrents/".into(),
+            priority: Some(priority),
+            transport: Some(transport),
+        };
+        let own = servers::address("https://a.example/".into());
+        let right = [
+            relay(1, MediaTransport::Udp),
+            relay(2, MediaTransport::Tcp),
+            own,
+        ];
+        assert_eq!(all, right);
+
+        // The same as an option, in place of those in the file.
+        let options = [
+            "--upstream",
+            "https://relay.example/torrents priority=1 transport=udp",
+            "--upstream",
+            "https://relay.example/torrents transport=tcp priority=2,https://a.example",
+        ];
+        let all = with(Some(LEAST_FILE), &options, None).unwrap();
+        assert_eq!(all.upstream.addresses, right);
+        for bad in ["https://a.example first", "https://a.example priority=x"] {
+            assert!(with(Some(LEAST_FILE), &["--upstream", bad], None).is_err());
+        }
+        // One is a list too.
+        let text = LEAST_FILE.replace("[https://a.example]", "https://a.example");
+        assert!(with(Some(&text), &[], None).is_err());
+    }
+
+    /// Files from before 0.6.8.
+    #[test]
+    fn toml_works_too() {
+        let home = tempfile::tempdir().unwrap();
+        let read = |args: &[&str]| {
+            let args = std::iter::once(&"apitorrent-dlnad").chain(args);
+            Config::read(Args::parse_from(args), None, home.path())
+        };
+        let old = "[upstream]\nurl = \"https://old.example\"\ntoken = \"secret\"\n[tv]\ninterfaces = [\"eth0\"]\n";
+        let at = home.path().join(OLD_FILE);
+        std::fs::write(&at, old).unwrap();
+        assert_eq!(urls(&read(&[]).unwrap()), ["https://old.example/"]);
+        // A new one next to it is the one that counts.
+        std::fs::write(home.path().join(FILE), LEAST_FILE).unwrap();
+        assert_eq!(urls(&read(&[]).unwrap()), ["https://a.example/"]);
+        let named = ["--config", at.to_str().unwrap()];
+        assert_eq!(urls(&read(&named).unwrap()), ["https://old.example/"]);
+
+        for (from, to, line) in [("url", "ulr", "line 2"), ("secret\"", "secret", "line 3")] {
+            std::fs::write(&at, old.replace(from, to)).unwrap();
+            let e = read(&named).unwrap_err();
+            assert!(e.contains(line) && !e.contains("secret"), "{e}");
+        }
     }
 
     #[test]
     fn a_token_from_a_file() {
-        let text = LEAST_FILE.replace("token = \"secret\"", "token-file = \"token.txt\"");
+        let text = LEAST_FILE.replace("token: secret", "token-file: token.txt");
         assert_eq!(
             with(Some(&text), &[], None).unwrap().upstream.token,
             "from-a-file"
@@ -556,14 +697,36 @@ mod tests {
     /// A test of the web UI (`tvBox.test.tsx`) writes the same file.
     #[test]
     fn a_file_that_the_web_ui_made() {
-        let text = include_str!("../tests/from-the-web-ui.toml");
-        let c = with(Some(text), &[], None).unwrap();
-        assert_eq!(c.upstream.url, "https://seedbox.example.org/");
+        let c = with(
+            Some(include_str!("../tests/from-the-web-ui.yml")),
+            &[],
+            None,
+        )
+        .unwrap();
+        let more: Vec<_> = c
+            .upstream
+            .addresses
+            .iter()
+            .map(|a| (a.priority, a.transport))
+            .collect();
+        assert_eq!(more, [(None, None), (Some(1), Some(MediaTransport::Udp))]);
+        is_all_set(c);
+        // The one it made until 0.6.7.
+        let home = tempfile::tempdir().unwrap();
+        let old = include_str!("../tests/from-the-web-ui.toml");
+        std::fs::write(home.path().join(OLD_FILE), old).unwrap();
+        is_all_set(Config::read(Args::default(), None, home.path()).unwrap());
+    }
+
+    fn is_all_set(c: Config) {
+        let both = [
+            "https://seedbox.example.org/",
+            "https://relay.example.org/torrents/",
+        ];
+        assert_eq!(urls(&c), both);
         assert_eq!(c.upstream.token, "apt_secret");
         let code = c.upstream.pairing_code.as_deref();
         assert_eq!(code, Some("ABCD-EFGH-IJKL-MNOP-QRST"));
-        let others = ["https://relay.example.org/torrents/"];
-        assert_eq!(c.upstream.other_urls, others);
         assert_eq!(c.tvs.interfaces(), ["eth0", "Wi-Fi 2"]);
         assert_eq!((&*c.tvs.name, c.tvs.port), ("The \"Den\"", 8800));
         let limits = c.copies.unwrap().limits;
@@ -574,16 +737,27 @@ mod tests {
     #[test]
     fn the_example_works() {
         parse(Path::new(FILE), EXAMPLE).unwrap();
-        let all: String = EXAMPLE
+        let all: Vec<String> = EXAMPLE
             .lines()
-            .map(|l| match l.strip_prefix("# ") {
-                Some(setting) if setting.contains(" = ") => format!("{setting}\n"),
-                _ => format!("{l}\n"),
+            .map(|l| {
+                let (indent, rest) = l.split_at(l.len() - l.trim_start().len());
+                let setting = rest.strip_prefix("# ").filter(|s| {
+                    let name = s.split_once(": ").map_or("", |(name, _)| name);
+                    // In a list, too.
+                    let name = name.trim_start_matches(['-', ' ']);
+                    let fits = |c: char| c.is_ascii_lowercase() || matches!(c, '-' | '4');
+                    let explained = ["also", "first", "off"].contains(&name);
+                    !name.is_empty() && name.chars().all(fits) && !explained
+                });
+                format!("{indent}{}", setting.unwrap_or(rest))
             })
             .collect();
-        let f = parse(Path::new(FILE), &all).unwrap();
+        let f = parse(Path::new(FILE), &all.join("\n")).unwrap();
         assert!(f.data_dir.is_some() && f.upstream.token_file.is_some());
-        assert!(f.upstream.other_urls.is_some() && f.upstream.pairing_code.is_some());
+        assert!(f.upstream.pairing_code.is_some());
+        let urls: Vec<_> = f.upstream.urls.iter().flatten().map(|a| &a.0).collect();
+        assert_eq!(urls.len(), 2);
+        assert!(urls[1].priority.is_some() && urls[1].transport.is_some());
         assert!(f.tv.name.is_some() && f.tv.port == Some(8743));
         assert!(matches!(f.tv.mp4, Some(Mp4::Also)) && f.tv.subtitles == Some(true));
         assert!(f.cache.max_size.is_some() && f.cache.min_free_space.is_some());

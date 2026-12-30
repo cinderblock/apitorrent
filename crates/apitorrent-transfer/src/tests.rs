@@ -41,7 +41,7 @@ struct Way {
     /// Nothing comes, not even an error.
     mute: Arc<AtomicBool>,
     /// It says that there is no such file.
-    ignorant: bool,
+    ignorant: Arc<AtomicBool>,
 }
 
 impl Way {
@@ -56,7 +56,7 @@ impl Way {
             carried: Arc::default(),
             gone: Arc::default(),
             mute: Arc::default(),
-            ignorant: false,
+            ignorant: Arc::default(),
         }
     }
 
@@ -96,7 +96,7 @@ impl Source for Way {
         if self.mute.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
-        if self.ignorant {
+        if self.ignorant.load(Ordering::Relaxed) {
             return Err(Trouble::End("no such file"));
         }
         if self.gone.load(Ordering::Relaxed) {
@@ -374,7 +374,7 @@ async fn a_small_file_takes_one_connection() {
 /// The server's own address, and a relay.
 fn two(own: Way, relay: Way) -> Routes<Way> {
     Routes {
-        ways: Arc::new(Ways::new(2)),
+        ways: Arc::new(Ways::new([0, 0])),
         sources: vec![own, relay],
     }
 }
@@ -521,7 +521,7 @@ async fn a_relay_that_doesnt_work_costs_little() {
     mute.mute.store(true, Ordering::Relaxed);
     // It isn't believed that there is no such file.
     let ignorant = Way {
-        ignorant: true,
+        ignorant: Arc::new(AtomicBool::new(true)),
         ..relay()
     };
     for relay in [gone, mute, ignorant] {
@@ -536,18 +536,128 @@ async fn a_relay_that_doesnt_work_costs_little() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_the_server_says_that_there_is_no_file() {
-    let ignorant = || Way {
-        ignorant: true,
+async fn a_preferred_relay_is_used_while_it_works() {
+    let ranked = |own: Way, relay: Way| Routes {
+        ways: Arc::new(Ways::new([1, 0])),
+        sources: vec![own, relay],
+    };
+    // Even if it is much slower.
+    let ways = ranked(Way::new(|_| 5 * MIB), Way::new(|_| MIB));
+    assert_eq!(ways.ways.usual(), 1);
+    assert_eq!(through_the_relay(&ways, 1200 * MIB).await, 100);
+
+    // Without it, the server's own address does.
+    let relay = &ways.sources[1];
+    relay.gone.store(true, Ordering::Relaxed);
+    assert_eq!(through_the_relay(&ways, 600 * MIB).await, 0);
+    assert_eq!(ways.ways.usual(), 0);
+    // It is asked now and then, and takes over again.
+    relay.gone.store(false, Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_mins(6)).await;
+    assert_eq!(ways.ways.usual(), 1);
+    assert_eq!(through_the_relay(&ways, 600 * MIB).await, 100);
+
+    // Also when that happens in the middle of a file.
+    relay.gone.store(true, Ordering::Relaxed);
+    let back = async {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        relay.gone.store(false, Ordering::Relaxed);
+    };
+    let (part, ()) = tokio::join!(through_the_relay(&ways, 6000 * MIB), back);
+    assert!((50..100).contains(&part), "{part}%");
+}
+
+#[tokio::test(start_paused = true)]
+async fn of_several_preferred_ways_the_fastest_is_used() {
+    // Two addresses, each over TCP and over UDP. The second is preferred.
+    let ways = Routes {
+        ways: Arc::new(Ways::new([1, 1, 0, 0])),
+        sources: [9, 9, 1, 3].map(|n| Way::new(move |_| n * MIB)).into(),
+    };
+    let file = Whole::new(2000 * MIB);
+    run(&ways, &file, &mut Lanes::default()).await.unwrap();
+    assert_eq!(ways.ways.fastest(), Some(3));
+    assert_eq!(
+        (ways.sources[0].carried(), ways.sources[1].carried()),
+        (0, 0)
+    );
+    // With neither of them, the others are compared as always.
+    for n in [2, 3] {
+        ways.sources[n].gone.store(true, Ordering::Relaxed);
+    }
+    let file = Whole::new(2000 * MIB);
+    run(&ways, &file, &mut Lanes::default()).await.unwrap();
+    assert!(ways.sources[0].carried() > 1000 * MIB);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_rank_is_for_when_those_before_it_fail() {
+    let ways = Routes {
+        ways: Arc::new(Ways::new([u32::MAX, 2, 1])),
+        sources: [9, 3, 1].map(|n| Way::new(move |_| n * MIB)).into(),
+    };
+    for (used, n) in [(2, 0), (1, 1), (0, 2)] {
+        assert_eq!(ways.ways.usual(), used);
+        let before = ways.sources[used].carried();
+        let file = Whole::new(600 * MIB);
+        run(&ways, &file, &mut Lanes::default()).await.unwrap();
+        assert!(ways.sources[used].carried() - before >= 600 * MIB, "{n}");
+        ways.sources[used].gone.store(true, Ordering::Relaxed);
+        let file = Whole::new(MIB);
+        let _ = run(&ways, &file, &mut Lanes::default()).await;
+    }
+    // The second is back before the first.
+    ways.sources[1].gone.store(false, Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_mins(6)).await;
+    let file = Whole::new(MIB);
+    run(&ways, &file, &mut Lanes::default()).await.unwrap();
+    assert_eq!(ways.ways.usual(), 1);
+}
+
+/// Whether there is such a file says only who is the server for sure.
+#[tokio::test(start_paused = true)]
+async fn who_is_believed_that_there_is_no_file() {
+    let way = |ignorant: bool| Way {
+        ignorant: Arc::new(AtomicBool::new(ignorant)),
         ..Way::new(|_| MIB)
     };
-    let ways = two(ignorant(), Way::new(|_| MIB));
-    let end = run(&ways, &Whole::new(MIB), &mut Lanes::default()).await;
-    assert_eq!(end, Err(Stopped::End("no such file")));
-
-    // When it can't be asked, that is what is said.
-    let ways = two(Way::new(|_| MIB), ignorant());
-    ways.sources[0].gone.store(true, Ordering::Relaxed);
-    let end = run(&ways, &Whole::new(MIB), &mut Lanes::default()).await;
-    assert_eq!(end, Err(Stopped::Lost(Text::raw("no route"))));
+    let one = async |ways: &Routes<Way>| {
+        let file = Whole::new(MIB);
+        run(ways, &file, &mut Lanes::default()).await
+    };
+    let set = |what: &AtomicBool| what.store(true, Ordering::Relaxed);
+    let (no_file, no_route) = (
+        Err(Stopped::End("no such file")),
+        Err(Stopped::Lost(Text::raw("no route"))),
+    );
+    // All say so.
+    assert_eq!(one(&two(way(true), way(true))).await, no_file);
+    // Any of them may be a relay that knows nothing.
+    for ways in [two(way(true), way(false)), two(way(false), way(true))] {
+        assert_eq!(one(&ways).await, Ok(()));
+        for w in &ways.sources {
+            set(&w.gone);
+        }
+        assert_eq!(one(&ways).await, no_route);
+    }
+    // One that brought something before is believed, whatever the other one does.
+    for other in ["gone", "mute"] {
+        let ways = two(way(false), way(false));
+        assert_eq!(one(&ways).await, Ok(()));
+        set(&ways.sources[0].ignorant);
+        set(if other == "gone" {
+            &ways.sources[1].gone
+        } else {
+            &ways.sources[1].mute
+        });
+        let start = Instant::now();
+        assert_eq!(one(&ways).await, no_file, "{other}");
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+    // Unless the other one brings it.
+    let ways = two(way(false), way(false));
+    assert_eq!(one(&ways).await, Ok(()));
+    set(&ways.sources[0].ignorant);
+    assert_eq!(one(&ways).await, Ok(()));
+    assert_eq!(ways.ways.usual(), 1);
 }

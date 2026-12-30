@@ -1,0 +1,22 @@
+# The settings of apitorrent-dlnad, made in Settings → Media of the server below.
+# Keep this file as apitorrent-dlnad.yml next to the program. It has an API token, so keep it private.
+# `apitorrent-dlnad --example` explains every setting.
+
+upstream:
+  urls:
+    - "https://seedbox.example.org"
+    - url: "https://relay.example.org/torrents"
+      priority: 1
+      transport: udp
+  token: "apt_secret"
+  pairing-code: "ABCD-EFGH-IJKL-MNOP-QRST"
+
+tv:
+  interfaces: ["eth0", "Wi-Fi 2"]
+  name: "The \"Den\""
+  port: 8800
+
+cache:
+  max-size: "100 GiB"
+  min-free-space: "20 GiB"
+  folder: "D:\\Films"

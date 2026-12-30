@@ -5,7 +5,9 @@ use apitorrent_text::{Text, text};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use apitorrent_media::servers::{Addresses, Server, Stored, presented_key, why_not};
+use apitorrent_media::servers::{
+    Addresses, Server, Stored, address, checked, presented_key, why_not,
+};
 use apitorrent_media::{Everything, Own};
 use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::media::{
@@ -21,8 +23,6 @@ use crate::{Core, CoreError};
 pub(crate) const SERVERS_KEY: &str = "media_servers";
 
 const MAX_SERVERS: usize = 16;
-/// Besides its own.
-const MAX_OTHER_URLS: usize = 4;
 const MAX_NAME: usize = 64;
 
 #[derive(Default)]
@@ -38,6 +38,14 @@ impl std::fmt::Debug for Servers {
 
 fn invalid(message: Text) -> CoreError {
     CoreError::InvalidRequest(message)
+}
+
+fn token_from(typed: &str) -> Result<&str, CoreError> {
+    let token = typed.trim();
+    if token.is_empty() || token.len() > 500 {
+        return Err(invalid(text!("that isn't an API token")));
+    }
+    Ok(token)
 }
 
 impl Core {
@@ -83,10 +91,7 @@ impl Core {
                 most = MAX_NAME
             )));
         }
-        let token = req.token.trim();
-        if token.is_empty() || token.len() > 500 {
-            return Err(invalid(text!("that isn't an API token")));
-        }
+        let token = token_from(&req.token)?;
         let url = apitorrent_client::remote::parse_base_url(&req.url)
             .map_err(|e| invalid(Text::from(e)))?
             .to_string();
@@ -98,10 +103,9 @@ impl Core {
         let server = Server::new(Stored {
             id: format!("{:08x}", rand::random::<u32>()),
             name: name.to_owned(),
-            url,
             token: token.to_owned(),
             key: key.map(|k| k.to_hex()),
-            other_urls: Vec::new(),
+            addresses: vec![address(url)],
         })
         .map_err(|e| invalid(Text::from(e)))?;
         let asked = server.page(None, None, 0, 1).await;
@@ -119,7 +123,7 @@ impl Core {
         Ok(server.shown())
     }
 
-    /// Change the other addresses of a server. New ones have to let this one see its media.
+    /// Change the addresses of a server, or its token. New ones have to let this one see its media.
     pub async fn change_media_server(
         &self,
         id: &str,
@@ -129,39 +133,33 @@ impl Core {
         let found = all.into_iter().find(|s| s.id() == id);
         let server = found.ok_or(CoreError::NotFound)?;
         let known = server.addresses();
-        let mut other_urls = Vec::new();
-        for url in &req.other_urls {
-            let url = apitorrent_client::remote::parse_base_url(url)
-                .map_err(|e| invalid(Text::from(e)))?
-                .to_string();
-            if url == server.stored().url || other_urls.contains(&url) {
-                return Err(invalid(text!("{url} is in the list twice", url)));
-            }
-            other_urls.push(url);
+        let mut changed = server.to_store();
+        changed.addresses = checked(req.addresses).map_err(invalid)?;
+        if let Some(token) = &req.token {
+            token_from(token)?.clone_into(&mut changed.token);
+            // By whichever address works: one that is down now says nothing about the token.
+            let asked = Server::new(changed.clone()).map_err(|e| invalid(Text::from(e)))?;
+            let asked = asked.page(None, None, 0, 1).await;
+            asked.map_err(|e| invalid(why_not(e)))?;
         }
-        if other_urls.len() > MAX_OTHER_URLS {
-            return Err(invalid(text!(
-                "a server can have up to {most} extra addresses",
-                most = MAX_OTHER_URLS
-            )));
-        }
-        for url in other_urls.iter().filter(|u| !known.urls().contains(u)) {
+        let is_new = |url: &str| !known.all().iter().any(|a| a.url == url);
+        for a in changed.addresses.iter().filter(|a| is_new(&a.url)) {
             // As a server of its own, so that only this address is asked.
             let only = Server::new(Stored {
-                url: url.clone(),
-                ..server.stored().clone()
+                addresses: vec![a.clone()],
+                ..changed.clone()
             })
             .map_err(|e| invalid(Text::from(e)))?;
             if let Err(e) = only.page(None, None, 0, 1).await {
                 let why = why_not(e);
-                return Err(invalid(text!("can't use {url}: {why}", url, why)));
+                return Err(invalid(text!(
+                    "can't use {url}: {why}",
+                    url = a.url.clone(),
+                    why
+                )));
             }
         }
-        let new = Addresses::new(&Stored {
-            other_urls,
-            ..server.stored().clone()
-        });
-        let new = new.map_err(|e| invalid(Text::from(e)))?;
+        let new = Addresses::new(&changed).map_err(|e| invalid(Text::from(e)))?;
         let changing = server.clone();
         self.change_media_servers(move |all| {
             if !all.iter().any(|s| Arc::ptr_eq(s, &changing)) {
@@ -188,9 +186,8 @@ impl Core {
         let mut new = Vec::new();
         for s in saved {
             out.total += 1;
-            let same = |h: &Arc<Server>| {
-                h.id() == s.id || (&h.stored().url, &h.stored().token) == (&s.url, &s.token)
-            };
+            // A token is one server's.
+            let same = |h: &Arc<Server>| h.id() == s.id || h.to_store().token == s.token;
             if here.iter().any(same) {
                 continue;
             }
@@ -198,8 +195,7 @@ impl Core {
             let id_ok = s.id.len() == 8 && s.id.bytes().all(|b| b.is_ascii_hexdigit());
             let name_ok = (1..=MAX_NAME).contains(&name.chars().count())
                 && !name.chars().any(char::is_control);
-            let url_ok = apitorrent_client::remote::parse_base_url(&s.url).is_ok();
-            if !(id_ok && name_ok && url_ok) {
+            if !(id_ok && name_ok && checked(s.addresses.clone()).is_ok()) {
                 out.problem(name, text!("apitorrent didn't write it"));
                 continue;
             }

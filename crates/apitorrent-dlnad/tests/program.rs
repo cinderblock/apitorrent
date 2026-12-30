@@ -338,12 +338,12 @@ impl Home {
         let all = apitorrent_netif::interfaces();
         let own = all.into_iter().find(|i| i.loopback && i.up);
         let text = format!(
-            "[upstream]\nurl = '{}'\ntoken = '{token}'\n[tv]\ninterfaces = ['{}']\nname = 'Den'\nport = {}\n{more}",
+            "upstream:\n  urls: ['{}']\n  token: {token}\ntv:\n  interfaces: ['{}']\n  name: Den\n  port: {}\n{more}",
             up.url,
             own.expect("a loopback interface").name,
             self.port
         );
-        let file = self.dir.path().join("apitorrent-dlnad.toml");
+        let file = self.dir.path().join("apitorrent-dlnad.yml");
         std::fs::write(&file, text).unwrap();
         file
     }
@@ -368,7 +368,7 @@ async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
     let config = home.config(
         &up,
         &up.token,
-        "[cache]\nmax-size = '1 GiB'\nmin-free-space = '1 MB'\n",
+        "cache:\n  max-size: 1 GiB\n  min-free-space: 1 MB\n",
     );
     let tv = Running::start(&config, home.port).await;
 
@@ -414,7 +414,7 @@ async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
     // Without a limit nothing is kept, also not what was.
     assert_eq!(home.copies().len(), 1);
     let settings = std::fs::read_to_string(&config).unwrap();
-    let (without, _) = settings.split_once("[cache]").unwrap();
+    let (without, _) = settings.split_once("cache:").unwrap();
     std::fs::write(&config, without).unwrap();
     let tv = Running::start(&config, home.port).await;
     assert_eq!(home.copies(), Vec::<PathBuf>::new());
@@ -440,7 +440,7 @@ async fn a_film_as_mp4() {
         all
     };
     let size = Some(expected.len() as u64);
-    let copies = "[cache]\nmax-size = '1 GiB'\nmin-free-space = '1 MB'\n";
+    let copies = "cache:\n  max-size: 1 GiB\n  min-free-space: 1 MB\n";
     for copies in ["", copies] {
         let home = Home::new().await;
         let config = home.config(&up, &up.token, copies);
@@ -494,7 +494,7 @@ async fn a_film_as_mp4() {
 
         let settings = std::fs::read_to_string(&config).unwrap();
         for (mp4, endings) in [("first", &["mp4", "mkv"][..]), ("off", &["mkv"])] {
-            let settings = settings.replace("[tv]", &format!("[tv]\nmp4 = '{mp4}'"));
+            let settings = settings.replace("tv:", &format!("tv:\n  mp4: {mp4}"));
             std::fs::write(&config, settings).unwrap();
             let tv = Running::start(&config, home.port).await;
             let formats = tv.shows("The Proper Film").await;
@@ -505,7 +505,7 @@ async fn a_film_as_mp4() {
             assert_eq!(found, endings);
             tv.stop().await;
         }
-        let settings = settings.replace("[tv]", "[tv]\nsubtitles = false");
+        let settings = settings.replace("tv:", "tv:\n  subtitles: false");
         std::fs::write(&config, settings).unwrap();
         let tv = Running::start(&config, home.port).await;
         for (film, _) in tv.shows("The Proper Film").await {
@@ -519,9 +519,53 @@ async fn a_film_as_mp4() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn it_says_which_addresses_work_and_uses_one_that_does() {
+    let there = tempfile::tempdir().unwrap();
+    let up = Upstream::start(there.path()).await;
+    let home = Home::new().await;
+    let settings = std::fs::read_to_string(home.config(&up, &up.token, "")).unwrap();
+    let relay = up.url.replace("127.0.0.1", "localhost");
+    let nobody = {
+        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        format!("http://{}", free.local_addr().unwrap())
+    };
+    let config = home.dir.path().join("apitorrent-dlnad.yml");
+    let with = |first: &str| {
+        let one = |url: &str| {
+            let priority = if url == first { ", priority: 1" } else { "" };
+            format!("{{url: '{url}'{priority}}}")
+        };
+        let all = [&up.url, &relay, &nobody].map(|u| one(u)).join(", ");
+        let text = settings.replacen(&format!("'{}'", up.url), &all, 1);
+        std::fs::write(&config, text).unwrap();
+    };
+    // One that doesn't work holds up nothing.
+    for (first, works) in [(&relay, true), (&nobody, false)] {
+        with(first);
+        let tv = Running::start(&config, home.port).await;
+        let log = tv.log();
+        let said = |url: &str| {
+            let line = log.lines().find(|l| l.contains(&format!("url={url}/ ")));
+            line.unwrap_or_else(|| panic!("nothing of {url}: {log}"))
+        };
+        assert!(said(&up.url).contains("server address works"), "{log}");
+        assert!(said(&relay).contains("server address works"), "{log}");
+        assert!(said(&nobody).contains("doesn't work"), "{log}");
+        assert_eq!(said(&relay).contains("priority=1"), works, "{log}");
+        assert_eq!(said(&nobody).contains("priority=1"), !works, "{log}");
+        let (film, _) = tv.shows("Some Film").await.swap_remove(0);
+        let (head, got) = tv.get(&film).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert!(got == up.film);
+        tv.stop().await;
+    }
+    up.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn it_says_what_is_missing_or_wrong() {
     let (fine, text) = ends(&["--example"]).await;
-    assert!(fine && text.contains("[upstream]"), "{text}");
+    assert!(fine && text.contains("upstream:"), "{text}");
     let (fine, text) = ends(&[]).await;
     assert!(!fine && text.contains("--example"), "{text}");
 

@@ -2,7 +2,7 @@
 # Install, upgrade, remove, or only download apitorrent-dlnad on this machine. It shows your TVs what an
 # apitorrent server elsewhere shares.
 #
-# Put this file in a folder with apitorrent-dlnad.toml, such as on a USB stick. The server makes that
+# Put this file in a folder with apitorrent-dlnad.yml, such as on a USB stick. The server makes that
 # file in Settings > Media > "Set up a computer". Then, on the machine at home:
 #
 #   sudo sh install-dlnad.sh
@@ -14,7 +14,9 @@ set -eu
 REPO=cinderblock/apitorrent
 NAME=apitorrent-dlnad
 PREFIX=/opt/$NAME
-CONFIG=$PREFIX/$NAME.toml
+CONFIG=$PREFIX/$NAME.yml
+# What it was before 0.6.8. The program still reads it.
+OLD_CONFIG=$PREFIX/$NAME.toml
 DATA=$PREFIX/$NAME-data
 UNIT=/etc/systemd/system/$NAME.service
 SVC_USER=$NAME
@@ -24,7 +26,8 @@ usage() {
 Usage: install-dlnad.sh [options]
 
   --config FILE     Use this config file, also in place of the one from the last install.
-                    Default: the installed one, or else apitorrent-dlnad.toml next to this script.
+                    Default: the installed one, or else apitorrent-dlnad.yml (or .toml) next to this
+                    script.
   --version vX.Y.Z  Install this release instead of the latest.
   --binary FILE     Install this apitorrent-dlnad instead of downloading one.
   --download        Only download the program, into the folder of this script. Needs no root,
@@ -73,17 +76,22 @@ fi
 
 # Looked for first, so that nothing is downloaded for nothing.
 if [ -z "$DOWNLOAD" ]; then
+	NEXT_TO_THIS=$HERE/$NAME.yml
+	if [ ! -f "$NEXT_TO_THIS" ] && [ -f "$HERE/$NAME.toml" ]; then
+		NEXT_TO_THIS=$HERE/$NAME.toml
+	fi
 	if [ -n "$NEW_CONFIG" ]; then
 		[ -f "$NEW_CONFIG" ] || die "no such file: $NEW_CONFIG"
-	elif [ -f "$CONFIG" ]; then
-		if [ -f "$HERE/$NAME.toml" ] && ! cmp -s "$HERE/$NAME.toml" "$CONFIG"; then
+	elif [ -f "$CONFIG" ] || [ -f "$OLD_CONFIG" ]; then
+		[ -f "$CONFIG" ] || CONFIG=$OLD_CONFIG
+		if [ -f "$NEXT_TO_THIS" ] && ! cmp -s "$NEXT_TO_THIS" "$CONFIG"; then
 			say "Keeping the installed config file, $CONFIG."
-			say "To replace it with the one next to this script, add: --config '$HERE/$NAME.toml'"
+			say "To replace it with the one next to this script, add: --config '$NEXT_TO_THIS'"
 		fi
-	elif [ -f "$HERE/$NAME.toml" ]; then
-		NEW_CONFIG=$HERE/$NAME.toml
+	elif [ -f "$NEXT_TO_THIS" ]; then
+		NEW_CONFIG=$NEXT_TO_THIS
 	else
-		die "there is no $NAME.toml in $HERE. Make one on your apitorrent server, in Settings > Media, and put it there, or add: --config FILE"
+		die "there is no $NAME.yml in $HERE. Make one on your apitorrent server, in Settings > Media, and put it there, or add: --config FILE"
 	fi
 fi
 
@@ -148,7 +156,7 @@ chmod 755 "$TMP/$NAME"
 if [ -n "$DOWNLOAD" ]; then
 	cp "$TMP/$NAME" "$HERE/$NAME"
 	say "Downloaded to $HERE/$NAME."
-	say "Start it with $NAME.toml in the same folder."
+	say "Start it with $NAME.yml in the same folder."
 	exit 0
 fi
 
@@ -169,9 +177,18 @@ fi
 mv -f "$PREFIX/$NAME.new" "$PREFIX/$NAME"
 install -d -m 750 -o "$SVC_USER" -g "$SVC_USER" "$DATA"
 
-if [ -n "$NEW_CONFIG" ] && [ "$NEW_CONFIG" != "$CONFIG" ]; then
-	# Only root can change it, and only the service can read it: it has the token.
-	install -m 640 -o root -g "$SVC_USER" "$NEW_CONFIG" "$CONFIG"
+if [ -n "$NEW_CONFIG" ]; then
+	REPLACED=$OLD_CONFIG
+	# The program goes by the ending.
+	case "$NEW_CONFIG" in
+		*.toml) REPLACED=$CONFIG CONFIG=$OLD_CONFIG ;;
+	esac
+	if [ "$NEW_CONFIG" != "$CONFIG" ]; then
+		# Only root can change it, and only the service can read it: it has the token.
+		install -m 640 -o root -g "$SVC_USER" "$NEW_CONFIG" "$CONFIG"
+	fi
+	# One of the two is read, so the other one would only leave its token there.
+	[ "$NEW_CONFIG" = "$REPLACED" ] || rm -f "$REPLACED"
 fi
 
 cat >"$UNIT" <<EOF

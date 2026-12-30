@@ -12,6 +12,9 @@ const FILE: &str = "state.json";
 pub struct State {
     /// The UUID that TVs know this server by.
     pub device: String,
+    /// The upstream, as it was last set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<Known>,
     /// The upstream's key, which its pairing code named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned: Option<Pinned>,
@@ -21,8 +24,14 @@ pub struct State {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct Known {
+    /// Starts the ids of all it has, on TVs and among the copies.
+    pub id: String,
+    pub urls: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Pinned {
-    pub url: String,
     pub pairing_code: String,
     pub key: String,
 }
@@ -42,6 +51,7 @@ impl State {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let new = Self {
                     device: Identity::new().device,
+                    server: None,
                     pinned: None,
                     copies: None,
                 };

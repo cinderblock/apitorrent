@@ -8,17 +8,17 @@ use apitorrent_http::{Always, handover};
 use apitorrent_media::cache::{Cache, Cached, CopyError, EVERY, clear};
 use apitorrent_media::covers::{Cover, pictures};
 use apitorrent_media::in_use::InUse;
-use apitorrent_media::servers::{Server, Stored, presented_key, why_not};
+use apitorrent_media::servers::{Server, Stored, Tried, presented_key, why_not};
 use apitorrent_media::{Everything, MediaError, Nothing};
 use apitorrent_text::Text;
 use apitorrent_tv::{Leaving, Library, Mp4, Opened, serve_tvs};
-use apitorrent_types::media::{TvSettings, TvState, TvStatus};
+use apitorrent_types::media::{MediaAddress, MediaTransport, TvSettings, TvState, TvStatus};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::config::{Config, Copies, Upstream, networks};
 use crate::home;
-use crate::state::{Pinned, State};
+use crate::state::{Known, Pinned, State};
 
 /// How many covers are fetched at once.
 const COVERS_AT_ONCE: usize = 8;
@@ -35,7 +35,8 @@ pub async fn run(config: Config, stop: impl Future<Output = ()> + Send) -> Resul
     })?;
     let mut state = State::read(dir)?;
     let key = key(&config.upstream, &mut state, dir).await?;
-    let server = Arc::new(server(&config.upstream, key)?);
+    let id = id(&config.upstream, &mut state, dir)?;
+    let server = Arc::new(server(&config.upstream, id, key)?);
     first_look(&server).await?;
     let copies = copies(config.copies.as_ref(), &mut state, dir, &server).await?;
 
@@ -89,43 +90,89 @@ async fn key(up: &Upstream, state: &mut State, dir: &Path) -> Result<Option<Stri
     let Some(code) = &up.pairing_code else {
         return Ok(None);
     };
-    if let Some(p) = &state.pinned
-        && (&p.url, &p.pairing_code) == (&up.url, code)
-    {
+    if let Some(p) = state.pinned.as_ref().filter(|p| p.pairing_code == *code) {
         return Ok(Some(p.key.clone()));
     }
-    let key = presented_key(&up.url, code)
-        .await
-        .map_err(|e| format!("{}: {e}", up.url))?
-        .to_hex();
-    state.pinned = Some(Pinned {
-        url: up.url.clone(),
-        pairing_code: code.clone(),
-        key: key.clone(),
-    });
-    state.write(dir)?;
-    Ok(Some(key))
+    let mut wrong = Vec::new();
+    for a in &up.addresses {
+        match presented_key(&a.url, code).await {
+            Ok(key) => {
+                let key = key.to_hex();
+                state.pinned = Some(Pinned {
+                    pairing_code: code.clone(),
+                    key: key.clone(),
+                });
+                state.write(dir)?;
+                return Ok(Some(key));
+            }
+            Err(e) => wrong.push(format!("{}: {e}", a.url)),
+        }
+    }
+    Err(wrong.join("; "))
 }
 
-fn server(up: &Upstream, key: Option<String>) -> Result<Server, String> {
-    // The same after a restart, so that TVs find what they had, and copies are used again.
-    let id = hex::encode(&Sha256::digest(up.url.as_bytes())[..4]);
+/// The upstream's id, which stays the same as long as one of its addresses does, so that TVs find
+/// what they had, and copies are used again.
+fn id(up: &Upstream, state: &mut State, dir: &Path) -> Result<String, String> {
+    let urls: Vec<String> = up.addresses.iter().map(|a| a.url.clone()).collect();
+    let known = state.server.as_ref();
+    let same = known.filter(|k| k.urls.iter().any(|u| urls.contains(u)));
+    // As it was before 0.6.8, when it wasn't written down.
+    let new = || hex::encode(&Sha256::digest(urls[0].as_bytes())[..4]);
+    let id = same.map_or_else(new, |k| k.id.clone());
+    if known.is_none_or(|k| k.id != id || k.urls != urls) {
+        let id = id.clone();
+        state.server = Some(Known { id, urls });
+        state.write(dir)?;
+    }
+    Ok(id)
+}
+
+fn server(up: &Upstream, id: String, key: Option<String>) -> Result<Server, String> {
+    let url = &up.addresses[0].url;
     let stored = Stored {
         id,
-        name: host(&up.url).to_owned(),
-        url: up.url.clone(),
+        name: host(url).to_owned(),
         token: up.token.clone(),
         key,
-        other_urls: up.other_urls.clone(),
+        addresses: up.addresses.clone(),
     };
-    Server::new(stored).map_err(|e| format!("{}: {e}", up.url))
+    Server::new(stored).map_err(|e| format!("{url}: {e}"))
 }
 
 /// Ask the server once, so that a wrong address or token is noticed now and not on the sofa. One
-/// that is off may come back.
+/// that is off may come back. With several addresses, say of each whether it works: a broken one is
+/// hardly noticed later, since another is used then.
 async fn first_look(server: &Server) -> Result<(), String> {
-    let url = &server.stored().url;
-    match server.page(None, None, 0, 1).await {
+    let addresses = server.addresses();
+    let (all, url) = (addresses.all(), &addresses.all()[0].url);
+    let each = async {
+        if all.len() > 1 || all[0].transport == Some(MediaTransport::Udp) {
+            addresses.try_each().await
+        } else {
+            Vec::new()
+        }
+    };
+    let (page, each) = tokio::join!(server.page(None, None, 0, 1), each);
+    for Tried {
+        address,
+        answer,
+        over_udp,
+    } in each
+    {
+        let MediaAddress { url, priority, .. } = address;
+        match answer {
+            Ok(took) => {
+                let ms = took.as_millis();
+                tracing::info!(%url, priority, ms, udp = over_udp, "server address works");
+                if address.transport == Some(MediaTransport::Udp) && over_udp == Some(false) {
+                    tracing::warn!(%url, "UDP doesn't work by this address, and it is set to `transport: udp`, so copies don't come from it");
+                }
+            }
+            Err(why) => tracing::warn!(%url, priority, %why, "server address doesn't work"),
+        }
+    }
+    match page {
         Ok(_) => {
             tracing::info!(%url, "showing what this server shares");
             Ok(())
