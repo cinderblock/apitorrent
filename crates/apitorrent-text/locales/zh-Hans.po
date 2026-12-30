@@ -5898,6 +5898,7 @@ msgid "the server stopped answering"
 msgstr "服务器停止响应"
 
 #: crates/apitorrent-fetch/src/http.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server stopped sending"
 msgstr "服务器停止发送"
 

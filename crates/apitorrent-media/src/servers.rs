@@ -510,9 +510,8 @@ impl Distant {
         };
         while going.left.is_empty() {
             let next = going.passing.chunk().await?;
-            going.left = next.ok_or_else(|| {
-                MediaError::Unreachable(text!("the server ended the file too early"))
-            })?;
+            going.left =
+                next.ok_or_else(|| MediaError::Unreachable(text!("the server stopped sending")))?;
         }
         let bytes = going.left.split_to(going.left.len().min(len));
         going.at += bytes.len() as u64;

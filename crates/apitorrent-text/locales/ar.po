@@ -5898,6 +5898,7 @@ msgid "the server stopped answering"
 msgstr "توقف الخادم عن الاستجابة"
 
 #: crates/apitorrent-fetch/src/http.rs
+#: crates/apitorrent-media/src/servers.rs
 msgid "the server stopped sending"
 msgstr "توقف الخادم عن الإرسال"
 
