@@ -134,7 +134,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] One entry for each film and episode, with its copies inside: on `master` (`3b604c0f`) and on the
   user's server since 2026-12-29 2:45 PM PST. Over DLNA, `Movies` went from 732 entries to 650, 75 of
   them with several copies. After a restart the shared folder's films are missing for up to a minute
-- [ ] Shows with one season open to their episodes: checked on the user's server
+- [x] Shows with one season open to their episodes: on `master` (`46ce5535`), and checked over DLNA on
+  the user's server, 2026-12-29 6:55 PM PST. 93 of the 150 shows do; the other 57 have several folders
 - [ ] Seen by the user on a TV or a phone
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
