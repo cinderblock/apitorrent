@@ -34,7 +34,7 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 7. [x] Idle: the plugin watchdog sleeps until a turn can be over its limit.
 8. [x] Idle: saving asks and writes only what changed, and doesn't go to another thread and back for each torrent.
 9. [x] Idle: seeding time is counted every 5 s unless a seed limit is in effect, and saved every 5 minutes, on stop, and before a backup. Looking for finished torrents no longer builds a set of all torrents every second.
-10. [ ] Checks and push.
+10. [x] Checks and push (`3a7f521e`).
 11. [ ] Measure S5 again with the harness, then update the published comparison. Pinning cores needs a new yes from the user.
 
 ## Findings
@@ -50,7 +50,8 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 
 Later on 2026-12-29:
 
-- **Restarts, medians on 4 cores, `ff404207` / 0.6.5 / first fixes / all of it:** no torrents 28.8 / 40.0 / 24.0 / 27.5 ms; 1,000: 91 / 137 / 96 / 110 ms; 10,000: 725 / 1,073 / 592 / 765 ms. The last column is from a later, busier run, in which `ff404207` took 34, 114, and 900 ms, and the first fixes 31, 111, and 760 ms.
+- **Restarts, medians of nine on 4 cores, taking turns, `ff404207` / 0.6.5 / now:** no torrents 31 / 44 / 28 ms; 1,000: 100 / 146 / 113 ms; 10,000: 808 / 1,303 / 700 ms. With 1,000 it is still 13 ms behind `ff404207`.
+- **Memory (anonymous), `ff404207` / 0.6.5 / now:** 1,000 torrents 54 / 47 / 46 MiB; 10,000: 339 / 263 / 266 MiB.
 - **Tried and dropped:** restoring up to eight torrents side by side (slower on 4 cores, 132 against 109 ms and 645 against 593 ms; faster only on 24 cores, for much more CPU), and holding every torrent back until all are restored (150 to 159 ms, and 728 to 781 ms).
 - **Left as it is:** the look at the own address before each announce. It keeps an old public address from being told over a VPN that has just come up.
 - **Idle:** the plugin watchdog woke 50 times a second, in old versions too. A full save sent every torrent to other threads and back twice. With 10,000 torrents, most of the rest was counting seeding time and building a set of all torrents, both every second.
