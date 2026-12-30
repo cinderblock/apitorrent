@@ -148,7 +148,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
 
 - [x] Original file names, and subtitles next to the film (2026-12-30): over DLNA in `tests/tv.rs`, for
-  the server's own films and another server's
+  the server's own films and another server's. On `master` (`97a965d9`), and on the
+  user's server since 2026-12-30 1:01 AM PST. The server at home needs the next release for it
 - [ ] The same on the player that had trouble with `file.mkv`
 
 Not tested: multicast on Windows and macOS with a real player.
