@@ -236,3 +236,7 @@ Found 2026-12-26 in the desktop job on Windows, [CI run 52076284273, first attem
 ## A lock test missed one busy lock once on Linux
 
 Found 2026-12-27 in the Rust job on Linux, [CI run 52090330644, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52090330644/attempts/1), at `7a7989a1`, which only changes the version. `system::tests::a_held_lock_is_seen_among_busy_ones` (`crates/apitorrent-import/src/system.rs:976`) looks 3,000 times at a file that is locked the whole time, while four threads lock and unlock other files. One look didn't see the lock (`left: 1, right: 0`). The second attempt passed. To reproduce: run that test in a loop on Linux. Why it matters: a red run that says nothing about the change under test, or an import that now and then takes a running client for a stopped one.
+
+## A film test over UDP can take too much over TCP on Windows
+
+Found 2026-12-30 in the Rust job on Windows, [CI run 52819342741, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52819342741/attempts/1), at `b871dd07`, which only updates dependencies. `a_film_comes_over_udp_when_that_is_faster` (`crates/apitorrent-server/tests/media_cache.rs:618`) allows 50 MB over TCP before everything comes over UDP, and 57,438,821 bytes came. The same tree had passed on the pull request, and the second attempt passed. To reproduce: run that test in a loop on Windows while other work keeps the cores busy. Why it matters: a red run that says nothing about the change under test, or a switch to UDP that comes too late.
