@@ -3009,7 +3009,7 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr ""
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -4145,6 +4145,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Completed files"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
 msgstr ""
 
 #: src/settings/MediaRemotes.tsx
@@ -6756,6 +6760,10 @@ msgstr ""
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr ""
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr ""
@@ -7830,6 +7838,10 @@ msgstr ""
 msgid "Live"
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr ""
@@ -8414,7 +8426,6 @@ msgstr ""
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8442,6 +8453,10 @@ msgstr ""
 
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -9611,10 +9626,6 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
-msgstr ""
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -13245,6 +13256,10 @@ msgstr ""
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr ""
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr ""
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr ""
@@ -13431,6 +13446,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
+msgstr ""
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
 msgstr ""
 
 #: src/settings/routes.ts
@@ -15871,8 +15890,4 @@ msgstr ""
 
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
-msgstr ""
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
 msgstr ""

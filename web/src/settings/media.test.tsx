@@ -254,7 +254,7 @@ describe("media from other servers", () => {
 describe("who gets the shared media", () => {
   const box: MediaRemote = {
     token: "t1",
-    name: "apitorrent-dlnad: Den",
+    name: "Den",
     user: "Sam",
     yours: true,
     space: 1,
@@ -291,7 +291,7 @@ describe("who gets the shared media", () => {
   });
 
   test("it is asked before access is taken away, and only its owner can", () => {
-    expect(show()).toContain("Revoke access for apitorrent-dlnad: Den");
+    expect(show()).toContain("Revoke access for Den");
     expect(show()).not.toContain("danger-outline");
     expect(show({}, "t1")).toContain("danger-outline");
     const others = show({ yours: false });

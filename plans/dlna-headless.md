@@ -23,7 +23,7 @@ Branch `dlna-headless`. The user asked for it (2026-12-28): "a mini headless app
 
 Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create the config file to connect to the server? mints a new read-only token and links things. is there a simple .sh we can include that downloads the latest apitorrent-dlnad for the current machine? so i can put the pair on a usb stick … also needs advanced configs to support setting up the connection through the proxy as well."
 
-- **The dialog** is in Settings → Media, "TVs somewhere else" (`TvBoxDialog.tsx`, `tvBox.ts`). The token has the purpose `media`. The address and the pairing code are filled in when the page knows them. In the app, the device needs the permission to manage the account.
+- **The dialog** is in Settings → Media, "TVs somewhere else" (`TvBoxDialog.tsx`, `tvBox.ts`). The token has the purpose `media`. The address is filled in when the page knows it. The pairing code is shown only when the server uses its own self-signed certificate: with a real one there's nothing to pair (the user, 2026-12-29). In the app, the device needs the permission to manage the account.
 - **"The proxy" is the relay**: a reverse proxy near home, as an extra address (`other-urls`). UDP through it needs nothing in the file. (The user was told that it is taken this way, and to say so if not.)
 - **`install-dlnad.sh`** is a file of each release, not a part of the web UI, so it is always the newest. It sets up a systemd service; `--download` only downloads. It checks the download against `apitorrent-dlnad-manifest.json`, so it works from the first release that has that.
 - The installed config file is never replaced unasked, only with `--config`.
@@ -33,7 +33,7 @@ Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create
 
 Asked 2026-12-29: "can I also "name" this deployment so that I see the name in some "active connections" list on the server? So i can revoke it? If someone steals my box, I want to be able to revoke their access. Also need to see usage stats/live bandwidth per-remote".
 
-- **The name** is there since 0.6.6: the dialog's "Name" is what TVs show, and the token is called `apitorrent-dlnad: <name>`. Revoking the token ends its transfers at once, also those over UDP and through a relay.
+- **Two names** (the user, 2026-12-29). The "Computer name" says which computer it is: it names the token, so it's what "Shared media access" shows, and it's not in the file. The "Name on TVs" says which server the media comes from (`[tv] name`), and can be changed in the file later. In 0.6.6 one "Name" was both, and the token was called `apitorrent-dlnad: <name>`. Revoking the token ends its transfers at once, also those over UDP and through a relay.
 - **The list** is a card of its own in Settings → Media, "Shared media access" (`MediaRemotes.tsx`, `GET /media/remotes`): one row for each token for playing media, so other apitorrent servers are in it too. It is there while anyone has access. Server admins see everyone's tokens, and can revoke only their own, as on the Account page.
 - **Counted per token, on the server** (`apitorrent-auth`, `usage.rs`), so nothing on the other side has to be new. Only the bytes of files count, not lists or covers. They are written down by the hour in the auth database, each minute and when the server stops, and go when the token does. "24 hours" and "30 days" are the last ones, not calendar days: the server doesn't know the viewer's time zone.
 - The address of a box behind a relay is the relay's. That also shows that it uses the relay.
@@ -59,6 +59,7 @@ Asked 2026-12-29: "can I also "name" this deployment so that I see the name in s
 - [x] On `master` as `f231f89c` (2026-12-29). CI passes on all systems, and Linux installs it with `install-dlnad.sh` for real. Only the fuzz job fails, as it did before: that day's nightly Rust doesn't compile `asn1-rs` (rust-lang/rust#168350)
 - [x] Released in 0.6.6 (2026-12-29, [release-0.6.6.md](release-0.6.6.md)), where the installer's download works
 - [ ] Who is connected: the list, live speeds, usage, and revoking (after 0.6.6)
+- [x] Two names, no pairing code with a real certificate, and links for a new tab open in the browser from the desktop app (they did nothing there, the installer's download among them)
 - [ ] The user tries it at home with a real TV
 
 ## Things not to do

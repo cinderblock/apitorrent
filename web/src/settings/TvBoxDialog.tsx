@@ -51,6 +51,7 @@ function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => 
   const id = useId();
   const ctx = useSpaceContext();
   const [draft, setDraft] = useState<TvBoxDraft>(NEW_TV_BOX);
+  const [selfSigned, setSelfSigned] = useState(false);
   const [config, setConfig] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,10 +60,21 @@ function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => 
   useEffect(() => {
     dialog.current?.showModal();
     let live = true;
-    // Both only fill in what can be typed too.
-    void Promise.all([ownAddress().catch(() => ""), api.tls().catch(() => null)]).then(([url, tls]) => {
-      if (live) setDraft((d) => ({ ...d, url: d.url || url, pairingCode: d.pairingCode || codeOf(tls) }));
-    });
+    // Only fills in what can be typed too.
+    void ownAddress().then(
+      (url) => live && setDraft((d) => ({ ...d, url: d.url || url })),
+      () => {},
+    );
+    // Without the code of a self-signed certificate, the computer couldn't connect: say so.
+    api.tls().then(
+      (tls) => {
+        const pairingCode = codeOf(tls);
+        if (!live || pairingCode === "") return;
+        setSelfSigned(true);
+        setDraft((d) => ({ ...d, pairingCode }));
+      },
+      (e: unknown) => live && setError(describeError(e)),
+    );
     return () => {
       live = false;
     };
@@ -92,8 +104,7 @@ function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => 
 
   const make = () =>
     run(async () => {
-      const name = draft.name.trim();
-      const request = { name: name ? `apitorrent-dlnad: ${name}` : "apitorrent-dlnad", scope: "read", purpose: "media", expiresInDays: null } as const;
+      const request = { name: draft.computer.trim(), scope: "read", purpose: "media", expiresInDays: null } as const;
       const { token } = await withReauth(() => authApi.createToken(request), confirmIdentity);
       const text = tvBoxConfig(draft, token);
       // Shown before it is saved: should that fail, the file is still here.
@@ -114,6 +125,7 @@ function TvBoxDialog({ saved, onClose }: { saved: MediaSettings; onClose: () => 
             set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
             space={ctx && ctx.spaces.length > 1 ? ctx.current.name : null}
             nothing={nothing}
+            selfSigned={selfSigned}
             busy={busy}
             error={error}
             onSubmit={(e) => {
@@ -149,6 +161,7 @@ export function TvBoxForm({
   set,
   space,
   nothing,
+  selfSigned,
   busy,
   error,
   initialAdvanced = false,
@@ -161,6 +174,8 @@ export function TvBoxForm({
   space: string | null;
   /** That space shares nothing yet. */
   nothing: boolean;
+  /** The server made its certificate itself, so the program needs its pairing code. */
+  selfSigned: boolean;
   busy: boolean;
   error: string | null;
   initialAdvanced?: boolean;
@@ -186,6 +201,18 @@ export function TvBoxForm({
           <Trans>Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play.</Trans>
         </Note>
       )}
+      <SettingRow label={t`Computer name`} description={t`Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs.`} htmlFor="tvb-computer">
+        <input
+          id="tvb-computer"
+          className="s-text"
+          required
+          value={draft.computer}
+          maxLength={64}
+          placeholder={t`Living room PC`}
+          autoComplete="off"
+          onChange={(e) => set({ computer: e.target.value })}
+        />
+      </SettingRow>
       <SettingRow label={t`Address of this server`} description={t`The computer for your TVs must be able to reach this https:// address.`} htmlFor="tvb-url" wide>
         <input
           id="tvb-url"
@@ -201,7 +228,7 @@ export function TvBoxForm({
           onChange={(e) => set({ url: e.target.value })}
         />
       </SettingRow>
-      <SettingRow label={t`Name`} description={t`Your TVs will show this name.`} htmlFor="tvb-name">
+      <SettingRow label={t`Name on TVs`} description={t`The name your TVs show for this server, such as "My media".`} htmlFor="tvb-name">
         <input id="tvb-name" className="s-text" value={draft.name} maxLength={64} placeholder="apitorrent" autoComplete="off" onChange={(e) => set({ name: e.target.value })} />
       </SettingRow>
       <ToggleRow
@@ -226,22 +253,24 @@ export function TvBoxForm({
         >
           <LinesInput id="tvb-others" value={draft.otherUrls} placeholder="https://relay.example.org" onChange={(otherUrls) => set({ otherUrls })} />
         </SettingRow>
-        <SettingRow
-          label={t`Pairing code`}
-          description={t`Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key.`}
-          htmlFor="tvb-code"
-          wide
-        >
-          <input
-            id="tvb-code"
-            className="s-text"
-            value={draft.pairingCode}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            onChange={(e) => set({ pairingCode: e.target.value })}
-          />
-        </SettingRow>
+        {selfSigned && (
+          <SettingRow
+            label={t`Pairing code`}
+            description={t`The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key.`}
+            htmlFor="tvb-code"
+            wide
+          >
+            <input
+              id="tvb-code"
+              className="s-text"
+              value={draft.pairingCode}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              onChange={(e) => set({ pairingCode: e.target.value })}
+            />
+          </SettingRow>
+        )}
         <SettingRow
           label={t`Network interfaces`}
           description={t`Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router.`}
@@ -285,7 +314,7 @@ export function TvBoxForm({
         <button type="button" onClick={onClose}>
           <Trans>Cancel</Trans>
         </button>
-        <button type="submit" className="primary" disabled={busy || problem !== null || draft.url.trim() === ""}>
+        <button type="submit" className="primary" disabled={busy || problem !== null || draft.url.trim() === "" || draft.computer.trim() === ""}>
           <Trans>Create config file</Trans>
         </button>
       </div>
@@ -344,7 +373,7 @@ export function TvBoxMade({ port, busy, error, onSave, onClose }: { port: number
         </Trans>
       </p>
       <Note>
-        <Trans>Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page.</Trans>
+        <Trans>Anyone with the config file can see and play what this server shares. To stop that, revoke the computer&apos;s access under Shared media access.</Trans>
       </Note>
       {error && (
         <p className="error-text" role="alert">

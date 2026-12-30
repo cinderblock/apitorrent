@@ -5,7 +5,7 @@ import type { TlsStatus } from "../api/generated/TlsStatus";
 import { TvBoxForm, TvBoxMade } from "./TvBoxDialog";
 import { NEW_TV_BOX, codeOf, reachable, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
 
-const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, url: "https://seedbox.example.org", ...patch });
+const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, url: "https://seedbox.example.org", computer: "Living room", ...patch });
 
 /** Everything set, as crates/apitorrent-dlnad reads it in a test of its own. */
 const ALL = draft({
@@ -73,7 +73,7 @@ test("what the program would refuse is said first", () => {
 describe("the dialog", () => {
   const form = (patch: Partial<Parameters<typeof TvBoxForm>[0]> = {}) =>
     renderToStaticMarkup(
-      <TvBoxForm draft={draft()} set={() => {}} space={null} nothing={false} busy={false} error={null} onSubmit={() => {}} onClose={() => {}} {...patch} />,
+      <TvBoxForm draft={draft()} set={() => {}} space={null} nothing={false} selfSigned={false} busy={false} error={null} onSubmit={() => {}} onClose={() => {}} {...patch} />,
     );
 
   test("says when nothing is shared, and from which space", () => {
@@ -83,9 +83,21 @@ describe("the dialog", () => {
     expect(html).toContain("Family");
   });
 
-  test("makes nothing without an address", () => {
+  test("makes nothing without an address, or a name to know the computer by", () => {
     expect(form()).not.toContain("disabled");
     expect(form({ draft: draft({ url: "" }) })).toContain("disabled");
+    expect(form({ draft: draft({ computer: " " }) })).toContain("disabled");
+  });
+
+  test("the computer's name stays here, and only TVs get the other one", () => {
+    const file = tvBoxConfig(draft({ name: "Seedbox" }), "apt_secret");
+    expect(file).toContain('name = "Seedbox"');
+    expect(file).not.toContain("Living room");
+  });
+
+  test("asks for a pairing code only when the server made its certificate itself", () => {
+    expect(form()).not.toContain("tvb-code");
+    expect(form({ selfSigned: true })).toContain("tvb-code");
   });
 
   test("ends with how to install it, and never shows the token", () => {

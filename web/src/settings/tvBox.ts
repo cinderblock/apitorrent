@@ -20,7 +20,9 @@ const MOST_OTHER_URLS = 4;
 
 export interface TvBoxDraft {
   url: string;
-  /** What TVs show for it. */
+  /** What this server calls the computer: the name of its API token. It isn't in the file. */
+  computer: string;
+  /** What TVs call this server. */
   name: string;
   copies: boolean;
   /** GiB; 0 for no limit. */
@@ -38,6 +40,7 @@ export interface TvBoxDraft {
 
 export const NEW_TV_BOX: TvBoxDraft = {
   url: "",
+  computer: "",
   name: "",
   copies: true,
   maxSize: 50,

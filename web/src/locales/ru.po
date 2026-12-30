@@ -3009,8 +3009,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "Любой, у кого есть такая ссылка, может скачать её файл или папку без входа. Ссылки создаются на вкладке «Файлы» торрента."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
-msgstr "Любой, у кого есть файл конфигурации, может видеть и воспроизводить общие файлы этого сервера. Чтобы прекратить это, отзовите его токен API на странице «Учётная запись»."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
+msgstr "Любой, у кого есть файл конфигурации, может просматривать и воспроизводить всё, чем делится этот сервер. Чтобы это прекратить, отзовите доступ компьютера в разделе «Доступ к общим медиафайлам»."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -4146,6 +4146,10 @@ msgstr "Завершено"
 #: src/components/DetailPane.tsx
 msgid "Completed files"
 msgstr "Завершённые файлы"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
+msgstr "Имя компьютера"
 
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
@@ -6756,6 +6760,10 @@ msgstr "Идентификатор <0>(строчные буквы, цифры, 
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Одинаковые копии на одном диске, скачанные торрентами по отдельности, становятся жёсткими ссылками на один файл. У каждого торрента остаётся свой путь; файл заменяется, только если повторное чтение подтвердило, что он идентичен."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr "Обозначает компьютер, который вы настраиваете. Отображается в разделе «Доступ к общим медиафайлам», где можно отозвать его доступ, и никогда не показывается на телевизорах."
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "Нет активности"
@@ -7830,6 +7838,10 @@ msgstr "Ожидает подключений на порту UDP {port}."
 msgid "Live"
 msgstr "На связи"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr "ПК в гостиной"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr "Загрузить все {count}"
@@ -8414,7 +8426,6 @@ msgstr "Папка должна оставаться внутри корневы
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8443,6 +8454,10 @@ msgstr "Название для этих фильтров"
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
 msgstr "Название пака и его папки"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
+msgstr "Имя на телевизорах"
 
 #: src/settings/ServerSections.tsx
 msgid "Name this group"
@@ -9612,10 +9627,6 @@ msgstr "Только если другой сервер использует с�
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "В папке {name} есть только его файл .torrent: в списке {name} этого торрента нет, поэтому там он не работает. Он будет перенесён приостановленным, с датой записи этого файла и с пометкой «остаток»."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
-msgstr "Нужен, только если этот сервер использует самоподписанный сертификат, и тогда уже заполнен. В этом случае все адреса выше должны использовать один и тот же ключ сертификата."
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -13245,6 +13256,10 @@ msgstr "Изменение сохранено. Теперь используйт
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr "Этот адрес https:// должен быть доступен с компьютера для телевизоров."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr "По этому коду компьютер проверяет самоподписанный сертификат этого сервера. Все адреса выше должны использовать один и тот же ключ сертификата."
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr "Даже у всех подключённых пиров вместе есть не все недостающие части."
@@ -13432,6 +13447,10 @@ msgstr "Перенос завершён. Посмотрите, где тепер
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "Торренты перемещаются по одному в фоновом режиме. Пока файлы не окажутся на месте, у торрента статус «Перемещается»; если переместить не удалось, он остаётся на прежнем месте и сообщает почему."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
+msgstr "Имя, под которым телевизоры показывают этот сервер, например «Моя медиатека»."
 
 #: src/settings/routes.ts
 msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
@@ -15872,7 +15891,3 @@ msgstr "Ваш SSL-сертификат ещё не вступил в силу. 
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
 msgstr "Телевизоры подключаются к тому компьютеру через этот порт TCP."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
-msgstr "Телевизоры будут показывать это имя."

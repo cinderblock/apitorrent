@@ -3009,8 +3009,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
-msgstr "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
+msgstr "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -4146,6 +4146,10 @@ msgstr "Completed"
 #: src/components/DetailPane.tsx
 msgid "Completed files"
 msgstr "Completed files"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
+msgstr "Computer name"
 
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
@@ -6756,6 +6760,10 @@ msgstr "Id <0>(lowercase, digits, -)</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "Idle"
@@ -7830,6 +7838,10 @@ msgstr "Listening on UDP port {port}."
 msgid "Live"
 msgstr "Live"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr "Living room PC"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr "Load all {count}"
@@ -8414,7 +8426,6 @@ msgstr "Must stay inside {name}'s storage roots: <0>{storageRoots}</0>."
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8443,6 +8454,10 @@ msgstr "Name for these filters"
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
 msgstr "Name of the pack and its folder"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
+msgstr "Name on TVs"
 
 #: src/settings/ServerSections.tsx
 msgid "Name this group"
@@ -9612,10 +9627,6 @@ msgstr "Only if the other server uses a self-signed certificate. Find the code t
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
-msgstr "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -13245,6 +13256,10 @@ msgstr "The change is kept. Use this address from now on. You may need to sign i
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr "The computer for your TVs must be able to reach this https:// address."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr "The connected peers don't have every missing piece between them."
@@ -13432,6 +13447,10 @@ msgstr "The move is done. See where each torrent is."
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
+msgstr "The name your TVs show for this server, such as \"My media\"."
 
 #: src/settings/routes.ts
 msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
@@ -15872,7 +15891,3 @@ msgstr "Your SSL certificate isn't valid yet. The torrent will start once the ce
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
 msgstr "Your TVs connect to that computer on this TCP port."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
-msgstr "Your TVs will show this name."

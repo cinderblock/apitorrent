@@ -3009,8 +3009,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "任何人只要有这些链接，无需登录即可下载对应的文件或文件夹。可在种子的“文件”选项卡中创建链接。"
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
-msgstr "任何拥有此配置文件的人都能查看和播放此服务器共享的内容。要阻止访问，请在“账号”页面撤销其 API 令牌。"
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
+msgstr "任何拥有此配置文件的人都可以查看和播放此服务器共享的内容。要阻止访问，请在“共享媒体的访问权限”中撤销该计算机的访问权限。"
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -4146,6 +4146,10 @@ msgstr "完成于"
 #: src/components/DetailPane.tsx
 msgid "Completed files"
 msgstr "已完成的文件"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
+msgstr "计算机名称"
 
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
@@ -6756,6 +6760,10 @@ msgstr "ID <0>（小写字母、数字、-）</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "各种子分别下载的、位于同一驱动器上的相同副本会变为指向同一个文件的硬链接。每个种子保留自己的路径；只有重新读取并确认内容相同后才会替换文件。"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr "用于标识正在设置的计算机。它显示在“共享媒体的访问权限”中，可在那里撤销其访问权限；它不会显示在电视上。"
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "空闲"
@@ -7830,6 +7838,10 @@ msgstr "正在监听 UDP 端口 {port}。"
 msgid "Live"
 msgstr "实时"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr "客厅计算机"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr "加载全部 {count} 个"
@@ -8414,7 +8426,6 @@ msgstr "必须在 {name} 的存储根目录内：<0>{storageRoots}</0>。"
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8443,6 +8454,10 @@ msgstr "这组筛选的名称"
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
 msgstr "合集及其文件夹的名称"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
+msgstr "电视上显示的名称"
 
 #: src/settings/ServerSections.tsx
 msgid "Name this group"
@@ -9612,10 +9627,6 @@ msgstr "仅当另一台服务器使用自签名证书时需要。可在该服务
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "只有它的 .torrent 文件在 {name} 的文件夹中：{name} 的列表中没有它，因此它不在那里运行。迁入后保持暂停，日期为该文件的写入时间，并标记为遗留。"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
-msgstr "仅当此服务器使用自签名证书时才需要，届时会自动填写。此时，上面的每个地址都必须使用相同的证书密钥。"
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -13245,6 +13256,10 @@ msgstr "更改已保留。今后请使用此地址。可能需要在此登录。
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr "供电视使用的计算机必须能访问此 https:// 地址。"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr "计算机使用此代码验证此服务器的自签名证书。上面的所有地址都必须使用相同的证书密钥。"
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr "已连接的节点合起来也没有全部缺少的区块。"
@@ -13432,6 +13447,10 @@ msgstr "移动已完成。可查看每个种子的位置。"
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "移动在后台进行，每次一个种子。文件到位之前，种子显示为“移动中”；如果移动失败，种子会留在原处并说明原因。"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
+msgstr "电视上为此服务器显示的名称，例如“我的媒体”。"
 
 #: src/settings/routes.ts
 msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
@@ -15872,7 +15891,3 @@ msgstr "你的 SSL 证书尚未生效。证书生效后，种子会自动开始�
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
 msgstr "电视通过此 TCP 端口连接到那台计算机。"
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
-msgstr "电视将显示此名称。"

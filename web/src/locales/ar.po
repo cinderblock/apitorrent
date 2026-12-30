@@ -3009,8 +3009,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "يمكن لأي شخص لديه أحد هذه الروابط تنزيل ملفه أو مجلده دون تسجيل الدخول. تُنشأ الروابط من تبويب «الملفات» في التورنت."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
-msgstr "يمكن لأي شخص لديه ملف الإعدادات رؤية ما يشاركه هذا الخادم وتشغيله. لإيقاف ذلك، ألغِ رمز API المميز الخاص به في صفحة «الحساب»."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
+msgstr "يمكن لأي شخص لديه ملف الإعدادات رؤية ما يشاركه هذا الخادم وتشغيله. لمنع ذلك، أبطل وصول الحاسوب ضمن «الوصول إلى الوسائط المشتركة»."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -4146,6 +4146,10 @@ msgstr "تاريخ الاكتمال"
 #: src/components/DetailPane.tsx
 msgid "Completed files"
 msgstr "الملفات المكتملة"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
+msgstr "اسم الحاسوب"
 
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
@@ -6756,6 +6760,10 @@ msgstr "المعرّف <0>(أحرف لاتينية صغيرة، أرقام، -)<
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "النسخ المتطابقة على قرص واحد التي نزّلتها التورنتات كل على حدة تصبح روابط ثابتة لملف واحد. يحتفظ كل تورنت بمساره؛ ولا يُستبدل ملف إلا بعد قراءته من جديد والتأكد من تطابقه."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr "يحدد الحاسوب الذي تقوم بإعداده. يظهر ضمن «الوصول إلى الوسائط المشتركة»، حيث يمكنك إبطال وصوله، ولا يظهر أبدًا على أجهزة التلفاز."
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "خامل"
@@ -7830,6 +7838,10 @@ msgstr "يستمع على منفذ UDP رقم {port}."
 msgid "Live"
 msgstr "مباشر"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr "حاسوب غرفة المعيشة"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr "تحميل الكل ({count})"
@@ -8414,7 +8426,6 @@ msgstr "يجب أن يبقى داخل مجلدات التخزين الجذر ل�
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8443,6 +8454,10 @@ msgstr "اسم لعوامل التصفية هذه"
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
 msgstr "اسم الحزمة ومجلدها"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
+msgstr "الاسم على أجهزة التلفاز"
 
 #: src/settings/ServerSections.tsx
 msgid "Name this group"
@@ -9612,10 +9627,6 @@ msgstr "فقط إذا كان الخادم الآخر يستخدم شهادة م�
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "لا يوجد في مجلد {name} سوى ملف .torrent الخاص به: لا يعرضه {name} في قائمته، لذا لا يعمل هناك. يُنقل متوقفًا مؤقتًا، بتاريخ كتابة ذلك الملف، ومعلَّمًا بأنه ملف متبقٍّ."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
-msgstr "لا يلزم إلا إذا كان هذا الخادم يستخدم شهادة موقَّعة ذاتيًا، وعندها يُملأ تلقائيًا. ويجب حينئذٍ أن تستخدم كل العناوين أعلاه مفتاح الشهادة نفسه."
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -13245,6 +13256,10 @@ msgstr "ثُبّت التغيير. استخدم هذا العنوان من ال�
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr "يجب أن يتمكن الحاسوب المخصص لأجهزة التلفاز من الوصول إلى عنوان https:// هذا."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr "يستخدم الحاسوب هذا الرمز للتحقق من شهادة هذا الخادم الموقعة ذاتيًا. يجب أن تستخدم جميع العناوين أعلاه مفتاح الشهادة نفسه."
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr "لا يملك الأنداد المتصلون مجتمعين كل القطع الناقصة."
@@ -13432,6 +13447,10 @@ msgstr "انتهى النقل. اطّلع على مكان كل تورنت."
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "تجري عمليات النقل في الخلفية، تورنتًا تلو الآخر. ويظهر كل منها بحالة «قيد النقل» حتى تصل ملفاته؛ وما يفشل نقله يبقى في مكانه ويوضح السبب."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
+msgstr "الاسم الذي تعرضه أجهزة التلفاز لهذا الخادم، مثل «وسائطي»."
 
 #: src/settings/routes.ts
 msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
@@ -15872,7 +15891,3 @@ msgstr "لم يبدأ سريان شهادة SSL الخاصة بك بعد. سيب
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
 msgstr "تتصل أجهزة التلفاز بذلك الحاسوب على منفذ TCP هذا."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
-msgstr "ستعرض أجهزة التلفاز هذا الاسم."

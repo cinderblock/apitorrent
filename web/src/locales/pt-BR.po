@@ -3009,8 +3009,8 @@ msgid "Anyone with one of these links can download its file or folder, without s
 msgstr "Qualquer pessoa com um destes links pode baixar o arquivo ou a pasta dele, sem entrar. Você cria os links na aba Arquivos de um torrent."
 
 #: src/settings/TvBoxDialog.tsx
-msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke its API token on the Account page."
-msgstr "Quem tiver o arquivo de configuração pode ver e reproduzir o que este servidor compartilha. Para impedir isso, revogue o token de API dele na página “Conta”."
+msgid "Anyone with the config file can see and play what this server shares. To stop that, revoke the computer's access under Shared media access."
+msgstr "Quem tiver o arquivo de configuração pode ver e reproduzir o que este servidor compartilha. Para impedir isso, revogue o acesso do computador em “Acesso à mídia compartilhada”."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -4146,6 +4146,10 @@ msgstr "Concluído"
 #: src/components/DetailPane.tsx
 msgid "Completed files"
 msgstr "Arquivos concluídos"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Computer name"
+msgstr "Nome do computador"
 
 #: src/settings/MediaRemotes.tsx
 msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
@@ -6756,6 +6760,10 @@ msgstr "ID <0>(minúsculas, números, -)</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Cópias idênticas em uma mesma unidade, que torrents baixaram separadamente, viram hard links para um único arquivo. Cada torrent mantém seu próprio caminho. Um arquivo só é substituído depois de ser lido de novo e confirmado como idêntico."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Identifies the computer you're setting up. Shown under Shared media access, where you can revoke its access, and never on your TVs."
+msgstr "Identifica o computador que você está configurando. Aparece em “Acesso à mídia compartilhada”, onde você pode revogar o acesso dele, e nunca nas suas TVs."
+
 #: src/components/ActivityChart.tsx
 msgid "Idle"
 msgstr "Inativo"
@@ -7830,6 +7838,10 @@ msgstr "Escutando na porta UDP {port}."
 msgid "Live"
 msgstr "Conectado"
 
+#: src/settings/TvBoxDialog.tsx
+msgid "Living room PC"
+msgstr "PC da sala"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Load all {count}"
 msgstr "Carregar todos os {count}"
@@ -8414,7 +8426,6 @@ msgstr "Deve ficar dentro das raízes de armazenamento de {name}: <0>{storageRoo
 #: src/rules/RuleEditor.tsx
 #: src/settings/MediaCards.tsx
 #: src/settings/ServerSections.tsx
-#: src/settings/TvBoxDialog.tsx
 #: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
@@ -8443,6 +8454,10 @@ msgstr "Nome para estes filtros"
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
 msgstr "Nome do pacote e da pasta dele"
+
+#: src/settings/TvBoxDialog.tsx
+msgid "Name on TVs"
+msgstr "Nome nas TVs"
 
 #: src/settings/ServerSections.tsx
 msgid "Name this group"
@@ -9612,10 +9627,6 @@ msgstr "Só se o outro servidor usar um certificado autoassinado. O código fica
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "Só o arquivo .torrent dele está na pasta do {name}: o {name} não o lista, então ele não é executado lá. Ele vem pausado, com a data em que esse arquivo foi gravado, e marcado como sobra."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Only needed if this server uses a self-signed certificate, and filled in if so. Every address above must then use the same certificate key."
-msgstr "Só é necessário se este servidor usa um certificado autoassinado, e nesse caso já vem preenchido. Todos os endereços acima devem então usar a mesma chave de certificado."
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -13245,6 +13256,10 @@ msgstr "A mudança foi mantida. Use este endereço de agora em diante. Talvez vo
 msgid "The computer for your TVs must be able to reach this https:// address."
 msgstr "O computador para as suas TVs precisa conseguir acessar este endereço https://."
 
+#: src/settings/TvBoxDialog.tsx
+msgid "The computer uses this code to verify this server's self-signed certificate. Every address above must use the same certificate key."
+msgstr "O computador usa este código para verificar o certificado autoassinado deste servidor. Todos os endereços acima precisam usar a mesma chave de certificado."
+
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
 msgstr "Os peers conectados, juntos, não têm todos os pedaços que faltam."
@@ -13432,6 +13447,10 @@ msgstr "A mudança terminou. Veja onde está cada torrent."
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "Os torrents são movidos um de cada vez, em segundo plano. Cada um aparece como Movendo até que seus arquivos estejam no novo local. Se algum falhar, ele fica onde estava e mostra o motivo."
+
+#: src/settings/TvBoxDialog.tsx
+msgid "The name your TVs show for this server, such as \"My media\"."
+msgstr "O nome que suas TVs mostram para este servidor, como “Minha mídia”."
 
 #: src/settings/routes.ts
 msgid "The network interfaces chosen for torrents are down. Traffic waits until one is up, even if the proxy can still be reached."
@@ -15872,7 +15891,3 @@ msgstr "Seu certificado SSL ainda não é válido. O torrent vai iniciar assim q
 #: src/settings/TvBoxDialog.tsx
 msgid "Your TVs connect to that computer on this TCP port."
 msgstr "As suas TVs se conectam a esse computador nesta porta TCP."
-
-#: src/settings/TvBoxDialog.tsx
-msgid "Your TVs will show this name."
-msgstr "As suas TVs mostrarão este nome."
