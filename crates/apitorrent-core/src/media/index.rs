@@ -1059,7 +1059,8 @@ mod tests {
             titles(&at(&i, &["Shows"])),
             ["Alps", "Cliff", "River (1963)", "River (2005)", "The Alps"]
         );
-        assert_eq!(titles(&at(&i, &["Shows", "Alps"])), ["Specials"]);
+        // One season is no choice.
+        assert_eq!(titles(&at(&i, &["Shows", "Alps"])), ["S00E01"]);
         assert_eq!(
             titles(&at(&i, &["Shows", "The Alps"])),
             ["Season 1", "Season 2"]
@@ -1116,7 +1117,7 @@ mod tests {
             copies(&at(&i, &["Movies", "Lake (2020)"])),
             ["4K · WEB · 5 GB", "1080p · WEB · 100 B"]
         );
-        let season = at(&i, &["Shows", "The Alps", "Season 1"]);
+        let season = at(&i, &["Shows", "The Alps"]);
         assert_eq!(titles(&season), ["S01E02"]);
         assert_eq!(at(&i, &["Space"]).total, 5, "the share has all");
         let c = r#"dc:title contains "1080p" and upnp:class derivedfrom "object.item""#;
@@ -1354,7 +1355,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            titles(&at(&i, &["Shows", "Alps", "Season 1"])),
+            titles(&at(&i, &["Shows", "Alps"])),
             [
                 "S01E01 Up",
                 "S01E02 Lake",
@@ -1363,10 +1364,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            copies(&at(&i, &["Shows", "Alps", "Season 1", "S01E02 Lake"])),
+            copies(&at(&i, &["Shows", "Alps", "S01E02 Lake"])),
             ["x264-B · 2 GB", "DVD · 1 GB"]
         );
-        let talk = at(&i, &["Shows", "Talk", "Season 1"]);
+        let talk = at(&i, &["Shows", "Talk"]);
         assert_eq!(titles(&talk), ["S01E01 Live", "S01E02 Live"]);
     }
 
@@ -1412,11 +1413,11 @@ mod tests {
             ["Lake (2001)", "Lake 2 (2016)"]
         );
         assert_eq!(titles(&at(&i, &["Shows"])), ["ALPS", "Green", "The War"]);
-        let of = |show, season| titles(&at(&i, &["Shows", show, season])).join("|");
-        assert_eq!(of("ALPS", "Season 1"), "S01E01");
-        assert_eq!(of("ALPS", "Season 7"), "S07E01 Up|The End");
-        assert_eq!(of("The War", "Season 1"), "S01E01|S01E02");
-        assert_eq!(of("Green", "Season 1"), "S01E01 Trees|S01E02 Water");
+        let of = |path: &[&str]| titles(&at(&i, &[&["Shows"], path].concat())).join("|");
+        assert_eq!(of(&["ALPS", "Season 1"]), "S01E01");
+        assert_eq!(of(&["ALPS", "Season 7"]), "S07E01 Up|The End");
+        assert_eq!(of(&["The War"]), "S01E01|S01E02");
+        assert_eq!(of(&["Green"]), "S01E01 Trees|S01E02 Water");
     }
 
     #[test]
@@ -1457,6 +1458,8 @@ mod tests {
         let top = i.children(View::All, ROOT, 0, 9).unwrap();
         assert_eq!(recent.entries[0].parent, Some(top.entries[3].id.clone()));
         assert_eq!(all(&i, &recent.entries[2].id).total, 2);
+        let shows = at(&i, &["Shows"]);
+        assert_eq!(recent.entries[2].id, shows.entries[0].id, "its only season");
         let years = at(&i, &["Movies by Year"]);
         assert_eq!(titles(&years), ["2021", "2020", "No Year"]);
         assert_eq!(years.entries[1].entries, Some(2));
@@ -1512,6 +1515,12 @@ mod tests {
             vec![share(1, None)],
             vec![
                 torrent(0, "a", "The Alps S01 1080p", &show),
+                torrent(
+                    0,
+                    "f",
+                    "The Alps S02E01 1080p",
+                    &["The.Alps.S02E01.1080p.mkv"],
+                ),
                 torrent(0, "b", "Two films", &both),
                 large(
                     5,
@@ -1542,7 +1551,7 @@ mod tests {
         );
         // A day is no episode's number.
         assert_eq!(
-            of(&["Shows", "News", "Season 2026"], "2026-01-31"),
+            of(&["Shows", "News"], "2026-01-31"),
             is("show 0 news", Part::Season(2026))
         );
         assert_eq!(of(&["Movies"], "Lake (2020)"), lake);
@@ -1560,7 +1569,7 @@ mod tests {
         let wanted = i.wanted();
         assert_eq!(wanted.len(), 4);
         let show = wanted.iter().find(|w| w.work.key == alps).unwrap();
-        assert_eq!(show.seasons, [(1, [1, 2].into())].into());
+        assert_eq!(show.seasons, [(1, [1, 2].into()), (2, [1].into())].into());
     }
 
     #[test]

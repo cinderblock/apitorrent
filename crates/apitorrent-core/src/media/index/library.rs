@@ -130,8 +130,8 @@ impl Builder {
         }
         if !episodes.is_empty() {
             let at = self.shelf(space, None, format!("{id}.s"), format!("Shows{of}"));
-            for season in self.shows(at, &id, episodes) {
-                new.extend(self.newest_of(season));
+            for (season, title) in self.shows(at, &id, episodes) {
+                new.extend(self.newest_of(season, title));
             }
             library[2] = Some(at);
         }
@@ -323,14 +323,12 @@ impl Builder {
         inside.max().unwrap_or_default()
     }
 
-    /// What is new of a season: all of it if it came together, else its last episode.
-    fn newest_of(&self, season: usize) -> Option<(i64, usize, String)> {
+    /// What is new of a season: all of it, as `title`, if it came together, else its last episode.
+    fn newest_of(&self, season: usize, title: String) -> Option<(i64, usize, String)> {
         let all = self.inside(season).iter().map(|&at| (self.added(at), at));
         // The last of those that came at once.
         let (last, episode) = all.clone().max()?;
         if all.filter(|(added, _)| last - added <= TOGETHER).count() > 1 {
-            let show = self.index.nodes[season].parent.map(|at| self.title(at));
-            let title = format!("{} {}", show.unwrap_or_default(), self.title(season));
             return Some((last, season, title));
         }
         let full = self.index.nodes[episode].full.clone();
@@ -752,8 +750,9 @@ impl Builder {
         all
     }
 
-    /// Fill the folder of all shows, and return their seasons.
-    fn shows(&mut self, top: usize, id: &str, episodes: Vec<Episode>) -> Vec<usize> {
+    /// Fill the folder of all shows, and return where the episodes of each season are, with what
+    /// it is called.
+    fn shows(&mut self, top: usize, id: &str, episodes: Vec<Episode>) -> Vec<(usize, String)> {
         let mut years: HashMap<String, BTreeSet<u16>> = HashMap::new();
         for e in &episodes {
             years.entry(plain(&e.show)).or_default().extend(e.year);
@@ -811,6 +810,8 @@ impl Builder {
                 };
                 seasons.entry(place).or_default().push(e);
             }
+            // The only season needs no folder: its episodes are right in the show's.
+            let only = seasons.len() == 1;
             let mut children = Vec::new();
             for ((kind, n), episodes) in seasons {
                 let name = match kind {
@@ -818,18 +819,26 @@ impl Builder {
                     1 => "Specials".to_owned(),
                     _ => "Other".to_owned(),
                 };
-                let season = format!("{show_id}.{kind}.{n}");
-                let at = self.shelf(space, Some(show), season, name);
-                self.index.nodes[at].about = of(match kind {
-                    2 => Part::Whole,
-                    _ => Part::Season(n),
-                });
+                let full = format!("{title} {name}");
+                let at = if only {
+                    show
+                } else {
+                    let season = format!("{show_id}.{kind}.{n}");
+                    let at = self.shelf(space, Some(show), season, name);
+                    self.index.nodes[at].about = of(match kind {
+                        2 => Part::Whole,
+                        _ => Part::Season(n),
+                    });
+                    children.push(at);
+                    at
+                };
                 let items = self.same_episodes((kind < 2).then_some(n), episodes);
                 self.items(at, id, Some(&title), items);
-                children.push(at);
+                every.push((at, full));
             }
-            every.extend(&children);
-            self.put(show, children);
+            if !only {
+                self.put(show, children);
+            }
         }
         all.sort();
         self.put(top, all.into_iter().map(|(_, at)| at).collect());

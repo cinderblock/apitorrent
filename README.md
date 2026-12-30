@@ -1408,7 +1408,8 @@ At the top are four folders, organized from file and torrent names only:
 
 - **Movies** lists films by title and year. A video not named like an episode goes here.
 - **Movies by Year** has a folder for each year, newest first, and **No Year** for films without one.
-- **Shows** groups episodes by show and season.
+- **Shows** groups episodes by show and season. A show with only one season opens straight to its
+  episodes.
 - **Recently Added** has the 50 newest films and episodes. When several episodes of a season arrive
   within a day, it shows the season once.
 

@@ -53,6 +53,8 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
   so it needs no update for them; it does for the search from the top.
 - Sorted by names only: a film before its sequels, whatever their years are, and a season's extras
   after its episodes (2026-12-28). Covers are the one thing that is looked up on the internet, if turned on.
+- A show with only one season opens straight to its episodes, and there is no folder for miniseries: names
+  don't say what is one, and it would be a second place to look (the user said yes, 2026-12-29).
 - Whatever is no episode is in `Movies`. Shows with one name and different years are kept apart.
 - Each film and episode is there once. Several copies are a folder, the most lines first and then the
   largest, called by what tells them apart: "The Final Cut · 4K · Blu-ray · 51 GB" (the user said yes,
@@ -132,6 +134,7 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] One entry for each film and episode, with its copies inside: on `master` (`3b604c0f`) and on the
   user's server since 2026-12-29 2:45 PM PST. Over DLNA, `Movies` went from 732 entries to 650, 75 of
   them with several copies. After a restart the shared folder's films are missing for up to a minute
+- [ ] Shows with one season open to their episodes: checked on the user's server
 - [ ] Seen by the user on a TV or a phone
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
@@ -141,9 +144,6 @@ Not tested: multicast on Windows and macOS with a real player.
 
 ## Open questions
 
-- A folder of its own for miniseries (asked by the user, 2026-12-29)? Recommended: no, names don't say
-  what is one, and it would be a second place to look. Instead, a show with one season could open
-  straight to its episodes.
 - Sorting for players that ask for it? Lists always go out from A to Z now, and players may sort them
   again. Recommended: wait and see whether Recently Added and Movies by Year are enough.
 - Correcting a wrong cover by hand? There is no way yet, except a `poster.jpg` next to the file.

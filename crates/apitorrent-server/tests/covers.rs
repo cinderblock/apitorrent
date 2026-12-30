@@ -146,6 +146,7 @@ fn library() -> Vec<(&'static str, Vec<u8>)> {
         ("Sea.One.2001.1080p.WEB-DL.mkv", data(9000, 1)),
         ("A/The.Alps.S01E02.Up.1080p.WEB-DL.mkv", data(9000, 2)),
         ("A/The.Alps.S01E03.Down.1080p.WEB-DL.mkv", data(9000, 3)),
+        ("B/The.Alps.S02E01.1080p.WEB-DL.mkv", data(9000, 6)),
         ("Holiday.mkv", data(9000, 4)),
         ("Home/Clip.mkv", data(9000, 5)),
         ("Home/cover.jpg", picture("home")),

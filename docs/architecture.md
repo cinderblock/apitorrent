@@ -2136,7 +2136,8 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     names its show. A file of the same title, version, size, and ending is listed once. Several
     copies of a film or an episode are a folder (`index::copies`): films with the same title and
     year, or that TMDB has under one number, and episodes with the same number and similar titles,
-    as releases number some shows differently. Where two count one apart, the titles decide. `Movies by Year` and `Recently Added` are views: folders that
+    as releases number some shows differently. Where two count one apart, the titles decide. A show's
+    only season has no folder of its own: its episodes are in the show's. `Movies by Year` and `Recently Added` are views: folders that
     point at entries of `Movies` and `Shows`, so these keep their id, their cover, and their copy at
     home.
   - *Folders* (`media::folders`, `Settings.media.folders`) add what is on the disk and in no torrent.
