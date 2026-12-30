@@ -146,13 +146,11 @@ pub async fn connect(
     known: Option<&str>,
     login: &Login,
 ) -> Result<Ssh, ConnectError> {
-    let config = client::Config {
-        window_size: WINDOW,
-        keepalive_interval: Some(KEEPALIVE),
-        keepalive_max: KEEPALIVES,
-        nodelay: true,
-        ..client::Config::default()
-    };
+    let mut config = client::Config::default();
+    config.window_size = WINDOW;
+    config.keepalive_interval = Some(KEEPALIVE);
+    config.keepalive_max = KEEPALIVES;
+    config.nodelay = true;
     let checker = Checker {
         known: known.map(str::to_owned),
     };

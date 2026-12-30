@@ -61,11 +61,10 @@ impl Drop for Server {
 pub async fn serve(root: &Path, manner: Manner) -> Server {
     let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
     let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
-    let config = Arc::new(server::Config {
-        auth_rejection_time: Duration::from_millis(1),
-        keys: vec![key],
-        ..server::Config::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time = Duration::from_millis(1);
+    config.keys = vec![key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let tried = Arc::new(AtomicUsize::new(0));
