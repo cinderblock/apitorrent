@@ -5,17 +5,21 @@
 //! checks those stamps; a turn older than the limit gets `terminate_execution` and a
 //! recorded reason. Waiting (on timers, `fetch`, messages) is not a turn, so only code that
 //! hogs the thread counts.
+//!
+//! The watchdog sleeps until the earliest moment a turn can be over the limit: a whole limit
+//! from now when none is under way, and for good while no plugin runs.
 
 use apitorrent_text::text;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use deno_core::v8;
 
 use crate::runtime::{RunShared, mono_ms};
 
-const TICK: Duration = Duration::from_millis(20);
+/// How soon a turn that was stopped is stopped again, if it is still running.
+const AGAIN_MS: u64 = 20;
 
 struct Watched {
     run: Weak<RunShared>,
@@ -25,6 +29,8 @@ struct Watched {
 #[derive(Default)]
 struct Shared {
     watched: Mutex<Vec<Watched>>,
+    /// Something new is watched, or it is time to stop.
+    changed: Condvar,
     stop: AtomicBool,
 }
 
@@ -46,28 +52,48 @@ impl Watchdog {
         std::thread::Builder::new()
             .name("plugin-watchdog".to_owned())
             .spawn(move || {
-                while !thread_shared.stop.load(Ordering::Acquire) {
-                    std::thread::sleep(TICK);
+                let Shared {
+                    watched,
+                    changed,
+                    stop,
+                } = &*thread_shared;
+                let mut watched = watched.lock().expect("watchdog lock poisoned");
+                while !stop.load(Ordering::Acquire) {
                     let now = mono_ms();
-                    let mut watched = thread_shared
-                        .watched
-                        .lock()
-                        .expect("watchdog lock poisoned");
+                    let mut wait = limit_ms;
                     watched.retain(|w| {
                         let Some(run) = w.run.upgrade() else {
                             return false;
                         };
                         let since = run.busy_since.load(Ordering::Acquire);
-                        if since != 0 && now.saturating_sub(since) > limit_ms {
+                        if since == 0 {
+                            return true;
+                        }
+                        let ran = now.saturating_sub(since);
+                        if ran > limit_ms {
                             run.set_kill_reason(text!(
                                 "the watchdog stopped it: its code ran for more than {ms} ms \
                                  without yielding",
                                 ms = limit_ms
                             ));
                             w.isolate.terminate_execution();
+                            wait = wait.min(AGAIN_MS);
+                        } else {
+                            wait = wait.min(limit_ms - ran);
                         }
                         true
                     });
+                    let woken = if watched.is_empty() {
+                        changed.wait(watched)
+                    } else {
+                        // One more, as only a turn over the limit is stopped.
+                        let wait = Duration::from_millis(wait + 1);
+                        changed
+                            .wait_timeout(watched, wait)
+                            .map(|(watched, _)| watched)
+                            .map_err(|e| PoisonError::new(e.into_inner().0))
+                    };
+                    watched = woken.expect("watchdog lock poisoned");
                 }
             })?;
         Ok(Self { shared })
@@ -82,11 +108,16 @@ impl Watchdog {
                 run: Arc::downgrade(run),
                 isolate,
             });
+        self.shared.changed.notify_one();
     }
 }
 
 impl Drop for Watchdog {
     fn drop(&mut self) {
+        // Under the lock, or a thread that is about to sleep would miss it.
+        let watched = self.shared.watched.lock();
         self.shared.stop.store(true, Ordering::Release);
+        drop(watched);
+        self.shared.changed.notify_one();
     }
 }

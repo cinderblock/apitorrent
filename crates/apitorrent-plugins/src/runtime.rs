@@ -337,7 +337,13 @@ where
         {
             return Poll::Ready(Ok(Some(out)));
         }
-        match js.poll_event_loop(cx, PollEventLoopOptions::default()) {
+        let looped = js.poll_event_loop(cx, PollEventLoopOptions::default());
+        // Code that was terminated after an `await` isn't an error of the event loop: without
+        // this, the plugin would seem to run on, and never answer.
+        if let Some(reason) = shared.kill_reason() {
+            return Poll::Ready(Err(reason));
+        }
+        match looped {
             Poll::Ready(Err(e)) => Poll::Ready(Err(Text::raw(e))),
             Poll::Ready(Ok(())) => match until.as_mut().map(|f| f.as_mut().poll(cx)) {
                 Some(Poll::Ready(out)) => Poll::Ready(Ok(Some(out))),

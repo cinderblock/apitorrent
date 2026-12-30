@@ -389,6 +389,16 @@ async fn the_watchdog_stops_a_runaway_plugin() {
         "{logs:#?}"
     );
 
+    // So is a turn that starts after the plugin has been quiet for longer than the limit.
+    let late = "await new Promise((r) => setTimeout(r, 1200)); for (;;) {}";
+    run(&h, probing("late", probe_caps(), late)).await;
+    let started = std::time::Instant::now();
+    let r = call(&h, "late", "GET", "/probe", b"").await;
+    assert!(r.is_err(), "a runaway handler can't answer");
+    assert!(started.elapsed() > Duration::from_millis(1200));
+    assert!(started.elapsed() < Duration::from_secs(10));
+    wait_status(&h, "late", PluginStatus::Failed).await;
+
     // Top-level code is watched too.
     h.install(bundle(
         manifest("toplevel", "1", probe_caps()),
