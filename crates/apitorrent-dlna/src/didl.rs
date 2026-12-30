@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::media::{Kind, Type};
+use crate::media::{CONVERTED, Kind, MP4, Type};
 use crate::xml::escape;
 
 /// A folder or a piece of media, as players see it.
@@ -38,7 +38,18 @@ pub enum What {
         /// Milliseconds since 1970.
         date: Option<i64>,
         subtitles: Vec<Subtitle>,
+        mp4: Option<Converted>,
     },
+}
+
+/// A film as MP4, for players that can't play the file as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Converted {
+    pub url: String,
+    /// `None` while nobody knows it.
+    pub size: Option<u64>,
+    /// It is listed before the file as it is: some players look at no other.
+    pub first: bool,
 }
 
 /// A film's subtitles.
@@ -114,6 +125,7 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
             size,
             date,
             subtitles,
+            mp4,
         } => {
             write!(
                 out,
@@ -125,14 +137,19 @@ fn object(out: &mut String, o: &Object, filter: &Filter) -> std::fmt::Result {
             }
             cover(out, o, filter)?;
             if filter.has("res") {
-                let size = size.map_or(String::new(), |n| format!(r#" size="{n}""#));
-                write!(
-                    out,
-                    r#"<res protocolInfo="http-get:*:{}:{}"{size}>{}</res>"#,
-                    media.mime,
-                    media.kind.features(),
-                    escape(url)
-                )?;
+                let first = mp4.iter().filter(|m| m.first);
+                let last = mp4.iter().filter(|m| !m.first);
+                let of = |m: &Converted| (MP4.mime, CONVERTED, m.size, escape(&m.url));
+                let original = (media.mime, media.kind.features(), *size, escape(url));
+                for (mime, features, size, url) in
+                    first.map(of).chain([original]).chain(last.map(of))
+                {
+                    let size = size.map_or(String::new(), |n| format!(r#" size="{n}""#));
+                    write!(
+                        out,
+                        r#"<res protocolInfo="http-get:*:{mime}:{features}"{size}>{url}</res>"#
+                    )?;
+                }
                 for s in subtitles {
                     write!(
                         out,
@@ -210,6 +227,7 @@ mod tests {
                     ending: "srt".into(),
                     url: "http://10.0.0.2:8743/media/a.c/file.srt".into(),
                 }],
+                mp4: None,
             },
         }
     }
@@ -222,6 +240,36 @@ mod tests {
         assert!(xml.contains(r#"protocolInfo="http-get:*:video/x-matroska:DLNA.ORG_OP=01"#));
         assert!(xml.contains(r#"size="7">http://10.0.0.2:8743/media/a.b/file.mkv</res>"#));
         assert!(xml.contains(r#"<sec:CaptionInfoEx sec:type="srt">"#));
+    }
+
+    #[test]
+    fn a_film_as_mp4_too() {
+        let places = |first, size| {
+            let mut film = film();
+            if let What::Item { mp4, .. } = &mut film.what {
+                *mp4 = Some(Converted {
+                    url: "http://10.0.0.2:8743/mp4/a.b/file.mp4".into(),
+                    size,
+                    first,
+                });
+            }
+            let xml = write(&[film], &Filter::parse("*"));
+            let place = |what: &str| xml.find(what).unwrap_or_else(|| panic!("{what}: {xml}"));
+            assert!(xml.contains("http-get:*:video/mp4:DLNA.ORG_OP=01;DLNA.ORG_CI=1;"));
+            assert_eq!(
+                xml.contains(r#"size="8">http://10.0.0.2:8743/mp4/"#),
+                size.is_some()
+            );
+            (
+                place("/mp4/a.b/"),
+                place("/media/a.b/"),
+                place("/media/a.c/"),
+            )
+        };
+        let (mp4, mkv, subtitles) = places(false, None);
+        assert!(mkv < mp4 && mp4 < subtitles);
+        let (mp4, mkv, subtitles) = places(true, Some(8));
+        assert!(mp4 < mkv && mkv < subtitles);
     }
 
     #[test]

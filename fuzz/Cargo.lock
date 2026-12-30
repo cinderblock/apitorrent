@@ -107,6 +107,7 @@ dependencies = [
  "apitorrent-deluge",
  "apitorrent-dht",
  "apitorrent-metainfo",
+ "apitorrent-remux",
  "apitorrent-tracker",
  "apitorrent-usenet",
  "apitorrent-wire",
@@ -209,6 +210,14 @@ dependencies = [
  "base64",
  "tokio",
  "tokio-socks",
+]
+
+[[package]]
+name = "apitorrent-remux"
+version = "0.6.6"
+dependencies = [
+ "bytes",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

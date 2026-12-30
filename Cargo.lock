@@ -485,10 +485,12 @@ dependencies = [
  "apitorrent-media",
  "apitorrent-memory",
  "apitorrent-netif",
+ "apitorrent-remux",
  "apitorrent-server",
  "apitorrent-text",
  "apitorrent-tv",
  "apitorrent-types",
+ "bytes",
  "clap",
  "hex",
  "serde",
@@ -845,6 +847,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-remux"
+version = "0.6.6"
+dependencies = [
+ "bytes",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "apitorrent-rtc"
 version = "0.6.6"
 dependencies = [
@@ -1033,6 +1043,7 @@ dependencies = [
  "apitorrent-http",
  "apitorrent-media",
  "apitorrent-netif",
+ "apitorrent-remux",
  "apitorrent-text",
  "apitorrent-types",
  "axum",

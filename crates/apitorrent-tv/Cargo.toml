@@ -13,6 +13,7 @@ apitorrent-dlna.workspace = true
 apitorrent-http.workspace = true
 apitorrent-media.workspace = true
 apitorrent-netif.workspace = true
+apitorrent-remux.workspace = true
 apitorrent-text.workspace = true
 apitorrent-types.workspace = true
 axum.workspace = true

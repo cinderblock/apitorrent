@@ -53,6 +53,7 @@ apitorrent-dlna = { path = "crates/apitorrent-dlna" }
 apitorrent-http = { path = "crates/apitorrent-http" }
 apitorrent-tv = { path = "crates/apitorrent-tv" }
 apitorrent-media = { path = "crates/apitorrent-media" }
+apitorrent-remux = { path = "crates/apitorrent-remux" }
 apitorrent-fetch = { path = "crates/apitorrent-fetch" }
 apitorrent-transfer = { path = "crates/apitorrent-transfer" }
 apitorrent-usenet = { path = "crates/apitorrent-usenet" }

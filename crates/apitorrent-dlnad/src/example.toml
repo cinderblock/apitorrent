@@ -29,6 +29,12 @@ interfaces = ["auto"]
 # name = "apitorrent"
 # The TCP port that TVs get the media from.
 # port = 8743
+# Offer each MKV film as MP4 too, for players that can't play MKV. Nothing is re-encoded, but the MP4
+# leaves out subtitles inside the MKV, and TrueHD, PCM, and Vorbis sound.
+#   "also": list the MP4 after the MKV
+#   "first": list the MP4 before the MKV, for players that only try the first format
+#   "off": list only the MKV
+# mp4 = "also"
 
 [cache]
 # Keep a copy of what plays, so that a film keeps playing if the connection to the server drops.

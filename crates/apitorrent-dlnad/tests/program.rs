@@ -1,5 +1,8 @@
 //! The program, run as a person would, between a real server and a TV.
 
+#[path = "../../apitorrent-remux/tests/made_up/mod.rs"]
+mod made_up;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -44,7 +47,10 @@ struct Upstream {
     core: Core,
     url: String,
     token: String,
+    /// Not really a film.
     film: Vec<u8>,
+    /// One that players can play.
+    proper: made_up::Film,
     stop: oneshot::Sender<()>,
     server: JoinHandle<Result<(), ServeError>>,
 }
@@ -55,6 +61,8 @@ impl Upstream {
         std::fs::create_dir_all(&films).unwrap();
         let film = data(FILM);
         std::fs::write(films.join("Some.Film.2011.1080p.mkv"), &film).unwrap();
+        let (proper, _) = made_up::film(20, 20_000, made_up::Index::Blocks);
+        std::fs::write(films.join("The.Proper.Film.2012.mkv"), &proper.0).unwrap();
         let core = Core::start(CoreConfig {
             data_dir: dir.join("data"),
             download_dir: dir.join("downloads"),
@@ -123,6 +131,7 @@ impl Upstream {
             url,
             token,
             film,
+            proper,
             stop,
             server,
         }
@@ -267,12 +276,34 @@ impl Running {
             .replace("&quot;", "\"")
     }
 
-    /// The path of the film, found from the top as a TV does.
-    async fn film(&self) -> Option<String> {
+    /// The paths of a film's formats and its size in each, found from the top as a TV does.
+    async fn formats(&self, title: &str) -> Option<Vec<(String, Option<u64>)>> {
         let top = self.browse("0").await;
         let movies = self.browse(id_of(&top, "Movies")?).await;
-        let (_, url) = movies.split_once(&format!(">http://{}", self.at))?;
-        Some(url.split('<').next()?.to_owned())
+        let (_, film) = movies.split_once(&format!("<dc:title>{title}"))?;
+        let (film, _) = film.split_once("</item>")?;
+        let of = |res: &str| {
+            let (about, url) = res.split_once(&format!(">http://{}", self.at))?;
+            let size = about.split_once("size=\"").and_then(|(_, s)| {
+                let (size, _) = s.split_once('"')?;
+                size.parse().ok()
+            });
+            Some((url.split('<').next()?.to_owned(), size))
+        };
+        Some(film.split("<res ").skip(1).filter_map(of).collect())
+    }
+
+    /// Wait until a film is there.
+    async fn shows(&self, title: &str) -> Vec<(String, Option<u64>)> {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            if let Some(formats) = self.formats(title).await {
+                return formats;
+            }
+            let top = self.browse("0").await;
+            assert!(Instant::now() < until, "{top}{}", self.log());
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
     }
 }
 
@@ -342,19 +373,7 @@ async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
         about.contains("<friendlyName>Den</friendlyName>"),
         "{about}"
     );
-    let until = Instant::now() + PATIENCE;
-    let film = loop {
-        if let Some(film) = tv.film().await {
-            break film;
-        }
-        assert!(
-            Instant::now() < until,
-            "{}{}",
-            tv.browse("0").await,
-            tv.log()
-        );
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    };
+    let (film, _) = tv.shows("Some Film").await.swap_remove(0);
 
     // It counts as playing after a few seconds, and is copied whole then.
     let (head, mut c) = tv.ask(&format!("GET {film} HTTP/1.1"), "").await;
@@ -397,6 +416,80 @@ async fn a_tv_plays_from_a_server_and_from_the_copy_when_that_is_gone() {
     let (head, _) = tv.get(&film).await;
     assert!(head.starts_with("HTTP/1.1 503"), "{head}");
     tv.stop().await;
+}
+
+/// With copies and without them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_as_mp4() {
+    let there = tempfile::tempdir().unwrap();
+    let up = Upstream::start(there.path()).await;
+    let expected = {
+        let mut film = up.proper.clone();
+        let plan = made_up::now(apitorrent_remux::Plan::new(&mut film)).unwrap();
+        let length = plan.length();
+        let mut reader = apitorrent_remux::Reader::new(Arc::new(plan), film);
+        let mut all = Vec::new();
+        while (all.len() as u64) < length {
+            all.extend(made_up::now(reader.read(all.len() as u64, 1 << 20)).unwrap());
+        }
+        all
+    };
+    let size = Some(expected.len() as u64);
+    let copies = "[cache]\nmax-size = '1 GiB'\nmin-free-space = '1 MB'\n";
+    for copies in ["", copies] {
+        let home = Home::new().await;
+        let config = home.config(&up, &up.token, copies);
+        let tv = Running::start(&config, home.port).await;
+        let formats = tv.shows("The Proper Film").await;
+        let [(mkv, _), (mp4, None)] = formats.as_slice() else {
+            panic!("{formats:?}");
+        };
+        assert!(mkv.ends_with(".mkv") && mp4.ends_with(".mp4"));
+
+        // Its end first, as some players do.
+        let from = expected.len() - 1000;
+        let part = format!("GET {mp4} HTTP/1.1\r\nUser-Agent: Box/1\r\nRange: bytes={from}-");
+        let (head, mut c) = tv.ask(&part, "").await;
+        let mut end = Vec::new();
+        c.read_to_end(&mut end).await.unwrap();
+        assert!(head.starts_with("HTTP/1.1 206"), "{head}{}", tv.log());
+        assert!(end == expected[from..]);
+        let (head, all) = tv.get(mp4).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}{}", tv.log());
+        assert!(
+            head.contains("video/mp4") && head.contains("DLNA.ORG_CI=1"),
+            "{head}"
+        );
+        assert!(all == expected);
+        let (head, _) = tv.ask(&format!("HEAD {mp4} HTTP/1.1"), "").await;
+        let length = format!("content-length: {}\r\n", expected.len());
+        assert!(head.contains(&length), "{head}");
+        assert!(tv.log().contains("Box/1"), "{}", tv.log());
+        // Now that its size is known, TVs are told.
+        assert_eq!(tv.shows("The Proper Film").await[1].1, size);
+
+        // One that can't be an MP4 is offered as one until somebody asks for it.
+        let (mp4, _) = tv.shows("Some Film").await.swap_remove(1);
+        let (head, _) = tv.get(&mp4).await;
+        assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        assert_eq!(tv.shows("Some Film").await.len(), 1);
+        tv.stop().await;
+
+        let settings = std::fs::read_to_string(&config).unwrap();
+        for (mp4, endings) in [("first", &["mp4", "mkv"][..]), ("off", &["mkv"])] {
+            let settings = settings.replace("[tv]", &format!("[tv]\nmp4 = '{mp4}'"));
+            std::fs::write(&config, settings).unwrap();
+            let tv = Running::start(&config, home.port).await;
+            let formats = tv.shows("The Proper Film").await;
+            let found: Vec<&str> = formats
+                .iter()
+                .filter_map(|(path, _)| path.rsplit('.').next())
+                .collect();
+            assert_eq!(found, endings);
+            tv.stop().await;
+        }
+    }
+    up.end().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

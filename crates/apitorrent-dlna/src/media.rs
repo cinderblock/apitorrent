@@ -17,6 +17,16 @@ pub struct Type {
     pub mime: &'static str,
 }
 
+/// A film in the container that most players know.
+pub const MP4: Type = Type {
+    kind: Kind::Video,
+    mime: "video/mp4",
+};
+
+/// [`Kind::features`] of a film that was put into another container: `CI=1`.
+pub const CONVERTED: &str =
+    "DLNA.ORG_OP=01;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+
 /// The endings of each type.
 const TYPES: &[(Kind, &str, &[&str])] = &[
     (Kind::Video, "video/mp4", &["mp4", "m4v"]),

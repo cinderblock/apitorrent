@@ -11,7 +11,7 @@ use apitorrent_media::in_use::InUse;
 use apitorrent_media::servers::{Server, Stored, presented_key, why_not};
 use apitorrent_media::{Everything, MediaError, Nothing};
 use apitorrent_text::Text;
-use apitorrent_tv::{Leaving, Library, Opened, serve_tvs};
+use apitorrent_tv::{Leaving, Library, Mp4, Opened, serve_tvs};
 use apitorrent_types::media::{TvSettings, TvState, TvStatus};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
@@ -42,6 +42,7 @@ pub async fn run(config: Config, stop: impl Future<Output = ()> + Send) -> Resul
     let shown = Shown(Arc::new(Inner {
         device: state.device,
         tvs: config.tvs,
+        mp4: config.mp4,
         server,
         copies: copies.clone(),
         covers: dir.join("covers"),
@@ -208,6 +209,7 @@ struct Shown(Arc<Inner>);
 struct Inner {
     device: String,
     tvs: TvSettings,
+    mp4: Mp4,
     server: Arc<Server>,
     copies: Option<Arc<Cache>>,
     /// Where covers are kept.
@@ -274,6 +276,10 @@ impl Library for Shown {
             tvs.interface = self.home().clone().unwrap_or_default();
         }
         tvs
+    }
+
+    fn mp4(&self) -> Mp4 {
+        self.0.mp4
     }
 
     /// They are read once. The home network's interface is asked for whenever the networks are

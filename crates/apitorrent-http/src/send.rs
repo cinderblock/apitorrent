@@ -9,7 +9,9 @@ use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
+use apitorrent_media::MediaError;
 use apitorrent_media::cache::{Cached, CopyError};
+use apitorrent_media::servers::Distant;
 
 use crate::{Slot, Slots, error};
 
@@ -82,6 +84,26 @@ impl Contents for Cached {
                 .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
         }
         r
+    }
+}
+
+impl Contents for Distant {
+    type Error = MediaError;
+
+    fn length(&self) -> u64 {
+        Self::length(self)
+    }
+
+    async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, MediaError> {
+        Self::read(self, from, len).await
+    }
+
+    fn refusal(e: &MediaError) -> Response {
+        match e {
+            MediaError::NotFound | MediaError::BadSearch => StatusCode::NOT_FOUND,
+            MediaError::Unreachable(_) => StatusCode::SERVICE_UNAVAILABLE,
+        }
+        .into_response()
     }
 }
 

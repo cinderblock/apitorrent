@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use apitorrent_media::cache::{LEFT_FREE, Limits};
 use apitorrent_types::media::TvSettings;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use serde::Deserialize;
 
 use crate::home::AUTO;
@@ -81,6 +81,11 @@ pub struct Args {
     #[arg(long, env = "APITORRENT_DLNA_PORT")]
     port: Option<u16>,
 
+    /// Offer MKV films as MP4 too, for players that can't play MKV, with the same video and sound
+    /// [default: also].
+    #[arg(long, env = "APITORRENT_DLNA_MP4", value_name = "MODE")]
+    mp4: Option<Mp4>,
+
     /// Keep copies of what plays, up to this much in total, such as `100 GB` (at least 1 GiB).
     #[arg(long, env = "APITORRENT_DLNA_MAX_SIZE", value_name = "SIZE")]
     max_size: Option<Size>,
@@ -99,6 +104,27 @@ pub struct Args {
     /// apitorrent-dlnad-data next to the config file, or next to the program without one].
     #[arg(long, env = "APITORRENT_DLNA_DATA_DIR", value_name = "FOLDER")]
     data_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+enum Mp4 {
+    /// List the MP4 after the MKV
+    Also,
+    /// List the MP4 before the MKV, for players that only try the first format
+    First,
+    /// List only the MKV
+    Off,
+}
+
+impl From<Mp4> for apitorrent_tv::Mp4 {
+    fn from(m: Mp4) -> Self {
+        match m {
+            Mp4::Also => Self::Also,
+            Mp4::First => Self::First,
+            Mp4::Off => Self::Off,
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -134,6 +160,7 @@ struct TvPart {
     interfaces: Option<Vec<String>>,
     name: Option<String>,
     port: Option<u16>,
+    mp4: Option<Mp4>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -150,6 +177,7 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub upstream: Upstream,
     pub tvs: TvSettings,
+    pub mp4: apitorrent_tv::Mp4,
     /// `None`: no copies are kept.
     pub copies: Option<Copies>,
 }
@@ -305,6 +333,7 @@ impl Config {
                 other_urls,
             },
             tvs,
+            mp4: args.mp4.or(f.tv.mp4).unwrap_or(Mp4::Also).into(),
             copies,
         })
     }
@@ -396,6 +425,7 @@ mod tests {
         assert_eq!(c.upstream.token, "secret");
         assert_eq!(c.tvs.interfaces(), ["eth0", "eth1"]);
         assert_eq!(c.tvs.port, 8743);
+        assert_eq!(c.mp4, apitorrent_tv::Mp4::Also);
         assert!(c.copies.is_none());
         assert!(c.data_dir.ends_with(DATA_DIR) && c.data_dir.is_absolute());
         assert!(!format!("{c:?}").contains("secret"));
@@ -439,6 +469,15 @@ mod tests {
     }
 
     #[test]
+    fn films_as_mp4() {
+        let text = format!("{LEAST_FILE}mp4 = \"first\"\n");
+        let mp4 = |args: &[&str]| with(Some(&text), args, None).unwrap().mp4;
+        assert_eq!(mp4(&[]), apitorrent_tv::Mp4::First);
+        assert_eq!(mp4(&["--mp4", "off"]), apitorrent_tv::Mp4::Off);
+        assert_eq!(mp4(&["--mp4", "also"]), apitorrent_tv::Mp4::Also);
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let wrong = |file: Option<&str>, args: &[&str]| with(file, args, None).unwrap_err();
         let nothing = wrong(None, &[]);
@@ -453,6 +492,7 @@ mod tests {
             ("\"eth0\", \"eth1\"", "", "this machine has"),
             ("eth1", "auto", "in a list with others"),
             ("[tv]\n", "[tv]\nport = 0\n", "needs a port"),
+            ("[tv]\n", "[tv]\nmp4 = \"yes\"\n", "`also`, `first`"),
             (
                 "token = \"secret\"",
                 "token = \"secret\"\ntoken-file = \"token.txt\"",
@@ -529,6 +569,7 @@ mod tests {
         assert!(f.data_dir.is_some() && f.upstream.token_file.is_some());
         assert!(f.upstream.other_urls.is_some() && f.upstream.pairing_code.is_some());
         assert!(f.tv.name.is_some() && f.tv.port == Some(8743));
+        assert!(matches!(f.tv.mp4, Some(Mp4::Also)));
         assert!(f.cache.max_size.is_some() && f.cache.min_free_space.is_some());
         assert!(f.cache.folder.is_some());
     }

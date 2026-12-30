@@ -1575,6 +1575,11 @@ min-free-space = "20 GB"
   connects the machine to its router. It never picks one with a public address.
 - **`other-urls`** in `[upstream]` are [extra addresses](#on-your-tv-dlna) of the same server, such as a
   relay closer to home. If the server also sends over UDP, that works through the relay too.
+- **`mp4`** in `[tv]` offers each MKV film as MP4 too, for TVs and set-top boxes that can't play MKV. The
+  player picks one. Nothing is re-encoded: the MP4 has the same video and sound, and is made while it plays.
+  The default, `"also"`, lists the MP4 after the MKV. If a player still doesn't play MKV films, set
+  `mp4 = "first"`, since some only try the first format. `"off"` lists only the MKV. The MP4 needs H.264,
+  HEVC, or AV1 video, and leaves out subtitles inside the MKV, and TrueHD, PCM, and Vorbis sound.
 - **`[cache]`** keeps copies of what plays, as above. `max-size` limits what all copies take,
   `min-free-space` is how much stays free on the disk, and you can set either or both. Without them, it
   keeps no copies, and deletes those it had.
@@ -1588,7 +1593,8 @@ APITORRENT_DLNA_TOKEN=… apitorrent-dlnad --upstream https://torrents.example.c
   --interface auto --max-size '100 GB'
 ```
 
-It reads its settings only when it starts. Its copies, and the ID that TVs know it by, are in the folder
+It reads its settings only when it starts, so restart it after a change. Its log shows which players
+connected and which formats they asked for. Its copies, and the ID that TVs know it by, are in the folder
 `apitorrent-dlnad-data` next to the config file, or next to the program without one. To use another
 folder, set `data-dir`. In the [firewall](#on-your-tv-dlna) of the machine at home, let in TCP port 8743
 (or the port you chose) and UDP port 1900 from your network.

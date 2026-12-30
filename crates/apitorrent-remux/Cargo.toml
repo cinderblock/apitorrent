@@ -1,0 +1,16 @@
+[package]
+name = "apitorrent-remux"
+description = "Matroska films as MP4, with the same video and sound, made as they are read"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytes.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,7 +1,9 @@
 //! What TVs ask over HTTP: what the server is, what it has, and the files themselves.
 
+use std::collections::HashSet;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
@@ -14,17 +16,18 @@ use axum::routing::{any, get, post};
 
 use apitorrent_dlna::criteria::CAPABILITIES;
 use apitorrent_dlna::description::{self, path};
-use apitorrent_dlna::didl::{self, Cover, Filter, Object, Subtitle, What};
-use apitorrent_dlna::media::{self, Type, media_type};
+use apitorrent_dlna::didl::{self, Converted, Cover, Filter, Object, Subtitle, What};
+use apitorrent_dlna::media::{self, CONVERTED, Kind, MP4, Type, media_type};
 use apitorrent_dlna::soap::{self, Action, Fault};
 use apitorrent_dlna::{CONNECTION_MANAGER, CONTENT_DIRECTORY, SERVER};
-use apitorrent_http::{Always, Conn, Contents, Grant, Outgoing, Slot, Slots};
+use apitorrent_http::{Always, Conn, Contents, FIRST_WAIT, Grant, Outgoing, Slot, Slots};
 use apitorrent_media::servers::{Passing, is_elsewhere};
 use apitorrent_media::{MOST_ENTRIES, MediaError, ROOT};
 use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage};
 
 use crate::events::{Subscribers, Topic};
-use crate::{Library, Place};
+use crate::mp4::{self, Plans};
+use crate::{Library, Mp4, Place};
 
 /// No request a TV makes is near this.
 const LONGEST_REQUEST: usize = 64 * 1024;
@@ -34,6 +37,8 @@ const WAIT_FOR_A_SLOT: Duration = Duration::from_secs(3);
 /// The sizes of covers, in their addresses.
 const LARGE: &str = "large";
 const SMALL: &str = "small";
+/// Of this many players and what they do it is remembered that it was logged.
+const MOST_PLAYERS: usize = 1000;
 
 #[derive(Clone)]
 pub(super) struct Tv<L> {
@@ -44,6 +49,41 @@ pub(super) struct Tv<L> {
     pub device: String,
     pub slots: Slots,
     pub subscribers: Subscribers,
+    pub plans: Plans,
+    pub players: Players,
+}
+
+/// What each player did already, by its address. The first time is logged, to see which of the
+/// formats it is offered it takes.
+#[derive(Clone, Default)]
+pub(super) struct Players(Arc<Mutex<HashSet<(IpAddr, &'static str)>>>);
+
+impl Players {
+    fn is_new(&self, player: IpAddr, what: &'static str) -> bool {
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.len() < MOST_PLAYERS && seen.insert((player, what))
+    }
+
+    fn looks(&self, player: IpAddr, headers: &HeaderMap) {
+        if self.is_new(player, "looks") {
+            tracing::info!(%player, name = name_of(headers), "a player browses the media");
+        }
+    }
+
+    fn takes(&self, player: IpAddr, headers: &HeaderMap, format: Type) {
+        let plays = matches!(format.kind, Kind::Video | Kind::Audio);
+        if plays && self.is_new(player, format.mime) {
+            tracing::info!(%player, name = name_of(headers), format = format.mime, "a player asked for this format");
+        }
+    }
+}
+
+/// What a player calls itself.
+fn name_of(headers: &HeaderMap) -> &str {
+    let name = headers.get(header::USER_AGENT);
+    let name = name.and_then(|n| n.to_str().ok()).unwrap_or_default();
+    // It is plain ASCII.
+    &name[..name.len().min(200)]
 }
 
 pub(super) fn router<L: Library>(tv: Tv<L>) -> Router {
@@ -66,6 +106,7 @@ pub(super) fn router<L: Library>(tv: Tv<L>) -> Router {
         .route(path::CONNECTION_MANAGER_EVENTS, any(connection_events::<L>))
         // The name is for players that go by the ending.
         .route("/media/{id}/{name}", get(file::<L>))
+        .route("/mp4/{id}/{name}", get(as_mp4::<L>))
         .route("/cover/{size}/{id}/{name}", get(cover::<L>))
         .layer(DefaultBodyLimit::max(LONGEST_REQUEST))
         .layer(middleware::from_fn_with_state(tv.clone(), guard::<L>))
@@ -158,10 +199,16 @@ fn answered(service: &str, action: &str, done: Result<Vec<(&str, String)>, Fault
     }
 }
 
-async fn content<L: Library>(State(tv): State<Tv<L>>, body: Bytes) -> Response {
+async fn content<L: Library>(
+    State(tv): State<Tv<L>>,
+    ConnectInfo(conn): ConnectInfo<Conn>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let Some(a) = soap::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    tv.players.looks(conn.peer.ip().to_canonical(), &headers);
     let done = match a.name.as_str() {
         "Browse" => tv.browse(&a).await,
         "Search" => tv.search(&a).await,
@@ -288,6 +335,7 @@ impl<L: Library> Tv<L> {
 
     /// An entry of the shared media as players see it; `None` for what they can't play.
     fn object(&self, e: MediaEntry) -> Option<Object> {
+        let mp4 = self.mp4(&e);
         let cover = e.cover.map(|c| {
             // Its name is in the address, so that a player that keeps pictures sees a new one.
             let url = |size| format!("http://{}/cover/{size}/{}/{}", self.on, e.id, c.name);
@@ -303,6 +351,7 @@ impl<L: Library> Tv<L> {
         } else {
             let ending = e.ending?;
             What::Item {
+                mp4,
                 media: media_type(&ending)?,
                 url: self.url(&e.id, &ending),
                 size: e.size,
@@ -326,6 +375,21 @@ impl<L: Library> Tv<L> {
             title: e.title,
             cover,
             what,
+        })
+    }
+
+    /// The MP4 of a film that is in another format, unless it is known that it can't be one. To find
+    /// that out, parts of the film are needed, so nobody looks only to list it.
+    fn mp4(&self, e: &MediaEntry) -> Option<Converted> {
+        let offered = self.library.mp4();
+        if offered == Mp4::Off || !is_elsewhere(&e.id) || !mp4::is_for(e) {
+            return None;
+        }
+        let known = self.plans.known(&e.id, e.size?);
+        Some(Converted {
+            url: format!("http://{}/mp4/{}/file.mp4", self.on, e.id),
+            size: known.transpose().ok()?,
+            first: offered == Mp4::First,
         })
     }
 
@@ -400,6 +464,16 @@ impl Asks<'_> {
         };
         outgoing.send(self.method, self.headers).await
     }
+
+    /// Send a film as MP4. How that is laid out takes the film's start and its index.
+    async fn send_mp4<C: Contents>(&self, plans: &Plans, id: &str, film: C) -> Response {
+        let converted = plans.convert(id, film);
+        match tokio::time::timeout_at(self.started + FIRST_WAIT, converted).await {
+            Ok(Ok((mp4, tag))) => self.send(mp4, tag, Always).await,
+            Ok(Err(e)) => mp4::Converted::<C>::refusal(&e),
+            Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        }
+    }
 }
 
 /// A file, or a part of it.
@@ -420,9 +494,11 @@ async fn file<L: Library>(
     let Some(kind) = kind else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let player = conn.peer.ip().to_canonical();
+    tv.players.takes(player, &headers, kind);
     let asks = Asks {
         slots: &tv.slots,
-        who: conn.peer.ip().to_canonical().to_string(),
+        who: player.to_string(),
         started,
         method: &method,
         headers: &headers,
@@ -449,7 +525,48 @@ async fn file<L: Library>(
         }
     };
     if r.status().is_success() {
-        described(&tv, r, &entry, kind, &headers)
+        described(&tv, r, &entry, kind.kind, kind.kind.features(), &headers)
+    } else {
+        bare(&r)
+    }
+}
+
+/// A film as MP4, or a part of it.
+async fn as_mp4<L: Library>(
+    State(tv): State<Tv<L>>,
+    ConnectInfo(conn): ConnectInfo<Conn>,
+    Path((id, _)): Path<(String, String)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let started = tokio::time::Instant::now();
+    let all = tv.library.everything().await;
+    let entry = match all.entry(&id).await {
+        Ok(e) => e,
+        Err(e) => return unavailable(&e),
+    };
+    if tv.mp4(&entry).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let player = conn.peer.ip().to_canonical();
+    tv.players.takes(player, &headers, MP4);
+    let asks = Asks {
+        slots: &tv.slots,
+        who: player.to_string(),
+        started,
+        method: &method,
+        headers: &headers,
+        kind: MP4,
+    };
+    let r = match all.cached(&entry).await {
+        Some(copy) => asks.send_mp4(&tv.plans, &id, copy).await,
+        None => match all.distant(&entry) {
+            Ok(film) => asks.send_mp4(&tv.plans, &id, film).await,
+            Err(e) => unavailable(&e),
+        },
+    };
+    if r.status().is_success() {
+        described(&tv, r, &entry, MP4.kind, CONVERTED, &headers)
     } else {
         bare(&r)
     }
@@ -460,13 +577,14 @@ fn described<L: Library>(
     tv: &Tv<L>,
     mut r: Response,
     entry: &MediaEntry,
-    kind: Type,
+    kind: Kind,
+    features: &'static str,
     asked: &HeaderMap,
 ) -> Response {
     let h = r.headers_mut();
     h.insert(
         "contentfeatures.dlna.org",
-        HeaderValue::from_static(kind.kind.features()),
+        HeaderValue::from_static(features),
     );
     // Anything can also be fetched in the background, when that is what it asks for.
     let background = asked
@@ -475,7 +593,7 @@ fn described<L: Library>(
     let mode = if background {
         "Background"
     } else {
-        kind.kind.transfer_mode()
+        kind.transfer_mode()
     };
     h.insert("transfermode.dlna.org", HeaderValue::from_static(mode));
     // Samsung's way to ask for a film's subtitles.

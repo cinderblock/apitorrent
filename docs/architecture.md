@@ -120,6 +120,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
 | `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
 | `crates/apitorrent-dlna` | What TVs speak, without I/O: SSDP, device and service descriptions, SOAP, DIDL-Lite, and search. See "Media for TVs, and between servers". |
+| `crates/apitorrent-remux` | MKV films as MP4, without decoding, without I/O, and without the whole film: any part of the MP4 is made from the part of the MKV it comes from. |
 | `crates/apitorrent-tv` | The media server that TVs find, on the interfaces that were chosen. What it shows comes from a `Library`: the daemon's core, or the one server of `apitorrent-dlnad`. |
 | `crates/apitorrent-media` | What TVs see besides a server's own media: other servers, the copies of what plays from them, and covers on disk. `Everything` puts it together with the server's own (`Own`). |
 | `crates/apitorrent-http` | What the HTTP servers share: listeners that come and go and can outlive the process, and files sent whole or in parts. |
@@ -2232,6 +2233,24 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   that one file works on any machine. The web UI writes that file (`web/src/settings/tvBox.ts`), and
   `packaging/linux/install-dlnad.sh` installs both; `tests/from-the-web-ui.toml` keeps the two sides
   the same.
+
+- **MKV as MP4** (`apitorrent-remux`, `apitorrent_tv::Mp4`, only in `apitorrent-dlnad` so far). A film from
+  another server gets a second `<res>`, `/mp4/<id>/file.mp4`, with the same video and sound in another
+  container.
+  - *Laid out first, made later.* A `Plan` takes the start of the MKV and its index (`Cues`), and says where
+    everything is in the MP4. So its length is known, any range can be asked for, and nothing is written to the
+    disk. The plans of the last 32 films are kept.
+  - *It is fragmented.* An ordinary MP4 starts with the size of every frame, and in an MKV those are spread
+    over the whole film. Here each entry of the index becomes one fragment (`moof`, `mdat`) in a slot that is
+    as large as its part of the MKV and the most its tables can take; `free` fills the rest. Each starts
+    with a key frame, since ffmpeg starts at any fragment. In it, sound and video alternate every half second.
+    One with more than 48 MiB is split, to save memory.
+  - *Times.* MKV says only when a frame is shown. It is decoded at the same times, in order, and all of the film
+    is four frames later, so no frame is shown before it is decoded.
+  - *Players.* ffmpeg, mpv, VLC, and GStreamer play it. GStreamer can't skip in a fragmented MP4 over HTTP,
+    whoever made it.
+  - *What can't be one* (no index, other video, only sound that MP4 players don't know) is found out when
+    somebody asks for it, since listing a folder reads no film. From then on it isn't offered.
 
 ### The read-only folder
 

@@ -10,7 +10,7 @@ use tokio::sync::Semaphore;
 
 use crate::cache::{Cache, Cached};
 use crate::covers::{self, Cover};
-use crate::servers::{Passing, Server, elsewhere};
+use crate::servers::{Distant, Passing, Server, elsewhere};
 use crate::{MOST_ENTRIES, MediaError, ROOT};
 
 /// The media a server shares itself.
@@ -262,6 +262,15 @@ impl<O: Own> Everything<'_, O> {
         let cache = self.cache.as_ref()?;
         let (server, there) = elsewhere(&entry.id)?;
         cache.play(entry, self.server(server).ok()?, there?).await
+    }
+
+    /// A file on another server, to read parts of it without a copy.
+    pub fn distant(&self, entry: &MediaEntry) -> Result<Distant, MediaError> {
+        let Some((server, Some(there))) = elsewhere(&entry.id) else {
+            return Err(MediaError::NotFound);
+        };
+        let size = entry.size.ok_or(MediaError::NotFound)?;
+        Ok(Distant::new(self.server(server)?.clone(), there, size))
     }
 
     /// The cover of something on another server (see [`covers::passed_on`]).

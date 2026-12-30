@@ -13,6 +13,7 @@
 mod discovery;
 mod events;
 mod http;
+mod mp4;
 
 use apitorrent_text::{Text, text};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -30,6 +31,8 @@ use apitorrent_media::in_use::InUse;
 use apitorrent_media::{Everything, MediaError, Own};
 use apitorrent_netif::Interface;
 use apitorrent_types::media::{TvNetworkStatus, TvSettings, TvState, TvStatus};
+
+pub use mp4::Mp4;
 
 /// How many files may be on their way to TVs at once, so that they can't take all there is.
 const MOST: usize = 16;
@@ -52,6 +55,11 @@ pub trait Library: Clone + Send + Sync + 'static {
     fn device(&self) -> impl Future<Output = Result<String, Text>> + Send;
 
     fn settings(&self) -> TvSettings;
+
+    /// Whether MKV films of other servers are offered as MP4 too.
+    fn mp4(&self) -> Mp4 {
+        Mp4::Off
+    }
 
     /// Wait until the settings may have changed.
     fn changed(&self) -> impl Future<Output = ()> + Send;
@@ -163,6 +171,8 @@ impl Running {
             device,
             slots,
             subscribers: subscribers.clone(),
+            plans: mp4::Plans::default(),
+            players: http::Players::default(),
         });
         let (stop, mut stopped) = watch::channel(false);
         tokio::spawn(async move {

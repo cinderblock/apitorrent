@@ -462,6 +462,78 @@ impl Passing {
     }
 }
 
+/// A file on another server, read without a copy of it here. To read on where the last piece ended
+/// takes nothing; for any other place the server is asked again.
+#[derive(Debug)]
+pub struct Distant {
+    from: Arc<Server>,
+    /// The file's id there.
+    id: String,
+    size: u64,
+    going: Option<Going>,
+}
+
+#[derive(Debug)]
+struct Going {
+    passing: Passing,
+    /// The place in the file of what comes next.
+    at: u64,
+    left: Bytes,
+}
+
+impl Distant {
+    pub(crate) fn new(from: Arc<Server>, id: &str, size: u64) -> Self {
+        Self {
+            from,
+            id: id.to_owned(),
+            size,
+            going: None,
+        }
+    }
+
+    pub fn length(&self) -> u64 {
+        self.size
+    }
+
+    /// Up to `len` bytes from `at` on: at least one, unless the file ends there.
+    pub async fn read(&mut self, at: u64, len: usize) -> Result<Bytes, MediaError> {
+        if at >= self.size || len == 0 {
+            return Ok(Bytes::new());
+        }
+        let mut going = match self.going.take().filter(|g| g.at == at) {
+            Some(g) => g,
+            None => Going {
+                passing: self.open(at).await?,
+                at,
+                left: Bytes::new(),
+            },
+        };
+        while going.left.is_empty() {
+            let next = going.passing.chunk().await?;
+            going.left = next.ok_or_else(|| {
+                MediaError::Unreachable(text!("the server ended the file too early"))
+            })?;
+        }
+        let bytes = going.left.split_to(going.left.len().min(len));
+        going.at += bytes.len() as u64;
+        self.going = Some(going);
+        Ok(bytes)
+    }
+
+    /// All from `at` on.
+    async fn open(&self, at: u64) -> Result<Passing, MediaError> {
+        let range = format!("bytes={at}-{}", self.size - 1);
+        let passing = Passing::open(self.from.clone(), &self.id, Some(&range), None).await?;
+        let right = |r: &Rest| (r.next, r.end, r.size) == (at, self.size, self.size);
+        // Anything else is of another file.
+        if passing.rest.as_ref().is_some_and(right) {
+            Ok(passing)
+        } else {
+            Err(MediaError::NotFound)
+        }
+    }
+}
+
 /// Whether an id another server gave can be passed on. It never has a [`ELSEWHERE`], so nothing
 /// a server says leads to a third one.
 fn is_id(id: &str) -> bool {

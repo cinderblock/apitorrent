@@ -34,7 +34,9 @@ apitorrent-auth.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dlna.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-remux.workspace = true
 apitorrent-server.workspace = true
+bytes.workspace = true
 tokio = { workspace = true, features = ["process"] }
 
 [lints]
