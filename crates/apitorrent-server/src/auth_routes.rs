@@ -556,8 +556,8 @@ pub(crate) async fn tokens(
 
 /// Create an API token.
 ///
-/// It works in the space this request is in. Needs a browser session with a recent sign-in.
-/// The token itself is shown only here.
+/// It works in the space this request is in. Needs a browser session with a recent sign-in,
+/// or a device that may manage the account. The token itself is shown only here.
 #[utoipa::path(
     post,
     path = "/auth/tokens",
@@ -578,6 +578,30 @@ pub(crate) async fn token_create(
     let created: CreatedToken =
         enabled(&s)?.create_token_in(principal(&ctx)?, space, &req, &ctx.meta)?;
     let mut resp = (StatusCode::CREATED, Json(created)).into_response();
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
+}
+
+/// Give an API token a new secret.
+///
+/// The old one stops working at once. The token's name and what it may do stay. Needs a browser
+/// session with a recent sign-in, or a device that may manage the account. The new secret is shown
+/// only here.
+#[utoipa::path(
+    post,
+    path = "/auth/tokens/{id}/roll",
+    operation_id = "rollToken",
+    tag = "Account",
+    responses((status = 200, body = CreatedToken))
+)]
+pub(crate) async fn token_roll(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+) -> AuthResult<Response> {
+    let rolled = enabled(&s)?.roll_token(principal(&ctx)?, &id, &ctx.meta)?;
+    let mut resp = Json(rolled).into_response();
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)

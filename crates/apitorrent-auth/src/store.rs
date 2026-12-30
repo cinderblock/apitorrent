@@ -463,6 +463,21 @@ pub(crate) fn insert_token(c: &Connection, t: &TokenRow, hash: &Digest32) -> rus
     Ok(())
 }
 
+/// Write down a token's new secret, and what changes with it.
+pub(crate) fn roll_token(
+    c: &Connection,
+    i: &ApiTokenInfo,
+    hash: &Digest32,
+) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE api_tokens SET token_hash = ?2, prefix = ?3, created_at = ?4, expires_at = ?5,
+             last_used_at = NULL
+         WHERE id = ?1",
+        params![i.id, hash.as_slice(), i.prefix, i.created_at, i.expires_at],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn token_by_hash(c: &Connection, hash: &Digest32) -> rusqlite::Result<Option<TokenRow>> {
     c.query_row(
         &format!("SELECT {TOKEN_COLS} FROM api_tokens WHERE token_hash = ?1"),

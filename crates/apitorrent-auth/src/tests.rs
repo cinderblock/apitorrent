@@ -304,6 +304,71 @@ fn api_tokens() {
 }
 
 #[test]
+fn a_token_gets_a_new_secret() {
+    let f = fixture(PasswordMode::Fallback);
+    let admin = f.admin();
+    let day = Duration::from_hours(24);
+    let req = CreateTokenRequest {
+        name: "Den".into(),
+        scope: TokenScope::Read,
+        purpose: TokenPurpose::Media,
+        expires_in_days: Some(10),
+    };
+    let old = f.auth.create_token(&admin, &req, &meta()).unwrap();
+    let holder = f.auth.authenticate_token(&old.token).unwrap().unwrap();
+    f.auth.transfer(&old.info.id, None).sent(70);
+    assert!(f.auth.still_valid(&holder).unwrap());
+
+    // Within the same millisecond, even.
+    let new = f.auth.roll_token(&admin, &old.info.id, &meta()).unwrap();
+    assert_ne!(new.token, old.token);
+    assert!(new.token.starts_with(&new.info.prefix));
+    assert!(f.auth.authenticate_token(&old.token).unwrap().is_none());
+    assert!(
+        !f.auth.still_valid(&holder).unwrap(),
+        "what it had open ends"
+    );
+    let holder = f.auth.authenticate_token(&new.token).unwrap().unwrap();
+    assert!(f.auth.still_valid(&holder).unwrap());
+    // It is the same token to everyone else.
+    let same = |i: &ApiTokenInfo| (i.id.clone(), i.name.clone(), i.scope, i.purpose, i.space);
+    assert_eq!(same(&new.info), same(&old.info));
+    let remote = &f.auth.media_remotes(&admin).unwrap()[0];
+    assert_eq!((remote.name.as_str(), remote.total), ("Den", 70));
+
+    assert!(matches!(
+        f.auth.roll_token(&admin, "another", &meta()),
+        Err(AuthError::NotFound)
+    ));
+    assert!(matches!(
+        f.auth.roll_token(&holder, &new.info.id, &meta()),
+        Err(AuthError::Forbidden(_))
+    ));
+
+    // It lasts as long again, and takes a recent sign-in.
+    f.clock.advance(day * 9);
+    let sign_in = || {
+        let s = f
+            .auth
+            .password_login("admin", "correct horse battery", &meta(), None)
+            .unwrap();
+        f.auth.authenticate_session(&s.secret).unwrap().unwrap()
+    };
+    let admin = sign_in();
+    let newer = f.auth.roll_token(&admin, &old.info.id, &meta()).unwrap();
+    f.clock.advance(day * 9);
+    assert!(f.auth.authenticate_token(&newer.token).unwrap().is_some());
+    let admin = sign_in();
+    f.clock.advance(Duration::from_mins(11));
+    assert!(matches!(
+        f.auth.roll_token(&admin, &old.info.id, &meta()),
+        Err(AuthError::ReauthRequired)
+    ));
+    f.clock.advance(day);
+    assert!(f.auth.authenticate_token(&newer.token).unwrap().is_none());
+}
+
+#[test]
 fn api_tokens_for_one_part_of_the_server() {
     let f = fixture(PasswordMode::Fallback);
     let admin = f.admin();
@@ -734,6 +799,7 @@ fn space_roles_and_bound_tokens() {
     let bob_session = Principal {
         credential: Credential::Token {
             id: "x".into(),
+            made: 0,
             scope: TokenScope::Full,
             purpose: TokenPurpose::Api,
             space: 2,
@@ -763,6 +829,7 @@ fn space_roles_and_bound_tokens() {
     let reader = Principal {
         credential: Credential::Token {
             id: "y".into(),
+            made: 0,
             scope: TokenScope::Read,
             purpose: TokenPurpose::Api,
             space: 2,

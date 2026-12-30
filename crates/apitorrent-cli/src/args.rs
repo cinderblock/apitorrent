@@ -96,6 +96,13 @@ pub(crate) enum Command {
     Limits(Limits),
     /// Show speeds, connections, and totals.
     Stats,
+    /// List, create, roll, or revoke API tokens: for scripts, AI assistants, and computers that play
+    /// this server's media.
+    ///
+    /// This computer must be allowed to manage your account: choose that in the browser when you
+    /// approve `apitorrent login`.
+    #[command(subcommand)]
+    Tokens(Tokens),
     /// Connect an AI assistant that starts a program and talks to it (MCP over standard input
     /// and output). The server's MCP server must be on.
     Mcp,
@@ -114,6 +121,60 @@ pub(crate) enum Command {
     /// PowerShell, add `apitorrent completions powershell | Out-String | Invoke-Expression`
     /// to your profile.
     Completions { shell: Shell },
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Tokens {
+    /// List your API tokens.
+    #[command(visible_alias = "ls")]
+    List,
+    /// Create a token, and print it. It is shown only this once.
+    Create(CreateToken),
+    /// Replace a token's secret, and print the new one. The old one stops working at once, and the
+    /// token keeps its name and what it may do.
+    Roll(OneToken),
+    /// Revoke a token. It stops working at once.
+    #[command(visible_alias = "rm")]
+    Revoke(OneToken),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct CreateToken {
+    /// What to call it in lists of tokens, such as the computer it is for.
+    pub(crate) name: String,
+
+    /// What it is for.
+    #[arg(
+        long = "for",
+        value_enum,
+        default_value = "scripts",
+        value_name = "USE"
+    )]
+    pub(crate) purpose: TokenFor,
+
+    /// Let it make changes too. Default: it can only read.
+    #[arg(long)]
+    pub(crate) full: bool,
+
+    /// Days until it expires, up to 3650. Default: it lasts until you revoke it.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3650))]
+    pub(crate) days: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum TokenFor {
+    /// The whole API, for scripts and other apps.
+    Scripts,
+    /// Only the MCP server, for an AI assistant.
+    Assistant,
+    /// Only the shared media, for `apitorrent-dlnad` or another server.
+    Media,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct OneToken {
+    /// Its name, its id, or how it starts: `apt_` and 6 characters.
+    pub(crate) token: String,
 }
 
 // The downloads a command is for.
@@ -448,6 +509,9 @@ mod tests {
             "apitorrent remove a --trash",
             "apitorrent list --state seeding,stopped --json",
             "apitorrent add - --down 1.5M --json",
+            "apitorrent tokens list",
+            "apitorrent tokens create den --for media --days 30",
+            "apitorrent tokens roll den",
         ] {
             parse(good).unwrap_or_else(|e| panic!("{good}: {e}"));
         }
@@ -462,6 +526,8 @@ mod tests {
             "apitorrent remove a --trash --delete-files",
             "apitorrent list --ids --json",
             "apitorrent login --first-admin sam",
+            "apitorrent tokens create",
+            "apitorrent tokens create den --days 0",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
