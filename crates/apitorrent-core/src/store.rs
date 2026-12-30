@@ -23,6 +23,8 @@ const BACKLOG: usize = 256;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Patch {
     pub revision: u64,
+    /// When it was made, in Unix milliseconds: whoever gets it may do so later.
+    pub at: i64,
     pub upserted: Vec<TorrentSummary>,
     pub removed: Vec<Key>,
 }
@@ -48,6 +50,7 @@ impl Patch {
             .collect();
         (!upserted.is_empty() || !removed.is_empty()).then_some(Patch {
             revision: self.revision,
+            at: self.at,
             upserted,
             removed,
         })
@@ -153,6 +156,7 @@ impl Store {
         // Sending under the lock keeps patches in revision order for every subscriber.
         let _ = self.tx.send(Arc::new(Patch {
             revision: inner.revision,
+            at: crate::now_ms(),
             upserted,
             removed,
         }));

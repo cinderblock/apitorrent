@@ -27,8 +27,10 @@ const SETTLE: Duration = Duration::from_secs(1);
 pub(crate) fn stream(core: &Core, space: Option<SpaceId>) -> broadcast::Sender<AppEvent> {
     let (tx, _) = broadcast::channel(BACKLOG);
     // Subscribed here, not in the task, so nothing between the two is missed.
+    // The time first: what finishes after the snapshot is news.
+    let now = now_ms();
     let (snapshot, rx) = core.subscribe(space);
-    let translator = Translator::new(&snapshot.torrents, now_ms());
+    let translator = Translator::new(&snapshot.torrents, now);
     tokio::spawn(translate(core.clone(), space, translator, rx, tx.clone()));
     tokio::spawn(pass_on(space, core.download_events(), tx.clone()));
     tx
@@ -84,16 +86,18 @@ async fn translate(
             patch = rx.recv() => match patch {
                 Ok(patch) => {
                     if let Some(mine) = patch.for_space(space) {
-                        translator.apply(&mine.upserted, &mine.removed, now_ms());
+                        // As of then, not now: it may have finished since, and that is news.
+                        translator.apply(&mine.upserted, &mine.removed, mine.at);
                     }
                 }
                 // Fell behind the store: compare with how things are now. Only changes that
                 // were undone in between are lost.
                 Err(broadcast::error::RecvError::Lagged(missed)) => {
                     tracing::warn!(missed, "torrent events fell behind");
+                    let now = now_ms();
                     let (snapshot, fresh) = core.subscribe(space);
                     rx = fresh;
-                    translator.catch_up(&snapshot.torrents, now_ms());
+                    translator.catch_up(&snapshot.torrents, now);
                 }
                 Err(broadcast::error::RecvError::Closed) => return,
             },
@@ -401,6 +405,53 @@ pub(crate) mod tests {
         t.apply(&[other], &[], START);
         t.apply(&[], &[Key::new(1, "bb"), Key::new(1, "aa")], START);
         assert_eq!(kinds(&t.take(Instant::now() + SETTLE * 2)), ["removed"]);
+    }
+
+    /// A busy machine can get to a change only after what it is about has finished.
+    #[tokio::test]
+    async fn a_finish_is_told_however_late_the_changes_are_heard() {
+        let root = tempfile::tempdir().unwrap();
+        let core = Core::start(crate::CoreConfig {
+            data_dir: root.path().join("data"),
+            download_dir: root.path().join("downloads"),
+            session: apitorrent_engine::SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..Default::default()
+            },
+        })
+        .await
+        .unwrap();
+        let now = now_ms();
+        let patch = |revision, at, summary| {
+            Arc::new(Patch {
+                revision,
+                at,
+                upserted: vec![summary],
+                removed: Vec::new(),
+            })
+        };
+        let (patches, rx) = broadcast::channel(8);
+        for p in [
+            patch(1, now - 1000, summary(TorrentState::Checking, None)),
+            patch(
+                2,
+                now - 400,
+                summary(TorrentState::Seeding, Some(now - 500)),
+            ),
+        ] {
+            patches.send(p).unwrap();
+        }
+        let (tx, mut events) = broadcast::channel(8);
+        let translator = Translator::new(&[], now - 2000);
+        let task = tokio::spawn(translate(core.clone(), None, translator, rx, tx));
+        let mut told = Vec::new();
+        for _ in 0..3 {
+            let event = tokio::time::timeout(Duration::from_secs(10), events.recv()).await;
+            told.push(event.expect("told in time").unwrap());
+        }
+        assert_eq!(kinds(&told), ["added", "state", "finished"]);
+        task.abort();
+        core.shutdown().await.unwrap();
     }
 
     #[test]
