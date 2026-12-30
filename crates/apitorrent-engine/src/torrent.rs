@@ -2951,14 +2951,18 @@ impl TorrentActor {
                         // covers them all.
                         let have = p.have().clone();
                         let storage = self.storage.clone();
-                        tokio::task::spawn_blocking(move || match storage.sync() {
-                            Ok(()) => {
-                                let _ = reply.send(have);
-                            }
-                            Err(e) => {
-                                tracing::warn!(error = %e, "could not flush the written pieces");
-                            }
-                        });
+                        if storage.is_synced() {
+                            let _ = reply.send(have);
+                        } else {
+                            tokio::task::spawn_blocking(move || match storage.sync() {
+                                Ok(()) => {
+                                    let _ = reply.send(have);
+                                }
+                                Err(e) => {
+                                    tracing::warn!(error = %e, "could not flush the written pieces");
+                                }
+                            });
+                        }
                     }
                 }
                 Command::Recheck => self.recheck(),

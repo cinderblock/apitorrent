@@ -30,7 +30,7 @@ impl Core {
     pub fn make_local_key(&self) -> io::Result<()> {
         let key = hex::encode(rand::random::<[u8; 32]>());
         let path = local_key_file(&self.inner.config.data_dir);
-        crate::automation::channel::write_private(&path, key.as_bytes())?;
+        crate::automation::channel::write_private_for_now(&path, key.as_bytes())?;
         self.inner.local_key.0.get_or_init(|| key);
         Ok(())
     }

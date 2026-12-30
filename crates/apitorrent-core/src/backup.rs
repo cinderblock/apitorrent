@@ -381,6 +381,7 @@ impl Core {
     async fn write_backup(&self, choice: Choice) -> Result<BackupFile, CoreError> {
         // What torrents have right now, rather than at the last save.
         self.save_resume(None).await?;
+        self.save_seeding().await?;
         let mut without = choice.without_secrets.then(Stripper::default);
         let parts = self
             .backup_parts(without.as_mut(), choice.sign_in_log)

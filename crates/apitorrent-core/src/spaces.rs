@@ -607,16 +607,11 @@ impl Core {
         else {
             return Vec::new();
         };
-        let mut others: Vec<SpaceId> = self
-            .inner
-            .torrents
-            .read()
-            .expect("torrents lock poisoned")
-            .keys()
-            .filter(|k| k.id == id && k.space != primary)
-            .map(|k| k.space)
-            .collect();
-        others.sort_unstable();
+        let mut keys = self.keys_in_all_spaces(id);
+        let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+        keys.retain(|k| k.space != primary && torrents.contains_key(k));
+        // In the order of their ids, as the spaces are.
+        let others = keys.into_iter().map(|k| k.space);
         std::iter::once(primary).chain(others).collect()
     }
 

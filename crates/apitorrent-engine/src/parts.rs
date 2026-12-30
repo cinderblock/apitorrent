@@ -291,6 +291,12 @@ impl PartFile {
         std::fs::remove_file(&self.path).or_else(ignore_missing)
     }
 
+    /// Whether something was written since the last flush.
+    pub fn is_dirty(&self) -> bool {
+        let state = self.state.lock().expect("parts lock poisoned");
+        state.ours && state.dirty
+    }
+
     /// Flush what was written since the last flush.
     pub fn sync(&self) -> io::Result<()> {
         let file = {

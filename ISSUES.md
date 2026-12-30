@@ -35,15 +35,6 @@ Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeder
 in `bench/`. Why it matters: rqbit and Deluge finish this test first. 0.6.5 still takes 1.60 s to get
 going, and 21.1 s in all.
 
-## Restarting takes longer in 0.6.5, and idling costs a little more CPU
-
-Found 2026-12-29 by the client benchmarks (S5), 0.6.5 (`3e2d8aa1`) against `ff404207`. Restart until
-every torrent is ready: 0.20 to 0.24 s with no torrents, 0.31 to 0.39 s with 1,000, and 0.97 to
-1.37 s with 10,000, in every one of seven rounds. Idle CPU, in percent of a core: 0.087 to 0.094,
-0.31 to 0.35, and 2.12 to 2.29. Reproduce: the S5 cells in `bench/`; `git log ff404207..3e2d8aa1 --
-crates` has the candidates. Why it matters: with 1,000 torrents, Transmission now restarts first, and
-every restart is time without seeding.
-
 ## Daemon: a Windows debug build overflows its stack at start
 
 Found 2026-12-21 1:55 PM PST (21:55Z). `apitorrentd.exe` built on the build host with

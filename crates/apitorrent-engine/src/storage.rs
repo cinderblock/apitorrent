@@ -121,6 +121,12 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
     /// Flush written data to stable storage.
     fn sync(&self) -> io::Result<()>;
 
+    /// Whether everything written is on stable storage, so that [`Self::sync`] has nothing to
+    /// do. Doesn't wait: `false` when in doubt, as during a flush.
+    fn is_synced(&self) -> bool {
+        false
+    }
+
     /// Flush the written data of files `files` only. Storage that can't flush one file
     /// alone flushes everything.
     fn sync_files(&self, files: &[usize]) -> io::Result<()> {
@@ -1415,6 +1421,15 @@ impl Storage for FileStorage {
         self.stop_filling.store(true, Ordering::Relaxed);
     }
 
+    fn is_synced(&self) -> bool {
+        // A flush clears the marks before it is done.
+        let Ok(_one) = self.flushing.try_lock() else {
+            return false;
+        };
+        let written = self.files.iter().any(|f| f.dirty.load(Ordering::Acquire));
+        !written && !self.parts.is_dirty()
+    }
+
     fn sync(&self) -> io::Result<()> {
         let _one = self.flushing.lock().expect("flush lock poisoned");
         let all: Vec<usize> = (0..self.files.len()).collect();
@@ -1763,7 +1778,14 @@ mod tests {
             let start = usize::try_from(off).unwrap();
             s.write(off, &space[start..start + size]).unwrap();
         }
+        assert!(!s.is_synced(), "what was written isn't flushed yet");
         s.sync().unwrap();
+        assert!(s.is_synced());
+        {
+            // A flush that is under way may have cleared the marks already.
+            let _flushing = s.flushing.lock().unwrap();
+            assert!(!s.is_synced());
+        }
         assert_eq!(
             std::fs::read(dir.path().join("t").join("a")).unwrap(),
             vec![1; 20_000]

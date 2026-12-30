@@ -83,6 +83,16 @@ impl ChannelKey {
 
 /// Write a secret file so only its owner can read it, replacing it atomically.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_owned(path, bytes, true)
+}
+
+/// [`write_private`] for what is made anew at every start: it doesn't wait for the disk, so a
+/// power cut may leave an empty file.
+pub(crate) fn write_private_for_now(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_owned(path, bytes, false)
+}
+
+fn write_owned(path: &Path, bytes: &[u8], lasting: bool) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -98,7 +108,9 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         }
         let mut f = opts.open(&tmp)?;
         f.write_all(bytes)?;
-        f.sync_all()?;
+        if lasting {
+            f.sync_all()?;
+        }
     }
     std::fs::rename(&tmp, path)
 }

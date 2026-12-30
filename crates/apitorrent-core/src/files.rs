@@ -615,7 +615,14 @@ impl Core {
     /// Give a swarm its file order (the primary's setting, over the files any entry wants)
     /// and every entry's sequential files.
     pub(crate) async fn sync_file_handling(&self, id: &str) {
+        self.send_file_handling(id, false).await;
+    }
+
+    /// [`Self::sync_file_handling`]. `fresh`: the swarm was just started without any, so it only
+    /// needs to hear what differs from that.
+    pub(crate) async fn send_file_handling(&self, id: &str, fresh: bool) {
         let settings = self.settings();
+        let keys = self.keys_in_all_spaces(id);
         let (handle, order, streams, first_last, super_seed) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
@@ -623,11 +630,7 @@ impl Core {
             let Some(p) = torrents.get(&Key::new(swarm.primary, id.to_owned())) else {
                 return;
             };
-            let entries: Vec<&crate::Entry> = torrents
-                .iter()
-                .filter(|(k, _)| k.id == id)
-                .map(|(_, e)| e)
-                .collect();
+            let entries: Vec<&crate::Entry> = keys.iter().filter_map(|k| torrents.get(k)).collect();
             let display: Vec<String> = p
                 .torrent
                 .info
@@ -665,9 +668,15 @@ impl Core {
             let super_seed = entries.iter().any(|e| e.files.super_seed);
             (swarm.handle.clone(), order, streams, first_last, super_seed)
         };
-        handle.set_file_order(order).await;
-        handle.set_first_last(first_last).await;
-        handle.set_super_seed(super_seed).await;
+        if !fresh || order.is_some() {
+            handle.set_file_order(order).await;
+        }
+        if !fresh || first_last {
+            handle.set_first_last(first_last).await;
+        }
+        if !fresh || super_seed {
+            handle.set_super_seed(super_seed).await;
+        }
         for (file, from) in streams {
             handle.set_stream(file as usize, Some(from)).await;
         }

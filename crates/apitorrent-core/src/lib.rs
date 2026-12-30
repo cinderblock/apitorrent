@@ -120,6 +120,12 @@ use crate::trash::RemovedFiles;
 const REFRESH: Duration = Duration::from_secs(1);
 /// How often resume state is saved.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
+/// How often seeding times are saved. They change all the time for every seeding torrent, so
+/// this writes thousands of rows; a crash loses no more than this much seeding time.
+const SAVE_SEEDING_EVERY: Duration = Duration::from_mins(5);
+/// How often seeding time is counted while no torrent has a seed limit to reach. With one, it
+/// is every [`REFRESH`].
+const COUNT_SEEDING_EVERY: Duration = Duration::from_secs(5);
 /// How long a shutdown waits for torrents to finish the piece writes under way and save
 /// the pieces they had started. A torrent still busy after it is left as it is, and the
 /// pieces it hadn't saved download again. With the rest of a shutdown, this keeps it well
@@ -490,6 +496,13 @@ struct Swarm {
     primary: SpaceId,
 }
 
+/// When seeding time was last counted (see [`Core::apply_seed_limits`]).
+struct SeedClock {
+    counted: std::time::Instant,
+    /// Whether a torrent had a seed limit to reach then, or limits changed since.
+    limited: bool,
+}
+
 /// Everything needed to start a torrent in the engine and track it.
 struct Spawn {
     key: Key,
@@ -563,12 +576,11 @@ struct Inner {
     fingerprints: RwLock<HashMap<PathBuf, fingerprint::Fingerprint>>,
     /// Set at shutdown, so a fingerprint in progress stops reading.
     stopping: Arc<std::sync::atomic::AtomicBool>,
-    /// Seeding time and seed limits per torrent (see `seeding`), saved with resume state.
-    /// Fx-hashed: `apply_seed_limits` looks up every seeding torrent every second, and
+    /// Seeding time and seed limits per torrent (see `seeding`).
+    /// Fx-hashed: `apply_seed_limits` looks up every seeding torrent every few seconds, and
     /// `SipHash` was most of an idle instance's CPU at 10,000 torrents.
     seeding: Mutex<rustc_hash::FxHashMap<Key, seeding::SeedState>>,
-    /// When seeding time was last counted.
-    seed_clock: Mutex<std::time::Instant>,
+    seed_clock: Mutex<SeedClock>,
     /// Storage roots; only their share locators change while running.
     roots: RwLock<Vec<apitorrent_types::StorageRoot>>,
     /// Rules, aliases and channels (see `automation`).
@@ -769,7 +781,10 @@ impl Core {
                 fingerprints: RwLock::new(HashMap::new()),
                 stopping: Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 seeding: Mutex::default(),
-                seed_clock: Mutex::new(std::time::Instant::now()),
+                seed_clock: Mutex::new(SeedClock {
+                    counted: std::time::Instant::now(),
+                    limited: true,
+                }),
                 roots: RwLock::new(vec![root]),
                 automation,
                 adapters: adapters::AdapterState::default(),
@@ -928,6 +943,7 @@ impl Core {
         if old.min_free_space != self.settings().min_free_space {
             self.inner.floor.wake.notify_one();
         }
+        self.seed_limits_changed();
         self.refresh();
         Ok(())
     }
@@ -3063,8 +3079,8 @@ impl Core {
                 }
             };
             let options = file_options.remove(&key).unwrap_or_default();
-            let spawned = self.spawn_entry(self.spawn_of(row, torrent, options)).await;
-            if let Err(e) = spawned {
+            let spawn = self.spawn_of(row, torrent, options);
+            if let Err(e) = self.spawn_entry_of(spawn, true).await {
                 tracing::error!(torrent = %key, error = %e, "could not restore the torrent");
             }
         }
@@ -3660,6 +3676,7 @@ impl Core {
         let k = key.clone();
         self.db(move |db| db.save_seed_states(&[(k, state)]))
             .await?;
+        self.seed_limits_changed();
         Ok(())
     }
 
@@ -3989,22 +4006,22 @@ impl Core {
         Ok(id)
     }
 
-    /// Start tracking an entry. The first entry of a torrent starts its swarm in the engine,
-    /// at its own save path; a later one (another space) joins that swarm, and gets its
-    /// files in its own save path as they complete (see `place_secondaries`).
     /// Let a torrent's piece hashes leave memory while nothing needs them: the database has
-    /// them too, in its `.torrent`. If it doesn't, they stay.
-    async fn shelve(&self, key: &Key, torrent: &Torrent) {
-        let stored = key.clone();
-        match self.db(move |db| db.contains(&stored)).await {
-            Ok(true) => {}
-            Ok(false) => {
-                tracing::error!(torrent = %key, "a torrent started before it was saved");
-                return;
-            }
-            Err(e) => {
-                tracing::error!(torrent = %key, error = %e, "could not look the torrent up; its piece hashes stay in memory");
-                return;
+    /// them too, in its `.torrent`. If it doesn't, they stay. `stored`: it was just read from
+    /// there, so there is no need to ask.
+    async fn shelve(&self, key: &Key, torrent: &Torrent, stored: bool) {
+        if !stored {
+            let k = key.clone();
+            match self.db(move |db| db.contains(&k)).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::error!(torrent = %key, "a torrent started before it was saved");
+                    return;
+                }
+                Err(e) => {
+                    tracing::error!(torrent = %key, error = %e, "could not look the torrent up; its piece hashes stay in memory");
+                    return;
+                }
             }
         }
         let source = Arc::new(StoredTorrent {
@@ -4016,7 +4033,15 @@ impl Core {
             .shelve(source, &library::samples(&torrent.info));
     }
 
+    /// Start tracking an entry. The first entry of a torrent starts its swarm in the engine,
+    /// at its own save path; a later one (another space) joins that swarm, and gets its
+    /// files in its own save path as they complete (see `place_secondaries`).
     async fn spawn_entry(&self, s: Spawn) -> Result<TorrentId, CoreError> {
+        Box::pin(self.spawn_entry_of(s, false)).await
+    }
+
+    /// [`Self::spawn_entry`]. `stored`: the entry was just read from the database.
+    async fn spawn_entry_of(&self, s: Spawn, stored: bool) -> Result<TorrentId, CoreError> {
         let Spawn {
             key,
             peers,
@@ -4121,7 +4146,7 @@ impl Core {
             handle.add_entry(entry).await;
             tracing::info!(torrent = %key, "joined the swarm another space runs");
         }
-        self.shelve(&key, &torrent).await;
+        self.shelve(&key, &torrent, stored).await;
         let files = torrent.info.files.len();
         let (hashes, started) = (torrent.info_hashes(), handle.clone());
         self.inner
@@ -4178,7 +4203,7 @@ impl Core {
         if joined {
             self.sync_priorities(&key.id).await;
         }
-        self.sync_file_handling(&key.id).await;
+        self.send_file_handling(&key.id, !joined).await;
         // It may download to a disk not looked at yet.
         self.inner.floor.wake.notify_one();
         Ok(key.id)
@@ -4193,12 +4218,20 @@ impl Core {
             .join(format!("{id}.parts"))
     }
 
+    /// The keys a torrent would have in each space, to look its entries up by. Walking all
+    /// torrents for them would make starting with many take the square of their number.
+    fn keys_in_all_spaces(&self, id: &str) -> Vec<Key> {
+        let spaces = self.inner.spaces.read().expect("spaces lock poisoned");
+        spaces.keys().map(|&s| Key::new(s, id)).collect()
+    }
+
     /// Give a swarm the file priorities of all its entries: a file any of them wants is
     /// downloaded, at the highest priority any of them gives it.
     async fn sync_priorities(&self, id: &str) {
+        let keys = self.keys_in_all_spaces(id);
         let (handle, (merged, pieces)) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let all = || torrents.iter().filter(|(k, _)| k.id == id).map(|(_, e)| e);
+            let all = || keys.iter().filter_map(|k| torrents.get(k));
             (all().next().map(|e| e.handle.clone()), wanted_by(all()))
         };
         if let Some(handle) = handle {
@@ -6202,21 +6235,34 @@ impl Core {
         let k = key.clone();
         self.db(move |db| db.save_seed_states(&[(k, state)]))
             .await?;
+        self.seed_limits_changed();
         Ok(())
     }
 
+    /// There may be a seed limit to reach: count seeding time at the next refresh.
+    fn seed_limits_changed(&self) {
+        let mut clock = self.inner.seed_clock.lock().expect("seed clock poisoned");
+        clock.limited = true;
+    }
+
     /// Count seeding time, and act on torrents that reached their seed limits. Called every
-    /// refresh. Only torrents seeding right now count time: not paused, not queued. Each
-    /// space's entry counts its own ratio: its own peers' traffic only.
+    /// refresh, though without limits it only counts every [`COUNT_SEEDING_EVERY`]. Only
+    /// torrents seeding right now count time: not paused, not queued. Each space's entry counts
+    /// its own ratio: its own peers' traffic only.
     async fn apply_seed_limits(&self) {
         let elapsed = {
             let mut clock = self.inner.seed_clock.lock().expect("seed clock poisoned");
             let now = std::time::Instant::now();
-            let e = now.duration_since(*clock);
-            *clock = now;
+            let e = now.duration_since(clock.counted);
+            if !clock.limited && e < COUNT_SEEDING_EVERY {
+                return;
+            }
+            clock.counted = now;
+            clock.limited = false;
             u64::try_from(e.as_millis()).unwrap_or(u64::MAX)
         };
         let settings = self.settings();
+        let mut limited = false;
         let mut due: Vec<(Key, apitorrent_types::SeedLimitAction)> = Vec::new();
         {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
@@ -6226,7 +6272,7 @@ impl Core {
                 .resummarize
                 .lock()
                 .expect("resummarize lock poisoned");
-            // Every second over every torrent: no copies until a torrent has limits to check.
+            // Often, and over every torrent: no copies until a torrent has limits to check.
             for (key, e) in torrents.iter() {
                 if e.paused || e.queued {
                     continue;
@@ -6253,6 +6299,7 @@ impl Core {
                 if !limits.active() {
                     continue;
                 }
+                limited = true;
                 let stats = e.handle.stats();
                 let mine = entry_stats(&stats, key);
                 let size: u64 = e
@@ -6273,6 +6320,9 @@ impl Core {
                     due.push((key.clone(), limits.action));
                 }
             }
+        }
+        if limited {
+            self.seed_limits_changed();
         }
         for (key, action) in due {
             use apitorrent_types::SeedLimitAction as A;
@@ -6463,15 +6513,9 @@ impl Core {
     /// unknown counts as not complete once it is seen downloading.
     async fn note_completed(&self) {
         let now = now_ms();
-        let primaries: HashSet<Key> = self
-            .inner
-            .swarms
-            .lock()
-            .expect("swarms lock poisoned")
-            .iter()
-            .map(|(id, s)| Key::new(s.primary, id.clone()))
-            .collect();
-        let changed: Vec<(Key, Completed)> = self
+        // Those whose files aren't at their final place yet.
+        let mut settling: Vec<Key> = Vec::new();
+        let mut changed: Vec<(Key, Completed)> = self
             .inner
             .torrents
             .read()
@@ -6494,14 +6538,12 @@ impl Core {
                         // Finished is when its files are at their final place: what is told
                         // then (a program, say) looks for them there. One that can't get
                         // there doesn't hold it up for good.
-                        if primaries.contains(key)
-                            && e.files.settling(
-                                e.file_paths.as_deref(),
-                                &e.file_priorities,
-                                &e.move_errors,
-                            )
-                        {
-                            return None;
+                        if e.files.settling(
+                            e.file_paths.as_deref(),
+                            &e.file_priorities,
+                            &e.move_errors,
+                        ) {
+                            settling.push(key.clone());
                         }
                         Completed::At(now)
                     }
@@ -6515,6 +6557,9 @@ impl Core {
                 Some((key.clone(), next))
             })
             .collect();
+        // Only a primary's files are moved there, so only those are waited for.
+        settling.retain(|key| self.is_primary(key));
+        changed.retain(|(key, _)| !settling.contains(key));
         if changed.is_empty() {
             return;
         }
@@ -6588,6 +6633,19 @@ impl Core {
         self.inner.store.apply(summaries, Vec::new());
     }
 
+    /// Save how long torrents have seeded.
+    async fn save_seeding(&self) -> Result<(), CoreError> {
+        let seeding: Vec<(Key, seeding::SeedState)> = self
+            .inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        self.db(move |db| db.save_seed_states(&seeding)).await
+    }
+
     /// Save resume state. Only a swarm's primary has pieces and placements of its own; the
     /// others save their totals.
     /// Only torrents whose resume state may have changed are saved: all of them after a
@@ -6636,6 +6694,8 @@ impl Core {
             })
             .collect();
         let mut rows = Vec::with_capacity(entries.len());
+        // The rows of primaries, whose files are looked at together at the end.
+        let mut primaries = Vec::new();
         for (key, handle, down, up) in entries {
             let stats = handle.stats();
             let mine = entry_stats(&stats, &key);
@@ -6659,31 +6719,30 @@ impl Core {
                 None => handle.have_flushed().await,
             };
             if let Some(have) = have {
-                let h = handle.clone();
-                let placements = tokio::task::spawn_blocking(move || h.placements())
-                    .await
-                    .expect("placements task panicked");
-                let linked = pack_indices(&handle.linked());
+                primaries.push((rows.len(), handle));
                 rows.push(ResumeRow {
                     key,
                     have: have.as_bytes().to_vec(),
-                    placements: placements.into_iter().map(placement_to_byte).collect(),
-                    linked,
+                    placements: Vec::new(),
+                    linked: Vec::new(),
                     downloaded_total: down + mine.downloaded,
                     uploaded_total: up + mine.uploaded,
                 });
             }
         }
+        // On another thread, as it can wait for a move. In one go, as going there and back for
+        // each of thousands of torrents was most of what an idle server did.
+        let rows = tokio::task::spawn_blocking(move || {
+            for (at, handle) in primaries {
+                let placements = handle.placements();
+                rows[at].placements = placements.into_iter().map(placement_to_byte).collect();
+                rows[at].linked = pack_indices(&handle.linked());
+            }
+            rows
+        })
+        .await
+        .expect("placements task panicked");
         self.db(move |db| db.save_resume(&rows)).await?;
-        let seeding: Vec<(Key, seeding::SeedState)> = self
-            .inner
-            .seeding
-            .lock()
-            .expect("seeding lock poisoned")
-            .iter()
-            .map(|(k, v)| (k.clone(), *v))
-            .collect();
-        self.db(move |db| db.save_seed_states(&seeding)).await?;
         if let Some(state) = self.inner.session.dht_state().await {
             let encoded = base64::engine::general_purpose::STANDARD.encode(state);
             self.db(move |db| db.set_meta(DHT_STATE_KEY, &encoded))
@@ -6696,6 +6755,8 @@ impl Core {
         let mut refresh = tokio::time::interval(REFRESH);
         let mut save = tokio::time::interval(SAVE_EVERY);
         save.tick().await;
+        let mut save_seeding = tokio::time::interval(SAVE_SEEDING_EVERY);
+        save_seeding.tick().await;
         let mut retire = tokio::time::interval(RETIRE_EVERY);
         retire.tick().await;
         loop {
@@ -6726,6 +6787,11 @@ impl Core {
                     }
                     if let Err(e) = self.save_downloads().await {
                         tracing::error!(error = %e, "saving how far downloads are failed");
+                    }
+                }
+                _ = save_seeding.tick() => {
+                    if let Err(e) = self.save_seeding().await {
+                        tracing::error!(error = %e, "saving seeding times failed");
                     }
                 }
                 _ = retire.tick() => self.retire_superseded().await,
@@ -6801,6 +6867,7 @@ impl Core {
             tracing::warn!("a file move didn't stop in time; the next start finishes it");
         }
         self.save_resume(Some(&finals)).await?;
+        self.save_seeding().await?;
         self.save_transfer().await?;
         self.flush_reuse().await;
         self.inner.session.stop().await;

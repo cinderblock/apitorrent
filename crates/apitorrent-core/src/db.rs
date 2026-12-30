@@ -1047,7 +1047,10 @@ impl Database {
             let mut stmt = tx.prepare(
                 "UPDATE torrents SET have = NULLIF(?2, x''), placements = NULLIF(?3, x''),
                      downloaded_total = ?4, uploaded_total = ?5, linked = NULLIF(?6, x'')
-                 WHERE id = ?1 AND space_id = ?7",
+                 WHERE id = ?1 AND space_id = ?7
+                     -- Writing what is there already would write to the disk all the same.
+                     AND (have, placements, downloaded_total, uploaded_total, linked)
+                         IS NOT (NULLIF(?2, x''), NULLIF(?3, x''), ?4, ?5, NULLIF(?6, x''))",
             )?;
             for r in rows {
                 stmt.execute(params![
@@ -2544,6 +2547,50 @@ mod tests {
         db.set_meta("k", "v1").unwrap();
         db.set_meta("k", "v2").unwrap();
         assert_eq!(db.meta("k").unwrap().as_deref(), Some("v2"));
+    }
+
+    /// Saving again what is there already writes no row, whichever column could differ.
+    #[test]
+    fn resume_state_that_is_the_same_is_not_written() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.insert_torrent(&row("a")).unwrap();
+        let written = |db: &mut Database, row: &ResumeRow| {
+            let count = |db: &Database| -> i64 {
+                db.conn
+                    .query_row("SELECT total_changes()", [], |r| r.get(0))
+                    .unwrap()
+            };
+            let before = count(db);
+            db.save_resume(std::slice::from_ref(row)).unwrap();
+            count(db) - before
+        };
+        let mut row = ResumeRow {
+            key: Key::new(1, "a"),
+            have: vec![0xf0],
+            placements: Vec::new(),
+            linked: Vec::new(),
+            downloaded_total: 10,
+            uploaded_total: 20,
+        };
+        assert_eq!(written(&mut db, &row), 1);
+        assert_eq!(written(&mut db, &row), 0, "empty columns are the same too");
+        row.have = vec![0xff];
+        assert_eq!(written(&mut db, &row), 1);
+        row.placements = vec![0, 2];
+        assert_eq!(written(&mut db, &row), 1);
+        row.linked = vec![1];
+        assert_eq!(written(&mut db, &row), 1);
+        row.downloaded_total = 11;
+        assert_eq!(written(&mut db, &row), 1);
+        row.uploaded_total = 21;
+        assert_eq!(written(&mut db, &row), 1);
+        assert_eq!(written(&mut db, &row), 0);
+        row.placements = Vec::new();
+        assert_eq!(written(&mut db, &row), 1, "a column can become empty again");
+        let saved = db.torrents().unwrap().remove(0);
+        assert_eq!(saved.have.as_deref(), Some(&[0xff][..]));
+        assert_eq!(saved.placements, None);
+        assert_eq!((saved.downloaded_total, saved.uploaded_total), (11, 21));
     }
 
     #[test]
