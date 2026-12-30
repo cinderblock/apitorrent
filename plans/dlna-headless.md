@@ -29,6 +29,18 @@ Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create
 - The installed config file is never replaced unasked, only with `--config`.
 - Contract: `crates/apitorrent-dlnad/tests/from-the-web-ui.toml` is what the web's test writes and the program's test reads.
 
+## Who is connected
+
+Asked 2026-12-29: "can I also "name" this deployment so that I see the name in some "active connections" list on the server? So i can revoke it? If someone steals my box, I want to be able to revoke their access. Also need to see usage stats/live bandwidth per-remote".
+
+- **The name** is there since 0.6.6: the dialog's "Name" is what TVs show, and the token is called `apitorrent-dlnad: <name>`. Revoking the token ends its transfers at once, also those over UDP and through a relay.
+- **The list** is a card of its own in Settings → Media, "Shared media access" (`MediaRemotes.tsx`, `GET /media/remotes`): one row for each token for playing media, so other apitorrent servers are in it too. It is there while anyone has access. Server admins see everyone's tokens, and can revoke only their own, as on the Account page.
+- **Counted per token, on the server** (`apitorrent-auth`, `usage.rs`), so nothing on the other side has to be new. Only the bytes of files count, not lists or covers. They are written down by the hour in the auth database, each minute and when the server stops, and go when the token does. "24 hours" and "30 days" are the last ones, not calendar days: the server doesn't know the viewer's time zone.
+- The address of a box behind a relay is the relay's. That also shows that it uses the relay.
+- Not in backups: how much went out says nothing about who may have what.
+
+**Asked, not decided:** should `apitorrent-dlnad` try every address with the token when it starts, and log which work? Now it asks only the main one, and a broken extra address is noticed only by its absence. Recommended.
+
 ## Crates
 
 - `apitorrent-disk`: reading and writing at a place in a file, sparse files, free space. From the engine and the core.
@@ -46,6 +58,7 @@ Asked 2026-12-29: "can the desktop app/browser app give me a modal way to create
 - [x] Compile and test the Rust code of `auto` and of the app's save command: it built the first time, and all tests pass on the build host
 - [x] On `master` as `f231f89c` (2026-12-29). CI passes on all systems, and Linux installs it with `install-dlnad.sh` for real. Only the fuzz job fails, as it did before: that day's nightly Rust doesn't compile `asn1-rs` (rust-lang/rust#168350)
 - [x] Released in 0.6.6 (2026-12-29, [release-0.6.6.md](release-0.6.6.md)), where the installer's download works
+- [ ] Who is connected: the list, live speeds, usage, and revoking (after 0.6.6)
 - [ ] The user tries it at home with a real TV
 
 ## Things not to do

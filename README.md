@@ -1481,6 +1481,12 @@ and uses the fastest one. If one stops working, it switches to another. The serv
 to every address you add, so only add addresses you trust. If you entered a pairing code, every address
 must use the same certificate key.
 
+**Shared media access.** On the server that has the files, Settings → Media lists every computer and
+server that can access its shared media: the current speed, the address it connects from (or the relay's, if
+it uses one), and how much data was sent to it in the last 24 hours, in the last 30 days, and in total. If a
+device is lost or stolen, select "Revoke access" next to it. That stops any active stream or download from
+this server without affecting other devices. Files already saved on the device stay on its disk.
+
 **Faster transfers over UDP.** On a long-distance connection that loses packets, UDP can be much faster
 than HTTPS. It is off by default. To let your server at home try it, turn on "Faster transfers to other
 servers (UDP)" in Settings → Media on the server that has the files. Allow its UDP port (8744 by default)

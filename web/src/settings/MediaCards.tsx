@@ -24,6 +24,7 @@ import { useSpaceContext } from "../spaces/context";
 import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
 import { GIB, TV_PORT, UDP_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
 import { MediaCoversView } from "./MediaCovers";
+import { MediaRemotes } from "./MediaRemotes";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
@@ -69,6 +70,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         onChange={(media) => update({ media })}
       />
       <TvBoxCard saved={saved.media} />
+      <MediaRemotes />
       {status && (
         <MediaServersView
           servers={status.servers}

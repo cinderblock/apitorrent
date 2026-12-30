@@ -43,6 +43,7 @@ import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
 import type { AddMediaServerRequest } from "./generated/AddMediaServerRequest";
 import type { ChangeMediaServerRequest } from "./generated/ChangeMediaServerRequest";
+import type { MediaRemote } from "./generated/MediaRemote";
 import type { MediaServer } from "./generated/MediaServer";
 import type { MediaStatus } from "./generated/MediaStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
@@ -504,6 +505,8 @@ export const api = {
     (server admins only). */
 export const mediaApi = {
   status: () => request<MediaStatus>("GET", "/media/status"),
+  /** Who gets the shared media with an API token, and how much of it. */
+  remotes: () => request<MediaRemote[]>("GET", "/media/remotes"),
   /** The server is asked first, so a wrong address or token is refused. */
   addServer: (req: AddMediaServerRequest) => request<MediaServer>("POST", "/media/servers", req),
   /** New addresses are asked first, too. */

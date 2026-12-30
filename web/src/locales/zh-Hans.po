@@ -2264,6 +2264,10 @@ msgstr "关于备用速度限制"
 msgid "Access"
 msgstr "访问权限"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Access stops immediately, including any active stream or download. Files already saved on the device stay there. To restore access, set it up again."
+msgstr "访问会立即停止，包括正在进行的播放或下载。已保存在该设备上的文件会保留。要恢复访问，请重新设置该设备。"
+
 #: src/App.tsx
 #: src/auth/AccountPage.tsx
 msgid "Account"
@@ -3647,6 +3651,7 @@ msgstr "无法使用 I2P：{reason}。apitorrent 会继续尝试。"
 #: src/settings/BackupsCard.tsx
 #: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/MediaRemotes.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/settings/RestoreBackup.tsx
@@ -4142,6 +4147,10 @@ msgstr "完成于"
 msgid "Completed files"
 msgstr "已完成的文件"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
+msgstr "可以访问此服务器共享媒体的计算机和服务器。每台都有自己的 API 令牌，因此撤销其中一个不会影响其他设备。"
+
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
 msgstr "确认是你本人"
@@ -4214,6 +4223,10 @@ msgstr "请使用此配置连接，以便对照服务器检查映射。"
 msgid "Connected"
 msgstr "已连接"
 
+#: src/settings/media.ts
+msgid "Connected from {address}, not sending right now."
+msgstr "已从 {address} 连接，目前没有发送数据。"
+
 #: src/settings/i2p.ts
 msgid "Connected to I2P"
 msgstr "已连接到 I2P"
@@ -4221,6 +4234,10 @@ msgstr "已连接到 I2P"
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
 msgstr "已连接，所有空间"
+
+#: src/settings/media.ts
+msgid "Connected, not sending right now."
+msgstr "已连接，目前没有发送数据。"
 
 #: src/components/StatusTips.tsx
 msgid "Connected, this space"
@@ -6523,6 +6540,10 @@ msgstr "硬链接"
 #: src/settings/ServerSections.tsx
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
 msgstr "在同一驱动器上时使用硬链接，因此不占用额外的磁盘空间。"
+
+#: src/settings/media.ts
+msgid "Hasn't connected yet."
+msgstr "尚未连接过。"
 
 #: src/components/ServerLoginFields.tsx
 msgid "Header name"
@@ -9171,6 +9192,14 @@ msgstr "尚未检查。"
 msgid "not confirmed yet"
 msgstr "尚未确认"
 
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when} from {address}."
+msgstr "未连接。上次连接：{when}，来自 {address}。"
+
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when}."
+msgstr "未连接。上次连接：{when}。"
+
 #: src/settings/NewsServersCard.tsx
 msgid "not encrypted"
 msgstr "未加密"
@@ -9539,6 +9568,10 @@ msgstr "通过 <0>apitorrentd register-device</0> 获取的一次性令牌，或
 #: src/components/ImportWizard.tsx
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
 msgstr "已在此空间中或无法导入的种子不能勾选。"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Only {name} can revoke this access from the Account page."
+msgstr "只有 {name} 可以在“账号”页面撤销此访问权限。"
 
 #: src/users/UsersPage.tsx
 msgid "Only a server admin manages users."
@@ -11322,6 +11355,14 @@ msgstr "修订版"
 msgid "Revoke"
 msgstr "撤销"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access"
+msgstr "撤销访问权限"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access for {name}"
+msgstr "撤销 {name} 的访问权限"
+
 #: src/components/FileLinks.tsx
 msgid "Revoke the link that works until {time}"
 msgstr "撤销有效期至 {time} 的链接"
@@ -11921,6 +11962,14 @@ msgstr "通过在其 `{p}` 设置中填写的邮件服务器发送加密邮件"
 msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr "通过 SOCKS 或 HTTP 代理建立节点、Web 种子和 Tracker 连接。更改会立即对新连接生效。"
 
+#: src/settings/media.ts
+msgid "Sending {speed} to {address}."
+msgstr "正在以 {speed} 的速度发送到 {address}。"
+
+#: src/settings/media.ts
+msgid "Sending {speed}."
+msgstr "正在以 {speed} 的速度发送。"
+
 #: src/plugins/PluginsPage.tsx
 msgid "Sending…"
 msgstr "正在发送…"
@@ -11928,6 +11977,10 @@ msgstr "正在发送…"
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
 msgstr "发送的数据未通过校验"
+
+#: src/settings/media.ts
+msgid "Sent: {day} in the last 24 hours, {month} in the last 30 days, and {total} in total."
+msgstr "已发送：最近 24 小时 {day}，最近 30 天 {month}，总计 {total}。"
 
 #: src/components/chartMenuModel.tsx
 msgid "Separate scales for download and upload"
@@ -12200,6 +12253,10 @@ msgstr "共享的媒体"
 #: src/auth/AccountPage.tsx
 msgid "Shared media (read only)"
 msgstr "共享的媒体（只读）"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Shared media access"
+msgstr "共享媒体的访问权限"
 
 #: src/components/CrossSeedMatches.tsx
 msgid "Shares files with {name}"

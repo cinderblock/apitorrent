@@ -7,13 +7,14 @@ import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaCoverStatus } from "../api/generated/MediaCoverStatus";
 import type { MediaFolder } from "../api/generated/MediaFolder";
 import type { MediaFolderStatus } from "../api/generated/MediaFolderStatus";
+import type { MediaRemote } from "../api/generated/MediaRemote";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { MediaShare } from "../api/generated/MediaShare";
 import type { MediaUdpStatus } from "../api/generated/MediaUdpStatus";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { formatBytes } from "../format";
+import { formatBytes, formatDateTime, formatRate } from "../format";
 
 export const TV_PORT = 8743;
 export const UDP_PORT = 8744;
@@ -116,6 +117,25 @@ export function udpLines(s: MediaUdpStatus): Line[] {
   if (s.problem !== null) return [{ text: t`Can't send over UDP: ${{ problem: s.problem }}. apitorrent keeps trying.`, problem: true }];
   if (s.port === null) return [];
   return [{ text: t`Listening on UDP port ${{ port: String(s.port) }}.`, problem: false }];
+}
+
+/** What another computer or server that gets the shared media does now. */
+export function remoteState(r: MediaRemote): string {
+  const address = r.addresses.join(", ");
+  if (r.transfers > 0) {
+    const speed = formatRate(r.speed);
+    if (speed === "") return address ? t`Connected from ${address}, not sending right now.` : t`Connected, not sending right now.`;
+    return address ? t`Sending ${speed} to ${address}.` : t`Sending ${speed}.`;
+  }
+  if (r.lastUsedAt === null) return t`Hasn't connected yet.`;
+  const when = formatDateTime(r.lastUsedAt);
+  return address ? t`Not connected. Last seen ${when} from ${address}.` : t`Not connected. Last seen ${when}.`;
+}
+
+/** How much went to it. */
+export function remoteUsage(r: MediaRemote): string {
+  const [day, month, total] = [r.lastDay, r.lastMonth, r.total].map(formatBytes);
+  return t`Sent: ${{ day: day! }} in the last 24 hours, ${{ month: month! }} in the last 30 days, and ${{ total: total! }} in total.`;
 }
 
 /** How the media server for TVs is doing on each of its networks; empty when it is off. */

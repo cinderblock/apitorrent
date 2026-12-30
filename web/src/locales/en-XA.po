@@ -2264,6 +2264,10 @@ msgstr ""
 msgid "Access"
 msgstr ""
 
+#: src/settings/MediaRemotes.tsx
+msgid "Access stops immediately, including any active stream or download. Files already saved on the device stay there. To restore access, set it up again."
+msgstr ""
+
 #: src/App.tsx
 #: src/auth/AccountPage.tsx
 msgid "Account"
@@ -3647,6 +3651,7 @@ msgstr ""
 #: src/settings/BackupsCard.tsx
 #: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/MediaRemotes.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/settings/RestoreBackup.tsx
@@ -4142,6 +4147,10 @@ msgstr ""
 msgid "Completed files"
 msgstr ""
 
+#: src/settings/MediaRemotes.tsx
+msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
+msgstr ""
+
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
 msgstr ""
@@ -4214,12 +4223,20 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
+#: src/settings/media.ts
+msgid "Connected from {address}, not sending right now."
+msgstr ""
+
 #: src/settings/i2p.ts
 msgid "Connected to I2P"
 msgstr ""
 
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Connected, not sending right now."
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -6522,6 +6539,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Hasn't connected yet."
 msgstr ""
 
 #: src/components/ServerLoginFields.tsx
@@ -9171,6 +9192,14 @@ msgstr ""
 msgid "not confirmed yet"
 msgstr ""
 
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when} from {address}."
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when}."
+msgstr ""
+
 #: src/settings/NewsServersCard.tsx
 msgid "not encrypted"
 msgstr ""
@@ -9538,6 +9567,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
+msgstr ""
+
+#: src/settings/MediaRemotes.tsx
+msgid "Only {name} can revoke this access from the Account page."
 msgstr ""
 
 #: src/users/UsersPage.tsx
@@ -11322,6 +11355,14 @@ msgstr ""
 msgid "Revoke"
 msgstr ""
 
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access"
+msgstr ""
+
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access for {name}"
+msgstr ""
+
 #: src/components/FileLinks.tsx
 msgid "Revoke the link that works until {time}"
 msgstr ""
@@ -11921,12 +11962,24 @@ msgstr ""
 msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr ""
 
+#: src/settings/media.ts
+msgid "Sending {speed} to {address}."
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Sending {speed}."
+msgstr ""
+
 #: src/plugins/PluginsPage.tsx
 msgid "Sending…"
 msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
+msgstr ""
+
+#: src/settings/media.ts
+msgid "Sent: {day} in the last 24 hours, {month} in the last 30 days, and {total} in total."
 msgstr ""
 
 #: src/components/chartMenuModel.tsx
@@ -12199,6 +12252,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Shared media (read only)"
+msgstr ""
+
+#: src/settings/MediaRemotes.tsx
+msgid "Shared media access"
 msgstr ""
 
 #: src/components/CrossSeedMatches.tsx

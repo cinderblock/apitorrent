@@ -2264,6 +2264,10 @@ msgstr "Sobre os limites de velocidade alternativos"
 msgid "Access"
 msgstr "Acesso"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Access stops immediately, including any active stream or download. Files already saved on the device stay there. To restore access, set it up again."
+msgstr "O acesso é interrompido imediatamente, incluindo qualquer reprodução ou download em andamento. Os arquivos já salvos no dispositivo continuam nele. Para restaurar o acesso, configure-o de novo."
+
 #: src/App.tsx
 #: src/auth/AccountPage.tsx
 msgid "Account"
@@ -3647,6 +3651,7 @@ msgstr "Não foi possível usar o I2P: {reason}. O apitorrent vai continuar tent
 #: src/settings/BackupsCard.tsx
 #: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/MediaRemotes.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/settings/RestoreBackup.tsx
@@ -4142,6 +4147,10 @@ msgstr "Concluído"
 msgid "Completed files"
 msgstr "Arquivos concluídos"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
+msgstr "Computadores e servidores que podem acessar a mídia compartilhada deste servidor. Cada um tem seu próprio token de API, então você pode revogar um sem afetar os outros."
+
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
 msgstr "Confirme que é você"
@@ -4214,6 +4223,10 @@ msgstr "Conecte-se com este perfil para verificar os mapeamentos com o servidor.
 msgid "Connected"
 msgstr "Conectado"
 
+#: src/settings/media.ts
+msgid "Connected from {address}, not sending right now."
+msgstr "Conectado de {address}, sem enviar nada no momento."
+
 #: src/settings/i2p.ts
 msgid "Connected to I2P"
 msgstr "Conectado ao I2P"
@@ -4221,6 +4234,10 @@ msgstr "Conectado ao I2P"
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
 msgstr "Conectados, todos os espaços"
+
+#: src/settings/media.ts
+msgid "Connected, not sending right now."
+msgstr "Conectado, sem enviar nada no momento."
 
 #: src/components/StatusTips.tsx
 msgid "Connected, this space"
@@ -6523,6 +6540,10 @@ msgstr "hard link"
 #: src/settings/ServerSections.tsx
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
 msgstr "Com hard links quando estão na mesma unidade, sem ocupar espaço extra."
+
+#: src/settings/media.ts
+msgid "Hasn't connected yet."
+msgstr "Ainda não se conectou."
 
 #: src/components/ServerLoginFields.tsx
 msgid "Header name"
@@ -9171,6 +9192,14 @@ msgstr "Ainda não verificado."
 msgid "not confirmed yet"
 msgstr "ainda não confirmada"
 
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when} from {address}."
+msgstr "Não conectado. Última conexão: {when} de {address}."
+
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when}."
+msgstr "Não conectado. Última conexão: {when}."
+
 #: src/settings/NewsServersCard.tsx
 msgid "not encrypted"
 msgstr "sem criptografia"
@@ -9539,6 +9568,10 @@ msgstr "Token de uso único de <0>apitorrentd register-device</0> ou do log de i
 #: src/components/ImportWizard.tsx
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
 msgstr "Os que já estão no espaço, ou que não podem ser importados, não podem ser marcados."
+
+#: src/settings/MediaRemotes.tsx
+msgid "Only {name} can revoke this access from the Account page."
+msgstr "Somente {name} pode revogar este acesso na página “Conta”."
 
 #: src/users/UsersPage.tsx
 msgid "Only a server admin manages users."
@@ -11322,6 +11355,14 @@ msgstr "Revisão"
 msgid "Revoke"
 msgstr "Revogar"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access"
+msgstr "Revogar acesso"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access for {name}"
+msgstr "Revogar o acesso de {name}"
+
 #: src/components/FileLinks.tsx
 msgid "Revoke the link that works until {time}"
 msgstr "Revogar o link que funciona até {time}"
@@ -11921,6 +11962,14 @@ msgstr "enviar e-mail criptografado pelo servidor de e-mail que você informar n
 msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr "Envia as conexões com peers, web seeds e trackers por um proxy SOCKS ou HTTP. Uma mudança vale na hora para novas conexões."
 
+#: src/settings/media.ts
+msgid "Sending {speed} to {address}."
+msgstr "Enviando {speed} para {address}."
+
+#: src/settings/media.ts
+msgid "Sending {speed}."
+msgstr "Enviando {speed}."
+
 #: src/plugins/PluginsPage.tsx
 msgid "Sending…"
 msgstr "Enviando…"
@@ -11928,6 +11977,10 @@ msgstr "Enviando…"
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
 msgstr "Enviou dados que falharam na verificação"
+
+#: src/settings/media.ts
+msgid "Sent: {day} in the last 24 hours, {month} in the last 30 days, and {total} in total."
+msgstr "Enviado: {day} nas últimas 24 horas, {month} nos últimos 30 dias e {total} no total."
 
 #: src/components/chartMenuModel.tsx
 msgid "Separate scales for download and upload"
@@ -12200,6 +12253,10 @@ msgstr "Mídia compartilhada"
 #: src/auth/AccountPage.tsx
 msgid "Shared media (read only)"
 msgstr "Mídia compartilhada (somente leitura)"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Shared media access"
+msgstr "Acesso à mídia compartilhada"
 
 #: src/components/CrossSeedMatches.tsx
 msgid "Shares files with {name}"

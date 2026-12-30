@@ -2264,6 +2264,10 @@ msgstr "حول حدود السرعة البديلة"
 msgid "Access"
 msgstr "الوصول"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Access stops immediately, including any active stream or download. Files already saved on the device stay there. To restore access, set it up again."
+msgstr "يتوقف الوصول فورًا، بما في ذلك أي تشغيل أو تنزيل جارٍ. تبقى الملفات المحفوظة مسبقًا على الجهاز فيه. لاستعادة الوصول، أعد إعداد الجهاز."
+
 #: src/App.tsx
 #: src/auth/AccountPage.tsx
 msgid "Account"
@@ -3647,6 +3651,7 @@ msgstr "لا يمكن استخدام I2P: {reason}. سيواصل apitorrent ال
 #: src/settings/BackupsCard.tsx
 #: src/settings/MakeBackup.tsx
 #: src/settings/MediaCards.tsx
+#: src/settings/MediaRemotes.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/NewsServersCard.tsx
 #: src/settings/RestoreBackup.tsx
@@ -4142,6 +4147,10 @@ msgstr "تاريخ الاكتمال"
 msgid "Completed files"
 msgstr "الملفات المكتملة"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Computers and servers that can access this server's shared media. Each has its own API token, so you can revoke one without affecting the others."
+msgstr "أجهزة الكمبيوتر والخوادم التي يمكنها الوصول إلى الوسائط المشتركة لهذا الخادم. لكل منها رمز API مميز خاص به، لذا يمكنك إبطال أحدها دون التأثير في البقية."
+
 #: src/auth/ReauthDialog.tsx
 msgid "Confirm it's you"
 msgstr "تأكيد هويتك"
@@ -4214,6 +4223,10 @@ msgstr "اتصل بملف الاتصال هذا للتحقق من الربط م�
 msgid "Connected"
 msgstr "متصل"
 
+#: src/settings/media.ts
+msgid "Connected from {address}, not sending right now."
+msgstr "متصل من {address}، ولا يُرسَل شيء حاليًا."
+
 #: src/settings/i2p.ts
 msgid "Connected to I2P"
 msgstr "متصل بـ I2P"
@@ -4221,6 +4234,10 @@ msgstr "متصل بـ I2P"
 #: src/components/StatusTips.tsx
 msgid "Connected, all spaces"
 msgstr "متصلة، كل المساحات"
+
+#: src/settings/media.ts
+msgid "Connected, not sending right now."
+msgstr "متصل، ولا يُرسَل شيء حاليًا."
 
 #: src/components/StatusTips.tsx
 msgid "Connected, this space"
@@ -6523,6 +6540,10 @@ msgstr "رابط ثابت"
 #: src/settings/ServerSections.tsx
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
 msgstr "تُربط بروابط ثابتة عندما تكون على القرص نفسه، فلا تشغل مساحة إضافية."
+
+#: src/settings/media.ts
+msgid "Hasn't connected yet."
+msgstr "لم يتصل بعد."
 
 #: src/components/ServerLoginFields.tsx
 msgid "Header name"
@@ -9171,6 +9192,14 @@ msgstr "لم يُفحص بعد."
 msgid "not confirmed yet"
 msgstr "لم يتأكد بعد"
 
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when} from {address}."
+msgstr "غير متصل. آخر اتصال: {when} من {address}."
+
+#: src/settings/media.ts
+msgid "Not connected. Last seen {when}."
+msgstr "غير متصل. آخر اتصال: {when}."
+
 #: src/settings/NewsServersCard.tsx
 msgid "not encrypted"
 msgstr "غير مشفّر"
@@ -9539,6 +9568,10 @@ msgstr "رمز مميز يُستخدم مرة واحدة من <0>apitorrentd reg
 #: src/components/ImportWizard.tsx
 msgid "Ones already in the space, or that can't be imported, can't be ticked."
 msgstr "لا يمكن تحديد التورنتات الموجودة بالفعل في المساحة أو التي يتعذر استيرادها."
+
+#: src/settings/MediaRemotes.tsx
+msgid "Only {name} can revoke this access from the Account page."
+msgstr "لا يمكن إبطال هذا الوصول إلا بواسطة {name} من صفحة «الحساب»."
 
 #: src/users/UsersPage.tsx
 msgid "Only a server admin manages users."
@@ -11322,6 +11355,14 @@ msgstr "التنقيح"
 msgid "Revoke"
 msgstr "إبطال"
 
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access"
+msgstr "إبطال الوصول"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Revoke access for {name}"
+msgstr "إبطال وصول {name}"
+
 #: src/components/FileLinks.tsx
 msgid "Revoke the link that works until {time}"
 msgstr "إبطال الرابط الذي يعمل حتى {time}"
@@ -11921,6 +11962,14 @@ msgstr "إرسال بريد إلكتروني مشفر عبر خادم البري
 msgid "Send peer, web seed, and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr "إرسال اتصالات الأنداد وباذري الويب والمتتبعات عبر وكيل SOCKS أو HTTP. يسري التغيير على الاتصالات الجديدة فورًا."
 
+#: src/settings/media.ts
+msgid "Sending {speed} to {address}."
+msgstr "جارٍ الإرسال بسرعة {speed} إلى {address}."
+
+#: src/settings/media.ts
+msgid "Sending {speed}."
+msgstr "جارٍ الإرسال بسرعة {speed}."
+
 #: src/plugins/PluginsPage.tsx
 msgid "Sending…"
 msgstr "جارٍ الإرسال…"
@@ -11928,6 +11977,10 @@ msgstr "جارٍ الإرسال…"
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
 msgstr "أرسل بيانات لم تجتز التحقق"
+
+#: src/settings/media.ts
+msgid "Sent: {day} in the last 24 hours, {month} in the last 30 days, and {total} in total."
+msgstr "أُرسل: {day} في آخر 24 ساعة، و{month} في آخر 30 يومًا، و{total} إجمالًا."
 
 #: src/components/chartMenuModel.tsx
 msgid "Separate scales for download and upload"
@@ -12200,6 +12253,10 @@ msgstr "الوسائط المشتركة"
 #: src/auth/AccountPage.tsx
 msgid "Shared media (read only)"
 msgstr "الوسائط المشتركة (قراءة فقط)"
+
+#: src/settings/MediaRemotes.tsx
+msgid "Shared media access"
+msgstr "الوصول إلى الوسائط المشتركة"
 
 #: src/components/CrossSeedMatches.tsx
 msgid "Shares files with {name}"

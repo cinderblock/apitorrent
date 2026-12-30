@@ -5,14 +5,16 @@ import type { MediaCacheSettings } from "../api/generated/MediaCacheSettings";
 import type { MediaCacheStatus } from "../api/generated/MediaCacheStatus";
 import type { MediaCoverSettings } from "../api/generated/MediaCoverSettings";
 import type { MediaCoverStatus } from "../api/generated/MediaCoverStatus";
+import type { MediaRemote } from "../api/generated/MediaRemote";
 import type { MediaServer } from "../api/generated/MediaServer";
 import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvStatus } from "../api/generated/TvStatus";
-import { GIB, cacheLines, coverLines, folderLine, mediaProblem, sharesOf, trimMedia, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces } from "./media";
+import { GIB, cacheLines, coverLines, folderLine, mediaProblem, remoteState, sharesOf, trimMedia, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 import { MediaCoversView } from "./MediaCovers";
+import { MediaRemotesView } from "./MediaRemotes";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
 const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
@@ -246,6 +248,59 @@ describe("media from other servers", () => {
   test("the token is typed out of sight", () => {
     const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onAddresses={none} onRemove={none} initialAdding />);
     expect(html).toMatch(/<input[^>]*id="s-ms-token"[^>]*type="password"/);
+  });
+});
+
+describe("who gets the shared media", () => {
+  const box: MediaRemote = {
+    token: "t1",
+    name: "apitorrent-dlnad: Den",
+    user: "Sam",
+    yours: true,
+    space: 1,
+    createdAt: 0,
+    lastUsedAt: Date.UTC(2026, 11, 29, 2, 5),
+    transfers: 0,
+    speed: 0,
+    addresses: ["198.51.100.7"],
+    lastDay: 3 * GIB,
+    lastMonth: 40 * GIB,
+    total: 80 * GIB,
+  };
+  const show = (r: Partial<MediaRemote> = {}, revoking: string | null = null) =>
+    renderToStaticMarkup(<MediaRemotesView remotes={[{ ...box, ...r }]} error={null} onRevoke={() => Promise.resolve()} initialRevoking={revoking} />);
+
+  test("what goes to it now", () => {
+    const busy = { transfers: 2, speed: 5 * 1024 ** 2 };
+    expect(remoteState({ ...box, ...busy })).toMatch(/5\.00.MiB\/s.* 198\.51\.100\.7/);
+    expect(remoteState({ ...box, ...busy, addresses: ["192.0.2.1", "192.0.2.2"] })).toContain("192.0.2.1, 192.0.2.2");
+    expect(remoteState({ ...box, ...busy, addresses: [] })).toContain("MiB/s");
+    // A paused film.
+    expect(remoteState({ ...box, transfers: 1 })).toContain("not sending");
+    expect(remoteState({ ...box, transfers: 1 })).not.toContain("/s");
+  });
+
+  test("when it was here last, and how much it got", () => {
+    const html = show();
+    expect(html).toContain("2026-12-29 02:05Z");
+    expect(html).toContain("198.51.100.7");
+    for (const amount of [/3\.00.GiB/, /40\.0.GiB/, /80\.0.GiB/]) expect(html).toMatch(amount);
+    const never = show({ lastUsedAt: null, addresses: [] });
+    expect(never).not.toContain("Z<");
+    expect(never).not.toContain("198.51.100.7");
+  });
+
+  test("it is asked before access is taken away, and only its owner can", () => {
+    expect(show()).toContain("Revoke access for apitorrent-dlnad: Den");
+    expect(show()).not.toContain("danger-outline");
+    expect(show({}, "t1")).toContain("danger-outline");
+    const others = show({ yours: false });
+    expect(others).toContain("Sam");
+    expect(others).not.toContain("<button");
+  });
+
+  test("nothing is there while nobody has access", () => {
+    expect(renderToStaticMarkup(<MediaRemotesView remotes={[]} error={null} onRevoke={() => Promise.resolve()} />)).toBe("");
   });
 });
 
