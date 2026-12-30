@@ -8171,6 +8171,13 @@
           "kind": {
             "$ref": "#/components/schemas/MediaKind"
           },
+          "name": {
+            "description": "What the file itself is called, without its folders: `Film.2020.1080p.mkv`. Null for a\nfolder, and from a server that doesn't say it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parent": {
             "description": "The folder it is in; null for the top.",
             "type": [
@@ -8477,7 +8484,8 @@
               "interface": "",
               "moreInterfaces": [],
               "name": "",
-              "port": 8743
+              "port": 8743,
+              "subtitles": true
             },
             "description": "The media server for TVs."
           },
@@ -8558,6 +8566,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "name": {
+            "description": "What the file itself is called, without its folders. Null from a server that doesn't say\nit.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16397,6 +16412,11 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "subtitles": {
+            "default": true,
+            "description": "The subtitle files of a film go with it. TVs are told of them, and players that look for\none next to the film, under its name, find it there.",
+            "type": "boolean"
           }
         },
         "type": "object"

@@ -93,6 +93,14 @@ async fn a_tv_finds_browses_and_plays() {
     let [cover, film, subtitles] = &paths[..] else {
         panic!("{paths:?}");
     };
+    // Each goes by its own name.
+    assert!(cover.ends_with("/cover.jpg"), "{cover}");
+    assert!(film.ends_with("/Tom%20%26%20Jerry.mkv"), "{film}");
+    assert!(
+        subtitles.ends_with("/Tom%20%26%20Jerry.en.srt"),
+        "{subtitles}"
+    );
+    subtitles_are_next_to(&tv, film, &files).await;
     let r = tv.get(film).await;
     assert_eq!(r.status, 200);
     assert!(r.body == files[0].1);
@@ -133,10 +141,55 @@ async fn a_tv_finds_browses_and_plays() {
     let named = r#"dc:title contains "tom and jerry""#;
     assert_eq!(tv.find("0", named, 0).await.1, "1");
 
+    // Without subtitles nothing says that there are any, and nobody gets them.
+    let before = s.core.media_version().await;
+    let mut media = s.core.settings().media;
+    media.tvs.subtitles = false;
+    set(&s.core, media).await;
+    assert_ne!(s.core.media_version().await, before);
+    let list = tv.browse(attribute(&torrents, "id", 0)).await;
+    assert!(!list.contains("srt"), "{list}");
+    assert_eq!(common::tv::paths(&list), [cover.as_str(), film.as_str()]);
+    let guess = film.replace(".mkv", ".srt");
+    for path in [subtitles, &guess] {
+        assert_eq!(tv.get(path).await.status, 404, "{path}");
+    }
+    let r = tv.ask(&part, "").await;
+    assert_eq!((r.status, r.header("captioninfo.sec")), (206, ""));
+
     let at = tv.at;
     tv.stop().await;
     assert!(TcpStream::connect(at).await.is_err());
     assert!(search("ssdp:all", at).await.is_empty());
+}
+
+/// What a player finds that looks around a film by its address.
+async fn subtitles_are_next_to(tv: &Tv, film: &str, files: &[(&str, Vec<u8>)]) {
+    let (folder, _) = film.rsplit_once('/').unwrap();
+    let get = |name: &'static str| async move { tv.get(&format!("{folder}/{name}")).await };
+    for name in ["Tom%20%26%20Jerry.srt", "Tom%20%26%20Jerry.en.srt"] {
+        let r = get(name).await;
+        assert_eq!(
+            (r.status, r.header("content-type")),
+            (200, "text/srt"),
+            "{name}"
+        );
+        assert!(r.body == files[1].1, "{name}");
+    }
+    // As films were called in their addresses before.
+    assert!(get("file.mkv").await.body == files[0].1);
+    for name in [
+        "",
+        "Tom%20%26%20Jerry",
+        "Tom%20%26%20Jerry.vtt",
+        "Tom%20%26%20Jerry.de.srt",
+        "Tom%20%26%20Jerry.jpg",
+        "cover.jpg",
+        "readme.nfo",
+        "..%2fcover.jpg",
+    ] {
+        assert_eq!(get(name).await.status, 404, "{name}");
+    }
 }
 
 /// Nothing else of the server is there, and nothing for a website.
@@ -522,6 +575,9 @@ async fn the_media_of_another_server() {
     assert_eq!((r.status, r.body.len()), (206, 10));
     assert_eq!(r.header("content-range"), "bytes 299990-299999/300000");
     assert!(tv.get(subtitles).await.body == files[1].1);
+    // Names come along from the other server.
+    assert!(film.ends_with("/Tom%20%26%20Jerry.mkv"), "{film}");
+    subtitles_are_next_to(&tv, film, &files).await;
 
     // A search from the top finds it, and a server's own folder too.
     let named = r#"dc:title contains "jerry""#;

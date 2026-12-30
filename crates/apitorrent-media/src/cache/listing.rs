@@ -74,6 +74,7 @@ mod tests {
             kind,
             entries: (kind == MediaKind::Folder).then_some(99),
             ending: None,
+            name: None,
             size: None,
             added_at: None,
             subtitles: Vec::new(),
@@ -89,6 +90,7 @@ mod tests {
         let subtitles = |id: &str| MediaSubtitle {
             id: id.into(),
             ending: "srt".into(),
+            name: None,
         };
         film.subtitles = vec![subtitles("s1"), subtitles("s2")];
         let folders = vec![alps, films];

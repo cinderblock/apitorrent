@@ -17,8 +17,8 @@ import { MediaCoversView } from "./MediaCovers";
 import { MediaRemotesView } from "./MediaRemotes";
 
 const NO_COPIES: MediaCacheSettings = { enabled: false, folder: "", maxSize: 50 * GIB };
-const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
-const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic" }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
+const OFF: MediaSettings = { shared: [], folders: [], tvs: { enabled: false, interface: "", moreInterfaces: [], port: 8743, name: "", subtitles: true }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
+const ON: MediaSettings = { shared: [{ space: 1, label: "films" }], folders: [], tvs: { enabled: true, interface: "eth0", moreInterfaces: [], port: 8743, name: "Attic", subtitles: true }, cache: NO_COPIES, covers: { enabled: false, tokenSet: false }, udp: { enabled: false, port: 8744 } };
 const network = (patch: Partial<TvNetworkStatus> = {}): TvNetworkStatus => ({ interface: "eth0", state: "on", address: "192.0.2.7:8743", public: false, problem: null, ...patch });
 const status = (networks: TvNetworkStatus[] = [network()], playing = 0): TvStatus => {
   const { state, address, public: isPublic, problem } = networks[0] ?? network({ state: "off", address: null });

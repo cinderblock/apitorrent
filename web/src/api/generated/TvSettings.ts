@@ -26,4 +26,9 @@ port: number,
 /**
  * What TVs call it. Empty: `apitorrent`.
  */
-name: string, };
+name: string, 
+/**
+ * The subtitle files of a film go with it. TVs are told of them, and players that look for
+ * one next to the film, under its name, find it there.
+ */
+subtitles: boolean, };

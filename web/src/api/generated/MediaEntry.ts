@@ -22,7 +22,12 @@ entries: number | null,
 /**
  * The end of a file's name, which says its format: `mkv`.
  */
-ending: string | null, size: number | null, 
+ending: string | null, 
+/**
+ * What the file itself is called, without its folders: `Film.2020.1080p.mkv`. Null for a
+ * folder, and from a server that doesn't say it.
+ */
+name: string | null, size: number | null, 
 /**
  * When its torrent was added, or the file in a shared folder last changed. In ms since the
  * Unix epoch.

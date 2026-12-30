@@ -151,7 +151,10 @@ impl Core {
         self.inner.media.settings.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn media_settings_changed(&self) {
+    pub(crate) fn media_settings_changed(&self, old: &MediaSettings) {
+        if self.settings().media.tvs.subtitles != old.tvs.subtitles {
+            self.media_looks_different();
+        }
         self.inner.media.settings.fetch_add(1, Ordering::SeqCst);
         self.inner.media.changed.notify_one();
         self.inner.media.udp_changed.notify_one();

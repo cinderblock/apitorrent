@@ -22,6 +22,12 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - Ids are opaque: a keyed hash of the space and the torrent, with a random key of this server. No
   info-hash, path on disk, tracker, or number of peers.
 - The listener is its own. It answers only the descriptions, the services, events, and the media.
+- Files have their own names in their addresses (the user, 2026-12-30: "build it with the original
+  filenames"). They were all `file.mkv` before, which confused some players. That addresses changed once
+  doesn't matter.
+- Subtitles are next to their film, under its address, for players that guess (the user, 2026-12-30: "by
+  default, _do_ publish that file in the same "dir""), with a setting to turn them off. Off means no
+  subtitle files for TVs at all, also not on the list: whoever turns it off doesn't want them to show up.
 
 ### Network
 - The interfaces the user chooses; there is no "any". IPv4 only: DLNA is, and so are TVs.
@@ -140,6 +146,10 @@ Step 23 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/dlna`.
 - [x] Searching on the user's own player ("search works now", the user, 2026-12-25)
 - [x] The same file listed once, with other qualities still there to choose, and the folders Recently
   Added and Movies by Year (the user, 2026-12-25). See [`adaptive-transfers.md`](adaptive-transfers.md)
+
+- [x] Original file names, and subtitles next to the film (2026-12-30): over DLNA in `tests/tv.rs`, for
+  the server's own films and another server's
+- [ ] The same on the player that had trouble with `file.mkv`
 
 Not tested: multicast on Windows and macOS with a real player.
 

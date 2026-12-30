@@ -6883,6 +6883,10 @@ msgstr ""
 msgid "In too many failed pieces"
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr ""
@@ -12978,6 +12982,10 @@ msgstr ""
 
 #: src/rules/ChannelsSection.tsx
 msgid "Subscription"
+msgstr ""
+
+#: src/settings/MediaCards.tsx
+msgid "Subtitle files"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx

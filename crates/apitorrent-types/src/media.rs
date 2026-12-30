@@ -166,6 +166,9 @@ pub struct TvSettings {
     pub port: u16,
     /// What TVs call it. Empty: `apitorrent`.
     pub name: String,
+    /// The subtitle files of a film go with it. TVs are told of them, and players that look for
+    /// one next to the film, under its name, find it there.
+    pub subtitles: bool,
 }
 
 pub const TV_PORT: u16 = 8743;
@@ -178,6 +181,7 @@ impl Default for TvSettings {
             more_interfaces: Vec::new(),
             port: TV_PORT,
             name: String::new(),
+            subtitles: true,
         }
     }
 }
@@ -422,6 +426,10 @@ pub struct MediaEntry {
     /// The end of a file's name, which says its format: `mkv`.
     #[serde(default)]
     pub ending: Option<String>,
+    /// What the file itself is called, without its folders: `Film.2020.1080p.mkv`. Null for a
+    /// folder, and from a server that doesn't say it.
+    #[serde(default)]
+    pub name: Option<String>,
     #[serde(default)]
     #[ts(type = "number | null")]
     pub size: Option<u64>,
@@ -457,6 +465,10 @@ pub struct MediaCover {
 pub struct MediaSubtitle {
     pub id: String,
     pub ending: String,
+    /// What the file itself is called, without its folders. Null from a server that doesn't say
+    /// it.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Part of a folder, or of what a search found.

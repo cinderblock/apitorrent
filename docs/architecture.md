@@ -2172,6 +2172,11 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   - SSDP answers only searches from that network, leaves through that interface, and has a TTL of 1.
   - Event callbacks go only to the address that subscribed, so nobody can aim them at others
     (CVE-2020-12695).
+  - A file is at `/media/<id>/<name>`. The id alone picks the file, and the name is the file's own
+    (`MediaEntry.name`, or the title from a server too old to say it). Any name with the file's ending is
+    that file, so an address outlives a rename. A film's subtitles are there too, under their own names and
+    under the film's (`Film.srt`), for players that guess; every other name is a 404. `TvSettings.subtitles`
+    turns subtitles off, on the list and by address.
   - At most 16 files go out at once over all networks, 8 of them to one device.
   - It follows the settings and the interfaces: when an address goes away, it stops, and it starts
     again on a new one. `GET /media/status` says how it is doing.
@@ -2235,7 +2240,7 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   the same.
 
 - **MKV as MP4** (`apitorrent-remux`, `apitorrent_tv::Mp4`, only in `apitorrent-dlnad` so far). A film from
-  another server gets a second `<res>`, `/mp4/<id>/file.mp4`, with the same video and sound in another
+  another server gets a second `<res>`, `/mp4/<id>/<name>.mp4`, with the same video and sound in another
   container.
   - *Laid out first, made later.* A `Plan` takes the start of the MKV and its index (`Cues`), and says where
     everything is in the MP4. So its length is known, any range can be asked for, and nothing is written to the

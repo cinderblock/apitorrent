@@ -939,7 +939,7 @@ impl Core {
         self.cross_seed_settings_changed();
         self.backup_settings_changed();
         self.read_only_folder_changed(&old.read_only_folder);
-        self.media_settings_changed();
+        self.media_settings_changed(&old.media);
         if old.min_free_space != self.settings().min_free_space {
             self.inner.floor.wake.notify_one();
         }

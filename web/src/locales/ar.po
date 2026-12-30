@@ -6883,6 +6883,10 @@ msgstr "في النسخة الاحتياطية، كانت التورنتات م�
 msgid "In too many failed pieces"
 msgstr "مشارك في قطع فاشلة كثيرة"
 
+#: src/settings/MediaCards.tsx
+msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
+msgstr "تضمين ملفات الترجمة المرفقة بالفيلم، مثل Film.en.srt. وتعثر عليها أيضًا المشغّلات التي تبحث عن Film.srt."
+
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr "تضمين ملفات .torrent (وإلا فالروابط المغناطيسية فقط)"
@@ -12979,6 +12983,10 @@ msgstr "الاشتراك في قناة…"
 #: src/rules/ChannelsSection.tsx
 msgid "Subscription"
 msgstr "الاشتراك"
+
+#: src/settings/MediaCards.tsx
+msgid "Subtitle files"
+msgstr "ملفات الترجمة"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Suggest from the server"

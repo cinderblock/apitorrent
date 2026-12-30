@@ -23,10 +23,11 @@ use apitorrent_dlna::{CONNECTION_MANAGER, CONTENT_DIRECTORY, SERVER};
 use apitorrent_http::{Always, Conn, Contents, FIRST_WAIT, Grant, Outgoing, Slot, Slots};
 use apitorrent_media::servers::{Passing, is_elsewhere};
 use apitorrent_media::{MOST_ENTRIES, MediaError, ROOT};
-use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage};
+use apitorrent_types::media::{MediaEntry, MediaKind, MediaPage, MediaSubtitle};
 
 use crate::events::{Subscribers, Topic};
 use crate::mp4::{self, Plans};
+use crate::names::{self, Asked};
 use crate::{Library, Mp4, Place};
 
 /// No request a TV makes is near this.
@@ -37,6 +38,8 @@ const WAIT_FOR_A_SLOT: Duration = Duration::from_secs(3);
 /// The sizes of covers, in their addresses.
 const LARGE: &str = "large";
 const SMALL: &str = "small";
+/// Of a film's MP4.
+const CONVERTED_ENDING: &str = "mp4";
 /// Of this many players and what they do it is remembered that it was logged.
 const MOST_PLAYERS: usize = 1000;
 
@@ -104,7 +107,8 @@ pub(super) fn router<L: Library>(tv: Tv<L>) -> Router {
         .route(path::CONNECTION_MANAGER_CONTROL, post(connections))
         .route(path::CONTENT_DIRECTORY_EVENTS, any(content_events::<L>))
         .route(path::CONNECTION_MANAGER_EVENTS, any(connection_events::<L>))
-        // The name is for players that go by the ending.
+        // The id says which file it is. The name is for players that show it or go by the
+        // ending, and those that look for subtitles next to a film (see `names`).
         .route("/media/{id}/{name}", get(file::<L>))
         .route("/mp4/{id}/{name}", get(as_mp4::<L>))
         .route("/cover/{size}/{id}/{name}", get(cover::<L>))
@@ -283,7 +287,8 @@ impl<L: Library> Tv<L> {
                 } else {
                     let entry = self.library.everything().await.entry(id).await;
                     let entry = entry.map_err(|e| fault(&e))?;
-                    self.object(entry).ok_or(Fault::NO_SUCH_OBJECT)?
+                    let subtitles = self.library.settings().subtitles;
+                    self.object(entry, subtitles).ok_or(Fault::NO_SUCH_OBJECT)?
                 };
                 Ok(self.listing(&[object], 1, &filter).await)
             }
@@ -316,10 +321,11 @@ impl<L: Library> Tv<L> {
     }
 
     async fn page(&self, page: MediaPage, filter: &Filter) -> Values {
+        let subtitles = self.library.settings().subtitles;
         let objects: Vec<Object> = page
             .entries
             .into_iter()
-            .filter_map(|e| self.object(e))
+            .filter_map(|e| self.object(e, subtitles))
             .collect();
         self.listing(&objects, page.total, filter).await
     }
@@ -333,10 +339,11 @@ impl<L: Library> Tv<L> {
         ]
     }
 
-    /// An entry of the shared media as players see it; `None` for what they can't play.
-    fn object(&self, e: MediaEntry) -> Option<Object> {
+    /// An entry of the shared media as players see it, with its `subtitles` or without; `None`
+    /// for what they can't play.
+    fn object(&self, e: MediaEntry, subtitles: bool) -> Option<Object> {
         let mp4 = self.mp4(&e);
-        let cover = e.cover.map(|c| {
+        let cover = e.cover.as_ref().map(|c| {
             // Its name is in the address, so that a player that keeps pictures sees a new one.
             let url = |size| format!("http://{}/cover/{size}/{}/{}", self.on, e.id, c.name);
             Cover {
@@ -349,21 +356,19 @@ impl<L: Library> Tv<L> {
                 children: e.entries,
             }
         } else {
-            let ending = e.ending?;
+            let its = e.subtitles.iter().filter(|_| subtitles);
             What::Item {
                 mp4,
-                media: media_type(&ending)?,
-                url: self.url(&e.id, &ending),
+                media: media_type(e.ending.as_deref()?)?,
+                url: self.url(&e.id, &names::of(&e)?),
                 size: e.size,
                 date: e.added_at,
-                subtitles: e
-                    .subtitles
-                    .into_iter()
+                subtitles: its
                     .filter_map(|s| {
                         Some(Subtitle {
                             media: media_type(&s.ending)?,
-                            url: self.url(&s.id, &s.ending),
-                            ending: s.ending,
+                            url: self.subtitle_url(&e, s),
+                            ending: s.ending.clone(),
                         })
                     })
                     .collect(),
@@ -387,14 +392,45 @@ impl<L: Library> Tv<L> {
         }
         let known = self.plans.known(&e.id, e.size?);
         Some(Converted {
-            url: format!("http://{}/mp4/{}/file.mp4", self.on, e.id),
+            url: format!(
+                "http://{}/mp4/{}/{}",
+                self.on,
+                e.id,
+                names::escaped(&names::with_ending(&names::of(e)?, CONVERTED_ENDING))
+            ),
             size: known.transpose().ok()?,
             first: offered == Mp4::First,
         })
     }
 
-    fn url(&self, id: &str, ending: &str) -> String {
-        format!("http://{}/media/{id}/file.{ending}", self.on)
+    fn url(&self, id: &str, name: &str) -> String {
+        format!("http://{}/media/{id}/{}", self.on, names::escaped(name))
+    }
+
+    fn subtitle_url(&self, film: &MediaEntry, s: &MediaSubtitle) -> String {
+        self.url(&s.id, &names::of_subtitles(film, s))
+    }
+
+    /// Whether players may have it: subtitles only when they are to go with the films.
+    fn gives(&self, e: &MediaEntry) -> bool {
+        e.kind != MediaKind::Subtitle || self.library.settings().subtitles
+    }
+
+    /// What a player asks for that wants `name` next to a file, which has `ending` there: the
+    /// file itself, which is `None`, or subtitles of it.
+    async fn next_to(
+        &self,
+        file: &MediaEntry,
+        ending: &str,
+        name: &str,
+    ) -> Result<Option<MediaEntry>, MediaError> {
+        match names::asked(file, ending, name).ok_or(MediaError::NotFound)? {
+            Asked::Itself => Ok(None),
+            Asked::Subtitles(s) => {
+                let found = self.library.everything().await.entry(&s.id).await?;
+                Ok(Some(found))
+            }
+        }
     }
 }
 
@@ -476,35 +512,52 @@ impl Asks<'_> {
     }
 }
 
-/// A file, or a part of it.
+/// A file, or a part of it. Or the subtitles next to it.
 async fn file<L: Library>(
     State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
-    Path((id, _)): Path<(String, String)>,
+    Path((id, name)): Path<(String, String)>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     let started = tokio::time::Instant::now();
-    let all = tv.library.everything().await;
-    let entry = match all.entry(&id).await {
+    let entry = match tv.library.everything().await.entry(&id).await {
         Ok(e) => e,
         Err(e) => return unavailable(&e),
     };
+    let ending = entry.ending.as_deref().unwrap_or_default();
+    let entry = match tv.next_to(&entry, ending, &name).await {
+        Ok(subtitles) => subtitles.unwrap_or(entry),
+        Err(e) => return unavailable(&e),
+    };
+    send_file(&tv, entry, &conn, started, &method, &headers).await
+}
+
+async fn send_file<L: Library>(
+    tv: &Tv<L>,
+    entry: MediaEntry,
+    conn: &Conn,
+    started: tokio::time::Instant,
+    method: &Method,
+    headers: &HeaderMap,
+) -> Response {
     let kind = entry.ending.as_deref().and_then(media_type);
-    let Some(kind) = kind else {
+    let Some(kind) = kind.filter(|_| tv.gives(&entry)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let all = tv.library.everything().await;
+    let id = &entry.id;
     let player = conn.peer.ip().to_canonical();
-    tv.players.takes(player, &headers, kind);
+    tv.players.takes(player, headers, kind);
     let asks = Asks {
         slots: &tv.slots,
         who: player.to_string(),
         started,
-        method: &method,
-        headers: &headers,
+        method,
+        headers,
         kind,
     };
-    let r = if is_elsewhere(&id) {
+    let r = if is_elsewhere(id) {
         // To say how long it is, nothing has to be read.
         let copy = if method == Method::HEAD {
             None
@@ -516,26 +569,26 @@ async fn file<L: Library>(
                 let tag = copy.tag();
                 asks.send(copy, tag, Always).await
             }
-            None => pass(&tv, &entry, &asks).await,
+            None => pass(tv, &entry, &asks).await,
         }
     } else {
-        match tv.library.open(&id).await {
+        match tv.library.open(id).await {
             Ok((file, access)) => asks.send(file, format!("\"{id}\""), access).await,
             Err(e) => L::File::refusal(&e),
         }
     };
     if r.status().is_success() {
-        described(&tv, r, &entry, kind.kind, kind.kind.features(), &headers)
+        described(tv, r, &entry, kind.kind, kind.kind.features(), headers)
     } else {
         bare(&r)
     }
 }
 
-/// A film as MP4, or a part of it.
+/// A film as MP4, or a part of it. Or the subtitles next to it.
 async fn as_mp4<L: Library>(
     State(tv): State<Tv<L>>,
     ConnectInfo(conn): ConnectInfo<Conn>,
-    Path((id, _)): Path<(String, String)>,
+    Path((id, name)): Path<(String, String)>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
@@ -547,6 +600,13 @@ async fn as_mp4<L: Library>(
     };
     if tv.mp4(&entry).is_none() {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    match tv.next_to(&entry, CONVERTED_ENDING, &name).await {
+        Ok(None) => {}
+        Ok(Some(subtitles)) => {
+            return send_file(&tv, subtitles, &conn, started, &method, &headers).await;
+        }
+        Err(e) => return unavailable(&e),
     }
     let player = conn.peer.ip().to_canonical();
     tv.players.takes(player, &headers, MP4);
@@ -599,7 +659,8 @@ fn described<L: Library>(
     // Samsung's way to ask for a film's subtitles.
     if let Some(s) = entry.subtitles.first()
         && asked.contains_key("getcaptioninfo.sec")
-        && let Ok(url) = HeaderValue::try_from(tv.url(&s.id, &s.ending))
+        && tv.library.settings().subtitles
+        && let Ok(url) = HeaderValue::try_from(tv.subtitle_url(entry, s))
     {
         h.insert("captioninfo.sec", url);
     }

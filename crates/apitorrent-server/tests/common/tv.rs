@@ -72,6 +72,7 @@ impl Tv {
             more_interfaces: Vec::new(),
             port,
             name: "Den & <TV>".into(),
+            subtitles: true,
         };
         let media = MediaSettings {
             shared,

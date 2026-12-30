@@ -1394,8 +1394,11 @@ says why, and apitorrent keeps trying.
 
 apitorrent can be a media server for the TVs, consoles, and players on your network. They find it
 automatically, list the films, music, and pictures you share, and play them, even while they are still
-downloading. Files are sent as they are, so a TV plays only the formats it supports. Subtitle files
-next to a film are included, for TVs that support them.
+downloading. Files are sent as they are, so a TV plays only the formats it supports.
+
+Subtitle files that come with a film are listed with it. Players that look for `Film.srt` to match
+`Film.mkv` find them too, even when the file is named `Film.en.srt` or is in a `Subs` folder. To leave
+subtitles out, turn off "Subtitle files" in the media server settings.
 
 It is off until a server admin turns it on in Settings → Media:
 
@@ -1580,6 +1583,7 @@ min-free-space = "20 GB"
   The default, `"also"`, lists the MP4 after the MKV. If a player still doesn't play MKV films, set
   `mp4 = "first"`, since some only try the first format. `"off"` lists only the MKV. The MP4 needs H.264,
   HEVC, or AV1 video, and leaves out subtitles inside the MKV, and TrueHD, PCM, and Vorbis sound.
+- **`subtitles = false`** in `[tv]` leaves out the subtitle files that come with films.
 - **`[cache]`** keeps copies of what plays, as above. `max-size` limits what all copies take,
   `min-free-space` is how much stays free on the disk, and you can set either or both. Without them, it
   keeps no copies, and deletes those it had.

@@ -54,6 +54,8 @@ const MAX_LISTED: usize = 128;
 const MAX_ANSWER: usize = 8 * 1024 * 1024;
 
 const MAX_TITLE: usize = 500;
+/// No usual file system has longer ones.
+const MAX_FILE_NAME: usize = 255;
 /// No torrent has folders this deep.
 const MAX_DEPTH: usize = 32;
 
@@ -649,6 +651,7 @@ impl Server {
             kind: MediaKind::Folder,
             entries: None,
             ending: None,
+            name: None,
             size: None,
             added_at: None,
             subtitles: Vec::new(),
@@ -890,12 +893,16 @@ impl Server {
         if e.title.chars().count() > MAX_TITLE {
             e.title = e.title.chars().take(MAX_TITLE).collect();
         }
+        e.name = e
+            .name
+            .filter(|n| e.ending.as_deref().is_some_and(|end| is_file_name(n, end)));
         e.cover = e.cover.filter(|c| crate::covers::is_name(&c.name));
         e.subtitles.retain_mut(|s| {
             let is_one = media_type(&s.ending).is_some_and(|t| t.kind == Kind::Subtitle);
             match id(&s.id) {
                 Some(new) if is_one => {
                     s.id = new;
+                    s.name = s.name.take().filter(|n| is_file_name(n, &s.ending));
                     true
                 }
                 _ => false,
@@ -923,6 +930,15 @@ impl Server {
                 .collect(),
         })
     }
+}
+
+/// Whether a file with this ending can be called that: it has the ending, and names no folder.
+fn is_file_name(name: &str, ending: &str) -> bool {
+    let ends = name
+        .rsplit_once('.')
+        .is_some_and(|(stem, e)| !stem.is_empty() && e.eq_ignore_ascii_case(ending));
+    let strange = |c: char| c.is_control() || matches!(c, '/' | '\\');
+    ends && name.chars().count() <= MAX_FILE_NAME && !name.contains(strange)
 }
 
 fn listing(folder: Option<&str>, search: Option<&str>, from: usize, most: usize) -> String {
@@ -1022,16 +1038,19 @@ pub(crate) mod tests {
             kind: MediaKind::Video,
             entries: None,
             ending: Some("mkv".into()),
+            name: Some("Alps.2020.MKV".into()),
             size: Some(5),
             added_at: None,
             subtitles: vec![
                 MediaSubtitle {
                     id: "1.2.f1".into(),
                     ending: "srt".into(),
+                    name: Some("Alps.2020.en.srt".into()),
                 },
                 MediaSubtitle {
                     id: "1.2.f2".into(),
                     ending: "exe".into(),
+                    name: None,
                 },
             ],
             cover: None,
@@ -1055,6 +1074,24 @@ pub(crate) mod tests {
         assert_eq!((&*e.id, e.parent.as_deref()), ("~ab~1.2.f0", Some("~ab")));
         assert_eq!(e.subtitles.len(), 1);
         assert_eq!(e.subtitles[0].id, "~ab~1.2.f1");
+        assert_eq!(e.name.as_deref(), Some("Alps.2020.MKV"));
+        assert_eq!(e.subtitles[0].name.as_deref(), Some("Alps.2020.en.srt"));
+        let long = format!("{}.mkv", "a".repeat(MAX_FILE_NAME));
+        for bad in [
+            "../a.mkv",
+            "a\\b.mkv",
+            "a\r\n.mkv",
+            ".mkv",
+            "a.exe",
+            "mkv",
+            &long,
+        ] {
+            let e = MediaEntry {
+                name: Some(bad.into()),
+                ..film()
+            };
+            assert_eq!(s.here(e).unwrap().name, None, "{bad}");
+        }
         let covered = |name: &str| {
             let cover = Some(MediaCover {
                 name: name.into(),

@@ -86,6 +86,11 @@ pub struct Args {
     #[arg(long, env = "APITORRENT_DLNA_MP4", value_name = "MODE")]
     mp4: Option<Mp4>,
 
+    /// Include subtitle files that come with a film. Players that look for `Film.srt` to match
+    /// `Film.mkv` find them too [default: true].
+    #[arg(long, env = "APITORRENT_DLNA_SUBTITLES", value_name = "true|false")]
+    subtitles: Option<bool>,
+
     /// Keep copies of what plays, up to this much in total, such as `100 GB` (at least 1 GiB).
     #[arg(long, env = "APITORRENT_DLNA_MAX_SIZE", value_name = "SIZE")]
     max_size: Option<Size>,
@@ -161,6 +166,7 @@ struct TvPart {
     name: Option<String>,
     port: Option<u16>,
     mp4: Option<Mp4>,
+    subtitles: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -286,6 +292,7 @@ impl Config {
                 .or(f.tv.port)
                 .unwrap_or_else(|| TvSettings::default().port),
             name: args.name.or_else(|| f.tv.name.clone()).unwrap_or_default(),
+            subtitles: args.subtitles.or(f.tv.subtitles).unwrap_or(true),
         };
         if tvs.interfaces().is_empty() {
             let what = format!(
@@ -478,6 +485,15 @@ mod tests {
     }
 
     #[test]
+    fn subtitles() {
+        let text = format!("{LEAST_FILE}subtitles = false\n");
+        let on = |file: &str, args: &[&str]| with(Some(file), args, None).unwrap().tvs.subtitles;
+        assert!(on(LEAST_FILE, &[]) && !on(&text, &[]));
+        assert!(on(&text, &["--subtitles", "true"]));
+        assert!(!on(LEAST_FILE, &["--subtitles", "false"]));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let wrong = |file: Option<&str>, args: &[&str]| with(file, args, None).unwrap_err();
         let nothing = wrong(None, &[]);
@@ -569,7 +585,7 @@ mod tests {
         assert!(f.data_dir.is_some() && f.upstream.token_file.is_some());
         assert!(f.upstream.other_urls.is_some() && f.upstream.pairing_code.is_some());
         assert!(f.tv.name.is_some() && f.tv.port == Some(8743));
-        assert!(matches!(f.tv.mp4, Some(Mp4::Also)));
+        assert!(matches!(f.tv.mp4, Some(Mp4::Also)) && f.tv.subtitles == Some(true));
         assert!(f.cache.max_size.is_some() && f.cache.min_free_space.is_some());
         assert!(f.cache.folder.is_some());
     }

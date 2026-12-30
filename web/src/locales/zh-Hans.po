@@ -6883,6 +6883,10 @@ msgstr "在备份中，种子仅限使用 {interfaces}。在此服务器上，�
 msgid "In too many failed pieces"
 msgstr "涉及过多校验失败的区块"
 
+#: src/settings/MediaCards.tsx
+msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
+msgstr "包含影片附带的字幕文件，例如 Film.en.srt。查找 Film.srt 的播放器也能找到它们。"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr "包含 .torrent 文件（否则仅包含磁力链接）"
@@ -12979,6 +12983,10 @@ msgstr "订阅频道…"
 #: src/rules/ChannelsSection.tsx
 msgid "Subscription"
 msgstr "订阅"
+
+#: src/settings/MediaCards.tsx
+msgid "Subtitle files"
+msgstr "字幕文件"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Suggest from the server"

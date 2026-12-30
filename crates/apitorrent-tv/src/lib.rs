@@ -5,7 +5,7 @@
 //! own, which has the shared media and nothing else of this server. It is for the network
 //! interfaces the user chose, with a listener on each: that answers only devices on the
 //! interface's own network, and only when they ask for it by its address there, so a website
-//! can't reach it through a browser. What it says names no file, folder, tracker, or torrent.
+//! can't reach it through a browser. What it says names no folder on the disk, and no tracker.
 //!
 //! [`http`] is what TVs ask, [`discovery`] is how they find it, and [`events`] tells those that
 //! want to know when something changed. What they are shown comes from a [`Library`].
@@ -14,6 +14,7 @@ mod discovery;
 mod events;
 mod http;
 mod mp4;
+mod names;
 
 use apitorrent_text::{Text, text};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};

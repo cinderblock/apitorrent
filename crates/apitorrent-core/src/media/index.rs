@@ -129,6 +129,8 @@ struct File {
     number: String,
     kind: Kind,
     ending: String,
+    /// What it is called where it is, without its folders.
+    name: String,
     size: u64,
     added_at: i64,
     subtitles: Vec<usize>,
@@ -175,6 +177,7 @@ struct Media {
     place: Place,
     number: String,
     folders: Vec<String>,
+    name: String,
     stem: String,
     ending: String,
     kind: Kind,
@@ -291,7 +294,7 @@ impl Index {
         for n in &self.nodes {
             (&n.id, &n.title, &n.full).hash(&mut h);
             if let What::File(f) = &n.what {
-                f.subtitles.len().hash(&mut h);
+                (&f.name, f.subtitles.len()).hash(&mut h);
             }
         }
         h.finish()
@@ -439,6 +442,7 @@ impl Index {
             kind: MediaKind::Folder,
             entries: None,
             ending: None,
+            name: None,
             size: None,
             added_at: None,
             subtitles: Vec::new(),
@@ -464,12 +468,14 @@ impl Index {
                     Kind::Subtitle => MediaKind::Subtitle,
                 };
                 e.ending = Some(f.ending.clone());
+                e.name = Some(f.name.clone());
                 e.size = Some(f.size);
                 e.added_at = Some(f.added_at);
                 let subtitle = |&at: &usize| match &self.nodes[at].what {
                     What::File(s) => Some(MediaSubtitle {
                         id: self.nodes[at].id.clone(),
                         ending: s.ending.clone(),
+                        name: Some(s.name.clone()),
                     }),
                     What::Folder { .. } | What::View { .. } => None,
                 };
@@ -622,6 +628,7 @@ impl Builder {
                     number,
                     folders: f.path,
                     stem: stem.to_owned(),
+                    name: name.clone(),
                     ending,
                     kind,
                     length: f.length,
@@ -762,6 +769,7 @@ impl One {
                 number: m.number.clone(),
                 kind: m.kind,
                 ending: m.ending.clone(),
+                name: m.name.clone(),
                 size: m.length,
                 added_at: self.added_at,
                 subtitles,
@@ -969,6 +977,24 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!((of(0), of(1)), (vec![2, 4], vec![3]));
+        let names = |e: &MediaEntry| {
+            let all = e.subtitles.iter().map(|s| s.name.clone().unwrap());
+            (e.name.clone().unwrap(), all.collect::<Vec<_>>())
+        };
+        assert_eq!(
+            names(&show.entries[0]),
+            (
+                "E1.mkv".to_owned(),
+                vec!["E1.en.srt".to_owned(), "2_German.srt".to_owned()]
+            )
+        );
+        // The library's own entry of a film has them too.
+        let film = &at(&i, &["Movies"]).entries[0];
+        assert_eq!(
+            names(film),
+            ("film.mkv".to_owned(), vec!["English.srt".to_owned()])
+        );
+        assert_eq!(top.entries[1].name, None, "a folder");
     }
 
     #[test]

@@ -35,6 +35,9 @@ interfaces = ["auto"]
 #   "first": list the MP4 before the MKV, for players that only try the first format
 #   "off": list only the MKV
 # mp4 = "also"
+# Include subtitle files that come with a film, such as "Film.en.srt" or "Subs/English.srt".
+# Players that look for "Film.srt" find them too.
+# subtitles = true
 
 [cache]
 # Keep a copy of what plays, so that a film keeps playing if the connection to the server drops.

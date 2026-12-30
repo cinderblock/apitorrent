@@ -3,4 +3,9 @@
 /**
  * A film's subtitles: a file of the shared media too, which no folder lists.
  */
-export type MediaSubtitle = { id: string, ending: string, };
+export type MediaSubtitle = { id: string, ending: string, 
+/**
+ * What the file itself is called, without its folders. Null from a server that doesn't say
+ * it.
+ */
+name: string | null, };

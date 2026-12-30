@@ -189,6 +189,12 @@ export function MediaView({
         >
           <AmountInput id="s-tv-port" value={tvs.port} max={65535} placeholder={String(TV_PORT)} onChange={(port) => setTvs({ port })} />
         </SettingRow>
+        <ToggleRow
+          label={t`Subtitle files`}
+          description={t`Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too.`}
+          checked={tvs.subtitles}
+          onChange={(subtitles) => setTvs({ subtitles })}
+        />
         {shared.length === 0 && folders.length === 0 && !others && (
           <Note>
             <Trans>Nothing is shared yet, so TVs see an empty server.</Trans>

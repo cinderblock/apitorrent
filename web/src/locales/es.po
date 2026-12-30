@@ -6883,6 +6883,10 @@ msgstr "En la copia de seguridad, los torrents estaban limitados a {interfaces}.
 msgid "In too many failed pieces"
 msgstr "En demasiadas piezas fallidas"
 
+#: src/settings/MediaCards.tsx
+msgid "Include subtitle files that come with a film, such as Film.en.srt. Players that look for Film.srt find them too."
+msgstr "Incluye los archivos de subtítulos que acompañan a una película, como Film.en.srt. Los reproductores que buscan Film.srt también los encuentran."
+
 #: src/rules/ChannelsSection.tsx
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr "Incluir los archivos .torrent (si no, solo enlaces magnet)"
@@ -12979,6 +12983,10 @@ msgstr "Suscribirse a un canal…"
 #: src/rules/ChannelsSection.tsx
 msgid "Subscription"
 msgstr "Suscripción"
+
+#: src/settings/MediaCards.tsx
+msgid "Subtitle files"
+msgstr "Archivos de subtítulos"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Suggest from the server"

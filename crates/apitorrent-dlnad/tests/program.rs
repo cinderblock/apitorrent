@@ -42,6 +42,8 @@ fn data(len: usize) -> Vec<u8> {
     (0..len).map(next).collect()
 }
 
+const SUBTITLES: &[u8] = b"1\n00:00:01,000 --> 00:00:02,000\nHi\n";
+
 /// An apitorrent that shares a folder with a film.
 struct Upstream {
     core: Core,
@@ -63,6 +65,7 @@ impl Upstream {
         std::fs::write(films.join("Some.Film.2011.1080p.mkv"), &film).unwrap();
         let (proper, _) = made_up::film(20, 20_000, made_up::Index::Blocks);
         std::fs::write(films.join("The.Proper.Film.2012.mkv"), &proper.0).unwrap();
+        std::fs::write(films.join("The.Proper.Film.2012.en.srt"), SUBTITLES).unwrap();
         let core = Core::start(CoreConfig {
             data_dir: dir.join("data"),
             download_dir: dir.join("downloads"),
@@ -284,6 +287,8 @@ impl Running {
         let (film, _) = film.split_once("</item>")?;
         let of = |res: &str| {
             let (about, url) = res.split_once(&format!(">http://{}", self.at))?;
+            // Not its subtitles.
+            about.contains(":video/").then_some(())?;
             let size = about.split_once("size=\"").and_then(|(_, s)| {
                 let (size, _) = s.split_once('"')?;
                 size.parse().ok()
@@ -444,7 +449,19 @@ async fn a_film_as_mp4() {
         let [(mkv, _), (mp4, None)] = formats.as_slice() else {
             panic!("{formats:?}");
         };
-        assert!(mkv.ends_with(".mkv") && mp4.ends_with(".mp4"));
+        assert!(mkv.ends_with("/The.Proper.Film.2012.mkv"), "{mkv}");
+        assert!(mp4.ends_with("/The.Proper.Film.2012.mp4"), "{mp4}");
+        // Subtitles are next to both, by their name and by the film's.
+        for film in [mkv, mp4] {
+            let (stem, _) = film.rsplit_once('.').unwrap();
+            for ending in ["srt", "en.srt"] {
+                let (head, got) = tv.get(&format!("{stem}.{ending}")).await;
+                assert!(head.starts_with("HTTP/1.1 200"), "{head}{}", tv.log());
+                assert!(head.contains("text/srt") && got == SUBTITLES, "{head}");
+            }
+            let (head, _) = tv.get(&format!("{stem}.de.srt")).await;
+            assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        }
 
         // Its end first, as some players do.
         let from = expected.len() - 1000;
@@ -488,6 +505,15 @@ async fn a_film_as_mp4() {
             assert_eq!(found, endings);
             tv.stop().await;
         }
+        let settings = settings.replace("[tv]", "[tv]\nsubtitles = false");
+        std::fs::write(&config, settings).unwrap();
+        let tv = Running::start(&config, home.port).await;
+        for (film, _) in tv.shows("The Proper Film").await {
+            let (stem, _) = film.rsplit_once('.').unwrap();
+            let (head, _) = tv.get(&format!("{stem}.srt")).await;
+            assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        }
+        tv.stop().await;
     }
     up.end().await;
 }
