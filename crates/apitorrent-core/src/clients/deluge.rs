@@ -262,7 +262,7 @@ mod tests {
     use apitorrent_import::system::Places;
 
     use super::*;
-    use crate::clients::closed_port;
+    use crate::clients::{HeldPort, closed_port};
 
     #[tokio::test]
     async fn a_missing_config_dir_is_not_running() {
@@ -275,8 +275,8 @@ mod tests {
         assert_eq!(pause(&Host::here(), &gone, &[]).await, Ok(TakeOver::Paused));
     }
 
-    /// A config dir whose daemon port nothing listens on while the returned socket is kept.
-    fn closed_port_dir() -> (tempfile::TempDir, tokio::net::TcpSocket) {
+    /// A config dir whose daemon port nothing listens on while the second value is kept.
+    fn closed_port_dir() -> (tempfile::TempDir, HeldPort) {
         let dir = tempfile::tempdir().unwrap();
         let (held, port) = closed_port();
         std::fs::write(
