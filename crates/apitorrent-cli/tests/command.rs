@@ -196,6 +196,42 @@ impl Fixture {
         assert_eq!(r.done(), "Signed in to here as sam.\n");
         assert!(!r.out.contains(&token) && !r.err.contains(&token));
     }
+
+    /// Sign in as `name` by approving it in the browser. `account` lets it manage the account too.
+    async fn approved(&self, name: &str, account: bool) {
+        let line = format!("login {} --name {name}", self.address);
+        let mut child = self.command(&line).spawn().unwrap();
+        drop(child.stdin.take());
+        let mut err = BufReader::new(child.stderr.take().unwrap());
+        // The address of the page has the code to approve.
+        let (code, mut err) = tokio::task::spawn_blocking(move || {
+            let mut line = String::new();
+            loop {
+                line.clear();
+                assert_ne!(err.read_line(&mut line).unwrap(), 0, "no code");
+                if let Some((_, code)) = line.trim().split_once("/pair#code=") {
+                    return (code.to_owned(), err);
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let approve = ApproveDeviceRequest {
+            user_code: code,
+            scope: TokenScope::Full,
+            account,
+        };
+        let meta = ClientMeta::default();
+        self.auth
+            .approve_device_request(&self.admin, DEFAULT_SPACE, &approve, &meta)
+            .unwrap();
+        let ended = tokio::task::spawn_blocking(move || {
+            let mut rest = String::new();
+            err.read_to_string(&mut rest).unwrap();
+            child.wait().unwrap()
+        });
+        assert!(ended.await.unwrap().success());
+    }
 }
 
 /// A `.torrent` file for a file called `name`.
@@ -476,38 +512,7 @@ async fn exit_codes_say_what_went_wrong() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_computer_approved_in_the_browser_until_it_signs_out() {
     let f = Fixture::new().await;
-    let line = format!("login {} --name home", f.address);
-    let mut child = f.command(&line).spawn().unwrap();
-    drop(child.stdin.take());
-    let mut err = BufReader::new(child.stderr.take().unwrap());
-    // The address of the page has the code to approve.
-    let (code, mut err) = tokio::task::spawn_blocking(move || {
-        let mut line = String::new();
-        loop {
-            line.clear();
-            assert_ne!(err.read_line(&mut line).unwrap(), 0, "no code");
-            if let Some((_, code)) = line.trim().split_once("/pair#code=") {
-                return (code.to_owned(), err);
-            }
-        }
-    })
-    .await
-    .unwrap();
-    let approve = ApproveDeviceRequest {
-        user_code: code,
-        scope: TokenScope::Full,
-        account: false,
-    };
-    let meta = ClientMeta::default();
-    f.auth
-        .approve_device_request(&f.admin, DEFAULT_SPACE, &approve, &meta)
-        .unwrap();
-    let ended = tokio::task::spawn_blocking(move || {
-        let mut rest = String::new();
-        err.read_to_string(&mut rest).unwrap();
-        child.wait().unwrap()
-    });
-    assert!(ended.await.unwrap().success());
+    f.approved("home", false).await;
 
     assert_eq!(f.auth.list_devices(&f.admin).unwrap().len(), 1);
     let saved = std::fs::read_to_string(f.servers_file()).unwrap();
@@ -521,6 +526,46 @@ async fn a_computer_approved_in_the_browser_until_it_signs_out() {
     assert_eq!(f.run("logout").await.done(), "Signed out of home.\n");
     assert_eq!(f.auth.list_devices(&f.admin).unwrap().len(), 0);
     assert_eq!(f.run("list").await.code, 4);
+    f.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_tokens_from_making_to_revoking() {
+    let f = Fixture::new().await;
+    // A computer that may not manage the account says how it could.
+    f.approved("plain", false).await;
+    for line in ["list", "create den", "roll den", "revoke den"] {
+        let r = f.run(&format!("tokens {line} --server plain")).await;
+        assert_eq!(r.code, 4, "{line}: {}", r.err);
+        assert!(r.err.contains("manage your account"), "{}", r.err);
+    }
+    f.run("logout plain").await.done();
+
+    f.approved("home", true).await;
+    assert_eq!(f.run("tokens list").await.done(), "No API tokens.\n");
+    let r = f.run("tokens create den --for media --full").await;
+    assert_eq!(r.code, 2, "{}", r.err);
+    let made = f.run("tokens create den --for media --days 30").await;
+    let first = made.done().trim().to_owned();
+    // Only the token is on standard output, for a script.
+    assert!(first.starts_with("apt_") && !first.contains(char::is_whitespace));
+    assert!(made.err.contains("den") && !made.err.contains(&first));
+    assert!(f.auth.authenticate_token(&first).unwrap().is_some());
+
+    let list = f.run("tokens ls").await;
+    let list = list.done();
+    assert!(list.contains("den") && list.contains("media") && list.contains(&first[..10]));
+    assert!(!list.contains(&first));
+
+    let second = f.run("tokens roll den").await.done().trim().to_owned();
+    assert_ne!(first, second);
+    assert!(f.auth.authenticate_token(&first).unwrap().is_none());
+    assert!(f.auth.authenticate_token(&second).unwrap().is_some());
+
+    let r = f.run(&format!("tokens revoke {}", &second[..10])).await;
+    assert_eq!(r.done(), "Revoked den.\n");
+    assert!(f.auth.authenticate_token(&second).unwrap().is_none());
+    assert_eq!(f.run("tokens revoke den").await.code, 3);
     f.end().await;
 }
 

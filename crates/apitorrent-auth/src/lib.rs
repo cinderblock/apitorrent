@@ -206,6 +206,8 @@ pub enum Credential {
     Session(SessionCredential),
     Token {
         id: String,
+        /// When its secret was made: rolling a token makes another.
+        made: i64,
         scope: TokenScope,
         purpose: TokenPurpose,
         /// The space the token works in.
@@ -569,6 +571,20 @@ fn truncate(s: Option<&str>, max: usize) -> Option<String> {
     s.map(|s| s.chars().take(max).collect())
 }
 
+/// API tokens are managed from a browser, or by a device that may manage the account.
+fn may_manage_tokens(p: &Principal) -> Result<()> {
+    if p.device_may_manage_account() {
+        return Ok(());
+    }
+    if matches!(p.credential, Credential::Device { .. }) {
+        return Err(AuthError::Forbidden(text!(
+            "this device isn't allowed to manage your account. Sign in again, and allow managing the \
+             account when you approve this device in the browser"
+        )));
+    }
+    account_session(p).map(drop)
+}
+
 impl Auth {
     /// Open (or create) `auth.db` and set up the relying parties. If no user exists yet, a
     /// setup token is issued (and passed to [`AuthConfig::on_setup_token`]).
@@ -911,6 +927,15 @@ impl Auth {
         Ok(s)
     }
 
+    /// Seeing a new secret takes a recent sign-in as well, where there is one to repeat.
+    fn may_make_tokens(&self, p: &Principal) -> Result<()> {
+        may_manage_tokens(p)?;
+        if p.session().is_some() {
+            self.recent_session(p)?;
+        }
+        Ok(())
+    }
+
     fn verify_password(&self, password: &str, phc: Option<&str>) -> Result<bool> {
         let _slot = self.inner.gate.enter()?;
         if let Some(h) = phc {
@@ -1013,6 +1038,7 @@ impl Auth {
             user: user.info(),
             credential: Credential::Token {
                 id: row.info.id,
+                made: row.info.created_at,
                 scope: row.info.scope,
                 purpose: row.info.purpose,
                 space: row.info.space,
@@ -1034,9 +1060,12 @@ impl Auth {
             Credential::Session(s) => store::session_by_hash(&conn, &s.hash)?.is_some_and(|row| {
                 row.expires_at > now && now - row.last_seen_at <= ms(self.inner.session_idle)
             }),
-            Credential::Token { id, .. } => store::tokens_for_user(&conn, &p.user.id)?
+            Credential::Token { id, made, .. } => store::tokens_for_user(&conn, &p.user.id)?
                 .iter()
-                .any(|t| &t.info.id == id && t.info.expires_at.is_none_or(|e| e > now)),
+                .map(|t| &t.info)
+                .any(|t| {
+                    (&t.id, t.created_at) == (id, *made) && t.expires_at.is_none_or(|e| e > now)
+                }),
             Credential::Device { id, .. } => devices::exists(&conn, &p.user.id, id)?,
         })
     }
@@ -1653,7 +1682,7 @@ impl Auth {
     // ----- API tokens -----
 
     pub fn list_tokens(&self, p: &Principal) -> Result<Vec<ApiTokenInfo>> {
-        account_session(p)?;
+        may_manage_tokens(p)?;
         Ok(store::tokens_for_user(&self.db(), &p.user.id)?
             .into_iter()
             .map(|t| t.info)
@@ -1679,9 +1708,7 @@ impl Auth {
         req: &CreateTokenRequest,
         meta: &ClientMeta,
     ) -> Result<CreatedToken> {
-        if !p.device_may_manage_account() {
-            self.recent_session(p)?;
-        }
+        self.may_make_tokens(p)?;
         let name = clean_label(&req.name)?;
         if req
             .expires_in_days
@@ -1733,8 +1760,29 @@ impl Auth {
         })
     }
 
+    /// Give a token a new secret. The old one stops working at once. Its name, what it may do, and
+    /// what was counted for it stay, and it lasts as long again as it was made for.
+    pub fn roll_token(&self, p: &Principal, id: &str, meta: &ClientMeta) -> Result<CreatedToken> {
+        self.may_make_tokens(p)?;
+        let conn = self.db();
+        let mut all = store::tokens_for_user(&conn, &p.user.id)?.into_iter();
+        let old = all.find(|t| t.info.id == id).ok_or(AuthError::NotFound)?;
+        let mut info = old.info;
+        // Never the same time twice: it tells one secret from the next.
+        let now = self.now().max(info.created_at + 1);
+        let token = format!("{TOKEN_PREFIX}{}", secret::token256());
+        info.expires_at = info.expires_at.map(|e| now + (e - info.created_at));
+        info.created_at = now;
+        info.last_used_at = None;
+        info.prefix = token.chars().take(TOKEN_PREFIX.len() + 6).collect();
+        store::roll_token(&conn, &info, &secret::sha256(token.as_bytes()))?;
+        self.bump_revocations();
+        self.log_with(&conn, "token_rolled", Some(&p.user.id), meta, &info.name);
+        Ok(CreatedToken { token, info })
+    }
+
     pub fn revoke_token(&self, p: &Principal, id: &str, meta: &ClientMeta) -> Result<()> {
-        account_session(p)?;
+        may_manage_tokens(p)?;
         let conn = self.db();
         if !store::delete_token(&conn, &p.user.id, id)? {
             return Err(AuthError::NotFound);

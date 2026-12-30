@@ -535,6 +535,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(auth_routes::tokens, auth_routes::token_create))
         .routes(routes!(auth_routes::token_delete))
+        .routes(routes!(auth_routes::token_roll))
         .routes(routes!(auth_routes::sessions))
         .routes(routes!(auth_routes::session_delete))
         .routes(routes!(auth_routes::devices))

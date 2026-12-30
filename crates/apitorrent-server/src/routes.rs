@@ -153,6 +153,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "space-badges",
         // `/mcp`, `Settings.mcp`, and `CreateTokenRequest.purpose`.
         "mcp",
+        // `POST /auth/tokens/{id}/roll`.
+        "roll-token",
         // `/downloads` and `/server-logins`: files from links.
         "downloads",
     ]
