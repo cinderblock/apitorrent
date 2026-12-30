@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter as _, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -58,6 +59,16 @@ fn is_app_url(url: &url::Url) -> bool {
         "http" | "https" if host == "tauri.localhost" => true,
         "http" if cfg!(debug_assertions) => host == "localhost" && url.port() == Some(5173),
         _ => false,
+    }
+}
+
+/// Open an address from a page in the default browser, or the mail program.
+fn open_outside(url: &url::Url) {
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return;
+    }
+    if let Err(e) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>) {
+        tracing::warn!(error = %e, "couldn't open a link");
     }
 }
 
@@ -115,10 +126,16 @@ fn app_window<R: Runtime, M: Manager<R>>(
             if is_app_url(url) {
                 return true;
             }
-            if matches!(url.scheme(), "http" | "https" | "mailto") {
-                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-            }
+            open_outside(url);
             false
+        })
+        // Links for a new tab (`target="_blank"`) don't navigate. The app's own pages get
+        // windows from `window_open` only.
+        .on_new_window(|url, _| {
+            if !is_app_url(&url) {
+                open_outside(&url);
+            }
+            NewWindowResponse::Deny
         })
         .build()?;
     if let Err(e) = theme::apply(&window, theme) {
