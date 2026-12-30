@@ -58,8 +58,8 @@ Asked 2026-12-29: "can I also "name" this deployment so that I see the name in s
 - [x] Compile and test the Rust code of `auto` and of the app's save command: it built the first time, and all tests pass on the build host
 - [x] On `master` as `f231f89c` (2026-12-29). CI passes on all systems, and Linux installs it with `install-dlnad.sh` for real. Only the fuzz job fails, as it did before: that day's nightly Rust doesn't compile `asn1-rs` (rust-lang/rust#168350)
 - [x] Released in 0.6.6 (2026-12-29, [release-0.6.6.md](release-0.6.6.md)), where the installer's download works
-- [ ] Who is connected: the list, live speeds, usage, and revoking (after 0.6.6)
-- [x] Two names, no pairing code with a real certificate, and links for a new tab open in the browser from the desktop app (they did nothing there, the installer's download among them)
+- [x] Who is connected: the list, live speeds, usage, and revoking. On `master` as `e9a0ae7f` and `831e8c7f`, after 0.6.6 (2026-12-29)
+- [x] Two names, no pairing code with a real certificate, and links for a new tab open in the browser from the desktop app (they did nothing there, the installer's download among them). On `master` as `0c351ef9` and `aae68495`, after 0.6.6 (2026-12-29). Not clicked in the real app yet
 - [ ] The user tries it at home with a real TV
 
 ## Things not to do
