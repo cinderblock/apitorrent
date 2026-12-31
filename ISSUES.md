@@ -228,3 +228,7 @@ Found 2026-12-27 in the Rust job on Linux, [CI run 52090330644, first attempt](h
 ## A film test over UDP can take too much over TCP on Windows
 
 Found 2026-12-30 in the Rust job on Windows, [CI run 52819342741, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52819342741/attempts/1), at `b871dd07`, which only updates dependencies. `a_film_comes_over_udp_when_that_is_faster` (`crates/apitorrent-server/tests/media_cache.rs:618`) allows 50 MB over TCP before everything comes over UDP, and 57,438,821 bytes came. The same tree had passed on the pull request, and the second attempt passed. To reproduce: run that test in a loop on Windows while other work keeps the cores busy. Why it matters: a red run that says nothing about the change under test, or a switch to UDP that comes too late.
+
+## A Usenet test of lost connections can miss a part
+
+Found 2026-12-31 in the Rust job on Linux, [CI run 52990108556, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52990108556/attempts/1), at `f9077354`, which only changes benchmark results. `download::tests::survives_lost_connections` (`crates/apitorrent-usenet/src/download.rs:922`) ended with `Incomplete("1 part is missing from all Usenet servers")` instead of `Complete`. To reproduce: run it many times with few cores; how often it fails isn't known. Why it matters: a red run that says nothing about the change under test.
