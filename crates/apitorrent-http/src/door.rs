@@ -153,6 +153,13 @@ impl Door {
         let on = listener.local_addr()?;
         handover::keep(&listener, on);
         tracing::info!(addr = %on, https = self.tls.is_some(), "listening");
+        self.accept(listener, on);
+        Ok(on)
+    }
+
+    fn accept(&mut self, listener: TcpListener, on: SocketAddr) {
+        // Before the first connection is taken, or that one would end at once.
+        self.keep(self.open.keys().copied().chain([on]).collect());
         let task = tokio::spawn(accept_loop(
             listener,
             self.tls.clone(),
@@ -161,8 +168,6 @@ impl Door {
             self.kept.subscribe(),
         ));
         self.open.insert(on, task);
-        self.keep(self.open.keys().copied().collect());
-        Ok(on)
     }
 
     /// Accept nothing more. What systemd keeps stays open for the next process.
@@ -540,7 +545,29 @@ pub async fn serve(
 
 #[cfg(test)]
 mod tests {
+    use axum::serve::Listener as _;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
     use super::*;
+
+    /// One that waits already as its address opens isn't taken for one whose address is gone. It
+    /// was, once in a while, so this looks more than once.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_first_connection_stays() {
+        for _ in 0..300 {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let on = listener.local_addr().unwrap();
+            let mut waits = TcpStream::connect(on).await.unwrap();
+            waits.write_all(b"!").await.unwrap();
+            let (mut door, mut incoming) = Door::new(None);
+            let first = tokio::spawn(async move {
+                let (mut stream, _) = incoming.accept().await;
+                stream.read_u8().await
+            });
+            door.accept(listener, on);
+            assert_eq!(first.await.unwrap().unwrap(), b'!');
+        }
+    }
 
     #[test]
     fn a_wildcard_takes_its_family() {
