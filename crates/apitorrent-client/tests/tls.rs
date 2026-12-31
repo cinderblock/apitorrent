@@ -78,7 +78,8 @@ async fn serve(id: Identity) -> (SocketAddr, Seen) {
     .with_single_cert(id.chain, id.key)
     .unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // What `localhost` is first, which a proxy gets if the name is looked up here: often `::1`.
+    let listener = tokio::net::TcpListener::bind("localhost:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen: Seen = Arc::default();
     let seen2 = seen.clone();
