@@ -3,7 +3,7 @@
 # apitorrent server elsewhere shares.
 #
 # Put this file in a folder with apitorrent-dlnad.yml, such as on a USB stick. The server makes that
-# file in Settings > Media > "Set up a computer". Then, on the machine at home:
+# file in Settings > Media, with "Create token" under "Shared media access". Then, on the machine at home:
 #
 #   sudo sh install-dlnad.sh
 #
