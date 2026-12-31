@@ -229,7 +229,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "apitorrent-auth"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -253,7 +253,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "proptest",
  "thiserror 2.0.27",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-cli"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-client"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-proxy",
  "apitorrent-text",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-core"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "age",
  "apitorrent-bencode",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-desktop"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-disk"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "fs4",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dlna"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "jiff 1.1.1",
  "proptest",
@@ -487,7 +487,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dlnad"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -520,7 +520,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-engine"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-dht",
@@ -566,7 +566,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-fetch"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
@@ -590,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-http"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-media",
  "apitorrent-text",
@@ -609,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-i2p"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-proxy",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-log"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-types",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-media"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-client",
  "apitorrent-disk",
@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "libc",
  "memory-stats",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-text",
@@ -720,7 +720,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-mount"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-core",
  "apitorrent-engine",
@@ -739,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-mse"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-metainfo",
  "crypto-bigint",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "hickory-resolver",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugin-api"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugins"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-log",
  "apitorrent-memory",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-portmap"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-quic"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-client",
  "apitorrent-text",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-remux"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "bytes",
  "thiserror 2.0.27",
@@ -871,7 +871,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-rtc"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-netif",
  "apitorrent-text",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-server"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-ssh"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-import",
  "apitorrent-text",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-text"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "rusqlite",
  "serde",
@@ -975,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tls"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "bytes",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-i2p",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-transfer"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "bytes",
@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tv"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-dlna",
  "apitorrent-http",
@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-types"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "serde",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-unpack"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-metainfo",
  "apitorrent-text",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-update"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-text",
  "apitorrent-types",
@@ -1127,7 +1127,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-usenet"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-fetch",
  "apitorrent-metainfo",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-utp"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-netif",
@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-webui"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "brotli",
  "flate2",
@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -1194,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrentd"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-cli",
