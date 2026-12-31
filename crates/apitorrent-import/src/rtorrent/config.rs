@@ -329,6 +329,8 @@ impl Config {
                 true,
             ],
             proxy: self.proxy().and_then(Result::ok),
+            // Its scripts can move them, in their own way.
+            move_completed: None,
         }
     }
 

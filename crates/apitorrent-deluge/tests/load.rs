@@ -79,6 +79,8 @@ fn fake_deluge() -> tempfile::TempDir {
     "format": 1
 }{
     "download_location": "/srv/torrents",
+    "move_completed": true,
+    "move_completed_path": "/srv/done",
     "max_download_speed": 2048.0,
     "max_upload_speed": -1.0,
     "max_connections_global": 200,
@@ -168,6 +170,7 @@ fn reads_a_deluge_directory() {
 
     let s = &state.settings;
     assert_eq!(s.download_location.as_deref(), Some("/srv/torrents"));
+    assert_eq!(s.move_completed.as_deref(), Some("/srv/done"));
     assert_eq!(s.max_download_rate, Some(2048 * 1024));
     assert_eq!(s.max_upload_rate, None);
     assert_eq!(s.max_connections, Some(200));

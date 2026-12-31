@@ -489,15 +489,20 @@ impl Core {
                 let mut last = now.place.names.iter().filter_map(|n| n.last());
                 last.any(|n| n.ends_with(ending.as_str()))
             });
+        let mut files = FileOptions {
+            unfinished_ending: ending,
+            ..files
+        };
+        if gained && now.have.is_some() {
+            // Completed there: no setting here moves it.
+            files.leave_complete(&here.torrent, &wanted, now.have.as_ref());
+        }
         let restart = Restart {
             place: now.place,
             have: now.have,
             check_missing: now.check_missing,
             priorities: wanted,
-            files: FileOptions {
-                unfinished_ending: ending,
-                ..files
-            },
+            files,
         };
         self.restart_swarm(key, restart, extra).await?;
         Ok(now.missing)

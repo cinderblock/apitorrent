@@ -11,6 +11,7 @@ import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { formatRate, toKiB } from "../format";
 import { buildEdit, common, describeReport, EMPTY_FORM, trackerCounts, type BulkForm, type Common } from "../state/bulkEdit";
 import { tagCounts, withTags } from "../state/tags";
+import { describeMove, movesAnything } from "./fileSettings";
 import { TagField } from "./TagField";
 import { describeSeedLimits, NO_SEED_LIMITS, SeedLimitsFields } from "./SeedLimitsFields";
 
@@ -97,6 +98,8 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
       seed: common(s.map((t) => t.seedLimits)),
       unwanted: common(s.map((t) => t.unwantedPolicy)),
       location: common(s.map((t) => t.savePath)),
+      move: common(s.map((t) => t.effectiveMoveCompleted)),
+      moves: s.some((t) => movesAnything(t.effectiveMoveCompleted)),
       tags: tagCounts(s),
       trackers: trackerCounts(s),
     };
@@ -347,6 +350,28 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                     says why.
                   </Trans>
                 </p>
+              )}
+              {(form.location === null || form.location.trim() === "") && (
+                <>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.moveFinished}
+                      disabled={!now.moves && form.label === null && !form.moveFinished}
+                      onChange={(e) => set({ moveFinished: e.target.checked })}
+                    />
+                    <Trans>Move finished files now</Trans>
+                  </label>
+                  <p className="muted bulk-note">
+                    {now.moves ? (
+                      <Trans>
+                        For torrents that finished before a folder was set. Move when complete: {ph({ setting: shared(now.move, describeMove) })}
+                      </Trans>
+                    ) : (
+                      <Trans>None of these torrents has a folder for completed files. Set one for the space, their group, or the server.</Trans>
+                    )}
+                  </p>
+                </>
               )}
             </fieldset>
 

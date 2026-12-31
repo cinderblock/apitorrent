@@ -326,7 +326,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Per torrent or per file, with patterns."
+          "notes": "For each space, group, or torrent. Moves whole torrents or single files, with patterns."
         },
         {
           "name": "Move each file as it finishes",

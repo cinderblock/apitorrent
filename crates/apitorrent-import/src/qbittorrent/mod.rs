@@ -874,6 +874,8 @@ fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<Te
             forwarding,
         ],
         proxy,
+        // It has a folder for unfinished files instead.
+        move_completed: None,
     };
     (settings, global, notes)
 }

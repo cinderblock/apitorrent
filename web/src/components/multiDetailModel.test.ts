@@ -177,6 +177,7 @@ describe("multiDetailModel", () => {
           seedLimits: null,
           trackers: [["https://alpha.example/ann"], ["udp://beta.example:6969"]],
           unwantedPolicy: "hold",
+          effectiveMoveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
         },
       ],
       [
@@ -190,6 +191,7 @@ describe("multiDetailModel", () => {
           seedLimits: null,
           trackers: [["https://alpha.example/ann"]],
           unwantedPolicy: "hold",
+          effectiveMoveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
         },
       ],
     ]);

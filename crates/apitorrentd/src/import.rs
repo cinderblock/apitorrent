@@ -127,6 +127,8 @@ enum SettingName {
     Discovery,
     /// The proxy (the default space only).
     Proxy,
+    /// Where completed torrents move to, as the space's setting for new ones.
+    MoveCompleted,
 }
 
 /// What of each torrent comes over. Everything does unless a flag leaves it out.
@@ -198,6 +200,7 @@ impl ImportArgs {
                 SettingName::Encryption => settings.encryption = true,
                 SettingName::Discovery => settings.discovery = true,
                 SettingName::Proxy => settings.proxy = true,
+                SettingName::MoveCompleted => settings.move_completed = true,
             }
         }
         let label_renames = o

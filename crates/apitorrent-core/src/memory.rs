@@ -256,6 +256,7 @@ fn record_bytes(key: &Key, e: &Entry) -> u64 {
             .as_ref()
             .map_or(0, |p| heap::vec(p) + p.iter().map(strings).sum::<u64>())
         + heap::vec(&files.sequential)
+        + heap::vec(&files.stay)
         + numbered(&files.moved)
         + numbered(&files.strays)
         + numbered(&files.unfinished)

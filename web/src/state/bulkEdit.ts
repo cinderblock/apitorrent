@@ -57,6 +57,8 @@ export interface BulkForm {
   unwanted: UnwantedPolicy | null;
   /** The folder to move their files to. */
   location: string | null;
+  /** Move finished files where the settings send completed ones. Not with a location. */
+  moveFinished: boolean;
 }
 
 export const EMPTY_FORM: BulkForm = {
@@ -72,6 +74,7 @@ export const EMPTY_FORM: BulkForm = {
   add: "",
   unwanted: null,
   location: null,
+  moveFinished: false,
 };
 
 /** The URLs in a multi-line "add trackers" box: trimmed, blank lines dropped, each once. */
@@ -116,6 +119,9 @@ export function buildEdit(ids: readonly string[], f: BulkForm): BulkEdit | null 
   }
   if (f.location !== null && f.location.trim() !== "") {
     edit.savePath = f.location.trim();
+    changed = true;
+  } else if (f.moveFinished) {
+    edit.moveFinished = true;
     changed = true;
   }
   return changed ? edit : null;

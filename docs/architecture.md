@@ -1811,6 +1811,14 @@ hashes, never disk names.
 - Only the torrent's own files are renamed, one by one, through the journal that moves use. If
   one fails, the others get their old names back. A file someone else put in a renamed folder
   stays where it is.
+- Move when complete comes from the torrent, else its group (by label), else its space, else
+  the server. Only the torrent's own setting moves files that are complete already. The others
+  apply to what completes from then on: each entry keeps the files that stay where they are
+  (`files::FileOptions::stay`), and a wanted, complete file that isn't among them is due, also
+  after a failed move or a restart. Files get in there when the torrent completes and nothing
+  moves them, once they are where the setting sends them, when someone moves the finished
+  torrent, and when it was imported complete or its files were there when it was added.
+  `moveFinished` in `PATCH /torrents` clears the list, so finished files move after all.
 - Move-when-complete rules match the torrent's own names, so a rename never sends a file to
   another place.
 - In several spaces, each entry has its own names for its own files.
@@ -2667,6 +2675,9 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   Slow torrents and encryption are instance-wide, so only an import into `default` takes
   them. Deluge sets encryption for incoming and outgoing connections apart; apitorrent has
   one policy, so the stricter wins (forced either way is `required`), with a note. The
+  client's folder for completed torrents (Deluge, µTorrent, BiglyBT) always becomes the
+  space's own move-when-complete setting, `default`'s too, so no other space follows it. It
+  goes through `pathMap`, and stays behind with a warning if the space can't use it. The
   preview marks each setting changed from the client's defaults (`changed`).
   Deluge's proxy (`proxy` in `core.conf`, libtorrent's types 1–5) comes over only into
   `default`, since it is the instance's; I2P, a proxy without a host and anonymous mode are

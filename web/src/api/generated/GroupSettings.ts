@@ -19,8 +19,8 @@ seedLimits: SeedLimits | null,
  */
 fileOrder: FileOrder | null, 
 /**
- * Moving the group's completed files, in place of the instance's setting. `null`
- * follows the instance.
+ * Moving the files of the group's torrents that complete from now on, in place of the
+ * space's or the instance's setting. `null` follows those.
  */
 moveCompleted: MoveCompleted | null, 
 /**

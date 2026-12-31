@@ -53,6 +53,10 @@ pub struct SpaceSettings {
     pub download_dir: Option<String>,
     /// Folders by label: a torrent added with the label and no folder goes there.
     pub folder_rules: Vec<FolderRule>,
+    /// Where its torrents' files move once complete, for those whose label's group and
+    /// themselves say nothing. `None`: as the instance's. It applies to torrents that complete
+    /// from then on.
+    pub move_completed: Option<crate::files::MoveCompleted>,
     /// Criteria that suggest this space by default when adding a torrent.
     pub match_rules: SpaceMatchRules,
     /// The badge's one or two characters, or an emoji. `None`: the first letters of the

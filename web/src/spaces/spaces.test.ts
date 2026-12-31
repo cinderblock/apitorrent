@@ -62,6 +62,7 @@ describe("the space form", () => {
       maxActiveDownloads: 3,
       maxActiveSeeds: 0,
       networks: { own: { interfaces: [{ interface: "wg0", backup: false, dns: ["10.2.0.1"], peerPort: 51000 }], privateOnAll: false } },
+      moveCompleted: { enabled: true, to: "/srv/tv/done", when: "wholeTorrent" as const, rules: [] },
     };
     expect(settingsOf(formOf("tv", "TV", "", s))).toEqual(s);
     // Any interface isn't the same as the server's.
@@ -69,6 +70,16 @@ describe("the space form", () => {
     expect(settingsOf(formOf("tv", "TV", "", any))).toEqual(any);
     const servers = { ...s, networks: { own: null } };
     expect(settingsOf(formOf("tv", "TV", "", servers))).toEqual(servers);
+    const follows = { ...s, moveCompleted: null };
+    expect(settingsOf(formOf("tv", "TV", "", follows))).toEqual(follows);
+  });
+
+  test("refuses to move completed files nowhere, or to a folder that isn't a full path", () => {
+    const move = (to: string, enabled = true) => settingsOf({ ...emptyForm(), moveCompleted: { enabled, to, when: "wholeTorrent", rules: [] } });
+    expect(move(" ")).toBeTypeOf("string");
+    expect(move("done")).toBeTypeOf("string");
+    expect(move(" /srv/done ")).toMatchObject({ moveCompleted: { enabled: true, to: "/srv/done" } });
+    expect(move("", false)).toMatchObject({ moveCompleted: { enabled: false } });
   });
 
   test("refuses folder rules without a label", () => {

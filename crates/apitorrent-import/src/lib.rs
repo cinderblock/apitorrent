@@ -191,6 +191,8 @@ pub struct ClientSettings {
     pub discovery: [bool; 4],
     /// Its proxy, when it uses one apitorrent can.
     pub proxy: Option<ClientProxy>,
+    /// Where it moves its torrents once they complete, for those without a place of their own.
+    pub move_completed: Option<String>,
 }
 
 /// A client's proxy, in libtorrent's terms.

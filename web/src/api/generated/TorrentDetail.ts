@@ -73,7 +73,7 @@ fileOrder: FileOrder | null,
  */
 effectiveFileOrder: FileOrder, 
 /**
- * The torrent's own move-when-complete setting (`null`: its group's or the
+ * The torrent's own move-when-complete setting (`null`: its group's, its space's, or the
  * instance's).
  */
 moveCompleted: MoveCompleted | null, 

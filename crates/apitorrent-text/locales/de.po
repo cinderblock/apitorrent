@@ -314,6 +314,10 @@ msgstr "der Name einer Datei ist kein Text"
 msgid "a folder can't be moved inside itself"
 msgstr "ein Ordner kann nicht in sich selbst verschoben werden"
 
+#: crates/apitorrent-import/src/utorrent/settings.rs
+msgid "a folder for each label inside the folder for completed files"
+msgstr "ein Ordner für jedes Label im Ordner für fertige Dateien"
+
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "a folder is in its place"
 msgstr "an der Stelle liegt ein Ordner"
@@ -757,6 +761,10 @@ msgstr "{name} wird bei den Trackern gemeldet"
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "anonymous mode"
 msgstr "anonymer Modus"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "another client still has it"
+msgstr "ein anderer Client hat ihn noch"
 
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Another copy of apitorrent ({processes}) is running in the background or on another desktop and couldn't be brought to the front."
@@ -1254,6 +1262,10 @@ msgstr "{name} wird geprüft"
 #: crates/apitorrent-core/src/create.rs
 msgid "choose a file or folder to share, not a whole disk"
 msgstr "wählen Sie eine Datei oder einen Ordner zum Teilen, keinen ganzen Datenträger"
+
+#: crates/apitorrent-core/src/lib.rs
+msgid "choose a new location or move finished files, not both"
+msgstr "entweder einen neuen Ort wählen oder fertige Dateien verschieben, nicht beides"
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "choose the space to invite into"
@@ -1991,6 +2003,10 @@ msgstr "Ordner"
 msgid "folder \"{folder}\" must not contain `..`"
 msgstr "der Ordner „{folder}“ darf kein `..` enthalten"
 
+#: crates/apitorrent-core/src/spaces.rs
+msgid "Folder for completed files"
+msgstr "Ordner für fertige Dateien"
+
 #: crates/apitorrent-import/src/rtorrent/config.rs
 msgid "folders it watches for .torrent files"
 msgstr "Ordner, die auf .torrent-Dateien überwacht werden"
@@ -2494,6 +2510,10 @@ msgstr "Das ist keine Webadresse."
 msgid "it isn't answering; a network drive may be away"
 msgstr "antwortet nicht; vielleicht ist ein Netzlaufwerk nicht verbunden"
 
+#: crates/apitorrent-core/src/files.rs
+msgid "it isn't complete yet"
+msgstr "er ist noch nicht fertig"
+
 #: crates/apitorrent-core/src/downloads.rs
 msgid "it isn't from a link"
 msgstr "das stammt nicht aus einem Link"
@@ -2727,6 +2747,7 @@ msgstr "die Dateinamen im Backup können nicht gelesen werden"
 msgid "its file names in the backup can't be used"
 msgstr "die Dateinamen im Backup können nicht verwendet werden"
 
+#: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
 msgid "its files are already being moved"
 msgstr "die Dateien werden bereits verschoben"
@@ -2759,6 +2780,10 @@ msgstr "die Dateien liegen auf {machine} nicht in {save}"
 #: crates/apitorrent-cli/src/links.rs
 msgid "its files aren't known yet"
 msgstr "die Dateien sind noch nicht bekannt"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "its files belong to the same torrent in another space"
+msgstr "seine Dateien gehören zum selben Torrent in einem anderen Bereich"
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "its files can be renamed once its metadata has arrived"
@@ -3375,6 +3400,10 @@ msgstr "keine Dateien"
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "no folder above it is on its drive"
 msgstr "kein übergeordneter Ordner liegt auf demselben Laufwerk"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "no folder is set for its completed files"
+msgstr "für seine fertigen Dateien ist kein Ordner eingestellt"
 
 #: crates/apitorrent-client/src/remote.rs
 msgid "no host"
@@ -5319,6 +5348,10 @@ msgstr "die Dateien von {name} kommen gerade von einem anderen Rechner. Sehen Si
 msgid "the films being played take all of the space for copies"
 msgstr "die gerade abgespielten Filme belegen den gesamten Platz für Kopien"
 
+#: crates/apitorrent-core/src/spaces.rs
+msgid "the folder for completed files must be inside one of the space's storage roots"
+msgstr "der Ordner für fertige Dateien muss in einem der Stammordner des Bereichs liegen"
+
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the folder for copies of films must be a full path without `..`, and not in the trash: \"{folder}\""
 msgstr "der Ordner für Filmkopien muss ein vollständiger Pfad ohne `..` sein und darf nicht im Papierkorb liegen: „{folder}“"
@@ -5573,6 +5606,10 @@ msgstr "die NZB-Datei überschreitet das Limit von {size} MB"
 #: crates/apitorrent-usenet/src/nzb.rs
 msgid "the NZB file lists no articles"
 msgstr "die NZB-Datei führt keine Artikel auf"
+
+#: crates/apitorrent-core/src/moving/mod.rs
+msgid "the other machine's folder for completed files can't be imported: set one in the space's settings"
+msgstr "der Ordner des anderen Rechners für fertige Dateien kann nicht importiert werden: einen in den Einstellungen des Bereichs festlegen"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the other servers can't be read"
@@ -7452,6 +7489,14 @@ msgstr "noch in {client} vorhanden; die Dateien können umbenannt werden, sobald
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "{client} still runs {name} ({state}) {seconds}s after being asked to stop it"
 msgstr "{name} läuft in {client} {seconds} s nach der Aufforderung zum Stoppen immer noch ({state})"
+
+#: crates/apitorrent-core/src/client_import.rs
+msgid "{client}'s folder for completed files wasn't imported: {to} is outside space {space}'s storage roots"
+msgstr "Der Ordner für fertige Dateien von {client} wurde nicht importiert: {to} liegt außerhalb der Stammordner des Bereichs {space}"
+
+#: crates/apitorrent-core/src/client_import.rs
+msgid "{client}'s folder for completed files wasn't imported: {to} isn't a full path"
+msgstr "Der Ordner für fertige Dateien von {client} wurde nicht importiert: {to} ist kein vollständiger Pfad"
 
 #: crates/apitorrent-core/src/leftovers.rs
 msgid "{config_dir} isn't there, so files of {client} may be listed."

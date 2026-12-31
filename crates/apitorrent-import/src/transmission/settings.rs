@@ -152,6 +152,8 @@ impl Settings {
                 forwarding,
             ],
             proxy: self.proxy().and_then(Result::ok),
+            // It has a folder for unfinished files instead.
+            move_completed: None,
         }
     }
 

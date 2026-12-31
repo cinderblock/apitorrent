@@ -55,6 +55,14 @@ async fn offline_import_into_a_new_space() {
         ),
     )
     .unwrap();
+    // Deluge moves what completes to /mnt/old-server/tv/done.
+    std::fs::write(
+        deluge.join("core.conf"),
+        r#"{"file": 1, "format": 1}{"move_completed": true, "move_completed_path": "/mnt/old-server/tv/done"}"#,
+    )
+    .unwrap();
+    let mut options = apitorrent_types::ImportOptions::default();
+    options.settings.move_completed = true;
     let req = |dry_run| OfflineImport {
         client: apitorrent_types::ClientKind::Deluge,
         config_dir: deluge.clone(),
@@ -64,7 +72,7 @@ async fn offline_import_into_a_new_space() {
             deluge_save.to_owned(),
             real_save.to_string_lossy().into_owned(),
         )],
-        options: apitorrent_types::ImportOptions::default(),
+        options: options.clone(),
         paused: false,
         filter: apitorrent_types::ImportFilter::default(),
         login: None,
@@ -97,6 +105,10 @@ async fn offline_import_into_a_new_space() {
     );
     assert!(report.contains("shows: 1"), "{report}");
     assert!(
+        report.contains("move when complete become space tv's"),
+        "{report}"
+    );
+    assert!(
         report.contains("label shows: move completed downloads to /done"),
         "{report}"
     );
@@ -121,6 +133,12 @@ async fn offline_import_into_a_new_space() {
     let core = Core::start(config).await.unwrap();
     let tv = core.space_by_slug("tv").expect("the space was created").id;
     let key = Key::new(tv, id.clone());
+    let own = core.space(tv).unwrap().settings.move_completed.unwrap();
+    assert!(own.active());
+    assert!(
+        std::path::Path::new(&own.to).starts_with(&real_save),
+        "{own:?}"
+    );
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     while core
         .store()
@@ -137,6 +155,12 @@ async fn offline_import_into_a_new_space() {
     let s = core.store().get(&key).unwrap();
     assert_eq!(s.label.as_deref(), Some("shows"));
     assert_eq!(s.downloaded, 50_000);
+    // It was complete in Deluge, so it stays where it is.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let d = core.detail(&key).await.unwrap();
+    assert!(d.effective_move_completed.active());
+    assert_eq!(d.files[0].moved_to, None);
+    assert!(real_save.join("episode.mkv").exists());
     assert!(
         core.list(Some(apitorrent_types::spaces::DEFAULT_SPACE))
             .is_empty()

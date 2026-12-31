@@ -14,10 +14,16 @@ function settings(id: string, trackers: string[][], label: string | null = null)
     seedLimits: null,
     trackers,
     unwantedPolicy: "hold",
+    effectiveMoveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   };
 }
 
 describe("bulk edit", () => {
+  test("finished files move by the settings, or to a folder, not both", () => {
+    expect(buildEdit(["a"], { ...EMPTY_FORM, moveFinished: true })).toEqual({ ids: ["a"], moveFinished: true });
+    expect(buildEdit(["a"], { ...EMPTY_FORM, moveFinished: true, location: "/x" })).toEqual({ ids: ["a"], savePath: "/x" });
+  });
+
   test("common values", () => {
     expect(common([])).toEqual({ kind: "none" });
     expect(common(["a", "a"])).toEqual({ kind: "same", value: "a" });

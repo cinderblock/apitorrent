@@ -152,6 +152,9 @@ impl Settings {
                 self.is_on("Plugin.UPnP.natpmp.enable", false),
             ],
             proxy: self.proxy(),
+            move_completed: self
+                .text("Completed Files Directory")
+                .filter(|_| self.is_on("Move Completed When Done", false)),
         }
     }
 

@@ -3122,6 +3122,10 @@ msgstr "يسري بعد تحديد نسبة أو مدة"
 msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
 msgstr "ينطبق على التورنتات الجديدة والتنزيلات من الروابط. ويبقى ما أُضيف سابقًا كما هو."
 
+#: src/spaces/SpaceMove.tsx
+msgid "Applies to torrents that complete from now on. Finished torrents stay in place, unless you select them in the list, edit them, and choose to move them. A group or a torrent can have its own setting."
+msgstr "ينطبق على التورنتات التي تكتمل من الآن فصاعدًا. تبقى التورنتات المكتملة في مكانها، إلا إذا حددتها في القائمة وعدّلتها واخترت نقلها. يمكن أن يكون للمجموعة أو للتورنت إعداد خاص."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "يسري عند إعادة تشغيل الخدمة في المرة القادمة."
@@ -3204,6 +3208,10 @@ msgstr "حسب ما تشير إليه متتبعاته"
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "كما هي مدرجة في التورنت"
+
+#: src/spaces/SpaceMove.tsx
+msgid "As set in Settings → Files."
+msgstr "كما هو محدد في الإعدادات ← الملفات."
 
 #: src/settings/WebNetworkCard.tsx
 msgid "As the server was started"
@@ -3449,6 +3457,10 @@ msgstr "تلقي إشعار عند إضافة التورنتات أو تغيّر
 #: src/components/ServerLoginFields.tsx
 msgid "Bearer token"
 msgstr "رمز Bearer المميز"
+
+#: src/components/clientImport.ts
+msgid "Becomes the space's own setting, for torrents that complete from now on. Finished torrents stay in place."
+msgstr "يصبح الإعداد الخاص بالمساحة، للتورنتات التي تكتمل من الآن فصاعدًا. تبقى التورنتات المكتملة في مكانها."
 
 #: src/settings/ServerSections.tsx
 msgid "Before downloading, look for the same files among other torrents and library folders."
@@ -3904,6 +3916,10 @@ msgstr "اختر «فحص المجلدات» قبل الاستعادة."
 msgid "Choose a folder"
 msgstr "اختيار مجلد"
 
+#: src/spaces/form.ts
+msgid "Choose a folder for this space's completed files."
+msgstr "اختر مجلدًا للملفات المكتملة في هذه المساحة."
+
 #: src/settings/ways.ts
 msgid "Choose a network interface for the connection to the I2P router, or type its name."
 msgstr "اختر واجهة شبكة للاتصال بموجّه I2P، أو اكتب اسمها."
@@ -3965,6 +3981,10 @@ msgstr "اختر متتبع الحزمة أولًا."
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr "اختر متتبع الحزمة. للتورنتات متتبعات أو إعدادات مختلفة."
+
+#: src/spaces/SpaceMove.tsx
+msgid "Choose where this space's completed files move."
+msgstr "اختر إلى أين تُنقل الملفات المكتملة في هذه المساحة."
 
 #: src/components/OtherMachine.tsx
 msgid "Choose which torrents…"
@@ -5976,6 +5996,10 @@ msgstr "تخطيط الملفات"
 msgid "Files open at once"
 msgstr "الملفات المفتوحة في الوقت نفسه"
 
+#: src/spaces/SpaceMove.tsx
+msgid "Files stay in their save folder."
+msgstr "تبقى الملفات في مجلد الحفظ."
+
 #: src/settings/ServerSections.tsx
 msgid "Files to skip"
 msgstr "الملفات التي تُتخطى"
@@ -6302,6 +6326,10 @@ msgstr "للبرامج النصية والتطبيقات الأخرى ومساع
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
 msgstr "للباذر الأول لتورنت جديد. بعد الاكتمال، تُعرض على كل ند قطعة أو قطعتان في كل مرة، أندر ما ينقصه، ثم قطعة أخرى بعد حصوله على واحدة، فيقل ما يُرفع من هنا قبل أن يملك السرب نسخة كاملة. ينطبق على الأنداد الذين يتصلون بعد ذلك. وعندما يبذر آخرون أيضًا، لا يفعل سوى إبطاء الأمور: أوقفه."
 
+#: src/components/BulkEdit.tsx
+msgid "For torrents that finished before a folder was set. Move when complete: {setting}"
+msgstr "للتورنتات التي اكتملت قبل تحديد مجلد. النقل عند الاكتمال: {setting}"
+
 #: src/components/StatusTips.tsx
 msgid "force proxy"
 msgstr "فرض الوكيل"
@@ -6423,6 +6451,10 @@ msgstr "من المجموعة أو الإعدادات"
 #: src/components/DetailPane.tsx
 msgid "from its group or the settings"
 msgstr "من مجموعته أو الإعدادات"
+
+#: src/components/DetailPane.tsx
+msgid "from its group, its space, or the server"
+msgstr "من مجموعته أو مساحته أو الخادم"
 
 #: src/components/DetailPane.tsx
 msgid "From the library"
@@ -6798,6 +6830,10 @@ msgstr "إذا كانت الملفات في مجلد آخر، فحدد المس�
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "إذا كان على الخادم جدار حماية، فاسمح بمنفذ TCP هذا ومنفذ UDP رقم 1900 من شبكتك."
+
+#: src/spaces/SpaceMove.tsx
+msgid "If the space has storage roots, the folder must be inside one of them."
+msgstr "إذا كانت للمساحة مجلدات تخزين جذر، فيجب أن يكون المجلد داخل أحدها."
 
 #: src/settings/MediaCards.tsx
 msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
@@ -7212,6 +7248,10 @@ msgstr "خاص به"
 #: src/settings/ServerSections.tsx
 msgid "Its own download order"
 msgstr "ترتيب تنزيل خاص بها"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Its own folder"
+msgstr "مجلدها الخاص"
 
 #: src/components/DetailPane.tsx
 msgid "Its own limits (otherwise its group's, or the settings')"
@@ -7675,6 +7715,7 @@ msgid "Leave empty to use DB-IP's"
 msgstr "اتركه فارغًا لاستخدام قاعدة DB-IP"
 
 #: src/components/MoveCompletedFields.tsx
+#: src/spaces/SpaceMove.tsx
 msgid "Leave in place"
 msgstr "تركه في مكانه"
 
@@ -7803,6 +7844,10 @@ msgstr "مثل مجموعته أو الإعدادات"
 #: src/components/DetailPane.tsx
 msgid "Like its group or the settings ({order})"
 msgstr "مثل مجموعته أو الإعدادات ({order})"
+
+#: src/components/DetailPane.tsx
+msgid "Like its group, its space, or the server"
+msgstr "مثل مجموعته أو مساحته أو الخادم"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -8309,8 +8354,12 @@ msgid "Move down the queue"
 msgstr "خفض في قائمة الانتظار"
 
 #: src/settings/ServerSections.tsx
-msgid "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
-msgstr "ينقل الملفات من مجلد الحفظ عند انتهائها، إلى مجلد مشترك مثلًا. يستمر بذر الملفات المنقولة من مكانها الجديد. يمكن للمجموعة، أو للتورنت من تفاصيله، تحديد إعداد خاص."
+msgid "Move files out of the save folder when they finish, for example into a shared folder. Moved files keep seeding from their new location. Applies to torrents that complete from now on. A space, a group, or a torrent can have its own setting."
+msgstr "ينقل الملفات من مجلد الحفظ عند انتهائها، إلى مجلد مشترك مثلًا. يستمر بذر الملفات المنقولة من مكانها الجديد. ينطبق على التورنتات التي تكتمل من الآن فصاعدًا. يمكن أن يكون للمساحة أو للمجموعة أو للتورنت إعداد خاص."
+
+#: src/components/BulkEdit.tsx
+msgid "Move finished files now"
+msgstr "نقل الملفات المكتملة الآن"
 
 #: src/components/OtherMachine.tsx
 msgid "Move from {client} on {host}: stopped"
@@ -8395,6 +8444,7 @@ msgid "Move up the queue"
 msgstr "رفع في قائمة الانتظار"
 
 #: src/components/AddAdvancedOptions.tsx
+#: src/components/clientImport.ts
 #: src/components/ImportWizardOptions.tsx
 msgid "Move when complete"
 msgstr "النقل عند الاكتمال"
@@ -8428,6 +8478,7 @@ msgstr "قيد النقل"
 
 #: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
 msgid "Moving completed files"
 msgstr "نقل الملفات المكتملة"
 
@@ -8438,6 +8489,10 @@ msgstr "جارٍ النقل من {client} على {host}"
 #: src/spaces/SpacesPage.tsx
 msgid "Moving in from another torrent client?"
 msgstr "هل تنتقل من عميل تورنت آخر؟"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Moving this space's completed files"
+msgstr "نقل الملفات المكتملة في هذه المساحة"
 
 #: src/components/JobProgress.tsx
 msgid "Moving torrents here"
@@ -9193,6 +9248,10 @@ msgstr "لا يُدرج أي منها متتبعًا."
 #: src/auth/flow.ts
 msgid "None of these files are finished yet."
 msgstr "لم يكتمل أي من هذه الملفات بعد."
+
+#: src/components/BulkEdit.tsx
+msgid "None of these torrents has a folder for completed files. Set one for the space, their group, or the server."
+msgstr "ليس لأي من هذه التورنتات مجلد للملفات المكتملة. يمكنك تحديد مجلد للمساحة أو لمجموعتها أو للخادم."
 
 #: src/settings/ServerLoginsCard.tsx
 msgid "None saved."
@@ -11599,6 +11658,7 @@ msgstr "يعمل على هذا الحاسوب"
 msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another download in apitorrent are kept."
 msgstr "يعمل دون سؤال. تُحذف الملفات نهائيًا، ما لم يكن «استخدام سلة المهملات افتراضيًا» مفعّلًا. وتُبقى الملفات التي يستخدمها تنزيل آخر في apitorrent."
 
+#: src/spaces/SpaceMove.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Same as the server"
 msgstr "مثل الخادم"

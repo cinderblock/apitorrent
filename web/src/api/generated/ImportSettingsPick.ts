@@ -29,4 +29,9 @@ discovery: boolean,
 /**
  * The proxy (the default space only: it is the instance's).
  */
-proxy: boolean, };
+proxy: boolean, 
+/**
+ * Where torrents without a setting of their own move once complete. It becomes the
+ * space's, the default space's too.
+ */
+moveCompleted: boolean, };

@@ -642,6 +642,8 @@ fn settings_are_read() {
     let s = read(
         OwnedValue::dict()
             .insert("Default save path", "/data")
+            .insert("Move Completed When Done", 1i64)
+            .insert("Completed Files Directory", "/done")
             .insert("Max Download Speed KBs", 100i64)
             .insert("Auto Adjust Transfer Defaults", 0i64)
             .insert("Max.Peer.Connections.Total", 0i64)
@@ -660,6 +662,7 @@ fn settings_are_read() {
     );
     let n = &s.settings;
     assert_eq!(n.download_location.as_deref(), Some("/data"));
+    assert_eq!(n.move_completed.as_deref(), Some("/done"));
     assert_eq!(n.max_download_rate, Some(102_400));
     assert_eq!(
         (n.max_connections, n.max_active_downloading),

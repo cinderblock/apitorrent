@@ -83,8 +83,9 @@ Most of this is built.
   "First and last pieces first" fetches every wanted file's ends early, for previews. A
   completed file can move on its own (to a public folder, say) before the rest of its
   torrent is done, or every file once the whole torrent is, by patterns such as
-  `*.mkv`; it keeps seeding from where it went. Set for everything, a group, or one
-  torrent.
+  `*.mkv`; it keeps seeding from where it went. Set for the server, a space, a group, or
+  one torrent. It applies to torrents that complete afterward; finished ones move only when
+  you ask.
 - **Limits that nest.** Rates, connections and memory are capped for the whole session,
   for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
   for the whole session takes over on a weekly schedule or at the flip of a switch. A
@@ -908,8 +909,8 @@ Everything about each torrent comes over unless you leave it out: `--no-labels`,
 lists private tracker hosts: they will see apitorrent. `--settings` takes all of
 the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
 `connections`, `slots`, `slow-torrents`, `seed-limits`, `encryption`, `discovery`,
-`proxy`). The report lists each choice, which of the client's settings were changed from
-its defaults, and what has no equivalent here.
+`proxy`, `move-completed`, the folder for completed files). The report lists each choice,
+which of the client's settings were changed from its defaults, and what has no equivalent here.
 
 With the daemon running, the quickest way is a click. The empty torrent list, the new-space
 form, and Settings → Import show a card for each client found on the server. It says how

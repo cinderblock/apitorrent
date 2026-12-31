@@ -587,7 +587,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MoveCompleted",
-                "description": "Per-torrent move-when-complete override (`None`: follow group or instance default)."
+                "description": "Per-torrent move-when-complete override (`None`: follow the group, space, or instance\ndefault)."
               },
               {
                 "type": "null"
@@ -1614,6 +1614,10 @@
                 "type": "null"
               }
             ]
+          },
+          "moveFinished": {
+            "description": "Move files that are complete already to where the torrent's move-when-complete setting\n(its own, its group's, the space's, or the instance's) sends them. That setting only\nmoves torrents that complete after it was made. Not together with `savePath`.",
+            "type": "boolean"
           },
           "savePath": {
             "description": "Move the torrents' files to this folder (absolute, inside the space's storage\nroots). Checked at once; the moves then run one at a time, and each torrent shows\nas `moving` until its move is done. A move that fails leaves the files where they\nwere and shows why in the torrent's `error`.",
@@ -5921,7 +5925,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MoveCompleted",
-                "description": "Moving the group's completed files, in place of the instance's setting. `null`\nfollows the instance."
+                "description": "Moving the files of the group's torrents that complete from now on, in place of the\nspace's or the instance's setting. `null` follows those."
               },
               {
                 "type": "null"
@@ -6262,6 +6266,7 @@
               "encryption": false,
               "ignoreSlow": false,
               "maxConnections": false,
+              "moveCompleted": false,
               "proxy": false,
               "queueSlots": false,
               "seedLimits": false,
@@ -6737,6 +6742,11 @@
             "default": false,
             "type": "boolean"
           },
+          "moveCompleted": {
+            "default": false,
+            "description": "Where torrents without a setting of their own move once complete. It becomes the\nspace's, the default space's too.",
+            "type": "boolean"
+          },
           "proxy": {
             "default": false,
             "description": "The proxy (the default space only: it is the instance's).",
@@ -6826,6 +6836,13 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "moveCompleted": {
+            "description": "The folder it moves completed torrents to (after `pathMap`), for those without a\nsetting of their own; null when it leaves them in place.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -13977,6 +13994,18 @@
             "minimum": 0,
             "type": "integer"
           },
+          "moveCompleted": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoveCompleted",
+                "description": "Where its torrents' files move once complete, for those whose label's group and\nthemselves say nothing. `None`: as the instance's. It applies to torrents that complete\nfrom then on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "networks": {
             "default": null,
             "oneOf": [
@@ -15113,7 +15142,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MoveCompleted",
-                "description": "The torrent's own move-when-complete setting (`null`: its group's or the\ninstance's)."
+                "description": "The torrent's own move-when-complete setting (`null`: its group's, its space's, or the\ninstance's)."
               },
               {
                 "type": "null"
@@ -15581,6 +15610,10 @@
       "TorrentSettings": {
         "description": "A torrent's own settings, the ones a `BulkEdit` changes. Torrents not in the space\nare left out of the answer.",
         "properties": {
+          "effectiveMoveCompleted": {
+            "$ref": "#/components/schemas/MoveCompleted",
+            "description": "Where its files move once complete: its own setting, its group's, the space's, or the\ninstance's."
+          },
           "id": {
             "type": "string"
           },
@@ -15632,7 +15665,8 @@
           "savePath",
           "limits",
           "trackers",
-          "unwantedPolicy"
+          "unwantedPolicy",
+          "effectiveMoveCompleted"
         ],
         "type": "object"
       },

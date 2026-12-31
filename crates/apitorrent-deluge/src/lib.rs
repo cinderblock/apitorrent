@@ -86,6 +86,7 @@ pub fn default_settings() -> ClientSettings {
         encryption: ClientEncryption::default(),
         discovery: [true; 4],
         proxy: None,
+        move_completed: None,
     }
 }
 
@@ -653,5 +654,13 @@ fn settings_from(core: &serde_json::Value) -> ClientSettings {
             }
         },
         proxy: None,
+        move_completed: core
+            .get("move_completed_path")
+            .and_then(serde_json::Value::as_str)
+            .filter(|to| {
+                let on = core.get("move_completed");
+                on.and_then(serde_json::Value::as_bool) == Some(true) && !to.trim().is_empty()
+            })
+            .map(str::to_owned),
     }
 }

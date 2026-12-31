@@ -101,7 +101,7 @@ use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::downloads::DownloadProblem;
-use apitorrent_types::files::{Reservation, TopFolder};
+use apitorrent_types::files::{MoveCompleted, Reservation, TopFolder};
 use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::tags::TagEdit;
@@ -1351,22 +1351,23 @@ impl Core {
     pub async fn bulk_edit(&self, space: SpaceId, edit: BulkEdit) -> BulkReport {
         let mut report = BulkReport::default();
         let mut relabelled = false;
+        let failure = |id: &str, e: CoreError| BulkFailure {
+            id: id.to_owned(),
+            code: e.code().to_owned(),
+            message: match e {
+                CoreError::Database(_) | CoreError::Io(_) => {
+                    tracing::error!(torrent = %id, error = %e, "bulk edit failed");
+                    text!("internal error")
+                }
+                e => Text::of(&e),
+            },
+        };
         for id in &edit.ids {
             let key = Key::new(space, id.as_str());
             let outcome = self.bulk_edit_one(&key, &edit, &mut relabelled).await;
             match outcome {
                 Ok(()) => report.updated.push(id.clone()),
-                Err(e) => report.failed.push(BulkFailure {
-                    id: id.clone(),
-                    code: e.code().to_owned(),
-                    message: match e {
-                        CoreError::Database(_) | CoreError::Io(_) => {
-                            tracing::error!(torrent = %id, error = %e, "bulk edit failed");
-                            text!("internal error")
-                        }
-                        e => Text::of(&e),
-                    },
-                }),
+                Err(e) => report.failed.push(failure(id, e)),
             }
         }
         if relabelled {
@@ -1374,6 +1375,15 @@ impl Core {
             // A new group can bring a different file order or move-completed setting.
             for id in &report.updated {
                 self.files_settings_changed(Some(Key::new(space, id.as_str())));
+            }
+        }
+        if edit.move_finished {
+            // After the labels: they may say where to.
+            for id in std::mem::take(&mut report.updated) {
+                match self.move_finished(&Key::new(space, id.as_str())).await {
+                    Ok(()) => report.updated.push(id),
+                    Err(e) => report.failed.push(failure(&id, e)),
+                }
             }
         }
         self.refresh();
@@ -1386,6 +1396,11 @@ impl Core {
         edit: &BulkEdit,
         relabelled: &mut bool,
     ) -> Result<(), CoreError> {
+        if edit.move_finished && edit.save_path.is_some() {
+            return Err(CoreError::InvalidRequest(text!(
+                "choose a new location or move finished files, not both"
+            )));
+        }
         if let Some(label) = &edit.label {
             self.store_label(key, Some(label.clone())).await?;
             *relabelled = true;
@@ -1435,6 +1450,14 @@ impl Core {
 
     fn torrent_settings_of(&self, key: &Key) -> Result<TorrentSettings, CoreError> {
         let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
+        let effective_move = |own: Option<&MoveCompleted>| {
+            crate::files::effective_move(
+                &self.settings(),
+                self.space_moves().get(&key.space),
+                summary.group.as_deref(),
+                own,
+            )
+        };
         if let Some(p) = self
             .inner
             .pending
@@ -1443,6 +1466,7 @@ impl Core {
             .get(key)
         {
             return Ok(TorrentSettings {
+                effective_move_completed: effective_move(p.files.move_completed.as_ref()),
                 id: key.id.clone(),
                 save_path: summary.save_path,
                 label: summary.label,
@@ -1453,12 +1477,18 @@ impl Core {
                 unwanted_policy: p.unwanted,
             });
         }
-        let (limits, trackers, unwanted_policy) = {
+        let (limits, trackers, unwanted_policy, own_move) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
-            (e.limits, e.trackers.clone(), e.unwanted)
+            (
+                e.limits,
+                e.trackers.clone(),
+                e.unwanted,
+                e.files.move_completed.clone(),
+            )
         };
         Ok(TorrentSettings {
+            effective_move_completed: effective_move(own_move.as_ref()),
             id: key.id.clone(),
             save_path: summary.save_path,
             label: summary.label,
@@ -2102,24 +2132,36 @@ impl Core {
     }
 
     /// Take the picked settings of another client over: for the instance when it is the
-    /// default space, else for the space.
+    /// default space, else for the space. Its folder for completed torrents is the space's
+    /// either way. Returns what couldn't be taken.
     async fn take_client_settings(
         &self,
         space: SpaceId,
         state: &apitorrent_import::ClientState,
         pick: apitorrent_types::ImportSettingsPick,
-    ) -> Result<(), CoreError> {
+        map: &[(String, String)],
+    ) -> Result<Vec<Text>, CoreError> {
         if !pick.any() {
-            return Ok(());
+            return Ok(Vec::new());
         }
+        let target = self.space(space)?;
+        let mut s = target.settings.clone();
+        let warning = client_import::apply_space_move(
+            &mut s,
+            &target.slug,
+            &self.settings().move_completed,
+            state,
+            pick,
+            map,
+        );
         if space == DEFAULT_SPACE {
             let mut s = self.settings();
             client_import::apply_instance_settings(&mut s, &state.settings, pick);
             self.set_settings(s).await?;
         } else {
-            let target = self.space(space)?;
-            let mut s = target.settings;
             client_import::apply_space_settings(&mut s, &state.settings, pick);
+        }
+        if s != target.settings {
             let update = apitorrent_types::spaces::UpdateSpaceRequest {
                 name: target.name,
                 description: target.description,
@@ -2127,7 +2169,7 @@ impl Core {
             };
             self.update_space(space, update).await?;
         }
-        Ok(())
+        Ok(warning.into_iter().collect())
     }
 
     /// What another client holds, for choosing what to import into `space`: each
@@ -2247,7 +2289,11 @@ impl Core {
                 .as_deref()
                 .map(|p| import::remap(p, &map)),
             suggested_slug: client_import::suggested_slug(client, Path::new(&req.config_dir)),
-            settings: client_import::settings_view(client, &state.settings),
+            settings: client_import::settings_view(
+                client,
+                &state.settings,
+                (!elsewhere).then_some(map.as_slice()),
+            ),
             label_options: state.label_options,
             reach,
             warnings: state.warnings,
@@ -2372,13 +2418,21 @@ impl Core {
         progress: &Progress,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
         let pick = req.options.settings;
+        let mut warnings = Vec::new();
         if pick.any() {
             progress.phase(text!("Reading {client}'s state", client), 0);
             let origin = ImportOrigin::here(client, req.config_dir.clone());
             let state = load_client(origin).await?;
-            self.take_client_settings(space, &state, pick).await?;
+            let map: Vec<(String, String)> = req
+                .path_map
+                .iter()
+                .map(|m| (m.from.clone(), m.to.clone()))
+                .collect();
+            warnings = self.take_client_settings(space, &state, pick, &map).await?;
         }
-        self.import_torrents(space, client, req, progress).await
+        let mut report = self.import_torrents(space, client, req, progress).await?;
+        report.warnings.extend(warnings);
+        Ok(report)
     }
 
     /// The ids of the space's torrents, magnet links still without metadata too.
@@ -3041,11 +3095,18 @@ impl Core {
             })
             .collect();
         self.settle_moves(&mut rows, &mut file_options).await?;
+        let imported = self.db(|db| db.imported()).await?;
+        let waiting: HashSet<Key> = imported
+            .iter()
+            .filter(|r| r.taken_over_at.is_none())
+            .map(|r| r.key.clone())
+            .collect();
+        self.leave_completed(&rows, &mut file_options, &waiting)
+            .await?;
         let count = rows.len();
         // A torrent in several spaces has one swarm, whose files are its primary's: the
         // entry that saved resume data last time (only primaries do), else the oldest.
         rows.sort_by_key(|r| (r.have.is_none(), r.added_at, r.space));
-        let imported = self.db(|db| db.imported()).await?;
         let forced = self.db(|db| db.forced()).await?;
         // Taken over from another client, and maybe resumed there since: these wait stopped
         // until that client has been asked (`recheck_restored`).
@@ -5000,10 +5061,11 @@ impl Core {
         let _files = lock.lock().await;
         let primary = self.is_primary(key);
         let others = self.other_entries(key);
-        let (old, handle, from, to, places) = {
+        let (finished, old, handle, from, to, places) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or_else(|| text!("it was removed"))?;
             (
+                e.finished(),
                 e.save_path.clone(),
                 e.handle.clone(),
                 Self::entry_paths(e),
@@ -5093,6 +5155,11 @@ impl Core {
             if let Some(e) = torrents.get_mut(key) {
                 match &moved {
                     Ok(()) => {
+                        // Someone chose where these go: no default moves them again.
+                        if finished {
+                            let files = e.wanted_whole();
+                            e.files.leave(files);
+                        }
                         e.save_path = new.to_path_buf();
                         for f in &files {
                             f.apply(&mut e.files, &mut e.file_paths, None);
@@ -5993,6 +6060,7 @@ impl Core {
             );
             let effective_move_completed = crate::files::effective_move(
                 &settings,
+                self.space_moves().get(&key.space),
                 summary.group.as_deref(),
                 file_options.move_completed.as_ref(),
             );
@@ -6128,6 +6196,7 @@ impl Core {
             crate::files::effective_order(&settings, group.as_deref(), file_options.order.as_ref());
         let effective_move_completed = crate::files::effective_move(
             &settings,
+            self.space_moves().get(&key.space),
             group.as_deref(),
             file_options.move_completed.as_ref(),
         );
@@ -6580,12 +6649,22 @@ impl Core {
             tracing::warn!(error = %e, "could not record completed torrents; trying again");
             return;
         }
-        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-        for (key, completed) in changed {
-            if let Some(e) = torrents.get_mut(&key) {
-                e.completed = completed;
+        let (completed, unfinished): (Vec<_>, Vec<_>) =
+            changed.iter().partition(|(_, next)| next.at().is_some());
+        let keys = |of: Vec<&(Key, Completed)>| -> Vec<Key> {
+            of.into_iter().map(|(key, _)| key.clone()).collect()
+        };
+        let (completed, unfinished) = (keys(completed), keys(unfinished));
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            for (key, completed) in changed {
+                if let Some(e) = torrents.get_mut(&key) {
+                    e.completed = completed;
+                }
             }
         }
+        self.leave_unmoved(&completed).await;
+        self.forget_stays(&unfinished).await;
     }
 
     /// Rebuild every summary from the engine and publish the changes.

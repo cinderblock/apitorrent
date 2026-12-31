@@ -133,7 +133,9 @@ describe("import wizard", () => {
       encryptionNote: "incoming enabled and outgoing forced",
       discovery: { dht: true, lsd: false, upnp: true, natpmp: true },
       changed: { ...DEFAULT_OPTIONS.settings, uploadRate: true, encryption: true },
+      moveCompleted: null,
     };
+    expect(settingRows({ ...s, moveCompleted: "/srv/done" }, false).at(-1)).toMatchObject({ key: "moveCompleted", value: "/srv/done" });
     expect(settingRows(s, false).map((r) => r.key)).toEqual(["downloadRate", "uploadRate", "maxConnections", "queueSlots", "seedLimits"]);
     const rows = settingRows(s, true);
     expect(rows.map((r) => r.key)).toContain("ignoreSlow");

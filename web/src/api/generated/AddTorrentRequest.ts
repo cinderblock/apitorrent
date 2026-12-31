@@ -53,7 +53,8 @@ firstLast?: boolean,
  */
 superSeed?: boolean, 
 /**
- * Per-torrent move-when-complete override (`None`: follow group or instance default).
+ * Per-torrent move-when-complete override (`None`: follow the group, space, or instance
+ * default).
  */
 moveCompleted?: MoveCompleted, 
 /**

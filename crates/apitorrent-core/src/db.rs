@@ -1297,6 +1297,19 @@ impl Database {
         Ok(())
     }
 
+    /// [`Self::set_file_options`], for several entries at once.
+    pub fn set_all_file_options(&mut self, rows: &[(Key, Option<String>)]) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx
+                .prepare("UPDATE torrents SET file_options = ?3 WHERE space_id = ?1 AND id = ?2")?;
+            for (key, json) in rows {
+                stmt.execute(params![key.space, key.id, json])?;
+            }
+        }
+        tx.commit()
+    }
+
     /// Every entry's file options that are set (JSON).
     pub fn file_options(&self) -> rusqlite::Result<Vec<(Key, String)>> {
         let mut stmt = self.conn.prepare(

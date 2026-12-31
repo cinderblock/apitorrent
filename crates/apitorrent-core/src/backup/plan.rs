@@ -196,6 +196,8 @@ impl Target {
                 *at = self.place(at, map)?.to_string_lossy().into_owned();
             }
         }
+        let count = u32::try_from(count).expect("fits");
+        files.stay.retain(|&(from, to)| from < to && to <= count);
         if let Some(dir) = &mut files.unfinished_dir {
             *dir = self.place(dir, map)?.to_string_lossy().into_owned();
         }
@@ -221,6 +223,7 @@ fn waiting(mut row: TorrentRow, mut files: FileOptions, extras: Extras) -> Resul
         return Err(text!("its magnet link in the backup is broken"));
     }
     files.moved.clear();
+    files.stay.clear();
     files.strays.clear();
     files.unfinished.clear();
     files.unfinished_dir = None;

@@ -165,6 +165,7 @@ impl Settings {
             encryption: self.encryption(),
             discovery: ["dht", "lsd", "upnp", "natpmp"].map(|key| self.is_on(key, true)),
             proxy: self.proxy(),
+            move_completed: self.folder("dir_completed_download"),
         }
     }
 
@@ -215,6 +216,11 @@ impl Settings {
             notes.push(text!(
                 "uploading at {rate} KiB/s once a torrent has seeded enough",
                 rate = self.int("seed_prio_limitul", 4)
+            ));
+        }
+        if self.is_on("dir_add_label", false) && self.folder("dir_completed_download").is_some() {
+            notes.push(text!(
+                "a folder for each label inside the folder for completed files"
             ));
         }
         if self.is_on("max_ul_rate_seed_flag", false) {

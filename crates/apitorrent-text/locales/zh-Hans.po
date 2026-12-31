@@ -314,6 +314,10 @@ msgstr "有文件的名称不是文本"
 msgid "a folder can't be moved inside itself"
 msgstr "文件夹无法移动到自身内部"
 
+#: crates/apitorrent-import/src/utorrent/settings.rs
+msgid "a folder for each label inside the folder for completed files"
+msgstr "在已完成文件的文件夹中为每个分类建立一个文件夹"
+
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "a folder is in its place"
 msgstr "其位置上有一个文件夹"
@@ -757,6 +761,10 @@ msgstr "正在为 {name} 汇报"
 #: crates/apitorrent-import/src/qbittorrent/mod.rs
 msgid "anonymous mode"
 msgstr "匿名模式"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "another client still has it"
+msgstr "另一个客户端仍有此种子"
 
 #: apps/desktop/src-tauri/src/single_instance.rs
 msgid "Another copy of apitorrent ({processes}) is running in the background or on another desktop and couldn't be brought to the front."
@@ -1254,6 +1262,10 @@ msgstr "正在校验 {name}"
 #: crates/apitorrent-core/src/create.rs
 msgid "choose a file or folder to share, not a whole disk"
 msgstr "请选择要分享的文件或文件夹，而不是整个磁盘"
+
+#: crates/apitorrent-core/src/lib.rs
+msgid "choose a new location or move finished files, not both"
+msgstr "请选择新位置或移动已完成的文件，不能同时进行"
 
 #: crates/apitorrent-auth/src/enroll.rs
 msgid "choose the space to invite into"
@@ -1991,6 +2003,10 @@ msgstr "文件夹"
 msgid "folder \"{folder}\" must not contain `..`"
 msgstr "文件夹“{folder}”不能包含 `..`"
 
+#: crates/apitorrent-core/src/spaces.rs
+msgid "Folder for completed files"
+msgstr "已完成文件的文件夹"
+
 #: crates/apitorrent-import/src/rtorrent/config.rs
 msgid "folders it watches for .torrent files"
 msgstr "监视 .torrent 文件的文件夹"
@@ -2494,6 +2510,10 @@ msgstr "不是 Web 位置。"
 msgid "it isn't answering; a network drive may be away"
 msgstr "没有响应；网络驱动器可能已断开"
 
+#: crates/apitorrent-core/src/files.rs
+msgid "it isn't complete yet"
+msgstr "尚未完成"
+
 #: crates/apitorrent-core/src/downloads.rs
 msgid "it isn't from a link"
 msgstr "不是来自链接"
@@ -2727,6 +2747,7 @@ msgstr "备份中的文件名无法读取"
 msgid "its file names in the backup can't be used"
 msgstr "备份中的文件名无法使用"
 
+#: crates/apitorrent-core/src/files.rs
 #: crates/apitorrent-core/src/lib.rs
 msgid "its files are already being moved"
 msgstr "其文件已在移动中"
@@ -2759,6 +2780,10 @@ msgstr "其文件不在 {machine} 的 {save} 中"
 #: crates/apitorrent-cli/src/links.rs
 msgid "its files aren't known yet"
 msgstr "尚未获取其文件列表"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "its files belong to the same torrent in another space"
+msgstr "其文件属于另一个空间中的同一种子"
 
 #: crates/apitorrent-core/src/rename.rs
 msgid "its files can be renamed once its metadata has arrived"
@@ -3375,6 +3400,10 @@ msgstr "没有文件"
 #: crates/apitorrent-core/src/trash/disk.rs
 msgid "no folder above it is on its drive"
 msgstr "其所在驱动器上没有它的上级文件夹"
+
+#: crates/apitorrent-core/src/files.rs
+msgid "no folder is set for its completed files"
+msgstr "没有为其已完成的文件设置文件夹"
 
 #: crates/apitorrent-client/src/remote.rs
 msgid "no host"
@@ -5319,6 +5348,10 @@ msgstr "{name} 的文件正从另一台计算机传来。请在移动完成后�
 msgid "the films being played take all of the space for copies"
 msgstr "正在播放的影片占用了副本的全部可用空间"
 
+#: crates/apitorrent-core/src/spaces.rs
+msgid "the folder for completed files must be inside one of the space's storage roots"
+msgstr "已完成文件的文件夹必须位于该空间的某个存储根目录中"
+
 #: crates/apitorrent-core/src/media/cache.rs
 msgid "the folder for copies of films must be a full path without `..`, and not in the trash: \"{folder}\""
 msgstr "影片副本的文件夹必须是不含 `..` 的完整路径，且不在回收站中：“{folder}”"
@@ -5573,6 +5606,10 @@ msgstr "NZB 文件超过 {size} MB 的限制"
 #: crates/apitorrent-usenet/src/nzb.rs
 msgid "the NZB file lists no articles"
 msgstr "NZB 文件中没有列出文章"
+
+#: crates/apitorrent-core/src/moving/mod.rs
+msgid "the other machine's folder for completed files can't be imported: set one in the space's settings"
+msgstr "无法导入另一台机器的已完成文件的文件夹：请在空间的设置中设置一个"
 
 #: crates/apitorrent-core/src/media/servers.rs
 msgid "the other servers can't be read"
@@ -7452,6 +7489,14 @@ msgstr "它仍在 {client} 中；在此处运行后才能重命名其文件"
 #: crates/apitorrent-core/src/clients/remote.rs
 msgid "{client} still runs {name} ({state}) {seconds}s after being asked to stop it"
 msgstr "请求停止 {seconds} 秒后，{client} 仍在运行 {name}（{state}）"
+
+#: crates/apitorrent-core/src/client_import.rs
+msgid "{client}'s folder for completed files wasn't imported: {to} is outside space {space}'s storage roots"
+msgstr "未导入 {client} 的已完成文件的文件夹：{to} 在空间 {space} 的存储根目录之外"
+
+#: crates/apitorrent-core/src/client_import.rs
+msgid "{client}'s folder for completed files wasn't imported: {to} isn't a full path"
+msgstr "未导入 {client} 的已完成文件的文件夹：{to} 不是完整路径"
 
 #: crates/apitorrent-core/src/leftovers.rs
 msgid "{config_dir} isn't there, so files of {client} may be listed."

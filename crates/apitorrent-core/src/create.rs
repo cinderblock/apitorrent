@@ -659,12 +659,13 @@ impl Core {
         let now = now_ms();
         let network = self.network_for_new(None, crate::tracker_urls(&torrent));
         let trackers = self.trackers_for_new(&torrent, network);
-        let options = FileOptions {
+        let mut options = FileOptions {
             // These files are where someone chose: no group's or instance's setting moves
             // them.
             move_completed: Some(MoveCompleted::default()),
             ..FileOptions::default()
         };
+        options.leave_complete(&torrent, &priorities, Some(&have));
         let row = TorrentRow {
             space,
             id: key.id.clone(),

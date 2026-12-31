@@ -122,6 +122,7 @@ function makeSettings(id: string, overrides: Partial<TorrentSettings> = {}): Tor
     seedLimits: null,
     trackers: [["https://alpha.example/announce"]],
     unwantedPolicy: "hold",
+    effectiveMoveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
     ...overrides,
   };
 }

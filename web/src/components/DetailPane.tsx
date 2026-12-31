@@ -345,9 +345,9 @@ function SeedLimitsEditor({ id, detail, refetch, readOnly }: { id: string; detai
   );
 }
 
-/** "(its own)" or "(from its group or the settings)", after a setting a torrent may override. */
-function whose(own: boolean) {
-  return <span className="muted"> ({own ? tr`its own` : tr`from its group or the settings`})</span>;
+/** "(its own)" or "(from its group or the settings)", after a setting a torrent may override. `space`: its space may have one too. */
+function whose(own: boolean, space = false) {
+  return <span className="muted"> ({own ? tr`its own` : space ? tr`from its group, its space, or the server` : tr`from its group or the settings`})</span>;
 }
 
 /** The torrent's file order: its own, or its group's or the settings'. Saved on change. */
@@ -455,7 +455,7 @@ function PieceSwitch({
 
 type MoveMode = "inherit" | "off" | "own";
 
-/** Moving the torrent's completed files: like its group or the settings, never, or its own way. */
+/** Moving the torrent's completed files: like its group, its space, or the settings, never, or its own way. */
 function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; detail: TorrentDetail; refetch: () => void; readOnly: boolean }) {
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<MoveMode>("inherit");
@@ -467,7 +467,7 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
       <span className="inline-edit">
         <span>
           {describeMove(detail.effectiveMoveCompleted)}
-          {whose(detail.moveCompleted !== null)}
+          {whose(detail.moveCompleted !== null, true)}
         </span>
         {!readOnly && (
           <button
@@ -515,7 +515,7 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
       }}
     >
       <select aria-label={tr`Moving completed files`} value={mode} onChange={(e) => setMode(e.target.value as MoveMode)}>
-        <option value="inherit"><Trans>Like its group or the settings</Trans></option>
+        <option value="inherit"><Trans>Like its group, its space, or the server</Trans></option>
         <option value="off"><Trans>Leave its files where they are</Trans></option>
         <option value="own"><Trans>Its own setting</Trans></option>
       </select>

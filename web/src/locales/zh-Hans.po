@@ -3122,6 +3122,10 @@ msgstr "设置分享率或时间后生效"
 msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
 msgstr "适用于新种子和来自链接的下载。已添加的内容保持不变。"
 
+#: src/spaces/SpaceMove.tsx
+msgid "Applies to torrents that complete from now on. Finished torrents stay in place, unless you select them in the list, edit them, and choose to move them. A group or a torrent can have its own setting."
+msgstr "适用于从现在起完成的种子。已完成的种子留在原处，除非在列表中选中它们，进行编辑并选择移动。分组或种子可以单独设置。"
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "守护进程下次重启时生效。"
@@ -3204,6 +3208,10 @@ msgstr "根据其 Tracker 决定"
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "按种子中的顺序"
+
+#: src/spaces/SpaceMove.tsx
+msgid "As set in Settings → Files."
+msgstr "按“设置 → 文件”中的设置。"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "As the server was started"
@@ -3449,6 +3457,10 @@ msgstr "在种子添加、状态改变或完成时收到通知"
 #: src/components/ServerLoginFields.tsx
 msgid "Bearer token"
 msgstr "Bearer 令牌"
+
+#: src/components/clientImport.ts
+msgid "Becomes the space's own setting, for torrents that complete from now on. Finished torrents stay in place."
+msgstr "将成为该空间自己的设置，适用于从现在起完成的种子。已完成的种子留在原处。"
 
 #: src/settings/ServerSections.tsx
 msgid "Before downloading, look for the same files among other torrents and library folders."
@@ -3904,6 +3916,10 @@ msgstr "恢复之前，请先选择“检查文件夹”。"
 msgid "Choose a folder"
 msgstr "选择文件夹"
 
+#: src/spaces/form.ts
+msgid "Choose a folder for this space's completed files."
+msgstr "请为此空间的已完成文件选择一个文件夹。"
+
 #: src/settings/ways.ts
 msgid "Choose a network interface for the connection to the I2P router, or type its name."
 msgstr "为与 I2P 路由器的连接选择网络接口，或输入其名称。"
@@ -3965,6 +3981,10 @@ msgstr "请先选择合集的 Tracker。"
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr "请选择合集的 Tracker。这些种子的 Tracker 或设置不同。"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Choose where this space's completed files move."
+msgstr "选择此空间的已完成文件移到哪里。"
 
 #: src/components/OtherMachine.tsx
 msgid "Choose which torrents…"
@@ -5976,6 +5996,10 @@ msgstr "文件布局"
 msgid "Files open at once"
 msgstr "同时打开的文件数"
 
+#: src/spaces/SpaceMove.tsx
+msgid "Files stay in their save folder."
+msgstr "文件留在保存文件夹中。"
+
 #: src/settings/ServerSections.tsx
 msgid "Files to skip"
 msgstr "要跳过的文件"
@@ -6302,6 +6326,10 @@ msgstr "供脚本、其他应用和 AI 助手使用。请求时以 <0>Authorizat
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
 msgstr "用于新种子的首个做种者。下载完成后，每次只向每个节点展示一两个它缺少的最稀有区块，对方得到一个后再展示下一个，这样在种子群拥有完整副本之前，从这里上传的数据更少。仅对之后连接的节点生效。一旦有其他人做种，它只会拖慢速度：请将其关闭。"
 
+#: src/components/BulkEdit.tsx
+msgid "For torrents that finished before a folder was set. Move when complete: {setting}"
+msgstr "适用于在设置文件夹之前就已完成的种子。完成后移动：{setting}"
+
 #: src/components/StatusTips.tsx
 msgid "force proxy"
 msgstr "强制代理"
@@ -6423,6 +6451,10 @@ msgstr "来自分组或设置"
 #: src/components/DetailPane.tsx
 msgid "from its group or the settings"
 msgstr "来自所在分组或设置"
+
+#: src/components/DetailPane.tsx
+msgid "from its group, its space, or the server"
+msgstr "来自所在分组、空间或服务器"
 
 #: src/components/DetailPane.tsx
 msgid "From the library"
@@ -6798,6 +6830,10 @@ msgstr "如果文件在其他文件夹中，请在“选项”中设置路径。
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "如果服务器有防火墙，请允许来自你的网络的此 TCP 端口和 UDP 端口 1900。"
+
+#: src/spaces/SpaceMove.tsx
+msgid "If the space has storage roots, the folder must be inside one of them."
+msgstr "如果该空间有存储根目录，文件夹必须位于其中之一内。"
 
 #: src/settings/MediaCards.tsx
 msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
@@ -7212,6 +7248,10 @@ msgstr "单独设置"
 #: src/settings/ServerSections.tsx
 msgid "Its own download order"
 msgstr "单独的下载顺序"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Its own folder"
+msgstr "单独的文件夹"
 
 #: src/components/DetailPane.tsx
 msgid "Its own limits (otherwise its group's, or the settings')"
@@ -7675,6 +7715,7 @@ msgid "Leave empty to use DB-IP's"
 msgstr "留空则使用 DB-IP 的数据库"
 
 #: src/components/MoveCompletedFields.tsx
+#: src/spaces/SpaceMove.tsx
 msgid "Leave in place"
 msgstr "留在原处"
 
@@ -7803,6 +7844,10 @@ msgstr "与所在分组或设置相同"
 #: src/components/DetailPane.tsx
 msgid "Like its group or the settings ({order})"
 msgstr "与所在分组或设置相同（{order}）"
+
+#: src/components/DetailPane.tsx
+msgid "Like its group, its space, or the server"
+msgstr "与所在分组、空间或服务器相同"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -8309,8 +8354,12 @@ msgid "Move down the queue"
 msgstr "在队列中下移"
 
 #: src/settings/ServerSections.tsx
-msgid "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
-msgstr "文件完成后移出保存文件夹，例如移到共享文件夹。移动后的文件会从新位置继续做种。分组或种子（在其详情中）可以单独设置。"
+msgid "Move files out of the save folder when they finish, for example into a shared folder. Moved files keep seeding from their new location. Applies to torrents that complete from now on. A space, a group, or a torrent can have its own setting."
+msgstr "文件完成后移出保存文件夹，例如移到共享文件夹。移动后的文件会从新位置继续做种。适用于从现在起完成的种子。空间、分组或种子可以单独设置。"
+
+#: src/components/BulkEdit.tsx
+msgid "Move finished files now"
+msgstr "立即移动已完成的文件"
 
 #: src/components/OtherMachine.tsx
 msgid "Move from {client} on {host}: stopped"
@@ -8395,6 +8444,7 @@ msgid "Move up the queue"
 msgstr "在队列中上移"
 
 #: src/components/AddAdvancedOptions.tsx
+#: src/components/clientImport.ts
 #: src/components/ImportWizardOptions.tsx
 msgid "Move when complete"
 msgstr "完成后移动"
@@ -8428,6 +8478,7 @@ msgstr "移动中"
 
 #: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
 msgid "Moving completed files"
 msgstr "移动已完成的文件"
 
@@ -8438,6 +8489,10 @@ msgstr "正在从 {host} 上的 {client} 移动"
 #: src/spaces/SpacesPage.tsx
 msgid "Moving in from another torrent client?"
 msgstr "要从其他种子客户端迁入？"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Moving this space's completed files"
+msgstr "移动此空间的已完成文件"
 
 #: src/components/JobProgress.tsx
 msgid "Moving torrents here"
@@ -9193,6 +9248,10 @@ msgstr "它们都没有列出 Tracker。"
 #: src/auth/flow.ts
 msgid "None of these files are finished yet."
 msgstr "这些文件都还没有下载完成。"
+
+#: src/components/BulkEdit.tsx
+msgid "None of these torrents has a folder for completed files. Set one for the space, their group, or the server."
+msgstr "这些种子都没有用于已完成文件的文件夹。可以为空间、所在分组或服务器设置一个。"
 
 #: src/settings/ServerLoginsCard.tsx
 msgid "None saved."
@@ -11599,6 +11658,7 @@ msgstr "在此计算机上运行"
 msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another download in apitorrent are kept."
 msgstr "执行时不会询问。文件会永久删除，除非已开启“默认使用回收站”。apitorrent 中其他下载使用的文件会保留。"
 
+#: src/spaces/SpaceMove.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Same as the server"
 msgstr "与服务器相同"

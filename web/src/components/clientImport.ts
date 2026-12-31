@@ -100,6 +100,7 @@ export function newSpaceFor(
       maxActiveDownloads: 0,
       maxActiveSeeds: 0,
       networks: { own: null },
+      moveCompleted: null,
       ...seed?.settings,
       storageRoots: roots,
       downloadDir: seed?.settings.downloadDir ?? (downloadLocation !== null && within(downloadLocation, roots) ? downloadLocation : null),
@@ -107,10 +108,10 @@ export function newSpaceFor(
   };
 }
 
-/** Where a new space for these torrents may save: their folders, and the client's own download folder. */
+/** Where a new space for these torrents may save: their folders, and the client's own ones for downloads and completed torrents. */
 export function rootsOf(preview: ImportPreview): string[] {
-  const paths = preview.torrents.map((t) => t.savePath);
-  return rootsFor(preview.downloadLocation ? [...paths, preview.downloadLocation] : paths);
+  const own = [preview.downloadLocation, preview.settings.moveCompleted].filter((p) => p !== null);
+  return rootsFor([...preview.torrents.map((t) => t.savePath), ...own]);
 }
 
 /** A slug the server accepts: lowercase letters, digits and inner hyphens, at most 40. */
@@ -136,7 +137,7 @@ export const DEFAULT_OPTIONS: ImportOptions = {
   sequential: true,
   firstLast: true,
   superSeed: true,
-  settings: { downloadRate: false, uploadRate: false, maxConnections: false, queueSlots: false, ignoreSlow: false, seedLimits: false, encryption: false, discovery: false, proxy: false },
+  settings: { downloadRate: false, uploadRate: false, maxConnections: false, queueSlots: false, ignoreSlow: false, seedLimits: false, encryption: false, discovery: false, proxy: false, moveCompleted: false },
 };
 
 const sameLimits = (a: SeedLimits | null, b: SeedLimits | null) =>
@@ -313,6 +314,10 @@ export function settingRows(s: ImportSettingsView, defaultSpace: boolean): Setti
   }
   // The proxy is the instance's, so only an import into the default space takes it.
   if (defaultSpace) rows.push(row("proxy", tr`Proxy`, describeProxy(s.proxy)));
+  if (s.moveCompleted !== null) {
+    const note = tr`Becomes the space's own setting, for torrents that complete from now on. Finished torrents stay in place.`;
+    rows.push(row("moveCompleted", tr`Move when complete`, s.moveCompleted, note));
+  }
   return rows;
 }
 

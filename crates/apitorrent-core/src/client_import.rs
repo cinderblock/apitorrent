@@ -19,6 +19,7 @@ use std::sync::Arc;
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_import::{ClientEncryption, ClientSettings, ClientState};
 use apitorrent_metainfo::{Magnet, Torrent};
+use apitorrent_types::files::{MoveCompleted, MoveWhen};
 use apitorrent_types::spaces::{SpaceId, SpaceSettings};
 use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{
@@ -290,6 +291,54 @@ pub fn apply_space_settings(s: &mut SpaceSettings, d: &ClientSettings, pick: Imp
     }
 }
 
+/// The client's folder for completed torrents, if it was picked, as the space's own
+/// move-when-complete setting: the whole torrent moves there once complete. Off there is off
+/// here, when something would move files otherwise: `server` is what the space follows
+/// without a setting of its own. A folder that the space can't use doesn't come over, and
+/// this says why.
+pub fn apply_space_move(
+    s: &mut SpaceSettings,
+    slug: &str,
+    server: &MoveCompleted,
+    state: &ClientState,
+    pick: ImportSettingsPick,
+    map: &[(String, String)],
+) -> Option<Text> {
+    if !pick.move_completed {
+        return None;
+    }
+    let client = state.client;
+    let Some(to) = &state.settings.move_completed else {
+        if s.move_completed.as_ref().unwrap_or(server).active() {
+            s.move_completed = Some(MoveCompleted::default());
+        }
+        return None;
+    };
+    let to = import::remap(to, map);
+    if !Path::new(&to).is_absolute() || !crate::spaces::plain(Path::new(&to)) {
+        return Some(text!(
+            "{client}'s folder for completed files wasn't imported: {to} isn't a full path",
+            client,
+            to
+        ));
+    }
+    if root_of(&s.storage_roots, Path::new(&to)).is_none() {
+        return Some(text!(
+            "{client}'s folder for completed files wasn't imported: {to} is outside space {space}'s storage roots",
+            client,
+            to,
+            space = slug
+        ));
+    }
+    s.move_completed = Some(MoveCompleted {
+        enabled: true,
+        to,
+        when: MoveWhen::WholeTorrent,
+        rules: Vec::new(),
+    });
+    None
+}
+
 /// The names of the settings `pick` holds; the instance-wide ones only for the default
 /// space.
 fn setting_names(pick: ImportSettingsPick, default_space: bool) -> Vec<&'static str> {
@@ -306,6 +355,7 @@ fn setting_names(pick: ImportSettingsPick, default_space: bool) -> Vec<&'static 
             "peer discovery and port forwarding",
         ),
         (pick.proxy && default_space, "proxy"),
+        (pick.move_completed, "move when complete"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))
@@ -322,13 +372,22 @@ fn encryption_name(e: apitorrent_types::EncryptionPolicy) -> &'static str {
     }
 }
 
-/// The client's settings, for showing before an import.
+/// The client's settings, for showing before an import. `map` rewrites its paths; without
+/// one it is on another machine, whose folders mean nothing here.
 #[must_use]
 pub fn settings_view(
     client: ClientKind,
     d: &ClientSettings,
+    map: Option<&[(String, String)]>,
 ) -> apitorrent_types::ImportSettingsView {
+    let mut changed = changed(client, d);
+    changed.move_completed &= map.is_some();
     apitorrent_types::ImportSettingsView {
+        move_completed: d
+            .move_completed
+            .as_deref()
+            .zip(map)
+            .map(|(to, map)| import::remap(to, map)),
         download_rate: d.max_download_rate,
         upload_rate: d.max_upload_rate,
         max_connections: d.max_connections,
@@ -340,7 +399,7 @@ pub fn settings_view(
         encryption: encryption_policy(d.encryption),
         encryption_note: encryption_note(client, d.encryption),
         discovery: discovery(d),
-        changed: changed(client, d),
+        changed,
         proxy: d.proxy.as_ref().map(|p| {
             let mut s = proxy_settings(p);
             s.password_set = !p.password.is_empty();
@@ -371,6 +430,7 @@ pub fn changed(client: ClientKind, d: &ClientSettings) -> ImportSettingsPick {
         encryption: d.encryption != z.encryption,
         discovery: d.discovery != z.discovery,
         proxy: d.proxy != z.proxy,
+        move_completed: d.move_completed != z.move_completed,
     }
 }
 
@@ -384,7 +444,7 @@ fn file_options(
     t: &Target<'_>,
     not_carried: &mut Vec<Text>,
 ) -> crate::files::FileOptions {
-    use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen};
+    use apitorrent_types::files::FileOrder;
     let o = t.options;
     let mut out = crate::files::FileOptions::default();
     if o.move_completed
@@ -1065,7 +1125,9 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             (0, 0, 0)
         };
         let mut not_carried = d.not_carried.clone();
-        let files_options = file_options(d, &torrent, t, &mut not_carried);
+        let mut files_options = file_options(d, &torrent, t, &mut not_carried);
+        // Complete there: no setting here moves it. Without its pieces, nobody knows yet.
+        files_options.leave_complete(&torrent, &prios, have.as_ref());
         let certificate = d
             .certificate
             .clone()
@@ -1512,6 +1574,8 @@ pub struct ReportContext<'a> {
     pub download_dir: &'a Path,
     /// What of each torrent, and of the client's settings, the import takes.
     pub options: &'a ImportOptions,
+    /// Save path prefixes to rewrite.
+    pub map: &'a [(String, String)],
     pub dry_run: bool,
     /// After a real import: how many rows were written.
     pub written: Option<usize>,
@@ -1724,11 +1788,35 @@ COUNTS"
         );
     }
     let _ = writeln!(out, "  proxy: {}", describe_proxy(d.proxy.as_ref()));
+    let _ = writeln!(
+        out,
+        "  move completed torrents to: {}",
+        d.move_completed
+            .as_deref()
+            .map_or_else(|| "nowhere".to_owned(), |to| import::remap(to, c.map))
+    );
     let pick = c.options.settings;
     let default_space = c.slug == apitorrent_types::spaces::DEFAULT_SLUG;
-    let taken = setting_names(pick, default_space);
+    // Moving completed torrents is up to the space, the default one too.
+    let moves =
+        setting_names(pick, default_space).len() > 1 && default_space && pick.move_completed;
+    let taken = setting_names(
+        ImportSettingsPick {
+            move_completed: pick.move_completed && !moves,
+            ..pick
+        },
+        default_space,
+    );
     let where_to = if taken.is_empty() {
         "not taken (pass --settings, or --setting NAME, to take them)".to_owned()
+    } else if moves {
+        format!(
+            "{} become the instance's settings; move when complete becomes space {}'s",
+            taken.join(", "),
+            c.slug
+        )
+    } else if default_space && pick.move_completed {
+        format!("move when complete becomes space {}'s", c.slug)
     } else if default_space {
         format!("{} become the instance's settings", taken.join(", "))
     } else if pick.seed_limits {
@@ -1990,6 +2078,23 @@ pub fn run_offline(
             _ => SpaceId::MAX,
         },
     };
+    // A dry run says what couldn't be taken, too.
+    let server = match &db {
+        Some(db) => {
+            let stored = db.meta(crate::SETTINGS_KEY).map_err(Text::raw)?;
+            let session = apitorrent_engine::SessionConfig::default();
+            crate::settings::from_stored(stored.as_deref(), &session)?.move_completed
+        }
+        None => MoveCompleted::default(),
+    };
+    warnings.extend(apply_space_move(
+        &mut settings,
+        &req.space,
+        &server,
+        &state,
+        req.options.settings,
+        &req.map,
+    ));
     if req.options.settings.any()
         && !req.dry_run
         && let Some(db) = &db
@@ -2005,6 +2110,8 @@ pub fn run_offline(
             db.set_meta(crate::SETTINGS_KEY, &json).map_err(Text::raw)?;
         } else {
             apply_space_settings(&mut settings, &state.settings, req.options.settings);
+        }
+        if existing.as_ref().is_none_or(|s| s.settings != settings) {
             let name = existing
                 .as_ref()
                 .map_or(req.space.as_str(), |s| s.name.as_str());
@@ -2088,6 +2195,7 @@ pub fn run_offline(
             roots: &settings.storage_roots,
             download_dir: &download_dir,
             options: &req.options,
+            map: &req.map,
             dry_run: req.dry_run,
             written,
             failed: &failed,
@@ -2479,7 +2587,12 @@ mod tests {
         assert_eq!(a.files.order, Some(FileOrder::Torrent));
         assert_eq!(a.files.sequential, [(0, 0), (1, 0)]);
         let b = p.torrents.iter().find(|t| t.name == "b").unwrap();
-        assert_eq!(b.files, crate::files::FileOptions::default());
+        // Its pieces are unknown, so no default moves its files until it is seen downloading.
+        let stays = |files| crate::files::FileOptions {
+            stay: vec![(0, files)],
+            ..crate::files::FileOptions::default()
+        };
+        assert_eq!(b.files, stays(2));
 
         let off = ImportOptions {
             move_completed: false,
@@ -2488,7 +2601,7 @@ mod tests {
         };
         let p = plan_with(&state, &off);
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
-        assert_eq!(a.files, crate::files::FileOptions::default());
+        assert_eq!(a.files, stays(1), "the other file isn't wanted");
 
         let present = HashSet::new();
         let roots = ["/srv/t".to_owned()];
@@ -2613,6 +2726,75 @@ mod tests {
     }
 
     #[test]
+    fn the_folder_for_completed_torrents_becomes_the_spaces() {
+        let (from, root) = if cfg!(windows) {
+            (r"C:\old", r"C:\films")
+        } else {
+            ("/old", "/films")
+        };
+        let sep = std::path::MAIN_SEPARATOR;
+        let map = [(from.to_owned(), root.to_owned())];
+        let state = |to: Option<String>| ClientState {
+            settings: ClientSettings {
+                move_completed: to,
+                ..ClientSettings::default()
+            },
+            ..two_torrents()
+        };
+        let pick = ImportSettingsPick {
+            move_completed: true,
+            ..ImportSettingsPick::default()
+        };
+        let mut s = SpaceSettings {
+            storage_roots: vec![root.to_owned()],
+            ..SpaceSettings::default()
+        };
+        let off = MoveCompleted::default();
+        let there = state(Some(format!("{from}{sep}done")));
+        let take = |s: &mut SpaceSettings, server, state: &ClientState, pick, map: &[_]| {
+            apply_space_move(s, "films", server, state, pick, map).map(|t| t.to_string())
+        };
+        assert_eq!(
+            take(&mut s, &off, &there, ImportSettingsPick::default(), &map),
+            None
+        );
+        assert_eq!(s.move_completed, None, "it wasn't picked");
+        assert!(
+            take(&mut s, &off, &there, pick, &[])
+                .is_some_and(|w| w.contains("outside space films's storage roots"))
+        );
+        assert!(
+            take(&mut s, &off, &state(Some("done".into())), pick, &map)
+                .is_some_and(|w| w.contains("isn't a full path"))
+        );
+        assert_eq!(take(&mut s, &off, &state(None), pick, &map), None);
+        assert_eq!(s.move_completed, None, "off, and nothing moves files here");
+
+        assert_eq!(take(&mut s, &off, &there, pick, &map), None);
+        let own = s.move_completed.clone().unwrap();
+        assert_eq!(
+            (own.to.as_str(), own.when, own.active()),
+            (
+                format!("{root}{sep}done").as_str(),
+                MoveWhen::WholeTorrent,
+                true
+            )
+        );
+        assert_eq!(
+            settings_view(ClientKind::Deluge, &there.settings, Some(&map)).move_completed,
+            Some(own.to.clone())
+        );
+        let elsewhere = settings_view(ClientKind::Deluge, &there.settings, None);
+        assert_eq!(elsewhere.move_completed, None);
+        assert!(!elsewhere.changed.move_completed);
+
+        // Off there is off here, where the server's would move them.
+        s.move_completed = None;
+        assert_eq!(take(&mut s, &own, &state(None), pick, &map), None);
+        assert_eq!(s.move_completed, Some(off));
+    }
+
+    #[test]
     fn deluge_encryption_maps_to_the_nearest_policy() {
         use apitorrent_import::ClientEncryption as E;
         use apitorrent_types::EncryptionPolicy as P;
@@ -2688,7 +2870,7 @@ mod tests {
         assert!(s.proxy.proxy_peers && !s.proxy.proxy_trackers && !s.proxy.force);
 
         // The view never holds the password.
-        let view = settings_view(ClientKind::Deluge, &d).proxy.unwrap();
+        let view = settings_view(ClientKind::Deluge, &d, None).proxy.unwrap();
         assert_eq!(view.password, None);
         assert!(view.password_set);
 

@@ -39,4 +39,9 @@ changed: ImportSettingsPick,
  * whether it has one). `null` when it uses no proxy, or one that can't come over
  * (that is listed with what can't).
  */
-proxy: ProxySettings | null, };
+proxy: ProxySettings | null, 
+/**
+ * The folder it moves completed torrents to (after `pathMap`), for those without a
+ * setting of their own; null when it leaves them in place.
+ */
+moveCompleted: string | null, };

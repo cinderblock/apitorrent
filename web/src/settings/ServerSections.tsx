@@ -758,7 +758,7 @@ export function FilesSection(props: DraftProps) {
       </SettingCard>
       <SettingCard
         title={t`Moving completed files`}
-        description={t`Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own.`}
+        description={t`Move files out of the save folder when they finish, for example into a shared folder. Moved files keep seeding from their new location. Applies to torrents that complete from now on. A space, a group, or a torrent can have its own setting.`}
       >
         <MoveRows idPrefix="s-move" value={draft.moveCompleted} onChange={(moveCompleted) => update({ moveCompleted })} />
       </SettingCard>

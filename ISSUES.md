@@ -232,3 +232,7 @@ Found 2026-12-30 in the Rust job on Windows, [CI run 52819342741, first attempt]
 ## A Usenet test of lost connections can miss a part
 
 Found 2026-12-31 in the Rust job on Linux, [CI run 52990108556, first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52990108556/attempts/1), at `f9077354`, which only changes benchmark results. `download::tests::survives_lost_connections` (`crates/apitorrent-usenet/src/download.rs:922`) ended with `Incomplete("1 part is missing from all Usenet servers")` instead of `Complete`. To reproduce: run it many times with few cores; how often it fails isn't known. Why it matters: a red run that says nothing about the change under test.
+
+## Moving a torrent elsewhere leaves the files that move-when-complete moved
+
+Found 2026-12-31. A torrent whose files went to their folder for completed files keeps them there when it is moved to another folder, by "Edit settings… → Location" or `PATCH /torrents` with `savePath`: only its save folder changes, and nothing says so. Reproduce: turn on move when complete, let a torrent finish, then move it. Why it matters: people who sort finished torrents by hand in another client move them there a second time, and expect the same here. The test `moving_storage_leaves_completed_moves_in_place` has it as it is; it dates from when such files would have been moved back.

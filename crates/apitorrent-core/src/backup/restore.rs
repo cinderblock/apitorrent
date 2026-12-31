@@ -334,6 +334,9 @@ fn space_settings_here(s: &SpaceSettings, map: &Map) -> SpaceSettings {
     if let Some(d) = &mut s.download_dir {
         *d = here_string(d, map);
     }
+    if let Some(m) = &mut s.move_completed {
+        move_completed_here(m, map);
+    }
     for r in &mut s.folder_rules {
         // Below the space's download folder, unless it is a full path.
         let mapped = here(&r.folder, map);

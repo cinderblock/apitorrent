@@ -3122,6 +3122,10 @@ msgstr "Se aplica cuando se define un ratio o un tiempo"
 msgid "Applies to new torrents and downloads from links. Anything already added stays as it is."
 msgstr "Se aplica a los torrents nuevos y a las descargas de enlaces. Lo que ya se haya añadido se queda como está."
 
+#: src/spaces/SpaceMove.tsx
+msgid "Applies to torrents that complete from now on. Finished torrents stay in place, unless you select them in the list, edit them, and choose to move them. A group or a torrent can have its own setting."
+msgstr "Se aplica a los torrents que se completen a partir de ahora. Los terminados se quedan en su sitio, salvo que se seleccionen en la lista, se editen y se elija moverlos. Un grupo o un torrent puede tener su propio ajuste."
+
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Se aplica en el próximo reinicio del daemon."
@@ -3204,6 +3208,10 @@ msgstr "Según sus trackers"
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
 msgstr "Como figuran en el torrent"
+
+#: src/spaces/SpaceMove.tsx
+msgid "As set in Settings → Files."
+msgstr "Según Ajustes → Archivos."
 
 #: src/settings/WebNetworkCard.tsx
 msgid "As the server was started"
@@ -3449,6 +3457,10 @@ msgstr "recibir avisos cuando se añaden torrents, cambian de estado o terminan"
 #: src/components/ServerLoginFields.tsx
 msgid "Bearer token"
 msgstr "Token Bearer"
+
+#: src/components/clientImport.ts
+msgid "Becomes the space's own setting, for torrents that complete from now on. Finished torrents stay in place."
+msgstr "Pasa a ser el ajuste propio del espacio, para los torrents que se completen a partir de ahora. Los terminados se quedan en su sitio."
 
 #: src/settings/ServerSections.tsx
 msgid "Before downloading, look for the same files among other torrents and library folders."
@@ -3904,6 +3916,10 @@ msgstr "Antes de restaurar, hay que elegir «Comprobar carpetas»."
 msgid "Choose a folder"
 msgstr "Elegir una carpeta"
 
+#: src/spaces/form.ts
+msgid "Choose a folder for this space's completed files."
+msgstr "Elegir una carpeta para los archivos completados de este espacio."
+
 #: src/settings/ways.ts
 msgid "Choose a network interface for the connection to the I2P router, or type its name."
 msgstr "Elegir una interfaz de red para la conexión con el router I2P, o escribir su nombre."
@@ -3965,6 +3981,10 @@ msgstr "Elegir antes el tracker del pack."
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr "Elegir el tracker del pack. Los torrents tienen trackers o ajustes distintos."
+
+#: src/spaces/SpaceMove.tsx
+msgid "Choose where this space's completed files move."
+msgstr "Elegir adónde se mueven los archivos completados de este espacio."
 
 #: src/components/OtherMachine.tsx
 msgid "Choose which torrents…"
@@ -5976,6 +5996,10 @@ msgstr "Disposición de los archivos"
 msgid "Files open at once"
 msgstr "Archivos abiertos a la vez"
 
+#: src/spaces/SpaceMove.tsx
+msgid "Files stay in their save folder."
+msgstr "Los archivos se quedan en su carpeta de guardado."
+
 #: src/settings/ServerSections.tsx
 msgid "Files to skip"
 msgstr "Archivos que omitir"
@@ -6302,6 +6326,10 @@ msgstr "Para scripts, otras aplicaciones y asistentes de IA. Se envía como <0>A
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
 msgstr "Para la primera semilla de un torrent nuevo. Una vez completo, a cada par se le muestran una o dos piezas cada vez, las más raras que le faltan, y otra cuando ya tiene una, de modo que salen menos bytes de aquí antes de que el enjambre reúna una copia completa. Se aplica a los pares que se conecten después. Cuando ya siembran otros, solo ralentiza: conviene desactivarla."
 
+#: src/components/BulkEdit.tsx
+msgid "For torrents that finished before a folder was set. Move when complete: {setting}"
+msgstr "Para torrents que terminaron antes de definir una carpeta. Mover al completarse: {setting}"
+
 #: src/components/StatusTips.tsx
 msgid "force proxy"
 msgstr "proxy forzado"
@@ -6423,6 +6451,10 @@ msgstr "Del grupo o de los ajustes"
 #: src/components/DetailPane.tsx
 msgid "from its group or the settings"
 msgstr "de su grupo o de los ajustes"
+
+#: src/components/DetailPane.tsx
+msgid "from its group, its space, or the server"
+msgstr "de su grupo, de su espacio o del servidor"
 
 #: src/components/DetailPane.tsx
 msgid "From the library"
@@ -6798,6 +6830,10 @@ msgstr "Si los archivos están en otra carpeta, la ruta se indica en Opciones."
 #: src/settings/MediaCards.tsx
 msgid "If the server has a firewall, allow this TCP port and UDP port 1900 from your network."
 msgstr "Si el servidor tiene un cortafuegos, hay que permitir este puerto TCP y el puerto UDP 1900 desde la red."
+
+#: src/spaces/SpaceMove.tsx
+msgid "If the space has storage roots, the folder must be inside one of them."
+msgstr "Si el espacio tiene raíces de almacenamiento, la carpeta debe estar dentro de una de ellas."
 
 #: src/settings/MediaCards.tsx
 msgid "If the token was replaced on that server, paste the new one here. Leave blank to keep the current token."
@@ -7212,6 +7248,10 @@ msgstr "Propia"
 #: src/settings/ServerSections.tsx
 msgid "Its own download order"
 msgstr "Orden de descarga propio"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Its own folder"
+msgstr "Su propia carpeta"
 
 #: src/components/DetailPane.tsx
 msgid "Its own limits (otherwise its group's, or the settings')"
@@ -7675,6 +7715,7 @@ msgid "Leave empty to use DB-IP's"
 msgstr "Dejar vacío para usar la de DB-IP"
 
 #: src/components/MoveCompletedFields.tsx
+#: src/spaces/SpaceMove.tsx
 msgid "Leave in place"
 msgstr "Dejar en su sitio"
 
@@ -7803,6 +7844,10 @@ msgstr "Como su grupo o los ajustes"
 #: src/components/DetailPane.tsx
 msgid "Like its group or the settings ({order})"
 msgstr "Como su grupo o los ajustes ({order})"
+
+#: src/components/DetailPane.tsx
+msgid "Like its group, its space, or the server"
+msgstr "Como su grupo, su espacio o el servidor"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -8309,8 +8354,12 @@ msgid "Move down the queue"
 msgstr "Bajar en la cola"
 
 #: src/settings/ServerSections.tsx
-msgid "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
-msgstr "Mueve los archivos fuera de la carpeta de guardado cuando terminan, por ejemplo a una carpeta compartida. Los archivos movidos siguen sembrándose desde su nuevo lugar. Un grupo, o un torrent en sus detalles, puede definir el suyo."
+msgid "Move files out of the save folder when they finish, for example into a shared folder. Moved files keep seeding from their new location. Applies to torrents that complete from now on. A space, a group, or a torrent can have its own setting."
+msgstr "Mueve los archivos fuera de la carpeta de guardado cuando terminan, por ejemplo a una carpeta compartida. Los archivos movidos siguen sembrándose desde su nuevo lugar. Se aplica a los torrents que se completen a partir de ahora. Un espacio, un grupo o un torrent puede tener su propio ajuste."
+
+#: src/components/BulkEdit.tsx
+msgid "Move finished files now"
+msgstr "Mover ahora los archivos terminados"
 
 #: src/components/OtherMachine.tsx
 msgid "Move from {client} on {host}: stopped"
@@ -8395,6 +8444,7 @@ msgid "Move up the queue"
 msgstr "Subir en la cola"
 
 #: src/components/AddAdvancedOptions.tsx
+#: src/components/clientImport.ts
 #: src/components/ImportWizardOptions.tsx
 msgid "Move when complete"
 msgstr "Mover al completarse"
@@ -8428,6 +8478,7 @@ msgstr "Moviendo"
 
 #: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
 msgid "Moving completed files"
 msgstr "Mover los archivos completados"
 
@@ -8438,6 +8489,10 @@ msgstr "Moviendo desde {client} en {host}"
 #: src/spaces/SpacesPage.tsx
 msgid "Moving in from another torrent client?"
 msgstr "¿Se viene de otro cliente de torrents?"
+
+#: src/spaces/SpaceMove.tsx
+msgid "Moving this space's completed files"
+msgstr "Mover los archivos completados de este espacio"
 
 #: src/components/JobProgress.tsx
 msgid "Moving torrents here"
@@ -9193,6 +9248,10 @@ msgstr "Ninguno de ellos tiene trackers."
 #: src/auth/flow.ts
 msgid "None of these files are finished yet."
 msgstr "Ninguno de estos archivos está terminado todavía."
+
+#: src/components/BulkEdit.tsx
+msgid "None of these torrents has a folder for completed files. Set one for the space, their group, or the server."
+msgstr "Ninguno de estos torrents tiene una carpeta para archivos completados. Se puede definir en el espacio, en su grupo o en el servidor."
 
 #: src/settings/ServerLoginsCard.tsx
 msgid "None saved."
@@ -11599,6 +11658,7 @@ msgstr "Se ejecuta en este equipo"
 msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another download in apitorrent are kept."
 msgstr "Se ejecuta sin preguntar. Los archivos se eliminan definitivamente, salvo que esté activado “Usar la papelera de forma predeterminada”. Los archivos que usa otra descarga en apitorrent se conservan."
 
+#: src/spaces/SpaceMove.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Same as the server"
 msgstr "Igual que el servidor"

@@ -164,7 +164,13 @@ impl Core {
             base: common_base(&state),
             options: req.options,
         };
-        self.take_client_settings(space, &state, choices.options.settings)
+        if choices.options.settings.move_completed {
+            return Err(CoreError::InvalidRequest(text!(
+                "the other machine's folder for completed files can't be imported: set one in \
+                 the space's settings"
+            )));
+        }
+        self.take_client_settings(space, &state, choices.options.settings, &[])
             .await?;
         let filter = req.filter;
         let (map, dir) = (

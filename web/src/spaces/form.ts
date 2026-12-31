@@ -2,10 +2,12 @@
 
 import { t } from "@lingui/core/macro";
 
+import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { NetworkSettings } from "../api/generated/NetworkSettings";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSettings } from "../api/generated/SpaceSettings";
 import { parseRuleList } from "../components/addTorrentModel";
+import { moveProblems, movesAnything, trimMove } from "../components/fileSettings";
 import { networkProblem, trimNetworks } from "../settings/networks";
 
 export interface SpaceForm {
@@ -38,10 +40,12 @@ export interface SpaceForm {
   maxActiveSeeds: string;
   /** Its own network interfaces; null: the server's. */
   networks: NetworkSettings | null;
+  /** Its own move when complete; null: the server's. */
+  moveCompleted: MoveCompleted | null;
 }
 
 /** The form's text fields. */
-export type SpaceTextField = Exclude<keyof SpaceForm, "networks">;
+export type SpaceTextField = Exclude<keyof SpaceForm, "networks" | "moveCompleted">;
 
 export interface MatchRulesForm {
   trackers: string;
@@ -102,6 +106,7 @@ export function emptyForm(): SpaceForm {
     maxActiveDownloads: "",
     maxActiveSeeds: "",
     networks: null,
+    moveCompleted: null,
   };
 }
 
@@ -127,6 +132,7 @@ export function formOf(slug: string, name: string, description: string, s: Space
     maxActiveDownloads: shown(s.maxActiveDownloads),
     maxActiveSeeds: shown(s.maxActiveSeeds),
     networks: s.networks.own,
+    moveCompleted: s.moveCompleted,
   };
 }
 
@@ -140,6 +146,12 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
   }
   const problem = f.networks && networkProblem(f.networks);
   if (problem) return problem;
+  const move = f.moveCompleted && trimMove(f.moveCompleted);
+  if (move?.enabled) {
+    const wrong = moveProblems(move)[0];
+    if (wrong) return wrong;
+    if (!movesAnything(move)) return t`Choose a folder for this space's completed files.`;
+  }
   return {
     storageRoots: lines(f.roots),
     downloadDir: f.downloadDir.trim() || null,
@@ -159,6 +171,7 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
     maxActiveDownloads: num(f.maxActiveDownloads),
     maxActiveSeeds: num(f.maxActiveSeeds),
     networks: { own: f.networks && trimNetworks(f.networks) },
+    moveCompleted: move,
   };
 }
 

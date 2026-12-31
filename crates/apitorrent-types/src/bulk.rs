@@ -48,6 +48,12 @@ pub struct BulkEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub save_path: Option<String>,
+    /// Move files that are complete already to where the torrent's move-when-complete setting
+    /// (its own, its group's, the space's, or the instance's) sends them. That setting only
+    /// moves torrents that complete after it was made. Not together with `savePath`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub move_finished: bool,
 }
 
 /// Rate and connection limits to set; a field left out keeps each torrent's own value.
@@ -212,6 +218,9 @@ pub struct TorrentSettings {
     pub seed_limits: Option<SeedLimits>,
     pub trackers: Vec<Vec<String>>,
     pub unwanted_policy: UnwantedPolicy,
+    /// Where its files move once complete: its own setting, its group's, the space's, or the
+    /// instance's.
+    pub effective_move_completed: crate::files::MoveCompleted,
 }
 
 #[cfg(test)]

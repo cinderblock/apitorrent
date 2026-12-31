@@ -353,8 +353,10 @@ impl Core {
     fn trash_tops(&self) -> Vec<PathBuf> {
         let s = self.settings();
         let groups = s.groups.iter().filter_map(|g| g.move_completed.as_ref());
+        let spaces = self.space_moves();
         let mut tops: Vec<PathBuf> = std::iter::once(&s.move_completed)
             .chain(groups)
+            .chain(spaces.values())
             .flat_map(|m| std::iter::once(&m.to).chain(m.rules.iter().map(|r| &r.to)))
             .chain(std::iter::once(&s.unpack.to))
             .chain(s.groups.iter().filter_map(|g| Some(&g.unpack.as_ref()?.to)))

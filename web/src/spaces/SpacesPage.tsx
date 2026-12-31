@@ -45,6 +45,7 @@ import {
 } from "./form";
 import { spaceHome, withPrefix } from "./prefix";
 import { SpaceBadgeFields } from "./SpaceBadgeFields";
+import { SpaceMove } from "./SpaceMove";
 import { SpaceNetworks } from "./SpaceNetworks";
 import { spaceActivity, spaceInitials, spaceTone } from "./spaceSwitcherModel";
 import "./spaces.css";
@@ -172,9 +173,9 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     if (!editing) return null;
     const f = editing.form;
     const parsed = settingsOf(f);
-    // The import can start without folder rules or an icon that don't read, but not without
+    // The import can start without folder rules, an icon or a move that don't read, but not without
     // the interfaces that were chosen.
-    const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "", icon: "" }) : parsed;
+    const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "", icon: "", moveCompleted: null }) : parsed;
     if (typeof settings === "string") return null;
     return { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings };
   }
@@ -308,6 +309,13 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               folderOf={(l) => l.slice(l.indexOf("=") + 1)}
             />
           </label>
+          <fieldset className="settings-section">
+            <legend><Trans>Moving completed files</Trans></legend>
+            <SpaceMove
+              value={editing.form.moveCompleted}
+              onChange={(moveCompleted) => setEditing((ed) => ed && { ...ed, form: { ...ed.form, moveCompleted } })}
+            />
+          </fieldset>
           <fieldset className="settings-section">
             <legend><Trans>Auto-routing when adding torrents</Trans></legend>
             <p className="muted">

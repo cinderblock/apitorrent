@@ -455,7 +455,7 @@ pub struct TorrentDetail {
     /// The file order that applies, wherever it comes from.
     #[serde(default)]
     pub effective_file_order: files::FileOrder,
-    /// The torrent's own move-when-complete setting (`null`: its group's or the
+    /// The torrent's own move-when-complete setting (`null`: its group's, its space's, or the
     /// instance's).
     #[serde(default)]
     pub move_completed: Option<files::MoveCompleted>,
@@ -1365,8 +1365,8 @@ pub struct GroupSettings {
     /// the instance.
     #[serde(default)]
     pub file_order: Option<files::FileOrder>,
-    /// Moving the group's completed files, in place of the instance's setting. `null`
-    /// follows the instance.
+    /// Moving the files of the group's torrents that complete from now on, in place of the
+    /// space's or the instance's setting. `null` follows those.
     #[serde(default)]
     pub move_completed: Option<files::MoveCompleted>,
     /// Unpacking the group's finished torrents, in place of the instance's setting. `null`
@@ -1539,7 +1539,8 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
     pub super_seed: bool,
-    /// Per-torrent move-when-complete override (`None`: follow group or instance default).
+    /// Per-torrent move-when-complete override (`None`: follow the group, space, or instance
+    /// default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub move_completed: Option<files::MoveCompleted>,
@@ -2089,6 +2090,9 @@ pub struct ImportSettingsPick {
     pub discovery: bool,
     /// The proxy (the default space only: it is the instance's).
     pub proxy: bool,
+    /// Where torrents without a setting of their own move once complete. It becomes the
+    /// space's, the default space's too.
+    pub move_completed: bool,
 }
 
 impl ImportSettingsPick {
@@ -2105,6 +2109,7 @@ impl ImportSettingsPick {
             encryption: true,
             discovery: true,
             proxy: true,
+            move_completed: true,
         }
     }
 
@@ -2144,6 +2149,9 @@ pub struct ImportSettingsView {
     /// whether it has one). `null` when it uses no proxy, or one that can't come over
     /// (that is listed with what can't).
     pub proxy: Option<ProxySettings>,
+    /// The folder it moves completed torrents to (after `pathMap`), for those without a
+    /// setting of their own; null when it leaves them in place.
+    pub move_completed: Option<String>,
 }
 
 /// Which of the client's torrents to import. Each list that isn't empty must

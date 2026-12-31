@@ -32,4 +32,10 @@ seedLimits?: SetSeedLimitsRequest, trackers?: BulkTrackers, unwantedPolicy?: Unw
  * as `moving` until its move is done. A move that fails leaves the files where they
  * were and shows why in the torrent's `error`.
  */
-savePath?: string, };
+savePath?: string, 
+/**
+ * Move files that are complete already to where the torrent's move-when-complete setting
+ * (its own, its group's, the space's, or the instance's) sends them. That setting only
+ * moves torrents that complete after it was made. Not together with `savePath`.
+ */
+moveFinished?: boolean, };

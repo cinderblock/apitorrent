@@ -119,6 +119,27 @@ pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
             )));
         }
     }
+    if let Some(m) = &s.move_completed {
+        crate::files::validate_move(m).map_err(CoreError::InvalidRequest)?;
+        for to in std::iter::once(&m.to).chain(m.rules.iter().map(|r| &r.to)) {
+            let to = to.trim();
+            if to.is_empty() {
+                continue;
+            }
+            absolute(to, text!("Folder for completed files"))?;
+            if crate::trash::inside(Path::new(to)) {
+                return Err(CoreError::InvalidRequest(text!(
+                    "a torrent can't be saved in the trash"
+                )));
+            }
+            if !within_roots(&s.storage_roots, Path::new(to)) {
+                return Err(CoreError::InvalidRequest(text!(
+                    "the folder for completed files must be inside one of the space's \
+                     storage roots"
+                )));
+            }
+        }
+    }
     if let Some(own) = s.networks.as_ref().and_then(|n| n.own.as_ref()) {
         crate::settings::validate_networks(own).map_err(CoreError::InvalidRequest)?;
     }
@@ -445,6 +466,7 @@ impl Core {
         let (n, d, settings) = (name.clone(), req.description.clone(), req.settings.clone());
         self.db(move |db| db.update_space(id, &n, &d, &settings))
             .await?;
+        let moves_changed = space.settings.move_completed != req.settings.move_completed;
         space.name = name;
         space.description = req.description;
         space.settings = req.settings;
@@ -458,6 +480,9 @@ impl Core {
         self.apply_space_limits();
         self.apply_queue().await;
         self.refresh();
+        if moves_changed {
+            self.files_settings_changed(None);
+        }
         Ok(space)
     }
 

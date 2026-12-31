@@ -2,24 +2,35 @@
 //! its files download in, and where each completed file goes.
 //!
 //! Both settings come from the torrent itself, else its group (found by label), else the
-//! instance, like seed limits. The engine only gets the result: an order of file indexes
-//! and, file by file, a path to move to.
+//! instance, like seed limits; moving asks the space too, after the group. The engine only
+//! gets the result: an order of file indexes and, file by file, a path to move to.
+//!
+//! A setting that isn't the torrent's own moves what completes from then on. So each entry
+//! remembers which of its files stay where they are ([`FileOptions::stay`]): those that were
+//! moved, or that nothing moved when the torrent completed, or that someone moved since. A
+//! wanted, complete file that isn't among them is due, also after a failure or a restart.
 
 use apitorrent_text::{Text, text};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
+use apitorrent_engine::bitfield::Bitfield;
+use apitorrent_engine::layout::Layout;
 use apitorrent_engine::storage::Placement;
-use apitorrent_engine::{FileEvent, FilePieces};
+use apitorrent_engine::{FileEvent, FilePieces, TorrentHandle};
+use apitorrent_metainfo::Torrent;
 use apitorrent_types::Settings;
 use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen, SequentialFile, TopFolder};
+use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::unpack::Unpack;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::automation::matcher::FileGlob;
+use crate::db::{Completed, TorrentRow};
 use crate::journal::{Job, Place};
 use crate::{Core, CoreError, Key};
 use apitorrent_media::natural::natural;
@@ -42,9 +53,11 @@ pub fn effective_order(
         .unwrap_or_else(|| settings.file_order.clone())
 }
 
-/// The move-when-complete setting that applies to a torrent in `group`, given its own.
+/// The move-when-complete setting that applies to a torrent in `group`, given its own and
+/// its space's.
 pub fn effective_move(
     settings: &Settings,
+    space: Option<&MoveCompleted>,
     group: Option<&str>,
     own: Option<&MoveCompleted>,
 ) -> MoveCompleted {
@@ -57,6 +70,7 @@ pub fn effective_move(
                 .move_completed
                 .clone()
         })
+        .or_else(|| space.cloned())
         .unwrap_or_else(|| settings.move_completed.clone())
 }
 
@@ -202,8 +216,13 @@ pub struct FileOptions {
     pub order: Option<FileOrder>,
     /// Files downloaded front to back, each with the byte its reader needs next.
     pub sequential: Vec<(u32, u64)>,
-    /// Its own move-when-complete setting; `None` follows its group's or the instance's.
+    /// Its own move-when-complete setting; `None` follows its group's, its space's, or the
+    /// instance's.
     pub move_completed: Option<MoveCompleted>,
+    /// Files that stay where they are now that they are complete, as ranges of indexes: from
+    /// one, up to another that isn't included.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stay: Vec<(u32, u32)>,
     /// Its own setting for unpacking its archives; `None` follows its group's or the
     /// instance's.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -292,6 +311,59 @@ impl FileOptions {
         }
         self.sequential.sort_unstable();
         true
+    }
+
+    /// Whether a file stays where it is, whatever the settings say.
+    pub fn stays(&self, file: usize) -> bool {
+        self.stay
+            .iter()
+            .any(|&(from, to)| (from as usize..to as usize).contains(&file))
+    }
+
+    /// Leave files where they are from now on. Returns whether anything changed.
+    pub(crate) fn leave(&mut self, files: impl IntoIterator<Item = usize>) -> bool {
+        let mut all = self.stay.clone();
+        all.extend(files.into_iter().map(|f| {
+            let f = u32::try_from(f).expect("fits");
+            (f, f + 1)
+        }));
+        all.sort_unstable();
+        let mut merged: Vec<(u32, u32)> = Vec::new();
+        for (from, to) in all {
+            match merged.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => merged.push((from, to)),
+            }
+        }
+        let changed = merged != self.stay;
+        if changed {
+            self.stay = merged;
+        }
+        changed
+    }
+
+    /// Leave a torrent's files where they are if it is complete: `have` has every piece of
+    /// every file it wants. Without `have`, nobody knows yet, and they stay unless it is seen
+    /// downloading (see [`Core::note_completed`]). Returns whether anything changed.
+    pub(crate) fn leave_complete(
+        &mut self,
+        torrent: &Torrent,
+        priorities: &[u8],
+        have: Option<&Bitfield>,
+    ) -> bool {
+        let files = &torrent.info.files;
+        let wanted: Vec<usize> = (0..files.len())
+            .filter(|&i| !files[i].is_pad() && priorities.get(i).copied().unwrap_or(4) > 0)
+            .filter(|&i| self.pieces_of(i).is_none())
+            .collect();
+        if let Some(have) = have {
+            let layout = Layout::from_info(&torrent.info);
+            let complete = |&i: &usize| layout.file_pieces(i).all(|p| have.get(p));
+            if !wanted.iter().all(complete) {
+                return false;
+            }
+        }
+        self.leave(wanted)
     }
 
     pub fn is_sequential(&self, file: usize) -> bool {
@@ -570,9 +642,9 @@ impl Core {
         self.set_sequential(key, &updates).await
     }
 
-    /// Set a torrent's own move-when-complete setting (`None` follows its group's or the
-    /// instance's). Files already complete move straight away; files moved before stay
-    /// where they are unless the new setting sends them elsewhere.
+    /// Set a torrent's own move-when-complete setting (`None` follows its group's, its
+    /// space's, or the instance's). One that moves files moves those already complete
+    /// straight away, the ones moved before too if it sends them elsewhere.
     pub async fn set_move_completed(
         &self,
         key: &Key,
@@ -590,6 +662,9 @@ impl Core {
         {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
             let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
+            if setting.as_ref().is_some_and(MoveCompleted::active) {
+                e.files.stay.clear();
+            }
             e.files.move_completed = setting;
             e.move_errors.clear();
         }
@@ -598,6 +673,178 @@ impl Core {
         let key = key.clone();
         tokio::spawn(async move { core.move_files(&key, None, true).await });
         Ok(())
+    }
+
+    /// Move a finished torrent's files where the settings send completed files, although they
+    /// finished before those settings, or were moved by hand since.
+    pub async fn move_finished(&self, key: &Key) -> Result<(), CoreError> {
+        let refuse = |why: Text| Err(CoreError::InvalidRequest(why));
+        let settings = self.settings();
+        let spaces = self.space_moves();
+        let unfinished = || refuse(text!("it isn't complete yet"));
+        if self
+            .inner
+            .pending
+            .read()
+            .expect("pending lock poisoned")
+            .contains_key(key)
+        {
+            return unfinished();
+        }
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
+            if e.waiting_in.is_some() {
+                return refuse(text!("another client still has it"));
+            }
+            if e.moving {
+                return refuse(text!("its files are already being moved"));
+            }
+            if !e.finished() {
+                return unfinished();
+            }
+            if !self.is_primary(key) {
+                return refuse(text!(
+                    "its files belong to the same torrent in another space"
+                ));
+            }
+            if !e.move_setting(&settings, spaces.get(&key.space)).active() {
+                return refuse(text!("no folder is set for its completed files"));
+            }
+            e.files.stay.clear();
+            e.move_errors.clear();
+        }
+        self.save_file_options(key).await?;
+        let core = self.clone();
+        let key = key.clone();
+        tokio::spawn(async move { core.sweep_moves(Some(&key), true).await });
+        Ok(())
+    }
+
+    /// The spaces' own move-when-complete settings.
+    pub(crate) fn space_moves(&self) -> HashMap<SpaceId, MoveCompleted> {
+        self.inner
+            .spaces
+            .read()
+            .expect("spaces lock poisoned")
+            .iter()
+            .filter_map(|(id, s)| Some((*id, s.settings.move_completed.clone()?)))
+            .collect()
+    }
+
+    /// Whether anything of a torrent was downloaded, rather than found in its folder when it
+    /// was added.
+    fn fetched(&self, key: &Key, e: &crate::Entry) -> bool {
+        e.downloaded_base > 0
+            || crate::entry_stats(&e.handle.stats(), key).downloaded > 0
+            || self.inner.reuse.bytes_of(&key.id) > 0
+    }
+
+    /// At the start, before any torrent runs: the files of torrents that were complete, and
+    /// that no setting moved then, stay. That is every complete torrent after an update from a
+    /// version that didn't keep track, but for those a setting moves: they move as that
+    /// version would have moved them now. `waiting`: imported and not taken over yet, so they
+    /// were complete in the other client.
+    pub(crate) async fn leave_completed(
+        &self,
+        rows: &[TorrentRow],
+        options: &mut HashMap<Key, FileOptions>,
+        waiting: &HashSet<Key>,
+    ) -> Result<(), CoreError> {
+        let settings = self.settings();
+        let spaces = self.space_moves();
+        let mut changed: Vec<(Key, Option<String>)> = Vec::new();
+        for row in rows {
+            if row.completed == Completed::NotYet || row.torrent.is_empty() {
+                continue;
+            }
+            let key = Key::new(row.space, row.id.clone());
+            let own = options.get(&key);
+            if own.is_some_and(|o| !o.stay.is_empty()) {
+                continue;
+            }
+            let setting = effective_move(
+                &settings,
+                spaces.get(&row.space),
+                crate::settings::group_for(&settings, row.label.as_deref()),
+                own.and_then(|o| o.move_completed.as_ref()),
+            );
+            if setting.active() && !waiting.contains(&key) {
+                continue;
+            }
+            // One that doesn't parse is reported when it is started.
+            let Ok(torrent) = Torrent::from_bytes(&row.torrent) else {
+                continue;
+            };
+            let pieces = u32::try_from(torrent.info.piece_count()).expect("fits");
+            let have = row
+                .have
+                .as_deref()
+                .and_then(|b| Bitfield::from_bytes(b, pieces));
+            let o = options.entry(key.clone()).or_default();
+            let priorities = row.file_priorities.as_deref().unwrap_or_default();
+            if o.leave_complete(&torrent, priorities, have.as_ref()) {
+                changed.push((key, o.to_json()));
+            }
+        }
+        if !changed.is_empty() {
+            self.db(move |db| db.set_all_file_options(&changed)).await?;
+        }
+        Ok(())
+    }
+
+    /// Torrents that just completed: the files of those that no setting moves stay where they
+    /// are. So do those of torrents whose files were all there when they were added, unless
+    /// their own setting moves them, and the files a torrent has in another space than the
+    /// one that has the swarm's.
+    pub(crate) async fn leave_unmoved(&self, keys: &[Key]) {
+        let settings = self.settings();
+        let spaces = self.space_moves();
+        let mut changed = Vec::new();
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            for key in keys {
+                let Some(e) = torrents.get_mut(key) else {
+                    continue;
+                };
+                let moves = self.is_primary(key)
+                    && e.move_setting(&settings, spaces.get(&key.space)).active()
+                    && (e.files.move_completed.is_some() || self.fetched(key, e));
+                let files = e.wanted_whole();
+                if !moves && e.files.leave(files) {
+                    changed.push((key.clone(), e.files.to_json()));
+                }
+            }
+        }
+        self.save_stays(changed).await;
+    }
+
+    /// Torrents whose completion was unknown turn out to be unfinished: their files move when
+    /// they complete.
+    pub(crate) async fn forget_stays(&self, keys: &[Key]) {
+        let mut changed = Vec::new();
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            for key in keys {
+                if let Some(e) = torrents.get_mut(key)
+                    && !e.files.stay.is_empty()
+                {
+                    e.files.stay.clear();
+                    changed.push((key.clone(), e.files.to_json()));
+                }
+            }
+        }
+        self.save_stays(changed).await;
+    }
+
+    async fn save_stays(&self, changed: Vec<(Key, Option<String>)>) {
+        if changed.is_empty() {
+            return;
+        }
+        if let Err(e) = self.db(move |db| db.set_all_file_options(&changed)).await {
+            // Told again at the next start, or by the next sweep.
+            tracing::warn!(error = %e, "could not save which completed files stay where they are");
+        }
     }
 
     pub(crate) async fn save_file_options(&self, key: &Key) -> Result<(), CoreError> {
@@ -785,9 +1032,10 @@ impl Core {
     }
 
     /// Rename and move whatever is due, for one torrent (`only`) or every one with files to
-    /// rename, files a move left behind, or a setting that moves anything.
+    /// rename, files a move left behind, or completed files that don't stay where they are.
     pub(crate) async fn sweep_moves(&self, only: Option<&Key>, retry_errors: bool) {
         let settings = self.settings();
+        let spaces = self.space_moves();
         let keys: Vec<Key> = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let due = |k: &Key| {
@@ -795,12 +1043,9 @@ impl Core {
                     e.files.unfinished_ending.is_some()
                         || !e.files.unfinished.is_empty()
                         || !e.files.strays.is_empty()
-                        || effective_move(
-                            &settings,
-                            e.group.as_deref(),
-                            e.files.move_completed.as_ref(),
-                        )
-                        .active()
+                        || (e.wanted_whole().iter().any(|&i| !e.files.stays(i))
+                            && (e.move_setting(&settings, spaces.get(&k.space)).active()
+                                || e.finished()))
                 })
             };
             let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
@@ -972,9 +1217,10 @@ impl Core {
     }
 
     /// Move one torrent's completed files where its setting sends them: files `only` (they
-    /// just completed), or every file. "Whole torrent" moves nothing until every wanted
-    /// file is complete. Files that failed to move before are left alone unless
-    /// `retry_errors`.
+    /// just completed), or every file that doesn't stay where it is. "Whole torrent" moves
+    /// nothing until every wanted file is complete. Files that failed to move before are left
+    /// alone unless `retry_errors`. Once the torrent is complete, the files that are where
+    /// they should be stay there.
     async fn move_files(&self, key: &Key, only: Option<&HashSet<usize>>, retry_errors: bool) {
         // Never alongside a move to another save path: that stops the engine torrent and
         // changes where every file is. One waiting its turn is swept again when it's done.
@@ -982,95 +1228,158 @@ impl Core {
         let lock = self.files_lock(&key.id);
         let _files = lock.lock().await;
         let settings = self.settings();
-        let (handle, torrent, when, wanted, jobs) = {
+        let spaces = self.space_moves();
+        let (setting, due) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let Some(e) = self.movable(&torrents, key) else {
                 return;
             };
-            let effective = effective_move(
-                &settings,
-                e.group.as_deref(),
-                e.files.move_completed.as_ref(),
-            );
-            let Some(mover) = Mover::new(&effective) else {
+            // Nothing completed here if every file was there already: `leave_unmoved` says so.
+            if e.completed == Completed::NotYet
+                && e.files.move_completed.is_none()
+                && !self.fetched(key, e)
+            {
+                return;
+            }
+            let setting = e.move_setting(&settings, spaces.get(&key.space));
+            let due = Mover::new(&setting)
+                .map(|mover| Self::due_moves(&torrents, key, e, &mover, only, retry_errors));
+            (setting, due)
+        };
+        if let Some(due) = due
+            && !due.jobs.is_empty()
+        {
+            let Some(now) = self.files_in_place(&due.handle, &due.torrent).await else {
                 return;
             };
-            let files = &e.torrent.info.files;
-            let wanted: Vec<usize> = (0..files.len())
-                .filter(|&i| {
-                    !files[i].is_pad()
-                        && torrents
-                            .iter()
-                            .filter(|(k, _)| k.id == key.id)
-                            .any(|(_, x)| x.wants_whole(i))
-                })
+            if setting.when == MoveWhen::WholeTorrent
+                && !due.wanted.iter().all(|&i| now.complete(i))
+            {
+                return;
+            }
+            let jobs: Vec<Job> = due
+                .jobs
+                .into_iter()
+                .filter(|j| now.saved(j.file) && now.complete(j.file))
                 .collect();
-            let current = Self::entry_paths(e);
-            let laid_out = Self::laid_out_paths(e);
-            let jobs: Vec<Job> = wanted
-                .iter()
-                .filter(|&&i| {
-                    mover.when == MoveWhen::WholeTorrent || only.is_none_or(|f| f.contains(&i))
-                })
-                .filter(|&i| retry_errors || !e.move_errors.contains_key(i))
-                .filter_map(|&i| {
-                    // Rules go by the torrent's own names, so a rename moves nothing.
-                    let path = files[i].display_path();
-                    let mut relative = laid_out[i].strip_prefix(&e.save_path).map_or_else(
-                        |_| path.clone(),
-                        |r| {
-                            r.components()
-                                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                                .collect::<Vec<_>>()
-                                .join("/")
-                        },
-                    );
-                    // The last file to complete moves the others of a whole torrent too,
-                    // which may not have got their own names yet.
-                    let mut name = None;
-                    if let Some(ending) = &e.files.unfinished_ending {
-                        if let Some(own) = finished_name(&relative, ending).map(str::len) {
-                            relative.truncate(own);
-                        }
-                        name = e
-                            .file_paths
-                            .as_ref()
-                            .and_then(|p| own_name(p.get(i)?, ending));
-                    }
-                    let to = mover.destination(&path, &relative)?;
-                    (current[i] != to).then(|| Job {
-                        file: i,
-                        from: current[i].clone(),
-                        to,
-                        place: Place::Moved,
-                        name,
-                    })
-                })
-                .collect();
-            (
-                e.handle.clone(),
-                e.torrent.clone(),
-                mover.when,
-                wanted,
+            self.move_each(
+                key,
+                &due.handle,
+                &due.torrent,
                 jobs,
+                "moved a completed file",
             )
-        };
-        if jobs.is_empty() {
-            return;
-        }
-        let Some(now) = self.files_in_place(&handle, &torrent).await else {
-            return;
-        };
-        if when == MoveWhen::WholeTorrent && !wanted.iter().all(|&i| now.complete(i)) {
-            return;
-        }
-        let jobs: Vec<Job> = jobs
-            .into_iter()
-            .filter(|j| now.saved(j.file) && now.complete(j.file))
-            .collect();
-        self.move_each(key, &handle, &torrent, jobs, "moved a completed file")
             .await;
+        }
+        self.leave_settled(key, &setting).await;
     }
+
+    /// What `mover` moves of a torrent, once it is complete.
+    fn due_moves(
+        torrents: &HashMap<Key, crate::Entry>,
+        key: &Key,
+        e: &crate::Entry,
+        mover: &Mover,
+        only: Option<&HashSet<usize>>,
+        retry_errors: bool,
+    ) -> DueMoves {
+        let files = &e.torrent.info.files;
+        let wanted: Vec<usize> = (0..files.len())
+            .filter(|&i| {
+                !files[i].is_pad()
+                    && torrents
+                        .iter()
+                        .filter(|(k, _)| k.id == key.id)
+                        .any(|(_, x)| x.wants_whole(i))
+            })
+            .collect();
+        let current = Self::entry_paths(e);
+        let laid_out = Self::laid_out_paths(e);
+        let jobs: Vec<Job> = wanted
+            .iter()
+            .filter(|&&i| {
+                mover.when == MoveWhen::WholeTorrent || only.is_none_or(|f| f.contains(&i))
+            })
+            .filter(|&&i| !e.files.stays(i))
+            .filter(|&i| retry_errors || !e.move_errors.contains_key(i))
+            .filter_map(|&i| {
+                let to = e.move_destination(mover, i, &laid_out[i])?;
+                // The last file to complete moves the others of a whole torrent too, which
+                // may not have got their own names yet.
+                let name = e
+                    .files
+                    .unfinished_ending
+                    .as_ref()
+                    .zip(e.file_paths.as_ref())
+                    .and_then(|(ending, names)| own_name(names.get(i)?, ending));
+                (current[i] != to).then(|| Job {
+                    file: i,
+                    from: current[i].clone(),
+                    to,
+                    place: Place::Moved,
+                    name,
+                })
+            })
+            .collect();
+        DueMoves {
+            handle: e.handle.clone(),
+            torrent: e.torrent.clone(),
+            wanted,
+            jobs,
+        }
+    }
+
+    /// Once a torrent is complete, the files that `setting` has no other place for stay where
+    /// they are. The caller holds the torrent's file lock.
+    async fn leave_settled(&self, key: &Key, setting: &MoveCompleted) {
+        let mover = Mover::new(setting);
+        let settled = |e: &crate::Entry| -> Vec<usize> {
+            // Before its completion is noted, `leave_unmoved` is still to come.
+            if !e.finished() || (mover.is_none() && e.completed == Completed::NotYet) {
+                return Vec::new();
+            }
+            let mut files = e.wanted_whole();
+            files.retain(|&i| !e.files.stays(i));
+            if let Some(mover) = &mover
+                && !files.is_empty()
+            {
+                let current = Self::entry_paths(e);
+                let laid_out = Self::laid_out_paths(e);
+                files.retain(|&i| {
+                    e.move_destination(mover, i, &laid_out[i])
+                        .is_none_or(|to| to == current[i])
+                });
+            }
+            files
+        };
+        let files = {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            self.movable(&torrents, key)
+                .map(settled)
+                .unwrap_or_default()
+        };
+        if files.is_empty() {
+            return;
+        }
+        let json = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let Some(e) = torrents.get_mut(key) else {
+                return;
+            };
+            e.files.leave(files);
+            e.files.to_json()
+        };
+        self.save_stays(vec![(key.clone(), json)]).await;
+    }
+}
+
+/// A torrent's files that a setting moves, and what has to be complete first.
+struct DueMoves {
+    handle: TorrentHandle,
+    torrent: Arc<Torrent>,
+    /// The files that the torrent's entries want whole.
+    wanted: Vec<usize>,
+    jobs: Vec<Job>,
 }
 
 impl crate::Entry {
@@ -1078,6 +1387,57 @@ impl crate::Entry {
     pub(crate) fn wants_whole(&self, file: usize) -> bool {
         self.file_priorities.get(file).is_some_and(|&p| p > 0)
             && self.files.pieces_of(file).is_none()
+    }
+
+    /// The files it wants whole.
+    pub(crate) fn wanted_whole(&self) -> Vec<usize> {
+        let files = &self.torrent.info.files;
+        (0..files.len())
+            .filter(|&i| !files[i].is_pad() && self.wants_whole(i))
+            .collect()
+    }
+
+    /// Whether everything wanted of it is here, as far as its task knows. Without any file
+    /// chosen there is nothing to finish.
+    pub(crate) fn finished(&self) -> bool {
+        let stats = self.handle.stats();
+        !stats.entries.is_empty() && stats.finished && stats.wanted_total > 0
+    }
+
+    /// The move-when-complete setting that applies to it, given its space's.
+    pub(crate) fn move_setting(
+        &self,
+        settings: &Settings,
+        space: Option<&MoveCompleted>,
+    ) -> MoveCompleted {
+        effective_move(
+            settings,
+            space,
+            self.group.as_deref(),
+            self.files.move_completed.as_ref(),
+        )
+    }
+
+    /// Where `mover` sends a file that is laid out at `at`; `None` to leave it in place.
+    fn move_destination(&self, mover: &Mover, file: usize, at: &Path) -> Option<PathBuf> {
+        // Rules go by the torrent's own names, so a rename moves nothing.
+        let path = self.torrent.info.files.get(file)?.display_path();
+        let mut relative = at.strip_prefix(&self.save_path).map_or_else(
+            |_| path.clone(),
+            |r| {
+                r.components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            },
+        );
+        // It gets its own name on the way.
+        if let Some(ending) = &self.files.unfinished_ending
+            && let Some(own) = finished_name(&relative, ending).map(str::len)
+        {
+            relative.truncate(own);
+        }
+        mover.destination(&path, &relative)
     }
 }
 
@@ -1272,10 +1632,53 @@ mod tests {
             effective_order(&s, Some("tv"), Some(&FileOrder::Off)),
             FileOrder::Off
         );
-        assert!(!effective_move(&s, None, None).active());
-        assert!(effective_move(&s, Some("tv"), None).active());
+        let to = |m: MoveCompleted| m.active().then_some(m.to);
+        let own_place = |to: &str| MoveCompleted {
+            enabled: true,
+            to: to.into(),
+            ..MoveCompleted::default()
+        };
+        let (space, own) = (own_place("/space"), own_place("/own"));
         let off = MoveCompleted::default();
-        assert!(!effective_move(&s, Some("tv"), Some(&off)).active());
+        assert_eq!(to(effective_move(&s, None, None, None)), None);
+        assert_eq!(
+            to(effective_move(&s, None, Some("tv"), None)).as_deref(),
+            Some("/public")
+        );
+        assert!(!effective_move(&s, None, Some("tv"), Some(&off)).active());
+        s.move_completed = own_place("/server");
+        assert_eq!(
+            to(effective_move(&s, None, None, None)).as_deref(),
+            Some("/server")
+        );
+        assert_eq!(
+            to(effective_move(&s, Some(&space), None, None)).as_deref(),
+            Some("/space")
+        );
+        assert!(!effective_move(&s, Some(&off), None, None).active());
+        assert_eq!(
+            to(effective_move(&s, Some(&space), Some("tv"), None)).as_deref(),
+            Some("/public"),
+            "a label says more than a space"
+        );
+        assert_eq!(
+            to(effective_move(&s, Some(&space), Some("tv"), Some(&own))).as_deref(),
+            Some("/own")
+        );
+    }
+
+    #[test]
+    fn files_that_stay_are_kept_as_ranges() {
+        let mut o = FileOptions::default();
+        assert!(!o.leave([]));
+        assert!(o.leave([4, 0, 1]));
+        assert_eq!(o.stay, [(0, 2), (4, 5)]);
+        assert!(!o.leave([1, 4]), "they stay already");
+        assert!(o.leave([2, 3]));
+        assert_eq!(o.stay, [(0, 5)]);
+        assert!(o.stays(0) && o.stays(4) && !o.stays(5));
+        let stored: FileOptions = serde_json::from_str(&o.to_json().unwrap()).unwrap();
+        assert_eq!(stored, o);
     }
 
     #[cfg(windows)]

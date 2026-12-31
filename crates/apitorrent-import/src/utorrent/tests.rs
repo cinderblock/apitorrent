@@ -539,6 +539,8 @@ fn settings_come_over() {
             .insert("proxy.type", 2i64)
             .insert("proxy.proxy", "proxy.example")
             .insert("proxy.port", 1080i64)
+            .insert("dir_completed_download_flag", 1i64)
+            .insert("dir_completed_download", r"D:\done")
             .insert("proxy.auth", 1i64)
             .insert("proxy.username", "me")
             .insert("proxy.password", "s3cret")
@@ -552,6 +554,7 @@ fn settings_come_over() {
     let s = home.load();
     let c = &s.settings;
     assert_eq!(c.download_location.as_deref(), Some(r"D:\new"));
+    assert_eq!(c.move_completed.as_deref(), Some(r"D:\done"));
     assert_eq!(
         (c.max_upload_rate, c.max_download_rate),
         (Some(10240), None)
