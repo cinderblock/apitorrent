@@ -336,6 +336,13 @@ a.button-link:hover {
   width: 5.5rem;
 }
 
+.s-address-more .s-address-proxy {
+  flex: 1 1 16rem;
+  width: auto;
+  min-width: 0;
+  color: var(--text);
+}
+
 .s-address-add {
   align-self: flex-start;
 }

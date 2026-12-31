@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust};
+use apitorrent_client::{Answer, ClientError, Remote, SpkiHash, Token, Trust, Via};
 use apitorrent_dlna::{Kind, media_type};
 use apitorrent_quic::{Ask, Line};
 use apitorrent_transfer::{No, Ways};
@@ -140,17 +140,68 @@ pub fn checked(addresses: Vec<MediaAddress>) -> Result<Vec<MediaAddress>, Text> 
                 )
             })?
             .to_string();
-        // One entry may be for TCP and another for UDP.
+        let via = via(&a)?;
+        if via != Via::Direct && a.transport == Some(MediaTransport::Udp) {
+            return Err(text!(
+                "{url} can't use UDP with a proxy: everything through a proxy goes over TCP",
+                url
+            ));
+        }
+        let proxy = via.written();
+        // One entry may be for TCP and another for UDP, or one with a proxy and another without.
         let same = |o: &MediaAddress| {
             o.url == url
+                && o.proxy == proxy
                 && (o.transport.is_none() || a.transport.is_none() || o.transport == a.transport)
         };
         if out.iter().any(same) {
             return Err(text!("{url} is in the list twice", url));
         }
-        out.push(MediaAddress { url, ..a });
+        out.push(MediaAddress { url, proxy, ..a });
     }
     Ok(out)
+}
+
+/// How an address is reached.
+fn via(a: &MediaAddress) -> Result<Via, Text> {
+    Via::parse(a.proxy.as_deref()).map_err(|e| {
+        text!(
+            "can't use the proxy for {url}: {why}",
+            url = a.url.clone(),
+            why = Text::from(e)
+        )
+    })
+}
+
+/// An address as people see it: without the password of its proxy.
+fn shown(a: &MediaAddress) -> MediaAddress {
+    let via = Via::parse(a.proxy.as_deref());
+    MediaAddress {
+        proxy: via.ok().and_then(|v| v.shown()),
+        ..a.clone()
+    }
+}
+
+/// Put back the passwords that [`Server::shown`] left out, from the addresses it has now.
+pub fn with_passwords(
+    new: Vec<MediaAddress>,
+    known: &[MediaAddress],
+) -> Result<Vec<MediaAddress>, Text> {
+    let filled = new.into_iter().map(|a| {
+        if !via(&a)?.lacks_password() {
+            return Ok(a);
+        }
+        let typed = shown(&a).proxy;
+        let same = known.iter().find(|k| shown(k).proxy == typed);
+        let proxy = same.map(|k| k.proxy.clone()).ok_or_else(|| {
+            text!(
+                "enter the proxy password for {url} again, in place of *****",
+                url = a.url.clone()
+            )
+        })?;
+        Ok(MediaAddress { proxy, ..a })
+    });
+    filled.collect()
 }
 
 impl std::fmt::Debug for Stored {
@@ -194,6 +245,13 @@ pub struct Tried {
     pub answer: Result<Duration, Text>,
     /// Large files can come over UDP too. `None`: it isn't to be used.
     pub over_udp: Option<bool>,
+    /// The proxy that it went through, without a username and password.
+    pub proxy: Option<String>,
+}
+
+/// Whether large files may come over UDP by this address. That doesn't go through a proxy.
+fn may_be_udp(a: &MediaAddress) -> bool {
+    a.proxy.is_none() && a.transport != Some(MediaTransport::Tcp)
 }
 
 /// Lower ones go first.
@@ -244,8 +302,9 @@ impl Sent {
 
 impl std::fmt::Debug for Addresses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let all: Vec<_> = self.all.iter().map(shown).collect();
         f.debug_struct("Addresses")
-            .field("all", &self.all)
+            .field("all", &all)
             .finish_non_exhaustive()
     }
 }
@@ -261,25 +320,27 @@ impl Addresses {
         let all = stored.addresses.clone();
         let (mut hosts, mut ranks) = (Vec::new(), Vec::new());
         let mut host_of: Vec<usize> = Vec::new();
+        let is_host = |a: &MediaAddress, b: &MediaAddress| a.url == b.url && a.proxy == b.proxy;
         for (n, a) in all.iter().enumerate() {
-            if let Some(same) = all[..n].iter().position(|b| b.url == a.url) {
+            if let Some(same) = all[..n].iter().position(|b| is_host(a, b)) {
                 host_of.push(host_of[same]);
                 continue;
             }
             host_of.push(hosts.len());
             let token = Token::new(stored.token.as_str());
-            let remote = Remote::new(&a.url, &trust, Some(token))?;
+            let via = Via::parse(a.proxy.as_deref())?;
+            let remote = Remote::new_via(&a.url, &trust, Some(token), &via)?;
             hosts.push(Host {
                 line: Line::new(remote.base_url().host_str().unwrap_or_default()),
                 remote,
                 no_udp: Mutex::default(),
             });
-            let same = all.iter().filter(|b| b.url == a.url);
+            let same = all.iter().filter(|b| is_host(a, b));
             ranks.push(same.map(rank).min().unwrap_or(u32::MAX));
         }
         let both = all.iter().enumerate().flat_map(|(n, a)| {
             let tcp = (a.transport != Some(MediaTransport::Udp)).then_some((n, false));
-            let udp = (a.transport != Some(MediaTransport::Tcp)).then_some((n, true));
+            let udp = may_be_udp(a).then_some((n, true));
             tcp.into_iter().chain(udp)
         });
         let for_files: Vec<_> = both.collect();
@@ -321,25 +382,26 @@ impl Addresses {
             },
             Err(e) => Err(e),
         };
-        let over_udp = if about.transport == Some(MediaTransport::Tcp) {
-            None
-        } else {
+        let over_udp = if may_be_udp(&about) {
             // No file is called that. Any answer tells that the way works.
             let asked = self.ask_over_udp(host, "0", None);
             let asked = tokio::time::timeout(ANSWER_WITHIN, asked);
             Some(answer.is_ok() && asked.await.is_ok_and(|answer| answer.is_ok()))
+        } else {
+            None
         };
         Tried {
-            address: about,
+            proxy: host.remote.proxy(),
+            address: shown(&about),
             answer: answer.map_err(why_not),
             over_udp,
         }
     }
 
     /// The address that large files come by, and whether over UDP, once that was measured.
-    fn fastest(&self) -> Option<(&str, bool)> {
+    fn fastest(&self) -> Option<(&MediaAddress, bool)> {
         let (address, udp) = self.for_files[self.ways.fastest()?];
-        Some((&self.all[address].url, udp))
+        Some((&self.all[address], udp))
     }
 
     /// Whether a way for large files is over UDP.
@@ -813,14 +875,16 @@ impl Server {
         let addresses = self.addresses();
         let fastest = addresses.fastest();
         let several = addresses.all.len() > 1;
+        let taken = fastest.filter(|_| several).map(|(a, _)| shown(a));
         let mut urls = addresses.all.iter().map(|a| a.url.clone());
         MediaServer {
             id: self.stored.id.clone(),
             name: self.stored.name.clone(),
             url: urls.next().unwrap_or_default(),
             other_urls: urls.collect(),
-            addresses: addresses.all.clone(),
-            fastest_url: fastest.filter(|_| several).map(|(url, _)| url.to_owned()),
+            addresses: addresses.all.iter().map(shown).collect(),
+            fastest_url: taken.as_ref().map(|a| a.url.clone()),
+            fastest_proxy: taken.and_then(|a| a.proxy),
             over_udp: fastest.is_some_and(|(_, udp)| udp),
             pairing_code: key
                 .and_then(|k| SpkiHash::parse(k).ok())
@@ -1150,8 +1214,10 @@ pub fn why_not(e: MediaError) -> Text {
 }
 
 /// The key a server presents, if the pairing code names it.
-pub async fn presented_key(url: &str, code: &str) -> Result<SpkiHash, Text> {
-    let probe = tokio::time::timeout(ANSWER_WITHIN * 2, apitorrent_client::probe(url, &Trust::Os))
+pub async fn presented_key(at: &MediaAddress, code: &str) -> Result<SpkiHash, Text> {
+    let via = via(at)?;
+    let probe = apitorrent_client::probe_via(&at.url, &Trust::Os, &via);
+    let probe = tokio::time::timeout(ANSWER_WITHIN * 2, probe)
         .await
         .map_err(|_| text!("the server doesn't answer"))?
         .map_err(Text::from)?;
@@ -1330,6 +1396,59 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn addresses_with_a_proxy() {
+        let through = |proxy: &str| MediaAddress {
+            proxy: Some(proxy.into()),
+            ..address("https://a.example".into())
+        };
+        // The same address can be there without one too, and is another way.
+        let own = address("https://a.example".into());
+        let (secret, other) = ("socks5h://me:secret@p.example", "http://p.example:3128");
+        let all = [
+            own.clone(),
+            through(secret),
+            through(other),
+            through("SYSTEM"),
+        ];
+        let all = checked(all.to_vec()).unwrap();
+        let kept = |n: usize| all[n].proxy.as_deref();
+        assert_eq!(kept(0), None);
+        assert_eq!(kept(1), Some("socks5h://me:secret@p.example:1080"));
+        assert_eq!(kept(3), Some("system"));
+        let stored = Stored {
+            addresses: all.clone(),
+            ..server().stored
+        };
+        let server = Server::new(stored).unwrap();
+        let addresses = server.addresses();
+        assert_eq!(addresses.hosts.len(), 4);
+        // Only the one without a proxy may come over UDP.
+        let udp = addresses.for_files.iter().filter(|(_, udp)| *udp);
+        assert_eq!(udp.collect::<Vec<_>>(), [&(0, true)]);
+
+        // The password is only here, and stays when the list comes back without it.
+        let seen = server.shown().addresses;
+        assert!(!format!("{seen:?} {server:?} {addresses:?} {all:?}").contains("secret"));
+        let hidden = "socks5h://me:*****@p.example:1080";
+        assert_eq!(seen[1].proxy.as_deref(), Some(hidden));
+        assert_eq!(with_passwords(seen.clone(), &all).unwrap(), all);
+        let moved = through(&hidden.replace("p.example", "evil.example"));
+        assert!(with_passwords(vec![moved], &all).is_err());
+
+        let udp = MediaAddress {
+            transport: Some(MediaTransport::Udp),
+            ..through(other)
+        };
+        for bad in [
+            vec![udp],
+            vec![through(other), through(other)],
+            vec![through("ssh://p.example")],
+        ] {
+            assert!(checked(bad.clone()).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
     fn which_addresses_can_be() {
         let over = |url: &str, transport| MediaAddress {
             transport,
@@ -1359,6 +1478,7 @@ pub(crate) mod tests {
             url: url.into(),
             priority,
             transport,
+            proxy: None,
         };
         let ways = |all: Vec<MediaAddress>| {
             let stored = Stored {

@@ -22,6 +22,7 @@ use apitorrent_auth::{
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_dlna::description::path;
 use apitorrent_engine::SessionConfig;
+use apitorrent_proxy::testing::TestProxy;
 use apitorrent_server::{
     AuthMode, BasePaths, ServeError, Server, ServerConfig, SpaceHosts, TrustedProxies, WebUi,
 };
@@ -180,7 +181,12 @@ struct Running {
 
 impl Running {
     async fn start(config: &Path, port: u16) -> Self {
+        Self::start_with(config, port, &[]).await
+    }
+
+    async fn start_with(config: &Path, port: u16, variables: &[(&str, String)]) -> Self {
         let mut child = program(&["--config", config.to_str().unwrap()])
+            .envs(variables.iter().map(|(name, value)| (name, value)))
             .spawn()
             .unwrap();
         let log = Arc::new(Mutex::new(String::new()));
@@ -559,6 +565,75 @@ async fn it_says_which_addresses_work_and_uses_one_that_does() {
         assert!(got == up.film);
         tv.stop().await;
     }
+    up.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn it_goes_through_a_proxy() {
+    let there = tempfile::tempdir().unwrap();
+    let up = Upstream::start(there.path()).await;
+    let home = Home::new().await;
+    let own = TestProxy::socks5(Some(("me", "hidden"))).await.unwrap();
+    let systems = TestProxy::http(None).await.unwrap();
+    let config = home.config(&up, &up.token, "");
+    let all = format!(
+        "{{url: '{}', priority: 1, proxy: 'socks5h://me:hidden@{}'}}, {{url: 'https://seedbox.invalid', proxy: system}}",
+        up.url,
+        own.addr()
+    );
+    let text = std::fs::read_to_string(&config).unwrap();
+    let text = text.replacen(&format!("'{}'", up.url), &all, 1);
+    std::fs::write(&config, text).unwrap();
+    let set = format!("http://{}", systems.addr());
+    let tv = Running::start_with(&config, home.port, &[("HTTPS_PROXY", set.clone())]).await;
+    let (film, _) = tv.shows("Some Film").await.swap_remove(0);
+    let (_, got) = tv.get(&film).await;
+    assert!(got == up.film);
+    let to = format!("CONNECT {}", up.url.trim_start_matches("http://"));
+    let asked = own.requests();
+    assert!(asked.iter().all(|r| *r == to), "{asked:?}");
+    let asked = systems.requests();
+    assert!(!asked.is_empty(), "the system's proxy wasn't asked");
+    assert!(
+        asked.iter().all(|r| r == "CONNECT seedbox.invalid:443"),
+        "{asked:?}"
+    );
+    // It says which one each goes through, without the password.
+    let log = tv.log();
+    let said = |url: &str| {
+        log.lines()
+            .find(|l| l.contains(&format!("url={url}/ ")))
+            .unwrap()
+    };
+    let (first, second) = (said(&up.url), said("https://seedbox.invalid"));
+    assert!(
+        first.contains("works") && first.contains(&format!("socks5h://{}", own.addr())),
+        "{log}"
+    );
+    assert!(
+        second.contains("doesn't work") && second.contains(&set),
+        "{log}"
+    );
+    assert!(!log.contains("hidden"), "{log}");
+    tv.stop().await;
+
+    // Without one, `system` goes straight there, and says so.
+    let text = home.config(&up, &up.token, "");
+    let direct = std::fs::read_to_string(&text).unwrap();
+    let system = format!("{{url: '{}', proxy: system}}", up.url);
+    std::fs::write(
+        &config,
+        direct.replacen(&format!("'{}'", up.url), &system, 1),
+    )
+    .unwrap();
+    let tv = Running::start(&config, home.port).await;
+    let log = tv.log();
+    assert!(
+        log.contains("the system has none for this address"),
+        "{log}"
+    );
+    tv.shows("Some Film").await;
+    tv.stop().await;
     up.end().await;
 }
 

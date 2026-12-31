@@ -21,13 +21,14 @@ import type { MediaUdpStatus } from "../api/generated/MediaUdpStatus";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvSettings } from "../api/generated/TvSettings";
 import type { TvStatus } from "../api/generated/TvStatus";
+import { useCapability } from "../components/capabilities";
 import { ServerFolderField, ServerFolderPicker } from "../components/ServerFolders";
 import { useSpaceContext } from "../spaces/context";
 import { AmountInput, CheckCards, ListInput, Note, SettingCard, SettingRow, ToggleRow } from "./controls";
 import { GIB, TV_PORT, UDP_PORT, cacheLines, folderLine, sharesOf, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces, type Shares } from "./media";
 import { MediaCoversView } from "./MediaCovers";
 import { AddressHelp, AddressList } from "./AddressList";
-import { address, addressNotes, addressProblem, addressesOf, filledIn } from "./addresses";
+import { address, addressNotes, addressProblem, addressesOf, filledIn, proxyProblem } from "./addresses";
 import { MediaRemotes } from "./MediaRemotes";
 import { useNetworkOverview } from "./NetworkCard";
 import { stateWords } from "./networks";
@@ -40,6 +41,7 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function MediaCards({ draft, saved, update }: DraftProps) {
   const spaces = useSpaceContext()?.spaces ?? [];
   const { overview } = useNetworkOverview(draft.media.tvs.enabled);
+  const proxies = useCapability("media-proxy");
   const [status, setStatus] = useState<MediaStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
@@ -77,6 +79,7 @@ export function MediaCards({ draft, saved, update }: DraftProps) {
         <MediaServersView
           servers={status.servers}
           tvsOn={saved.media.tvs.enabled}
+          proxies={proxies}
           onAdd={async (req) => {
             await mediaApi.addServer(req);
             await load();
@@ -447,19 +450,20 @@ export function MediaCacheView({
   );
 }
 
-const EMPTY = { name: "", url: "", token: "", pairingCode: "" };
+const EMPTY = { name: "", url: "", token: "", pairingCode: "", proxy: "" };
 
 /** Whether large files come by this address now. */
 function inUse(s: MediaServer, a: MediaAddress): string[] {
   // With a single address, only UDP is worth a word.
   if (s.fastestUrl === null) return s.overUdp && a.transport === null ? [t`using UDP`] : [];
-  if (a.url !== s.fastestUrl || a.transport === (s.overUdp ? "tcp" : "udp")) return [];
+  if (a.url !== s.fastestUrl || a.proxy !== (s.fastestProxy ?? null) || a.transport === (s.overUdp ? "tcp" : "udp")) return [];
   return [s.overUdp && a.transport === null ? t`in use, over UDP` : t`in use`];
 }
 
 export function MediaServersView({
   servers,
   tvsOn,
+  proxies,
   onAdd,
   onChange,
   onRemove,
@@ -469,6 +473,8 @@ export function MediaServersView({
   servers: readonly MediaServer[];
   /** TVs can find this server, and so the media of the others. */
   tvsOn: boolean;
+  /** This server can reach the others through a proxy. */
+  proxies: boolean;
   onAdd: (req: AddMediaServerRequest) => Promise<void>;
   /** `addresses` are all of them; `token` is null to keep the one it has. */
   onChange: (id: string, change: ChangeMediaServerRequest) => Promise<void>;
@@ -506,9 +512,10 @@ export function MediaServersView({
     setForm(EMPTY);
     setError(null);
   };
-  const ready = form.name.trim() !== "" && form.url.trim() !== "" && form.token.trim() !== "";
+  const wrongProxy = form.proxy.trim() === "" ? null : proxyProblem(form.proxy);
+  const ready = wrongProxy === null && form.name.trim() !== "" && form.url.trim() !== "" && form.token.trim() !== "";
   const add = async () => {
-    const req = { name: form.name.trim(), url: form.url.trim(), token: form.token.trim(), pairingCode: form.pairingCode.trim() || null };
+    const req = { name: form.name.trim(), url: form.url.trim(), token: form.token.trim(), pairingCode: form.pairingCode.trim() || null, proxy: form.proxy.trim() || null };
     if (await run(() => onAdd(req))) close();
   };
   const remove = async (id: string) => {
@@ -575,7 +582,7 @@ export function MediaServersView({
             description={
               <>
                 {(all ?? [s.url, ...s.otherUrls].map(address)).map((a) => (
-                  <div key={`${a.url} ${a.transport}`}>{[a.url, ...addressNotes(a), ...inUse(s, a)].join(" · ")}</div>
+                  <div key={`${a.url} ${a.transport} ${a.proxy}`}>{[a.url, ...addressNotes(a), ...inUse(s, a)].join(" · ")}</div>
                 ))}
                 {s.problem && <div className="error-text">{t`Its media can't be shown: ${{ problem: s.problem }}`}</div>}
                 {removing === s.id && (
@@ -610,8 +617,8 @@ export function MediaServersView({
           </SettingRow>
           {editing === s.id && (
             <>
-            <SettingRow label={t`Addresses of ${{ name: s.name }}`} description={<AddressHelp several={addresses.length > 1} />} htmlFor="s-ms-address" wide>
-              <AddressList id="s-ms-address" value={addresses} onChange={setAddresses} />
+            <SettingRow label={t`Addresses of ${{ name: s.name }}`} description={<AddressHelp value={addresses} />} htmlFor="s-ms-address" wide>
+              <AddressList id="s-ms-address" value={addresses} proxies={proxies} onChange={setAddresses} />
               {problem && (
                 <p className="error-text" role="alert">
                   {said(problem)}
@@ -663,6 +670,20 @@ export function MediaServersView({
           <SettingRow label={t`Pairing code`} description={t`Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS.`} htmlFor="s-ms-pairingCode">
             {field("pairingCode")}
           </SettingRow>
+          {proxies && (
+            <SettingRow
+              label={t`Proxy`}
+              description={t`Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter "system" for the proxy set on the computer this server runs on.`}
+              htmlFor="s-ms-proxy"
+            >
+              {field("proxy", { placeholder: "socks5h://127.0.0.1:1080" })}
+              {wrongProxy && (
+                <p className="error-text" role="alert">
+                  {said(wrongProxy)}
+                </p>
+              )}
+            </SettingRow>
+          )}
         </>
       )}
       {error && <p className="error-text">{said(error)}</p>}

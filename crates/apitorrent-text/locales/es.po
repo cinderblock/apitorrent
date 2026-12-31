@@ -1155,6 +1155,10 @@ msgstr "no se puede leer {plan}"
 msgid "can't tell which files are {client}'s: {config_dir}"
 msgstr "no se puede saber qué archivos son de {client}: {config_dir}"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "can't use the proxy for {url}: {why}"
+msgstr "no se puede usar el proxy para {url}: {why}"
+
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "no se puede usar esta copia de seguridad: {why}"
@@ -1882,6 +1886,10 @@ msgstr "hay que introducir algo que buscar"
 msgid "enter the password again: the saved password can't be reused after changing the address, port, or encryption"
 msgstr "hay que volver a introducir la contraseña: la guardada no se puede reutilizar después de cambiar la dirección, el puerto o el cifrado"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "enter the proxy password for {url} again, in place of *****"
+msgstr "hay que volver a introducir la contraseña del proxy para {url} en lugar de *****"
+
 #: crates/apitorrent-server/src/authn.rs
 msgid "enter your password to finish signing in"
 msgstr "hay que introducir la contraseña para terminar de iniciar sesión"
@@ -2127,6 +2135,10 @@ msgstr "nombre de host demasiado largo"
 #: crates/apitorrent-cli/src/args.rs
 msgid "How many hours the link works, up to 720."
 msgstr "Cuántas horas funciona el enlace, hasta 720."
+
+#: crates/apitorrent-client/src/via.rs
+msgid "https:// proxies aren't supported; use http://, socks5h://, or socks5://"
+msgstr "no se admiten proxies https://; se puede usar http://, socks5h:// o socks5://"
 
 #: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
@@ -4633,6 +4645,10 @@ msgstr "iniciar y pausar descargas de enlaces y de Usenet, y cambiar sus categor
 msgid "Start paused downloads."
 msgstr "Inicia descargas en pausa."
 
+#: crates/apitorrent-client/src/via.rs
+msgid "start the proxy address with socks5h://, socks5://, or http:// (with no path, ?, or #), or use \"system\""
+msgstr "la dirección del proxy debe empezar por socks5h://, socks5:// o http:// (sin ruta, ? ni #), o ser «system»"
+
 #: crates/apitorrent-plugins/src/runtime.rs
 msgid "start() failed"
 msgstr "falló start()"
@@ -7097,6 +7113,10 @@ msgstr "hay que usar un token de la API: `Authorization: Bearer <token>`"
 msgid "use https:// for a server on another machine (plain http:// is allowed only for localhost, such as an SSH tunnel)"
 msgstr "para un servidor en otra máquina hay que usar https:// (http:// sin cifrar solo se permite para localhost, por ejemplo, con un túnel SSH)"
 
+#: crates/apitorrent-client/src/via.rs
+msgid "use https:// for the server: plain http:// is allowed only through a proxy on this machine, such as an SSH tunnel"
+msgstr "el servidor necesita https://: http:// sin cifrar solo se permite a través de un proxy en este equipo, como un túnel SSH"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Use this server when none is named."
 msgstr "Usa este servidor cuando no se indica ninguno."
@@ -8012,6 +8032,10 @@ msgstr "{url} respondió, pero no con el archivo marcador de esta carpeta: la UR
 #: crates/apitorrent-engine/src/webseed.rs
 msgid "{url} can't be used"
 msgstr "no se puede usar {url}"
+
+#: crates/apitorrent-media/src/servers.rs
+msgid "{url} can't use UDP with a proxy: everything through a proxy goes over TCP"
+msgstr "{url} no puede usar UDP con un proxy: a través de un proxy todo va por TCP"
 
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."

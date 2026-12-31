@@ -7,9 +7,11 @@
 
 pub mod remote;
 pub mod trust;
+pub mod via;
 
 pub use remote::{
     Answer, ClientError, MAX_RESPONSE, Probe, RawResponse, Remote, SyncOptions, SyncSocket, Token,
-    is_api_path, probe, sync_path,
+    is_api_path, probe, probe_via, sync_path,
 };
 pub use trust::{PinMismatch, SpkiHash, Trust, TrustError};
+pub use via::Via;

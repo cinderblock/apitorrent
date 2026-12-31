@@ -13,7 +13,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
-use apitorrent_client::{ClientError, Remote, SpkiHash, Token, Trust, probe};
+use apitorrent_client::{ClientError, Remote, SpkiHash, Token, Trust, Via, probe, probe_via};
+use apitorrent_proxy::testing::TestProxy;
 
 const TOKEN: &str = "apt_test_token";
 
@@ -327,4 +328,65 @@ async fn probing_shows_the_key_without_trusting_it() {
     assert_eq!(p.presented, Some(pin));
     assert!(p.verdict.is_ok());
     assert!(seen.lock().unwrap().is_empty(), "a probe sends no request");
+}
+
+#[tokio::test]
+async fn everything_goes_through_the_proxy() {
+    let login = Some(("me", "p@ss:word"));
+    let socks = TestProxy::socks5(login).await.unwrap();
+    let http = TestProxy::http(login).await.unwrap();
+    let open = TestProxy::socks5(None).await.unwrap();
+    let id = self_signed();
+    let pin = id.pin;
+    let trust = Trust::Pinned { spki_sha256: pin };
+    let (addr, seen) = serve(id).await;
+    let through = |scheme: &str, login: &str, proxy: &TestProxy| {
+        let proxy = format!("{scheme}://{login}{}", proxy.addr());
+        Via::parse(Some(&proxy)).unwrap()
+    };
+    let asked = format!("CONNECT {}", url(addr).trim_start_matches("https://"));
+    let asked = asked.trim_end_matches('/');
+    for (scheme, login, proxy) in [
+        ("socks5h", "me:p%40ss%3Aword@", &socks),
+        ("http", "me:p%40ss%3Aword@", &http),
+        ("socks5h", "", &open),
+        ("socks5", "", &open),
+    ] {
+        let via = through(scheme, login, proxy);
+        let before = proxy.requests().len();
+        let probed = probe_via(&url(addr), &Trust::Os, &via).await.unwrap();
+        assert_eq!(probed.presented, Some(pin));
+        assert_eq!(proxy.requests().len(), before + 1);
+        let remote = Remote::new_via(&url(addr), &trust, Some(Token::new(TOKEN)), &via).unwrap();
+        let shown = remote.proxy().unwrap();
+        assert_eq!(shown, format!("{scheme}://{}", proxy.addr()));
+        let answer = remote.request("GET", "/api/v1/info", None, None).await;
+        assert_eq!(answer.unwrap().status, 200);
+        assert_eq!(proxy.requests().len(), before + 2);
+        let mut live = remote.sync().await.unwrap();
+        assert!(live.next().await.unwrap().unwrap().is_text());
+        let all = proxy.requests();
+        assert_eq!(all.len(), before + 3);
+        // It never sees more than where the connection goes.
+        assert!(all.iter().all(|r| r.starts_with("CONNECT ")), "{all:?}");
+        if scheme != "socks5" {
+            assert_eq!(all.last().unwrap(), asked);
+        }
+    }
+    // Without the right password, or without the proxy, there is no other way.
+    let before = seen.lock().unwrap().len();
+    drop(open);
+    let gone = Via::parse(Some("socks5h://127.0.0.1:1")).unwrap();
+    for via in [
+        through("socks5h", "me:wrong@", &socks),
+        through("http", "me:wrong@", &http),
+        through("http", "", &http),
+        gone,
+    ] {
+        let remote = Remote::new_via(&url(addr), &trust, None, &via).unwrap();
+        let answer = remote.request("GET", "/api/v1/info", None, None).await;
+        assert!(matches!(answer, Err(ClientError::Connect(_))), "{via:?}");
+        assert!(probe_via(&url(addr), &trust, &via).await.is_err());
+    }
+    assert_eq!(seen.lock().unwrap().len(), before);
 }

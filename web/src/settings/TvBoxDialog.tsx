@@ -154,8 +154,8 @@ export function TvBoxForm({
           <Trans>Nothing is shared yet. Choose what to share under Shared media, and save. Until then, your TVs find nothing to play.</Trans>
         </Note>
       )}
-      <SettingRow label={t`Addresses of this server`} description={<AddressHelp several={draft.addresses.length > 1} />} htmlFor="tvb-url" wide>
-        <AddressList id="tvb-url" value={draft.addresses} onChange={(addresses) => set({ addresses })} />
+      <SettingRow label={t`Addresses of this server`} description={<AddressHelp value={draft.addresses} />} htmlFor="tvb-url" wide>
+        <AddressList id="tvb-url" value={draft.addresses} proxies onChange={(addresses) => set({ addresses })} />
       </SettingRow>
       <SettingRow label={t`Name on TVs`} description={t`The name your TVs show for this server, such as "My media".`} htmlFor="tvb-name">
         <input id="tvb-name" className="s-text" value={draft.name} maxLength={64} placeholder="apitorrent" autoComplete="off" onChange={(e) => set({ name: e.target.value })} />

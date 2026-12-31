@@ -2,6 +2,7 @@
 //! by a [`Trust`] setting, authenticated with an API token.
 
 use std::fmt;
+use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use tower_service::Service;
 use url::Url;
 
 use crate::trust::{self, PinMismatch, Recorder, SpkiHash, Trust, TrustError};
+use crate::via::{self, Proxy, Via};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Generous: a Deluge import or a big `.torrent` upload can take a while.
@@ -100,9 +102,14 @@ impl fmt::Debug for Token {
 }
 
 /// A host name that only reaches this machine.
-fn is_loopback_host(url: &Url) -> bool {
+pub(crate) fn is_loopback(url: &Url) -> bool {
     match url.host() {
-        Some(url::Host::Domain(d)) => d == "localhost" || d.ends_with(".localhost"),
+        // Of a scheme that isn't the web's, an IPv4 address counts as a name.
+        Some(url::Host::Domain(d)) => {
+            d == "localhost"
+                || d.ends_with(".localhost")
+                || d.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
+        }
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
@@ -173,7 +180,7 @@ pub fn parse_base_url(input: &str) -> Result<Url, ClientError> {
         Url::parse(input.trim()).map_err(|e| ClientError::Url(text!("not a valid URL"; e)))?;
     match url.scheme() {
         "https" => {}
-        "http" if is_loopback_host(&url) => {}
+        "http" if is_loopback(&url) => {}
         "http" => {
             return Err(ClientError::Url(text!(
                 "use https:// for a server on another machine (plain http:// is allowed only \
@@ -254,6 +261,8 @@ pub struct Remote {
     token: Option<Token>,
     tls: Arc<ClientConfig>,
     http: reqwest::Client,
+    /// What the connection goes through.
+    proxy: Option<Arc<Proxy>>,
     /// Ask for answers in this process's language.
     for_reader: bool,
 }
@@ -299,31 +308,46 @@ async fn read(mut resp: reqwest::Response) -> Result<RawResponse, ClientError> {
 
 impl Remote {
     pub fn new(base_url: &str, trust: &Trust, token: Option<Token>) -> Result<Self, ClientError> {
+        Self::new_via(base_url, trust, token, &Via::Direct)
+    }
+
+    /// One that is reached another way. The system's proxy is looked up now, and not again.
+    pub fn new_via(
+        base_url: &str,
+        trust: &Trust,
+        token: Option<Token>,
+        via: &Via,
+    ) -> Result<Self, ClientError> {
         let base = parse_base_url(base_url)?;
         let tls = trust::client_config(trust)?;
-        Self::with_config(base, tls, token)
+        Self::with_config(base, tls, token, via)
     }
 
     fn with_config(
         base: Url,
         tls: Arc<ClientConfig>,
         token: Option<Token>,
+        via: &Via,
     ) -> Result<Self, ClientError> {
-        let http = reqwest::Client::builder()
+        let failed = |e: reqwest::Error| ClientError::Connect(Text::of(&e));
+        let proxy = via.proxy_for(&base)?.map(Arc::new);
+        let mut http = reqwest::Client::builder()
             .use_preconfigured_tls((*tls).clone())
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .referer(false)
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(USER_AGENT)
-            .build()
-            .map_err(|e| ClientError::Connect(Text::of(&e)))?;
+            .user_agent(USER_AGENT);
+        if let Some(p) = &proxy {
+            http = http.proxy(p.for_requests().map_err(failed)?);
+        }
         Ok(Self {
             base,
             token,
             tls,
-            http,
+            http: http.build().map_err(failed)?,
+            proxy,
             for_reader: false,
         })
     }
@@ -339,6 +363,11 @@ impl Remote {
 
     fn language(&self) -> Option<Language> {
         self.for_reader.then(apitorrent_text::current).flatten()
+    }
+
+    /// The address of the proxy it is reached through, without a username and password.
+    pub fn proxy(&self) -> Option<String> {
+        self.proxy.as_ref().map(|p| p.address())
     }
 
     pub fn base_url(&self) -> &Url {
@@ -524,7 +553,7 @@ impl Remote {
             .as_str()
             .parse::<Uri>()
             .map_err(|e| ClientError::Url(Text::raw(e)))?;
-        let tcp = connect_tcp(HttpConnector::new(), uri).await?;
+        let tcp = connect_tcp(HttpConnector::new(), uri, self.proxy.as_deref()).await?;
         if self.base.scheme() != "https" {
             return Ok(Box::new(tcp));
         }
@@ -541,14 +570,16 @@ impl Remote {
 /// A TCP connection to `uri`'s host, made the way reqwest makes its own: when the first
 /// address family doesn't answer within 300 ms, the other one is tried alongside it. One
 /// address after another would never get past a dead IPv6 route: the system can take longer
-/// than [`CONNECT_TIMEOUT`] to give up on it.
+/// than [`CONNECT_TIMEOUT`] to give up on it. With a proxy, that holds for the way to the proxy.
 async fn connect_tcp<R>(
     mut connector: HttpConnector<R>,
     uri: Uri,
+    proxy: Option<&Proxy>,
 ) -> Result<tokio::net::TcpStream, ClientError>
 where
-    HttpConnector<R>: Service<Uri, Response = TokioIo<tokio::net::TcpStream>>,
-    <HttpConnector<R> as Service<Uri>>::Error: std::error::Error + 'static,
+    HttpConnector<R>: Service<Uri, Response = TokioIo<tokio::net::TcpStream>> + Send,
+    <HttpConnector<R> as Service<Uri>>::Error: std::error::Error + Send + Sync + 'static,
+    <HttpConnector<R> as Service<Uri>>::Future: Send + 'static,
 {
     // The connector only makes the TCP connection; TLS comes after, so `https` is fine.
     connector.enforce_http(false);
@@ -556,15 +587,15 @@ where
     // Shared out over the addresses of a family, so each one gets a turn.
     connector.set_connect_timeout(Some(CONNECT_TIMEOUT));
     let connecting = async {
-        std::future::poll_fn(|cx| connector.poll_ready(cx)).await?;
-        connector.call(uri).await
+        match proxy {
+            Some(p) => p.connect(connector, uri).await,
+            None => via::call(connector, uri).await,
+        }
     };
     // The connector's own timeout doesn't cover looking the name up.
     tokio::time::timeout(CONNECT_TIMEOUT, connecting)
         .await
         .map_err(|_| ClientError::Connect(text!("timed out connecting")))?
-        .map(TokioIo::into_inner)
-        .map_err(|e| ClientError::Connect(Text::of(&e)))
 }
 
 /// Run the WebSocket handshake for `url` over an existing connection. Exposed so an
@@ -617,6 +648,11 @@ pub struct Probe {
 /// accepts it. Used while pairing: the user compares `presented` with the pairing code the
 /// daemon shows. It sends no request and no credential.
 pub async fn probe(base_url: &str, trust: &Trust) -> Result<Probe, ClientError> {
+    probe_via(base_url, trust, &Via::Direct).await
+}
+
+/// [`probe`], for a server that is reached another way.
+pub async fn probe_via(base_url: &str, trust: &Trust, via: &Via) -> Result<Probe, ClientError> {
     let base = parse_base_url(base_url)?;
     if base.scheme() != "https" {
         return Ok(Probe {
@@ -629,7 +665,7 @@ pub async fn probe(base_url: &str, trust: &Trust) -> Result<Probe, ClientError> 
         seen: Mutex::new(None),
     });
     let tls = trust::config_with(recorder.clone())?;
-    let remote = Remote::with_config(base, tls, None)?;
+    let remote = Remote::with_config(base, tls, None, via)?;
     let verdict = match remote.connect_io().await {
         Ok(_) => Ok(()),
         Err(ClientError::Connect(e)) if recorder.seen.lock().expect("not poisoned").is_none() => {
@@ -713,6 +749,7 @@ mod tests {
         let tcp = connect_tcp(
             HttpConnector::new_with_resolver(Fixed(vec![dead, v4])),
             uri.parse().unwrap(),
+            None,
         )
         .await
         .unwrap();

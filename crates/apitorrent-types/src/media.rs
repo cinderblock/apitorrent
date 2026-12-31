@@ -365,6 +365,8 @@ pub struct MediaServer {
     pub other_urls: Vec<String>,
     /// The address that transfers take now; null while there is only one, or none was measured.
     pub fastest_url: Option<String>,
+    /// The proxy of that address, since one address can be there with and without.
+    pub fastest_proxy: Option<String>,
     /// Transfers go over UDP now, because that is faster.
     pub over_udp: bool,
     /// The pairing code of the key it must have; null: its certificate is checked against the
@@ -375,7 +377,7 @@ pub struct MediaServer {
 }
 
 /// One address of another apitorrent server.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MediaAddress {
@@ -390,6 +392,26 @@ pub struct MediaAddress {
     /// over TCP.
     #[serde(default)]
     pub transport: Option<MediaTransport>,
+    /// The proxy it is reached through: `socks5h://…`, `socks5://…` (which looks names up here), or
+    /// `http://…`, with a username and password if it wants them, or `system` for the one that the
+    /// machine this server runs on is set to use. Null: none. Everything goes over TCP then. The
+    /// password is never sent back: `*****` stands for it, and keeps it in a change.
+    #[serde(default)]
+    pub proxy: Option<String>,
+}
+
+impl std::fmt::Debug for MediaAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Not the username and password.
+        let proxy = self.proxy.as_deref();
+        let proxy = proxy.map(|p| p.rsplit_once('@').map_or(p, |(_, host)| host));
+        f.debug_struct("MediaAddress")
+            .field("url", &self.url)
+            .field("priority", &self.priority)
+            .field("transport", &self.transport)
+            .field("proxy", &proxy)
+            .finish()
+    }
 }
 
 /// What copies of films come over.
@@ -415,6 +437,9 @@ pub struct AddMediaServerRequest {
     /// a server that has that key is accepted.
     #[serde(default)]
     pub pairing_code: Option<String>,
+    /// The proxy it is reached through, as in `MediaAddress`.
+    #[serde(default)]
+    pub proxy: Option<String>,
 }
 
 /// `PATCH /media/servers/{id}`: change what is known about another server.

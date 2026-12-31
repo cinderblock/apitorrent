@@ -338,8 +338,8 @@ msgid "{address} as {username} (with a password)"
 msgstr "{address} als {username} (mit Passwort)"
 
 #: src/settings/addresses.ts
-msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
-msgstr "{address} ist mehrfach aufgeführt. Eine Adresse darf nur dann zweimal vorkommen, wenn ein Eintrag TCP und der andere UDP verwendet."
+msgid "{address} is listed more than once. Repeat an address only with different proxies (or with and without one), or once for TCP and once for UDP without a proxy."
+msgstr "{address} ist mehrfach aufgeführt. Eine Adresse darf nur mit unterschiedlichen Proxys (oder mit und ohne Proxy) mehrfach vorkommen oder ohne Proxy einmal für TCP und einmal für UDP."
 
 #: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
@@ -2922,6 +2922,10 @@ msgctxt "color"
 msgid "Amber"
 msgstr "Bernstein"
 
+#: src/settings/AddressList.tsx
+msgid "An address with a proxy uses only TCP. \"System\" uses the proxy set on the computer that connects (not your browser), and connects directly if none is set there."
+msgstr "Eine Adresse mit Proxy verwendet nur TCP. „System“ verwendet den Proxy, der auf dem Computer eingestellt ist, der die Verbindung herstellt (nicht auf dem mit Ihrem Browser). Ist dort keiner eingestellt, wird direkt verbunden."
+
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr "Ein KI-Assistent kann Torrents ansehen, neue hinzufügen und sie steuern. Er meldet sich mit einem API-Token an und bekommt nie mehr Rechte als die Person, die das Token erstellt hat."
@@ -4770,6 +4774,10 @@ msgstr "aktuell"
 msgid "Current"
 msgstr "Aktuell"
 
+#: src/settings/AddressList.tsx
+msgid "Custom"
+msgstr "Eigener"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "Eigenes Ziel"
@@ -5638,6 +5646,10 @@ msgstr "Eine Zahl eingeben, oder leer lassen für kein Limit."
 #: src/settings/backupSettings.ts
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "Geben Sie eine Passphrase ein, um automatische Backups zu verschlüsseln."
+
+#: src/settings/addresses.ts
+msgid "Enter a proxy address that starts with socks5h://, socks5://, or http:// (with no path, ?, or #), such as {example}, or \"system\"."
+msgstr "Geben Sie eine Proxy-Adresse ein, die mit socks5h://, socks5:// oder http:// beginnt (ohne Pfad, ? oder #), zum Beispiel {example}, oder „system“."
 
 #: src/settings/addresses.ts
 msgid "Enter at most {MOST_ADDRESSES} addresses."
@@ -9674,6 +9686,10 @@ msgstr "Nur falls noch keine Konten existieren"
 msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
 msgstr "Nur wenn der andere Server ein selbstsigniertes Zertifikat verwendet. Der Code steht dort unter Einstellungen → HTTPS."
 
+#: src/settings/MediaCards.tsx
+msgid "Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter \"system\" for the proxy set on the computer this server runs on."
+msgstr "Nur wenn dieser Server einen Proxy braucht, um den anderen zu erreichen. Geben Sie eine Adresse ein, die mit socks5h://, socks5:// oder http:// beginnt, oder „system“ für den Proxy, der auf dem Computer dieses Servers eingestellt ist."
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "Im Ordner von {name} liegt nur die .torrent-Datei: {name} listet den Torrent nicht auf, er läuft dort also nicht. Er kommt pausiert hierher, mit dem Datum, an dem diese Datei geschrieben wurde, und wird als Überrest gekennzeichnet."
@@ -10591,10 +10607,16 @@ msgid "proxied"
 msgstr "über Proxy"
 
 #: src/components/clientImport.ts
+#: src/settings/AddressList.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "Proxy"
+
+#: src/settings/AddressList.tsx
+msgid "Proxy for address {number}"
+msgstr "Proxy für Adresse {number}"
 
 #: src/settings/routes.ts
 msgid "Proxy for I2P"
@@ -13127,6 +13149,10 @@ msgstr "Umschalten von Hand gilt bis dahin."
 msgid "Switching: stopped on {host}, starting here"
 msgstr "Wird umgeschaltet: auf {host} gestoppt, startet hier"
 
+#: src/settings/AddressList.tsx
+msgid "System"
+msgstr "System"
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "Systemgrenze"
@@ -14215,9 +14241,17 @@ msgstr "Dieser Tracker ist in I2P, der Torrent nicht"
 msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr "Die des Computers für Ihre Fernseher, durch Kommas getrennt, zum Beispiel eth0. Leer lassen, um die zu verwenden, die mit dem Router verbunden ist."
 
+#: src/settings/addresses.ts
+msgid "through {proxy}"
+msgstr "über {proxy}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
 msgstr "über eine private CA"
+
+#: src/settings/addresses.ts
+msgid "through the system proxy"
+msgstr "über den System-Proxy"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through this computer (a public CA)"

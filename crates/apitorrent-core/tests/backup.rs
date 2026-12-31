@@ -1408,7 +1408,7 @@ async fn with_everything(root: &Path) -> Core {
     let db = rusqlite::Connection::open(cfg.data_dir.join("apitorrent.db")).unwrap();
     let id = one.id.clone();
     // As the server writes it: the order `json!` gives depends on the crates built with this one.
-    let media = r#"[{"id":"0123abcd","name":"Living room","token":"media-5ecret","key":null,"addresses":[{"url":"https://tv.example","priority":null,"transport":null}]}]"#;
+    let media = r#"[{"id":"0123abcd","name":"Living room","token":"media-5ecret","key":null,"addresses":[{"url":"https://tv.example","priority":null,"transport":null,"proxy":null}]}]"#;
     let identity = json!({ "device": "11111111-2222-4333-8444-555555555555", "secret": "aa" });
     for (key, value) in [
         ("media_servers", media.into()),

@@ -95,7 +95,7 @@ async fn key(up: &Upstream, state: &mut State, dir: &Path) -> Result<Option<Stri
     }
     let mut wrong = Vec::new();
     for a in &up.addresses {
-        match presented_key(&a.url, code).await {
+        match presented_key(a, code).await {
             Ok(key) => {
                 let key = key.to_hex();
                 state.pinned = Some(Pinned {
@@ -147,7 +147,8 @@ async fn first_look(server: &Server) -> Result<(), String> {
     let addresses = server.addresses();
     let (all, url) = (addresses.all(), &addresses.all()[0].url);
     let each = async {
-        if all.len() > 1 || all[0].transport == Some(MediaTransport::Udp) {
+        let first = &all[0];
+        if all.len() > 1 || first.transport == Some(MediaTransport::Udp) || first.proxy.is_some() {
             addresses.try_each().await
         } else {
             Vec::new()
@@ -158,18 +159,25 @@ async fn first_look(server: &Server) -> Result<(), String> {
         address,
         answer,
         over_udp,
+        proxy,
     } in each
     {
-        let MediaAddress { url, priority, .. } = address;
+        let MediaAddress { url, priority, .. } = &address;
+        // The system may have none for it, and that is worth seeing.
+        let proxy = match (&address.proxy, proxy) {
+            (None, _) => None,
+            (Some(_), Some(p)) => Some(p),
+            (Some(_), None) => Some("the system has none for this address".to_owned()),
+        };
         match answer {
             Ok(took) => {
                 let ms = took.as_millis();
-                tracing::info!(%url, priority, ms, udp = over_udp, "server address works");
+                tracing::info!(%url, proxy, priority, ms, udp = over_udp, "server address works");
                 if address.transport == Some(MediaTransport::Udp) && over_udp == Some(false) {
                     tracing::warn!(%url, "UDP doesn't work by this address, and it is set to `transport: udp`, so copies don't come from it");
                 }
             }
-            Err(why) => tracing::warn!(%url, priority, %why, "server address doesn't work"),
+            Err(why) => tracing::warn!(%url, proxy, priority, %why, "server address doesn't work"),
         }
     }
     match page {

@@ -59,6 +59,7 @@ data-encoding.workspace = true
 p256 = "0.14"
 apitorrent-engine.workspace = true
 apitorrent-metainfo.workspace = true
+apitorrent-proxy = { workspace = true, features = ["testing"] }
 apitorrent-usenet = { workspace = true, features = ["test-server"] }
 base64.workspace = true
 socket2 = { workspace = true, features = ["all"] }

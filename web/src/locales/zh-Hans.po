@@ -338,8 +338,8 @@ msgid "{address} as {username} (with a password)"
 msgstr "{address}，用户名 {username}（有密码）"
 
 #: src/settings/addresses.ts
-msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
-msgstr "{address} 重复出现。只有当一条使用 TCP、另一条使用 UDP 时，同一地址才能列出两次。"
+msgid "{address} is listed more than once. Repeat an address only with different proxies (or with and without one), or once for TCP and once for UDP without a proxy."
+msgstr "{address} 被多次列出。只有使用不同的代理（或一个用代理、一个不用），或在不用代理时 TCP 和 UDP 各一次，才能重复同一地址。"
 
 #: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
@@ -2922,6 +2922,10 @@ msgctxt "color"
 msgid "Amber"
 msgstr "琥珀色"
 
+#: src/settings/AddressList.tsx
+msgid "An address with a proxy uses only TCP. \"System\" uses the proxy set on the computer that connects (not your browser), and connects directly if none is set there."
+msgstr "使用代理的地址只用 TCP。“系统”使用发起连接的计算机（不是您的浏览器）上设置的代理；如果那里没有设置代理，则直接连接。"
+
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr "AI 助手可以查看你的种子、添加新种子并控制它们。它使用 API 令牌登录，权限绝不会超过创建该令牌的人。"
@@ -4770,6 +4774,10 @@ msgstr "当前"
 msgid "Current"
 msgstr "当前"
 
+#: src/settings/AddressList.tsx
+msgid "Custom"
+msgstr "自定义"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "自定义目标位置"
@@ -5638,6 +5646,10 @@ msgstr "输入数字，留空表示无限制。"
 #: src/settings/backupSettings.ts
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "要加密自动备份，请输入密码短语。"
+
+#: src/settings/addresses.ts
+msgid "Enter a proxy address that starts with socks5h://, socks5://, or http:// (with no path, ?, or #), such as {example}, or \"system\"."
+msgstr "请输入以 socks5h://、socks5:// 或 http:// 开头的代理地址（不含路径、? 或 #），例如 {example}，或输入“system”。"
 
 #: src/settings/addresses.ts
 msgid "Enter at most {MOST_ADDRESSES} addresses."
@@ -9674,6 +9686,10 @@ msgstr "仅当还没有账号时"
 msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
 msgstr "仅当另一台服务器使用自签名证书时需要。可在该服务器的“设置 → HTTPS”中找到配对码。"
 
+#: src/settings/MediaCards.tsx
+msgid "Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter \"system\" for the proxy set on the computer this server runs on."
+msgstr "仅当此服务器需要通过代理才能连接另一台服务器时填写。请输入以 socks5h://、socks5:// 或 http:// 开头的地址，或输入“system”以使用运行此服务器的计算机上设置的代理。"
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "只有它的 .torrent 文件在 {name} 的文件夹中：{name} 的列表中没有它，因此它不在那里运行。迁入后保持暂停，日期为该文件的写入时间，并标记为遗留。"
@@ -10591,10 +10607,16 @@ msgid "proxied"
 msgstr "经代理"
 
 #: src/components/clientImport.ts
+#: src/settings/AddressList.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "代理"
+
+#: src/settings/AddressList.tsx
+msgid "Proxy for address {number}"
+msgstr "地址 {number} 的代理"
 
 #: src/settings/routes.ts
 msgid "Proxy for I2P"
@@ -13127,6 +13149,10 @@ msgstr "手动切换的状态会持续到那时。"
 msgid "Switching: stopped on {host}, starting here"
 msgstr "正在切换：已在 {host} 上停止，正在此开始"
 
+#: src/settings/AddressList.tsx
+msgid "System"
+msgstr "系统"
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "系统上限"
@@ -14215,9 +14241,17 @@ msgstr "此 Tracker 在 I2P 上，而种子不在"
 msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr "供电视使用的计算机的网络接口，用逗号分隔，例如 eth0。留空则使用连接到路由器的接口。"
 
+#: src/settings/addresses.ts
+msgid "through {proxy}"
+msgstr "通过 {proxy}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
 msgstr "通过私有 CA"
+
+#: src/settings/addresses.ts
+msgid "through the system proxy"
+msgstr "通过系统代理"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through this computer (a public CA)"

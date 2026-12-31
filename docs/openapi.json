@@ -209,6 +209,13 @@
               "null"
             ]
           },
+          "proxy": {
+            "description": "The proxy it is reached through, as in `MediaAddress`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "token": {
             "description": "A token for playing media, made on that server.",
             "type": "string"
@@ -7995,6 +8002,13 @@
               "null"
             ]
           },
+          "proxy": {
+            "description": "The proxy it is reached through: `socks5h://…`, `socks5://…` (which looks names up here), or\n`http://…`, with a username and password if it wants them, or `system` for the one that the\nmachine this server runs on is set to use. Null: none. Everything goes over TCP then. The\npassword is never sent back: `*****` stands for it, and keeps it in a change.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "transport": {
             "oneOf": [
               {
@@ -8431,6 +8445,13 @@
               "$ref": "#/components/schemas/MediaAddress"
             },
             "type": "array"
+          },
+          "fastestProxy": {
+            "description": "The proxy of that address, since one address can be there with and without.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "fastestUrl": {
             "description": "The address that transfers take now; null while there is only one, or none was measured.",

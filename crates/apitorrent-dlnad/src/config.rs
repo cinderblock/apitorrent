@@ -47,7 +47,11 @@ pub struct Args {
     /// The addresses of the apitorrent server to show on TVs, such as
     /// `https://torrents.example.com`, separated by commas. Each gets the token, so add only those
     /// you trust. Say more about one after a space: `priority=1` (the lowest is used while it
-    /// works) and `transport=udp` or `transport=tcp` (what copies come over).
+    /// works), `transport=udp` or `transport=tcp` (what copies come over), and
+    /// `proxy=socks5h://127.0.0.1:1080` or `proxy=system` (reach it through a proxy, over TCP only;
+    /// `system` uses this machine's proxy, or connects directly if none is set). Put a proxy's
+    /// password in the config file instead: other users of this machine can read command-line
+    /// options.
     #[arg(
         long,
         env = "APITORRENT_DLNA_UPSTREAM",
@@ -576,6 +580,16 @@ tv:
                 "{url: https://a.example, priority: high}",
                 "line 2",
             ),
+            (
+                "https://a.example",
+                "{url: https://a.example, proxy: 'ssh://me@a.example'}",
+                "socks5h://",
+            ),
+            (
+                "https://a.example",
+                "{url: https://a.example, proxy: system, transport: udp}",
+                "over TCP",
+            ),
             ("  token: secret\n", "", "No API token"),
             ("secret", "", "No API token"),
             ("eth0, eth1", "", "this machine has"),
@@ -619,6 +633,30 @@ tv:
     }
 
     #[test]
+    fn a_proxy_for_an_address() {
+        let list = "
+    - {url: https://a.example, priority: 1, proxy: 'socks5h://me:secret@127.0.0.1'}
+    - {url: https://a.example, proxy: system}
+    - https://a.example";
+        let text = LEAST_FILE.replace("[https://a.example]", list);
+        let proxies = |c: &Config| {
+            let all = c.upstream.addresses.iter();
+            all.map(|a| a.proxy.clone()).collect::<Vec<_>>()
+        };
+        let c = with(Some(&text), &[], None).unwrap();
+        let own = "socks5h://me:secret@127.0.0.1:1080".to_owned();
+        assert_eq!(proxies(&c), [Some(own), Some("system".to_owned()), None]);
+        assert!(!format!("{c:?}").contains("secret"));
+        let options = [
+            "--upstream",
+            "https://a.example proxy=http://127.0.0.1:3128,https://a.example",
+        ];
+        let c = with(Some(LEAST_FILE), &options, None).unwrap();
+        let http = "http://127.0.0.1:3128/".to_owned();
+        assert_eq!(proxies(&c), [Some(http), None]);
+    }
+
+    #[test]
     fn several_addresses() {
         let list = "
     - url: https://relay.example/torrents
@@ -632,6 +670,7 @@ tv:
             url: "https://relay.example/torrents/".into(),
             priority: Some(priority),
             transport: Some(transport),
+            proxy: None,
         };
         let own = servers::address("https://a.example/".into());
         let right = [
@@ -697,12 +736,17 @@ tv:
     /// A test of the web UI (`tvBox.test.tsx`) writes the same file.
     #[test]
     fn a_file_that_the_web_ui_made() {
-        let c = with(
+        let mut c = with(
             Some(include_str!("../tests/from-the-web-ui.yml")),
             &[],
             None,
         )
         .unwrap();
+        // The first one again, by a proxy.
+        let by_proxy = c.upstream.addresses.pop().unwrap();
+        assert_eq!(by_proxy.url, c.upstream.addresses[0].url);
+        let proxy = by_proxy.proxy.as_deref();
+        assert_eq!(proxy, Some("socks5h://me:p%40ss@127.0.0.1:1080"));
         let more: Vec<_> = c
             .upstream
             .addresses
@@ -756,7 +800,8 @@ tv:
         assert!(f.data_dir.is_some() && f.upstream.token_file.is_some());
         assert!(f.upstream.pairing_code.is_some());
         let urls: Vec<_> = f.upstream.urls.iter().flatten().map(|a| &a.0).collect();
-        assert_eq!(urls.len(), 2);
+        assert_eq!(urls.len(), 3);
+        assert!(urls[2].proxy.is_some());
         assert!(urls[1].priority.is_some() && urls[1].transport.is_some());
         assert!(f.tv.name.is_some() && f.tv.port == Some(8743));
         assert!(matches!(f.tv.mp4, Some(Mp4::Also)) && f.tv.subtitles == Some(true));

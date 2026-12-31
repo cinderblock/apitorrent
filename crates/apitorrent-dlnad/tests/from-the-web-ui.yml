@@ -8,6 +8,8 @@ upstream:
     - url: "https://relay.example.org/torrents"
       priority: 1
       transport: udp
+    - url: "https://seedbox.example.org"
+      proxy: "socks5h://me:p%40ss@127.0.0.1:1080"
   token: "apt_secret"
   pairing-code: "ABCD-EFGH-IJKL-MNOP-QRST"
 

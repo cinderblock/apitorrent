@@ -26,6 +26,10 @@ otherUrls: Array<string>,
  */
 fastestUrl: string | null, 
 /**
+ * The proxy of that address, since one address can be there with and without.
+ */
+fastestProxy: string | null, 
+/**
  * Transfers go over UDP now, because that is faster.
  */
 overUdp: boolean, 

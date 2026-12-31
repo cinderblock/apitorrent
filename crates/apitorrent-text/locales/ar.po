@@ -1155,6 +1155,10 @@ msgstr "تتعذّر قراءة {plan}"
 msgid "can't tell which files are {client}'s: {config_dir}"
 msgstr "تتعذّر معرفة ملفات {client}: {config_dir}"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "can't use the proxy for {url}: {why}"
+msgstr "لا يمكن استخدام الوكيل للعنوان {url}: {why}"
+
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "لا يمكن استخدام هذه النسخة الاحتياطية: {why}"
@@ -1882,6 +1886,10 @@ msgstr "أدخل ما تريد البحث عنه"
 msgid "enter the password again: the saved password can't be reused after changing the address, port, or encryption"
 msgstr "أدخل كلمة المرور مجددًا: لا يمكن إعادة استخدام كلمة المرور المحفوظة بعد تغيير العنوان أو المنفذ أو التشفير"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "enter the proxy password for {url} again, in place of *****"
+msgstr "أدخل كلمة مرور الوكيل للعنوان {url} مرة أخرى بدلًا من *****"
+
 #: crates/apitorrent-server/src/authn.rs
 msgid "enter your password to finish signing in"
 msgstr "أدخل كلمة المرور لإكمال تسجيل الدخول"
@@ -2127,6 +2135,10 @@ msgstr "اسم المضيف طويل جدًا"
 #: crates/apitorrent-cli/src/args.rs
 msgid "How many hours the link works, up to 720."
 msgstr "عدد الساعات التي يعمل خلالها الرابط، بحد أقصى 720."
+
+#: crates/apitorrent-client/src/via.rs
+msgid "https:// proxies aren't supported; use http://, socks5h://, or socks5://"
+msgstr "وكلاء https://‎ غير مدعومين؛ استخدم http://‎ أو socks5h://‎ أو socks5://‎"
 
 #: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
@@ -4633,6 +4645,10 @@ msgstr "بدء التنزيلات من الروابط وUsenet وإيقافها 
 msgid "Start paused downloads."
 msgstr "بدء التنزيلات المتوقفة مؤقتًا."
 
+#: crates/apitorrent-client/src/via.rs
+msgid "start the proxy address with socks5h://, socks5://, or http:// (with no path, ?, or #), or use \"system\""
+msgstr "يجب أن يبدأ عنوان الوكيل بـ socks5h://‎ أو socks5://‎ أو http://‎ (بدون مسار أو ? أو #)، أو أن يكون «system»"
+
 #: crates/apitorrent-plugins/src/runtime.rs
 msgid "start() failed"
 msgstr "فشلت start()"
@@ -7097,6 +7113,10 @@ msgstr "استخدم رمز API مميزًا: `Authorization: Bearer <token>`"
 msgid "use https:// for a server on another machine (plain http:// is allowed only for localhost, such as an SSH tunnel)"
 msgstr "استخدم https:// لخادم على جهاز آخر (لا يُسمح بـ http:// غير المشفَّر إلا مع localhost، مثل نفق SSH)"
 
+#: crates/apitorrent-client/src/via.rs
+msgid "use https:// for the server: plain http:// is allowed only through a proxy on this machine, such as an SSH tunnel"
+msgstr "استخدم https://‎ للخادم: لا يُسمح بـ http://‎ العادي إلا عبر وكيل على هذا الحاسوب، مثل نفق SSH"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Use this server when none is named."
 msgstr "استخدام هذا الخادم عندما لا يُحدَّد خادم."
@@ -8012,6 +8032,10 @@ msgstr "أجاب {url}، لكن ليس بملف العلامة الخاص بهذ
 #: crates/apitorrent-engine/src/webseed.rs
 msgid "{url} can't be used"
 msgstr "لا يمكن استخدام {url}"
+
+#: crates/apitorrent-media/src/servers.rs
+msgid "{url} can't use UDP with a proxy: everything through a proxy goes over TCP"
+msgstr "لا يمكن للعنوان {url} استخدام UDP مع وكيل: كل شيء عبر الوكيل يمر عبر TCP"
 
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."

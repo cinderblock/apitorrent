@@ -120,9 +120,10 @@ noq = { version = "1.7", default-features = false, features = ["rustls-aws-lc-rs
 noq-proto = { version = "1.7", default-features = false, features = ["rustls-aws-lc-rs"] }
 # TLS: rustls with its aws-lc-rs provider (no OpenSSL; it builds with only a C compiler, and
 # brings its assembly prebuilt for Windows), with certificates verified against the OS trust store by rustls-platform-verifier. Nothing may disable verification.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
-# The TCP connector reqwest itself uses: races IPv6 and IPv4 (RFC 8305) for the sync socket.
-hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "tokio"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "socks", "stream"] }
+# The TCP connector reqwest itself uses: races IPv6 and IPv4 (RFC 8305) for the sync socket. It also
+# finds the system's proxy, for those who ask for it.
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "client-proxy", "client-proxy-system", "tokio"] }
 tower-service = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"

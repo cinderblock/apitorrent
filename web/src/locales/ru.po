@@ -338,8 +338,8 @@ msgid "{address} as {username} (with a password)"
 msgstr "{address}, пользователь {username} (с паролем)"
 
 #: src/settings/addresses.ts
-msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
-msgstr "Адрес {address} указан несколько раз. Указать адрес дважды можно, только если одна запись использует TCP, а другая — UDP."
+msgid "{address} is listed more than once. Repeat an address only with different proxies (or with and without one), or once for TCP and once for UDP without a proxy."
+msgstr "{address} указан несколько раз. Повторять адрес можно только с разными прокси (или с прокси и без него) либо один раз для TCP и один раз для UDP без прокси."
 
 #: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
@@ -2922,6 +2922,10 @@ msgctxt "color"
 msgid "Amber"
 msgstr "Янтарный"
 
+#: src/settings/AddressList.tsx
+msgid "An address with a proxy uses only TCP. \"System\" uses the proxy set on the computer that connects (not your browser), and connects directly if none is set there."
+msgstr "Адрес с прокси использует только TCP. «Системный» — это прокси, заданный на компьютере, который подключается (а не в вашем браузере); если он там не задан, подключение идёт напрямую."
+
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr "ИИ-ассистент может просматривать ваши торренты, добавлять новые и управлять ими. Он входит с токеном API и никогда не получает больше прав, чем у того, кто создал токен."
@@ -4770,6 +4774,10 @@ msgstr "текущее"
 msgid "Current"
 msgstr "Текущий"
 
+#: src/settings/AddressList.tsx
+msgid "Custom"
+msgstr "Свой"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "Другое место"
@@ -5638,6 +5646,10 @@ msgstr "Введите число или оставьте поле пустым,
 #: src/settings/backupSettings.ts
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "Введите парольную фразу, чтобы шифровать автоматические копии."
+
+#: src/settings/addresses.ts
+msgid "Enter a proxy address that starts with socks5h://, socks5://, or http:// (with no path, ?, or #), such as {example}, or \"system\"."
+msgstr "Введите адрес прокси, который начинается с socks5h://, socks5:// или http:// (без пути, ? и #), например {example}, или «system»."
 
 #: src/settings/addresses.ts
 msgid "Enter at most {MOST_ADDRESSES} addresses."
@@ -9674,6 +9686,10 @@ msgstr "Только если учётных записей ещё нет"
 msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
 msgstr "Только если другой сервер использует самоподписанный сертификат. Код можно найти там, в разделе «Настройки → HTTPS»."
 
+#: src/settings/MediaCards.tsx
+msgid "Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter \"system\" for the proxy set on the computer this server runs on."
+msgstr "Только если этому серверу нужен прокси для связи с другим. Введите адрес, который начинается с socks5h://, socks5:// или http://, либо «system», чтобы использовать прокси, заданный на компьютере, где работает этот сервер."
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "В папке {name} есть только его файл .torrent: в списке {name} этого торрента нет, поэтому там он не работает. Он будет перенесён приостановленным, с датой записи этого файла и с пометкой «остаток»."
@@ -10591,10 +10607,16 @@ msgid "proxied"
 msgstr "через прокси"
 
 #: src/components/clientImport.ts
+#: src/settings/AddressList.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "Прокси"
+
+#: src/settings/AddressList.tsx
+msgid "Proxy for address {number}"
+msgstr "Прокси для адреса {number}"
 
 #: src/settings/routes.ts
 msgid "Proxy for I2P"
@@ -13127,6 +13149,10 @@ msgstr "Ручное переключение действует до этого
 msgid "Switching: stopped on {host}, starting here"
 msgstr "Переключается: остановлен на {host}, запускается здесь"
 
+#: src/settings/AddressList.tsx
+msgid "System"
+msgstr "Системный"
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "Системный предел"
@@ -14215,9 +14241,17 @@ msgstr "Этот трекер в I2P, а торрент — нет"
 msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr "Интерфейсы компьютера для телевизоров через запятую, например eth0. Оставьте пустым, чтобы использовать тот, который подключён к роутеру."
 
+#: src/settings/addresses.ts
+msgid "through {proxy}"
+msgstr "через {proxy}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
 msgstr "через частный ЦС"
+
+#: src/settings/addresses.ts
+msgid "through the system proxy"
+msgstr "через системный прокси"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through this computer (a public CA)"

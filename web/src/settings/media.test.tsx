@@ -12,6 +12,7 @@ import type { MediaSettings } from "../api/generated/MediaSettings";
 import type { NetworkInterface } from "../api/generated/NetworkInterface";
 import type { TvNetworkStatus } from "../api/generated/TvNetworkStatus";
 import type { TvStatus } from "../api/generated/TvStatus";
+import { address } from "./addresses";
 import { GIB, cacheLines, coverLines, folderLine, mediaProblem, remoteState, sharesOf, trimMedia, tvInterfaces, tvLines, udpLines, withFolder, withShares, withTvInterfaces } from "./media";
 import { MediaCacheView, MediaServersView, MediaView } from "./MediaCards";
 import { MediaCoversView } from "./MediaCovers";
@@ -218,24 +219,24 @@ describe("sending over UDP", () => {
 });
 
 describe("media from other servers", () => {
-  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], addresses: [{ url: "https://seedbox.example.org/", priority: null, transport: null }], fastestUrl: null, overUdp: false, pairingCode: null, problem: null };
+  const server: MediaServer = { id: "a1", name: "Seedbox", url: "https://seedbox.example.org/", otherUrls: [], addresses: [address("https://seedbox.example.org/")], fastestUrl: null, fastestProxy: null, overUdp: false, pairingCode: null, problem: null };
   const none = async () => {};
 
   test("lists them, with what is wrong", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn onAdd={none} onChange={none} onRemove={none} />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[server, { ...server, id: "a2", name: "Other", problem: "it doesn't answer" }]} tvsOn proxies onAdd={none} onChange={none} onRemove={none} />);
     expect(html).toContain("https://seedbox.example.org/");
     expect(html).toContain("Remove Seedbox");
     expect(html).toContain("it doesn&#x27;t answer");
     expect(html).not.toContain("s-ms-token");
     expect(html).not.toContain("above is off");
-    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} onAdd={none} onChange={none} onRemove={none} />)).toContain("above is off");
+    expect(renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn={false} proxies onAdd={none} onChange={none} onRemove={none} />)).toContain("above is off");
   });
 
   test("its addresses, and which one is in use", () => {
-    const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ url, priority: null, transport: null, ...more });
+    const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ ...address(url), ...more });
     const relay = "https://relay.example.org/";
     const show = (s: MediaServer, editing: string | null = null) =>
-      renderToStaticMarkup(<MediaServersView servers={[s]} tvsOn onAdd={none} onChange={none} onRemove={none} initialEditing={editing} />);
+      renderToStaticMarkup(<MediaServersView servers={[s]} tvsOn proxies onAdd={none} onChange={none} onRemove={none} initialEditing={editing} />);
     const two = { ...server, addresses: [at(server.url), at(relay, { priority: 1 })], fastestUrl: relay };
     expect(show(two)).toContain(`${relay} · priority 1 · in use<`);
     expect(show(two)).toContain(`${server.url}<`);
@@ -245,6 +246,18 @@ describe("media from other servers", () => {
     expect(show(each)).toContain(`${relay} · priority 1 · UDP only · in use<`);
     expect(show(each)).toContain(`${relay} · TCP only<`);
     expect(show({ ...server, overUdp: true })).toContain(`${server.url} · using UDP<`);
+
+    // The same address with a proxy and without.
+    const proxy = "socks5h://me:*****@127.0.0.1:1080";
+    const both = { ...two, addresses: [at(relay, { proxy }), at(relay), at(relay, { proxy: "system" })], fastestProxy: proxy };
+    expect(show(both)).toContain(`${relay} · through ${proxy} · in use<`);
+    expect(show(both)).toContain(`${relay}<`);
+    expect(show(both)).toContain("proxy<");
+    const editing = show(both, "a1");
+    expect(editing).toContain(`value="${proxy}"`);
+    // Only the one without a proxy has a choice of what large files come over.
+    expect(editing.match(/>Fastest</g)).toHaveLength(1);
+    expect(editing.match(/>Custom</g)).toHaveLength(3);
 
     expect(show(two)).toContain("Edit Seedbox");
     expect(show(two)).not.toContain("s-ms-address");
@@ -257,13 +270,22 @@ describe("media from other servers", () => {
 
   test("a server from before 0.6.8 still shows, without what it can't do", () => {
     const { addresses: _, ...old } = { ...server, otherUrls: ["https://relay.example.org/"] };
-    const html = renderToStaticMarkup(<MediaServersView servers={[old as MediaServer]} tvsOn onAdd={none} onChange={none} onRemove={none} />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[old as MediaServer]} tvsOn proxies onAdd={none} onChange={none} onRemove={none} />);
     expect(html).toContain("https://relay.example.org/");
     expect(html).not.toContain("Edit Seedbox");
   });
 
+  test("a server from before proxies isn't asked for one", () => {
+    const show = (proxies: boolean, more: { initialAdding?: boolean; initialEditing?: string }) =>
+      renderToStaticMarkup(<MediaServersView servers={[server]} tvsOn proxies={proxies} onAdd={none} onChange={none} onRemove={none} {...more} />);
+    for (const more of [{ initialAdding: true }, { initialEditing: "a1" }]) {
+      expect(show(true, more)).toContain("Proxy<");
+      expect(show(false, more)).not.toContain("Proxy<");
+    }
+  });
+
   test("the token is typed out of sight", () => {
-    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn onAdd={none} onChange={none} onRemove={none} initialAdding />);
+    const html = renderToStaticMarkup(<MediaServersView servers={[]} tvsOn proxies onAdd={none} onChange={none} onRemove={none} initialAdding />);
     expect(html).toMatch(/<input[^>]*id="s-ms-token"[^>]*type="password"/);
   });
 });

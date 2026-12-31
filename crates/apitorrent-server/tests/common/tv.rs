@@ -295,5 +295,6 @@ pub fn other(name: &str, url: &str, token: &str) -> AddMediaServerRequest {
         url: url.into(),
         token: token.into(),
         pairing_code: None,
+        proxy: None,
     }
 }

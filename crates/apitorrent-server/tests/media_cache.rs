@@ -15,6 +15,7 @@ use tokio::sync::{oneshot, watch};
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, TokenPurpose, TokenScope};
 use apitorrent_client::SpkiHash;
 use apitorrent_core::Core;
+use apitorrent_proxy::testing::TestProxy;
 use apitorrent_types::media::{
     ChangeMediaServerRequest, MediaAddress, MediaCacheSettings, MediaCacheStatus, MediaServer,
     MediaSettings, MediaTransport, MediaUdpOffer, MediaUdpSettings,
@@ -556,6 +557,7 @@ async fn another_address_is_checked_first() {
         url: h.url.clone(),
         priority: Some(1),
         transport: Some(MediaTransport::Tcp),
+        proxy: None,
     };
     let moved = h.only_at(vec![relay.clone()]).await.unwrap();
     let url = format!("{}/", h.url);
@@ -602,6 +604,42 @@ async fn a_film_goes_on_by_another_address() {
     };
     let waited = tokio::time::timeout(Duration::from_secs(40), lost);
     waited.await.unwrap();
+    h.tv.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_comes_through_a_proxy() {
+    let h = Home::new(4 * MB).await;
+    let proxy = TestProxy::socks5(Some(("me", "secret"))).await.unwrap();
+    let with = |login: &str| MediaAddress {
+        url: h.url.clone(),
+        proxy: Some(format!("socks5h://{login}{}", proxy.addr())),
+        ..MediaAddress::default()
+    };
+    // Without its password the proxy lets nobody in, so the address isn't taken.
+    let refused = h.only_at(vec![with("")]).await.unwrap_err();
+    assert!(refused.contains("can't use"), "{refused}");
+    let there = h.only_at(vec![with("me:secret@")]).await.unwrap();
+    let shown = with("me:*****@").proxy;
+    assert_eq!(there.addresses[0].proxy, shown);
+
+    let mut player = Player::start(&h.tv, h.path(), 0).await;
+    assert!(player.take(h.film.len()).await == h.film);
+    let there_too = format!("CONNECT {}", h.url.trim_start_matches("http://"));
+    let asked = proxy.requests();
+    assert!(
+        !asked.is_empty() && asked.iter().all(|r| *r == there_too),
+        "{asked:?}"
+    );
+
+    // The list as it was shown keeps the password, for this proxy and no other.
+    let again = h.only_at(there.addresses.clone()).await.unwrap();
+    assert_eq!(again.addresses, there.addresses);
+    assert!(!paths(&h.list().await).is_empty());
+    let mut moved = there.addresses;
+    moved[0].proxy = Some("socks5h://me:*****@127.0.0.1:1".to_owned());
+    let refused = h.only_at(moved).await.unwrap_err();
+    assert!(refused.contains("password"), "{refused}");
     h.tv.stop().await;
 }
 

@@ -18,6 +18,8 @@ struct Whole {
     priority: Option<u16>,
     #[serde(default)]
     transport: Option<MediaTransport>,
+    #[serde(default)]
+    proxy: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for Address {
@@ -27,7 +29,7 @@ impl<'de> Deserialize<'de> for Address {
             type Value = Address;
 
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("an address, or `url` with `priority` or `transport`")
+                f.write_str("an address, or `url` with `priority`, `transport`, or `proxy`")
             }
 
             fn visit_str<E>(self, url: &str) -> Result<Address, E> {
@@ -40,6 +42,7 @@ impl<'de> Deserialize<'de> for Address {
                     url: w.url,
                     priority: w.priority,
                     transport: w.transport,
+                    proxy: w.proxy,
                 }))
             }
         }
@@ -47,7 +50,7 @@ impl<'de> Deserialize<'de> for Address {
     }
 }
 
-/// `https://torrents.example.com priority=1 transport=udp`
+/// `https://torrents.example.com priority=1 transport=udp`, or `proxy=system`
 impl FromStr for Address {
     type Err = String;
 
@@ -58,13 +61,14 @@ impl FromStr for Address {
         for word in words {
             let wrong = || {
                 format!(
-                    "`{word}` isn't `priority=` with a number, `transport=tcp`, or `transport=udp`"
+                    "`{word}` isn't `priority=` with a number, `transport=tcp`, `transport=udp`, or `proxy=` with a proxy"
                 )
             };
             match word.split_once('=') {
                 Some(("priority", n)) => a.priority = Some(n.parse().map_err(|_| wrong())?),
                 Some(("transport", "tcp")) => a.transport = Some(MediaTransport::Tcp),
                 Some(("transport", "udp")) => a.transport = Some(MediaTransport::Udp),
+                Some(("proxy", p)) => a.proxy = Some(p.to_owned()),
                 _ => return Err(wrong()),
             }
         }

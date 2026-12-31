@@ -1155,6 +1155,10 @@ msgstr "无法读取 {plan}"
 msgid "can't tell which files are {client}'s: {config_dir}"
 msgstr "无法判断哪些文件属于 {client}：{config_dir}"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "can't use the proxy for {url}: {why}"
+msgstr "无法使用 {url} 的代理：{why}"
+
 #: crates/apitorrent-core/src/backup/restore.rs
 msgid "can't use this backup: {why}"
 msgstr "无法使用此备份：{why}"
@@ -1882,6 +1886,10 @@ msgstr "请输入要搜索的内容"
 msgid "enter the password again: the saved password can't be reused after changing the address, port, or encryption"
 msgstr "请重新输入密码：更改地址、端口或加密方式后，无法沿用已保存的密码"
 
+#: crates/apitorrent-media/src/servers.rs
+msgid "enter the proxy password for {url} again, in place of *****"
+msgstr "请重新输入 {url} 的代理密码，替换 *****"
+
 #: crates/apitorrent-server/src/authn.rs
 msgid "enter your password to finish signing in"
 msgstr "请输入密码以完成登录"
@@ -2127,6 +2135,10 @@ msgstr "主机名过长"
 #: crates/apitorrent-cli/src/args.rs
 msgid "How many hours the link works, up to 720."
 msgstr "链接的有效小时数，最多 720。"
+
+#: crates/apitorrent-client/src/via.rs
+msgid "https:// proxies aren't supported; use http://, socks5h://, or socks5://"
+msgstr "不支持 https:// 代理；请使用 http://、socks5h:// 或 socks5://"
 
 #: crates/apitorrent-http/src/door.rs
 #: crates/apitorrent-server/src/lib.rs
@@ -4633,6 +4645,10 @@ msgstr "开始和暂停来自链接和 Usenet 的下载，以及更改其分类�
 msgid "Start paused downloads."
 msgstr "开始已暂停的下载。"
 
+#: crates/apitorrent-client/src/via.rs
+msgid "start the proxy address with socks5h://, socks5://, or http:// (with no path, ?, or #), or use \"system\""
+msgstr "代理地址必须以 socks5h://、socks5:// 或 http:// 开头（不含路径、? 或 #），或者为“system”"
+
 #: crates/apitorrent-plugins/src/runtime.rs
 msgid "start() failed"
 msgstr "start() 失败"
@@ -7097,6 +7113,10 @@ msgstr "请使用 API 令牌：`Authorization: Bearer <token>`"
 msgid "use https:// for a server on another machine (plain http:// is allowed only for localhost, such as an SSH tunnel)"
 msgstr "其他计算机上的服务器请使用 https://（仅 localhost 可使用普通 http://，例如 SSH 隧道）"
 
+#: crates/apitorrent-client/src/via.rs
+msgid "use https:// for the server: plain http:// is allowed only through a proxy on this machine, such as an SSH tunnel"
+msgstr "服务器请使用 https://：只有通过本机上的代理（例如 SSH 隧道）时才允许使用普通 http://"
+
 #: crates/apitorrent-cli/src/args.rs
 msgid "Use this server when none is named."
 msgstr "未指定服务器时使用此服务器。"
@@ -8012,6 +8032,10 @@ msgstr "{url} 有响应，但返回的不是此文件夹的标记文件：该 UR
 #: crates/apitorrent-engine/src/webseed.rs
 msgid "{url} can't be used"
 msgstr "{url} 无法使用"
+
+#: crates/apitorrent-media/src/servers.rs
+msgid "{url} can't use UDP with a proxy: everything through a proxy goes over TCP"
+msgstr "{url} 使用代理时不能用 UDP：通过代理的所有内容都走 TCP"
 
 #: crates/apitorrent-core/src/roots.rs
 msgid "{url} is another storage root's marker, so this URL serves a different folder."

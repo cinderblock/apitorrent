@@ -6,14 +6,14 @@ import type { TlsStatus } from "../api/generated/TlsStatus";
 import { TvBoxForm, TvBoxMade } from "./TvBoxDialog";
 import { NEW_TV_BOX, codeOf, reachable, tvBoxConfig, tvBoxProblem, type TvBoxDraft } from "./tvBox";
 
-const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ url, priority: null, transport: null, ...more });
+const at = (url: string, more: Partial<MediaAddress> = {}): MediaAddress => ({ url, priority: null, transport: null, proxy: null, ...more });
 const draft = (patch: Partial<TvBoxDraft> = {}): TvBoxDraft => ({ ...NEW_TV_BOX, addresses: [at("https://seedbox.example.org")], ...patch });
 
 /** Everything set, as crates/apitorrent-dlnad reads it in a test of its own. */
 const ALL = draft({
   name: 'The "Den"',
   maxSize: 100,
-  addresses: [at("https://seedbox.example.org "), at("https://relay.example.org/torrents", { priority: 1, transport: "udp" }), at(" ")],
+  addresses: [at("https://seedbox.example.org "), at("https://relay.example.org/torrents", { priority: 1, transport: "udp" }), at("https://seedbox.example.org", { proxy: "socks5h://me:p%40ss@127.0.0.1:1080" }), at(" ")],
   pairingCode: " ABCD-EFGH-IJKL-MNOP-QRST ",
   interfaces: ["eth0", "Wi-Fi 2"],
   port: 8800,
@@ -76,9 +76,16 @@ test("what the program would refuse is said first", () => {
   expect(said(at(own), at("http://relay.example.org"))).toContain("http://relay.example.org");
   expect(said(at("https://"))).not.toBeNull();
   // Twice is only for TCP and UDP.
-  expect(said(at(own), at(`${own}/`))).toContain("twice");
-  expect(said(at(own), at(own, { transport: "udp" }))).toContain("twice");
+  expect(said(at(own), at(`${own}/`))).toContain("more than once");
+  expect(said(at(own), at(own, { transport: "udp" }))).toContain("more than once");
   expect(said(at(own, { transport: "tcp" }), at(own, { transport: "udp" }))).toBeNull();
+  // Or with and without a proxy, which has to be one.
+  const through = (proxy: string) => at(own, { proxy });
+  expect(said(at(own), through("system"), through("socks5h://127.0.0.1:1080"), through(" http://me:pw@proxy.example:3128/"))).toBeNull();
+  expect(said(through("system"), through("system"))).toContain("more than once");
+  for (const bad of ["", "127.0.0.1:1080", "localhost:1080", "https://proxy.example", "ssh://me@seedbox.example.org", "http://proxy.example/path"]) {
+    expect(said(through(bad))).toContain("socks5h://127.0.0.1:1080");
+  }
   const many = (n: number) => Array.from({ length: n }, (_, i) => at(`https://r${i}.example.org`));
   expect(said(...many(8))).toBeNull();
   expect(said(...many(9))).toContain("at most 8");

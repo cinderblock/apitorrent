@@ -78,9 +78,9 @@ const list = (all: readonly string[]) => `[${all.map(text).join(", ")}]`;
 
 /* oxlint-disable lingui/no-unlocalized-strings -- a config file */
 /** One entry of the list of addresses: the address alone when there is nothing to say about it. */
-function entry({ url, priority, transport }: MediaAddress): string[] {
-  if (priority === null && transport === null) return [`    - ${text(url)}`];
-  const more = [priority === null ? [] : `      priority: ${priority}`, transport === null ? [] : `      transport: ${transport}`];
+function entry({ url, priority, transport, proxy }: MediaAddress): string[] {
+  if (priority === null && transport === null && proxy === null) return [`    - ${text(url)}`];
+  const more = [priority === null ? [] : `      priority: ${priority}`, transport === null ? [] : `      transport: ${transport}`, proxy === null ? [] : `      proxy: ${text(proxy)}`];
   return [`    - url: ${text(url)}`, ...more.flat()];
 }
 

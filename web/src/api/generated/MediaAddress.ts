@@ -18,4 +18,11 @@ priority: number | null,
  * What copies come over by this address; null: whichever is faster. Everything else is HTTPS
  * over TCP.
  */
-transport: MediaTransport | null, };
+transport: MediaTransport | null, 
+/**
+ * The proxy it is reached through: `socks5h://…`, `socks5://…` (which looks names up here), or
+ * `http://…`, with a username and password if it wants them, or `system` for the one that the
+ * machine this server runs on is set to use. Null: none. Everything goes over TCP then. The
+ * password is never sent back: `*****` stands for it, and keeps it in a change.
+ */
+proxy: string | null, };

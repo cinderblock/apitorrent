@@ -338,8 +338,8 @@ msgid "{address} as {username} (with a password)"
 msgstr "{address} باسم {username} (مع كلمة مرور)"
 
 #: src/settings/addresses.ts
-msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
-msgstr "العنوان {address} مدرج أكثر من مرة. لا يمكن إدراج عنوان مرتين إلا إذا استخدم أحد الإدخالين TCP واستخدم الآخر UDP."
+msgid "{address} is listed more than once. Repeat an address only with different proxies (or with and without one), or once for TCP and once for UDP without a proxy."
+msgstr "العنوان {address} مُدرَج أكثر من مرة. لا يمكن تكرار عنوان إلا مع وكلاء مختلفين (أو مع وكيل وبدونه)، أو مرة لـ TCP ومرة لـ UDP بدون وكيل."
 
 #: src/settings/addresses.ts
 msgid "{address} isn't a valid server address. Start with https://, and leave out any user name, password, ?, or #."
@@ -2922,6 +2922,10 @@ msgctxt "color"
 msgid "Amber"
 msgstr "كهرماني"
 
+#: src/settings/AddressList.tsx
+msgid "An address with a proxy uses only TCP. \"System\" uses the proxy set on the computer that connects (not your browser), and connects directly if none is set there."
+msgstr "العنوان الذي له وكيل يستخدم TCP فقط. يستخدم خيار «النظام» الوكيل المضبوط على الحاسوب الذي يُجري الاتصال (وليس متصفحك)، ويتصل مباشرةً إذا لم يكن هناك وكيل مضبوط عليه."
+
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr "يمكن لمساعد ذكاء اصطناعي الاطلاع على تورنتاتك وإضافة تورنتات جديدة والتحكم فيها. يسجّل الدخول برمز API مميز، ولا يحصل أبدًا على صلاحيات أكثر مما لدى من أنشأ الرمز."
@@ -4770,6 +4774,10 @@ msgstr "الحالية"
 msgid "Current"
 msgstr "قيد الاستخدام"
 
+#: src/settings/AddressList.tsx
+msgid "Custom"
+msgstr "مخصص"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "وجهة مخصصة"
@@ -5638,6 +5646,10 @@ msgstr "أدخل رقمًا، أو اتركه فارغًا لعدم وضع حد.
 #: src/settings/backupSettings.ts
 msgid "Enter a passphrase to encrypt automatic backups."
 msgstr "أدخل عبارة مرور لتشفير النسخ الاحتياطية التلقائية."
+
+#: src/settings/addresses.ts
+msgid "Enter a proxy address that starts with socks5h://, socks5://, or http:// (with no path, ?, or #), such as {example}, or \"system\"."
+msgstr "أدخل عنوان وكيل يبدأ بـ socks5h://‎ أو socks5://‎ أو http://‎ (بدون مسار أو ? أو #)، مثل {example}، أو «system»."
 
 #: src/settings/addresses.ts
 msgid "Enter at most {MOST_ADDRESSES} addresses."
@@ -9674,6 +9686,10 @@ msgstr "فقط إذا لم توجد حسابات"
 msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
 msgstr "فقط إذا كان الخادم الآخر يستخدم شهادة موقّعة ذاتيًا. تجد الرمز هناك، في الإعدادات ← HTTPS."
 
+#: src/settings/MediaCards.tsx
+msgid "Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter \"system\" for the proxy set on the computer this server runs on."
+msgstr "فقط إذا كان هذا الخادم يحتاج إلى وكيل للوصول إلى الخادم الآخر. أدخل عنوانًا يبدأ بـ socks5h://‎ أو socks5://‎ أو http://‎، أو أدخل «system» لاستخدام الوكيل المضبوط على الحاسوب الذي يعمل عليه هذا الخادم."
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "لا يوجد في مجلد {name} سوى ملف .torrent الخاص به: لا يعرضه {name} في قائمته، لذا لا يعمل هناك. يُنقل متوقفًا مؤقتًا، بتاريخ كتابة ذلك الملف، ومعلَّمًا بأنه ملف متبقٍّ."
@@ -10591,10 +10607,16 @@ msgid "proxied"
 msgstr "عبر الوكيل"
 
 #: src/components/clientImport.ts
+#: src/settings/AddressList.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
 msgstr "الوكيل"
+
+#: src/settings/AddressList.tsx
+msgid "Proxy for address {number}"
+msgstr "وكيل العنوان {number}"
 
 #: src/settings/routes.ts
 msgid "Proxy for I2P"
@@ -13127,6 +13149,10 @@ msgstr "يستمر التبديل اليدوي حتى ذلك الحين."
 msgid "Switching: stopped on {host}, starting here"
 msgstr "ينتقل: توقف على {host}، ويبدأ هنا"
 
+#: src/settings/AddressList.tsx
+msgid "System"
+msgstr "النظام"
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "حد النظام"
@@ -14215,9 +14241,17 @@ msgstr "هذا المتتبع على I2P، والتورنت ليس كذلك"
 msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr "واجهات الحاسوب المخصص لأجهزة التلفاز، مفصولة بفواصل، مثل eth0. اتركه فارغًا لاستخدام الواجهة المتصلة بجهاز التوجيه."
 
+#: src/settings/addresses.ts
+msgid "through {proxy}"
+msgstr "عبر {proxy}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
 msgstr "عبر سلطة CA خاصة"
+
+#: src/settings/addresses.ts
+msgid "through the system proxy"
+msgstr "عبر وكيل النظام"
 
 #: src/rules/ChannelsSection.tsx
 msgid "through this computer (a public CA)"

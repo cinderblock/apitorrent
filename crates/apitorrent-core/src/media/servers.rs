@@ -6,12 +6,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use apitorrent_media::servers::{
-    Addresses, Server, Stored, address, checked, presented_key, why_not,
+    Addresses, Server, Stored, checked, presented_key, why_not, with_passwords,
 };
 use apitorrent_media::{Everything, Own};
 use apitorrent_types::backup::RestoreKind;
 use apitorrent_types::media::{
-    AddMediaServerRequest, ChangeMediaServerRequest, MediaEntry, MediaPage, MediaServer,
+    AddMediaServerRequest, ChangeMediaServerRequest, MediaAddress, MediaEntry, MediaPage,
+    MediaServer,
 };
 use tokio::sync::OnceCell;
 
@@ -92,12 +93,15 @@ impl Core {
             )));
         }
         let token = token_from(&req.token)?;
-        let url = apitorrent_client::remote::parse_base_url(&req.url)
-            .map_err(|e| invalid(Text::from(e)))?
-            .to_string();
+        let address = MediaAddress {
+            url: req.url,
+            proxy: req.proxy,
+            ..MediaAddress::default()
+        };
+        let addresses = checked(vec![address]).map_err(invalid)?;
         let code = req.pairing_code.as_deref().map(str::trim);
         let key = match code.filter(|c| !c.is_empty()) {
-            Some(code) => Some(presented_key(&url, code).await.map_err(invalid)?),
+            Some(code) => Some(presented_key(&addresses[0], code).await.map_err(invalid)?),
             None => None,
         };
         let server = Server::new(Stored {
@@ -105,7 +109,7 @@ impl Core {
             name: name.to_owned(),
             token: token.to_owned(),
             key: key.map(|k| k.to_hex()),
-            addresses: vec![address(url)],
+            addresses,
         })
         .map_err(|e| invalid(Text::from(e)))?;
         let asked = server.page(None, None, 0, 1).await;
@@ -134,7 +138,8 @@ impl Core {
         let server = found.ok_or(CoreError::NotFound)?;
         let known = server.addresses();
         let mut changed = server.to_store();
-        changed.addresses = checked(req.addresses).map_err(invalid)?;
+        let addresses = with_passwords(req.addresses, known.all()).map_err(invalid)?;
+        changed.addresses = checked(addresses).map_err(invalid)?;
         if let Some(token) = &req.token {
             token_from(token)?.clone_into(&mut changed.token);
             // By whichever address works: one that is down now says nothing about the token.
@@ -142,8 +147,11 @@ impl Core {
             let asked = asked.page(None, None, 0, 1).await;
             asked.map_err(|e| invalid(why_not(e)))?;
         }
-        let is_new = |url: &str| !known.all().iter().any(|a| a.url == url);
-        for a in changed.addresses.iter().filter(|a| is_new(&a.url)) {
+        let is_new = |a: &&MediaAddress| {
+            let mut all = known.all().iter();
+            !all.any(|k| k.url == a.url && k.proxy == a.proxy)
+        };
+        for a in changed.addresses.iter().filter(is_new) {
             // As a server of its own, so that only this address is asked.
             let only = Server::new(Stored {
                 addresses: vec![a.clone()],

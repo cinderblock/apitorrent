@@ -33,6 +33,7 @@ url.workspace = true
 x509-parser = "0.18"
 
 [dev-dependencies]
+apitorrent-proxy = { workspace = true, features = ["testing"] }
 # Checks the short pairing code against the one the daemon prints.
 apitorrent-tls.workspace = true
 rcgen.workspace = true

@@ -13,16 +13,22 @@ upstream:
   # relay (a reverse proxy) near your TVs, or an address in a VPN. If one fails, another is used. The
   # API token is sent to each, so only add addresses you trust.
   #
-  # An address can also have these two settings, as in the example below:
+  # An address can also have these settings, as in the examples below:
   #   priority    Lower numbers are tried first (for example, 1 before 2). Addresses without a number
   #               come last. If several share the same priority, large files use the fastest.
   #   transport   What large files from this address use: udp or tcp. Without it, whichever is
   #               faster. Lists and covers always use HTTPS over TCP.
+  #   proxy       Reach this address through a proxy (always over TCP): a socks5h://, socks5://, or
+  #               http:// address, or "system" for the proxy set on this machine (connects directly
+  #               if none is set). "ssh -D 1080 seedbox.example.com" makes one at
+  #               socks5h://127.0.0.1:1080.
   urls:
     - https://torrents.example.com
     # - url: https://relay.example.com/torrents
     #   priority: 1
     #   transport: udp
+    # - url: https://torrents.example.com
+    #   proxy: socks5h://name:password@proxy.example.com:1080
   # An API token of that server for shared media: create one there under Settings → Media → Shared
   # media access, or with: apitorrent tokens create "This computer" --for media
   token: paste it here

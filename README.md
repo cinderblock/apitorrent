@@ -1490,6 +1490,22 @@ priorities, list the address once for each. The server's API token is sent to ev
 only add addresses you trust. If you entered a pairing code, every address must use the same
 certificate key.
 
+**Through a proxy.** Each address can have a proxy, for a network that needs one or to try another route
+to the other server. List the same address once with the proxy and once without. Give the one you prefer
+a lower priority number, or leave both without one to use the faster. A proxy is never used unless you
+choose it.
+- **Custom** takes an address that starts with `socks5h://`, `socks5://`, or `http://`, such as
+  `socks5h://name:password@proxy.example.com:1080`. With `socks5h://`, the proxy looks up the server's
+  host name. With `socks5://`, it is looked up on your side. For an SSH tunnel, run
+  `ssh -D 1080 seedbox.example.com`, and enter `socks5h://127.0.0.1:1080`.
+- **System** uses the proxy set on the computer that connects (not your browser): the environment
+  variables `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY`, or else the HTTP proxy in the settings of Windows
+  or macOS. A background service only sees the variables that are set for that service, not those in your
+  shell. Automatic configuration scripts (PAC) aren't read. If no proxy is set, it connects directly.
+
+An address with a proxy uses only TCP. The certificate is checked as usual, so the proxy can't read your
+files or your API token.
+
 **Shared media access.** On the server that has the files, Settings → Media lists every computer and
 server that can access its shared media: the current speed, the address it connects from (or the relay's, if
 it uses one), and how much data was sent to it in the last 24 hours, in the last 30 days, and in total. If a
@@ -1603,6 +1619,8 @@ cache:
   - `transport`: large files from this address use only `udp` or only `tcp`. Without it, they use
     whichever is faster. Lists and covers always use HTTPS over TCP. To give UDP and TCP different priorities,
     list the address once for each.
+  - `proxy`: reach this address [through a proxy](#on-your-tv-dlna), such as `socks5h://127.0.0.1:1080`, or `system`
+    for the proxy set on this machine (connects directly if none is set). An address with a proxy uses only TCP.
 - **`interfaces`** are the network interfaces your TVs are on, such as `eth0`. `auto` is the one that
   connects the machine to its router. It never picks one with a public address.
 - **`mp4`** under `tv` offers each MKV film as MP4 too, for TVs and set-top boxes that can't play MKV. The

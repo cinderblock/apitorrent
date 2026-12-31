@@ -2201,6 +2201,15 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
   is used again once it is about as fast. A "no" (404, 401) is believed from a way that worked before,
   or when all ways say it. Otherwise the others are asked, and if one has the file, the way that said
   "no" is left alone for a while.
+  *Through a proxy* (`MediaAddress.proxy`, `apitorrent_client::Via`). An address may be reached through
+  SOCKS5 or HTTP `CONNECT`, or through what the system is set to use (`system`), and never without being
+  told to. The same address with and without one counts as two. TLS runs inside, with the same checks.
+  Requests go through reqwest's proxies, and the connection that asks for a pairing code's key through
+  the same connectors of hyper-util. There is no UDP: few proxies carry it, and `ssh -D` doesn't. Plain
+  `http://` to `localhost` is the proxy's `localhost`, so it is allowed only through a proxy on this
+  machine. `system` is looked up when the addresses are read, not for each connection, and what is on
+  this machine never goes through it. The API shows `*****` for a proxy's password, and takes that back
+  only for the same proxy, so that nobody can have it sent to another one.
   *Over UDP* (`Settings.media.udp`, off by default, `apitorrent-quic`). `GET /media/shared/udp` gives
   the port and the hash of the key, over HTTPS, so its certificate vouches for the key, which is new
   at each start and is the only one accepted. A request names a file, a range, and the token. The

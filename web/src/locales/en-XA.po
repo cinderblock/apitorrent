@@ -338,7 +338,7 @@ msgid "{address} as {username} (with a password)"
 msgstr ""
 
 #: src/settings/addresses.ts
-msgid "{address} is listed more than once. You can list an address twice only if one entry uses TCP and the other uses UDP."
+msgid "{address} is listed more than once. Repeat an address only with different proxies (or with and without one), or once for TCP and once for UDP without a proxy."
 msgstr ""
 
 #: src/settings/addresses.ts
@@ -2922,6 +2922,10 @@ msgctxt "color"
 msgid "Amber"
 msgstr ""
 
+#: src/settings/AddressList.tsx
+msgid "An address with a proxy uses only TCP. \"System\" uses the proxy set on the computer that connects (not your browser), and connects directly if none is set there."
+msgstr ""
+
 #: src/settings/McpCard.tsx
 msgid "An AI assistant can look at your torrents, add new ones, and control them. It signs in with an API token and never gets more rights than the person who made the token."
 msgstr ""
@@ -4770,6 +4774,10 @@ msgstr ""
 msgid "Current"
 msgstr ""
 
+#: src/settings/AddressList.tsx
+msgid "Custom"
+msgstr ""
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr ""
@@ -5637,6 +5645,10 @@ msgstr ""
 
 #: src/settings/backupSettings.ts
 msgid "Enter a passphrase to encrypt automatic backups."
+msgstr ""
+
+#: src/settings/addresses.ts
+msgid "Enter a proxy address that starts with socks5h://, socks5://, or http:// (with no path, ?, or #), such as {example}, or \"system\"."
 msgstr ""
 
 #: src/settings/addresses.ts
@@ -9674,6 +9686,10 @@ msgstr ""
 msgid "Only if the other server uses a self-signed certificate. Find the code there, in Settings → HTTPS."
 msgstr ""
 
+#: src/settings/MediaCards.tsx
+msgid "Only if this server needs a proxy to reach the other one. Enter an address that starts with socks5h://, socks5://, or http://, or enter \"system\" for the proxy set on the computer this server runs on."
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr ""
@@ -10591,9 +10607,15 @@ msgid "proxied"
 msgstr ""
 
 #: src/components/clientImport.ts
+#: src/settings/AddressList.tsx
+#: src/settings/MediaCards.tsx
 #: src/settings/routes.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
+msgstr ""
+
+#: src/settings/AddressList.tsx
+msgid "Proxy for address {number}"
 msgstr ""
 
 #: src/settings/routes.ts
@@ -13127,6 +13149,10 @@ msgstr ""
 msgid "Switching: stopped on {host}, starting here"
 msgstr ""
 
+#: src/settings/AddressList.tsx
+msgid "System"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr ""
@@ -14215,8 +14241,16 @@ msgstr ""
 msgid "Those of the computer for your TVs, separated by commas, such as eth0. Leave blank to use the one connected to the router."
 msgstr ""
 
+#: src/settings/addresses.ts
+msgid "through {proxy}"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
+msgstr ""
+
+#: src/settings/addresses.ts
+msgid "through the system proxy"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx

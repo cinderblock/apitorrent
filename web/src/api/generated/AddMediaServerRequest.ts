@@ -16,4 +16,8 @@ token: string,
  * The pairing code of its key, for a certificate no authority vouches for. With one, only
  * a server that has that key is accepted.
  */
-pairingCode: string | null, };
+pairingCode: string | null, 
+/**
+ * The proxy it is reached through, as in `MediaAddress`.
+ */
+proxy: string | null, };

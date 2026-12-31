@@ -293,6 +293,7 @@ dependencies = [
 name = "apitorrent-client"
 version = "0.6.8"
 dependencies = [
+ "apitorrent-proxy",
  "apitorrent-text",
  "apitorrent-tls",
  "apitorrent-types",
@@ -497,6 +498,7 @@ dependencies = [
  "apitorrent-media",
  "apitorrent-memory",
  "apitorrent-netif",
+ "apitorrent-proxy",
  "apitorrent-remux",
  "apitorrent-server",
  "apitorrent-text",
@@ -896,6 +898,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-plugin-api",
+ "apitorrent-proxy",
  "apitorrent-quic",
  "apitorrent-text",
  "apitorrent-tls",

@@ -155,6 +155,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "mcp",
         // `POST /auth/tokens/{id}/roll`.
         "roll-token",
+        // `MediaAddress.proxy` and `AddMediaServerRequest.proxy`.
+        "media-proxy",
         // `/downloads` and `/server-logins`: files from links.
         "downloads",
     ]
