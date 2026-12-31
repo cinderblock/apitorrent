@@ -11,6 +11,6 @@ The user, 2026-12-31: "release", to "Release this as 0.6.10?", about `mp4` for e
 
 - [x] Version 0.6.10 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.10.md`, with Gemini's review in them
-- [ ] CI on the version commit
-- [ ] The draft, and `smoke.yml` on it
-- [ ] Published, with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml`
+- [x] CI on the version commit, `5582d3a5` ([run 52937341652](https://github.com/cinderblock/apitorrent/actions/runs/52937341652))
+- [x] The draft ([run 52937364366](https://github.com/cinderblock/apitorrent/actions/runs/52937364366)), and `smoke.yml` on it ([run 52942546740](https://github.com/cinderblock/apitorrent/actions/runs/52942546740))
+- [x] Published 2026-12-31 2:03 AM PST (10:03Z), with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml` ([run 52944862705](https://github.com/cinderblock/apitorrent/actions/runs/52944862705))
