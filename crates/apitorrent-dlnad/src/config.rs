@@ -1,9 +1,11 @@
 //! The settings: options and environment variables, then the config file, then what is usual.
 
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use apitorrent_media::cache::{LEFT_FREE, Limits};
 use apitorrent_media::servers;
+use apitorrent_tv::Offers;
 use apitorrent_types::media::{MediaAddress, TvSettings};
 use clap::{Parser, ValueEnum};
 use serde::{Deserialize, Deserializer};
@@ -27,7 +29,8 @@ const AFTER_HELP: &str = "\
 Set the API token with the environment variable APITORRENT_DLNA_TOKEN or with --token-file (not \
 both), or in the config file.
 
-Options and environment variables override the config file. Without --config, it reads \
+Options and environment variables override the config file. Settings for specific players (`players` \
+under `tv`) can only be in the file, and --mp4 doesn't change them. Without --config, it reads \
 apitorrent-dlnad.yml next to the program, if there is one, or else apitorrent-dlnad.toml, as \
 versions before 0.6.8 did.";
 
@@ -195,7 +198,33 @@ struct TvPart {
     name: Option<String>,
     port: Option<u16>,
     mp4: Option<Mp4>,
+    players: Option<Vec<Player>>,
     subtitles: Option<bool>,
+}
+
+/// A player that gets films another way than the rest.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct Player {
+    name: Option<String>,
+    address: Option<Ipv4Addr>,
+    mp4: Mp4,
+}
+
+impl Player {
+    /// `None` if it doesn't say which player it is for.
+    fn checked(&self) -> Option<apitorrent_tv::Player> {
+        let name = self.name.as_ref().map(|n| n.trim().to_owned());
+        // An empty name would be all players.
+        let says = name
+            .as_ref()
+            .map_or(self.address.is_some(), |n| !n.is_empty());
+        says.then(|| apitorrent_tv::Player {
+            address: self.address.map(Into::into),
+            name,
+            mp4: self.mp4.into(),
+        })
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -212,7 +241,7 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub upstream: Upstream,
     pub tvs: TvSettings,
-    pub mp4: apitorrent_tv::Mp4,
+    pub mp4: Offers,
     /// `None`: no copies are kept.
     pub copies: Option<Copies>,
 }
@@ -327,6 +356,15 @@ impl Config {
             );
         }
         apitorrent_media::validate_tvs(&tvs).map_err(|e| e.to_string())?;
+        let players = (1..).zip(f.tv.players.iter().flatten()).map(|(n, p)| {
+            p.checked().ok_or_else(|| {
+                format!("entry {n} in `players` under `tv` needs a `name`, an `address`, or both")
+            })
+        });
+        let mp4 = Offers {
+            usual: args.mp4.or(f.tv.mp4).unwrap_or(Mp4::Also).into(),
+            players: players.collect::<Result<_, _>>()?,
+        };
 
         let data_dir = match args.data_dir {
             Some(d) => std::path::absolute(&d).map_err(|e| format!("{}: {e}", d.display()))?,
@@ -359,7 +397,7 @@ impl Config {
                 pairing_code: code.map(|c| c.trim().to_owned()).filter(|c| !c.is_empty()),
             },
             tvs,
-            mp4: args.mp4.or(f.tv.mp4).unwrap_or(Mp4::Also).into(),
+            mp4,
             copies,
         })
     }
@@ -488,7 +526,7 @@ tv:
         assert_eq!(c.upstream.token, "secret");
         assert_eq!(c.tvs.interfaces(), ["eth0", "eth1"]);
         assert_eq!(c.tvs.port, 8743);
-        assert_eq!(c.mp4, apitorrent_tv::Mp4::Also);
+        assert_eq!(c.mp4.usual, apitorrent_tv::Mp4::Also);
         assert!(c.copies.is_none());
         assert!(c.data_dir.ends_with(DATA_DIR) && c.data_dir.is_absolute());
         assert!(!format!("{c:?}").contains("secret"));
@@ -532,10 +570,45 @@ tv:
     #[test]
     fn films_as_mp4() {
         let text = format!("{LEAST_FILE}  mp4: first\n");
-        let mp4 = |args: &[&str]| with(Some(&text), args, None).unwrap().mp4;
+        let mp4 = |args: &[&str]| with(Some(&text), args, None).unwrap().mp4.usual;
         assert_eq!(mp4(&[]), apitorrent_tv::Mp4::First);
         assert_eq!(mp4(&["--mp4", "off"]), apitorrent_tv::Mp4::Off);
         assert_eq!(mp4(&["--mp4", "also"]), apitorrent_tv::Mp4::Also);
+    }
+
+    #[test]
+    fn players_with_a_setting_of_their_own() {
+        let list = "  players:
+    - {name: ' Some Box ', mp4: first}
+    - {address: 192.0.2.40, mp4: off}
+";
+        let text = format!("{LEAST_FILE}{list}");
+        let player = |name: Option<&str>, address: Option<[u8; 4]>, mp4| apitorrent_tv::Player {
+            name: name.map(str::to_owned),
+            address: address.map(Into::into),
+            mp4,
+        };
+        // The option is for all the others.
+        let c = with(Some(&text), &["--mp4", "off"], None).unwrap();
+        assert_eq!(c.mp4.usual, apitorrent_tv::Mp4::Off);
+        assert_eq!(
+            c.mp4.players,
+            [
+                player(Some("Some Box"), None, apitorrent_tv::Mp4::First),
+                player(None, Some([192, 0, 2, 40]), apitorrent_tv::Mp4::Off),
+            ]
+        );
+        for (from, to, says) in [
+            ("name: ' Some Box ', ", "", "entry 1 in `players`"),
+            ("' Some Box '", "''", "entry 1 in `players`"),
+            ("address: 192.0.2.40, ", "", "entry 2 in `players`"),
+            ("192.0.2.40", "my-tv", "line 8"),
+            (", mp4: off", "", "missing field `mp4`"),
+            ("address", "ip", "unknown field `ip`"),
+        ] {
+            let e = with(Some(&text.replace(from, to)), &[], None).unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
     }
 
     #[test]
@@ -786,7 +859,9 @@ tv:
             .map(|l| {
                 let (indent, rest) = l.split_at(l.len() - l.trim_start().len());
                 let setting = rest.strip_prefix("# ").filter(|s| {
-                    let name = s.split_once(": ").map_or("", |(name, _)| name);
+                    // A list's name has nothing behind it.
+                    let name = s.split_once(": ").map(|(name, _)| name);
+                    let name = name.or(s.strip_suffix(':')).unwrap_or_default();
                     // In a list, too.
                     let name = name.trim_start_matches(['-', ' ']);
                     let fits = |c: char| c.is_ascii_lowercase() || matches!(c, '-' | '4');
@@ -805,6 +880,8 @@ tv:
         assert!(urls[1].priority.is_some() && urls[1].transport.is_some());
         assert!(f.tv.name.is_some() && f.tv.port == Some(8743));
         assert!(matches!(f.tv.mp4, Some(Mp4::Also)) && f.tv.subtitles == Some(true));
+        let players: Vec<_> = f.tv.players.into_iter().flatten().collect();
+        assert!(matches!(&players[..], [a, b] if a.name.is_some() && b.address.is_some()));
         assert!(f.cache.max_size.is_some() && f.cache.min_free_space.is_some());
         assert!(f.cache.folder.is_some());
     }

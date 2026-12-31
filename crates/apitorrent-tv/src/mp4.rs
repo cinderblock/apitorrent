@@ -1,6 +1,7 @@
 //! Films in Matroska (MKV) as MP4 too, for players that only know that ([`apitorrent_remux`]).
 
 use std::collections::VecDeque;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use apitorrent_http::Contents;
@@ -24,6 +25,63 @@ pub enum Mp4 {
     Also,
     /// As the first choice, for players that look at no other.
     First,
+}
+
+impl Mp4 {
+    /// As the setting calls it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Also => "also",
+            Self::First => "first",
+        }
+    }
+}
+
+/// How MKV films are offered as MP4: to most players, and to those that need something else.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Offers {
+    pub usual: Mp4,
+    /// The first that a player is counts.
+    pub players: Vec<Player>,
+}
+
+/// Some players, and what they are offered. One that is told apart by both its address and its name
+/// has to have both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Player {
+    pub address: Option<IpAddr>,
+    /// A part of what it calls itself (`User-Agent`), in upper or lower case.
+    pub name: Option<String>,
+    pub mp4: Mp4,
+}
+
+impl Player {
+    fn is(&self, address: IpAddr, name: &str) -> bool {
+        let named = |n: &String| name.to_lowercase().contains(&n.to_lowercase());
+        self.address.is_none_or(|a| a == address) && self.name.as_ref().is_none_or(named)
+    }
+}
+
+impl Offers {
+    /// To nobody.
+    pub(crate) const NONE: Self = Self {
+        usual: Mp4::Off,
+        players: Vec::new(),
+    };
+
+    /// What a player is offered that has a setting of its own.
+    pub(crate) fn own(&self, address: IpAddr, name: &str) -> Option<Mp4> {
+        let its = self.players.iter().find(|p| p.is(address, name));
+        its.map(|p| p.mp4)
+    }
+
+    /// Whether any player is offered them. Who asks for a film may be another than the one that saw
+    /// the list: a phone can tell a TV what to play.
+    pub(crate) fn to_anyone(&self) -> bool {
+        let mut all = self.players.iter().map(|p| p.mp4).chain([self.usual]);
+        all.any(|m| m != Mp4::Off)
+    }
 }
 
 /// Whether a file is one that can be offered as MP4, as far as its name says.
@@ -129,6 +187,29 @@ impl Plans {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn players_with_a_setting_of_their_own() {
+        let player = |address: Option<&str>, name: Option<&str>, mp4| Player {
+            address: address.map(|a| a.parse().unwrap()),
+            name: name.map(str::to_owned),
+            mp4,
+        };
+        let offers = Offers {
+            usual: Mp4::Off,
+            players: vec![
+                player(Some("192.0.2.1"), Some("box"), Mp4::Also),
+                player(None, Some("BOX/2"), Mp4::First),
+                player(Some("192.0.2.1"), None, Mp4::Off),
+            ],
+        };
+        let own = |address: &str, name| offers.own(address.parse().unwrap(), name);
+        assert_eq!(own("192.0.2.1", "Some Box/2.1"), Some(Mp4::Also));
+        assert_eq!(own("192.0.2.2", "Some Box/2.1"), Some(Mp4::First));
+        assert_eq!(own("192.0.2.1", ""), Some(Mp4::Off));
+        assert_eq!(own("192.0.2.2", "Some Box/1"), None);
+        assert!(offers.to_anyone() && !Offers::NONE.to_anyone());
+    }
 
     #[test]
     fn only_the_last_films_are_remembered() {

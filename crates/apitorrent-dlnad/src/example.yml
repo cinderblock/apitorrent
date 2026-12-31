@@ -1,9 +1,9 @@
 # The settings of apitorrent-dlnad. Save this as apitorrent-dlnad.yml next to the program, or
 # name another file with --config.
 #
-# Paths can be relative to this file. Sizes are written as 500 GB or 500 GiB. Every setting is
-# also an environment variable, and all but the token are options of the program. Those win over
-# this file: see --help.
+# Paths can be relative to this file. Write sizes as 500 GB or 500 GiB. You can also set everything
+# except "players" with environment variables, and everything except "players" and the token with
+# options (see --help). Those win over this file.
 
 # Where it keeps copies, covers, the server's key, and the ID that TVs know it by.
 # data-dir: apitorrent-dlnad-data
@@ -51,6 +51,17 @@ tv:
   #   first: list the MP4 before the MKV, for players that only try the first format
   #   off: list only the MKV
   # mp4: also
+  # Players that need a different mp4 setting from the one above. Each entry needs mp4, and a name,
+  # an address, or both (then both must match). The first entry that matches a player counts. The
+  # first time a player browses, the log shows its address (player=) and its name, and mp4= if an
+  # entry matches.
+  #   name      Any part of the name in the log, ignoring case. This isn't the name you gave the TV.
+  #   address   One IPv4 address. Give the player a fixed one in your router, or it may change.
+  # players:
+  #   - name: SomeBox
+  #     mp4: first
+  #   - address: 192.0.2.40
+  #     mp4: off
   # Include subtitle files that come with a film, such as Film.en.srt or Subs/English.srt.
   # Players that look for Film.srt find them too.
   # subtitles: true

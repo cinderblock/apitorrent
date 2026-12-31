@@ -33,7 +33,7 @@ use apitorrent_media::{Everything, MediaError, Own};
 use apitorrent_netif::Interface;
 use apitorrent_types::media::{TvNetworkStatus, TvSettings, TvState, TvStatus};
 
-pub use mp4::Mp4;
+pub use mp4::{Mp4, Offers, Player};
 
 /// How many files may be on their way to TVs at once, so that they can't take all there is.
 const MOST: usize = 16;
@@ -58,8 +58,9 @@ pub trait Library: Clone + Send + Sync + 'static {
     fn settings(&self) -> TvSettings;
 
     /// Whether MKV films of other servers are offered as MP4 too.
-    fn mp4(&self) -> Mp4 {
-        Mp4::Off
+    fn mp4(&self) -> &Offers {
+        static NONE: Offers = Offers::NONE;
+        &NONE
     }
 
     /// Wait until the settings may have changed.

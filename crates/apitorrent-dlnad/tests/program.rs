@@ -273,7 +273,7 @@ impl Running {
              <SortCriteria></SortCriteria></u:Browse></s:Body></s:Envelope>"
         );
         let first = format!(
-            "POST {} HTTP/1.1\r\nSOAPAction: \"{service}#Browse\"",
+            "POST {} HTTP/1.1\r\nUser-Agent: Test TV/1.0\r\nSOAPAction: \"{service}#Browse\"",
             path::CONTENT_DIRECTORY_CONTROL
         );
         let (head, mut c) = self.ask(&first, &body).await;
@@ -316,6 +316,11 @@ impl Running {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
     }
+}
+
+fn endings_of(formats: &[(String, Option<u64>)]) -> Vec<&str> {
+    let paths = formats.iter().map(|(path, _)| path);
+    paths.filter_map(|p| p.rsplit('.').next()).collect()
 }
 
 /// The id of the folder in a list that is called `title`.
@@ -492,8 +497,8 @@ async fn a_film_as_mp4() {
         assert_eq!(tv.shows("The Proper Film").await[1].1, size);
 
         // One that can't be an MP4 is offered as one until somebody asks for it.
-        let (mp4, _) = tv.shows("Some Film").await.swap_remove(1);
-        let (head, _) = tv.get(&mp4).await;
+        let (unfit, _) = tv.shows("Some Film").await.swap_remove(1);
+        let (head, _) = tv.get(&unfit).await;
         assert!(head.starts_with("HTTP/1.1 404"), "{head}");
         assert_eq!(tv.shows("Some Film").await.len(), 1);
         tv.stop().await;
@@ -504,11 +509,21 @@ async fn a_film_as_mp4() {
             std::fs::write(&config, settings).unwrap();
             let tv = Running::start(&config, home.port).await;
             let formats = tv.shows("The Proper Film").await;
-            let found: Vec<&str> = formats
-                .iter()
-                .filter_map(|(path, _)| path.rsplit('.').next())
-                .collect();
-            assert_eq!(found, endings);
+            assert_eq!(endings_of(&formats), endings);
+            tv.stop().await;
+        }
+        // This TV says "Test TV". Another one's setting isn't for it.
+        for (name, endings) in [("test tv", &["mp4", "mkv"][..]), ("other", &["mkv"])] {
+            let own = format!("tv:\n  mp4: off\n  players: [{{name: {name}, mp4: first}}]");
+            std::fs::write(&config, settings.replace("tv:", &own)).unwrap();
+            let tv = Running::start(&config, home.port).await;
+            let formats = tv.shows("The Proper Film").await;
+            assert_eq!(endings_of(&formats), endings);
+            let log = tv.log();
+            assert_eq!(log.contains("mp4=\"first\""), endings.len() == 2, "{log}");
+            // Any player gets the MP4, since the one that browses may do it for another.
+            let (head, _) = tv.ask(&format!("HEAD {mp4} HTTP/1.1"), "").await;
+            assert!(head.starts_with("HTTP/1.1 200"), "{head}");
             tv.stop().await;
         }
         let settings = settings.replace("tv:", "tv:\n  subtitles: false");

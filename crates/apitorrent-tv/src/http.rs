@@ -67,9 +67,11 @@ impl Players {
         seen.len() < MOST_PLAYERS && seen.insert((player, what))
     }
 
-    fn looks(&self, player: IpAddr, headers: &HeaderMap) {
+    /// `own`: the setting for films as MP4 that is for this player.
+    fn looks(&self, player: IpAddr, name: &str, own: Option<Mp4>) {
         if self.is_new(player, "looks") {
-            tracing::info!(%player, name = name_of(headers), "a player browses the media");
+            let mp4 = own.map(Mp4::name);
+            tracing::info!(%player, name, mp4, "a player browses the media");
         }
     }
 
@@ -212,10 +214,14 @@ async fn content<L: Library>(
     let Some(a) = soap::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    tv.players.looks(conn.peer.ip().to_canonical(), &headers);
+    let (player, name) = (conn.peer.ip().to_canonical(), name_of(&headers));
+    let offers = tv.library.mp4();
+    let own = offers.own(player, name);
+    tv.players.looks(player, name, own);
+    let mp4 = own.unwrap_or(offers.usual);
     let done = match a.name.as_str() {
-        "Browse" => tv.browse(&a).await,
-        "Search" => tv.search(&a).await,
+        "Browse" => tv.browse(&a, mp4).await,
+        "Search" => tv.search(&a, mp4).await,
         "GetSearchCapabilities" => Ok(vec![("SearchCaps", CAPABILITIES.to_owned())]),
         // Folders come sorted, and only that way.
         "GetSortCapabilities" => Ok(vec![("SortCaps", String::new())]),
@@ -266,7 +272,7 @@ fn fault(e: &MediaError) -> Fault {
 type Values = Vec<(&'static str, String)>;
 
 impl<L: Library> Tv<L> {
-    async fn browse(&self, a: &Action) -> Result<Values, Fault> {
+    async fn browse(&self, a: &Action, mp4: Mp4) -> Result<Values, Fault> {
         // Some players of old call it that.
         let id = a.get("ObjectID").or_else(|| a.get("ContainerID"));
         let id = id.ok_or(Fault::INVALID_ARGS)?;
@@ -288,7 +294,8 @@ impl<L: Library> Tv<L> {
                     let entry = self.library.everything().await.entry(id).await;
                     let entry = entry.map_err(|e| fault(&e))?;
                     let subtitles = self.library.settings().subtitles;
-                    self.object(entry, subtitles).ok_or(Fault::NO_SUCH_OBJECT)?
+                    self.object(entry, subtitles, mp4)
+                        .ok_or(Fault::NO_SUCH_OBJECT)?
                 };
                 Ok(self.listing(&[object], 1, &filter).await)
             }
@@ -300,13 +307,13 @@ impl<L: Library> Tv<L> {
                     MediaError::NotFound => Fault::NO_SUCH_CONTAINER,
                     e => fault(&e),
                 })?;
-                Ok(self.page(page, &filter).await)
+                Ok(self.page(page, &filter, mp4).await)
             }
             _ => Err(Fault::INVALID_ARGS),
         }
     }
 
-    async fn search(&self, a: &Action) -> Result<Values, Fault> {
+    async fn search(&self, a: &Action, mp4: Mp4) -> Result<Values, Fault> {
         let folder = a.get("ContainerID").ok_or(Fault::INVALID_ARGS)?;
         let criteria = a.get("SearchCriteria").ok_or(Fault::INVALID_ARGS)?;
         let filter = Filter::parse(a.get("Filter").unwrap_or("*"));
@@ -317,15 +324,15 @@ impl<L: Library> Tv<L> {
             MediaError::NotFound => Fault::NO_SUCH_CONTAINER,
             e => fault(&e),
         })?;
-        Ok(self.page(page, &filter).await)
+        Ok(self.page(page, &filter, mp4).await)
     }
 
-    async fn page(&self, page: MediaPage, filter: &Filter) -> Values {
+    async fn page(&self, page: MediaPage, filter: &Filter, mp4: Mp4) -> Values {
         let subtitles = self.library.settings().subtitles;
         let objects: Vec<Object> = page
             .entries
             .into_iter()
-            .filter_map(|e| self.object(e, subtitles))
+            .filter_map(|e| self.object(e, subtitles, mp4))
             .collect();
         self.listing(&objects, page.total, filter).await
     }
@@ -339,10 +346,10 @@ impl<L: Library> Tv<L> {
         ]
     }
 
-    /// An entry of the shared media as players see it, with its `subtitles` or without; `None`
-    /// for what they can't play.
-    fn object(&self, e: MediaEntry, subtitles: bool) -> Option<Object> {
-        let mp4 = self.mp4(&e);
+    /// An entry of the shared media as a player sees it that is offered `mp4`, with its `subtitles`
+    /// or without; `None` for what players can't play.
+    fn object(&self, e: MediaEntry, subtitles: bool, mp4: Mp4) -> Option<Object> {
+        let mp4 = self.mp4(&e, mp4);
         let cover = e.cover.as_ref().map(|c| {
             // Its name is in the address, so that a player that keeps pictures sees a new one.
             let url = |size| format!("http://{}/cover/{size}/{}/{}", self.on, e.id, c.name);
@@ -385,8 +392,7 @@ impl<L: Library> Tv<L> {
 
     /// The MP4 of a film that is in another format, unless it is known that it can't be one. To find
     /// that out, parts of the film are needed, so nobody looks only to list it.
-    fn mp4(&self, e: &MediaEntry) -> Option<Converted> {
-        let offered = self.library.mp4();
+    fn mp4(&self, e: &MediaEntry, offered: Mp4) -> Option<Converted> {
         if offered == Mp4::Off || !is_elsewhere(&e.id) || !mp4::is_for(e) {
             return None;
         }
@@ -598,7 +604,7 @@ async fn as_mp4<L: Library>(
         Ok(e) => e,
         Err(e) => return unavailable(&e),
     };
-    if tv.mp4(&entry).is_none() {
+    if !tv.library.mp4().to_anyone() || tv.mp4(&entry, Mp4::Also).is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
     match tv.next_to(&entry, CONVERTED_ENDING, &name).await {

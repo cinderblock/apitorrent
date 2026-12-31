@@ -1628,14 +1628,37 @@ cache:
   The default, `also`, lists the MP4 after the MKV. If a player still doesn't play MKV films, set
   `mp4: first`, since some only try the first format. `off` lists only the MKV. The MP4 needs H.264,
   HEVC, or AV1 video, and leaves out subtitles inside the MKV, and TrueHD, PCM, and Vorbis sound.
+- **`players`** under `tv` sets `mp4` for specific players that need a different setting from the rest:
+
+  ```yaml
+  tv:
+    players:
+      - name: SomeBox
+        mp4: first
+      - address: 192.0.2.40
+        mp4: off
+  ```
+
+  Each entry needs `mp4`, and a `name`, an `address`, or both (then both must match). The first entry that
+  matches a player counts. Players without one use the `mp4` setting directly under `tv`.
+
+  The first time a player browses, the log has a line such as
+  `a player browses the media player=192.0.2.40 name="SomeBox/1.0" mp4="first"`. Use any part of that `name`,
+  ignoring case. It isn't the name you gave the TV. `player` is its address: give it a fixed one in your
+  router, or it may change. `mp4` is only there if an entry matches, so you can check that yours works.
+
+  If you pick films in a phone app and play them on a TV, the app does the browsing, so match the app
+  instead of the TV.
 - **`subtitles: false`** under `tv` leaves out the subtitle files that come with films.
 - **`cache`** keeps copies of what plays, as above. `max-size` limits what all copies take,
   `min-free-space` is how much stays free on the disk, and you can set either or both. Without them, it
   keeps no copies, and deletes those it had.
 
 `apitorrent-dlnad --example` prints an example config file with every setting explained, and `--config` loads one from
-another path. Versions before 0.6.8 used TOML. Existing `apitorrent-dlnad.toml` files still work for now. Every setting is also an
-environment variable, and all but the token are options (see `--help`), so it runs without a file too:
+another path. Versions before 0.6.8 used TOML. Existing `apitorrent-dlnad.toml` files still work for now. You can also
+set everything except `players` with environment variables, and everything except `players` and the token
+with options (see `--help`), so it runs without a file too. `--mp4` replaces only the `mp4` setting directly
+under `tv`, not those of `players`. For example:
 
 ```sh
 APITORRENT_DLNA_TOKEN=… apitorrent-dlnad --upstream https://torrents.example.com \

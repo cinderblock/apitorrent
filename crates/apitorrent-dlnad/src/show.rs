@@ -11,7 +11,7 @@ use apitorrent_media::in_use::InUse;
 use apitorrent_media::servers::{Server, Stored, Tried, presented_key, why_not};
 use apitorrent_media::{Everything, MediaError, Nothing};
 use apitorrent_text::Text;
-use apitorrent_tv::{Leaving, Library, Mp4, Opened, serve_tvs};
+use apitorrent_tv::{Leaving, Library, Offers, Opened, serve_tvs};
 use apitorrent_types::media::{MediaAddress, MediaTransport, TvSettings, TvState, TvStatus};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
@@ -264,7 +264,7 @@ struct Shown(Arc<Inner>);
 struct Inner {
     device: String,
     tvs: TvSettings,
-    mp4: Mp4,
+    mp4: Offers,
     server: Arc<Server>,
     copies: Option<Arc<Cache>>,
     /// Where covers are kept.
@@ -333,8 +333,8 @@ impl Library for Shown {
         tvs
     }
 
-    fn mp4(&self) -> Mp4 {
-        self.0.mp4
+    fn mp4(&self) -> &Offers {
+        &self.0.mp4
     }
 
     /// They are read once. The home network's interface is asked for whenever the networks are

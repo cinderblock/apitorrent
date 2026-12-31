@@ -2268,6 +2268,9 @@ Off until a server admin turns it on (`Settings.media`). Three parts:
     One with more than 48 MiB is split, to save memory.
   - *Times.* MKV says only when a frame is shown. It is decoded at the same times, in order, and all of the film
     is four frames later, so no frame is shown before it is decoded.
+  - *Who is offered it.* `Offers` has what most players get, and what some get instead, told apart by address
+    or `User-Agent`. Whoever browses decides that. The MP4 itself is there for all as soon as one is offered
+    it, since a phone app can browse for a TV.
   - *Players.* ffmpeg, mpv, VLC, and GStreamer play it. GStreamer can't skip in a fragmented MP4 over HTTP,
     whoever made it.
   - *What can't be one* (no index, other video, only sound that MP4 players don't know) is found out when
