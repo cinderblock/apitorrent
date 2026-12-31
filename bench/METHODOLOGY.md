@@ -32,7 +32,7 @@ Before each measured run on disk, files from the last run were deleted and the s
 
 | Client | Version | BitTorrent library |
 |---|---|---|
-| apitorrent | 0.6.5, commit `3e2d8aa1` | its own |
+| apitorrent | 0.6.5, commit `3e2d8aa1`; in S5, 0.6.7, commit `466234a2` | its own |
 | qBittorrent (`qbittorrent-nox`) | 5.3.1 | libtorrent (rasterbar) 2.1.3 |
 | Transmission (`transmission-daemon`) | 4.1.4 | its own |
 | Deluge (`deluged`) | 2.2.0 | libtorrent (rasterbar) 2.0.16 |
@@ -147,7 +147,7 @@ A round is run again, up to three attempts in all, if it fails, if a peer is tha
 
 The server does other work too. In every published run, systemd's `AllowedCPUs` kept that work off the client's cores, and no published result was marked because of it. But it still shares the memory, the disk, and part of the cache.
 
-- **The runs on 2026-12-22, 2026-12-23, and 2026-12-29** followed a stricter rule. They are all of apitorrent's results and nine of the other clients': S5 with 10,000 torrents for all five, rqbit's S5 with no torrents and with 1,000, Transmission's S4 with default settings, and S6 with four cores for qBittorrent on libtorrent 1.2. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it. In apitorrent's runs, all on 2026-12-29, other work on the server never averaged more than half a core.
+- **The runs on 2026-12-22, 2026-12-23, 2026-12-29, and 2026-12-31** followed a stricter rule. They are all of apitorrent's results and nine of the other clients': S5 with 10,000 torrents for all five, rqbit's S5 with no torrents and with 1,000, Transmission's S4 with default settings, and S6 with four cores for qBittorrent on libtorrent 1.2. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it. In apitorrent's runs, on 2026-12-29 and 2026-12-31, other work on the server never averaged more than half a core.
 - **The earlier runs**, which are the other 125 results for the other clients, had no such rule. In 34 of them, at least one round started with a load average above 8, on a server with 24 threads. The highest was 61. That includes 13 of 16 results in S7 and 7 of 15 in S4. In none of them did more than half the rounds start that way.
 
 **The stricter check had gaps.** It didn't cover idle measurements on 2026-12-22, or the time a client takes to stop on 2026-12-22 and 2026-12-23. We know of two rounds that this affected, both of other clients. We found them after the runs and didn't repeat them. We kept both, because we didn't want to pick rounds by hand:
@@ -178,13 +178,13 @@ The repeated tests are those in which more than half the rounds had started on a
 - Deluge's status request sometimes gets no answer with 10,000 torrents. We now ask again after 2 s, as Deluge's own interface does.
 - The first attempt at night 1 was stopped because other work was using the client's cores. That work is now kept off them.
 
-**To apitorrent.** Problems found by the early runs were fixed, and all its tests were run again on one build. We did that five times: on 2026-12-15; on 2026-12-16, after fixing how slowly it opened connections in S9; on 2026-12-21, after changes to its memory use; on 2026-12-22, because the server had been too busy the day before; and on 2026-12-29, on version 0.6.5, after work on its memory use and on how much CPU its downloads use. The report uses the last one. For that run, the images of the seeders and the tools were built again from the same pinned versions. Results from earlier builds are kept in [`results/`](results) but not used.
+**To apitorrent.** Problems found by the early runs were fixed, and all its tests were run again on one build. We did that five times: on 2026-12-15; on 2026-12-16, after fixing how slowly it opened connections in S9; on 2026-12-21, after changes to its memory use; on 2026-12-22, because the server had been too busy the day before; and on 2026-12-29, on version 0.6.5, after work on its memory use and on how much CPU its downloads use. The report uses the last one, except for S5. After work on restarts and idle CPU, we ran S5 alone again on 2026-12-31, on version 0.6.7, and the report uses that. The other tests were not repeated on 0.6.7. For the run on 2026-12-29, the images of the seeders and the tools were built again from the same pinned versions. Results from builds before 0.6.5, and the S5 results of 0.6.5, are kept in [`results/`](results) but not used in the tables.
 
 ## Limits
 
 - **One server.** Other CPUs, disks, and kernels may give different results.
 - **Small, steady swarms.** One to eight peers, fixed links, and no peers coming and going. Public swarms are different.
-- **Different nights.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-29. Nine of the other clients' results are from repeats on 2026-12-22 and 2026-12-23. Within a test, most of the other clients ran on the same night.
+- **Different nights, and two builds of apitorrent.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-29 (0.6.5), with only S5 run again on 2026-12-31 (0.6.7). Nine of the other clients' results are from repeats on 2026-12-22 and 2026-12-23. Within a test, most of the other clients ran on the same night.
 - **Two kinds of seeders.** When a seeder is the slower side, the result says more about it than about the client.
 - **Not everything is explained.** RESULTS.md says so where we saw something we didn't look into.
 

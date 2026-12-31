@@ -24,8 +24,8 @@ const others = (c: Cell) => c.client !== US;
 const ours = (c: Cell) => c.client === US;
 
 /**
- * The runs behind the report. Every apitorrent cell comes from one build; every other
- * client's cell from the one night that ran it, or its rerun. A cell taken twice is an
+ * The runs behind the report. apitorrent's S5 cells come from 0.6.7, and its other cells
+ * from 0.6.5; every other client's cell from the one night that ran it, or its rerun. A cell taken twice is an
  * error, so what replaces what is always written down here.
  */
 export const SOURCES: Source[] = [
@@ -65,8 +65,14 @@ export const SOURCES: Source[] = [
   },
   { dir: '2026-12-29-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
   { dir: '2026-12-29-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
-  { dir: '2026-12-29-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },
-  { dir: '2026-12-29-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
+  {
+    dir: '2026-12-29-apitorrent-night3',
+    what: 'S6 and S7, apitorrent',
+    // S5 was rerun with 0.6.7, which restarts faster and does less when idle.
+    take: c => ours(c) && !c.scenario.startsWith('S5'),
+  },
+  { dir: '2026-12-31-apitorrent-s5-night3', what: 'S5 (0 and 1,000 torrents), apitorrent 0.6.7', take: ours },
+  { dir: '2026-12-31-apitorrent-s5-night4', what: 'S5 (10,000 torrents), apitorrent 0.6.7', take: ours },
 ];
 
 /**

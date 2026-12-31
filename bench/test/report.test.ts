@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CellSummary } from '../src/analyze';
 import { benchDir } from '../src/config';
-import { suiteCells } from '../src/matrix';
-import { fill, fmt, load, rows, verdict } from '../src/report';
+import { type Cell, suiteCells } from '../src/matrix';
+import { fill, fmt, load, rows, SOURCES, verdict } from '../src/report';
 import { summarize } from '../src/stats';
 
 const loaded = load(join(benchDir(), 'results'));
@@ -20,10 +20,13 @@ describe('report', () => {
     expect([...loaded.cells.keys()].sort()).toEqual(want.sort());
   });
 
-  test('every apitorrent cell comes from one commit', () => {
-    const commits = [...loaded.commits].filter(([dir]) => dir.includes('-apitorrent-')).map(([, c]) => c);
-    expect(commits.length).toBe(4);
-    expect(new Set(commits).size).toBe(1);
+  test("apitorrent's S5 cells come from one commit, and all its others from another", () => {
+    const of = (s5: boolean) =>
+      SOURCES.filter(s => s.dir.includes('-apitorrent-') && s.dir.includes('-apitorrent-s5-') === s5).map(s => loaded.commits.get(s.dir)!);
+    expect(of(true)).toEqual(Array(2).fill('466234a26613f8aaf37a549e18340cb8e3156614'));
+    expect(of(false)).toEqual(Array(3).fill('3e2d8aa192a077f04187328789915462e1d5f9ff'));
+    const s5Dirs = SOURCES.filter(s => s.take({ client: 'apitorrent', scenario: 'S5-1k', cfg: {} } as Cell)).map(s => s.dir);
+    expect(s5Dirs.filter(d => d.includes('-apitorrent-') && !d.includes('-s5-') && d.endsWith('night3'))).toEqual([]);
   });
 
   test('a document with a missing block is refused', () => {

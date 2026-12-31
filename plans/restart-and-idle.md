@@ -36,7 +36,7 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 9. [x] Idle: seeding time is counted every 5 s unless a seed limit is in effect, and saved every 5 minutes, on stop, and before a backup. Looking for finished torrents no longer builds a set of all torrents every second.
 10. [x] Checks and push (`3a7f521e`).
 11. [x] `it_runs_for_new_and_finished_torrents` failed on macOS in two of the three CI runs since `3a7f521e`: `ran 3 of 4 times`. See "The missing finish" below. Fixed in `08a2bd4c` (not by this thread), where every CI job passed. The second gap is closed after that, with a test that hears the changes late.
-12. [ ] Measure S5 again with the harness, with 0.6.7, then update the published comparison. The user said yes on 2026-12-30 to pinning cores and mounting the benchmark disk for this one run. It is to start by itself on 2026-12-31 between 12:30 and 4:00 AM PST, once the host is quiet, and takes about 1.5 hours. The published text has to say that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
+12. [x] S5 measured again with the harness, with 0.6.7, on 2026-12-31 from 12:30 to 1:34 AM PST. All 24 rounds passed, and the pinning and the mount were undone. Restarts: 0.20, 0.32, and 0.86 s with 0, 1,000, and 10,000 torrents; idle CPU 0.022, 0.22, and 1.72%. Memory with 1,000 torrents rose from 43.5 to 47.1 MiB, not looked into. The published text says that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
 
 ## Findings
 
