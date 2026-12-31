@@ -213,14 +213,6 @@ open "Settings" button (`--accent` on its tint) has 4.12. The dark theme is fine
 the Plugins page in the light theme with a plugin running and its settings open. Why it matters:
 hard to read for people with weak sight, and the same two color pairs may be used elsewhere.
 
-## A backup test fails when `apitorrent-core` is tested without the plugins
-
-Found 2026-12-24. `everything_else_comes_back` (`crates/apitorrent-core/tests/backup.rs`) compares
-saved JSON as text. `cargo test -p apitorrent-core --test backup` fails on it: the same media
-server comes back with its keys in another order. `cargo test`, as in CI, passes, because there
-`deno_core` turns on `serde_json`'s `preserve_order`. Why it matters: testing one crate alone is
-the quick way to work on it.
-
 ## A cross-seeding test can find no match on a busy machine
 
 Found 2026-12-26 in a full `cargo test --locked` on a busy Linux build host, at `a9b067a5`. `one_that_only_seemed_whole_is_never_started` failed once, at `state.matches[0]` (`crates/apitorrent-core/tests/cross_seed.rs:486`): the search was over, and the list of matches was empty. To reproduce: run that test in a loop while the machine compiles something. Why it matters: a red run that says nothing about the change under test, or a search that misses a match that is there.
