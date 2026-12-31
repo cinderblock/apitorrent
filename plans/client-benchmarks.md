@@ -1035,18 +1035,10 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 6. Teardown when the whole effort ends (benchmark data only with the user's yes, below): `docker network rm apitorrent-bench-mgmt`; remove
    `apitorrent-bench/*` images and their build cache; `sudo umount /mnt/apitorrent-bench`;
    `sudo losetup -d "$dev"`;
-   `sudo rmdir /mnt/apitorrent-bench`; `rm ~/apitorrent-bench.img`; `rm -r ~/apitorrent-bench`;
-   `rm -r ~/apitorrent-bench-debug`; `rm ~/apitorrent-bench-smoke.sh ~/apitorrent-bench-smoke.log
-   ~/apitorrent-bench-debug-cell.sh ~/apitorrent-bench-recheck-repro.sh
-   ~/apitorrent-bench-debug-cell2.sh ~/apitorrent-bench-verify.sh ~/apitorrent-bench-queue.sh
-   ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
-   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
-   ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
-   ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
-   ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle
-   ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log
-   ~/apitorrent-bench-night4b-stuck.log ~/apitorrent-bench-night4b-guard.log ~/apitorrent-bench-debug/db/
-   ~/apitorrent-bench-compress-pcaps.sh ~/apitorrent-bench-compress-pcaps.log`.
+   `sudo rmdir /mnt/apitorrent-bench`; remove `~/apitorrent-bench`, `~/apitorrent-bench-debug`,
+   `~/apitorrent-bench-night.sh`, `~/apitorrent-bench-final4.sh`,
+   `~/apitorrent-bench-wait-start.sh` and `~/apitorrent-bench-067-s5.sh`. The disk image, the
+   captures and the other loose scripts and logs went on 2026-12-31 (Footprint, below).
 
 ### Footprint on the build host
 
@@ -1061,6 +1053,17 @@ free of 1.8 TB at 7:10 PM PST, against a 150 GB floor).
   days: nothing that must be kept goes there.
 - Removing captures, results or the disk image needs the user's yes.
 
+**Cleaned up 2026-12-31, 36 GB** (approved by the user that day). Deleted for good: the 31 packet
+captures in `~/apitorrent-bench-debug` (the only copies), `~/apitorrent-bench.img`, both git
+bundles, the images `step12-574aecdd` and `to-tcp-c9923ade`, and the loose scripts and logs,
+except the four scripts in teardown step 6. So:
+
+- The `router.pcap.zst` files and the `~/apitorrent-bench-*.log` files cited in this plan are
+  gone. The small records beside the captures and `pcap-originals.sha256` are still there, and
+  no published number rests only on a capture.
+- The next run first needs a new bench disk (step 3) and its fixtures (step 4). Rerunning the
+  other clients then takes almost three extra hours.
+
 **Shrunk 2026-12-20 by 42.8 GB** (approved by the user that day; no data lost):
 
 | What | Before | After | How |
@@ -1070,9 +1073,7 @@ free of 1.8 TB at 7:10 PM PST, against a 150 GB floor).
 | `apitorrent-bench/*` images | about 3.5 GB | same | needed for the next run |
 | `~/apitorrent-bench` | 227 MB | same | the clone; its results are committed |
 
-The captures are now `router.pcap.zst` (read one with `zstd -dc FILE | tcpdump -r -`); the
-originals' hashes are in `~/apitorrent-bench-debug/pcap-originals.sha256`. The image grows
-again when a run writes to it, so run `fstrim` before unmounting it after a run.
+A new image grows as runs write to it, so run `fstrim` before unmounting it after a run.
 
 ## Open questions
 
