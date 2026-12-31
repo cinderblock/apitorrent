@@ -36,7 +36,7 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 9. [x] Idle: seeding time is counted every 5 s unless a seed limit is in effect, and saved every 5 minutes, on stop, and before a backup. Looking for finished torrents no longer builds a set of all torrents every second.
 10. [x] Checks and push (`3a7f521e`).
 11. [x] `it_runs_for_new_and_finished_torrents` failed on macOS in two of the three CI runs since `3a7f521e`: `ran 3 of 4 times`. See "The missing finish" below. Fixed in `08a2bd4c` (not by this thread), where every CI job passed. The second gap is closed after that, with a test that hears the changes late.
-12. [x] S5 measured again with the harness, with 0.6.7, on 2026-12-31 from 12:30 to 1:34 AM PST. All 24 rounds passed, and the pinning and the mount were undone. Restarts: 0.20, 0.32, and 0.86 s with 0, 1,000, and 10,000 torrents; idle CPU 0.022, 0.22, and 1.72%. Memory with 1,000 torrents rose from 43.5 to 47.1 MiB, not looked into. The published text says that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
+12. [x] S5 measured again with the harness, with 0.6.7, on 2026-12-31 from 12:30 to 1:34 AM PST. All 24 rounds passed, and the pinning and the mount were undone. Restarts: 0.20, 0.32, and 0.86 s with 0, 1,000, and 10,000 torrents; idle CPU 0.022, 0.22, and 1.72%. Memory with 1,000 torrents rose from 43.5 to 47.1 MiB (see 2026-12-31 under Findings). The published text says that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
 
 ## Findings
 
@@ -64,3 +64,12 @@ Later on 2026-12-29:
 - **The missing finish:** a torrent whose data is already there could be dated as finished before its first summary was published, so nobody was told it had finished. And the task that turns changes into events began watching a new torrent when it got the change, which could be after the torrent finished. Both gaps are older than the faster restarts, which probably made them more likely. Now a torrent is dated only once it has been published, and a change says when it was made. The macOS test passed 30 of 30 times on two cores.
 - **Don't run all of `apitorrent-server`'s tests at once on the build host:** they are 56 programs, 71 GB together. Its disk was down to 12 GB. Run its unit tests, and leave the rest to CI or do a few at a time.
 - The fuzz job passed in the CI runs for `34cada1d`, so no rerun is needed.
+
+2026-12-31, the memory with 1,000 torrents (43.5 to 47.1 MiB in the harness):
+
+- **It isn't more data.** What the server has in use is the same in 0.6.5 and 0.6.7 (15.8 MB for the torrents, 11 MB for the rest of the heap). The difference is memory that was freed but that glibc still holds after the trim, most likely because something small is still in use on the same pages.
+- **It comes from the faster restart** (`3a7f521e`). Medians of 20 starts on 4 cores, 1 s after the start / settled after the trim: 0.6.5 50.4 / 39.2 MiB, the commit before it 51.4 / 39.3, `3a7f521e` 54.3 / 40.0, 0.6.7 54.0 / 39.8. Some starts end at 42 to 43 MiB, which 0.6.5 never did. The harness showed a bigger rise (3.6 MiB) than these tests (about 1 MiB), and that part isn't explained.
+- **It only shows** when a tracker answers the announces and there is more than one memory pool. With one pool, both versions use 44 MiB after the start.
+- **Tried, settled median (mean) with the code of 0.6.10:** as it is 39.7 (40.0); at most 50 announces at once 38.8 (39.2); two pools 36.8 (36.8); one pool 34.7 (35.0).
+- **Two pools cost restarts:** 10,000 torrents were ready in 1.10, 1.02, and 1.08 s with two, against 1.00, 0.92, and 0.96 s with four (three passes, taking turns). With 1,000 the difference was at most 15 ms, either way. Transfers over loopback were too noisy to tell. So four pools stay.
+- Not done: a limit on announces at once. A start sends one for every torrent at the same time. It saves about 1 MiB, and one slow tracker must not hold up the others.

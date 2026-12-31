@@ -407,7 +407,7 @@ Every reply here includes live status, such as progress and speed. rqbit can als
 
 <!-- /generated -->
 
-**What changed since 0.6.5:** we ran S5 on both versions, two nights apart. With 10,000 torrents, apitorrent's restart went from 1.37 s to 0.86 s, and its idle CPU use from 2.29% to 1.72% of a core. With 1,000, its restart went from 0.39 s to 0.32 s, and its idle CPU use from 0.35% to 0.22%, but its memory rose from 43.5 to 47.1 MiB. We haven't investigated why. The S5 results of 0.6.5 are in [`results/`](results), but the S5 tables don't use them.
+**What changed since 0.6.5:** we ran S5 on both versions, two nights apart. With 10,000 torrents, apitorrent's restart went from 1.37 s to 0.86 s, and its idle CPU use from 2.29% to 1.72% of a core. With 1,000, its restart went from 0.39 s to 0.32 s, and its idle CPU use from 0.35% to 0.22%, but its memory rose from 43.5 to 47.1 MiB. In separate tests outside the harness, the memory in use was unchanged and the rise was smaller, about 1 MiB. It came from the change that made restarts faster, which leaves the allocator holding more freed memory. We haven't found what accounts for the rest. The S5 results of 0.6.5 are in [`results/`](results), but the S5 tables don't use them.
 
 ### S5: adding torrents whose files are already there
 
