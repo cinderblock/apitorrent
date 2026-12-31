@@ -2773,9 +2773,9 @@ mod tests {
         assert_eq!(take(&mut s, &off, &there, pick, &map), None);
         let own = s.move_completed.clone().unwrap();
         assert_eq!(
-            (own.to.as_str(), own.when, own.active()),
+            (Path::new(&own.to), own.when, own.active()),
             (
-                format!("{root}{sep}done").as_str(),
+                Path::new(root).join("done").as_path(),
                 MoveWhen::WholeTorrent,
                 true
             )
