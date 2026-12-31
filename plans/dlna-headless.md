@@ -68,7 +68,7 @@ With several addresses, it asks each of them once when it starts, also over UDP,
 - [x] Two names, no pairing code with a real certificate, and links for a new tab open in the browser from the desktop app (they did nothing there, the installer's download among them). On `master` as `0c351ef9` and `aae68495`, after 0.6.6 (2026-12-29). Not clicked in the real app yet
 - [x] Released in 0.6.7 (2026-12-30), with MKV as MP4 ([mp4-for-tvs.md](mp4-for-tvs.md))
 - [x] Released in 0.6.8 (2026-12-30, [release-0.6.8.md](release-0.6.8.md)): YAML, the flat list of addresses, the token first, rolling, and `apitorrent tokens`
-- [x] Proxies for each address, on `master` (2026-12-30), after 0.6.8. Not released yet
+- [x] Released in 0.6.9 (2026-12-30, [release-0.6.9.md](release-0.6.9.md)): proxies for each address
 - [ ] The user tries it at home with a real TV
 
 ## Proxies for each address
@@ -81,7 +81,7 @@ Asked by the user, 2026-12-30: "should it also support using other (autoconfigur
 - `system` is `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY`, or else the settings of Windows and macOS, as hyper-util reads them. Known gaps, which the README says or implies: no PAC scripts, and on Windows and macOS only the HTTP(S) proxy, not one that is set only for SOCKS. Nothing found means a direct connection, and the log of `apitorrent-dlnad` says so.
 - hyper-util reads `https=host:port` of Windows as a proxy that is spoken to over TLS. It is one for HTTPS, spoken to in plain HTTP, so `via.rs` corrects that.
 - The server says `media-proxy` in its capabilities. One without it would leave out the proxy silently and connect directly, so the web UI doesn't offer proxies then.
-- `apitorrent-dlnad` 0.6.8 refuses a config file with `proxy` and says so. The dialog on master offers proxies anyway: they are only written when chosen, and the next release has both.
+- `apitorrent-dlnad` 0.6.8 refuses a config file with `proxy` and says so. The dialog offers proxies anyway: they are only written when chosen.
 
 ## Things not to do
 

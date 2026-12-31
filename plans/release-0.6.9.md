@@ -11,6 +11,6 @@ The user, 2026-12-30: "yes" to "Release this as 0.6.9?", about the proxies for e
 
 - [x] Version 0.6.9 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.9.md`, with Gemini's review in them
-- [ ] CI on the version commit
-- [ ] The draft, and `smoke.yml` on it
-- [ ] Published, with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml`
+- [x] CI on the version commit, `c9948078` ([run 52906254697](https://github.com/cinderblock/apitorrent/actions/runs/52906254697))
+- [x] The draft ([run 52906254656](https://github.com/cinderblock/apitorrent/actions/runs/52906254656)), and `smoke.yml` on it ([run 52910327037](https://github.com/cinderblock/apitorrent/actions/runs/52910327037))
+- [x] Published 2026-12-30 9:53 PM PST (2026-12-31 05:53Z), with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml` ([run 52911962457](https://github.com/cinderblock/apitorrent/actions/runs/52911962457))
