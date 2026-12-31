@@ -12,6 +12,6 @@ The user, 2026-12-30: "release 0.6.8 please", about the branch `dlna-headless` (
 
 - [x] Version 0.6.8 (`Cargo.toml`, both lock files, `web/package.json`)
 - [x] Notes: `release/notes/v0.6.8.md`, with Gemini's review in them
-- [ ] CI on the version commit
-- [ ] The draft, and `smoke.yml` on it
-- [ ] Published, with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml`
+- [x] CI on the version commit, `4ef4478c` ([run 52874783550](https://github.com/cinderblock/apitorrent/actions/runs/52874783550))
+- [x] The draft ([run 52874823099](https://github.com/cinderblock/apitorrent/actions/runs/52874823099)), and `smoke.yml` on it ([run 52881680517](https://github.com/cinderblock/apitorrent/actions/runs/52881680517))
+- [x] Published 2026-12-30 5:52 PM PST (2026-12-31 01:52Z), with `image-tags.yml`, `packages.yml`, Homebrew, and `smoke.yml` ([run 52882255820](https://github.com/cinderblock/apitorrent/actions/runs/52882255820)). The image's `latest` tag moved at once: nothing had to be backed up first this time

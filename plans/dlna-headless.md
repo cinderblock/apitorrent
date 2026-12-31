@@ -67,7 +67,7 @@ With several addresses, it asks each of them once when it starts, also over UDP,
 - [x] Who is connected: the list, live speeds, usage, and revoking. On `master` as `e9a0ae7f` and `831e8c7f`, after 0.6.6 (2026-12-29)
 - [x] Two names, no pairing code with a real certificate, and links for a new tab open in the browser from the desktop app (they did nothing there, the installer's download among them). On `master` as `0c351ef9` and `aae68495`, after 0.6.6 (2026-12-29). Not clicked in the real app yet
 - [x] Released in 0.6.7 (2026-12-30), with MKV as MP4 ([mp4-for-tvs.md](mp4-for-tvs.md))
-- [ ] YAML, the flat list of addresses, the token first, rolling, and `apitorrent tokens`, for 0.6.8. On the branch `dlna-headless`. It goes to `master` only with that release: 0.6.7 can't read the YAML file that the web UI makes, and servers that follow `master` would hand it out
+- [x] Released in 0.6.8 (2026-12-30, [release-0.6.8.md](release-0.6.8.md)): YAML, the flat list of addresses, the token first, rolling, and `apitorrent tokens`
 - [ ] The user tries it at home with a real TV
 
 ## Open questions
