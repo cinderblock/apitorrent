@@ -2,9 +2,8 @@
 
 ## Goal
 
-A public release ready for launch (`plans/publish-and-adoption.md`, step 4a): the launch
-posts point readers at https://github.com/cinderblock/apitorrent/releases. The user said yes
-on 2026-12-07.
+A public release that is ready for new users, on
+https://github.com/cinderblock/apitorrent/releases. The user said yes on 2026-12-07.
 
 ## Environment
 
