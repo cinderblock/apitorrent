@@ -25,7 +25,17 @@ its cgroup's `memory.stat` in the first two minutes; `git log aafc9163..ff404207
 the candidates. Why it matters: small servers.
 
 0.6.5 (2026-12-29) is the same with four cores, 33.4 MiB. With one core it went up again, from 21.6
-to 27.2 MiB (with encryption required, from 20.3 to 27.3 MiB).
+to 27.2 MiB (with encryption required, from 20.3 to 27.3 MiB). 0.6.10 (2027-01-01) is the same: 32.6
+and 27.3 MiB.
+
+## Downloads sometimes peak at 120 to 140 MiB in a container with a 512 MiB limit
+
+Found 2027-01-01 by the client benchmarks (S1 with default settings and a 512 MiB memory limit, one
+4 GiB file). With 0.6.10, anonymous memory peaked at 135, 138, and 140 MiB in three of five rounds,
+and at 34 and 41 MiB in the other two. 0.6.5 did it in one round of five (134 MiB), and `ff404207` in
+one or two (122 and 75 MiB). Without the limit, the same download peaks at 32 to 40 MiB. The download
+is just as fast and nothing is killed. Reproduce: the `S1-mem512` cell in `bench/`. Why it matters:
+small servers and containers.
 
 ## A torrent of 1,000 files takes a second longer to get going
 
@@ -33,7 +43,8 @@ Found 2026-12-22 by the client benchmarks (S3: 2 GiB in 1,000 files, four seeder
 1% of the data has arrived was 0.61 s at `36e080af` (2026-12-16) and is 1.60 s in every round at
 `ff404207` and at `aafc9163`; the whole download went from 20.1 to 21.3 s. Reproduce: the S3 cell
 in `bench/`. Why it matters: rqbit and Deluge finish this test first. 0.6.5 still takes 1.60 s to get
-going, and 21.1 s in all.
+going, and 21.1 s in all. 0.6.10 (2027-01-01) gets going in 0.61 s again in four of five
+rounds, and in 1.60 s in the other, but still takes 21.1 s in all.
 
 ## Daemon: a Windows debug build overflows its stack at start
 

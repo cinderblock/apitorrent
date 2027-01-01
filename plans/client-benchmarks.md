@@ -232,6 +232,22 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    unpushed commits from cffc416a on got new ids, to edit a note in this plan:**
    7a4f1fb8 is now 1d74620e, and 2774c7d0 is 01088162 (`REISSUED` in `report.ts`). Every id changed
    once more later that day; this plan has the new ones, and only the raw records keep old ones.
+10. [x] All 29 apitorrent cells again with 0.6.10 (`5582d3a5`), so that the report has one version of
+   apitorrent. The user, 2026-12-31: a rerun when the build host is free, then "apitorrent only"; the same
+   answer covered that night's pinning and a new bench disk. Night of 2026-12-31, 11:00 PM to 4:52 AM
+   PST: 192 rounds kept (29 of them warm-ups), no cell failed, 9 attempts repeated (7 for other work
+   on the host, 2 for the seeder), none published as tainted. Pinning and mount undone. Results in
+   `bench/results/2027-01-01-apitorrent-night{1,2,3,4}`, all 219 files checked by SHA-256.
+   - **Against 0.6.5 (and 0.6.7 in S5):** no time got slower beyond the spread. CPU for seeding over
+     TCP is 6 to 8% lower, and over the lossy link 3 to 5%. S3's start-up is 0.61 s in four of five
+     rounds instead of 1.60, but the download takes the same 21.1 s. The list of 10,000 torrents took 10.2 ms instead of 15.5
+     (it varies between about 10 and 16).
+   - **Memory with a 512 MiB limit:** 135 to 140 MiB in three of five rounds, two of them on a quiet
+     host. Older builds did it too (ISSUES.md).
+   - **The host was busier than on 2026-12-29** until about 3 AM: other work averaged more than one
+     core in 31 of 163 measured rounds, at most 3.6. METHODOLOGY says so.
+   - **The tie rule's "faster of the two `iperf3` speeds" now decides one result**, in our favor: S7
+     over uTP against Transmission, qBittorrent seeding. METHODOLOGY says so. Rule not changed.
 
 ## Design (draft 2, after Neon's critique)
 
@@ -1063,6 +1079,10 @@ except the four scripts in teardown step 6. So:
   no published number rests only on a capture.
 - The next run first needs a new bench disk (step 3) and its fixtures (step 4). Rerunning the
   other clients then takes almost three extra hours.
+
+**Since 2026-12-31** the clone of 0.6.10, its bench disk (`disk.img`, about 15 GB) and both scripts
+(`prep.sh`, `night.sh`) are in `~/ephemeral/apitorrent/bench-0.6.10/`. That folder is cleaned after 7
+idle days, and everything in it can be made again.
 
 **Shrunk 2026-12-20 by 42.8 GB** (approved by the user that day; no data lost):
 
