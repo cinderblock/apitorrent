@@ -144,6 +144,20 @@ two `--test wire` tests also failed together in CI on Windows, at `64b96290`, wh
 run again: [first attempt](https://github.com/cinderblock/apitorrent/actions/runs/52180943509/attempts/1). Why it
 matters: a flaky uTP connect looks like a regression, and may be a real one under load.
 
+## uTP can stay off after the network changes, seen in a Windows test
+
+Seen 2027-01-01 3:23 PM PST (23:23Z) in CI on Windows, at `0ce13caf`, which only changes benchmark
+files and docs: `a_bound_session_stops_and_resumes_over_utp` failed at `tests/loopback.rs:1253`.
+[First attempt](https://github.com/cinderblock/apitorrent/actions/runs/53212961716/attempts/1).
+The test moves a session between one network and all of them, 20 times, on the same port. After one
+move the session listened on TCP at `0.0.0.0:55835`, but had no uTP address (`left: []`,
+`right: [0.0.0.0:55835]`). Other tests ran at the same time in the same process.
+
+To reproduce: run `cargo test -p apitorrent-engine --test loopback` on Windows again and again; the
+log line to look for is "uTP is off here: could not bind". Why it matters: `try_bind_peer_port` in
+`session.rs` carries on without uTP when the UDP port can't be opened, so a user who switches
+networks could be left on TCP only, with just a warning in the log.
+
 ## Engine loopback tests time out under heavy load
 
 Seen 2026-11-10 about 5:40 PM PST (01:40Z) while stress-testing the link tests: six
