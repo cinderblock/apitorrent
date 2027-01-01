@@ -59,7 +59,7 @@ apitorrent-tracker = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 rcgen.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["process"] }
+tokio = { workspace = true, features = ["process", "test-util"] }
 tracing-subscriber.workspace = true
 
 [lints]

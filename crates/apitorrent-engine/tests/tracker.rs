@@ -374,3 +374,71 @@ async fn a_private_hybrid_announces_its_v1_hash_only() {
     assert!(seen.iter().any(|s| s.event == "stopped"), "{seen:?}");
     assert!(seen.iter().all(|s| s.info_hash == v1), "{seen:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tracker_gets_the_announces_of_many_seeds_a_few_at_a_time() {
+    const SEEDS: usize = 120;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", listener.local_addr().unwrap());
+    // How many it is answering now, the most there were, and the torrents it heard of.
+    let seen = Arc::new(Mutex::new((0usize, 0usize, HashSet::new())));
+    let heard = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let seen = heard.clone();
+            tokio::spawn(async move {
+                let mut head = vec![0u8; 4096];
+                let n = stream.read(&mut head).await.unwrap();
+                let head = String::from_utf8_lossy(&head[..n]).into_owned();
+                {
+                    let mut s = seen.lock().unwrap();
+                    s.0 += 1;
+                    s.1 = s.1.max(s.0);
+                    s.2.insert(parse_heads(&[head])[0].info_hash.clone());
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                seen.lock().unwrap().0 -= 1;
+                let body = "d8:intervali1800e5:peers0:e";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let session = Session::start(config()).await.unwrap();
+    let mut seeds = Vec::new();
+    for i in 0..SEEDS {
+        let (name, data) = (format!("{i}.bin"), i.to_string().into_bytes());
+        std::fs::write(dir.path().join(&name), &data).unwrap();
+        let bytes = TorrentBuilder::new(&name, Version::V1)
+            .tracker_tier(vec![url.clone()])
+            .file(FileSource::from_bytes(&[], data))
+            .build()
+            .unwrap();
+        let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
+        // They are there, as after a restart.
+        let mut have = Bitfield::new(1);
+        have.set(0);
+        seeds.push(
+            session
+                .add_torrent(AddTorrent {
+                    have: Some(have),
+                    ..AddTorrent::new(torrent, dir.path().to_path_buf())
+                })
+                .unwrap(),
+        );
+    }
+    let all = async {
+        while seen.lock().unwrap().2.len() < SEEDS {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let timed = tokio::time::timeout(Duration::from_secs(60), all).await;
+    let (_, most, heard) = &*seen.lock().unwrap();
+    assert!(timed.is_ok(), "it heard of {} torrents", heard.len());
+    assert!(*most <= 50, "{most} at once");
+}

@@ -271,6 +271,13 @@ the other's packets in. As a relay we answer with the errors BEP 55 defines. Bot
 usually end up with two connections; the one started by the peer with the lower peer id
 stays, at both ends. Private torrents take no part (BEP 27).
 
+**Turns at a tracker.** A start with thousands of torrents has an announce due for each at the same
+moment. A tracker gets at most 50 at once from seeds, and 50 from torrents that want peers, so a
+download doesn't wait for thousands of seeds (`engine::turns`). A turn ends with the answer, or after a
+second without one, so a tracker that is down doesn't keep torrents from their next tracker for long.
+Each tracker has lines of its own. A `stopped` goes at once, and takes what the torrent still has in
+line there out of it. WebSocket trackers need none of this: they have one connection for all torrents.
+
 **Reachability.** Whether peers on the internet can connect in is judged from what
 happens, with no outside service (`apitorrent_engine::reachability`, on `SessionStats`).
 A completed BitTorrent handshake on an accepted TCP connection from a public address

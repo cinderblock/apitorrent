@@ -37,6 +37,7 @@ Outside the bench harness, on the build host: `~/apitorrent-restart/restart.py` 
 10. [x] Checks and push (`3a7f521e`).
 11. [x] `it_runs_for_new_and_finished_torrents` failed on macOS in two of the three CI runs since `3a7f521e`: `ran 3 of 4 times`. See "The missing finish" below. Fixed in `08a2bd4c` (not by this thread), where every CI job passed. The second gap is closed after that, with a test that hears the changes late.
 12. [x] S5 measured again with the harness, with 0.6.7, on 2026-12-31 from 12:30 to 1:34 AM PST. All 24 rounds passed, and the pinning and the mount were undone. Restarts: 0.20, 0.32, and 0.86 s with 0, 1,000, and 10,000 torrents; idle CPU 0.022, 0.22, and 1.72%. Memory with 1,000 torrents rose from 43.5 to 47.1 MiB (see 2026-12-31 under Findings). The published text says that S5 is from 0.6.7 and the rest of apitorrent's results from 0.6.5.
+13. [x] At most 50 announces at once for each tracker and kind of torrent (`engine::turns`). See 2026-12-31 under Findings.
 
 ## Findings
 
@@ -72,4 +73,7 @@ Later on 2026-12-29:
 - **It only shows** when a tracker answers the announces and there is more than one memory pool. With one pool, both versions use 44 MiB after the start.
 - **Tried, settled median (mean) with the code of 0.6.10:** as it is 39.7 (40.0); at most 50 announces at once 38.8 (39.2); two pools 36.8 (36.8); one pool 34.7 (35.0).
 - **Two pools cost restarts:** 10,000 torrents were ready in 1.10, 1.02, and 1.08 s with two, against 1.00, 0.92, and 0.96 s with four (three passes, taking turns). With 1,000 the difference was at most 15 ms, either way. Transfers over loopback were too noisy to tell. So four pools stay.
-- Not done: a limit on announces at once. A start sends one for every torrent at the same time. It saves about 1 MiB, and one slow tracker must not hold up the others.
+- **Then done, the limit on announces at once** (the user, 2026-12-31: "sure, i trust your rec"), step 13. Seeds and torrents that want peers each have a line of 50 at each tracker. A turn ends with the answer or after 1 s, because with a tracker that is down, 10,000 torrents would otherwise wait over an hour and a half before the last one tries its next tracker. A `stopped` goes at once and takes what is still in line out of it, so no late `started` follows it.
+- **Real restarts on 4 cores, a tracker that answers after 50 ms, without / with the limit (medians of five and three):** 1,000 torrents ready in 0.32 / 0.19 s, at most 577 / 50 announces at once, the tracker told of all after 0.27 / 1.1 s, peak memory 117 / 117 MiB. 10,000: ready in 2.46 / 1.28 s, at most 3,660 / 50 at once, all told after 2.6 / 11.2 s, peak 530 / 380 MiB. Other work was running on the machine, and the two took turns. The settled memory wasn't measured again.
+- A waiting announce must stay small: the first version kept the whole request's 32 KB for each. Now it is made when its turn comes.
+- Not limited: `stopped`. Stopping the server with 10,000 torrents still tells the tracker about all of them at once, because there is little time then.

@@ -6253,6 +6253,8 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
 
 /// Send an announce over its uplink. It ends with the space's use of the interface, except for
 /// a `stopped`, which is how that is told; one that isn't used at all any more refuses it too.
+/// All but a `stopped` wait for their turn at the tracker (see [`crate::turns`]), in the order
+/// of these calls.
 pub(crate) fn send_announce(
     shared: &Arc<Shared>,
     tenant: &Arc<Tenant>,
@@ -6264,6 +6266,15 @@ pub(crate) fn send_announce(
     let lease = shared.lease(&out.uplink, tenant, out.voice.is_none());
     let shared = shared.clone();
     let goodbye = out.job.event == apitorrent_tracker::AnnounceEvent::Stopped;
+    let turns = &out.uplink.turns;
+    if goodbye {
+        turns.withdraw(&out.job.url, req.info_hash, req.peer_id);
+    }
+    // A WebSocket tracker has one connection for all torrents.
+    let place = (!goodbye && !is_websocket(&out.job.url)).then(|| {
+        let wants_peers = req.num_want != Some(0);
+        turns.line_up(&out.job.url, req.info_hash, req.peer_id, wants_peers)
+    });
     async move {
         if is_websocket(&out.job.url) {
             let lease = Lease {
@@ -6284,21 +6295,25 @@ pub(crate) fn send_announce(
             return (out, result);
         }
         drop(shared);
-        let sources = out.uplink.sources();
-        let sending = out.uplink.announce(&out.job.url, &req);
-        let result = if goodbye {
-            Some(sending.await)
-        } else {
-            lease.hold(sending).await.ok()
+        let sending = async || {
+            // The port may be another one since it got in line.
+            let mut req = req.clone();
+            req.port = out.uplink.port();
+            let sources = out.uplink.sources();
+            (sources, out.uplink.announce(&out.job.url, &req).await)
         };
-        if let Some(Ok(told)) = &result {
+        let result = match place {
+            Some(place) => lease.hold(place.take(sending)).await.ok().flatten(),
+            None => Some(Box::pin(sending()).await),
+        };
+        if let Some((sources, Ok(told))) = &result {
             // The tracker knows where we are now, whatever became of the entry.
             // One it saw while packets left from elsewhere isn't ours any more.
-            let same = out.uplink.sources() == sources;
+            let same = out.uplink.sources() == *sources;
             let ip = told.response.external_ip.filter(|_| same);
             out.uplink.reach.announced(ip, Instant::now());
         }
-        (out, result)
+        (out, result.map(|(_, heard)| heard))
     }
 }
 

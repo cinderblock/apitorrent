@@ -29,6 +29,7 @@ use crate::online::Online;
 use crate::peer::{Dialer, Overlay};
 use crate::reachability::Reachability;
 use crate::session::SessionConfig;
+use crate::turns::Turns;
 use crate::webrtc;
 
 /// Who we are to trackers and peers. Each uplink has its own, so nobody can tell from it that
@@ -97,6 +98,8 @@ pub(crate) struct Uplink {
     online: Mutex<Online>,
     pub(crate) dialer: Arc<Dialer>,
     pub(crate) tracker: TrackerClient,
+    /// Whose announce goes to which tracker when.
+    pub(crate) turns: Turns,
     /// For web seeds: verified TLS, no proxies from the environment, and the configured
     /// proxy when peers go through one. Replaced when that changes.
     http: RwLock<Http>,
@@ -189,6 +192,7 @@ impl Uplink {
             online: Mutex::default(),
             dialer,
             tracker,
+            turns: Turns::default(),
             http: RwLock::new(http),
             port: AtomicU16::new(port),
             holds_port: AtomicBool::new(false),
@@ -293,6 +297,7 @@ impl Uplink {
         stopped: AnnounceRequest,
     ) -> Result<Told, Text> {
         if !is_websocket(url) {
+            (self.turns).withdraw(url, stopped.info_hash, stopped.peer_id);
             return self.announce(url, &stopped).await;
         }
         let trackers = &self.rtc.trackers;

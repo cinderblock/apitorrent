@@ -35,6 +35,7 @@ mod session;
 pub mod ssl;
 pub mod storage;
 mod torrent;
+mod turns;
 mod uplink;
 pub mod verify;
 mod voices;
