@@ -196,7 +196,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    after 1 measured round of 7, so the report keeps its older cell (no live status). Results
    copied back (291 files, SHA-256 checked); disk image trimmed, still mounted for question 13.
    Reports refilled and their text redone on this run. Fresh Neon review applied.
-8c. [ ] ← current One more pinned night, 2026-12-23 4:00 AM PST (approved 2026-12-22, "yes", with
+8c. [x] One more pinned night, 2026-12-23 4:00 AM PST (approved 2026-12-22, "yes", with
    that night's pinning and the heavy jobs held). Transmission's S4 with default settings first, then
    every other client's S5-10k (rqbit's with live status) and qBittorrent (libtorrent 1.2)'s S6;
    about 5 h, no run after noon. Clone at 2774c7d0 (same crates as 7a4f1fb8). Script
@@ -248,6 +248,8 @@ tests and write the reports"). Nothing in the launch copy waits on this.
      core in 31 of 163 measured rounds, at most 3.6. METHODOLOGY says so.
    - **The tie rule's "faster of the two `iperf3` speeds" now decides one result**, in our favor: S7
      over uTP against Transmission, qBittorrent seeding. METHODOLOGY says so. Rule not changed.
+   - **Published 2027-01-01** as `0ce13caf`. CI passed on its second attempt: a Windows engine test
+     failed once, unrelated to the benchmarks (ISSUES.md, "uTP can stay off after the network changes").
 
 ## Design (draft 2, after Neon's critique)
 
@@ -1202,10 +1204,8 @@ A new image grows as runs write to it, so run `fstrim` before unmounting it afte
 
 9. Answered 2026-12-20 (yes to both, done): compress the captures and `fstrim` the disk
    image on the build host (see Footprint on the build host).
-10. Publish the reports as written? They compare apitorrent with other clients by name.
-    Recommendation (changed 2026-12-21): rerun apitorrent on current master first, since the
-    published idle memory would be out of date (Findings), then publish. Rerun approved
-    2026-12-21 (step 8); publishing still needs the user's yes.
+10. Answered 2026-12-23 ("Ok"): published, step 9. Was: publish the reports as written? They compare
+    apitorrent with other clients by name.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Answered 2026-12-21: yes, with step 8's rerun.
 
